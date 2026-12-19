@@ -32,3 +32,16 @@ internal fun useCompareColumns(widthDp: Float, heightDp: Float): Boolean =
     widthDp >= 600f || (widthDp >= 480f && widthDp > heightDp)
 
 internal const val COMPARE_PREVIEW_MAX_EDGE = 1536
+
+/** RIFF WebP header only; extended animated flag is in the VP8X feature byte. */
+internal fun isStaticWebpHeader(data: ByteArray): Boolean {
+    if (data.size < 21) return false
+    fun at(i: Int, token: String) = token.indices.all { data[i + it].toInt() and 255 == token[it].code }
+    if (!at(0, "RIFF") || !at(8, "WEBP")) return false
+    return when {
+        at(12, "VP8 ") || at(12, "VP8L") -> true
+        at(12, "VP8X") -> data[16] == 10.toByte() && data[17] == 0.toByte() &&
+            data[18] == 0.toByte() && data[19] == 0.toByte() && (data[20].toInt() and 0x02) == 0
+        else -> false
+    }
+}

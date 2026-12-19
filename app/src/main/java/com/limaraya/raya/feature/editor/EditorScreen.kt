@@ -96,6 +96,10 @@ import androidx.compose.ui.unit.dp
 import androidx.exifinterface.media.ExifInterface
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
+import com.limaraya.raya.data.EDITOR_CANVAS_NEUTRAL
+import com.limaraya.raya.data.EditorCanvasFit
+import com.limaraya.raya.data.editorCanvasFit
+import com.limaraya.raya.data.hasEditorPerspective
 import com.limaraya.raya.data.EditAdjustments
 import com.limaraya.raya.data.BatchToneClipboard
 import com.limaraya.raya.data.applyToneFinish
@@ -151,7 +155,15 @@ private data class EditorState(
     val rotationQuarters: Int = 0,
     val flipped: Boolean = false,
     val straightenDeg: Float = 0f,
-)
+    val fitWholePhoto: Boolean = false,
+    val horizontalPerspective: Float = 0f,
+    val verticalPerspective: Float = 0f,
+) {
+    val perspective: Boolean get() = hasEditorPerspective(horizontalPerspective, verticalPerspective)
+    val fitRatio: Float? get() = if (fitWholePhoto && aspect.width > 0 && aspect.height > 0)
+        aspect.width.toFloat() / aspect.height else null
+    val pixelAspect: EditorCropAspect get() = if (fitRatio != null) EditorCropAspect.Free else aspect
+}
 
 private enum class EditorTab { Crop, Film, Adjust, Preset }
 
@@ -186,8 +198,11 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
     var baseline by remember(item.key) { mutableStateOf<EditorState?>(null) }
     var comparing by remember(item.key) { mutableStateOf(false) }
     var holdingOriginal by remember(item.key) { mutableStateOf(false) }
+    var pickingWhiteBalance by remember(item.key) { mutableStateOf(false) }
+    var whiteBalanceHint by remember(item.key) { mutableStateOf<String?>(null) }
     var showMore by remember { mutableStateOf(false) }
     var showRecipes by rememberSaveable(item.key) { mutableStateOf(false) }
+    var showExport by rememberSaveable(item.key) { mutableStateOf(false) }
     var saving by remember(item.key) { mutableStateOf(false) }
     var savedState by remember(item.key) { mutableStateOf<EditorState?>(null) }
     var status by remember(item.key) { mutableStateOf<String?>(null) }
@@ -314,11 +329,30 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                         EditorPreview(
                             bitmap = bmp,
                             state = if (comparing || holdingOriginal) EditorState() else state,
-                            cropMode = tab == EditorTab.Crop && !(comparing || holdingOriginal),
+                            cropMode = tab == EditorTab.Crop && !(comparing || holdingOriginal || state.fitRatio != null || state.perspective),
                             onCropChange = { preview(state.copy(crop = it)) },
                             onCropCommit = { commit(state.copy(crop = it)) },
                             onCompare = { holdingOriginal = it },
+                            onNeutralSample = if (pickingWhiteBalance && !(comparing || holdingOriginal)) { pixels ->
+                                val base = state.adj.copy(warmth = 0f, tint = 0f)
+                                val result = editorWhiteBalance(pixels, colorMatrixFor(base),
+                                    colorMatrixFor(base.copy(warmth = 1f)), colorMatrixFor(base.copy(tint = 1f)))
+                                if (result != null) {
+                                    commit(state.copy(adj = state.adj.copy(warmth = result.warmth, tint = result.tint)))
+                                    pickingWhiteBalance = false
+                                    whiteBalanceHint = null
+                                } else whiteBalanceHint = t("Try a neutral midtone", "Coba area netral yang tidak terlalu gelap atau terang")
+                            } else null,
                         )
+                        if (pickingWhiteBalance) {
+                            TextButton(onClick = {
+                                pickingWhiteBalance = false
+                                whiteBalanceHint = null
+                            }, modifier = Modifier.align(Alignment.TopCenter)) {
+                                Text(whiteBalanceHint ?: t("Tap a neutral area · Cancel", "Ketuk area netral · Batal"),
+                                    color = Color.White, modifier = Modifier.background(Color(0xC0000000)).padding(6.dp))
+                            }
+                        }
                         FilledTonalButton(
                             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 5.dp),
                             onClick = { comparing = !comparing },
@@ -386,6 +420,11 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                                     adj = state.adj,
                                     onPreview = { preview(state.copy(adj = it)) },
                                     onCommit = { commit(state.copy(adj = it)) },
+                                    onPickNeutral = {
+                                        comparing = false
+                                        pickingWhiteBalance = true
+                                        whiteBalanceHint = null
+                                    },
                                 )
                             }
                             EditorTab.Preset -> panelState.SaveableStateProvider("presets") {
@@ -433,6 +472,8 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                     }
                 } else {
                     EditorDock(tab = tab, onSelect = {
+                        pickingWhiteBalance = false
+                        whiteBalanceHint = null
                         comparing = false
                         holdingOriginal = false
                         tab = it
@@ -515,7 +556,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                         )
                     }
                 }
-                val canSave = bitmap != null && !saving && focus == null && state != savedState
+                val canSave = bitmap != null && !saving && focus == null
                 FilledTonalButton(
                     enabled = canSave,
                     contentPadding = PaddingValues(horizontal = 10.dp),
@@ -525,30 +566,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                         disabledContainerColor = EditPanel,
                         disabledContentColor = EditMuted.copy(alpha = 0.45f),
                     ),
-                    onClick = {
-                        saving = true
-                        status = null
-                        val snapshot = state
-                        scope.launch {
-                            val result = withContext(Dispatchers.IO) {
-                                runCatching { saveEdited(context, item, snapshot) { ensureActive() } }
-                            }
-                            saving = false
-                            if (result.isSuccess) {
-                                savedState = snapshot
-                                vm.reload()
-                                status = t(
-                                    "Copy saved to Pictures/Raya.",
-                                    "Salinan tersimpan di Pictures/Raya.",
-                                )
-                            } else {
-                                status = t(
-                                    "Couldn’t save the copy.",
-                                    "Salinan gagal disimpan.",
-                                )
-                            }
-                        }
-                    },
+                    onClick = { showExport = true },
                 ) {
                     if (saving) {
                         CircularProgressIndicator(Modifier.size(14.dp), color = EditBlue, strokeWidth = 2.dp)
@@ -585,6 +603,31 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
             }
         }
     }
+    if (showExport) EditorExportSheet(
+        onDismiss = { showExport = false },
+        onExport = { options ->
+            showExport = false
+            saving = true
+            status = null
+            val snapshot = state
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        saveEdited(context, item, snapshot, options) { ensureActive() }
+                    }
+                    savedState = snapshot
+                    vm.reload()
+                    status = t("Copy saved to Pictures/Raya.", "Salinan tersimpan di Pictures/Raya.")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    status = t("Couldn’t save the copy.", "Salinan gagal disimpan.")
+                } finally {
+                    saving = false
+                }
+            }
+        },
+    )
     if (showRecipes) EditorRecipeDialog(
         current = state.adj,
         onApply = { recipe ->
@@ -686,18 +729,19 @@ private fun EditorPreview(
     onCropChange: (NormalizedCrop) -> Unit,
     onCropCommit: (NormalizedCrop) -> Unit,
     onCompare: (Boolean) -> Unit,
+    onNeutralSample: ((IntArray) -> Unit)? = null,
 ) {
-    val rotated = state.rotationQuarters % 2 != 0
-    val pixelCrop = remember(bitmap, state.crop, state.aspect, state.rotationQuarters) {
-        editorPixelCrop(bitmap.width, bitmap.height, state.crop, state.aspect, state.rotationQuarters)
+    val pixelCrop = remember(bitmap, state.crop, state.pixelAspect, state.rotationQuarters) {
+        editorPixelCrop(bitmap.width, bitmap.height, state.crop, state.pixelAspect, state.rotationQuarters)
     }
-    val pixelWidth = pixelCrop.right - pixelCrop.left
-    val pixelHeight = pixelCrop.bottom - pixelCrop.top
-    val cropAspect = pixelWidth.toFloat() / pixelHeight.toFloat()
-    val displayAspect = if (rotated) 1f / cropAspect else cropAspect
+    val sourceCrop = remember(pixelCrop) { Rect(pixelCrop.left, pixelCrop.top, pixelCrop.right, pixelCrop.bottom) }
+    val frame = remember(sourceCrop, state.fitRatio, state.rotationQuarters) {
+        editorCanvasFit(sourceCrop.width(), sourceCrop.height(), state.fitRatio, state.rotationQuarters, maxEdge = 960)
+    }
+    val displayAspect = frame.width.toFloat() / frame.height
     val matrix = remember(state.adj) { colorMatrixFor(state.adj) }
     val hasAdvanced = !state.adj.colorGrade.isIdentity || state.adj.glow > 0f || state.adj.halation > 0f || abs(state.adj.sharpness) > 0.01f
-    val previewGeometry = listOf(state.crop, state.aspect, state.rotationQuarters, state.flipped, state.straightenDeg)
+    val previewGeometry = listOf(state.crop, state.aspect, state.rotationQuarters, state.flipped, state.straightenDeg, state.fitRatio, state.horizontalPerspective, state.verticalPerspective)
     val advanced = androidx.compose.runtime.key(bitmap, previewGeometry) {
         produceState<Bitmap?>(null, matrix.toList(), state.adj.colorGrade, state.adj.glow, state.adj.halation, state.adj.sharpness) {
             if (!hasAdvanced) {
@@ -708,7 +752,7 @@ private fun EditorPreview(
 
             value = try {
                 withContext(Dispatchers.Default) {
-                    renderAdvancedPreview(bitmap, pixelCrop, state, matrix)
+                    renderAdvancedPreview(bitmap, sourceCrop, frame, state, matrix)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -723,13 +767,28 @@ private fun EditorPreview(
     val currentOnCropChange by rememberUpdatedState(onCropChange)
     val currentOnCropCommit by rememberUpdatedState(onCropCommit)
     val currentOnCompare by rememberUpdatedState(onCompare)
+    val currentSample by rememberUpdatedState(onNeutralSample)
+    val sampleEnabled = onNeutralSample != null
+    val sampleAtCurrentFrame by rememberUpdatedState<(Float, Float) -> IntArray>({ x, y ->
+        sampleEditorFrame(bitmap, sourceCrop, frame, state.rotationQuarters, state.flipped,
+            state.straightenDeg, state.horizontalPerspective, state.verticalPerspective, x, y)
+    })
+    val matrixPaint = remember(matrix) { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        colorFilter = ColorMatrixColorFilter(ColorMatrix(matrix))
+    } }
     Box(
         Modifier
             .aspectRatio(displayAspect.coerceIn(0.01f, 100f))
             .clipToBounds()
             .background(Color.Black)
-            .pointerInput(cropMode) {
-                if (cropMode) {
+            .pointerInput(cropMode, sampleEnabled) {
+                if (sampleEnabled) {
+                    detectTapGestures(onTap = { point ->
+                        if (size.width > 0 && size.height > 0) {
+                            currentSample?.invoke(sampleAtCurrentFrame(point.x / size.width, point.y / size.height))
+                        }
+                    })
+                } else if (cropMode) {
                     awaitEachGesture {
                         awaitFirstDown()
                         var crop = currentCrop
@@ -788,45 +847,19 @@ private fun EditorPreview(
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val src = Rect(pixelCrop.left, pixelCrop.top, pixelCrop.right, pixelCrop.bottom)
-            val straightenScale = editorStraightenCover(
-                src.width().coerceAtLeast(1).toFloat(),
-                src.height().coerceAtLeast(1).toFloat(),
-                state.straightenDeg,
-            )
             val rendered = advanced.takeIf { hasAdvanced }
             if (rendered != null) {
-                drawImage(
-                    rendered.asImageBitmap(),
-                    dstSize = androidx.compose.ui.unit.IntSize(size.width.roundToInt(), size.height.roundToInt()),
-                )
-            } else with(drawContext.canvas) {
-                save()
-                translate(size.width / 2f, size.height / 2f)
-                rotate(state.rotationQuarters * 90f + state.straightenDeg)
-                scale(
-                    (if (state.flipped) -1f else 1f) * straightenScale,
-                    straightenScale,
-                )
-                val w = if (rotated) size.height else size.width
-                val h = if (rotated) size.width else size.height
-                drawImage(
-                    image = bitmap.asImageBitmap(),
-                    srcOffset = androidx.compose.ui.unit.IntOffset(src.left, src.top),
-                    srcSize = androidx.compose.ui.unit.IntSize(
-                        max(1, src.width()), max(1, src.height()),
-                    ),
-                    dstOffset = androidx.compose.ui.unit.IntOffset(
-                        (-w / 2f).roundToInt(), (-h / 2f).roundToInt(),
-                    ),
-                    dstSize = androidx.compose.ui.unit.IntSize(
-                        w.roundToInt(), h.roundToInt(),
-                    ),
-                    colorFilter = ColorFilter.colorMatrix(
-                        androidx.compose.ui.graphics.ColorMatrix(matrix),
-                    ),
-                )
-                restore()
+                drawImage(rendered.asImageBitmap(),
+                    dstSize = androidx.compose.ui.unit.IntSize(size.width.roundToInt(), size.height.roundToInt()))
+            } else {
+                val target = drawContext.canvas.nativeCanvas
+                val saved = target.save()
+                try {
+                    target.scale(size.width / frame.width, size.height / frame.height)
+                    target.drawColor(if (frame.padded || state.perspective) EDITOR_CANVAS_NEUTRAL else android.graphics.Color.BLACK)
+                    drawEditorFramedBitmap(target, bitmap, sourceCrop, frame, state.rotationQuarters, state.flipped,
+                        state.straightenDeg, state.horizontalPerspective, state.verticalPerspective, matrixPaint)
+                } finally { target.restoreToCount(saved) }
             }
             drawToneDecorations(
                 drawContext.canvas.nativeCanvas,
@@ -960,37 +993,18 @@ private enum class AdjustmentTool(val en: String, val id: String, val positiveOn
 }
 
 private suspend fun renderAdvancedPreview(
-    source: Bitmap,
-    crop: EditorPixelCrop,
-    state: EditorState,
-    matrix: FloatArray,
+    source: Bitmap, rect: Rect, frame: EditorCanvasFit, state: EditorState, matrix: FloatArray,
 ): Bitmap {
-    val rect = Rect(crop.left, crop.top, crop.right, crop.bottom)
-    val w = rect.width().coerceAtLeast(1)
-    val h = rect.height().coerceAtLeast(1)
-    val rotated = state.rotationQuarters % 2 != 0
-    val scale = (960f / max(w, h)).coerceAtMost(1f)
-    val scaledW = (w * scale).roundToInt().coerceAtLeast(1)
-    val scaledH = (h * scale).roundToInt().coerceAtLeast(1)
-    val bitmap = Bitmap.createBitmap(
-        if (rotated) scaledH else scaledW,
-        if (rotated) scaledW else scaledH,
-        Bitmap.Config.ARGB_8888,
-    )
+    val bitmap = Bitmap.createBitmap(frame.width, frame.height, Bitmap.Config.ARGB_8888)
     val coroutine = currentCoroutineContext()
     try {
         val canvas = AndroidCanvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
             colorFilter = ColorMatrixColorFilter(ColorMatrix(matrix))
         }
-        val zoom = editorStraightenCover(w.toFloat(), h.toFloat(), state.straightenDeg)
-        canvas.drawColor(android.graphics.Color.BLACK)
-        canvas.save()
-        canvas.translate(bitmap.width / 2f, bitmap.height / 2f)
-        canvas.rotate(state.rotationQuarters * 90f + state.straightenDeg)
-        canvas.scale((if (state.flipped) -1f else 1f) * zoom, zoom)
-        canvas.drawBitmap(source, rect, RectF(-scaledW / 2f, -scaledH / 2f, scaledW / 2f, scaledH / 2f), paint)
-        canvas.restore()
+        canvas.drawColor(if (frame.padded || state.perspective) EDITOR_CANVAS_NEUTRAL else android.graphics.Color.BLACK)
+        drawEditorFramedBitmap(canvas, source, rect, frame, state.rotationQuarters, state.flipped,
+            state.straightenDeg, state.horizontalPerspective, state.verticalPerspective, paint)
         applyColorGradeInPlace(bitmap, state.adj.colorGrade) { coroutine.ensureActive() }
         if (abs(state.adj.sharpness) > 0.01f) sharpenInPlace(bitmap, state.adj.sharpness) { coroutine.ensureActive() }
         applyHighlightFinishInPlace(bitmap, state.adj) { coroutine.ensureActive() }
@@ -1231,6 +1245,7 @@ private fun AdjustPanel(
     adj: EditAdjustments,
     onPreview: (EditAdjustments) -> Unit,
     onCommit: (EditAdjustments) -> Unit,
+    onPickNeutral: () -> Unit,
 ) {
     var groupName by rememberSaveable { mutableStateOf(AdjustmentGroup.Tone.name) }
     var toolName by rememberSaveable { mutableStateOf(AdjustmentTool.Exposure.name) }
@@ -1245,6 +1260,11 @@ private fun AdjustPanel(
                 groupName = category.name
                 toolName = category.tools.firstOrNull()?.name.orEmpty()
             }
+        }
+    }
+    if (group == AdjustmentGroup.Color) {
+        TextButton(onClick = onPickNeutral, modifier = Modifier.padding(horizontal = 8.dp)) {
+            Text(t("Pick white balance", "Pipet white balance"), color = EditBlue)
         }
     }
     if (active == null) {
@@ -1816,6 +1836,8 @@ private fun CropPanel(
     onCommit: (EditorState) -> Unit,
     onPreview: (EditorState) -> Unit,
 ) {
+    var geometryTool by rememberSaveable { mutableStateOf("angle") }
+    val fullCrop = NormalizedCrop(0f, 0f, 1f, 1f)
     LazyRow(
         Modifier.fillMaxWidth().selectableGroup(),
         contentPadding = PaddingValues(horizontal = 10.dp),
@@ -1832,7 +1854,8 @@ private fun CropPanel(
                     onCommit(
                         state.copy(
                             aspect = aspect,
-                            crop = fitEditorCrop(state.crop, aspect, imageAspect, state.rotationQuarters),
+                            fitWholePhoto = state.fitWholePhoto && aspect.width > 0 && aspect.height > 0,
+                            crop = if (state.fitWholePhoto) fullCrop else fitEditorCrop(state.crop, aspect, imageAspect, state.rotationQuarters),
                         ),
                     )
                 }
@@ -1849,7 +1872,7 @@ private fun CropPanel(
             onCommit(
                 state.copy(
                     rotationQuarters = rotated,
-                    crop = fitEditorCrop(state.crop, state.aspect, imageAspect, rotated),
+                    crop = if (state.fitWholePhoto) fullCrop else fitEditorCrop(state.crop, state.aspect, imageAspect, rotated),
                 ),
             )
         }) {
@@ -1863,7 +1886,7 @@ private fun CropPanel(
             )
         }
         val adjusted = state.aspect != EditorCropAspect.Free || state.rotationQuarters != 0 || state.flipped ||
-            state.straightenDeg != 0f || state.crop != NormalizedCrop(0f, 0f, 1f, 1f)
+            state.straightenDeg != 0f || state.crop != fullCrop || state.fitWholePhoto || state.perspective
         IconButton(enabled = adjusted, onClick = {
             onCommit(
                 state.copy(
@@ -1871,21 +1894,41 @@ private fun CropPanel(
                     aspect = EditorCropAspect.Free,
                     rotationQuarters = 0,
                     flipped = false,
-                    straightenDeg = 0f,
+                    straightenDeg = 0f, fitWholePhoto = false, horizontalPerspective = 0f, verticalPerspective = 0f,
                 ),
             )
         }) {
             RayaIcon(R.drawable.ic_editor_retry, t("Reset crop", "Atur ulang potongan"), tint = if (adjusted) EditInk else EditMuted.copy(alpha = 0.45f))
         }
     }
-    AdjustSlider(
-        label = t("Straighten", "Luruskan"),
-        value = state.straightenDeg / 15f,
-        range = -1f..1f,
-        valueText = { "${(it * 15f).roundToInt()}°" },
-        onPreview = { onPreview(state.copy(straightenDeg = it * 15f)) },
-        onCommit = { onCommit(state.copy(straightenDeg = it * 15f)) },
-    )
+    if (state.aspect.width > 0 && state.aspect.height > 0) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ToolUnderline(t("Crop", "Potong"), selected = !state.fitWholePhoto) {
+                if (state.fitWholePhoto) onCommit(state.copy(fitWholePhoto = false,
+                    crop = fitEditorCrop(fullCrop, state.aspect, imageAspect, state.rotationQuarters)))
+            }
+            ToolUnderline(t("Fit whole photo", "Muat utuh"), selected = state.fitWholePhoto) {
+                if (!state.fitWholePhoto) onCommit(state.copy(fitWholePhoto = true, crop = fullCrop))
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ToolUnderline(t("Straighten", "Luruskan"), selected = geometryTool == "angle") { geometryTool = "angle" }
+        ToolUnderline(t("Horizontal", "Mendatar"), selected = geometryTool == "h") { geometryTool = "h" }
+        ToolUnderline(t("Vertical", "Tegak"), selected = geometryTool == "v") { geometryTool = "v" }
+    }
+    when (geometryTool) {
+        "h" -> AdjustSlider(t("Horizontal perspective", "Perspektif mendatar"), state.horizontalPerspective, -1f..1f,
+            onPreview = { onPreview(state.copy(horizontalPerspective = it)) },
+            onCommit = { onCommit(state.copy(horizontalPerspective = it)) })
+        "v" -> AdjustSlider(t("Vertical perspective", "Perspektif tegak"), state.verticalPerspective, -1f..1f,
+            onPreview = { onPreview(state.copy(verticalPerspective = it)) },
+            onCommit = { onCommit(state.copy(verticalPerspective = it)) })
+        else -> AdjustSlider(t("Straighten", "Luruskan"), state.straightenDeg / 15f, -1f..1f,
+            valueText = { "${(it * 15f).roundToInt()}°" },
+            onPreview = { onPreview(state.copy(straightenDeg = it * 15f)) },
+            onCommit = { onCommit(state.copy(straightenDeg = it * 15f)) })
+    }
 }
 
 private sealed interface EditorPhotoLoad {
@@ -1894,49 +1937,59 @@ private sealed interface EditorPhotoLoad {
     data class Failed(val issue: PhotoLoadIssue?) : EditorPhotoLoad
 }
 
-private fun saveEdited(context: Context, item: MediaItem, state: EditorState, checkCancelled: () -> Unit): String {
+private fun saveEdited(
+    context: Context, item: MediaItem, state: EditorState, options: EditorExportOptions, checkCancelled: () -> Unit,
+): String {
+    checkCancelled()
     val source = decodeEditorPhoto(
         context, item.uri, editorExportLimit(Runtime.getRuntime().maxMemory()),
     )
-    val crop = editorPixelCrop(source.width, source.height, state.crop, state.aspect, state.rotationQuarters)
+    val crop = editorPixelCrop(source.width, source.height, state.crop, state.pixelAspect, state.rotationQuarters)
     val cropRect = Rect(crop.left, crop.top, crop.right, crop.bottom)
     val cropped = cropRect.width() != source.width || cropRect.height() != source.height
     val width = cropRect.width().coerceAtLeast(1)
     val height = cropRect.height().coerceAtLeast(1)
     val rotated = state.rotationQuarters % 2 != 0
-    val out = Bitmap.createBitmap(
-        if (rotated) height else width,
-        if (rotated) width else height,
-        Bitmap.Config.ARGB_8888,
-    )
+    val cap = options.maxEdge.takeIf { it > 0 } ?: editorExportLimit(Runtime.getRuntime().maxMemory())
+    val frame = if (state.fitRatio != null) {
+        editorCanvasFit(width, height, state.fitRatio, state.rotationQuarters, maxEdge = cap)
+    } else {
+        val (scaledWidth, scaledHeight) = editorExportDimensions(width, height, cap,
+            exactRatio = state.aspect.width > 0 && state.aspect.height > 0)
+        val w = if (rotated) scaledHeight else scaledWidth
+        val h = if (rotated) scaledWidth else scaledHeight
+        EditorCanvasFit(w, h, 0, 0, w, h)
+    }
+    val out = try {
+        Bitmap.createBitmap(frame.width, frame.height, Bitmap.Config.ARGB_8888)
+    } catch (e: Throwable) {
+        source.recycle()
+        throw e
+    }
     try {
         val canvas = AndroidCanvas(out)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
             colorFilter = ColorMatrixColorFilter(ColorMatrix(colorMatrixFor(state.adj)))
         }
-        val zoom = editorStraightenCover(width.toFloat(), height.toFloat(), state.straightenDeg)
-        canvas.save()
         try {
-            canvas.drawColor(android.graphics.Color.BLACK)
-            canvas.translate(out.width / 2f, out.height / 2f)
-            canvas.rotate(state.rotationQuarters * 90f + state.straightenDeg)
-            canvas.scale((if (state.flipped) -1f else 1f) * zoom, zoom)
-            canvas.drawBitmap(
-                source,
-                cropRect,
-                RectF(-width / 2f, -height / 2f, width / 2f, height / 2f),
-                paint,
-            )
+            canvas.drawColor(if (frame.padded || state.perspective) EDITOR_CANVAS_NEUTRAL else android.graphics.Color.BLACK)
+            drawEditorFramedBitmap(canvas, source, cropRect, frame, state.rotationQuarters, state.flipped,
+                state.straightenDeg, state.horizontalPerspective, state.verticalPerspective, paint)
         } finally {
-            canvas.restore()
             source.recycle()
         }
         applyToneFinish(out, canvas, state.adj, checkCancelled = checkCancelled)
 
-        val name = "raya-edit-${System.currentTimeMillis()}.jpg"
+        checkCancelled()
+        val format = options.format
+        val encoder = when (format) {
+            EditorExportFormat.Jpeg -> Bitmap.CompressFormat.JPEG
+            EditorExportFormat.Webp -> Bitmap.CompressFormat.WEBP_LOSSY
+        }
+        val name = "raya-edit-${System.currentTimeMillis()}.${format.extension}"
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.MIME_TYPE, format.mimeType)
             put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Raya")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
@@ -1945,8 +1998,8 @@ private fun saveEdited(context: Context, item: MediaItem, state: EditorState, ch
             ?: error("MediaStore insert failed")
         try {
             resolver.openOutputStream(uri)?.use { stream ->
-                if (!out.compress(Bitmap.CompressFormat.JPEG, 95, stream)) {
-                    error("JPEG encode failed")
+                if (!out.compress(encoder, options.quality.coerceIn(40, 100), stream)) {
+                    error("Photo encode failed")
                 }
             } ?: error("cannot open output")
             // Provenance jujur: tanpa GPS/EXIF kamera warisan; sumber AI
@@ -1963,6 +2016,13 @@ private fun saveEdited(context: Context, item: MediaItem, state: EditorState, ch
                     detectAiSource(header, total)?.displayName
                 }
             }.getOrNull()
+            val cameraDate = if (options.keepCameraDate) runCatching {
+                resolver.openInputStream(item.uri)?.use { input ->
+                    ExifInterface(input).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+                        ?.trim()?.takeIf { it.matches(Regex("[0-9]{4}:[0-9]{2}:[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}")) }
+                }
+            }.getOrNull() else null
+            checkCancelled()
             runCatching {
                 resolver.openFileDescriptor(uri, "rw")?.use { pfd ->
                     val exif = ExifInterface(pfd.fileDescriptor)
@@ -1972,14 +2032,18 @@ private fun saveEdited(context: Context, item: MediaItem, state: EditorState, ch
                     exif.setAttribute(
                         ExifInterface.TAG_IMAGE_DESCRIPTION,
                         if (aiName != null) {
-                            "Edited copy. Original was AI-generated ($aiName)."
+                            "Edited copy. Source metadata mentions $aiName."
                         } else {
                             "Edited copy made with Raya Gallery."
                         },
                     )
+                    cameraDate?.let { exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, it) }
                     exif.saveAttributes()
-                }
+                } ?: error("Could not write output metadata")
+            }.getOrElse {
+                if (aiName != null || cameraDate != null) throw it
             }
+            checkCancelled()
             values.clear()
             values.put(MediaStore.Images.Media.IS_PENDING, 0)
             check(resolver.update(uri, values, null, null) == 1) { "MediaStore publish failed" }
@@ -1987,15 +2051,15 @@ private fun saveEdited(context: Context, item: MediaItem, state: EditorState, ch
             runCatching { resolver.delete(uri, null, null) }
             throw e
         }
-        val otherEdit = state.adj != EditAdjustments() || state.rotationQuarters != 0 || state.flipped || state.straightenDeg != 0f
+        val otherEdit = state.adj != EditAdjustments() || state.rotationQuarters != 0 || state.flipped || state.straightenDeg != 0f || state.perspective || frame.padded
         val operation = when {
             cropped && otherEdit -> PhotoVersionOperation.CropAndEdit
             cropped -> PhotoVersionOperation.Crop
             else -> PhotoVersionOperation.Edit
         }
-        val ratio = state.aspect.takeIf { cropped && it.width > 0 && it.height > 0 &&
+        val ratio = state.aspect.takeIf { (cropped || frame.padded) && it.width > 0 && it.height > 0 &&
             out.width.toLong() * it.height == out.height.toLong() * it.width }?.label
-        PhotoVersions.record(context, item.uri, uri, operation, "JPEG", ratio)
+        PhotoVersions.record(context, item.uri, uri, operation, format.label.uppercase(java.util.Locale.ROOT), ratio)
         return name
     } finally {
         if (!source.isRecycled) source.recycle()

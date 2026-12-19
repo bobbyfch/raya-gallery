@@ -96,3 +96,8 @@ Check Nightly with an older officially signed build and with the current build. 
 - On 320/360/390 dp, short landscape, and tablet, the editor has one active control and all preset families are reachable through Browse/search. Check Smart Look does not auto-apply and reopening preserves recipes.
 - Verify launcher in square/circle masks, themed icons, dark/light onboarding and a permission-denied retry. Confirm export never replaces the source.
 - Measure cold editor open, p95 slider preview latency, peak memory and 12 MP export on a physical device. The 8 MiB APK budget does not prove runtime smoothness.
+
+### Crop, white balance, and export
+
+- Check 4:5 and 9:16 Crop vs Fit, orientation, and both perspective edges on square and ultrawide sources. A fit-canvas padding tap must not change white balance. Try a midtone neutral, blocked highlight, and clipped shadow.
+- Save each format at reduced and maximum sizes; check actual MIME, dimensions, metadata date options, undo, cancellation, and version linkage. JPEG/WebP compression is never a replacement for the source.

@@ -38,4 +38,14 @@ class ComparePhotosLogicTest {
         assertTrue(useCompareColumns(670f, 360f))
         assertTrue(useCompareColumns(760f, 950f))
     }
+
+    @Test fun stillWebpDetectionDoesNotAcceptAnimationsOrInvalidHeaders() {
+        fun header(kind: String, flags: Int) = "RIFF".encodeToByteArray() + byteArrayOf(22, 0, 0, 0) +
+            "WEBP".encodeToByteArray() + kind.encodeToByteArray() + byteArrayOf(10, 0, 0, 0, flags.toByte())
+        org.junit.Assert.assertTrue(isStaticWebpHeader(header("VP8X", 0x10)))
+        org.junit.Assert.assertTrue(isStaticWebpHeader(header("VP8L", 8)))
+        org.junit.Assert.assertFalse(isStaticWebpHeader(header("VP8X", 0x02)))
+        org.junit.Assert.assertFalse(isStaticWebpHeader(header("ANIM", 0)))
+        org.junit.Assert.assertFalse(isStaticWebpHeader(byteArrayOf()))
+    }
 }

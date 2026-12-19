@@ -1,5 +1,10 @@
 # Changelog
 
+## Nightly · 19 Dec 2026 · Framing and export
+
+- Crop includes fit-whole-photo framing and bounded horizontal/vertical perspective correction. Tap a neutral area in Adjust → Color for white balance.
+- Save copy opens one JPEG/WebP sheet for quality, size, and optional camera date. Output stays in Raya and original files are never replaced.
+
 ## Nightly · 19 Dec 2026 · Photo finishing and Raya mark
 
 - Crop, Film, Adjust and Preset are separate shelves. Added shared preview/export grain, light leaks, glow, halation, date stamp and border.

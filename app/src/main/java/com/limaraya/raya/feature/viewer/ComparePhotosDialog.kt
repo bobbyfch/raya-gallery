@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,6 +49,10 @@ import com.limaraya.raya.R
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.RayaIcon
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private fun MediaItem.isWebp() = mimeType.equals("image/webp", ignoreCase = true) || formatExt.equals("webp", ignoreCase = true)
 
 fun canComparePhotos(items: List<MediaItem>): Boolean {
     if (items.size != 2) return false
@@ -58,7 +63,7 @@ fun canComparePhotos(items: List<MediaItem>): Boolean {
             fileExtension = it.formatExt,
             video = it.isVideo,
             trashed = it.trashed,
-            animated = it.isAnimated,
+            animated = it.isAnimated && !it.isWebp(),
             externalDecoder = it.needsExternalDecoder,
         )
     })
@@ -73,6 +78,26 @@ fun ComparePhotosDialog(
 ) {
     if (!canComparePhotos(items)) return
     var zoomed by rememberSaveable(items[0].key, items[1].key) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val candidates = remember(items) { items.filter { it.isWebp() } }
+    val compatible by produceState<Boolean?>(if (candidates.isEmpty()) true else null, candidates) {
+        value = withContext(Dispatchers.IO) {
+            candidates.all { item ->
+                runCatching {
+                    context.contentResolver.openInputStream(item.uri)?.use { stream ->
+                        val header = ByteArray(21)
+                        var used = 0
+                        while (used < header.size) {
+                            val read = stream.read(header, used, header.size - used)
+                            if (read <= 0) break
+                            used += read
+                        }
+                        used == header.size && isStaticWebpHeader(header)
+                    } ?: false
+                }.getOrDefault(false)
+            }
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -99,6 +124,7 @@ fun ComparePhotosDialog(
                     else t("Zoom both photos to 2×", "Perbesar kedua foto 2×")
                     FilledTonalButton(
                         onClick = { zoomed = !zoomed },
+                        enabled = compatible == true,
                         modifier = Modifier.semantics { contentDescription = zoomLabel },
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = if (zoomed) MaterialTheme.colorScheme.primaryContainer
@@ -110,7 +136,13 @@ fun ComparePhotosDialog(
                         Text(if (zoomed) t("Fit both", "Paskan") else "2×")
                     }
                 }
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                if (compatible != true) {
+                    Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                        if (compatible == null) CircularProgressIndicator()
+                        else Text(t("Compare needs two still photos.", "Bandingkan butuh dua foto diam."),
+                            textAlign = TextAlign.Center)
+                    }
+                } else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val sideBySide = useCompareColumns(maxWidth.value, maxHeight.value)
                     if (sideBySide) {
                         Row(
