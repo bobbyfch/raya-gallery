@@ -1,9 +1,8 @@
 package com.limaraya.raya.data
 
-import java.awt.image.BufferedImage
-import javax.imageio.ImageIO
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
+import java.util.Base64
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,12 +39,17 @@ class CleanImageContainerTest {
     }
 
     @Test fun ordinaryStillEncodesAreAccepted() {
-        for ((codec, mime) in listOf("jpeg" to "image/jpeg", "png" to "image/png")) {
-            val image = BufferedImage(24, 20, BufferedImage.TYPE_INT_RGB)
-            image.setRGB(12, 10, 0x2255ef)
-            val encoded = ByteArrayOutputStream()
-            assertTrue(ImageIO.write(image, codec, encoded))
-            assertTrue(checked(encoded.toByteArray(), mime))
+        // Actual 24 x 20 SDR images, embedded to keep Android unit tests free of desktop AWT.
+        val encoded = listOf(
+            "image/jpeg" to
+                "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAUABgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDgKKKXI2kYGc9fSvsDyRKKKKACiiigAooooA//2Q==",
+            "image/png" to
+                "iVBORw0KGgoAAAANSUhEUgAAABgAAAAUCAIAAAAY12rUAAAALElEQVR4nGOUc1jAQA3ARBVTRg0aNYieBp0QzaWOQRavJ1PHIGLAqEEj2iAAvbsEJjiAgMsAAAAASUVORK5CYII=",
+            "image/webp" to
+                "UklGRloAAABXRUJQVlA4IE4AAABwAwCdASoYABQAPm0ylUekIqIhKAgAgA2JYwB2AABhIN9pT1AA/vaAoEDNmMyu7//5mj9JvpN1Ohu6jNoz/+N5vNaUgAE31r55m8AAAAA=",
+        )
+        for ((mime, base64) in encoded) {
+            assertTrue(mime, checked(Base64.getDecoder().decode(base64), mime))
         }
     }
 
