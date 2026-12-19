@@ -1,0 +1,90 @@
+name: Nightly
+
+# Rolling prerelease built from every push to main.
+# Requires repository secrets: RAYA_KEYSTORE_BASE64, RAYA_STORE_PASSWORD,
+# RAYA_KEY_PASSWORD. Without them the job reports and skips cleanly.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  nightly:
+    name: Build and publish nightly prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HAS_SIGNING: ${{ secrets.RAYA_KEYSTORE_BASE64 != '' }}
+    steps:
+      - name: Check signing secrets
+        if: env.HAS_SIGNING != 'true'
+        run: echo "::notice::Signing secrets not configured yet; nightly skipped. Add RAYA_KEYSTORE_BASE64, RAYA_STORE_PASSWORD, RAYA_KEY_PASSWORD in Settings > Secrets and variables > Actions."
+
+      - uses: actions/checkout@v4
+        if: env.HAS_SIGNING == 'true'
+
+      - uses: actions/setup-java@v4
+        if: env.HAS_SIGNING == 'true'
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: env.HAS_SIGNING == 'true'
+
+      - name: Install Android SDK packages
+        if: env.HAS_SIGNING == 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-37.1" "build-tools;36.1.0" || \
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-37" "build-tools;36.1.0"
+
+      - name: Restore signing keystore
+        if: env.HAS_SIGNING == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RAYA_KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p signing
+          echo "$KEYSTORE_BASE64" | base64 -d > signing/raya.keystore
+
+      - name: Build nightly APK
+        if: env.HAS_SIGNING == 'true'
+        env:
+          RAYA_STORE_PASSWORD: ${{ secrets.RAYA_STORE_PASSWORD }}
+          RAYA_KEY_PASSWORD: ${{ secrets.RAYA_KEY_PASSWORD }}
+        run: |
+          DATE=$(date -u +%Y%m%d)
+          SHA7=${GITHUB_SHA::7}
+          BASE=$(grep -oP 'versionName = \(findProperty.*?\?: "\K[0-9]+\.[0-9]+\.[0-9]+' app/build.gradle.kts || echo 0.0.0)
+          CODE=$(echo "$BASE" | awk -F. '{print $1*10000 + $2*100 + $3}')
+          echo "NIGHTLY_NAME=raya-gallery-nightly-${DATE}-${SHA7}" >> "$GITHUB_ENV"
+          ./gradlew assembleRelease \
+            -Praya.versionName="${BASE}-nightly.${DATE}+${SHA7}" \
+            -Praya.versionCode="${CODE}"
+          cp app/build/outputs/apk/release/app-release.apk "${NIGHTLY_NAME}.apk"
+          sha256sum "${NIGHTLY_NAME}.apk" > "${NIGHTLY_NAME}.apk.sha256"
+
+      - name: Publish rolling nightly prerelease
+        if: env.HAS_SIGNING == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete nightly --yes --cleanup-tag || true
+          gh release create nightly \
+            --prerelease \
+            --title "Nightly ${NIGHTLY_NAME##*-}" \
+            --notes "Automated nightly build from \`main\` at ${GITHUB_SHA}. Signed with the official key; installs over stable. May break — stable is the safe channel." \
+            "${NIGHTLY_NAME}.apk" "${NIGHTLY_NAME}.apk.sha256"

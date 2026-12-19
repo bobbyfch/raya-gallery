@@ -9,7 +9,12 @@
 A small, fast Android gallery that works entirely on your device.
 No account. No cloud. No ads. Not even the internet permission.
 
-Android 11+ · under 5 MB · Apache 2.0
+[![CI](https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml/badge.svg)](https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/bobbyfch/raya-gallery?color=3D6FB4&label=stable)](https://github.com/bobbyfch/raya-gallery/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/bobbyfch/raya-gallery/total?color=3D6FB4)](https://github.com/bobbyfch/raya-gallery/releases)
+![Android 11+](https://img.shields.io/badge/Android-11%2B-3D6FB4)
+![No internet permission](https://img.shields.io/badge/internet%20permission-none-2E7D5B)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 </div>
 
@@ -70,6 +75,35 @@ watermarks (as opposed to metadata labels) are not removed.
 
 Version history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md); the full
 feature map is in [docs/FEATURE-MATRIX.md](docs/FEATURE-MATRIX.md).
+
+## Downloads
+
+Two channels, both signed with the same official key, both install over
+each other:
+
+| Channel | What it is | Get it |
+|---|---|---|
+| **Stable** | Tagged `vX.Y.Z` releases, tested on a real device | [Latest release](https://github.com/bobbyfch/raya-gallery/releases/latest) |
+| **Nightly** | Built from every push to `main`. Newest code, may break | [Nightly prerelease](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly) |
+
+Every release ships the APK plus a `.sha256` checksum. There is no
+in-app updater — Raya has no internet permission, so it cannot check
+for updates itself. Grab new builds from Releases.
+
+## Tech stack
+
+| Layer | Choice |
+|---|---|
+| Language | Kotlin 2.4 |
+| UI | Jetpack Compose, Material 3 Expressive |
+| Navigation | Navigation 3 (predictive back, shared elements) |
+| Images | Coil 3, local sources only — no network artifacts |
+| Video | Media3 / ExoPlayer |
+| Storage | MediaStore, DataStore Preferences, Android Keystore |
+| Metadata | AndroidX ExifInterface, local header scanning |
+| Build | Gradle 9.9, AGP 9.5, JDK 21, R8 full mode |
+| Targets | minSdk 30 (Android 11), targetSdk 36 (Android 16) |
+| CI | GitHub Actions on this public repo |
 
 ## Build it yourself
 

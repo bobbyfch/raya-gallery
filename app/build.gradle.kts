@@ -17,8 +17,9 @@ android {
         applicationId = "com.limaraya.raya"
         minSdk = 30
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.3.1"
+        // CI may override for nightly builds: -Praya.versionCode / -Praya.versionName
+        versionCode = (findProperty("raya.versionCode") as String?)?.toInt() ?: 301
+        versionName = (findProperty("raya.versionName") as String?) ?: "0.3.1"
     }
 
     // Signing rilis resmi hanya aktif bila keystore lokal + password tersedia.
