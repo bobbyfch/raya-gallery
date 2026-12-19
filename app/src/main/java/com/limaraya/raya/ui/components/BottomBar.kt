@@ -1,5 +1,7 @@
 package com.limaraya.raya.ui.components
 
+import com.limaraya.raya.data.t
+
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -311,7 +313,7 @@ fun SelectionBarContent(
     ) {
         BarIconButton(
             icon = R.drawable.ic_close,
-            label = "Tutup seleksi",
+            label = t("Close selection", "Tutup seleksi"),
             showLabel = false,
             width = 46.dp,
         ) {
@@ -324,7 +326,7 @@ fun SelectionBarContent(
                 .padding(start = 2.dp, end = 4.dp),
         ) {
             Text(
-                "${state.count} terpilih",
+                t("${state.count} selected", "${state.count} terpilih"),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -362,7 +364,7 @@ fun SelectionBarContent(
             Box {
                 BarIconButton(
                     icon = R.drawable.ic_more_vert,
-                    label = "Lainnya",
+                    label = t("More", "Lainnya"),
                     showLabel = true,
                     width = 52.dp,
                 ) { menuOpen = true }

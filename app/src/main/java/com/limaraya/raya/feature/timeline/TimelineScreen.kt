@@ -1,5 +1,7 @@
 package com.limaraya.raya.feature.timeline
 
+import com.limaraya.raya.data.t
+
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.horizontalScroll
@@ -95,22 +97,22 @@ fun TimelineScreen(
     val selectionActions = remember(vm, context, launchRequest) {
         listOf(
             SelectionAction(
-                SelectionActionId.Bagikan, R.drawable.ic_share, "Bagikan",
+                SelectionActionId.Bagikan, R.drawable.ic_share, t("Share", "Bagikan"),
             ) { shareItemsState.value = vm.selectedItems(latestItems) },
             SelectionAction(
-                SelectionActionId.Favorit, R.drawable.ic_favorite, "Favorit",
+                SelectionActionId.Favorit, R.drawable.ic_favorite, t("Favorites", "Favorit"),
             ) {
                 vm.setFavoritesFor(vm.selectedItems(latestItems), favorite = true)
                 vm.clearSelection()
             },
             SelectionAction(
-                SelectionActionId.Arsip, R.drawable.ic_archive, "Arsip",
+                SelectionActionId.Arsip, R.drawable.ic_archive, t("Archive", "Arsip"),
             ) {
                 vm.setArchivedFor(vm.selectedItems(latestItems), archived = true)
                 vm.clearSelection()
             },
             SelectionAction(
-                SelectionActionId.Hapus, R.drawable.ic_delete, "Hapus",
+                SelectionActionId.Hapus, R.drawable.ic_delete, t("Delete", "Hapus"),
                 destructive = true,
             ) {
                 val chosen = vm.selectedItems(latestItems)
@@ -120,17 +122,17 @@ fun TimelineScreen(
             },
             SelectionAction(
                 SelectionActionId.PilihSemua, R.drawable.ic_done_all,
-                "Pilih semua",
+                t("Select all", "Pilih semua"),
             ) { vm.selectAll(latestItems) },
             SelectionAction(
                 SelectionActionId.Slideshow, R.drawable.ic_slideshow,
-                "Slideshow",
+                t("Slideshow", "Slideshow"),
             ) {
                 latestOnSlideshow(vm.selectedItems(latestItems))
                 vm.clearSelection()
             },
             SelectionAction(
-                SelectionActionId.Kolase, R.drawable.ic_dashboard, "Kolase",
+                SelectionActionId.Kolase, R.drawable.ic_dashboard, t("Collage", "Kolase"),
             ) {
                 latestOnCollage(
                     vm.selectedItems(latestItems).filter { !it.isVideo },
@@ -171,14 +173,14 @@ fun TimelineScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "${items.size} item · lokal, tanpa internet",
+                    t("${items.size} items · local, no internet", "${items.size} item · lokal, tanpa internet"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Box {
                 IconButton(onClick = { sortMenu = true }) {
-                    RayaIcon(R.drawable.ic_sort, contentDescription = "Urutkan")
+                    RayaIcon(R.drawable.ic_sort, contentDescription = t("Sort", "Urutkan"))
                 }
                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                     SortMode.entries.forEach { mode ->
@@ -202,7 +204,7 @@ fun TimelineScreen(
                 }
             }
             IconButton(onClick = onOpenSettings) {
-                RayaIcon(R.drawable.ic_settings, contentDescription = "Pengaturan")
+                RayaIcon(R.drawable.ic_settings, contentDescription = t("Settings", "Pengaturan"))
             }
         }
         if (prefs.settings.showMotif) {
@@ -286,18 +288,18 @@ fun TimelineScreen(
                     emptyContent = {
                         EmptyState(
                             title = when (filter) {
-                                MediaFilter.Favorit -> "Belum ada favorit"
-                                MediaFilter.Screenshot -> "Tidak ada screenshot"
-                                MediaFilter.Video -> "Tidak ada video"
-                                MediaFilter.Foto -> "Tidak ada foto"
-                                MediaFilter.Semua -> "Belum ada media"
+                                MediaFilter.Favorit -> t("No favorites yet", "Belum ada favorit")
+                                MediaFilter.Screenshot -> t("No screenshots", "Tidak ada screenshot")
+                                MediaFilter.Video -> t("No videos", "Tidak ada video")
+                                MediaFilter.Foto -> t("No photos", "Tidak ada foto")
+                                MediaFilter.Semua -> t("No media yet", "Belum ada media")
                             },
                             message = when (filter) {
                                 MediaFilter.Favorit ->
-                                    "Tandai foto dengan hati saat membukanya, " +
-                                        "atau lewat seleksi banyak item."
+                                    t("Mark photos with a heart when you open them, ", "Tandai foto dengan hati saat membukanya, ") +
+                                        t("or through multi-select.", "atau lewat seleksi banyak item.")
                                 else ->
-                                    "Foto dan video di perangkat ini akan muncul di sini."
+                                    t("Photos and videos on this device will appear here.", "Foto dan video di perangkat ini akan muncul di sini.")
                             },
                         )
                     },

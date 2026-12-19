@@ -1,5 +1,7 @@
 package com.limaraya.raya.feature.albums
 
+import com.limaraya.raya.data.t
+
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -137,7 +139,7 @@ fun AlbumsScreen(
 
     Column(Modifier.fillMaxSize()) {
         Text(
-            "Album",
+            t("Album", "Album"),
             Modifier.padding(start = 18.dp, top = 14.dp, bottom = 4.dp),
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
@@ -149,8 +151,8 @@ fun AlbumsScreen(
                 }
             } else {
                 EmptyState(
-                    title = "Belum ada album",
-                    message = "Folder foto dan video di perangkat ini akan muncul di sini.",
+                    title = t("No albums yet", "Belum ada album"),
+                    message = t("Photo and video folders on this device will appear here.", "Folder foto dan video di perangkat ini akan muncul di sini."),
                 )
             }
             return@Column
@@ -178,12 +180,12 @@ fun AlbumsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Album pintar",
+                            t("Smart albums", "Album pintar"),
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.titleMedium,
                         )
                         TextButton(onClick = { showNewSmart = true }) {
-                            Text("+ Buat")
+                            Text(t("+ Create", "+ Buat"))
                         }
                     }
                 }
@@ -225,7 +227,7 @@ fun AlbumsScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                "$count item · ${smart.query}",
+                                t("$count items · ${smart.query}", "$count item · ${smart.query}"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -237,7 +239,7 @@ fun AlbumsScreen(
             }
             item(span = { GridItemSpan(maxLineSpan) }, key = "albums-header") {
                 Text(
-                    "Folder di perangkat",
+                    t("Folders on this device", "Folder di perangkat"),
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
@@ -253,7 +255,7 @@ fun AlbumsScreen(
             if (hidden.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "hidden-header") {
                     Text(
-                        "Disembunyikan dari timeline",
+                        t("Hidden from timeline", "Disembunyikan dari timeline"),
                         Modifier.padding(top = 10.dp),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -278,20 +280,20 @@ fun AlbumsScreen(
         var query by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showNewSmart = false },
-            title = { Text("Album pintar baru") },
+            title = { Text(t("New smart album", "Album pintar baru")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = name, onValueChange = { name = it },
-                        label = { Text("Nama album") }, singleLine = true,
+                        label = { Text(t("Album name", "Nama album")) }, singleLine = true,
                     )
                     OutlinedTextField(
                         value = query, onValueChange = { query = it },
-                        label = { Text("Query, mis. video minggu lalu") },
+                        label = { Text(t("Query, e.g. video last week", "Query, mis. video minggu lalu")) },
                         singleLine = true,
                     )
                     Text(
-                        "Contoh: screenshot kemarin, >50mb, foto 2024, " +
+                        t("Examples: screenshot yesterday, >50mb, photo 2024, ", "Contoh: screenshot kemarin, >50mb, foto 2024, ") +
                             "tag:keluarga, rating:4",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -311,10 +313,10 @@ fun AlbumsScreen(
                         )
                         showNewSmart = false
                     },
-                ) { Text("Simpan") }
+                ) { Text(t("Save", "Simpan")) }
             },
             dismissButton = {
-                TextButton(onClick = { showNewSmart = false }) { Text("Batal") }
+                TextButton(onClick = { showNewSmart = false }) { Text(t("Cancel", "Batal")) }
             },
         )
     }
@@ -331,7 +333,7 @@ fun AlbumsScreen(
             title = { Text(smart.name) },
             text = {
                 Column {
-                    Text("${results.size} item · query: ${smart.query}")
+                    Text(t("${results.size} items · query: ${smart.query}", "${results.size} item · query: ${smart.query}"))
                     Spacer(Modifier.height(8.dp))
                     results.take(10).forEach { item ->
                         TextButton(onClick = {
@@ -348,15 +350,15 @@ fun AlbumsScreen(
                     TextButton(onClick = {
                         openSmart = null
                         onSlideshow(results)
-                    }) { Text("Slideshow") }
+                    }) { Text(t("Slideshow", "Slideshow")) }
                     TextButton(onClick = {
                         vm.deleteSmartAlbum(smart.id)
                         openSmart = null
-                    }) { Text("Hapus album") }
+                    }) { Text(t("Delete album", "Hapus album")) }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { openSmart = null }) { Text("Tutup") }
+                TextButton(onClick = { openSmart = null }) { Text(t("Close", "Tutup")) }
             },
         )
     }
@@ -395,7 +397,7 @@ private fun AlbumCell(
                 MediaThumb(
                     item = cover,
                     modifier = Modifier.fillMaxSize(),
-                    contentDescription = "Album ${album.name}",
+                    contentDescription = t("Album ${album.name}", "Album ${album.name}"),
                     cornerRadius = 20,
                     sizePx = coverSizePx,
                 )
@@ -403,7 +405,7 @@ private fun AlbumCell(
             if (album.pinned) {
                 RayaIcon(
                     R.drawable.ic_push_pin,
-                    contentDescription = "Disematkan",
+                    contentDescription = t("Pinned", "Disematkan"),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(8.dp)
@@ -414,7 +416,7 @@ private fun AlbumCell(
             if (album.hidden) {
                 RayaIcon(
                     R.drawable.ic_visibility_off,
-                    contentDescription = "Disembunyikan dari timeline",
+                    contentDescription = t("Hidden from timeline", "Disembunyikan dari timeline"),
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(8.dp)
@@ -433,7 +435,7 @@ private fun AlbumCell(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    "${album.count} item",
+                    t("${album.count} items", "${album.count} item"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -442,14 +444,14 @@ private fun AlbumCell(
                 IconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp)) {
                     RayaIcon(
                         R.drawable.ic_more_vert,
-                        contentDescription = "Opsi album ${album.name}",
+                        contentDescription = t("Album options ${album.name}", "Opsi album ${album.name}"),
                         modifier = Modifier.size(20.dp),
                     )
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
                         text = {
-                            Text(if (album.pinned) "Lepas sematan" else "Sematkan di atas")
+                            Text(if (album.pinned) t("Unpin", "Lepas sematan") else t("Pin to top", "Sematkan di atas"))
                         },
                         leadingIcon = {
                             RayaIcon(
@@ -463,8 +465,8 @@ private fun AlbumCell(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                if (album.hidden) "Tampilkan di timeline"
-                                else "Sembunyikan dari timeline",
+                                if (album.hidden) t("Show in timeline", "Tampilkan di timeline")
+                                else t("Hide from timeline", "Sembunyikan dari timeline"),
                             )
                         },
                         leadingIcon = {
@@ -518,17 +520,17 @@ fun AlbumDetailScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                RayaIcon(R.drawable.ic_arrow_back, contentDescription = "Kembali")
+                RayaIcon(R.drawable.ic_arrow_back, contentDescription = t("Back", "Kembali"))
             }
             Column {
                 Text(
-                    album?.name ?: "Album",
+                    album?.name ?: t("Album", "Album"),
                     style = MaterialTheme.typography.titleLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    "${album?.count ?: 0} item",
+                    t("${album?.count ?: 0} items", "${album?.count ?: 0} item"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -566,8 +568,8 @@ fun AlbumDetailScreen(
                 ),
                 emptyContent = {
                     EmptyState(
-                        title = "Album kosong",
-                        message = "Tidak ada media di album ini.",
+                        title = t("Album is empty", "Album kosong"),
+                        message = t("No media in this album.", "Tidak ada media di album ini."),
                     )
                 },
             )
@@ -585,25 +587,25 @@ fun AlbumDetailScreen(
                         actions = listOf(
                             SelectionAction(
                                 SelectionActionId.Bagikan, R.drawable.ic_share,
-                                "Bagikan",
+                                t("Share", "Bagikan"),
                             ) { shareItems = selectedItems },
                             SelectionAction(
                                 SelectionActionId.Favorit,
-                                R.drawable.ic_favorite, "Favorit",
+                                R.drawable.ic_favorite, t("Favorites", "Favorit"),
                             ) {
                                 vm.setFavoritesFor(selectedItems, favorite = true)
                                 vm.clearSelection()
                             },
                             SelectionAction(
                                 SelectionActionId.Arsip, R.drawable.ic_archive,
-                                "Arsip",
+                                t("Archive", "Arsip"),
                             ) {
                                 vm.setArchivedFor(selectedItems, archived = true)
                                 vm.clearSelection()
                             },
                             SelectionAction(
                                 SelectionActionId.Hapus, R.drawable.ic_delete,
-                                "Hapus", destructive = true,
+                                t("Delete", "Hapus"), destructive = true,
                             ) {
                                 launchRequest(
                                     trashRequest(
@@ -613,18 +615,18 @@ fun AlbumDetailScreen(
                             },
                             SelectionAction(
                                 SelectionActionId.PilihSemua,
-                                R.drawable.ic_done_all, "Pilih semua",
+                                R.drawable.ic_done_all, t("Select all", "Pilih semua"),
                             ) { vm.selectAll(items) },
                             SelectionAction(
                                 SelectionActionId.Slideshow,
-                                R.drawable.ic_slideshow, "Slideshow",
+                                R.drawable.ic_slideshow, t("Slideshow", "Slideshow"),
                             ) {
                                 onSlideshow(selectedItems)
                                 vm.clearSelection()
                             },
                             SelectionAction(
                                 SelectionActionId.Kolase,
-                                R.drawable.ic_dashboard, "Kolase",
+                                R.drawable.ic_dashboard, t("Collage", "Kolase"),
                             ) {
                                 onCollage(selectedItems.filter { !it.isVideo })
                                 vm.clearSelection()
@@ -680,12 +682,12 @@ fun TrashScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                RayaIcon(R.drawable.ic_arrow_back, contentDescription = "Kembali")
+                RayaIcon(R.drawable.ic_arrow_back, contentDescription = t("Back", "Kembali"))
             }
             Column(Modifier.weight(1f)) {
-                Text("Sampah", style = MaterialTheme.typography.titleLarge)
+                Text(t("Trash", "Sampah"), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "Item dihapus permanen otomatis oleh Android (±30 hari)",
+                    t("Android permanently deletes items automatically (±30 days)", "Item dihapus permanen otomatis oleh Android (±30 hari)"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -698,7 +700,7 @@ fun TrashScreen(
                         launchRequest(deleteRequest(context, trashed))
                     }
                 }) {
-                    Text("Kosongkan")
+                    Text(t("Empty", "Kosongkan"))
                 }
             }
         }
@@ -729,8 +731,8 @@ fun TrashScreen(
                 ),
                 emptyContent = {
                     EmptyState(
-                        title = "Sampah kosong",
-                        message = "Item yang kamu hapus akan singgah di sini dulu.",
+                        title = t("Trash is empty", "Sampah kosong"),
+                        message = t("Items you delete stop here first.", "Item yang kamu hapus akan singgah di sini dulu."),
                     )
                 },
             )
@@ -755,14 +757,14 @@ fun TrashScreen(
                         subtitle = if (
                             daysLeft != null && prefs.settings.trashShowDaysLeft
                         ) {
-                            "Sisa ±$daysLeft hari"
+                            t("±$daysLeft days left", "Sisa ±$daysLeft hari")
                         } else {
                             null
                         },
                         actions = listOf(
                             SelectionAction(
                                 SelectionActionId.Pulihkan,
-                                R.drawable.ic_restore_from_trash, "Pulihkan",
+                                R.drawable.ic_restore_from_trash, t("Restore", "Pulihkan"),
                             ) {
                                 launchRequest(
                                     trashRequest(context, chosen, trash = false),
@@ -770,14 +772,14 @@ fun TrashScreen(
                             },
                             SelectionAction(
                                 SelectionActionId.HapusPermanen,
-                                R.drawable.ic_delete_forever, "Hapus",
+                                R.drawable.ic_delete_forever, t("Delete", "Hapus"),
                                 destructive = true,
                             ) {
                                 launchRequest(deleteRequest(context, chosen))
                             },
                             SelectionAction(
                                 SelectionActionId.PilihSemua,
-                                R.drawable.ic_done_all, "Pilih semua",
+                                R.drawable.ic_done_all, t("Select all", "Pilih semua"),
                             ) { vm.selectAll(trashed) },
                         ),
                     )
@@ -795,11 +797,11 @@ fun TrashScreen(
     if (confirmEmpty) {
         AlertDialog(
             onDismissRequest = { confirmEmpty = false },
-            title = { Text("Kosongkan sampah?") },
+            title = { Text(t("Empty trash?", "Kosongkan sampah?")) },
             text = {
                 Text(
                     "${trashed.size} item akan dihapus permanen dan " +
-                        "tidak bisa dikembalikan.",
+                        t("cannot be undone.", "tidak bisa dikembalikan."),
                 )
             },
             confirmButton = {
@@ -810,10 +812,10 @@ fun TrashScreen(
                             launchRequest(deleteRequest(context, trashed))
                         }
                     },
-                ) { Text("Hapus permanen") }
+                ) { Text(t("Delete permanently", "Hapus permanen")) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmEmpty = false }) { Text("Batal") }
+                TextButton(onClick = { confirmEmpty = false }) { Text(t("Cancel", "Batal")) }
             },
         )
     }

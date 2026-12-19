@@ -11,6 +11,7 @@ class RayaSettingsTest {
     @Test
     fun `encode decode round trip mempertahankan semua field`() {
         val original = RayaSettings(
+            language = LanguageMode.Indonesia,
             albumColumns = 4,
             thumbCornerDp = 18,
             thumbSpacingDp = 9,

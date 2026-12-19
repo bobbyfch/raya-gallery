@@ -119,6 +119,10 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     /** Snapshot daftar yang sedang dibuka di viewer + indeks awal. */
     var viewerItems: List<MediaItem> = emptyList()
         private set
+    var editorItem: MediaItem? = null
+        private set
+
+    fun openEditor(item: MediaItem) { editorItem = item }
     var viewerStartIndex: Int = 0
         private set
 

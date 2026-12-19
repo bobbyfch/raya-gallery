@@ -1,5 +1,7 @@
 package com.limaraya.raya.feature.viewer
 
+import com.limaraya.raya.data.t
+
 import android.app.Activity
 import android.media.AudioManager
 import androidx.compose.animation.AnimatedVisibility
@@ -137,6 +139,7 @@ import kotlin.math.hypot
 fun ViewerScreen(
     vm: RayaViewModel,
     onBack: () -> Unit,
+    onOpenEditor: () -> Unit = {},
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -371,7 +374,7 @@ fun ViewerScreen(
                 IconButton(onClick = onBack) {
                     RayaIcon(
                         R.drawable.ic_arrow_back,
-                        contentDescription = "Kembali",
+                        contentDescription = t("Back", "Kembali"),
                         tint = Color.White,
                     )
                 }
@@ -393,7 +396,7 @@ fun ViewerScreen(
                     IconButton(onClick = { showMenu = true }) {
                         RayaIcon(
                             R.drawable.ic_more_vert,
-                            contentDescription = "Opsi lain",
+                            contentDescription = t("More options", "Opsi lain"),
                             tint = Color.White,
                         )
                     }
@@ -401,9 +404,26 @@ fun ViewerScreen(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
                     ) {
+                        if (!current.isVideo && !current.trashed) {
+                            DropdownMenuItem(
+                                text = { Text(t("Edit photo", "Edit foto")) },
+                                leadingIcon = {
+                                    RayaIcon(
+                                        R.drawable.ic_tune,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    vm.openEditor(current)
+                                    onOpenEditor()
+                                },
+                            )
+                        }
                         if (!current.isVideo) {
                             DropdownMenuItem(
-                                text = { Text("Jadikan wallpaper") },
+                                text = { Text(t("Set as wallpaper", "Jadikan wallpaper")) },
                                 leadingIcon = {
                                     RayaIcon(
                                         R.drawable.ic_wallpaper,
@@ -418,7 +438,7 @@ fun ViewerScreen(
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("Buka dengan aplikasi lain") },
+                            text = { Text(t("Open with another app", "Buka dengan aplikasi lain")) },
                             leadingIcon = {
                                 RayaIcon(
                                     R.drawable.ic_open_in_new,
@@ -432,7 +452,7 @@ fun ViewerScreen(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("Info & jejak privasi") },
+                            text = { Text(t("Info & privacy traces", "Info & jejak privasi")) },
                             leadingIcon = {
                                 RayaIcon(
                                     R.drawable.ic_info,
@@ -483,27 +503,27 @@ fun ViewerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (current.trashed) {
-                            ViewerAction(R.drawable.ic_restore_from_trash, "Pulihkan") {
+                            ViewerAction(R.drawable.ic_restore_from_trash, t("Restore", "Pulihkan")) {
                                 launchRequest(
                                     trashRequest(context, listOf(current), trash = false),
                                 )
                             }
-                            ViewerAction(R.drawable.ic_info, "Info") { showInfo = true }
+                            ViewerAction(R.drawable.ic_info, t("Info", "Info")) { showInfo = true }
                             ViewerAction(
                                 R.drawable.ic_delete_forever,
-                                "Hapus",
+                                t("Delete", "Hapus"),
                                 tint = MaterialTheme.colorScheme.error,
                             ) {
                                 launchRequest(deleteRequest(context, listOf(current)))
                             }
                         } else {
-                            ViewerAction(R.drawable.ic_share, "Bagikan") {
+                            ViewerAction(R.drawable.ic_share, t("Share", "Bagikan")) {
                                 showShare = true
                             }
                             val isFavorite = current.key in prefs.favorites
                             ViewerAction(
                                 R.drawable.ic_favorite,
-                                "Favorit",
+                                t("Favorites", "Favorit"),
                                 tint = if (isFavorite) {
                                     MaterialTheme.colorScheme.secondary
                                 } else {
@@ -517,8 +537,8 @@ fun ViewerScreen(
                                 }
                                 vm.toggleFavorite(current)
                             }
-                            ViewerAction(R.drawable.ic_info, "Info") { showInfo = true }
-                            ViewerAction(R.drawable.ic_delete, "Hapus") {
+                            ViewerAction(R.drawable.ic_info, t("Info", "Info")) { showInfo = true }
+                            ViewerAction(R.drawable.ic_delete, t("Delete", "Hapus")) {
                                 launchRequest(
                                     trashRequest(context, listOf(current), trash = true),
                                 )
@@ -540,7 +560,30 @@ fun ViewerScreen(
         )
     }
     if (showInfo) {
-        InfoSheet(vm = vm, item = current, onDismiss = { showInfo = false })
+        InfoSheet(
+            vm = vm,
+            item = current,
+            onDismiss = { showInfo = false },
+            onShare = {
+                showInfo = false
+                showShare = true
+            },
+            onEdit = if (current.isVideo || current.trashed) {
+                null
+            } else {
+                {
+                    showInfo = false
+                    vm.openEditor(current)
+                    onOpenEditor()
+                }
+            },
+            onToggleFavorite = { vm.toggleFavorite(current) },
+            onToggleArchive = { vm.toggleArchived(current) },
+            onDelete = {
+                showInfo = false
+                launchRequest(trashRequest(context, listOf(current), trash = true))
+            },
+        )
     }
 }
 
@@ -627,8 +670,18 @@ private fun Filmstrip(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InfoSheet(vm: RayaViewModel, item: MediaItem, onDismiss: () -> Unit) {
+private fun InfoSheet(
+    vm: RayaViewModel,
+    item: MediaItem,
+    onDismiss: () -> Unit,
+    onShare: () -> Unit,
+    onEdit: (() -> Unit)?,
+    onToggleFavorite: () -> Unit,
+    onToggleArchive: () -> Unit,
+    onDelete: () -> Unit,
+) {
     val context = LocalContext.current
+    val prefs by vm.prefs.collectAsState()
     var info by remember(item.key) { mutableStateOf<MediaInfo?>(null) }
     LaunchedEffect(item.key) {
         info = readMediaInfo(context, item)
@@ -640,49 +693,123 @@ private fun InfoSheet(vm: RayaViewModel, item: MediaItem, onDismiss: () -> Unit)
         Column(
             Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 30.dp),
         ) {
             Text(item.name, style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(14.dp))
-            InfoRow("Tanggal", fullDateLabel(item.sortTimeMs))
-            InfoRow("Ukuran", formatSize(item.sizeBytes))
-            if (item.width > 0 && item.height > 0) {
-                InfoRow("Dimensi", "${item.width} × ${item.height}")
-            }
-            if (item.isVideo && item.durationMs > 0) {
-                InfoRow("Durasi", formatDuration(item.durationMs))
-            }
-            InfoRow("Album", item.bucketName)
-            OrganizeSection(vm = vm, item = item)
-            if (item.relativePath.isNotBlank()) {
-                InfoRow("Lokasi file", item.relativePath)
-            }
-            info?.let { exif ->
-                exif.camera?.let { InfoRow("Kamera", it) }
-                exif.lens?.let { InfoRow("Lensa", it) }
-                val exposure = listOfNotNull(exif.aperture, exif.shutter, exif.iso)
-                    .joinToString(" · ")
-                if (exposure.isNotBlank()) InfoRow("Eksposur", exposure)
-                exif.focal?.let { InfoRow("Focal length", it) }
-                exif.software?.let { InfoRow("Perangkat lunak", it) }
-                exif.location?.let { InfoRow("Koordinat", it) }
-
-                Spacer(Modifier.height(16.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RayaIcon(
-                        R.drawable.ic_verified_user,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    Text(
-                        "Jejak privasi",
-                        style = MaterialTheme.typography.titleMedium,
+            Spacer(Modifier.height(10.dp))
+            // Aksi cepat
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DetailAction(
+                    R.drawable.ic_share,
+                    t("Share safe", "Bagikan aman"),
+                    Modifier.weight(1f),
+                    onShare,
+                )
+                if (onEdit != null) {
+                    DetailAction(
+                        R.drawable.ic_tune,
+                        t("Edit", "Edit"),
+                        Modifier.weight(1f),
+                        onEdit,
                     )
                 }
-                Spacer(Modifier.height(8.dp))
+                DetailAction(
+                    R.drawable.ic_favorite,
+                    t("Favorite", "Favorit"),
+                    Modifier.weight(1f),
+                    onToggleFavorite,
+                    active = item.key in prefs.favorites,
+                )
+                DetailAction(
+                    R.drawable.ic_archive,
+                    t("Archive", "Arsip"),
+                    Modifier.weight(1f),
+                    onToggleArchive,
+                    active = item.key in prefs.archived,
+                )
+                DetailAction(
+                    R.drawable.ic_delete,
+                    t("Delete", "Hapus"),
+                    Modifier.weight(1f),
+                    onDelete,
+                )
+            }
+
+            DetailGroup(t("Summary", "Ringkasan"))
+            InfoRow(t("Date", "Tanggal"), fullDateLabel(item.sortTimeMs))
+            InfoRow(t("Size", "Ukuran"), formatSize(item.sizeBytes))
+            if (item.width > 0 && item.height > 0) {
+                InfoRow(t("Dimensions", "Dimensi"), "${item.width} × ${item.height}")
+            }
+            if (item.isVideo && item.durationMs > 0) {
+                InfoRow(t("Duration", "Durasi"), formatDuration(item.durationMs))
+            }
+            InfoRow("Album", item.bucketName)
+            if (item.mimeType.isNotBlank()) {
+                InfoRow(t("Type", "Jenis"), item.mimeType)
+            }
+
+            val exif = info
+            if (exif == null) {
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text(t("Reading metadata…", "Membaca metadata…"))
+                }
+            } else {
+                // Asal-usul AI + jejak privasi
+                DetailGroup(t("Origin & privacy traces", "Asal-usul & jejak privasi"))
+                if (exif.aiName != null) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.errorContainer)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        RayaIcon(
+                            R.drawable.ic_auto_awesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                        Column {
+                            Text(
+                                if (exif.aiName == "AI") {
+                                    t("AI-generated", "Hasil AI")
+                                } else {
+                                    "AI · ${exif.aiName}"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            Text(
+                                t(
+                                    "Detected from file metadata" +
+                                        (exif.aiEvidence?.let { " ($it)" } ?: "") +
+                                        ". Safe Share strips this label from the copy.",
+                                    "Terdeteksi dari metadata file" +
+                                        (exif.aiEvidence?.let { " ($it)" } ?: "") +
+                                        ". Bagikan Aman membersihkan label ini dari salinan.",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
                 if (exif.traces.isEmpty()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -694,7 +821,12 @@ private fun InfoSheet(vm: RayaViewModel, item: MediaItem, onDismiss: () -> Unit)
                             modifier = Modifier.size(19.dp),
                             tint = MaterialTheme.colorScheme.primary,
                         )
-                        Text("Tidak ada jejak GPS/label AI yang terdeteksi.")
+                        Text(
+                            t(
+                                "No GPS/AI-label traces detected.",
+                                "Tidak ada jejak GPS/label AI yang terdeteksi.",
+                            ),
+                        )
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -703,21 +835,128 @@ private fun InfoSheet(vm: RayaViewModel, item: MediaItem, onDismiss: () -> Unit)
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Deteksi lokal dari EXIF dan penanda header file. " +
-                        "Bukan validasi C2PA penuh, dan watermark visual " +
-                        "yang menempel di gambar tidak terdeteksi cara ini. " +
-                        "Pakai Bagikan → Aman untuk mengirim salinan bersih.",
+                    t(
+                        "Local detection from EXIF and file header markers. " +
+                            "Not full C2PA validation, and visual watermarks " +
+                            "embedded in the image are not detected this way. " +
+                            "Use Share → Safe to send a clean copy.",
+                        "Deteksi lokal dari EXIF dan penanda header file. " +
+                            "Bukan validasi C2PA penuh, dan watermark visual " +
+                            "yang menempel di gambar tidak terdeteksi cara ini. " +
+                            "Pakai Bagikan → Aman untuk mengirim salinan bersih.",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            } ?: Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Text("Membaca metadata…")
+
+                val hasCamera = listOf(
+                    exif.camera, exif.lens, exif.aperture, exif.shutter,
+                    exif.iso, exif.focal, exif.software,
+                ).any { !it.isNullOrBlank() }
+                if (hasCamera) {
+                    DetailGroup(t("Camera", "Kamera"))
+                    exif.camera?.let { InfoRow(t("Camera", "Kamera"), it) }
+                    exif.lens?.let { InfoRow(t("Lens", "Lensa"), it) }
+                    val exposure = listOfNotNull(exif.aperture, exif.shutter, exif.iso)
+                        .joinToString(" · ")
+                    if (exposure.isNotBlank()) InfoRow(t("Exposure", "Eksposur"), exposure)
+                    exif.focal?.let { InfoRow("Focal length", it) }
+                    exif.software?.let { InfoRow(t("Software", "Perangkat lunak"), it) }
+                }
+
+                exif.location?.let { location ->
+                    DetailGroup(t("Location", "Lokasi"))
+                    InfoRow(t("Coordinates", "Koordinat"), location)
+                    TextButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse("geo:$location?q=$location"),
+                                    ),
+                                )
+                            }
+                        },
+                    ) {
+                        Text(t("Open in maps app", "Buka di aplikasi peta"))
+                    }
+                }
             }
+
+            if (item.relativePath.isNotBlank()) {
+                DetailGroup(t("File", "Berkas"))
+                InfoRow(t("File location", "Lokasi file"), item.relativePath)
+            }
+
+            OrganizeSection(vm = vm, item = item)
         }
+    }
+}
+
+@Composable
+private fun DetailGroup(title: String) {
+    Spacer(Modifier.height(18.dp))
+    Text(
+        title,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    Spacer(Modifier.height(6.dp))
+}
+
+@Composable
+private fun DetailAction(
+    icon: Int,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    active: Boolean = false,
+) {
+    val interaction = remember(label) {
+        androidx.compose.foundation.interaction.MutableInteractionSource()
+    }
+    Column(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                if (active) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                },
+            )
+            .pressScale(interaction, pressedScale = 0.94f)
+            .clickable(
+                interactionSource = interaction,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onClick,
+            )
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        RayaIcon(
+            icon,
+            contentDescription = label,
+            modifier = Modifier.size(22.dp),
+            tint = if (active) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            label,
+            fontSize = 11.sp,
+            maxLines = 1,
+            color = if (active) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+        )
     }
 }
 
@@ -1094,8 +1333,12 @@ private fun PhotoPage(
         )
         if (loadError) {
             Text(
-                "Foto tidak bisa dibuka. Berkas mungkin sudah " +
-                    "dihapus atau izinnya dicabut.",
+                t(
+                    "This photo cannot be opened. The file may have been " +
+                        "deleted or its permission revoked.",
+                    "Foto tidak bisa dibuka. Berkas mungkin sudah " +
+                        "dihapus atau izinnya dicabut.",
+                ),
                 color = Color.White,
                 modifier = Modifier.padding(32.dp),
             )
@@ -1155,9 +1398,14 @@ private fun VideoPage(
                     error: androidx.media3.common.PlaybackException,
                 ) {
                     playing = false
-                    playerError = "Video tidak bisa diputar. Berkas " +
-                        "mungkin rusak, sudah dihapus, atau formatnya " +
-                        "tidak didukung perangkat."
+                    playerError = t(
+                        "This video cannot be played. The file may be " +
+                            "damaged, deleted, or in a format this " +
+                            "device does not support.",
+                        "Video tidak bisa diputar. Berkas " +
+                            "mungkin rusak, sudah dihapus, atau formatnya " +
+                            "tidak didukung perangkat.",
+                    )
                 }
             })
             exo.setMediaItem(ExoMediaItem.fromUri(item.uri))
@@ -1292,7 +1540,7 @@ private fun VideoPage(
                                 .coerceIn(0.02f, 1f)
                             attrs.screenBrightness = next
                             window.attributes = attrs
-                            indicator = "Kecerahan ${(next * 100).toInt()}%"
+                            indicator = t("Brightness ${(next * 100).toInt()}%", "Kecerahan ${(next * 100).toInt()}%")
                         }
                     } else if (audio != null && currentSettings.gestureVolume) {
                         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -1398,7 +1646,7 @@ private fun VideoPage(
                     }) {
                         RayaIcon(
                             R.drawable.ic_replay_10,
-                            contentDescription = "Mundur ${settings.seekStepSeconds} detik",
+                            contentDescription = t("Back ${settings.seekStepSeconds} seconds", "Mundur ${settings.seekStepSeconds} detik"),
                             tint = Color.White,
                         )
                     }
@@ -1414,7 +1662,7 @@ private fun VideoPage(
                     }) {
                         RayaIcon(
                             if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow,
-                            contentDescription = if (playing) "Jeda" else "Putar",
+                            contentDescription = if (playing) t("Pause", "Jeda") else t("Play", "Putar"),
                             modifier = Modifier.size(34.dp),
                             tint = Color.White,
                         )
@@ -1427,7 +1675,7 @@ private fun VideoPage(
                     }) {
                         RayaIcon(
                             R.drawable.ic_forward_10,
-                            contentDescription = "Maju ${settings.seekStepSeconds} detik",
+                            contentDescription = t("Forward ${settings.seekStepSeconds} seconds", "Maju ${settings.seekStepSeconds} detik"),
                             tint = Color.White,
                         )
                     }
@@ -1452,7 +1700,7 @@ private fun VideoPage(
                     }) {
                         RayaIcon(
                             R.drawable.ic_picture_in_picture_alt,
-                            contentDescription = "Gambar dalam gambar",
+                            contentDescription = t("Picture in picture", "Gambar dalam gambar"),
                             tint = Color.White,
                         )
                     }
@@ -1491,7 +1739,7 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
     val archived = item.key in prefs.archived
 
     Spacer(Modifier.height(16.dp))
-    Text("Organisasi", style = MaterialTheme.typography.titleMedium)
+    Text(t("Organize", "Organisasi"), style = MaterialTheme.typography.titleMedium)
     Spacer(Modifier.height(6.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Rating", Modifier.size(width = 118.dp, height = 20.dp),
@@ -1505,7 +1753,7 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
             ) {
                 RayaIcon(
                     R.drawable.ic_favorite,
-                    contentDescription = "Bintang $star",
+                    contentDescription = t("$star stars", "Bintang $star"),
                     modifier = Modifier.size(20.dp),
                     tint = if (star <= meta.rating) {
                         MaterialTheme.colorScheme.secondary
@@ -1519,7 +1767,7 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
     OutlinedTextField(
         value = tagsText,
         onValueChange = { tagsText = it; metaEdited = true },
-        label = { Text("Tag (pisahkan koma)") },
+        label = { Text(t("Tags (comma-separated)", "Tag (pisahkan koma)")) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
@@ -1527,7 +1775,7 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
     OutlinedTextField(
         value = caption,
         onValueChange = { caption = it; metaEdited = true },
-        label = { Text("Caption / catatan") },
+        label = { Text(t("Caption / note", "Caption / catatan")) },
         modifier = Modifier.fillMaxWidth(),
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1541,23 +1789,23 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
                 ),
             )
             metaEdited = false
-            status = "Tag & caption tersimpan lokal."
-        }) { Text("Simpan tag") }
+            status = t("Tags & caption saved locally.", "Tag & caption tersimpan lokal.")
+        }) { Text(t("Save tags", "Simpan tag")) }
         TextButton(onClick = { vm.toggleArchived(item) }) {
-            Text(if (archived) "Keluarkan dari arsip" else "Arsipkan")
+            Text(if (archived) t("Remove from archive", "Keluarkan dari arsip") else t("Archive", "Arsipkan"))
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = { showRename = true }) { Text("Ganti nama") }
-        TextButton(onClick = { showMoveCopy = true }) { Text("Pindah / salin album") }
+        TextButton(onClick = { showRename = true }) { Text(t("Rename", "Ganti nama")) }
+        TextButton(onClick = { showMoveCopy = true }) { Text(t("Move / copy to album", "Pindah / salin album")) }
         TextButton(onClick = {
             scope.launch {
                 status = MediaOps.setDateTaken(
                     context, item, System.currentTimeMillis(),
-                ) ?: "Tanggal diubah ke hari ini. Muat ulang timeline untuk melihatnya."
+                ) ?: t("Date set to today. Reload the timeline to see it.", "Tanggal diubah ke hari ini. Muat ulang timeline untuk melihatnya.")
                 vm.reload()
             }
-        }) { Text("Tanggal = hari ini") }
+        }) { Text(t("Date = today", "Tanggal = hari ini")) }
     }
     status?.let {
         Text(it, style = MaterialTheme.typography.bodySmall,
@@ -1568,11 +1816,11 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
         var name by remember { mutableStateOf(item.name.substringBeforeLast('.')) }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showRename = false },
-            title = { Text("Ganti nama") },
+            title = { Text(t("Rename", "Ganti nama")) },
             text = {
                 OutlinedTextField(
                     value = name, onValueChange = { name = it },
-                    label = { Text("Nama baru") }, singleLine = true,
+                    label = { Text(t("New name", "Nama baru")) }, singleLine = true,
                 )
             },
             confirmButton = {
@@ -1580,13 +1828,13 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
                     showRename = false
                     scope.launch {
                         status = MediaOps.rename(context, item, name)
-                            ?: "Nama diganti. Muat ulang untuk melihatnya."
+                            ?: t("Renamed. Reload to see it.", "Nama diganti. Muat ulang untuk melihatnya.")
                         vm.reload()
                     }
-                }) { Text("Simpan") }
+                }) { Text(t("Save", "Simpan")) }
             },
             dismissButton = {
-                TextButton(onClick = { showRename = false }) { Text("Batal") }
+                TextButton(onClick = { showRename = false }) { Text(t("Cancel", "Batal")) }
             },
         )
     }
@@ -1595,7 +1843,7 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
         var newAlbum by remember { mutableStateOf("") }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showMoveCopy = false },
-            title = { Text("Pindah / salin ke album") },
+            title = { Text(t("Move / copy to album", "Pindah / salin ke album")) },
             text = {
                 Column(
                     Modifier
@@ -1616,10 +1864,10 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
                                         ?.ifBlank { MediaOps.albumPath(album.name) }
                                         ?: MediaOps.albumPath(album.name)
                                     status = MediaOps.moveToFolder(context, item, path)
-                                        ?: "Dipindah ke ${album.name}."
+                                        ?: t("Moved to ${album.name}.", "Dipindah ke ${album.name}.")
                                     vm.reload()
                                 }
-                            }) { Text("Pindah") }
+                            }) { Text(t("Move", "Pindah")) }
                             TextButton(onClick = {
                                 showMoveCopy = false
                                 scope.launch {
@@ -1627,16 +1875,16 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
                                         ?.ifBlank { MediaOps.albumPath(album.name) }
                                         ?: MediaOps.albumPath(album.name)
                                     status = MediaOps.copyToFolder(context, item, path)
-                                        ?: "Disalin ke ${album.name}."
+                                        ?: t("Copied to ${album.name}.", "Disalin ke ${album.name}.")
                                     vm.reload()
                                 }
-                            }) { Text("Salin") }
+                            }) { Text(t("Copy", "Salin")) }
                         }
                     }
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = newAlbum, onValueChange = { newAlbum = it },
-                        label = { Text("Album baru (nama folder)") },
+                        label = { Text(t("New album (folder name)", "Album baru (nama folder)")) },
                         singleLine = true, modifier = Modifier.fillMaxWidth(),
                     )
                     Row {
@@ -1647,11 +1895,11 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
                                 scope.launch {
                                     status = MediaOps.moveToFolder(
                                         context, item, MediaOps.albumPath(newAlbum),
-                                    ) ?: "Dipindah ke album baru $newAlbum."
+                                    ) ?: t("Moved to new album $newAlbum.", "Dipindah ke album baru $newAlbum.")
                                     vm.reload()
                                 }
                             },
-                        ) { Text("Pindah ke baru") }
+                        ) { Text(t("Move to new", "Pindah ke baru")) }
                         TextButton(
                             enabled = newAlbum.isNotBlank(),
                             onClick = {
@@ -1659,17 +1907,17 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
                                 scope.launch {
                                     status = MediaOps.copyToFolder(
                                         context, item, MediaOps.albumPath(newAlbum),
-                                    ) ?: "Disalin ke album baru $newAlbum."
+                                    ) ?: t("Copied to new album $newAlbum.", "Disalin ke album baru $newAlbum.")
                                     vm.reload()
                                 }
                             },
-                        ) { Text("Salin ke baru") }
+                        ) { Text(t("Copy to new", "Salin ke baru")) }
                     }
                 }
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { showMoveCopy = false }) { Text("Tutup") }
+                TextButton(onClick = { showMoveCopy = false }) { Text(t("Close", "Tutup")) }
             },
         )
     }

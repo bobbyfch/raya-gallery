@@ -1,5 +1,7 @@
 package com.limaraya.raya.feature.tools
 
+import com.limaraya.raya.data.t
+
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -107,7 +109,7 @@ fun ToolsScreen(
             fontWeight = FontWeight.Bold,
         )
         Text(
-            "semua yang bukan album, di satu tempat",
+            t("everything that is not an album, in one place", "semua yang bukan album, di satu tempat"),
             Modifier.padding(start = 18.dp, top = 2.dp, bottom = 6.dp),
             fontFamily = FrauncesAccentFamily,
             fontStyle = FontStyle.Italic,
@@ -174,8 +176,8 @@ fun ToolsScreen(
             }
             item(key = "tools-note") {
                 Text(
-                    "Semua tools berjalan lokal di perangkat ini. " +
-                        "Raya tidak punya izin internet.",
+                    t("All tools run locally on this device. ", "Semua tools berjalan lokal di perangkat ini. ") +
+                        t("Raya has no internet permission.", "Raya tidak punya izin internet."),
                     Modifier.padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -287,38 +289,38 @@ fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Dashboard privasi") },
+        title = { Text(t("Privacy dashboard", "Dashboard privasi")) },
         text = {
             val r = report
             if (r == null) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    Text("Memindai lokal ${progress.first}/${progress.second} item…")
+                    Text(t("Scanning locally ${progress.first}/${progress.second} items…", "Memindai lokal ${progress.first}/${progress.second} item…"))
                     Text(
-                        "Pemindaian hanya membaca header file di perangkat ini.",
+                        t("The scan only reads file headers on this device.", "Pemindaian hanya membaca header file di perangkat ini."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Total dipindai: ${r.scanned} dari ${r.total} item")
-                    Text("Ber-GPS: ${r.withGps} item")
-                    Text("Berlabel AI/C2PA: ${r.withAiLabel} item")
+                    Text(t("Scanned: ${r.scanned} of ${r.total} items", "Total dipindai: ${r.scanned} dari ${r.total} item"))
+                    Text(t("With GPS: ${r.withGps} items", "Ber-GPS: ${r.withGps} item"))
+                    Text(t("AI/C2PA labeled: ${r.withAiLabel} items", "Berlabel AI/C2PA: ${r.withAiLabel} item"))
                     if (r.perAlbum.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Album paling banyak jejak:",
+                            t("Albums with the most traces:", "Album paling banyak jejak:"),
                             fontWeight = FontWeight.SemiBold,
                         )
                         r.perAlbum.forEach { (name, count) ->
-                            Text("• $name — $count item")
+                            Text(t("• $name — $count items", "• $name — $count item"))
                         }
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Bagikan lewat mode Aman/Aman+ untuk mengirim salinan " +
-                            "tanpa jejak. Ukuran library: " +
+                        t("Share with Safe/Safe+ mode to send a copy ", "Bagikan lewat mode Aman/Aman+ untuk mengirim salinan ") +
+                            t("without traces. Library size: ", "tanpa jejak. Ukuran library: ") +
                             formatSize(items.sumOf { it.sizeBytes }) + ".",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -327,7 +329,7 @@ fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Tutup") }
+            TextButton(onClick = onDismiss) { Text(t("Close", "Tutup")) }
         },
     )
 }

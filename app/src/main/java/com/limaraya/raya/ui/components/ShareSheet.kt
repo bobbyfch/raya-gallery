@@ -1,5 +1,7 @@
 package com.limaraya.raya.ui.components
 
+import com.limaraya.raya.data.t
+
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -66,25 +68,66 @@ fun TraceBadge(trace: Trace, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         RayaIcon(
-            R.drawable.ic_location_on,
+            when {
+                trace.label.startsWith("AI") || trace.label.contains("C2PA") ->
+                    R.drawable.ic_auto_awesome
+                trace.label.contains("GPS") -> R.drawable.ic_location_on
+                else -> R.drawable.ic_shield
+            },
             contentDescription = null,
             modifier = Modifier.size(18.dp),
             tint = MaterialTheme.colorScheme.onErrorContainer,
         )
         Column {
             Text(
-                trace.label,
+                traceDisplayLabel(trace.label),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onErrorContainer,
             )
             Text(
-                trace.detail,
+                traceDisplayDetail(trace.detail),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
             )
         }
     }
+}
+
+/** Label jejak internal (Indonesia) -> tampil dwibahasa. */
+private fun traceDisplayLabel(label: String): String = when {
+    label == "Lokasi GPS" -> t("GPS location", "Lokasi GPS")
+    label == "Label AI / C2PA" -> t("AI / C2PA label", "Label AI / C2PA")
+    label == "Metadata XMP" -> t("XMP metadata", "Metadata XMP")
+    label == "Metadata IPTC" -> t("IPTC metadata", "Metadata IPTC")
+    label == "Info perangkat" -> t("Device info", "Info perangkat")
+    else -> label
+}
+
+private fun traceDisplayDetail(detail: String): String = when {
+    detail.startsWith("Sumber AI terdeteksi") -> detail.replace(
+        "Sumber AI terdeteksi dari metadata",
+        t("AI source detected from metadata", "Sumber AI terdeteksi dari metadata"),
+    )
+    detail.startsWith("Koordinat tersimpan") -> detail.replace(
+        "Koordinat tersimpan di EXIF",
+        t("Coordinates stored in EXIF", "Koordinat tersimpan di EXIF"),
+    )
+    detail == "Content Credentials / penanda AI terdeteksi di file" -> t(
+        "Content Credentials / AI marker detected in the file",
+        "Content Credentials / penanda AI terdeteksi di file",
+    )
+    detail == "Blok XMP tersimpan di file" ->
+        t("XMP block stored in the file", "Blok XMP tersimpan di file")
+    detail == "Blok IPTC/Photoshop tersimpan di file" ->
+        t("IPTC/Photoshop block stored in the file", "Blok IPTC/Photoshop tersimpan di file")
+    detail == "Penanda GPS ditemukan di metadata file" ->
+        t("GPS marker found in file metadata", "Penanda GPS ditemukan di metadata file")
+    detail == "Merek/model kamera ada di EXIF" ->
+        t("Camera make/model is in EXIF", "Merek/model kamera ada di EXIF")
+    detail == "Koordinat masih ada di EXIF" ->
+        t("Coordinates are still in EXIF", "Koordinat masih ada di EXIF")
+    else -> detail
 }
 
 fun shareUris(context: Context, uris: List<Uri>, mimeTypes: List<String>) {
@@ -112,7 +155,7 @@ fun shareUris(context: Context, uris: List<Uri>, mimeTypes: List<String>) {
     uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
     intent.clipData = clip
     runCatching {
-        context.startActivity(Intent.createChooser(intent, "Bagikan lewat"))
+        context.startActivity(Intent.createChooser(intent, t("Share via", "Bagikan lewat")))
     }
 }
 
@@ -182,7 +225,7 @@ fun ShareSheet(
                 )
                 Spacer(Modifier.size(10.dp))
                 Text(
-                    if (items.size == 1) "Bagikan" else "Bagikan ${items.size} item",
+                    if (items.size == 1) t("Share", "Bagikan") else t("Share ${items.size} items", "Bagikan ${items.size} item"),
                     style = MaterialTheme.typography.titleLarge,
                 )
             }
@@ -194,7 +237,7 @@ fun ShareSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text("Memeriksa jejak di file…")
+                    Text(t("Checking the file for traces…", "Memeriksa jejak di file…"))
                 }
                 traces!!.isEmpty() -> Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -206,7 +249,7 @@ fun ShareSheet(
                         modifier = Modifier.size(20.dp),
                         tint = MaterialTheme.colorScheme.primary,
                     )
-                    Text("Tidak ada jejak GPS/label AI yang terdeteksi.")
+                    Text(t("No GPS/AI-label traces detected.", "Tidak ada jejak GPS/label AI yang terdeteksi."))
                 }
                 else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     traces!!.forEach { TraceBadge(it, Modifier.fillMaxWidth()) }
@@ -246,22 +289,22 @@ fun ShareSheet(
             Text(
                 when (mode) {
                     ShareMode.Aman ->
-                        "Salinan tanpa GPS/EXIF/XMP/IPTC/label AI, nama file " +
-                            "dinetralkan. File asli tidak disentuh." +
+                        t("A copy without GPS/EXIF/XMP/IPTC/AI labels, with a neutral ", "Salinan tanpa GPS/EXIF/XMP/IPTC/label AI, nama file ") +
+                            t("file name. The original is untouched.", "dinetralkan. File asli tidak disentuh.") +
                             if (hasVideo) {
-                                " Video belum bisa dibersihkan lokal, " +
-                                    "dikirim apa adanya."
+                                t(" Videos cannot be cleaned locally yet, ", " Video belum bisa dibersihkan lokal, ") +
+                                    t("they are sent as-is.", "dikirim apa adanya.")
                             } else {
                                 ""
                             }
                     ShareMode.Asli ->
-                        "File apa adanya, termasuk metadata di dalamnya."
+                        t("The file as-is, including its metadata.", "File apa adanya, termasuk metadata di dalamnya.")
                     ShareMode.AmanPlus ->
                         "Seperti Aman, plus diperkecil maks ${settings.amanPlusMaxSide}px, " +
                             "kualitas ${settings.amanPlusQuality}, format " +
                             "${settings.amanPlusFormat.label}. File asli tidak disentuh." +
                             if (hasVideo) {
-                                " Video belum bisa dibersihkan lokal, dikirim apa adanya."
+                                t(" Videos cannot be cleaned locally yet and are sent as-is.", " Video belum bisa dibersihkan lokal, dikirim apa adanya.")
                             } else {
                                 ""
                             }
@@ -293,14 +336,14 @@ fun ShareSheet(
                         return@Button
                     }
                     val gpsTrace = traces?.any {
-                        it.label.contains("GPS", true) || it.label.contains("lokasi", true)
+                        it.label.contains("GPS", true) || it.label.contains(t("location", "lokasi"), true)
                     } == true
                     if (mode == ShareMode.Asli && settings.warnShareOriginalGps &&
                         gpsTrace && !confirmOriginal
                     ) {
                         confirmOriginal = true
-                        status = "File ini terdeteksi ber-GPS. Ketuk Bagikan asli " +
-                            "sekali lagi bila memang sengaja, atau pilih Aman."
+                        status = t("This file contains GPS. Tap Share original ", "File ini terdeteksi ber-GPS. Ketuk Bagikan asli ") +
+                            t("once more if that is intentional, or choose Safe.", "sekali lagi bila memang sengaja, atau pilih Aman.")
                     } else if (mode == ShareMode.Asli) {
                         shareUris(context, items.map { it.uri }, items.map { it.mimeType })
                         onShared()
@@ -334,8 +377,8 @@ fun ShareSheet(
                             busy = false
                             when {
                                 uris.isEmpty() ->
-                                    status = "Gagal membuat salinan bersih. " +
-                                        "Coba mode Asli."
+                                    status = t("Failed to create a clean copy. ", "Gagal membuat salinan bersih. ") +
+                                        t("Try Original mode.", "Coba mode Asli.")
                                 remaining > 0 || failed > 0 -> {
                                     // Jangan langsung kirim: pesan ini dulu
                                     // tertutup chooser+onDismiss sebelum
@@ -371,13 +414,13 @@ fun ShareSheet(
                         color = Color.White,
                     )
                     Spacer(Modifier.size(10.dp))
-                    Text("Membersihkan…")
+                    Text(t("Cleaning…", "Membersihkan…"))
                 } else {
                     Text(
                         when {
-                            prepared != null -> "Tetap bagikan"
-                            mode == ShareMode.Asli -> "Bagikan asli"
-                            else -> "Bagikan versi aman"
+                            prepared != null -> t("Share anyway", "Tetap bagikan")
+                            mode == ShareMode.Asli -> t("Share original", "Bagikan asli")
+                            else -> t("Share safe version", "Bagikan versi aman")
                         },
                     )
                 }

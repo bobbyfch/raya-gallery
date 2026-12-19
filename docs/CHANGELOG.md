@@ -4,10 +4,37 @@ What changed in each version, written for users. GitHub release
 descriptions are taken automatically from the matching version section
 in this file.
 
-## Unreleased — four menus, one bar, smoother motion
+## Unreleased — bilingual, smarter badges, photo editor
 
 In the latest Nightly; these changes become the next milestone
 Release (v0.4.0) only after they are tested on a real device.
+
+- Raya now speaks English and Indonesian. English is the default;
+  switch anytime in Settings → Appearance (or follow your system
+  language) and the whole app changes instantly, dates included.
+- Settings is no longer one long scroll: pick a category, then
+  adjust inside it. Search still jumps straight to any setting,
+  and the live preview has its own collapsible panel with a true
+  1:1 grid preview.
+- AI-generated photos and videos now wear a small badge naming
+  their source when the file metadata says so — "AI · Gemini",
+  "AI · ChatGPT", Midjourney, Firefly, and friends — instead of a
+  generic mark. The location badge shrank to a quiet dot. Both
+  can be switched off in Settings.
+- Photo details are grouped: summary, origin and privacy traces,
+  camera, location (with an open-in-maps button), file, and
+  organizing — plus quick actions for safe share, edit, favorite,
+  archive, and delete.
+- New photo editor: crop (free, 1:1, 4:5, 3:2, 16:9, original),
+  rotate, flip, straighten, eleven adjustments, and film-look
+  filters with parody names (Fujiyama, Leika, Kodok…) built from
+  our own colour matrices. Hold to compare, undo anytime, and
+  saving always creates a new copy in Pictures/Raya — the
+  original is never touched, GPS is not carried over, and an AI
+  origin note is kept honest in the copy.
+- About now shows the exact version (Nightly suffix included) and
+  a check-for-updates button that opens GitHub Releases in your
+  browser — Raya itself still has no internet permission.
 
 - Four clear menus: Timeline, Album, Tools, Search. Album is only
   albums now — Trash, Vault, cleanup, Archive, Favorites, Memories,

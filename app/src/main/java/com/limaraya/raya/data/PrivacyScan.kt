@@ -87,7 +87,7 @@ suspend fun scanPrivacy(
                     val labels = scanItemLabels(resolver, item)
                     if (labels.isNotEmpty()) {
                         if (labels.any { it == "Lokasi GPS" }) withGps.incrementAndGet()
-                        if (labels.any { it.contains("AI") || it.contains("C2PA") }) {
+                        if (labels.any { it.startsWith("AI") || it.contains("C2PA") }) {
                             withAiLabel.incrementAndGet()
                         }
                         albumTraced

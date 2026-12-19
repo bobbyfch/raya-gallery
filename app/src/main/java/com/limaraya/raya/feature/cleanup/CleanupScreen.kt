@@ -1,5 +1,7 @@
 package com.limaraya.raya.feature.cleanup
 
+import com.limaraya.raya.data.t
+
 import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
@@ -302,7 +304,7 @@ fun CleanupScreen(
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
                 TextButton(onClick = { scanJob?.cancel() }) {
-                    Text("Batalkan pemindaian")
+                    Text(t("Cancel scan", "Batalkan pemindaian"))
                 }
             }
         }
@@ -460,7 +462,7 @@ fun CleanupScreen(
                                     .padding(24.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("Mengelompokkan foto mirip…")
+                                Text(t("Grouping similar photos…", "Mengelompokkan foto mirip…"))
                             }
                             similarGroups.isEmpty() -> Column(Modifier.fillMaxSize()) {
                                 EmptyState(
@@ -567,7 +569,7 @@ fun CleanupScreen(
         val selectedKeepers = selectedItems.count { it.key in keeperKeys }
         AlertDialog(
             onDismissRequest = { showConfirm = false },
-            title = { Text("Pindah ke sampah?") },
+            title = { Text(t("Move to trash?", "Pindah ke sampah?")) },
             text = {
                 Text(
                     "${selectedItems.size} item (${formatSize(selectedSize)}) akan " +
@@ -592,12 +594,12 @@ fun CleanupScreen(
                         }
                     },
                 ) {
-                    Text("Pindah ke sampah")
+                    Text(t("Move to trash", "Pindah ke sampah"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showConfirm = false }) {
-                    Text("Batal")
+                    Text(t("Cancel", "Batal"))
                 }
             },
         )
@@ -653,7 +655,7 @@ private fun RescanButton(enabled: Boolean, onRescan: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Button(onClick = onRescan, enabled = enabled) {
-            Text("Pindai ulang")
+            Text(t("Scan again", "Pindai ulang"))
         }
     }
 }
@@ -815,7 +817,7 @@ private fun GroupList(
                                         onClick = { onSetKeeper(group, item) },
                                         modifier = Modifier.height(48.dp),
                                     ) {
-                                        Text("Simpan ini")
+                                        Text(t("Keep this one", "Simpan ini"))
                                     }
                                 }
                             }

@@ -10,7 +10,7 @@ class ChromeLogicTest {
     @Test
     fun `menu utama tepat empat dengan urutan resmi`() {
         assertEquals(
-            listOf("Timeline", "Album", "Tools", "Cari"),
+            listOf("Timeline", "Album", "Tools", "Search"),
             RayaTab.entries.map { it.label },
         )
     }

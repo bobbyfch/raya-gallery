@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -64,6 +65,8 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.launch
 import com.limaraya.raya.data.AppLock
+import com.limaraya.raya.data.I18n
+import com.limaraya.raya.data.t
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaTab
@@ -73,6 +76,7 @@ import com.limaraya.raya.feature.albums.AlbumDetailScreen
 import com.limaraya.raya.feature.albums.AlbumsScreen
 import com.limaraya.raya.feature.albums.TrashScreen
 import com.limaraya.raya.feature.cleanup.CleanupScreen
+import com.limaraya.raya.feature.editor.EditorScreen
 import com.limaraya.raya.feature.memories.CollageScreen
 import com.limaraya.raya.feature.memories.MemoriesScreen
 import com.limaraya.raya.feature.memories.SlideshowScreen
@@ -101,6 +105,7 @@ private sealed interface Route : NavKey {
     data object Favorites : Route
     data object Archive : Route
     data object Viewer : Route
+    data object Editor : Route
     data object Settings : Route
     data object Vault : Route
     data object Cleanup : Route
@@ -161,6 +166,8 @@ class MainActivity : ComponentActivity() {
             val vm: RayaViewModel = viewModel()
             viewModelRef = vm
             val prefs by vm.prefs.collectAsState()
+            // Bahasa antarmuka mengikuti pengaturan, ganti langsung.
+            SideEffect { I18n.mode = prefs.settings.language }
             RayaTheme(themeMode = prefs.themeMode, accentMode = prefs.accentMode, settings = prefs.settings) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -371,7 +378,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                     height = 0,
                     durationMs = 0L,
                     bucketId = 0L,
-                    bucketName = "Dari aplikasi lain",
+                    bucketName = t("From another app", "Dari aplikasi lain"),
                     mimeType = mime,
                     isVideo = mime.startsWith("video/"),
                 )
@@ -579,15 +586,15 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                     ) {
                         CollectionScreen(
                             vm = vm,
-                            title = "Favorit",
-                            subtitle = "ditandai hati",
-                            emptyTitle = "Belum ada favorit",
-                            emptyMessage = "Tandai foto dengan hati saat " +
-                                "membukanya, atau lewat seleksi banyak item.",
+                            title = t("Favorites", "Favorit"),
+                            subtitle = t("marked with a heart", "ditandai hati"),
+                            emptyTitle = t("No favorites yet", "Belum ada favorit"),
+                            emptyMessage = t("Mark photos with a heart when you ", "Tandai foto dengan hati saat ") +
+                                t("open them, or through multi-select.", "membukanya, atau lewat seleksi banyak item."),
                             items = items,
                             collectionAction = SelectionAction(
                                 SelectionActionId.Favorit,
-                                R.drawable.ic_favorite, "Lepas",
+                                R.drawable.ic_favorite, t("Remove", "Lepas"),
                             ) {
                                 vm.setFavoritesFor(
                                     vm.selectedItems(items), favorite = false,
@@ -615,16 +622,16 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                     ) {
                         CollectionScreen(
                             vm = vm,
-                            title = "Arsip",
-                            subtitle = "tersembunyi dari timeline",
-                            emptyTitle = "Arsip kosong",
-                            emptyMessage = "Arsip menyembunyikan item dari " +
-                                "timeline tanpa menghapusnya. Arsipkan lewat " +
-                                "seleksi di timeline atau panel Info viewer.",
+                            title = t("Archive", "Arsip"),
+                            subtitle = t("hidden from the timeline", "tersembunyi dari timeline"),
+                            emptyTitle = t("Archive is empty", "Arsip kosong"),
+                            emptyMessage = t("Archive hides items from the ", "Arsip menyembunyikan item dari ") +
+                                t("timeline without deleting them. Archive from ", "timeline tanpa menghapusnya. Arsipkan lewat ") +
+                                t("selection in the timeline or the viewer Info panel.", "seleksi di timeline atau panel Info viewer."),
                             items = items,
                             collectionAction = SelectionAction(
                                 SelectionActionId.Arsip,
-                                R.drawable.ic_archive, "Keluarkan",
+                                R.drawable.ic_archive, t("Unarchive", "Keluarkan"),
                             ) {
                                 vm.setArchivedFor(
                                     vm.selectedItems(items), archived = false,
@@ -645,9 +652,19 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                     ViewerScreen(
                         vm = vm,
                         onBack = { pop() },
+                        onOpenEditor = { backStack.add(Route.Editor) },
                         sharedTransitionScope = this@SharedTransitionLayout,
                         animatedVisibilityScope = animatedScope,
                     )
+                }
+                entry<Route.Editor> {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding(),
+                    ) {
+                        EditorScreen(vm = vm, onBack = { pop() })
+                    }
                 }
                 entry<Route.Vault> {
                     Box(
@@ -763,18 +780,18 @@ private fun PermissionScreen(
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            "Untuk menampilkan foto dan videomu, Raya butuh izin akses media. " +
-                "Izin lokasi media dipakai hanya untuk mendeteksi jejak GPS " +
-                "di fotomu sendiri. Semua tetap di perangkat ini — Raya " +
-                "tidak punya izin internet sama sekali.",
+            t("To show your photos and videos, Raya needs media access permission. ", "Untuk menampilkan foto dan videomu, Raya butuh izin akses media. ") +
+                t("Media location permission is only used to detect GPS traces ", "Izin lokasi media dipakai hanya untuk mendeteksi jejak GPS ") +
+                t("in your own photos. Everything stays on this device — Raya ", "di fotomu sendiri. Semua tetap di perangkat ini — Raya ") +
+                t("has no internet permission at all.", "tidak punya izin internet sama sekali."),
             style = MaterialTheme.typography.bodyLarge,
         )
         Spacer(Modifier.height(26.dp))
-        Button(onClick = onRequest) { Text("Izinkan akses media") }
+        Button(onClick = onRequest) { Text(t("Allow media access", "Izinkan akses media")) }
         if (askedOnce) {
             Spacer(Modifier.height(8.dp))
             TextButton(onClick = onOpenSettings) {
-                Text("Atur lewat Pengaturan")
+                Text(t("Set up in Settings", "Atur lewat Pengaturan"))
             }
         }
     }
@@ -796,13 +813,13 @@ private fun AppLockScreen(onUnlocked: () -> Unit) {
         FlowerMotif(Modifier.size(84.dp))
         Spacer(Modifier.height(18.dp))
         Text(
-            "Raya terkunci",
+            t("Raya is locked", "Raya terkunci"),
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Masukkan PIN vault untuk membuka gallery.",
+            t("Enter your vault PIN to open the gallery.", "Masukkan PIN vault untuk membuka gallery."),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -830,11 +847,11 @@ private fun AppLockScreen(onUnlocked: () -> Unit) {
                 if (AppLock.verifyPin(context, pin)) {
                     onUnlocked()
                 } else {
-                    error = "PIN salah. Coba lagi."
+                    error = t("Wrong PIN. Try again.", "PIN salah. Coba lagi.")
                     pin = ""
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Buka") }
+        ) { Text(t("Open", "Buka")) }
     }
 }

@@ -13,56 +13,92 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "raya")
 
-enum class ThemeMode(val label: String) {
-    Sistem("Sistem"),
-    Terang("Terang"),
-    Gelap("Gelap"),
-    Amoled("AMOLED"),
+enum class ThemeMode {
+    Sistem, Terang, Gelap, Amoled;
+
+    val label: String
+        get() = when (this) {
+            Sistem -> t("System", "Sistem")
+            Terang -> t("Light", "Terang")
+            Gelap -> t("Dark", "Gelap")
+            Amoled -> "AMOLED"
+        }
 }
 
-enum class AccentMode(val label: String) {
-    MaterialYou("Material You"),
-    Limaraya("Biru Limaraya"),
-    Burgundy("Burgundy"),
-    Olive("Olive"),
-    Ungu("Ungu"),
-    Oranye("Oranye"),
-    Kustom("Kustom"),
+enum class AccentMode {
+    MaterialYou, Limaraya, Burgundy, Olive, Ungu, Oranye, Kustom;
+
+    val label: String
+        get() = when (this) {
+            MaterialYou -> "Material You"
+            Limaraya -> t("Limaraya blue", "Biru Limaraya")
+            Burgundy -> "Burgundy"
+            Olive -> "Olive"
+            Ungu -> t("Purple", "Ungu")
+            Oranye -> t("Orange", "Oranye")
+            Kustom -> t("Custom", "Kustom")
+        }
 }
 
-enum class ShareMode(val label: String) {
-    Asli("Asli"),
-    Aman("Aman"),
-    AmanPlus("Aman+"),
+enum class ShareMode {
+    Asli, Aman, AmanPlus;
+
+    val label: String
+        get() = when (this) {
+            Asli -> t("Original", "Asli")
+            Aman -> t("Safe", "Aman")
+            AmanPlus -> t("Safe+", "Aman+")
+        }
 }
 
-enum class MotionMode(val label: String) {
-    Penuh("Penuh"),
-    Ringan("Ringan"),
-    Mati("Mati"),
+enum class MotionMode {
+    Penuh, Ringan, Mati;
+
+    val label: String
+        get() = when (this) {
+            Penuh -> t("Full", "Penuh")
+            Ringan -> t("Reduced", "Ringan")
+            Mati -> t("Off", "Mati")
+        }
 }
 
-enum class DoubleTapAction(val label: String) {
-    Zoom("Zoom"),
-    Favorit("Favorit"),
+enum class DoubleTapAction {
+    Zoom, Favorit;
+
+    val label: String
+        get() = when (this) {
+            Zoom -> "Zoom"
+            Favorit -> t("Favorite", "Favorit")
+        }
 }
 
-enum class GridLayoutMode(val label: String) {
-    Grid("Grid"),
-    Mosaic("Mosaic"),
+enum class GridLayoutMode {
+    Grid, Mosaic;
+
+    val label: String get() = name
 }
 
-enum class DateHeaderStyle(val label: String) {
-    Lengkap("Lengkap"),
-    Ringkas("Ringkas"),
-    Sembunyi("Sembunyi"),
+enum class DateHeaderStyle {
+    Lengkap, Ringkas, Sembunyi;
+
+    val label: String
+        get() = when (this) {
+            Lengkap -> t("Full", "Lengkap")
+            Ringkas -> t("Compact", "Ringkas")
+            Sembunyi -> t("Hidden", "Sembunyi")
+        }
 }
 
-enum class ShareFormat(val label: String) {
-    Asli("Format asli"),
-    Jpeg("JPEG"),
-    WebP("WebP"),
-    Png("PNG"),
+enum class ShareFormat {
+    Asli, Jpeg, WebP, Png;
+
+    val label: String
+        get() = when (this) {
+            Asli -> t("Original format", "Format asli")
+            Jpeg -> "JPEG"
+            WebP -> "WebP"
+            Png -> "PNG"
+        }
 }
 
 /** Tema gelap efektif: Sistem mengikuti sistem, AMOLED selalu gelap. */
@@ -98,6 +134,7 @@ fun mosaicAspectRatio(index: Int): Float = when (((index % 5) + 5) % 5) {
  * dan ekspor/impor JSON tinggal memetakan field yang sama.
  */
 data class RayaSettings(
+    val language: LanguageMode = LanguageMode.English,
     val albumColumns: Int = 2,
     val thumbCornerDp: Int = 2,
     val thumbSpacingDp: Int = 2,
@@ -154,6 +191,7 @@ data class RayaSettings(
     val thumbCacheLimitMb: Int = 256,
 ) {
     fun toMap(): Map<String, String> = linkedMapOf(
+        "language" to language.name,
         "albumColumns" to albumColumns.toString(),
         "thumbCornerDp" to thumbCornerDp.toString(),
         "thumbSpacingDp" to thumbSpacingDp.toString(),
@@ -245,6 +283,7 @@ data class RayaSettings(
             fun <E : Enum<E>> e(k: String, def: E, values: Array<E>): E =
                 values.firstOrNull { it.name == m[k] } ?: def
             return RayaSettings(
+                language = e("language", d.language, LanguageMode.entries.toTypedArray()),
                 albumColumns = i("albumColumns", d.albumColumns).coerceIn(1, 5),
                 thumbCornerDp = i("thumbCornerDp", d.thumbCornerDp).coerceIn(0, 24),
                 thumbSpacingDp = i("thumbSpacingDp", d.thumbSpacingDp).coerceIn(0, 16),
@@ -459,34 +498,30 @@ internal object FlatJson {
     }
 }
 
-enum class SettingsSection(val label: String, val keys: Set<String>) {
+enum class SettingsSection(val keys: Set<String>) {
     Tampilan(
-        "Tampilan",
-        setOf(
-            "albumColumns", "thumbCornerDp", "thumbSpacingDp", "dateHeader", "gridLayout",
+                setOf(
+            "language", "albumColumns", "thumbCornerDp", "thumbSpacingDp", "dateHeader", "gridLayout",
             "badgeDuration", "badgeGps", "badgeAi", "badgeFavorite", "badgeFormat",
             "bottomBarLabels", "showMotif", "fontScale", "customAccentArgb",
             "highContrast", "largeTouchTargets",
         ),
     ),
     Gerak(
-        "Gerak & rasa",
-        setOf(
+                setOf(
             "motion", "haptics", "hapticIntensity", "swipeDownSensitivity",
             "doubleTapAction", "slideshowSeconds",
         ),
     ),
     Viewer(
-        "Viewer & video",
-        setOf(
+                setOf(
             "showFilmstrip", "infoPanelDefault", "maxZoom", "autoplayVideo", "loopVideo",
             "muteVideoStart", "autoPip", "seekStepSeconds", "gestureVolume",
             "gestureBrightness", "keepScreenOnVideo",
         ),
     ),
     Privasi(
-        "Privasi & berbagi",
-        setOf(
+                setOf(
             "stripGps", "stripDeviceExif", "stripXmpIptc", "stripAiLabel", "stripFileName",
             "amanPlusMaxSide", "amanPlusQuality", "amanPlusFormat", "warnShareOriginalGps",
             "appLock", "autoLockMinutes", "blockScreenshotVault", "blockScreenshotApp",
@@ -494,13 +529,22 @@ enum class SettingsSection(val label: String, val keys: Set<String>) {
         ),
     ),
     Organisasi(
-        "Organisasi & pencarian",
-        setOf(
+                setOf(
             "showSmartAlbums", "trashShowDaysLeft", "confirmPermanentDelete",
             "groupByMonthPinchOut", "saveSearchHistory", "fuzzySearch",
         ),
     ),
-    Penyimpanan("Penyimpanan", setOf("thumbCacheLimitMb")),
+    Penyimpanan(setOf("thumbCacheLimitMb"));
+
+    val label: String
+        get() = when (this) {
+            Tampilan -> t("Appearance", "Tampilan")
+            Gerak -> t("Motion & feel", "Gerak & rasa")
+            Viewer -> t("Viewer & video", "Viewer & video")
+            Privasi -> t("Privacy & sharing", "Privasi & berbagi")
+            Organisasi -> t("Organize & search", "Organisasi & pencarian")
+            Penyimpanan -> t("Storage", "Penyimpanan")
+        }
 }
 
 fun RayaSettings.resetSection(section: SettingsSection): RayaSettings {

@@ -1,5 +1,7 @@
 package com.limaraya.raya.feature.memories
 
+import com.limaraya.raya.data.t
+
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -175,9 +177,9 @@ fun CollageScreen(
                         strokeWidth = 2.dp,
                     )
                     Spacer(Modifier.size(8.dp))
-                    Text("Menyimpan…")
+                    Text(t("Saving…", "Menyimpan…"))
                 } else {
-                    Text("Simpan")
+                    Text(t("Save", "Simpan"))
                 }
             }
         }
@@ -232,7 +234,7 @@ fun CollageScreen(
             }
 
             Spacer(Modifier.height(16.dp))
-            Text("Kolom", style = MaterialTheme.typography.titleSmall)
+            Text(t("Columns", "Kolom"), style = MaterialTheme.typography.titleSmall)
             Row(
                 Modifier.padding(top = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -241,7 +243,7 @@ fun CollageScreen(
                     FilterChip(
                         selected = columns == cols,
                         onClick = { columns = cols },
-                        label = { Text("$cols kolom") },
+                        label = { Text(t("$cols columns", "$cols kolom")) },
                     )
                 }
             }
@@ -260,7 +262,7 @@ fun CollageScreen(
                 },
             )
 
-            Text("Warna latar", style = MaterialTheme.typography.titleSmall)
+            Text(t("Background colour", "Warna latar"), style = MaterialTheme.typography.titleSmall)
             Row(
                 Modifier.padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

@@ -1,5 +1,7 @@
 package com.limaraya.raya.feature.vault
 
+import com.limaraya.raya.data.t
+
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -396,15 +398,15 @@ fun VaultScreen(
                             onDismissRequest = { menuOpen = false },
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Tambah dari library") },
+                                text = { Text(t("Add from library", "Tambah dari library")) },
                                 onClick = { menuOpen = false; showPicker = true },
                             )
                             DropdownMenuItem(
-                                text = { Text("Ekspor vault (.rayavault)") },
+                                text = { Text(t("Export vault (.rayavault)", "Ekspor vault (.rayavault)")) },
                                 onClick = { menuOpen = false; showExportDialog = true },
                             )
                             DropdownMenuItem(
-                                text = { Text("Impor vault") },
+                                text = { Text(t("Import vault", "Impor vault")) },
                                 onClick = {
                                     menuOpen = false
                                     expectingSystemUi = true
@@ -412,11 +414,11 @@ fun VaultScreen(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("Ganti PIN") },
+                                text = { Text(t("Change PIN", "Ganti PIN")) },
                                 onClick = { menuOpen = false; showChangePinDialog = true },
                             )
                             DropdownMenuItem(
-                                text = { Text("Kunci sekarang") },
+                                text = { Text(t("Lock now", "Kunci sekarang")) },
                                 onClick = {
                                     menuOpen = false
                                     unlocked = false
@@ -502,7 +504,7 @@ fun VaultScreen(
                         modifier = Modifier.size(20.dp),
                     )
                 },
-                text = { Text("Tambah ke Vault") },
+                text = { Text(t("Add to Vault", "Tambah ke Vault")) },
             )
         }
 
@@ -911,7 +913,7 @@ private fun PinGate(
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.size(8.dp))
-                Text("Pakai biometrik")
+                Text(t("Use biometrics", "Pakai biometrik"))
             }
         }
     }
@@ -1021,7 +1023,7 @@ private fun VaultEmptyState(onAdd: () -> Unit) {
                 tint = MaterialTheme.colorScheme.onPrimary,
             )
             Spacer(Modifier.size(8.dp))
-            Text("Pilih dari library")
+            Text(t("Pick from library", "Pilih dari library"))
         }
     }
 }
@@ -1273,7 +1275,7 @@ private fun VaultPicker(
                     tint = MaterialTheme.colorScheme.primary,
                 )
             },
-            title = { Text("Masukkan ${selected.size} item ke Vault?") },
+            title = { Text(t("Move ${selected.size} items into the Vault?", "Masukkan ${selected.size} item ke Vault?")) },
             text = {
                 Text(
                     "Item akan dienkripsi dan diverifikasi dulu. Sesudah itu " +
@@ -1290,10 +1292,10 @@ private fun VaultPicker(
                         showConfirm = false
                         onConfirm(items.filter { it.key in selected })
                     },
-                ) { Text("Enkripsi & hapus asli") }
+                ) { Text(t("Encrypt & delete originals", "Enkripsi & hapus asli")) }
             },
             dismissButton = {
-                TextButton(onClick = { showConfirm = false }) { Text("Batal") }
+                TextButton(onClick = { showConfirm = false }) { Text(t("Cancel", "Batal")) }
             },
         )
     }
@@ -1504,7 +1506,7 @@ private fun VaultViewer(
                         tint = MaterialTheme.colorScheme.onPrimary,
                     )
                     Spacer(Modifier.size(7.dp))
-                    Text("Keluarkan")
+                    Text(t("Restore", "Keluarkan"))
                 }
                 OutlinedButton(
                     onClick = { if (confirmPermanentDelete) confirmDelete = true else onDelete() },
@@ -1518,7 +1520,7 @@ private fun VaultViewer(
                         tint = Color.White,
                     )
                     Spacer(Modifier.size(7.dp))
-                    Text("Hapus permanen", color = Color.White)
+                    Text(t("Delete permanently", "Hapus permanen"), color = Color.White)
                 }
             }
         }
@@ -1527,7 +1529,7 @@ private fun VaultViewer(
     if (confirmRestore) {
         AlertDialog(
             onDismissRequest = { confirmRestore = false },
-            title = { Text("Keluarkan dari Vault?") },
+            title = { Text(t("Restore from Vault?", "Keluarkan dari Vault?")) },
             text = {
                 Text(
                     "Item didekripsi dan disimpan ke " +
@@ -1542,10 +1544,10 @@ private fun VaultViewer(
                         confirmRestore = false
                         onRestore()
                     },
-                ) { Text("Keluarkan") }
+                ) { Text(t("Restore", "Keluarkan")) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmRestore = false }) { Text("Batal") }
+                TextButton(onClick = { confirmRestore = false }) { Text(t("Cancel", "Batal")) }
             },
         )
     }
@@ -1560,7 +1562,7 @@ private fun VaultViewer(
                     tint = MaterialTheme.colorScheme.error,
                 )
             },
-            title = { Text("Hapus permanen dari Vault?") },
+            title = { Text(t("Delete permanently from Vault?", "Hapus permanen dari Vault?")) },
             text = {
                 Text(
                     "Salinan terenkripsi \"${item.name}\" dihapus selamanya " +
@@ -1578,10 +1580,10 @@ private fun VaultViewer(
                         confirmDelete = false
                         onDelete()
                     },
-                ) { Text("Hapus permanen") }
+                ) { Text(t("Delete permanently", "Hapus permanen")) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Batal") }
+                TextButton(onClick = { confirmDelete = false }) { Text(t("Cancel", "Batal")) }
             },
         )
     }
@@ -1608,7 +1610,7 @@ private fun ExportPasswordDialog(
                 tint = MaterialTheme.colorScheme.primary,
             )
         },
-        title = { Text("Ekspor Vault") },
+        title = { Text(t("Export Vault", "Ekspor Vault")) },
         text = {
             Column {
                 Text(
@@ -1623,7 +1625,7 @@ private fun ExportPasswordDialog(
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Kata sandi ekspor (min. 8 karakter)") },
+                    label = { Text(t("Export password (min. 8 characters)", "Kata sandi ekspor (min. 8 karakter)")) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(
@@ -1635,7 +1637,7 @@ private fun ExportPasswordDialog(
                 OutlinedTextField(
                     value = confirm,
                     onValueChange = { confirm = it },
-                    label = { Text("Ulangi kata sandi") },
+                    label = { Text(t("Repeat password", "Ulangi kata sandi")) },
                     singleLine = true,
                     isError = confirm.isNotEmpty() && confirm != password,
                     visualTransformation = PasswordVisualTransformation(),
@@ -1650,10 +1652,10 @@ private fun ExportPasswordDialog(
             Button(
                 onClick = { onConfirm(password) },
                 enabled = valid,
-            ) { Text("Pilih lokasi & ekspor") }
+            ) { Text(t("Choose location & export", "Pilih lokasi & ekspor")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) }
         },
     )
 }
@@ -1673,7 +1675,7 @@ private fun ImportPasswordDialog(
                 tint = MaterialTheme.colorScheme.primary,
             )
         },
-        title = { Text("Impor Vault") },
+        title = { Text(t("Import Vault", "Impor Vault")) },
         text = {
             Column {
                 Text(
@@ -1686,7 +1688,7 @@ private fun ImportPasswordDialog(
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Kata sandi ekspor") },
+                    label = { Text(t("Export password", "Kata sandi ekspor")) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(
@@ -1700,10 +1702,10 @@ private fun ImportPasswordDialog(
             Button(
                 onClick = { onConfirm(password) },
                 enabled = password.isNotEmpty(),
-            ) { Text("Impor") }
+            ) { Text(t("Import", "Impor")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) }
         },
     )
 }
@@ -1725,13 +1727,13 @@ private fun ChangePinDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Ganti PIN Vault") },
+        title = { Text(t("Change Vault PIN", "Ganti PIN Vault")) },
         text = {
             Column {
                 OutlinedTextField(
                     value = oldPin,
                     onValueChange = { oldPin = it.filter(Char::isDigit).take(8) },
-                    label = { Text("PIN lama") },
+                    label = { Text(t("Current PIN", "PIN lama")) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(
@@ -1743,7 +1745,7 @@ private fun ChangePinDialog(
                 OutlinedTextField(
                     value = newPin,
                     onValueChange = { newPin = it.filter(Char::isDigit).take(8) },
-                    label = { Text("PIN baru (4–8 angka)") },
+                    label = { Text(t("New PIN (4–8 digits)", "PIN baru (4–8 angka)")) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(
@@ -1755,7 +1757,7 @@ private fun ChangePinDialog(
                 OutlinedTextField(
                     value = confirmPin,
                     onValueChange = { confirmPin = it.filter(Char::isDigit).take(8) },
-                    label = { Text("Ulangi PIN baru") },
+                    label = { Text(t("Repeat new PIN", "Ulangi PIN baru")) },
                     singleLine = true,
                     isError = confirmPin.isNotEmpty() && confirmPin != newPin,
                     visualTransformation = PasswordVisualTransformation(),
@@ -1805,10 +1807,10 @@ private fun ChangePinDialog(
                         }
                     }
                 },
-            ) { Text("Ganti PIN") }
+            ) { Text(t("Change PIN", "Ganti PIN")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) }
         },
     )
 }

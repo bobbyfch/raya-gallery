@@ -14,11 +14,16 @@ package com.limaraya.raya.data
  */
 
 /** Empat menu utama, urutan tampil kiri ke kanan. */
-enum class RayaTab(val label: String) {
-    Timeline("Timeline"),
-    Album("Album"),
-    Tools("Tools"),
-    Cari("Cari"),
+enum class RayaTab {
+    Timeline, Album, Tools, Cari;
+
+    val label: String
+        get() = when (this) {
+            Timeline -> "Timeline"
+            Album -> "Album"
+            Tools -> "Tools"
+            Cari -> t("Search", "Cari")
+        }
 }
 
 /** Arah geser transisi antar menu: +1 ke kanan, -1 ke kiri, 0 diam. */
@@ -26,11 +31,16 @@ fun tabTransitionDirection(from: RayaTab, to: RayaTab): Int =
     (to.ordinal - from.ordinal).coerceIn(-1, 1)
 
 /** Kelompok hub Tools, urutan tampil atas ke bawah. */
-enum class ToolGroup(val label: String) {
-    Kelola("Kelola"),
-    BersihBersih("Bersih-bersih"),
-    Privasi("Privasi"),
-    BuatLihat("Buat & lihat"),
+enum class ToolGroup {
+    Kelola, BersihBersih, Privasi, BuatLihat;
+
+    val label: String
+        get() = when (this) {
+            Kelola -> t("Manage", "Kelola")
+            BersihBersih -> t("Clean up", "Bersih-bersih")
+            Privasi -> t("Privacy", "Privasi")
+            BuatLihat -> t("Create & view", "Buat & lihat")
+        }
 }
 
 /**
@@ -41,10 +51,44 @@ enum class ToolGroup(val label: String) {
 data class ToolEntry(
     val id: String,
     val group: ToolGroup,
-    val title: String,
-    val description: String,
     val legacyRoute: String,
-)
+) {
+    val title: String
+        get() = when (id) {
+            "trash" -> t("Trash", "Sampah")
+            "archive" -> t("Archive", "Arsip")
+            "favorites" -> t("Favorites", "Favorit")
+            "settings" -> t("Settings", "Pengaturan")
+            "cleanup" -> t("Clean up", "Bersih-bersih")
+            "vault" -> "Vault"
+            "privacy" -> t("Privacy dashboard", "Dashboard privasi")
+            "memories" -> "Memories"
+            "slideshow" -> "Slideshow"
+            "collage" -> t("Collage", "Kolase")
+            else -> id
+        }
+
+    val description: String
+        get() = when (id) {
+            "trash" -> t("Restore or delete permanently", "Pulihkan atau hapus permanen")
+            "archive" -> t(
+                "Hidden from the timeline, not deleted",
+                "Tersembunyi dari timeline, bukan dihapus",
+            )
+            "favorites" -> t("Everything you marked with a heart", "Semua yang kamu tandai hati")
+            "settings" -> t("Theme, motion, gestures, privacy", "Tema, gerak, gesture, privasi")
+            "cleanup" -> t(
+                "Duplicates, similar, old screenshots, large files",
+                "Duplikat, mirip, screenshot lama, file besar",
+            )
+            "vault" -> t("Encrypted, PIN/biometrics", "Terenkripsi, PIN/biometrik")
+            "privacy" -> t("GPS & AI-label traces in your library", "Jejak GPS & label AI di library")
+            "memories" -> t("This day in past years", "Hari ini tahun lalu")
+            "slideshow" -> t("Play photos as a show", "Putar foto sebagai tayangan")
+            "collage" -> t("Combine 2–9 photos into one", "Gabung 2–9 foto jadi satu")
+            else -> ""
+        }
+}
 
 /**
  * Katalog Tools lengkap. Setiap fitur non-album yang dulu ada di Album
@@ -54,53 +98,43 @@ data class ToolEntry(
  */
 val TOOL_CATALOG: List<ToolEntry> = listOf(
     ToolEntry(
-        id = "trash", group = ToolGroup.Kelola, title = "Sampah",
-        description = "Pulihkan atau hapus permanen",
+        id = "trash", group = ToolGroup.Kelola,
         legacyRoute = "Trash",
     ),
     ToolEntry(
-        id = "archive", group = ToolGroup.Kelola, title = "Arsip",
-        description = "Tersembunyi dari timeline, bukan dihapus",
+        id = "archive", group = ToolGroup.Kelola,
         legacyRoute = "ArchiveDialog",
     ),
     ToolEntry(
-        id = "favorites", group = ToolGroup.Kelola, title = "Favorit",
-        description = "Semua yang kamu tandai hati",
+        id = "favorites", group = ToolGroup.Kelola,
         legacyRoute = "FavoritesFilter",
     ),
     ToolEntry(
-        id = "settings", group = ToolGroup.Kelola, title = "Pengaturan",
-        description = "Tema, gerak, gesture, privasi",
+        id = "settings", group = ToolGroup.Kelola,
         legacyRoute = "Settings",
     ),
     ToolEntry(
-        id = "cleanup", group = ToolGroup.BersihBersih, title = "Bersih-bersih",
-        description = "Duplikat, mirip, screenshot lama, file besar",
+        id = "cleanup", group = ToolGroup.BersihBersih,
         legacyRoute = "Cleanup",
     ),
     ToolEntry(
-        id = "vault", group = ToolGroup.Privasi, title = "Vault",
-        description = "Terenkripsi, PIN/biometrik",
+        id = "vault", group = ToolGroup.Privasi,
         legacyRoute = "Vault",
     ),
     ToolEntry(
-        id = "privacy", group = ToolGroup.Privasi, title = "Dashboard privasi",
-        description = "Jejak GPS & label AI di library",
+        id = "privacy", group = ToolGroup.Privasi,
         legacyRoute = "PrivacyDialog",
     ),
     ToolEntry(
-        id = "memories", group = ToolGroup.BuatLihat, title = "Memories",
-        description = "Hari ini tahun lalu",
+        id = "memories", group = ToolGroup.BuatLihat,
         legacyRoute = "Memories",
     ),
     ToolEntry(
-        id = "slideshow", group = ToolGroup.BuatLihat, title = "Slideshow",
-        description = "Putar foto sebagai tayangan",
+        id = "slideshow", group = ToolGroup.BuatLihat,
         legacyRoute = "Slideshow",
     ),
     ToolEntry(
-        id = "collage", group = ToolGroup.BuatLihat, title = "Kolase",
-        description = "Gabung 2–9 foto jadi satu",
+        id = "collage", group = ToolGroup.BuatLihat,
         legacyRoute = "Collage",
     ),
 )

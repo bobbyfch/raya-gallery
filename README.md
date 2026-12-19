@@ -83,12 +83,15 @@ yet, so Raya says so plainly instead of pretending.
   largest files; plus memories, slideshow, and collage
 - **Vault** — AES-256-GCM encrypted, PIN + biometrics, screenshot
   blocking, portable `.rayavault` export/import
+- **Photo editor** — crop, straighten, adjustments, and film-look
+  filters with parody names; always saves a new copy, originals
+  untouched
 - **Make it yours** — deep settings with live preview and search:
   themes including AMOLED, accent colors, grid density, motion,
   gestures, privacy defaults
 
-The interface is currently in Indonesian; English/Indonesian bilingual
-support is on the roadmap.
+The interface is bilingual English/Indonesian (English by default,
+switchable in Settings, or follow the system language).
 
 Type is Manrope (headings), DM Sans (interface), and Fraunces italic
 (accents), bundled under the SIL Open Font License 1.1 — see
@@ -106,11 +109,11 @@ Type is Manrope (headings), DM Sans (interface), and Fraunces italic
 
 ## Status and known gaps
 
-Honestly: no photo editor or video trimming yet, video metadata can't
-be stripped locally, and visual AI watermarks (as opposed to metadata
-labels) are not removed. Bilingual UI (English/Indonesian) is the
-current focus; gestures and selection were reworked in the
-latest Nightly.
+Honestly: no video trimming yet, video metadata can't be stripped
+locally, and visual AI watermarks (as opposed to metadata labels)
+are not removed. The photo editor, bilingual UI, and AI source
+badges are new in the latest Nightly and still being tested on a
+real device.
 
 Version history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md); the
 full feature map is in [docs/FEATURE-MATRIX.md](docs/FEATURE-MATRIX.md).

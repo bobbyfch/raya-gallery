@@ -17,7 +17,7 @@ object MediaOps {
         withContext(Dispatchers.IO) {
             val clean = newName.trim().replace("/", "_").replace("\\", "_")
             if (clean.isEmpty() || clean.trim('.').isEmpty()) {
-                return@withContext "Nama tidak boleh kosong"
+                return@withContext t("Name must not be empty", "Nama tidak boleh kosong")
             }
             val ext = item.name.substringAfterLast('.', "")
             val finalName = if (ext.isNotEmpty() && !clean.endsWith(".$ext", true)) {
@@ -30,10 +30,10 @@ object MediaOps {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, finalName)
                 }
                 val updated = context.contentResolver.update(item.uri, values, null, null)
-                if (updated > 0) null else "Android menolak mengganti nama file ini"
+                if (updated > 0) null else t("Android refused to rename this file", "Android menolak mengganti nama file ini")
             }.getOrElse {
                 if (it is CancellationException) throw it
-                "Gagal mengganti nama: ${it.message ?: "izin ditolak"}"
+                t("Rename failed: ${it.message ?: "permission denied"}", "Gagal mengganti nama: ${it.message ?: "izin ditolak"}")
             }
         }
 
@@ -41,7 +41,7 @@ object MediaOps {
     suspend fun setDateTaken(context: Context, item: MediaItem, timeMs: Long): String? =
         withContext(Dispatchers.IO) {
             if (timeMs < 0 || timeMs > 4_102_444_800_000L) {
-                return@withContext "Tanggal di luar jangkauan wajar"
+                return@withContext t("Date is out of a reasonable range", "Tanggal di luar jangkauan wajar")
             }
             runCatching {
                 val values = ContentValues().apply {
@@ -49,10 +49,10 @@ object MediaOps {
                     put(MediaStore.MediaColumns.DATE_MODIFIED, timeMs / 1000)
                 }
                 val updated = context.contentResolver.update(item.uri, values, null, null)
-                if (updated > 0) null else "Android menolak mengubah tanggal file ini"
+                if (updated > 0) null else t("Android refused to change this file date", "Android menolak mengubah tanggal file ini")
             }.getOrElse {
                 if (it is CancellationException) throw it
-                "Gagal mengubah tanggal: ${it.message ?: "izin ditolak"}"
+                t("Date change failed: ${it.message ?: "permission denied"}", "Gagal mengubah tanggal: ${it.message ?: "izin ditolak"}")
             }
         }
 
@@ -82,26 +82,26 @@ object MediaOps {
                 }
             }
             val dest = resolver.insert(collection, values)
-                ?: return@withContext "Tidak bisa membuat file tujuan"
+                ?: return@withContext t("Cannot create the destination file", "Tidak bisa membuat file tujuan")
             try {
                 // return@withContext di sini dulu melewati catch dan
                 // meninggalkan berkas pending yatim; lempar saja.
                 val input = resolver.openInputStream(item.uri)
-                    ?: throw IllegalStateException("Tidak bisa membaca file asal")
+                    ?: throw IllegalStateException(t("Cannot read the source file", "Tidak bisa membaca file asal"))
                 val output = resolver.openOutputStream(dest)
-                    ?: throw IllegalStateException("Tidak bisa menulis file tujuan")
+                    ?: throw IllegalStateException(t("Cannot write the destination file", "Tidak bisa menulis file tujuan"))
                 val copied = input.use { ins ->
                     output.use { outs -> ins.copyTo(outs) }
                 }
                 if (copied == 0L && item.sizeBytes > 0) {
-                    throw IllegalStateException("File asal terbaca kosong")
+                    throw IllegalStateException(t("Source file read as empty", "File asal terbaca kosong"))
                 }
                 val done = ContentValues().apply {
                     put(MediaStore.MediaColumns.IS_PENDING, 0)
                 }
                 if (resolver.update(dest, done, null, null) <= 0) {
                     throw IllegalStateException(
-                        "MediaStore menolak menerbitkan salinan",
+                        t("MediaStore refused to publish the copy", "MediaStore menolak menerbitkan salinan"),
                     )
                 }
                 null
@@ -111,7 +111,7 @@ object MediaOps {
             }
         }.getOrElse {
             if (it is CancellationException) throw it
-            "Gagal menyalin: ${it.message ?: "izin ditolak"}"
+            t("Copy failed: ${it.message ?: "permission denied"}", "Gagal menyalin: ${it.message ?: "izin ditolak"}")
         }
     }
 
@@ -133,11 +133,11 @@ object MediaOps {
             if (updated > 0) {
                 null
             } else {
-                "Android menolak memindahkan file ini langsung; coba Salin lalu hapus asli"
+                t("Android refused to move this file directly; try Copy, then delete the original", "Android menolak memindahkan file ini langsung; coba Salin lalu hapus asli")
             }
         }.getOrElse {
             if (it is CancellationException) throw it
-            "Android menolak memindahkan file ini langsung; coba Salin lalu hapus asli"
+            t("Android refused to move this file directly; try Copy, then delete the original", "Android menolak memindahkan file ini langsung; coba Salin lalu hapus asli")
         }
     }
 

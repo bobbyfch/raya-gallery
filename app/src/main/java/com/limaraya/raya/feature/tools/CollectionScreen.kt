@@ -1,5 +1,7 @@
 package com.limaraya.raya.feature.tools
 
+import com.limaraya.raya.data.t
+
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.layout.Box
@@ -55,7 +57,7 @@ fun CollectionScreen(
     emptyTitle: String,
     emptyMessage: String,
     items: List<MediaItem>,
-    /** Aksi khas koleksi, mis. "Keluarkan dari arsip". */
+    /** Aksi khas koleksi, mis. t("Remove from archive", "Keluarkan dari arsip"). */
     collectionAction: SelectionAction?,
     onBack: () -> Unit,
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
@@ -85,7 +87,7 @@ fun CollectionScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                RayaIcon(R.drawable.ic_arrow_back, contentDescription = "Kembali")
+                RayaIcon(R.drawable.ic_arrow_back, contentDescription = t("Back", "Kembali"))
             }
             Column {
                 Text(
@@ -94,7 +96,7 @@ fun CollectionScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "${items.size} item · $subtitle",
+                    t("${items.size} items · $subtitle", "${items.size} item · $subtitle"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -142,12 +144,12 @@ fun CollectionScreen(
                         actions = listOfNotNull(
                             SelectionAction(
                                 SelectionActionId.Bagikan, R.drawable.ic_share,
-                                "Bagikan",
+                                t("Share", "Bagikan"),
                             ) { shareItems = selectedItems },
                             collectionAction,
                             SelectionAction(
                                 SelectionActionId.Hapus, R.drawable.ic_delete,
-                                "Hapus", destructive = true,
+                                t("Delete", "Hapus"), destructive = true,
                             ) {
                                 launchRequest(
                                     trashRequest(
@@ -157,18 +159,18 @@ fun CollectionScreen(
                             },
                             SelectionAction(
                                 SelectionActionId.PilihSemua,
-                                R.drawable.ic_done_all, "Pilih semua",
+                                R.drawable.ic_done_all, t("Select all", "Pilih semua"),
                             ) { vm.selectAll(items) },
                             SelectionAction(
                                 SelectionActionId.Slideshow,
-                                R.drawable.ic_slideshow, "Slideshow",
+                                R.drawable.ic_slideshow, t("Slideshow", "Slideshow"),
                             ) {
                                 onSlideshow(selectedItems)
                                 vm.clearSelection()
                             },
                             SelectionAction(
                                 SelectionActionId.Kolase,
-                                R.drawable.ic_dashboard, "Kolase",
+                                R.drawable.ic_dashboard, t("Collage", "Kolase"),
                             ) {
                                 onCollage(selectedItems.filter { !it.isVideo })
                                 vm.clearSelection()

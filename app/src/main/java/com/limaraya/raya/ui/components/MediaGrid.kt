@@ -1,5 +1,7 @@
 package com.limaraya.raya.ui.components
 
+import com.limaraya.raya.data.t
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
@@ -9,12 +11,15 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -404,7 +409,7 @@ private fun GridCell(
                 role = Role.Button
                 this.selected = isSelected
                 contentDescription = item.name +
-                    if (isSelected) ", terpilih" else ""
+                    if (isSelected) t(", selected", ", terpilih") else ""
             }
             .combinedClickable(
                 onClick = {
@@ -477,35 +482,55 @@ private fun GridCell(
             val showGps = settings.badgeGps && flags.gps
             val showAi = settings.badgeAi && flags.ai
             if (showGps || showAi) {
+                // Pill kecil translusen di kiri atas: AI dengan nama
+                // sumbernya, GPS ikon saja. Dulu lingkaran merah besar
+                // mendominasi tiap thumbnail.
                 androidx.compose.foundation.layout.Row(
-                    Modifier.align(Alignment.TopStart).padding(5.dp),
+                    Modifier.align(Alignment.TopStart).padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (showAi) {
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.Black.copy(alpha = 0.58f))
+                                .padding(horizontal = 5.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            RayaIcon(
+                                R.drawable.ic_auto_awesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(10.dp),
+                                tint = Color.White,
+                            )
+                            Text(
+                                if (flags.aiName != null && flags.aiName != "AI") {
+                                    "AI · ${flags.aiName}"
+                                } else {
+                                    "AI"
+                                },
+                                color = Color.White,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                     if (showGps) {
                         Box(
-                            Modifier.size(18.dp).clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.error),
+                            Modifier
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.58f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             RayaIcon(
                                 R.drawable.ic_location_on,
-                                contentDescription = "Ada lokasi GPS",
-                                modifier = Modifier.size(12.dp),
-                                tint = MaterialTheme.colorScheme.onError,
-                            )
-                        }
-                    }
-                    if (showAi) {
-                        Box(
-                            Modifier.size(18.dp).clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.error),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            RayaIcon(
-                                R.drawable.ic_shield,
-                                contentDescription = "Berlabel AI/C2PA",
-                                modifier = Modifier.size(12.dp),
-                                tint = MaterialTheme.colorScheme.onError,
+                                contentDescription = t("Has GPS location", "Ada lokasi GPS"),
+                                modifier = Modifier.size(10.dp),
+                                tint = Color(0xFFFFB4A2),
                             )
                         }
                     }
@@ -515,7 +540,7 @@ private fun GridCell(
         if (isFavorite && !selectionMode) {
             RayaIcon(
                 R.drawable.ic_favorite,
-                contentDescription = "Favorit",
+                contentDescription = t("Favorites", "Favorit"),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(5.dp)

@@ -1,5 +1,7 @@
 package com.limaraya.raya.feature.search
 
+import com.limaraya.raya.data.t
+
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.layout.Arrangement
@@ -116,22 +118,22 @@ fun SearchScreen(
     val selectionActions = remember(vm, context, launchRequest) {
         listOf(
             SelectionAction(
-                SelectionActionId.Bagikan, R.drawable.ic_share, "Bagikan",
+                SelectionActionId.Bagikan, R.drawable.ic_share, t("Share", "Bagikan"),
             ) { shareItemsState.value = vm.selectedItems(latestResults) },
             SelectionAction(
-                SelectionActionId.Favorit, R.drawable.ic_favorite, "Favorit",
+                SelectionActionId.Favorit, R.drawable.ic_favorite, t("Favorites", "Favorit"),
             ) {
                 vm.setFavoritesFor(vm.selectedItems(latestResults), favorite = true)
                 vm.clearSelection()
             },
             SelectionAction(
-                SelectionActionId.Arsip, R.drawable.ic_archive, "Arsip",
+                SelectionActionId.Arsip, R.drawable.ic_archive, t("Archive", "Arsip"),
             ) {
                 vm.setArchivedFor(vm.selectedItems(latestResults), archived = true)
                 vm.clearSelection()
             },
             SelectionAction(
-                SelectionActionId.Hapus, R.drawable.ic_delete, "Hapus",
+                SelectionActionId.Hapus, R.drawable.ic_delete, t("Delete", "Hapus"),
                 destructive = true,
             ) {
                 val chosen = vm.selectedItems(latestResults)
@@ -141,17 +143,17 @@ fun SearchScreen(
             },
             SelectionAction(
                 SelectionActionId.PilihSemua, R.drawable.ic_done_all,
-                "Pilih semua",
+                t("Select all", "Pilih semua"),
             ) { vm.selectAll(latestResults) },
             SelectionAction(
                 SelectionActionId.Slideshow, R.drawable.ic_slideshow,
-                "Slideshow",
+                t("Slideshow", "Slideshow"),
             ) {
                 latestOnSlideshow(vm.selectedItems(latestResults))
                 vm.clearSelection()
             },
             SelectionAction(
-                SelectionActionId.Kolase, R.drawable.ic_dashboard, "Kolase",
+                SelectionActionId.Kolase, R.drawable.ic_dashboard, t("Collage", "Kolase"),
             ) {
                 latestOnCollage(
                     vm.selectedItems(latestResults).filter { !it.isVideo },
@@ -176,7 +178,7 @@ fun SearchScreen(
 
     Column(Modifier.fillMaxSize()) {
         Text(
-            "Cari",
+            t("Search", "Cari"),
             Modifier.padding(start = 18.dp, top = 14.dp, bottom = 10.dp),
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
@@ -187,14 +189,14 @@ fun SearchScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            placeholder = { Text("Coba: video minggu lalu, >50mb, screenshot kemarin") },
+            placeholder = { Text(t("Try: video last week, >50mb, screenshot yesterday", "Coba: video minggu lalu, >50mb, screenshot kemarin")) },
             leadingIcon = {
                 RayaIcon(R.drawable.ic_search, contentDescription = null)
             },
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { query = "" }) {
-                        RayaIcon(R.drawable.ic_close, contentDescription = "Bersihkan")
+                        RayaIcon(R.drawable.ic_close, contentDescription = t("Clear", "Bersihkan"))
                     }
                 }
             },
@@ -229,12 +231,12 @@ fun SearchScreen(
                             )
                             Spacer(Modifier.size(8.dp))
                             Text(
-                                "Terakhir dicari",
+                                t("Recent searches", "Terakhir dicari"),
                                 style = MaterialTheme.typography.titleMedium,
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(onClick = vm::clearSearchHistory) {
-                                Text("Hapus")
+                                Text(t("Delete", "Hapus"))
                             }
                         }
                         FlowRow(
@@ -257,15 +259,15 @@ fun SearchScreen(
                         Spacer(Modifier.size(22.dp))
                     }
                     Text(
-                        "Pencarian pintar lokal",
+                        t("Smart local search", "Pencarian pintar lokal"),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Spacer(Modifier.size(6.dp))
                     Text(
                         "Gabungkan jenis, waktu, dan ukuran: \"video minggu lalu\", " +
                             "\"screenshot kemarin\", \"foto >50mb\", \"2024\". " +
-                            "Nama file dan album dicari fuzzy. Semua di perangkat, " +
-                            "tanpa AI cloud.",
+                            t("File and album names are searched fuzzily. All on-device, ", "Nama file dan album dicari fuzzy. Semua di perangkat, ") +
+                            t("no cloud AI.", "tanpa AI cloud."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -296,7 +298,7 @@ fun SearchScreen(
                 else -> {
                     Column(Modifier.fillMaxSize()) {
                         Text(
-                            "${results.size} hasil",
+                            t("${results.size} results", "${results.size} hasil"),
                             Modifier.padding(start = 18.dp, bottom = 6.dp),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -329,8 +331,8 @@ fun SearchScreen(
                                 ),
                                 emptyContent = {
                                     EmptyState(
-                                        title = "Tidak ada hasil",
-                                        message = "Tidak ada media yang cocok " +
+                                        title = t("No results", "Tidak ada hasil"),
+                                        message = t("No media matches ", "Tidak ada media yang cocok ") +
                                             "dengan \"$query\".",
                                     )
                                 },

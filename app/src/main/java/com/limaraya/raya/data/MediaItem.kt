@@ -55,20 +55,30 @@ data class Album(
     val count: Int get() = items.size
 }
 
-enum class MediaFilter(val label: String) {
-    Semua("Semua"),
-    Foto("Foto"),
-    Video("Video"),
-    Favorit("Favorit"),
-    Screenshot("Screenshot"),
+enum class MediaFilter {
+    Semua, Foto, Video, Favorit, Screenshot;
+
+    val label: String
+        get() = when (this) {
+            Semua -> t("All", "Semua")
+            Foto -> t("Photos", "Foto")
+            Video -> t("Videos", "Video")
+            Favorit -> t("Favorites", "Favorit")
+            Screenshot -> t("Screenshots", "Screenshot")
+        }
 }
 
-enum class SortMode(val label: String) {
-    TanggalBaru("Terbaru"),
-    TanggalLama("Terlama"),
-    Nama("Nama A–Z"),
-    UkuranBesar("Terbesar"),
-    UkuranKecil("Terkecil"),
+enum class SortMode {
+    TanggalBaru, TanggalLama, Nama, UkuranBesar, UkuranKecil;
+
+    val label: String
+        get() = when (this) {
+            TanggalBaru -> t("Newest", "Terbaru")
+            TanggalLama -> t("Oldest", "Terlama")
+            Nama -> t("Name A–Z", "Nama A–Z")
+            UkuranBesar -> t("Largest", "Terbesar")
+            UkuranKecil -> t("Smallest", "Terkecil")
+        }
 }
 
 fun List<MediaItem>.sortedByMode(mode: SortMode): List<MediaItem> = when (mode) {
@@ -108,7 +118,7 @@ fun formatSize(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
-private val localeId = Locale("id", "ID")
+// Locale mengikuti bahasa antarmuka (EN/ID), bukan locale sistem.
 
 /**
  * SimpleDateFormat tidak thread-safe dan mahal dibuat; cache per thread.
@@ -117,8 +127,12 @@ private val localeId = Locale("id", "ID")
  */
 private val formatters = ThreadLocal.withInitial { HashMap<String, SimpleDateFormat>() }
 
-private fun formatter(pattern: String): SimpleDateFormat =
-    formatters.get().getOrPut(pattern) { SimpleDateFormat(pattern, localeId) }
+private fun formatter(pattern: String): SimpleDateFormat {
+    val locale = I18n.locale
+    return formatters.get().getOrPut("$pattern|${locale.language}") {
+        SimpleDateFormat(pattern, locale)
+    }
+}
 
 /**
  * Indeks hari lokal (epoch day) untuk mengelompokkan header grid tanpa
@@ -133,8 +147,8 @@ fun localDayBucket(timeMs: Long): Long {
 fun dayLabel(timeMs: Long): String {
     val today = localDayBucket(System.currentTimeMillis())
     val day = localDayBucket(timeMs)
-    if (day == today) return "Hari ini"
-    if (day == today - 1) return "Kemarin"
+    if (day == today) return t("Today", "Hari ini")
+    if (day == today - 1) return t("Yesterday", "Kemarin")
     val cal = Calendar.getInstance().apply { timeInMillis = timeMs }
     val pattern = if (cal.get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR)) {
         "EEEE, d MMMM"
@@ -155,4 +169,6 @@ fun monthLabel(timeMs: Long): String {
 }
 
 fun fullDateLabel(timeMs: Long): String =
-    formatter("d MMMM yyyy, HH.mm").format(Date(timeMs))
+    formatter(
+        if (I18n.isIndonesia) "d MMMM yyyy, HH.mm" else "MMMM d, yyyy, h:mm a",
+    ).format(Date(timeMs))

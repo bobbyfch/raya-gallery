@@ -1,5 +1,7 @@
 package com.limaraya.raya.feature.memories
 
+import com.limaraya.raya.data.t
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,7 +95,7 @@ fun MemoriesScreen(
                         tint = MaterialTheme.colorScheme.onPrimary,
                     )
                     Spacer(Modifier.size(6.dp))
-                    Text("Putar semua")
+                    Text(t("Play all", "Putar semua"))
                 }
             }
         }

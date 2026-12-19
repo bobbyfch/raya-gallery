@@ -21,6 +21,9 @@ data class MediaInfo(
     val takenAt: String? = null,
     val software: String? = null,
     val location: String? = null,
+    /** Nama sumber AI terdeteksi ("Gemini", "OpenAI", "AI", ...). */
+    val aiName: String? = null,
+    val aiEvidence: String? = null,
     val traces: List<Trace> = emptyList(),
 )
 
@@ -41,7 +44,9 @@ suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo =
                 input.readNBytesCompat(512 * 1024)
             }
         }.getOrNull()
+        var aiDetection: AiDetection? = null
         if (header != null) {
+            aiDetection = detectAiSource(header)
             scanHeader(header).forEach { traces[it.label] = it }
         }
 
@@ -91,11 +96,20 @@ suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo =
                 }
             }
         }
-        info.copy(traces = traces.values.toList())
+        info.copy(
+            aiName = aiDetection?.displayName,
+            aiEvidence = aiDetection?.evidence,
+            traces = traces.values.toList(),
+        )
     }
 
 /** Bendera badge grid: GPS dan/atau label AI terdeteksi di header. */
-data class BadgeFlags(val gps: Boolean = false, val ai: Boolean = false)
+data class BadgeFlags(
+    val gps: Boolean = false,
+    val ai: Boolean = false,
+    /** Nama sumber AI untuk pill badge ("AI · Gemini"); null bila bukan AI. */
+    val aiName: String? = null,
+)
 
 // Cache LRU hasil pindai badge: grid hanya memindai sel yang terlihat,
 // dan item yang sama tidak dibaca ulang saat scroll bolak-balik.
@@ -115,6 +129,7 @@ suspend fun scanBadgeFlags(context: Context, item: MediaItem): BadgeFlags {
             }
         }.getOrNull() ?: return@withContext BadgeFlags()
         val labels = scanHeader(header).map { it.label }
+        val aiDetection = detectAiSource(header)
         var gps = "Lokasi GPS" in labels
         if (!gps && !item.isVideo) {
             gps = runCatching {
@@ -123,7 +138,8 @@ suspend fun scanBadgeFlags(context: Context, item: MediaItem): BadgeFlags {
         }
         BadgeFlags(
             gps = gps,
-            ai = labels.any { it.startsWith("Label AI") },
+            ai = aiDetection != null,
+            aiName = aiDetection?.displayName,
         )
     }
     synchronized(badgeCache) { badgeCache[cacheKey] = flags }
@@ -157,15 +173,19 @@ internal fun scanHeader(header: ByteArray, length: Int = header.size): List<Trac
     // header per berkas — berat saat dashboard memindai ribuan item).
     val out = ArrayList<Trace>()
     fun has(pattern: String): Boolean = containsAsciiIgnoreCase(header, length, pattern)
-    if (has("c2pa") || has("jumb") || has("contentcredentials") ||
-        (has("urn:uuid:") && has("manifest"))
-    ) {
-        out += Trace("Label AI / C2PA", "Content Credentials (C2PA) terdeteksi di file")
-    }
-    if (has("trainedalgorithmicmedia") || has("digitalsourcetype") ||
-        has("compositewithtrainedalgorithmicmedia")
-    ) {
-        out += Trace("Label AI", "Penanda konten hasil AI (IPTC) terdeteksi")
+    val aiDetection = detectAiSource(header, length)
+    if (aiDetection != null) {
+        if (aiDetection.source == AiSource.Generic) {
+            out += Trace(
+                "Label AI / C2PA",
+                "Content Credentials / penanda AI terdeteksi di file",
+            )
+        } else {
+            out += Trace(
+                "AI · ${aiDetection.displayName}",
+                "Sumber AI terdeteksi dari metadata (${aiDetection.evidence})",
+            )
+        }
     }
     if (has("http://ns.adobe.com/xap/1.0/") || has("<x:xmpmeta")) {
         out += Trace("Metadata XMP", "Blok XMP tersimpan di file")
