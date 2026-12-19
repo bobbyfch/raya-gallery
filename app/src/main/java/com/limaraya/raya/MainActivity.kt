@@ -709,6 +709,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             hapticsEnabled = prefs.settings.haptics,
                             hapticIntensity = prefs.settings.hapticIntensity,
                             backdrop = backdrop,
+                            highContrast = prefs.settings.highContrast,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()

@@ -135,8 +135,8 @@ private fun Modifier.backdropBar(state: BackdropState): Modifier =
     }
 
 /**
- * Permukaan "liquid glass" frosted acrylic ala Windows 11: backdrop
- * blur sungguhan bila [backdrop] diberikan dan API mendukung, tint
+ * Material navigasi Android; backdrop
+ * blur bila [backdrop] diberikan dan API mendukung, tint
  * translusen, highlight tepi atas tipis, border terang, bayangan
  * lembut. Tanpa backdrop: translucency rapi seperti sebelumnya.
  */
@@ -146,12 +146,14 @@ fun GlassSurface(
     cornerRadius: Dp = 28.dp,
     backdrop: BackdropState? = null,
     contentPadding: Dp = 6.dp,
+    materialColor: Color? = null,
+    solid: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val surface = materialColor ?: MaterialTheme.colorScheme.surface
+    val dark = surface.luminance() < 0.5f
     val shape = RoundedCornerShape(cornerRadius)
-    val surface = MaterialTheme.colorScheme.surface
-    val useBlur = backdrop != null && backdrop.blurSupported
+    val useBlur = !solid && backdrop != null && backdrop.blurSupported
     Box(
         modifier
             .then(if (backdrop != null) Modifier.backdropBar(backdrop) else Modifier)
@@ -196,7 +198,10 @@ fun GlassSurface(
                     }
                 } else {
                     Modifier.background(
-                        surface.copy(alpha = if (dark) 0.80f else 0.85f),
+                        Brush.verticalGradient(listOf(
+                            surface.copy(alpha = if (solid) 1f else .96f),
+                            surface.copy(alpha = if (solid) 1f else .84f),
+                        )),
                     )
                 },
             )

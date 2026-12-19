@@ -1,5 +1,7 @@
 package com.limaraya.raya.ui.components
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.border
 import com.limaraya.raya.data.t
 
 import androidx.annotation.DrawableRes
@@ -126,6 +128,7 @@ fun RayaBottomBar(
     hapticIntensity: Int,
     backdrop: BackdropState?,
     modifier: Modifier = Modifier,
+    highContrast: Boolean = false,
 ) {
     val motion = LocalMotionMode.current
     val mode = bottomBarMode(selection?.count ?: 0, selection != null)
@@ -149,7 +152,8 @@ fun RayaBottomBar(
             .fillMaxWidth()
             .height(height),
         cornerRadius = height / 2,
-        backdrop = backdrop,
+        backdrop = backdrop.takeUnless { highContrast },
+        solid = highContrast,
         contentPadding = 4.dp,
     ) {
         AnimatedContent(
@@ -169,6 +173,7 @@ fun RayaBottomBar(
             when (targetMode) {
                 BottomBarMode.Navigasi -> NavRow(
                     tab = tab,
+                    highContrast = highContrast,
                     onTab = onTab,
                     order = order,
                     onEditOrder = { editingOrder = true },
@@ -196,6 +201,7 @@ fun RayaBottomBar(
 @Composable
 private fun NavRow(
     tab: RayaTab,
+    highContrast: Boolean,
     onTab: (RayaTab) -> Unit,
     order: List<RayaTab>,
     onEditOrder: () -> Unit,
@@ -223,7 +229,11 @@ private fun NavRow(
                 .fillMaxHeight()
                 .padding(vertical = 3.dp)
                 .clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(Brush.verticalGradient(listOf(
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (highContrast) 1f else .64f),
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (highContrast) 1f else .40f),
+                )))
+                .border(1.dp, MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = .24f), RoundedCornerShape(50)),
         )
         Row(Modifier.fillMaxSize()) {
             tabs.forEach { option ->
@@ -236,7 +246,7 @@ private fun NavRow(
                 )
                 val tint by animateColorAsState(
                     targetValue = if (selectedTab) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
+                        if (highContrast) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },

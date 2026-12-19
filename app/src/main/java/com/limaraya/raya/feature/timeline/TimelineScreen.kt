@@ -1,5 +1,12 @@
 package com.limaraya.raya.feature.timeline
 
+import com.limaraya.raya.ui.components.GlassSurface
+import com.limaraya.raya.ui.components.rememberBackdropState
+import com.limaraya.raya.ui.components.backdropSource
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import com.limaraya.raya.data.t
 
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -74,7 +81,6 @@ import com.limaraya.raya.ui.components.RegisterSelection
 import com.limaraya.raya.ui.components.SelectionAction
 import com.limaraya.raya.ui.components.SelectionBarState
 import com.limaraya.raya.ui.components.ShareSheet
-import com.limaraya.raya.ui.components.WovenPattern
 import com.limaraya.raya.ui.components.rememberMediaRequestLauncher
 import com.limaraya.raya.ui.components.trashRequest
 import java.time.ZoneId
@@ -283,103 +289,12 @@ fun TimelineScreen(
         onSelectionChange = onSelectionChange,
     )
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 18.dp, end = 8.dp, top = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (prefs.settings.showMotif) {
-                FlowerMotif(Modifier.size(30.dp))
-                Spacer(Modifier.size(10.dp))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Raya",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    if (sourceReady) t("${items.size} items", "${items.size} item")
-                    else t("Updating…", "Memperbarui…"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = onOpenSearch) {
-                RayaIcon(R.drawable.ic_search, contentDescription = t("Search", "Cari"))
-            }
-            IconButton(onClick = { sortMenu = true }) {
-                RayaIcon(R.drawable.ic_tune, contentDescription = t("Timeline options", "Tampilan Timeline"))
-            }
-        }
-        if (sortMenu) {
-            TimelineOptions(
-                sort = prefs.sortMode,
-                group = effectiveGroup,
-                stackBursts = prefs.settings.stackBursts,
-                onSort = vm::setSortMode,
-                onGroup = { group ->
-                    if (group != TimelineGrouping.None && !dateSorted) vm.setSortMode(SortMode.TanggalBaru)
-                    vm.setTimelineGrouping(group)
-                },
-                onStack = { enabled -> vm.updateSettings { it.copy(stackBursts = enabled) } },
-                onSettings = { sortMenu = false; onOpenSettings() },
-                onAbout = { sortMenu = false; onOpenAbout() },
-                onDismiss = { sortMenu = false },
-            )
-        }
-        if (prefs.settings.showMotif) {
-            WovenPattern(
-                Modifier
-                    .fillMaxWidth()
-                    .height(14.dp)
-                    .padding(horizontal = 18.dp),
-                alpha = 0.10f,
-            )
-        }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            MediaFilter.entries.filterNot { it == MediaFilter.Favorit }.forEach { option ->
-                val chipInteraction = remember(option) {
-                    androidx.compose.foundation.interaction
-                        .MutableInteractionSource()
-                }
-                FilterChip(
-                    selected = filter == option,
-                    onClick = {
-                        if (filter != option) {
-                            vm.clearSelection()
-                            vm.setFilter(option)
-                        }
-                    },
-                    interactionSource = chipInteraction,
-                    modifier = Modifier.pressScale(chipInteraction),
-                    label = { Text(option.label) },
-                    leadingIcon = {
-                        RayaIcon(
-                            when (option) {
-                                MediaFilter.Semua -> R.drawable.ic_grid_view
-                                MediaFilter.Foto -> R.drawable.ic_photo
-                                MediaFilter.Video -> R.drawable.ic_movie
-                                MediaFilter.Favorit -> R.drawable.ic_favorite
-                                MediaFilter.Screenshot -> R.drawable.ic_screenshot_monitor
-                            },
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp),
-                        )
-                    },
-                )
-            }
-        }
-
-        Box(Modifier.weight(1f)) {
+    val topBackdrop = rememberBackdropState()
+    val refreshState = rememberPullToRefreshState()
+    var topPx by remember { mutableStateOf(0) }
+    val topGap = if (topPx == 0) 116.dp else with(LocalDensity.current) { topPx.toDp() } + 16.dp
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().backdropSource(topBackdrop)) {
             if ((loading || !sourceReady) && items.isEmpty()) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center))
             } else {
@@ -389,6 +304,8 @@ fun TimelineScreen(
                     isRefreshing = refreshing,
                     onRefresh = vm::refresh,
                     modifier = Modifier.fillMaxSize(),
+                    state = refreshState,
+                    indicator = { PullToRefreshDefaults.Indicator(refreshState, refreshing, Modifier.align(Alignment.TopCenter).padding(top = topGap)) },
                 ) {
                 MediaGrid(
                     items = visibleItems,
@@ -420,7 +337,7 @@ fun TimelineScreen(
                     onReturnConsumed = { vm.pendingReturnKey = null },
                     stackCounts = collapsedCounts,
                     contentPadding = PaddingValues(
-                        start = 2.dp, end = 2.dp, top = 2.dp, bottom = 104.dp,
+                        start = 2.dp, end = 2.dp, top = topGap, bottom = 104.dp,
                     ),
                     emptyContent = {
                         EmptyState(
@@ -443,6 +360,102 @@ fun TimelineScreen(
                 )
                 }
             }
+        }
+        GlassSurface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
+                .onSizeChanged { topPx = it.height },
+            cornerRadius = 27.dp, contentPadding = 4.dp,
+            backdrop = topBackdrop.takeUnless { prefs.settings.highContrast },
+                solid = prefs.settings.highContrast,
+        ) {
+            Column {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 2.dp, top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (prefs.settings.showMotif) {
+                        FlowerMotif(Modifier.size(30.dp))
+                        Spacer(Modifier.size(10.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Raya",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            if (sourceReady) t("${items.size} items", "${items.size} item")
+                            else t("Updating…", "Memperbarui…"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = onOpenSearch) {
+                        RayaIcon(R.drawable.ic_search, contentDescription = t("Search", "Cari"))
+                    }
+                    IconButton(onClick = { sortMenu = true }) {
+                        RayaIcon(R.drawable.ic_tune, contentDescription = t("Timeline options", "Tampilan Timeline"))
+                    }
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MediaFilter.entries.filterNot { it == MediaFilter.Favorit }.forEach { option ->
+                        val chipInteraction = remember(option) {
+                            androidx.compose.foundation.interaction
+                                .MutableInteractionSource()
+                        }
+                        FilterChip(
+                            selected = filter == option,
+                            onClick = {
+                                if (filter != option) {
+                                    vm.clearSelection()
+                                    vm.setFilter(option)
+                                }
+                            },
+                            interactionSource = chipInteraction,
+                            modifier = Modifier.pressScale(chipInteraction),
+                            label = { Text(option.label) },
+                            leadingIcon = {
+                                RayaIcon(
+                                    when (option) {
+                                        MediaFilter.Semua -> R.drawable.ic_grid_view
+                                        MediaFilter.Foto -> R.drawable.ic_photo
+                                        MediaFilter.Video -> R.drawable.ic_movie
+                                        MediaFilter.Favorit -> R.drawable.ic_favorite
+                                        MediaFilter.Screenshot -> R.drawable.ic_screenshot_monitor
+                                    },
+                                    contentDescription = null,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                            },
+                        )
+                    }
+                }
+
+            }
+        }
+        if (sortMenu) {
+            TimelineOptions(
+                sort = prefs.sortMode,
+                group = effectiveGroup,
+                stackBursts = prefs.settings.stackBursts,
+                onSort = vm::setSortMode,
+                onGroup = { group ->
+                    if (group != TimelineGrouping.None && !dateSorted) vm.setSortMode(SortMode.TanggalBaru)
+                    vm.setTimelineGrouping(group)
+                },
+                onStack = { enabled -> vm.updateSettings { it.copy(stackBursts = enabled) } },
+                onSettings = { sortMenu = false; onOpenSettings() },
+                onAbout = { sortMenu = false; onOpenAbout() },
+                onDismiss = { sortMenu = false },
+            )
         }
     }
 

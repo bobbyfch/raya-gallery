@@ -29,10 +29,22 @@ class PresetCatalogTest {
     }
 
     @Test
+    fun aliasesMergeWithoutChangingPublicCodesOrSavedShelves() {
+        val shelf = PresetShelf()
+        val fujifilm = filtersForShelf("Fuji-inspired", shelf, emptyList())
+        assertEquals(fujifilm, filtersForShelf("Fujiyama", shelf, emptyList()))
+        assertEquals(fujifilm.size, fujifilm.distinctBy { it.id }.size)
+        assertTrue(fujifilm.any { FilmFilters.displayCode(it.id).startsWith("FC") })
+        assertTrue(fujifilm.any { FilmFilters.displayCode(it.id).startsWith("FJ") })
+        assertFalse("Kodok" in presetBrowseFamilies)
+        assertFalse("Limaraya" in presetBrowseFamilies)
+    }
+
+    @Test
     fun everyBrandOrStyleHasItsOwnShelfAndSearchPrefersExactCode() {
-        FilmFilters.families.forEach { family ->
+        presetBrowseFamilies.forEach { family ->
             val presets = filtersForShelf(family, PresetShelf(), emptyList())
-            assertEquals(FilmFilters.byFamily(family), presets)
+            assertTrue(presets.containsAll(FilmFilters.byFamily(family)))
             assertTrue(presets.isNotEmpty())
             val first = presets.first()
             val code = FilmFilters.displayCode(first.id)

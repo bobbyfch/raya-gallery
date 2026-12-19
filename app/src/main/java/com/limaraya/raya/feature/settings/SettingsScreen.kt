@@ -1320,6 +1320,18 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     buttonLabel = t("View", "Lihat"),
                     onClick = { showLicenses = true },
                 ),
+                actionRow(
+                    id = "kredit-foto-filter",
+                    title = t("Filter photo credits", "Kredit foto filter"),
+                    keywords = "filter camera photo credits kamera lisensi creative commons",
+                    desc = null,
+                    buttonLabel = t("View", "Lihat"),
+                    onClick = {
+                        val credits = "https://github.com/bobbyfch/raya-gallery/blob/main/docs/FILTER-PHOTO-CREDITS.md"
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(credits))) }
+                            .onFailure { status = t("No browser is available.", "Tidak ada browser yang tersedia.") }
+                    },
+                ),
                 RowDef(
                     "privasi-lokal",
                     t("Local-first privacy", "Privasi local-first"),

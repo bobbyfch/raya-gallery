@@ -1,5 +1,8 @@
 package com.limaraya.raya.feature.editor
 
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -126,6 +129,7 @@ import com.limaraya.raya.data.clampCrop
 import com.limaraya.raya.data.colorMatrixFor
 import com.limaraya.raya.data.detectAiSource
 import com.limaraya.raya.data.t
+import com.limaraya.raya.ui.components.GlassSurface
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.feature.tools.openSavedMedia
 import kotlin.math.abs
@@ -186,6 +190,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
     var closing by remember(item.key) { mutableStateOf(false) }
     val dirty = state != EditorState()
     val copiedTone by BatchToneClipboard.tone.collectAsState()
+    val editorPrefs by vm.prefs.collectAsState()
     var tab by rememberSaveable(item.key) { mutableStateOf(EditorTab.Preset) }
     var focus by remember(item.key) { mutableStateOf<EditFocus?>(null) }
     var baseline by remember(item.key) { mutableStateOf<EditorState?>(null) }
@@ -568,115 +573,123 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
             }
         }
         Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            GlassSurface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                cornerRadius = 26.dp,
+                contentPadding = 2.dp,
+                materialColor = EditPanel,
+                solid = editorPrefs.settings.highContrast,
             ) {
-                IconButton(enabled = !saving && !closing, onClick = { requestBack() }) {
-                    RayaIcon(R.drawable.ic_close, contentDescription = t("Close editor", "Tutup editor"), tint = EditInk)
-                }
-                Spacer(Modifier.weight(1f))
-                if (inlineHistory && focus == null) {
-                    IconButton(enabled = history.isNotEmpty() && !saving, onClick = ::undo) {
-                        RayaIcon(
-                            R.drawable.ic_undo, t("Undo", "Urungkan"),
-                            tint = if (history.isNotEmpty() && !saving) EditInk else EditMuted.copy(alpha = 0.45f),
-                        )
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(enabled = !saving && !closing, onClick = { requestBack() }) {
+                        RayaIcon(R.drawable.ic_close, contentDescription = t("Close editor", "Tutup editor"), tint = EditInk)
                     }
-                    IconButton(enabled = redoStack.isNotEmpty() && !saving, onClick = ::redo) {
-                        RayaIcon(
-                            R.drawable.ic_redo, t("Redo", "Ulangi"),
-                            tint = if (redoStack.isNotEmpty() && !saving) EditInk else EditMuted.copy(alpha = 0.45f),
-                        )
-                    }
-                }
-                if (focus == null) Box {
-                    IconButton(enabled = !saving, onClick = { showMore = true }) {
-                        RayaIcon(R.drawable.ic_more_vert, contentDescription = t("More", "Lainnya"), tint = EditInk)
-                    }
-                    DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
-                        if (!inlineHistory) {
-                            DropdownMenuItem(
-                                text = { Text(t("Undo", "Urungkan")) },
-                                leadingIcon = { RayaIcon(R.drawable.ic_undo, null) },
-                                enabled = history.isNotEmpty(),
-                                onClick = { showMore = false; undo() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(t("Redo", "Ulangi")) },
-                                leadingIcon = { RayaIcon(R.drawable.ic_redo, null) },
-                                enabled = redoStack.isNotEmpty(),
-                                onClick = { showMore = false; redo() },
+                    Spacer(Modifier.weight(1f))
+                    if (inlineHistory && focus == null) {
+                        IconButton(enabled = history.isNotEmpty() && !saving, onClick = ::undo) {
+                            RayaIcon(
+                                R.drawable.ic_undo, t("Undo", "Urungkan"),
+                                tint = if (history.isNotEmpty() && !saving) EditInk else EditMuted.copy(alpha = 0.45f),
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text(t("Saved recipes", "Resep tersimpan")) },
-                            leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
-                            enabled = bitmap != null,
-                            onClick = { showMore = false; showRecipes = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(t("Copy tone for batch", "Salin tone untuk foto lain")) },
-                            leadingIcon = { RayaIcon(R.drawable.ic_native_copy, null) },
-                            enabled = bitmap != null && state.adj != EditAdjustments(),
-                            onClick = {
-                                showMore = false
-                                BatchToneClipboard.copy(state.adj)
-                                exported = null
-                                status = t("Tone copied", "Tone disalin")
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(t("Paste tone", "Tempel tone")) },
-                            leadingIcon = { RayaIcon(R.drawable.ic_tune, null) },
-                            enabled = bitmap != null && copiedTone != null,
-                            onClick = {
-                                showMore = false
-                                copiedTone?.let { tone ->
-                                    commit(state.copy(adj = tone.copy(
-                                        timestamp = state.adj.timestamp, timestampText = state.adj.timestampText,
-                                    )))
+                        IconButton(enabled = redoStack.isNotEmpty() && !saving, onClick = ::redo) {
+                            RayaIcon(
+                                R.drawable.ic_redo, t("Redo", "Ulangi"),
+                                tint = if (redoStack.isNotEmpty() && !saving) EditInk else EditMuted.copy(alpha = 0.45f),
+                            )
+                        }
+                    }
+                    if (focus == null) Box {
+                        IconButton(enabled = !saving, onClick = { showMore = true }) {
+                            RayaIcon(R.drawable.ic_more_vert, contentDescription = t("More", "Lainnya"), tint = EditInk)
+                        }
+                        DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
+                            if (!inlineHistory) {
+                                DropdownMenuItem(
+                                    text = { Text(t("Undo", "Urungkan")) },
+                                    leadingIcon = { RayaIcon(R.drawable.ic_undo, null) },
+                                    enabled = history.isNotEmpty(),
+                                    onClick = { showMore = false; undo() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(t("Redo", "Ulangi")) },
+                                    leadingIcon = { RayaIcon(R.drawable.ic_redo, null) },
+                                    enabled = redoStack.isNotEmpty(),
+                                    onClick = { showMore = false; redo() },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(t("Saved recipes", "Resep tersimpan")) },
+                                leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
+                                enabled = bitmap != null,
+                                onClick = { showMore = false; showRecipes = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(t("Copy tone for batch", "Salin tone untuk foto lain")) },
+                                leadingIcon = { RayaIcon(R.drawable.ic_native_copy, null) },
+                                enabled = bitmap != null && state.adj != EditAdjustments(),
+                                onClick = {
+                                    showMore = false
+                                    BatchToneClipboard.copy(state.adj)
                                     exported = null
-                                    status = t("Tone applied", "Tone ditempel")
-                                }
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(t("Reset all edits", "Atur ulang semua editan")) },
-                            leadingIcon = { RayaIcon(R.drawable.ic_editor_retry, null) },
-                            enabled = dirty,
-                            onClick = { showMore = false; commit(EditorState()) },
+                                    status = t("Tone copied", "Tone disalin")
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(t("Paste tone", "Tempel tone")) },
+                                leadingIcon = { RayaIcon(R.drawable.ic_tune, null) },
+                                enabled = bitmap != null && copiedTone != null,
+                                onClick = {
+                                    showMore = false
+                                    copiedTone?.let { tone ->
+                                        commit(state.copy(adj = tone.copy(
+                                            timestamp = state.adj.timestamp, timestampText = state.adj.timestampText,
+                                        )))
+                                        exported = null
+                                        status = t("Tone applied", "Tone ditempel")
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(t("Reset all edits", "Atur ulang semua editan")) },
+                                leadingIcon = { RayaIcon(R.drawable.ic_editor_retry, null) },
+                                enabled = dirty,
+                                onClick = { showMore = false; commit(EditorState()) },
+                            )
+                        }
+                    }
+                    val canSave = bitmap != null && !saving && !closing && focus == null
+                    FilledTonalButton(
+                        enabled = canSave,
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = EditPanel,
+                            contentColor = EditBlue,
+                            disabledContainerColor = EditPanel,
+                            disabledContentColor = EditMuted.copy(alpha = 0.45f),
+                        ),
+                        onClick = { showExport = true },
+                    ) {
+                        if (saving) {
+                            CircularProgressIndicator(Modifier.size(14.dp), color = EditBlue, strokeWidth = 2.dp)
+                        } else {
+                            RayaIcon(
+                                R.drawable.ic_native_copy,
+                                null,
+                                modifier = Modifier.size(16.dp),
+                                tint = if (canSave) EditBlue else EditMuted.copy(alpha = 0.45f),
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (saving) t("Saving…", "Menyimpan…") else t("Export", "Ekspor"),
+                            maxLines = 1,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
-                }
-                val canSave = bitmap != null && !saving && !closing && focus == null
-                FilledTonalButton(
-                    enabled = canSave,
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = EditPanel,
-                        contentColor = EditBlue,
-                        disabledContainerColor = EditPanel,
-                        disabledContentColor = EditMuted.copy(alpha = 0.45f),
-                    ),
-                    onClick = { showExport = true },
-                ) {
-                    if (saving) {
-                        CircularProgressIndicator(Modifier.size(14.dp), color = EditBlue, strokeWidth = 2.dp)
-                    } else {
-                        RayaIcon(
-                            R.drawable.ic_native_copy,
-                            null,
-                            modifier = Modifier.size(16.dp),
-                            tint = if (canSave) EditBlue else EditMuted.copy(alpha = 0.45f),
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (saving) t("Saving…", "Menyimpan…") else t("Export", "Ekspor"),
-                        maxLines = 1,
-                        fontWeight = FontWeight.SemiBold,
-                    )
                 }
             }
 
@@ -1726,8 +1739,8 @@ private fun FiltersPanel(
     onSelect: (FilmFilter?, Float) -> Unit,
 ) {
     val primary = remember { listOf(PRESET_SUGGESTED, PRESET_FAVORITES, PRESET_RECENT) }
-    val cameraGroups = FilmFilters.cameraFamilies
-    val styleGroups = remember { FilmFilters.families.filterNot { it in cameraGroups } }
+    val cameraGroups = presetDeviceFamilies
+    val styleGroups = remember { presetBrowseFamilies.filterNot { it in cameraGroups } }
     var savedFamily by rememberSaveable { mutableStateOf(PRESET_ALL) }
     val family = normalizedPresetFamily(savedFamily)
     var familyMenu by remember { mutableStateOf(false) }
@@ -1923,7 +1936,6 @@ private fun PresetFamilySheet(
                 items(matches, key = { it.id }) { filter ->
                     DropdownMenuItem(
                         text = { Text("${FilmFilters.displayCode(filter.id)} · ${filter.name}", color = EditInk) },
-                        leadingIcon = { PresetFamilyArtwork(filter.family, filter.family in cameraGroups) },
                         onClick = { onFilter(filter) },
                     )
                 }
@@ -1947,13 +1959,29 @@ private fun PresetFamilySheet(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (index != 0) PresetFamilyArtwork(group, group in cameraGroups)
-                        Text(
-                            presetFamilyLabel(group),
-                            modifier = Modifier.weight(1f),
-                            color = if (selected) EditBlue else EditInk,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                        val cover = presetFamilyPhoto(group)
+                        if (cover != null) {
+                            Image(
+                                painter = painterResource(cover.drawable),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(width = 72.dp, height = 54.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(EditInk.copy(alpha = .08f)),
+                            )
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                presetFamilyLabel(group),
+                                color = if (selected) EditBlue else EditInk,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            if (cover != null) Text(
+                                cover.model, color = EditMuted,
+                                style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         if (selected) RayaIcon(R.drawable.ic_check, null, Modifier.size(18.dp), EditBlue)
                     }
                 }
@@ -1962,59 +1990,13 @@ private fun PresetFamilySheet(
     }
 }
 
-@Composable
-private fun PresetFamilyArtwork(group: String, isCamera: Boolean) {
-    val name = group.lowercase()
-    val phone = "phone" in name || "pixel" in name || "galaxy" in name
-    val film = "kodak" in name || "agfa" in name || "ilford" in name || "film" in name || "35mm" in name
-    val tint = when {
-        phone -> Color(0xFFBBC9FE)
-        "fuji" in name -> Color(0xFFA8D4BC)
-        film -> Color(0xFFF2C783)
-        isCamera -> Color(0xFFCCD0DC)
-        else -> Color(0xFFCFB6EF)
-    }
-    Canvas(Modifier.size(width = 56.dp, height = 42.dp)
-        .clip(RoundedCornerShape(9.dp)).background(tint.copy(alpha = .13f))) {
-        val u = size.height / 42f
-        val x = size.width / 2f
-        fun tile(l: Float, t: Float, w: Float, h: Float, r: Float, color: Color) {
-            drawRoundRect(color, Offset(x + l * u, t * u), Size(w * u, h * u),
-                androidx.compose.ui.geometry.CornerRadius(r * u))
-        }
-        fun lens(l: Float, t: Float, r: Float, color: Color) {
-            drawCircle(color, r * u, Offset(x + l * u, t * u))
-        }
-        when {
-            phone -> {
-                tile(-10f, 4f, 20f, 34f, 4f, tint)
-                tile(-8f, 6f, 16f, 30f, 3f, EditPanel)
-                tile(-6f, 8f, 10f, 11f, 2f, tint.copy(alpha = .28f))
-                lens(-3f, 11f, 1.6f, tint)
-                lens(1f, 15f, 1.6f, tint)
-            }
-            film -> {
-                tile(-15f, 10f, 30f, 22f, 2f, tint)
-                tile(-10f, 15f, 20f, 12f, 1f, EditPanel)
-                repeat(4) { i ->
-                    tile(-11f + i * 7, 11f, 2f, 2f, .5f, EditPanel)
-                    tile(-11f + i * 7, 29f, 2f, 2f, .5f, EditPanel)
-                }
-            }
-            isCamera -> {
-                tile(-8f, 9f, 13f, 7f, 2f, tint)
-                tile(-17f, 14f, 34f, 19f, 3f, tint)
-                lens(1f, 23f, 7.2f, EditPanel)
-                drawCircle(tint, 4.6f * u, Offset(x + u, 23f * u), style = Stroke(width = u))
-                tile(10f, 17f, 4f, 3f, .5f, EditPanel)
-            }
-            else -> {
-                tile(-14f, 9f, 23f, 20f, 3f, tint.copy(alpha = .44f))
-                tile(-8f, 14f, 23f, 20f, 3f, tint)
-                lens(3.5f, 24f, 4.5f, EditPanel)
-            }
-        }
-    }
+private data class PresetFamilyPhoto(val drawable: Int, val model: String)
+
+private fun presetFamilyPhoto(group: String): PresetFamilyPhoto? = when (canonicalPresetFamily(group)) {
+    "iPhone-inspired" -> PresetFamilyPhoto(R.drawable.filter_iphone15, "iPhone 15")
+    "Fuji-inspired" -> PresetFamilyPhoto(R.drawable.filter_fujifilm_x100, "Fujifilm X100")
+    "Kodak-inspired" -> PresetFamilyPhoto(R.drawable.filter_kodak_brownie, "Kodak Brownie (110 film)")
+    else -> null
 }
 
 private fun presetFamilyLabel(group: String): String = when (group) {
@@ -2023,8 +2005,13 @@ private fun presetFamilyLabel(group: String): String = when (group) {
     PRESET_RECENT -> t("Recent", "Terakhir")
     PRESET_ALL -> t("All filters", "Semua filter")
     "iPhone-inspired" -> t("iPhone-inspired", "Terinspirasi iPhone")
-    "Fuji-inspired" -> t("Fuji-inspired", "Terinspirasi Fuji")
-    "Kodak-inspired" -> t("Kodak-inspired", "Terinspirasi Kodak")
+    "Fuji-inspired" -> "Fujifilm"
+    "Kodak-inspired" -> "Kodak"
+    "Leika" -> t("Leica-inspired", "Terinspirasi Leica")
+    "Agpa" -> t("Agfa-inspired", "Terinspirasi Agfa")
+    "Ilpord" -> t("Ilford-inspired", "Terinspirasi Ilford")
+    "Sinestill" -> t("CineStill-inspired", "Terinspirasi CineStill")
+    "Polaris" -> t("Instant-film looks", "Gaya film instan")
     "Pocket CCD" -> t("Pocket CCD", "CCD Saku")
     "Instant & Flash" -> t("Instant & Flash", "Instan & Flash")
     else -> group

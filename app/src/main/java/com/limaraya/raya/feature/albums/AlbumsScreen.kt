@@ -1,5 +1,11 @@
 package com.limaraya.raya.feature.albums
 
+import com.limaraya.raya.ui.components.GlassSurface
+import com.limaraya.raya.ui.components.rememberBackdropState
+import com.limaraya.raya.ui.components.backdropSource
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.ui.layout.onSizeChanged
 import com.limaraya.raya.data.t
 
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -237,34 +243,22 @@ fun AlbumsScreen(
             if (commit && target != null) move(id, target, section)
         }
 
-        Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 18.dp, end = 14.dp, top = 8.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        val topBackdrop = rememberBackdropState()
+        val refreshState = rememberPullToRefreshState()
+        var topPx by remember { mutableStateOf(0) }
+        val topGap = if (topPx == 0) 74.dp else with(density) { topPx.toDp() } + 16.dp
+        Box(Modifier.fillMaxSize()) {
+            PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh,
+                modifier = Modifier.fillMaxSize().backdropSource(topBackdrop), state = refreshState,
+                indicator = { PullToRefreshDefaults.Indicator(refreshState, refreshing,
+                    Modifier.align(Alignment.TopCenter).padding(top = topGap)) },
             ) {
-                Text(
-                    t("Albums", "Album"),
-                    Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                IconButton(onClick = onOpenVault) {
-                    RayaIcon(R.drawable.ic_shield, t("Vault", "Brankas"))
-                }
-                AlbumSortMenu(
-                    selected = prefs.albumSort,
-                    onSelect = { sort -> vm.updatePrefs { it.setAlbumSort(sort) } },
-                    onOrganize = { organizerTarget = null; organizingFolders = true },
-                )
-                AlbumCreateMenu(prefs.settings.showSmartAlbums, { creatingDeviceAlbum = true }, startSmart)
-            }
-            PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(albumColumns),
                     state = gridState,
                     userScrollEnabled = dragPoint == null,
                     modifier = Modifier.fillMaxSize().then(albumPinchModifier),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 104.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topGap, bottom = 104.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -356,6 +350,34 @@ fun AlbumsScreen(
                                 ) else null)
                         }
                     }
+                }
+            }
+            GlassSurface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
+                    .onSizeChanged { topPx = it.height },
+                cornerRadius = 27.dp, contentPadding = 4.dp,
+                backdrop = topBackdrop.takeUnless { prefs.settings.highContrast },
+                solid = prefs.settings.highContrast,
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        t("Albums", "Album"),
+                        Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    IconButton(onClick = onOpenVault) {
+                        RayaIcon(R.drawable.ic_shield, t("Vault", "Brankas"))
+                    }
+                    AlbumSortMenu(
+                        selected = prefs.albumSort,
+                        onSelect = { sort -> vm.updatePrefs { it.setAlbumSort(sort) } },
+                        onOrganize = { organizerTarget = null; organizingFolders = true },
+                    )
+                    AlbumCreateMenu(prefs.settings.showSmartAlbums, { creatingDeviceAlbum = true }, startSmart)
                 }
             }
         }
