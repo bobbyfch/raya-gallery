@@ -123,6 +123,9 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var state by remember(item.key) { mutableStateOf(EditorState()) }
     var history by remember(item.key) { mutableStateOf<List<EditorState>>(emptyList()) }
+    var redoStack by remember(item.key) { mutableStateOf<List<EditorState>>(emptyList()) }
+    var showDiscard by remember { mutableStateOf(false) }
+    val dirty = state != EditorState()
     var tab by remember { mutableStateOf(EditorTab.Adjust) }
     var comparing by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -130,8 +133,13 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
 
     fun commit(next: EditorState) {
         history = (history + state).takeLast(30)
+        redoStack = emptyList()
         state = next
     }
+    fun requestBack() {
+        if (dirty) showDiscard = true else onBack()
+    }
+    androidx.activity.compose.BackHandler { requestBack() }
     fun preview(next: EditorState) { state = next }
 
     val bitmap by produceState<Bitmap?>(null, item.key) {
@@ -143,7 +151,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
             Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = { requestBack() }) {
                 RayaIcon(R.drawable.ic_arrow_back, contentDescription = t("Back", "Kembali"))
             }
             Column(Modifier.weight(1f)) {
@@ -162,10 +170,19 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
             TextButton(
                 enabled = history.isNotEmpty(),
                 onClick = {
+                    redoStack = redoStack + state
                     state = history.last()
                     history = history.dropLast(1)
                 },
             ) { Text(t("Undo", "Urungkan")) }
+            TextButton(
+                enabled = redoStack.isNotEmpty(),
+                onClick = {
+                    history = history + state
+                    state = redoStack.last()
+                    redoStack = redoStack.dropLast(1)
+                },
+            ) { Text(t("Redo", "Ulangi")) }
             TextButton(
                 onClick = { commit(EditorState()) },
             ) { Text(t("Reset", "Atur ulang")) }
@@ -222,10 +239,14 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
             }
         }
         Text(
-            t(
-                "Hold the photo to compare with the original.",
-                "Tahan foto untuk membandingkan dengan original.",
-            ),
+            if (comparing) {
+                t("Original", "Asli")
+            } else {
+                t(
+                    "Hold the photo to compare with the original.",
+                    "Tahan foto untuk membandingkan dengan original.",
+                )
+            },
             Modifier.padding(horizontal = 20.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -259,7 +280,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .height(300.dp)
+                .height(210.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 4.dp),
         ) {
@@ -300,6 +321,30 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+    if (showDiscard) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showDiscard = false },
+            title = { Text(t("Discard edits?", "Buang editan?")) },
+            text = {
+                Text(
+                    t(
+                        "You have unsaved edits. The original photo is never changed either way.",
+                        "Ada editan yang belum disimpan. Foto original tidak pernah berubah apa pun pilihannya.",
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showDiscard = false; onBack() }) {
+                    Text(t("Discard", "Buang"))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscard = false }) {
+                    Text(t("Keep editing", "Lanjut edit"))
+                }
+            },
+        )
     }
 }
 
@@ -490,6 +535,8 @@ private fun AdjustPanel(
     onPreview: (EditAdjustments) -> Unit,
     onCommit: (EditAdjustments) -> Unit,
 ) {
+    // Satu alat aktif + satu slider besar (pola Snapseed/Lightroom),
+    // bukan dinding slider. Titik di chip = alat sudah diubah.
     val rows: List<Triple<String, Float, (EditAdjustments, Float) -> EditAdjustments>> =
         listOf(
             Triple(t("Brightness", "Kecerahan"), adj.brightness) { a, v -> a.copy(brightness = v) },
@@ -504,22 +551,59 @@ private fun AdjustPanel(
             Triple("Vignette", adj.vignette) { a, v -> a.copy(vignette = v) },
             Triple("Grain", adj.grain) { a, v -> a.copy(grain = v) },
         )
-    rows.forEach { (label, value, update) ->
-        val range = if (label == "Vignette" || label == "Grain" ||
-            label == t("Fade", "Pudar")
-        ) {
-            0f..1f
-        } else {
-            -1f..1f
+    var active by remember { mutableIntStateOf(0) }
+    val (label, value, update) = rows[active.coerceIn(0, rows.lastIndex)]
+    val unitRange = label == "Vignette" || label == "Grain" ||
+        label == t("Fade", "Pudar")
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        rows.forEachIndexed { index, (name, v, _) ->
+            FilterChip(
+                selected = index == active,
+                onClick = { active = index },
+                label = { Text(if (v != 0f) "$name •" else name) },
+            )
         }
-        AdjustSlider(
-            label = label,
-            value = value,
-            range = range,
-            onPreview = { onPreview(update(adj, it)) },
-            onCommit = { onCommit(update(adj, it)) },
-        )
     }
+    Spacer(Modifier.height(14.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            "${(value * 100).roundToInt()}",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        TextButton(
+            enabled = value != 0f,
+            onClick = { onCommit(update(adj, 0f)) },
+        ) { Text(t("Reset tool", "Atur ulang alat")) }
+    }
+    Slider(
+        value = value,
+        onValueChange = { v ->
+            // Detent di nol: dekat nol menempel ke nol.
+            val snapped = if (!unitRange && kotlin.math.abs(v) < 0.03f) 0f else v
+            onPreview(update(adj, snapped))
+        },
+        onValueChangeFinished = { onCommit(adj) },
+        valueRange = if (unitRange) 0f..1f else -1f..1f,
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+    )
+    Text(
+        t(
+            "Pick a tool, drag one slider. The dot means that tool is changed.",
+            "Pilih alat, geser satu slider. Titik berarti alat itu sudah diubah.",
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -541,6 +625,24 @@ private fun FiltersPanel(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Spacer(Modifier.height(10.dp))
+    var family by remember {
+        mutableStateOf(
+            FilmFilters.byId(adj.filterId)?.family ?: FilmFilters.families.first(),
+        )
+    }
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilmFilters.families.forEach { fam ->
+            FilterChip(
+                selected = family == fam,
+                onClick = { family = fam },
+                label = { Text(fam) },
+            )
+        }
+    }
+    Spacer(Modifier.height(10.dp))
     Row(
         Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -551,7 +653,7 @@ private fun FiltersPanel(
             selected = adj.filterId == null,
             label = t("Original", "Asli"),
         ) { onSelect(null) }
-        FilmFilters.all.forEach { filter ->
+        FilmFilters.byFamily(family).forEach { filter ->
             FilterThumb(
                 bitmap = bitmap,
                 filter = filter,

@@ -401,4 +401,39 @@ class EditorLogicTest {
         val huge = clampCrop(NormalizedCrop(-1f, -1f, 2f, 2f))
         assertEquals(NormalizedCrop(0f, 0f, 1f, 1f), huge)
     }
+
+    @Test
+    fun `katalog filter puluhan per keluarga berkode`() {
+        assertTrue(FilmFilters.all.size >= 55)
+        assertEquals(
+            listOf("Fujiyama", "Leika", "Kodok", "Limaraya", "Agpa", "Ilpord", "Sinestill", "Polaris"),
+            FilmFilters.families,
+        )
+        for (family in FilmFilters.families) {
+            assertTrue(family, FilmFilters.byFamily(family).size >= 5)
+        }
+        // Id unik.
+        assertEquals(FilmFilters.all.size, FilmFilters.all.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun `intensitas nol semua filter identitas`() {
+        for (filter in FilmFilters.all) {
+            val m = colorMatrixFor(
+                EditAdjustments(filterId = filter.id, filterIntensity = 0f),
+            )
+            val out = applyColorMatrix(m, 120f, 80f, 200f)
+            assertEquals(filter.id, 120f, out[0], 0.01f)
+            assertEquals(filter.id, 80f, out[1], 0.01f)
+            assertEquals(filter.id, 200f, out[2], 0.01f)
+        }
+    }
+
+    @Test
+    fun `filter mono menghasilkan abu`() {
+        val m = colorMatrixFor(EditAdjustments(filterId = "il-1", filterIntensity = 1f))
+        val out = applyColorMatrix(m, 200f, 40f, 90f)
+        assertEquals(out[0], out[1], 0.01f)
+        assertEquals(out[1], out[2], 0.01f)
+    }
 }

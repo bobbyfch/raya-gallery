@@ -38,6 +38,13 @@ Release until tested on a real device.
   shows values recommended for your phone (RAM, refresh rate,
   screen density) with one button to apply them all, and every
   setting was audited to make sure it actually does something.
+- The editor was rebuilt: pick one tool, drag one big slider
+  (changed tools get a dot), hold the photo to see the original,
+  undo and redo, and back asks before throwing edits away.
+- Filters grew from 12 to 60 in eight families — Fujiyama,
+  Leika, Kodok, Limaraya, Agpa, Ilpord, Sinestill, Polaris —
+  tap a family, then pick a coded look (FJ-5, LK-3, KD-4…).
+  All looks are Raya's own colour recipes, no borrowed presets.
 
 ## Earlier nightly — bilingual, smarter badges, photo editor
 
