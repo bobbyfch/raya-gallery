@@ -128,9 +128,6 @@ suspend fun makeShareCopy(
 
         // --- Tulis salinan ke cache/share dengan nama sesuai toggle.
         val dir = File(context.cacheDir, "share").apply { mkdirs() }
-        dir.listFiles()?.forEach {
-            if (it.lastModified() < System.currentTimeMillis() - 3_600_000) it.delete()
-        }
         val name = shareFileName(item, format.extension, settings.stripFileName)
         val file = File(dir, name)
         val written = try {

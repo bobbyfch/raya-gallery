@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -96,6 +97,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -339,16 +341,16 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
     val decodedBitmap = (photo as? EditorPhotoLoad.Ready)?.bitmap
     val bitmap = decodedBitmap.takeIf { draftReady && draftCandidate == null }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(EditCanvas)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(EditCanvas).navigationBarsPadding()) {
         val sideBySide = (maxWidth >= 520.dp && maxWidth > maxHeight) || maxWidth >= 840.dp
         val shortViewport = maxHeight < 560.dp
-        val inlineHistory = maxWidth >= 300.dp
+        val inlineHistory = maxWidth >= 360.dp
         val controlsHeight = when (tab) {
-            EditorTab.Crop -> 268.dp
-            EditorTab.Film, EditorTab.Adjust -> 222.dp
-            EditorTab.Grade -> 326.dp
-            EditorTab.Preset -> if (focus != null) 166.dp else 236.dp
-        }.coerceAtMost((maxHeight * if (shortViewport) .53f else .48f).coerceAtLeast(148.dp))
+            EditorTab.Crop -> 308.dp
+            EditorTab.Film, EditorTab.Adjust -> 266.dp
+            EditorTab.Grade -> 366.dp
+            EditorTab.Preset -> if (focus != null) 190.dp else 250.dp
+        }.coerceAtMost((maxHeight * if (shortViewport) .62f else .55f).coerceAtLeast(148.dp))
         val previewPane: @Composable (Modifier) -> Unit = { pane ->
             Column(pane, horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
@@ -457,6 +459,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
             }
         }
         val toolsPane: @Composable (Modifier) -> Unit = { pane ->
+            val panelScroll = androidx.compose.runtime.key(tab, focus) { rememberScrollState() }
             Column(
                 pane.background(EditCanvas),
                 verticalArrangement = Arrangement.Bottom,
@@ -464,7 +467,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                 HorizontalDivider(color = EditBorder)
                 Column(
                     Modifier.fillMaxWidth().weight(1f)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(panelScroll),
                     verticalArrangement = if (focus == null) Arrangement.Top else Arrangement.Center,
                 ) {
                     when (focus) {
@@ -835,18 +838,23 @@ private fun EditorDock(tab: EditorTab, onSelect: (EditorTab) -> Unit) {
         ).forEach { (value, icon, label) ->
             val selected = value == tab
             Column(
-                Modifier.weight(1f).height(52.dp)
+                Modifier.weight(1f).height(56.dp)
+                    .semantics { contentDescription = label }
                     .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(value) }),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                RayaIcon(icon, contentDescription = null, tint = if (selected) EditBlue else EditMuted, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (selected) EditBlue else EditMuted,
+                Box(
+                    Modifier.size(width = 44.dp, height = 32.dp).clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) EditBlue.copy(alpha = .15f) else Color.Transparent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RayaIcon(icon, contentDescription = null, tint = if (selected) EditBlue else EditMuted,
+                        modifier = Modifier.size(22.dp))
+                }
+                if (selected) Text(
+                    label, style = MaterialTheme.typography.labelSmall, color = EditBlue,
+                    modifier = Modifier.clearAndSetSemantics {}, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -2136,6 +2144,21 @@ private fun CropPanel(
                 tint = if (state.flipped) EditBlue else EditInk,
             )
         }
+        if (state.aspect.width > 0 && state.aspect.height > 0) {
+            val fit = state.fitWholePhoto
+            Box(
+                Modifier.size(48.dp).semantics { contentDescription = t("Fit whole photo", "Muat foto utuh") }
+                    .selectable(selected = fit, role = Role.RadioButton, onClick = {
+                        onCommit(state.copy(
+                            fitWholePhoto = !fit,
+                            crop = if (!fit) fullCrop else fitEditorCrop(fullCrop, state.aspect, imageAspect, state.rotationQuarters),
+                        ))
+                    }),
+                contentAlignment = Alignment.Center,
+            ) {
+                RayaIcon(R.drawable.ic_photo, null, tint = if (fit) EditBlue else EditInk)
+            }
+        }
         val adjusted = state.aspect != EditorCropAspect.Free || state.rotationQuarters != 0 || state.flipped ||
             state.straightenDeg != 0f || state.crop != fullCrop || state.fitWholePhoto || state.perspective
         IconButton(enabled = adjusted, onClick = {
@@ -2152,21 +2175,23 @@ private fun CropPanel(
             RayaIcon(R.drawable.ic_editor_retry, t("Reset crop", "Atur ulang potongan"), tint = if (adjusted) EditInk else EditMuted.copy(alpha = 0.45f))
         }
     }
-    if (state.aspect.width > 0 && state.aspect.height > 0) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ToolUnderline(t("Crop", "Potong"), selected = !state.fitWholePhoto) {
-                if (state.fitWholePhoto) onCommit(state.copy(fitWholePhoto = false,
-                    crop = fitEditorCrop(fullCrop, state.aspect, imageAspect, state.rotationQuarters)))
-            }
-            ToolUnderline(t("Fit whole photo", "Muat utuh"), selected = state.fitWholePhoto) {
-                if (!state.fitWholePhoto) onCommit(state.copy(fitWholePhoto = true, crop = fullCrop))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).selectableGroup()) {
+        listOf("angle" to t("Straighten", "Luruskan"),
+            "h" to t("Horizontal perspective", "Perspektif mendatar"),
+            "v" to t("Vertical perspective", "Perspektif tegak")).forEach { (tool, label) ->
+            val selected = geometryTool == tool
+            Box(
+                Modifier.weight(1f).height(48.dp).semantics { contentDescription = label }
+                    .selectable(selected, role = Role.Tab, onClick = { geometryTool = tool }),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(width = 42.dp, height = 32.dp).clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) EditBlue.copy(alpha = .15f) else Color.Transparent),
+                    contentAlignment = Alignment.Center) {
+                    CropGeometryGlyph(tool, if (selected) EditBlue else EditInk)
+                }
             }
         }
-    }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        ToolUnderline(t("Straighten", "Luruskan"), selected = geometryTool == "angle") { geometryTool = "angle" }
-        ToolUnderline(t("Horizontal", "Mendatar"), selected = geometryTool == "h") { geometryTool = "h" }
-        ToolUnderline(t("Vertical", "Tegak"), selected = geometryTool == "v") { geometryTool = "v" }
     }
     when (geometryTool) {
         "h" -> AdjustSlider(t("Horizontal perspective", "Perspektif mendatar"), state.horizontalPerspective, -1f..1f,
@@ -2179,6 +2204,21 @@ private fun CropPanel(
             valueText = { "${(it * 15f).roundToInt()}°" },
             onPreview = { onPreview(state.copy(straightenDeg = it * 15f)) },
             onCommit = { onCommit(state.copy(straightenDeg = it * 15f)) })
+    }
+}
+
+@Composable
+private fun CropGeometryGlyph(tool: String, tint: Color) {
+    Canvas(Modifier.size(22.dp)) {
+        val unit = size.width / 24f
+        fun at(x: Int, y: Int) = Offset(x * unit, y * unit)
+        val corners = when (tool) {
+            "h" -> listOf(at(3, 3), at(21, 7), at(21, 17), at(3, 21))
+            "v" -> listOf(at(7, 3), at(17, 3), at(21, 21), at(3, 21))
+            else -> listOf(at(4, 8), at(19, 5), at(21, 16), at(6, 19))
+        }
+        corners.indices.forEach { i -> drawLine(tint, corners[i], corners[(i + 1) % 4], strokeWidth = unit * 1.7f) }
+        if (tool == "angle") drawLine(tint, at(3, 22), at(22, 22), strokeWidth = unit * 1.3f)
     }
 }
 

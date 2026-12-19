@@ -1,5 +1,6 @@
 package com.limaraya.raya.feature.albums
 
+import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.GlassSurface
 import com.limaraya.raya.ui.components.rememberBackdropState
 import com.limaraya.raya.ui.components.backdropSource
@@ -51,7 +52,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -248,7 +248,11 @@ fun AlbumsScreen(
         var topPx by remember { mutableStateOf(0) }
         val topGap = if (topPx == 0) 74.dp else with(density) { topPx.toDp() } + 16.dp
         Box(Modifier.fillMaxSize()) {
-            PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh,
+            val coldLoading = loading && albums.isEmpty() && emptyCreatedFolders.isEmpty()
+            if (coldLoading) {
+                GalleryLoading(Modifier.fillMaxSize().padding(top = topGap, bottom = 104.dp),
+                    t("Loading albums", "Memuat album"))
+            } else PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh,
                 modifier = Modifier.fillMaxSize().backdropSource(topBackdrop), state = refreshState,
                 indicator = { PullToRefreshDefaults.Indicator(refreshState, refreshing,
                     Modifier.align(Alignment.TopCenter).padding(top = topGap)) },
@@ -264,18 +268,12 @@ fun AlbumsScreen(
                 ) {
                     if (albums.isEmpty() && emptyCreatedFolders.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "albums-empty") {
-                            if (loading) {
-                                Box(Modifier.fillMaxWidth().heightIn(min = 80.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator()
-                                }
-                            } else {
-                                Text(
-                                    t("No photo or video folders.", "Belum ada folder foto atau video."),
-                                    modifier = Modifier.padding(vertical = 10.dp),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            Text(
+                                t("No albums yet.", "Belum ada album."),
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                     if (orderedMode && albums.size > 1) {
@@ -733,7 +731,7 @@ private fun SmartAlbumContents(
                 }
                 val results = output
                 if (results == null) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    GalleryLoading(Modifier.weight(1f).fillMaxWidth(), t("Finding album contents", "Memuat isi album"))
                 } else if (results.isEmpty()) {
                     EmptyState(
                         title = t("No matches yet", "Belum ada yang cocok"),

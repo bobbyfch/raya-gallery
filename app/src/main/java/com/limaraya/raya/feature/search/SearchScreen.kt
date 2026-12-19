@@ -1,5 +1,6 @@
 package com.limaraya.raya.feature.search
 
+import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.data.t
 
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -373,8 +374,9 @@ fun SearchScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Box(Modifier.weight(1f)) {
-                            MediaGrid(
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            if (!ready && results.isEmpty()) GalleryLoading(Modifier.fillMaxSize(), t("Searching", "Mencari"))
+                            else MediaGrid(
                                 items = results,
                                 columns = prefs.columns,
                                 grouped = false,

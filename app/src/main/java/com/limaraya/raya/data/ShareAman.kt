@@ -81,8 +81,6 @@ suspend fun makeSafeCopy(context: Context, item: MediaItem): SafeCopy? =
 
             val isPng = item.mimeType.equals("image/png", ignoreCase = true)
             val dir = File(context.cacheDir, "share").apply { mkdirs() }
-            // Bersihkan salinan lama agar cache tidak menumpuk.
-            dir.listFiles()?.forEach { if (it.lastModified() < System.currentTimeMillis() - 3_600_000) it.delete() }
             // Nama unik per salinan: batch berbagi tidak boleh saling
             // menimpa berkas yang masih dirujuk daftar URI.
             val name = "raya_${System.nanoTime().toString(36)}" +

@@ -93,11 +93,6 @@ private fun encodeVoid(context: Context, item: MediaItem, settings: RayaSettings
 
 internal suspend fun makeVoidShareCopy(context: Context, item: MediaItem, settings: RayaSettings): SafeCopy? =
     withContext(Dispatchers.IO) {
-        val folder = File(context.cacheDir, "share")
-        // Only app-owned, expired temporary copies, never source media.
-        folder.listFiles()?.forEach { f ->
-            if (f.name.startsWith("raya_") && f.lastModified() < System.currentTimeMillis() - 3_600_000L) f.delete()
-        }
         val file = encodeVoid(context, item, settings) ?: return@withContext null
         try {
             ensureActive()

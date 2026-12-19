@@ -23,13 +23,19 @@ internal enum class RayaLauncherIcon(
     Blue("Blue", R.drawable.ic_launcher_foreground, R.drawable.ic_launcher_background),
     Spectrum("Spectrum", R.drawable.ic_launcher_spectrum_foreground, R.drawable.ic_launcher_background),
     Ink("Ink", R.drawable.ic_launcher_ink_foreground, R.drawable.ic_launcher_ink_background),
-    Midnight("Midnight", R.drawable.ic_launcher_midnight_foreground, R.drawable.ic_launcher_midnight_background);
+    Midnight("Midnight", R.drawable.ic_launcher_midnight_foreground, R.drawable.ic_launcher_midnight_background),
+    Aurora("Aurora", R.drawable.ic_launcher_aurora_foreground, R.drawable.ic_launcher_aurora_background),
+    Eclipse("Eclipse", R.drawable.ic_launcher_eclipse_foreground, R.drawable.ic_launcher_eclipse_background),
+    Nebula("Nebula", R.drawable.ic_launcher_nebula_foreground, R.drawable.ic_launcher_nebula_background);
 
     val label: String get() = when (this) {
         Blue -> t("Limaraya blue", "Biru Limaraya")
         Spectrum -> t("Multicolor", "Warna-warni")
         Ink -> t("Black & white", "Hitam putih")
         Midnight -> t("Midnight blue", "Biru malam")
+        Aurora -> t("Aurora", "Aurora")
+        Eclipse -> t("Eclipse", "Gerhana")
+        Nebula -> t("Nebula", "Nebula")
     }
 
     private fun component(context: Context) =

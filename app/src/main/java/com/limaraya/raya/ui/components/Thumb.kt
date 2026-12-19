@@ -27,6 +27,8 @@ import coil3.size.Scale
 import coil3.gif.repeatCount
 import com.limaraya.raya.R
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.MotionMode
+import com.limaraya.raya.ui.theme.LocalMotionMode
 import com.limaraya.raya.data.formatDuration
 
 /**
@@ -62,12 +64,13 @@ fun MediaThumb(
     compactDuration: Boolean = false,
 ) {
     val context = LocalContext.current
-    val request = remember(item.uri, sizePx, animateGif) {
+    val fadeMs = if (LocalMotionMode.current == MotionMode.Penuh) 100 else 0
+    val request = remember(item.uri, sizePx, animateGif, fadeMs) {
         ImageRequest.Builder(context)
             .data(item.uri)
             // Singkat saja: crossfade panjang terasa seperti lag saat
             // scroll cepat; dari cache memori Coil melewatinya sendiri.
-            .crossfade(120)
+            .apply { if (fadeMs > 0) crossfade(fadeMs) else crossfade(false) }
             .diskCacheKey("thumb-${item.uri}")
             .apply {
                 if (item.isAnimated) {

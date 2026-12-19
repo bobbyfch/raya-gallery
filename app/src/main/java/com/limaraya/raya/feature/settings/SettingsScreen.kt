@@ -1,5 +1,6 @@
 package com.limaraya.raya.feature.settings
 
+import androidx.compose.foundation.horizontalScroll
 import com.limaraya.raya.data.t
 
 import android.content.Intent
@@ -508,15 +509,9 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     "icon ikon launcher app logo bunga limaraya") {
                     LauncherIconSetting()
                 },
-                segmentedRow(
-                    id = "tema",
-                    title = t("Theme", "Tema"),
-                    keywords = "tema gelap terang sistem amoled dark light malam hitam oled mode",
-                    desc = null,
-                    options = ThemeMode.entries.map { it to it.label },
-                    selected = effTheme,
-                    onSelect = { mode -> setTheme(mode) },
-                ),
+                RowDef("tema", t("Theme", "Tema"), "tema gelap terang sistem amoled dark light oled") {
+                    ThemePreviewCarousel(effTheme, onSelect = { setTheme(it) })
+                },
                 RowDef(
                     "aksen",
                     t("Accent color", "Aksen warna"),
@@ -2279,9 +2274,9 @@ private fun AccentRow(
             t("Material You follows your wallpaper colors; Custom is your choice.", "Material You mengikuti warna wallpaper; Kustom bebas pilihanmu."),
         )
         Spacer(Modifier.height(12.dp))
-        FlowRow(
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             AccentMode.entries.forEach { mode ->
                 val color = accentSeedArgb(mode, customArgb)
@@ -2824,36 +2819,78 @@ private fun LauncherIconSetting() {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(t("App icon", "Ikon aplikasi"), style = MaterialTheme.typography.titleSmall)
-        RayaLauncherIcon.entries.chunked(2).forEach { group ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                group.forEach { icon ->
-                    val selected = active == icon
-                    val shape = RoundedCornerShape(16.dp)
-                    Surface(
-                        modifier = Modifier.weight(1f).clip(shape)
-                            .selectable(selected = selected, role = Role.RadioButton) {
-                                failed = !icon.set(context)
-                                active = RayaLauncherIcon.current(context)
-                            },
-                        shape = shape,
-                        color = if (selected) color.primaryContainer else color.surfaceContainerHigh,
-                    ) {
-                        Column(Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            RayaLauncherArtwork(icon, Modifier.size(52.dp))
-                            Text(icon.label, style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) color.onPrimaryContainer else color.onSurface,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            if (selected) RayaIcon(R.drawable.ic_check, null, Modifier.size(14.dp),
-                                tint = color.onPrimaryContainer)
-                            else Spacer(Modifier.height(14.dp))
-                        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RayaLauncherIcon.entries.forEach { icon ->
+                val selected = active == icon
+                val shape = RoundedCornerShape(16.dp)
+                Surface(
+                    modifier = Modifier.width(104.dp).clip(shape)
+                        .selectable(selected = selected, role = Role.RadioButton) {
+                            failed = !icon.set(context)
+                            active = RayaLauncherIcon.current(context)
+                        },
+                    shape = shape,
+                    color = if (selected) color.primaryContainer else color.surfaceContainerHigh,
+                ) {
+                    Column(Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        RayaLauncherArtwork(icon, Modifier.size(52.dp))
+                        Text(icon.label, style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) color.onPrimaryContainer else color.onSurface,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        if (selected) RayaIcon(R.drawable.ic_check, null, Modifier.size(14.dp),
+                            tint = color.onPrimaryContainer)
+                        else Spacer(Modifier.height(14.dp))
                     }
                 }
             }
         }
         if (failed) Text(t("The icon could not be changed.", "Ikon gagal diganti."),
             color = color.error, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun ThemePreviewCarousel(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(t("Theme", "Tema"), style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThemeMode.entries.forEach { mode ->
+                val background = when (mode) {
+                    ThemeMode.Terang -> Color(0xFFF0F4FF)
+                    ThemeMode.Gelap -> Color(0xFF222737)
+                    ThemeMode.Amoled -> Color.Black
+                    ThemeMode.Sistem -> colors.surface
+                }
+                val ink = when (mode) {
+                    ThemeMode.Sistem -> colors.onSurface
+                    ThemeMode.Terang -> Color(0xFF223D66)
+                    else -> Color(0xFFCFDEFE)
+                }
+                val shape = RoundedCornerShape(14.dp)
+                val current = mode == selected
+                Column(Modifier.width(104.dp).clip(shape)
+                    .selectable(selected = current, role = Role.RadioButton, onClick = { onSelect(mode) })
+                    .padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Column(Modifier.fillMaxWidth().height(56.dp).clip(shape).background(background)
+                        .border(2.dp, if (current) colors.primary else colors.outlineVariant, shape)
+                        .padding(9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.width(30.dp).height(4.dp).background(ink, CircleShape))
+                        Box(Modifier.fillMaxWidth().height(22.dp).background(ink.copy(alpha = .22f), RoundedCornerShape(5.dp)))
+                    }
+                    Text(mode.label, style = MaterialTheme.typography.labelMedium, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (current) colors.primary else colors.onSurfaceVariant)
+                }
+            }
+        }
     }
 }

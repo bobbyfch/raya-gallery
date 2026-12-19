@@ -1,6 +1,7 @@
 package com.limaraya.raya
 
 import android.app.Application
+import android.app.ActivityManager
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -10,6 +11,10 @@ import coil3.request.crossfade
 import coil3.video.VideoFrameDecoder
 import coil3.gif.AnimatedImageDecoder
 import okio.Path.Companion.toOkioPath
+import com.limaraya.raya.data.pruneTemporaryGalleryCache
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * Coil 3 lokal saja: decoder frame video + cache di perangkat.
@@ -22,9 +27,13 @@ class RayaApplication : Application(), SingletonImageLoader.Factory {
         val legacyDetector = filesDir.resolve("sensitive-v3-320n.onnx")
         if (legacyDetector.isFile) legacyDetector.delete()
         deleteSharedPreferences("sensitive_previews")
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { pruneTemporaryGalleryCache(cacheDir) }
+        }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {
+        val lowRam = getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
         return ImageLoader.Builder(context)
             .components {
                 add(VideoFrameDecoder.Factory())
@@ -33,10 +42,10 @@ class RayaApplication : Application(), SingletonImageLoader.Factory {
             }
             .memoryCache {
                 // Cache yang benar-benar bekerja untuk media lokal: bitmap
-                // thumbnail ter-decode. 25% heap cukup untuk ratusan sel
-                // grid tanpa menekan viewer/video.
+                // thumbnail ter-decode. Ponsel ber-RAM rendah memakai
+                // jatah lebih kecil agar viewer/editor tetap punya ruang.
                 MemoryCache.Builder()
-                    .maxSizePercent(context, 0.25)
+                    .maxSizePercent(context, if (lowRam) 0.15 else 0.25)
                     .build()
             }
             .diskCache {

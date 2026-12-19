@@ -1,39 +1,32 @@
-<div align="center">
-<img src="docs/assets/raya-icon.svg" width="96" alt="Raya Gallery's blue, five-petal icon">
-
 # Raya Gallery
 
-An offline photo gallery for Android 11 and newer.
+Galeri dan editor foto Android 11+ dari [Limaraya](https://limaraya.com). Foto tetap di perangkat.
 
-[Get the Nightly APK](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly) · [Changelog](docs/CHANGELOG.md) · [Feature map](docs/FEATURE-MATRIX.md) · [Photo editor](docs/EDITOR.md) · [Organize](docs/ORGANIZE.md)
+[**Unduh APK Nightly**](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly) · [Catatan rilis](docs/CHANGELOG.md)
 
-[![CI](https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml/badge.svg)](https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml)
-</div>
+![Ilustrasi fitur Raya: galeri foto, pengaturan warna, dan salinan bersih untuk dibagikan.](docs/assets/raya-overview.svg)
 
-## Gallery
+## Pasang dan perbarui
 
-- Browse device albums or build collections from photos, videos, and live folders without making duplicate files. Search from Timeline. Open Favorites, Archive, Memories and Trash from Collections.
-- Pin and sort albums or arrange them yourself. Edit photos with presets, or organize with favorites, tags, captions, and archive.
-- Photo and video details show readable [AI source metadata](docs/AI-LABELS.md), including the model when declared.
-- Compress a photo to a smaller WebP copy. Make a collage with mixed layouts and five aspect ratios.
-- Keep private files in the encrypted Vault. Copy a whole device album after unlocking, or export and restore with `.rayavault`.
+1. Buka [Nightly](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly). Di **Assets**, unduh file **.apk**, bukan *Source code*.
+2. Buka APK dan ikuti izin pemasangan dari Android. Saat Raya dibuka, pilih foto dan video yang ingin ditampilkan.
+3. Untuk memperbarui, buka **Pengaturan → Tentang → Cek pembaruan** atau unduh APK terbaru dari halaman yang sama.
 
-**Bagikan Aman** removes supported metadata from a copy. **Aman+** can also resize and convert it. Neither changes your original. Video metadata and marks baked into the pixels aren't removed.
+Nightly ditandatangani dan masih prarilis. Belum ada Stable.
 
-## Updates and permissions
+## Yang bisa dipakai
 
-Nightly is the signed prerelease channel. Stable builds, when available, appear under [Releases](https://github.com/bobbyfch/raya-gallery/releases). Use **Settings → About** to check for updates or download the APK from GitHub. Android may ask you to approve the install.
+- **Timeline & Album.** Cari foto dan video, pin album, atau salin dan pindahkan item lewat pemilih album bersampul.
+- **Koleksi.** Gabungkan foto, video, dan album utuh tanpa menggandakan file. Favorit, Arsip, Kenangan, dan Sampah ada di sini.
+- **Editor foto.** Preset, Auto, kurva RGB, HSL, crop dan perspektif, grain, light leaks, dan cap tanggal. Ekspor sebagai salinan. [Panduan editor](docs/EDITOR.md)
+- **Tampilan.** Ubah tema, aksen, dan ikon di Pengaturan → Tampilan. Tahan dan geser tab bawah untuk mengatur urutan.
+- **Alat.** Buat kolase, kompres foto, tempel tone, cek jejak privasi, dan gabungkan folder. [Panduan pengelolaan](docs/ORGANIZE.md)
+- **Info & Vault.** Lihat [sumber AI](docs/AI-LABELS.md) jika tercantum di metadata, atau simpan foto, video, dan album di Vault lokal.
 
-No account, ads, analytics, or photo uploads. The app uses the network for its GitHub updater. Media access shows your gallery; optional media location access reads existing GPS tags in your photos. Biometrics unlock the Vault if enabled. See the [Android manifest](app/src/main/AndroidManifest.xml).
+## Sebelum berbagi
 
-## Build locally
+**Bagikan → Void** membuat salinan foto dengan nama netral dan memeriksa metadata keluarannya. File asli tidak diubah. Video dan GIF tidak dikirim lewat Void; tulisan, watermark, dan lokasi yang terlihat di dalam gambar tetap ada.
 
-JDK 21 and the Android SDK platform and build tools specified in [the app Gradle config](app/build.gradle.kts).
+Raya tidak memakai akun, iklan, analitik, atau upload foto. Koneksi internet dipakai untuk mengecek dan mengunduh pembaruan dari GitHub.
 
-```sh
-git clone https://github.com/bobbyfch/raya-gallery.git
-cd raya-gallery
-./gradlew testDebugUnitTest lintDebug assembleDebug
-```
-
-Kotlin and Jetpack Compose, with MediaStore, Coil, and Media3. Raya is a [Limaraya](https://limaraya.com) project by [Bobby Fajar Christian](https://github.com/bobbyfch). [Apache 2.0](LICENSE) · [Bundled fonts](docs/licenses) · [Contributing](CONTRIBUTING.md)
+[Lisensi](LICENSE) · [Kredit foto filter](docs/FILTER-PHOTO-CREDITS.md) · [Build & kontribusi](CONTRIBUTING.md)

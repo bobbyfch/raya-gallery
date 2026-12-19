@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="320" viewBox="0 0 900 320" role="img" aria-labelledby="title desc">
+  <title id="title">Cara kerja Raya Gallery</title>
+  <desc id="desc">Tiga ilustrasi, bukan tangkapan layar: menemukan foto, menata warna, dan membuat salinan bersih.</desc>
+  <defs>
+    <linearGradient id="blue" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#112647"/><stop offset="1" stop-color="#214A8E"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#abc8fa"/><stop offset="1" stop-color="#617acb"/>
+    </linearGradient>
+    <clipPath id="image"><rect x="0" y="0" width="176" height="108" rx="12"/></clipPath>
+    <g id="landscape" clip-path="url(#image)">
+      <rect width="176" height="108" fill="url(#sky)"/>
+      <circle cx="128" cy="32" r="16" fill="#e9eeff"/>
+      <path d="M-8 100 54 38 96 85 130 54 180 108Z" fill="#334d87"/>
+      <path d="M-8 110 73 66 116 98 182 76 182 110Z" fill="#172e53"/>
+    </g>
+  </defs>
+  <rect x="0" y="0" width="900" height="320" rx="29" fill="url(#blue)"/>
+  <ellipse cx="731" cy="9" rx="300" ry="64" transform="rotate(-14 731 9)" fill="none" stroke="#a8bcf1" opacity=".28"/>
+  <circle cx="770" cy="62" r="3" fill="#b6ccff"/>
+  <text x="38" y="48" fill="#d1e0ff" font-family="system-ui,sans-serif" font-size="18" font-weight="600">RAYA GALLERY</text>
+  <g transform="translate(35 74)">
+    <rect width="264" height="209" rx="18" fill="#fff" fill-opacity=".08" stroke="#d4e2ff" stroke-opacity=".26"/>
+    <rect x="46" y="31" width="176" height="108" rx="12" fill="#485687" transform="rotate(7 46 31)"/>
+    <use href="#landscape" x="37" y="32"/>
+    <text x="22" y="177" fill="#fff" font-family="system-ui,sans-serif" font-size="20" font-weight="600">Lihat &amp; cari foto</text>
+    <text x="22" y="198" fill="#d1e0ff" font-family="system-ui,sans-serif" font-size="14">Timeline · Album · Koleksi</text>
+  </g>
+  <g transform="translate(318 74)">
+    <rect width="264" height="209" rx="18" fill="#fff" fill-opacity=".08" stroke="#d4e2ff" stroke-opacity=".26"/>
+    <use href="#landscape" x="44" y="32" opacity=".54"/>
+    <path d="M59 124 C121 120 116 54 207 48" fill="none" stroke="#ddedff" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="59" cy="124" r="5" fill="#ddedff"/><circle cx="207" cy="48" r="5" fill="#ddedff"/>
+    <text x="22" y="177" fill="#fff" font-family="system-ui,sans-serif" font-size="20" font-weight="600">Setel warna</text>
+    <text x="22" y="198" fill="#d1e0ff" font-family="system-ui,sans-serif" font-size="14">Preset · RGB · Crop · Grain</text>
+  </g>
+  <g transform="translate(601 74)">
+    <rect width="264" height="209" rx="18" fill="#fff" fill-opacity=".08" stroke="#d4e2ff" stroke-opacity=".26"/>
+    <use href="#landscape" x="44" y="32"/>
+    <circle cx="201" cy="123" r="24" fill="#e3edff" stroke="#214a8e" stroke-width="4"/>
+    <path d="m190 122 8 8 14-16" stroke="#214a8e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <text x="22" y="177" fill="#fff" font-family="system-ui,sans-serif" font-size="20" font-weight="600">Bagikan salinan</text>
+    <text x="22" y="198" fill="#d1e0ff" font-family="system-ui,sans-serif" font-size="14">Void · Foto asli tetap utuh</text>
+  </g>
+</svg>

@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import coil3.size.Precision
 import coil3.size.Scale
 import com.limaraya.raya.R
@@ -271,24 +272,27 @@ fun MediaGrid(
             }
         }
     }
-    val prefetched = remember(gridState, entries, cellSizePx) { mutableSetOf<Int>() }
     LaunchedEffect(gridState, entries, readyGeneration, displayColumns, cellSizePx) {
         if (readyGeneration == null) return@LaunchedEffect
+        val prefetched = LinkedHashSet<Int>()
         var previousFirst = -1
+        var reversed = false
         snapshotFlow {
             val visible = gridState.layoutInfo.visibleItemsInfo
             visible.firstOrNull()?.index to visible.lastOrNull()?.index
         }.distinctUntilChanged().collectLatest { (first, last) ->
             if (first == null || last == null) return@collectLatest
-            val reversed = previousFirst >= 0 && first < previousFirst
+            if (previousFirst >= 0 && first != previousFirst) reversed = first < previousFirst
             previousFirst = first
-            val limit = displayColumns * 2
+            // Cancel obsolete work during fast flings. Visible tiles load normally.
+            delay(60)
+            val limit = displayColumns.coerceAtMost(8)
             val window = if (reversed) maxOf(0, first - limit) until first
                 else (last + 1) until minOf(entries.size, last + 1 + limit)
             val loader = SingletonImageLoader.get(context)
             val queue = window.mapNotNull { i ->
                 val cell = entries.getOrNull(i) as? GridEntry.Cell
-                if (cell == null || cell.item.isAnimated || cell.item.needsExternalDecoder ||
+                if (cell == null || cell.item.isVideo || cell.item.isAnimated || cell.item.needsExternalDecoder ||
                     i in prefetched
                 ) null else i to cell.item
             }
@@ -301,9 +305,10 @@ fun MediaGrid(
                     .memoryCacheKey(thumbMemoryCacheKey(item.uri, cellSizePx))
                     .diskCacheKey("thumb-${item.uri}")
                     .build()
-                loader.execute(request)
-                if (prefetched.size >= 256) prefetched.clear()
-                prefetched += i
+                if (loader.execute(request) is SuccessResult) {
+                    if (prefetched.size >= 128) prefetched.remove(prefetched.first())
+                    prefetched += i
+                }
             }
         }
     }

@@ -14,4 +14,6 @@
         </aapt:attr>
     </path>
     <path android:pathData="M54,49.2 a4.8,4.8 0 1,0 0,9.6 a4.8,4.8 0 1,0 0,-9.6 Z" android:fillColor="#214A8E" />
+    <path android:pathData="M26,47 C20,56 35,69 52,72 C67,76 87,66 82,56" android:strokeColor="#60214A8E" android:strokeWidth="0.9" android:strokeLineCap="round" android:fillColor="#00000000" />
+    <path android:pathData="M74,31 l1.5,3.6 3.6,1.5 -3.6,1.5 -1.5,3.6 -1.5,-3.6 -3.6,-1.5 3.6,-1.5 Z M33,67 a1.4,1.4 0,1 0,2.8,0 a1.4,1.4 0,1 0,-2.8,0 Z" android:fillColor="#709CDA" />
 </vector>

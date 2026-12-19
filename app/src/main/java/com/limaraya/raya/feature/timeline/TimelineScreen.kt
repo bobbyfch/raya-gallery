@@ -1,5 +1,9 @@
 package com.limaraya.raya.feature.timeline
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.GlassSurface
 import com.limaraya.raya.ui.components.rememberBackdropState
 import com.limaraya.raya.ui.components.backdropSource
@@ -35,7 +39,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.FilterChip
@@ -117,6 +120,7 @@ fun TimelineScreen(
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
     var sortMenu by remember { mutableStateOf(false) }
+    var appMenu by remember { mutableStateOf(false) }
     var openStack by remember { mutableStateOf<PresentationSnapshot<String>?>(null) }
 
     val dateSorted = prefs.sortMode == SortMode.TanggalBaru || prefs.sortMode == SortMode.TanggalLama
@@ -296,7 +300,7 @@ fun TimelineScreen(
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().backdropSource(topBackdrop)) {
             if ((loading || !sourceReady) && items.isEmpty()) {
-                CircularProgressIndicator(Modifier.align(Alignment.Center))
+                GalleryLoading(Modifier.fillMaxSize().padding(top = topGap, bottom = 104.dp))
             } else {
                 // Tarik ke bawah = refresh manual; refresh otomatis dari
                 // ContentObserver tidak memunculkan indikator ini.
@@ -383,12 +387,14 @@ fun TimelineScreen(
                         Text(
                             "Raya",
                             style = MaterialTheme.typography.headlineMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
                             if (sourceReady) t("${items.size} items", "${items.size} item")
                             else t("Updating…", "Memperbarui…"),
                             style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -397,6 +403,23 @@ fun TimelineScreen(
                     }
                     IconButton(onClick = { sortMenu = true }) {
                         RayaIcon(R.drawable.ic_tune, contentDescription = t("Timeline options", "Tampilan Timeline"))
+                    }
+                    Box {
+                        IconButton(onClick = { appMenu = true }) {
+                            RayaIcon(R.drawable.ic_app_menu, contentDescription = t("App menu", "Menu aplikasi"))
+                        }
+                        DropdownMenu(expanded = appMenu, onDismissRequest = { appMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(t("Settings", "Pengaturan")) },
+                                leadingIcon = { RayaIcon(R.drawable.ic_settings, null) },
+                                onClick = { appMenu = false; onOpenSettings() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(t("About Raya", "Tentang Raya")) },
+                                leadingIcon = { RayaIcon(R.drawable.ic_info, null) },
+                                onClick = { appMenu = false; onOpenAbout() },
+                            )
+                        }
                     }
                 }
                 Row(
@@ -452,8 +475,6 @@ fun TimelineScreen(
                     vm.setTimelineGrouping(group)
                 },
                 onStack = { enabled -> vm.updateSettings { it.copy(stackBursts = enabled) } },
-                onSettings = { sortMenu = false; onOpenSettings() },
-                onAbout = { sortMenu = false; onOpenAbout() },
                 onDismiss = { sortMenu = false },
             )
         }
@@ -524,7 +545,7 @@ private fun BurstStackDialog(
 private fun TimelineOptions(
     sort: SortMode, group: TimelineGrouping, stackBursts: Boolean,
     onSort: (SortMode) -> Unit, onGroup: (TimelineGrouping) -> Unit,
-    onStack: (Boolean) -> Unit, onSettings: () -> Unit, onAbout: () -> Unit, onDismiss: () -> Unit,
+    onStack: (Boolean) -> Unit, onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -534,19 +555,6 @@ private fun TimelineOptions(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(t("Timeline view", "Tampilan Timeline"), style = MaterialTheme.typography.titleLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onSettings) {
-                    RayaIcon(R.drawable.ic_settings, null, Modifier.size(18.dp))
-                    Spacer(Modifier.size(8.dp))
-                    Text(t("Settings", "Pengaturan"))
-                }
-                TextButton(onClick = onAbout) {
-                    RayaIcon(R.drawable.ic_info, null, Modifier.size(18.dp))
-                    Spacer(Modifier.size(8.dp))
-                    Text(t("About Raya", "Tentang Raya"))
-                }
-            }
-            androidx.compose.material3.HorizontalDivider()
             Text(t("Sort by", "Urutkan"), style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SortMode.entries.forEach { option ->

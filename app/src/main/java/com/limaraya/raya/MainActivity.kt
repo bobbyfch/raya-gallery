@@ -17,9 +17,11 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -175,19 +177,17 @@ private fun routeTransition(
         MotionMode.Ringan -> 120
         MotionMode.Penuh -> 220
     }
-    return if (toViewer || fromViewer) {
-        fadeIn(tween(duration)) togetherWith fadeOut(tween(duration))
-    } else if (pop) {
-        (slideInHorizontally(tween(duration)) { -it / 8 } +
-            fadeIn(tween(duration))) togetherWith
-            (slideOutHorizontally(tween(duration)) { it / 6 } +
-                fadeOut(tween(duration)))
-    } else {
-        (slideInHorizontally(tween(duration)) { it / 6 } +
-            fadeIn(tween(duration))) togetherWith
-            (slideOutHorizontally(tween(duration)) { -it / 8 } +
-                fadeOut(tween(duration)))
+    // The viewer's shared image supplies its own motion; a second transform jitters on Back.
+    if (toViewer || fromViewer || motion != MotionMode.Penuh) {
+        return fadeIn(tween(duration)) togetherWith fadeOut(tween(duration))
     }
+    val ease = CubicBezierEasing(0.20f, 0.72f, 0.18f, 1f)
+    return (slideInHorizontally(tween(duration, easing = ease)) { if (pop) -it / 12 else it / 10 } +
+        fadeIn(tween(duration, easing = ease)) +
+        scaleIn(tween(duration, easing = ease), initialScale = .985f)).togetherWith(
+        slideOutHorizontally(tween(duration, easing = ease)) { if (pop) it / 9 else -it / 12 } +
+            fadeOut(tween(duration)),
+    )
 }
 
 class MainActivity : ComponentActivity() {

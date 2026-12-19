@@ -1,5 +1,6 @@
 package com.limaraya.raya.feature.collections
 
+import com.limaraya.raya.ui.components.GalleryLoading
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +21,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -214,7 +214,7 @@ fun CollectionsScreen(
                 }
                 open == null -> {
                     CollectionHeader(t("Collections", "Koleksi"), onBack = ::goBack)
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    GalleryLoading(Modifier.fillMaxSize(), t("Loading collection", "Memuat koleksi"))
                 }
                 picker == Picker.Folders -> {
                     CollectionHeader(t("Add to collection", "Tambah ke koleksi"), onBack = ::goBack)
@@ -293,9 +293,8 @@ fun CollectionsScreen(
                     }
                     var dragBase by remember(picker) { mutableStateOf(setOf<String>()) }
                     var dragAdd by remember(picker) { mutableStateOf(true) }
-                    if (contents == null) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    } else key(picker) { MediaGrid(
+                    if (contents == null) GalleryLoading(Modifier.weight(1f).fillMaxWidth(),
+                        t("Loading photos", "Memuat foto")) else key(picker) { MediaGrid(
                         items = gridItems,
                         columns = prefs.columns,
                         grouped = false,
@@ -506,7 +505,7 @@ private fun CollectionFolderPicker(
     }
     val thumbnailPx = with(LocalDensity.current) { 160.dp.roundToPx() }
     if (current == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        GalleryLoading(Modifier.fillMaxSize(), t("Loading collection", "Memuat koleksi"))
     } else if (folders.isEmpty()) {
         EmptyState(t("No albums", "Belum ada album"), "")
     } else LazyVerticalGrid(

@@ -1,5 +1,7 @@
 package com.limaraya.raya.feature.viewer
 
+import com.limaraya.raya.ui.theme.LocalMotionMode
+import com.limaraya.raya.ui.components.motionSpec
 import com.limaraya.raya.data.t
 
 import android.app.Activity
@@ -802,10 +804,12 @@ private fun PhotoPage(
         return Offset(x, y)
     }
 
+    val zoomMotion by rememberUpdatedState(LocalMotionMode.current)
+
     fun snapBackToFit() {
         scope.launch {
-            launch { scale.animateTo(1f, spring()) }
-            offset.animateTo(Offset.Zero, spring())
+            launch { scale.animateTo(1f, motionSpec(zoomMotion)) }
+            offset.animateTo(Offset.Zero, motionSpec(zoomMotion))
         }
         currentOnZoomChange(false)
     }
@@ -833,8 +837,8 @@ private fun PhotoPage(
                         currentOnZoomChange(target > ZOOMED_THRESHOLD)
                         scope.launch {
                             if (target <= 1f) {
-                                launch { scale.animateTo(1f, spring()) }
-                                offset.animateTo(Offset.Zero, spring())
+                                launch { scale.animateTo(1f, motionSpec(zoomMotion)) }
+                                offset.animateTo(Offset.Zero, motionSpec(zoomMotion))
                             } else {
                                 val (x, y) = zoomOffsetForTap(
                                     tapX = tap.x,
@@ -843,8 +847,8 @@ private fun PhotoPage(
                                     containerHeight = size.height.toFloat(),
                                     targetScale = target,
                                 )
-                                launch { scale.animateTo(target, spring()) }
-                                offset.animateTo(Offset(x, y), spring())
+                                launch { scale.animateTo(target, motionSpec(zoomMotion)) }
+                                offset.animateTo(Offset(x, y), motionSpec(zoomMotion))
                             }
                         }
                     },
