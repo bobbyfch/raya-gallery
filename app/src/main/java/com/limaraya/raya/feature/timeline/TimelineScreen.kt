@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,16 +25,18 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,6 +49,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
@@ -108,6 +114,9 @@ fun TimelineScreen(
         else -> TimelineGrouping.Day
     }
     val effectiveGroup = if (dateSorted) timelineGroup else TimelineGrouping.None
+    androidx.compose.runtime.LaunchedEffect(filter) {
+        if (filter == MediaFilter.Favorit) vm.setFilter(MediaFilter.Semua)
+    }
     val burstEnabled = prefs.settings.stackBursts && dateSorted &&
         filter in listOf(MediaFilter.Semua, MediaFilter.Foto)
     val zone = ZoneId.systemDefault()
@@ -265,81 +274,24 @@ fun TimelineScreen(
             IconButton(onClick = onOpenSearch) {
                 RayaIcon(R.drawable.ic_search, contentDescription = t("Search", "Cari"))
             }
-            Box {
-                IconButton(onClick = { sortMenu = true }) {
-                    RayaIcon(R.drawable.ic_more_vert, contentDescription = t("Options", "Opsi"))
-                }
-                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(t("Settings", "Pengaturan")) },
-                        leadingIcon = { RayaIcon(R.drawable.ic_settings, contentDescription = null) },
-                        onClick = { sortMenu = false; onOpenSettings() },
-                    )
-                    androidx.compose.material3.HorizontalDivider()
-                    Text(
-                        t("Sort", "Urutkan"),
-                        Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    SortMode.entries.forEach { mode ->
-                        DropdownMenuItem(
-                            text = { Text(mode.label) },
-                            leadingIcon = {
-                                if (prefs.sortMode == mode) {
-                                    RayaIcon(
-                                        R.drawable.ic_check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            },
-                            onClick = {
-                                vm.setSortMode(mode)
-                                sortMenu = false
-                            },
-                        )
-                    }
-                    androidx.compose.material3.HorizontalDivider()
-                    Text(
-                        t("Group by", "Kelompokkan"),
-                        Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    TimelineGrouping.entries.forEach { group ->
-                        DropdownMenuItem(
-                            text = { Text(when (group) {
-                                TimelineGrouping.Day -> t("Day", "Hari")
-                                TimelineGrouping.Month -> t("Month", "Bulan")
-                                TimelineGrouping.Year -> t("Year", "Tahun")
-                                TimelineGrouping.None -> t("No grouping", "Tanpa kelompok")
-                            }) },
-                            leadingIcon = {
-                                if (effectiveGroup == group) {
-                                    RayaIcon(R.drawable.ic_check, null, Modifier.size(18.dp))
-                                }
-                            },
-                            onClick = {
-                                if (group != TimelineGrouping.None && !dateSorted) {
-                                    vm.setSortMode(SortMode.TanggalBaru)
-                                }
-                                vm.setTimelineGrouping(group)
-                                sortMenu = false
-                            },
-                        )
-                    }
-                    androidx.compose.material3.HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text(t("Stack burst photos", "Tumpuk foto beruntun")) },
-                        leadingIcon = {
-                            if (prefs.settings.stackBursts) RayaIcon(R.drawable.ic_check, contentDescription = null)
-                        },
-                        onClick = {
-                            vm.updateSettings { it.copy(stackBursts = !it.stackBursts) }
-                            sortMenu = false
-                        },
-                    )
-                }
+            IconButton(onClick = { sortMenu = true }) {
+                RayaIcon(R.drawable.ic_tune, contentDescription = t("Timeline options", "Tampilan Timeline"))
             }
+        }
+        if (sortMenu) {
+            TimelineOptions(
+                sort = prefs.sortMode,
+                group = effectiveGroup,
+                stackBursts = prefs.settings.stackBursts,
+                onSort = vm::setSortMode,
+                onGroup = { group ->
+                    if (group != TimelineGrouping.None && !dateSorted) vm.setSortMode(SortMode.TanggalBaru)
+                    vm.setTimelineGrouping(group)
+                },
+                onStack = { enabled -> vm.updateSettings { it.copy(stackBursts = enabled) } },
+                onSettings = { sortMenu = false; onOpenSettings() },
+                onDismiss = { sortMenu = false },
+            )
         }
         if (prefs.settings.showMotif) {
             WovenPattern(
@@ -357,7 +309,7 @@ fun TimelineScreen(
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            MediaFilter.entries.forEach { option ->
+            MediaFilter.entries.filterNot { it == MediaFilter.Favorit }.forEach { option ->
                 val chipInteraction = remember(option) {
                     androidx.compose.foundation.interaction
                         .MutableInteractionSource()
@@ -509,4 +461,55 @@ private fun BurstStackDialog(
             }
         },
     )
+}
+
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun TimelineOptions(
+    sort: SortMode, group: TimelineGrouping, stackBursts: Boolean,
+    onSort: (SortMode) -> Unit, onGroup: (TimelineGrouping) -> Unit,
+    onStack: (Boolean) -> Unit, onSettings: () -> Unit, onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
+                .padding(bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(t("Timeline view", "Tampilan Timeline"), style = MaterialTheme.typography.titleLarge)
+            Text(t("Sort by", "Urutkan"), style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SortMode.entries.forEach { option ->
+                    FilterChip(selected = sort == option, onClick = { onSort(option) }, label = { Text(option.label) })
+                }
+            }
+            Text(t("Group by", "Kelompokkan"), style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TimelineGrouping.entries.forEach { option ->
+                    val label = when (option) {
+                        TimelineGrouping.Day -> t("Day", "Hari")
+                        TimelineGrouping.Month -> t("Month", "Bulan")
+                        TimelineGrouping.Year -> t("Year", "Tahun")
+                        TimelineGrouping.None -> t("None", "Tanpa grup")
+                    }
+                    FilterChip(selected = group == option, onClick = { onGroup(option) }, label = { Text(label) })
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(t("Stack burst photos", "Tumpuk foto beruntun"), Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = stackBursts, onCheckedChange = onStack,
+                    modifier = Modifier.semantics { contentDescription = t("Stack burst photos", "Tumpuk foto beruntun") })
+            }
+            androidx.compose.material3.HorizontalDivider()
+            TextButton(onClick = onSettings) {
+                RayaIcon(R.drawable.ic_settings, null, Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text(t("App settings", "Pengaturan aplikasi"))
+            }
+        }
+    }
 }

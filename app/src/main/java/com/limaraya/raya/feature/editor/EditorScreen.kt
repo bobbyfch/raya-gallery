@@ -30,11 +30,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -44,6 +46,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -79,6 +84,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -1106,10 +1112,12 @@ private fun FiltersPanel(
     val allFamily = "all"
     val favoritesFamily = "favorites"
     val recentFamily = "recent"
-    val groups = remember {
-        listOf(defaultFamily, favoritesFamily, recentFamily, allFamily) + FilmFilters.cameraFamilies +
-            FilmFilters.editorFamilies.filterNot { it in FilmFilters.cameraFamilies } + legacyFamily
+    val quickGroups = remember { listOf(defaultFamily, favoritesFamily, recentFamily, allFamily) }
+    val cameraGroups = FilmFilters.cameraFamilies
+    val moodGroups = remember {
+        FilmFilters.editorFamilies.filterNot { it in cameraGroups } + legacyFamily
     }
+    val groups = remember { quickGroups + cameraGroups + moodGroups }
     var savedFamily by rememberSaveable { mutableStateOf(defaultFamily) }
     val family = savedFamily.takeIf { it in groups } ?: defaultFamily
     var familyMenu by remember { mutableStateOf(false) }
@@ -1130,23 +1138,19 @@ private fun FiltersPanel(
     ) {
         Box(Modifier.weight(1f)) {
             TextButton(
+                modifier = Modifier.semantics {
+                    contentDescription = t("Preset category", "Kategori preset") + ": " + presetFamilyLabel(family)
+                },
                 contentPadding = PaddingValues(horizontal = 10.dp),
                 onClick = { familyMenu = true },
                 colors = ButtonDefaults.textButtonColors(contentColor = EditInk),
             ) {
                 Text(
-                    presetFamilyLabel(family), style = MaterialTheme.typography.labelLarge,
+                    presetFamilyLabel(family), modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.labelLarge,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 RayaIcon(R.drawable.ic_keyboard_arrow_down, null, Modifier.size(18.dp), EditMuted)
-            }
-            DropdownMenu(expanded = familyMenu, onDismissRequest = { familyMenu = false }) {
-                groups.forEach { group ->
-                    DropdownMenuItem(
-                        text = { Text(presetFamilyLabel(group)) },
-                        onClick = { savedFamily = group; familyMenu = false },
-                    )
-                }
             }
         }
         val selectedId = adj.filterId
@@ -1176,6 +1180,16 @@ private fun FiltersPanel(
                 Text("${(adj.filterIntensity * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium)
             }
         }
+    }
+    if (familyMenu) {
+        PresetFamilySheet(
+            family = family,
+            quickGroups = quickGroups,
+            cameraGroups = cameraGroups,
+            moodGroups = moodGroups,
+            onSelect = { savedFamily = it; familyMenu = false },
+            onDismiss = { familyMenu = false },
+        )
     }
     androidx.compose.runtime.key(family) {
         Row(
@@ -1219,6 +1233,71 @@ private fun FiltersPanel(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PresetFamilySheet(
+    family: String,
+    quickGroups: List<String>,
+    cameraGroups: List<String>,
+    moodGroups: List<String>,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val listHeight = (LocalConfiguration.current.screenHeightDp * .50f).coerceIn(120f, 400f).dp
+    val sections = listOf(
+        t("Library", "Koleksi") to quickGroups,
+        t("Camera looks", "Gaya kamera") to cameraGroups,
+        t("More styles", "Gaya lain") to moodGroups,
+    )
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = EditPanel,
+        contentColor = EditInk,
+    ) {
+        Text(
+            t("Preset categories", "Kategori preset"),
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 6.dp),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().heightIn(max = listHeight).selectableGroup(),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+        ) {
+            sections.forEachIndexed { index, (title, families) ->
+                item(key = "section-$index") {
+                    Text(
+                        title,
+                        modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = EditMuted,
+                    )
+                }
+                items(families, key = { it }) { group ->
+                    val selected = group == family
+                    val shape = RoundedCornerShape(12.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape)
+                            .background(if (selected) EditBlue.copy(alpha = .14f) else Color.Transparent)
+                            .selectable(selected = selected, role = Role.RadioButton, onClick = { onSelect(group) })
+                            .padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            presetFamilyLabel(group),
+                            modifier = Modifier.weight(1f),
+                            color = if (selected) EditBlue else EditInk,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (selected) RayaIcon(R.drawable.ic_check, null, Modifier.size(18.dp), EditBlue)
+                    }
+                }
+            }
+        }
     }
 }
 

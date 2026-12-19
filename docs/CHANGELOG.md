@@ -1,5 +1,11 @@
 # Changelog
 
+## Nightly · 19 Dec 2026 · Clearer gallery layouts
+
+- Timeline owns search and view settings, Albums opens on device folders with one Vault entry, and Collections gives Favorites, Archive, Memories and Trash one home. Selection keeps room for the count on narrow screens.
+- Tools groups actions by Create, Optimize and Check. Cleaner photo picker, preset families, collage controls, compression and privacy results.
+- Cleanup has one scan control and a separate review before sending selected files to Android Trash.
+
 ## Nightly · 19 Dec 2026 · AI source details
 
 - Photo and video details separate AI generation, AI editing, metadata hints, and Content Credentials. Explicit models are shown when readable; the grid still shows only AI.

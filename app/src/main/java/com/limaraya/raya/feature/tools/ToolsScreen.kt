@@ -21,11 +21,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +45,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
@@ -53,6 +57,8 @@ import com.limaraya.raya.data.ToolEntry
 import com.limaraya.raya.data.scanPrivacy
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.toolsGrouped
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.hapticType
 import com.limaraya.raya.ui.components.pressScale
@@ -188,53 +194,102 @@ private fun ToolTile(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    var report by remember { mutableStateOf<PrivacyReport?>(null) }
-    var progress by remember { mutableStateOf(0 to items.size) }
+    val context = LocalContext.current.applicationContext
+    val update = remember(items) { MutableStateFlow(0 to items.size) }
+    val progress by update.collectAsStateWithLifecycle()
+    var report by remember(items) { mutableStateOf<PrivacyReport?>(null) }
+    var failed by remember(items) { mutableStateOf(false) }
     LaunchedEffect(items) {
-        report = scanPrivacy(context, items) { done, total ->
-            progress = done to total
+        try {
+            report = scanPrivacy(context, items) { done, total -> update.value = done to total }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            failed = true
         }
     }
-    AlertDialog(
+
+    val result = report
+    val scanning = result == null && !failed
+    val close = if (scanning) t("Cancel scan", "Batalkan pindai") else t("Close", "Tutup")
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(t("Privacy scan", "Cek privasi")) },
-        text = {
-            val r = report
-            if (r == null) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    Text(t("Checking ${progress.first}/${progress.second}…", "Memeriksa ${progress.first}/${progress.second}…"))
-                }
-            } else {
-                Column(
-                    Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(t("Scanned: ${r.scanned} of ${r.total} items", "Total dipindai: ${r.scanned} dari ${r.total} item"))
-                    Text(t("With GPS: ${r.withGps} items", "Ber-GPS: ${r.withGps} item"))
-                    Text(t("AI/C2PA labeled: ${r.withAiLabel} items", "Berlabel AI/C2PA: ${r.withAiLabel} item"))
-                    if (r.perAlbum.isNotEmpty()) {
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(t("Privacy scan", "Cek privasi"), Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge)
+                IconButton(onClick = onDismiss) { RayaIcon(R.drawable.ic_close, close, Modifier.size(22.dp)) }
+            }
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when {
+                    result != null && result.total == 0 -> Text(t("No files to check.", "Belum ada file untuk diperiksa."))
+                    result != null -> {
                         Text(
-                            t("Albums with the most traces:", "Album paling banyak jejak:"),
-                            fontWeight = FontWeight.SemiBold,
+                            t("${result.scanned} of ${result.total} files processed",
+                                "${result.scanned} dari ${result.total} file diproses"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        r.perAlbum.forEach { (name, count) ->
-                            Text(t("• $name — $count items", "• $name — $count item"))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PrivacyMetric(t("GPS location", "Lokasi GPS"), result.withGps, Modifier.weight(1f))
+                            PrivacyMetric(t("AI / C2PA labels", "Label AI / C2PA"), result.withAiLabel, Modifier.weight(1f))
                         }
+                        if (result.perAlbum.isNotEmpty()) {
+                            Text(t("Albums with traces", "Album dengan jejak"),
+                                Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+                            Column {
+                                result.perAlbum.forEachIndexed { index, (album, count) ->
+                                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Text(album, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.bodyMedium)
+                                        Text(count.toString(), style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
+                            }
+                        }
+                        Text(t("Header check only. Unreadable files may be missed.", "Hanya memeriksa header. File yang tak terbaca bisa terlewat."),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(
-                        t("Use Safe Share to remove metadata from a copy.", "Gunakan Bagikan Aman untuk menghapus metadata dari salinan."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    failed -> Text(t("Couldn't finish the scan.", "Pindai gagal diselesaikan."), color = MaterialTheme.colorScheme.error)
+                    else -> {
+                        val (done, total) = progress
+                        if (total > 0) LinearProgressIndicator(
+                            progress = { done.toFloat() / total },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) else LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(t("Checking $done / $total on this device…", "Memeriksa $done / $total di perangkat…"),
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(t("Close", "Tutup")) }
-        },
-    )
+        }
+    }
+}
+
+@Composable
+private fun PrivacyMetric(label: String, count: Int, modifier: Modifier = Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(count.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

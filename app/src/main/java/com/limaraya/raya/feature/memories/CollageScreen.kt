@@ -13,39 +13,44 @@ import android.net.Uri
 import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -55,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,8 +75,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.exifinterface.media.ExifInterface
@@ -105,7 +113,7 @@ private val collageBackgrounds = listOf(
 )
 
 private const val MAX_PHOTOS = 9
-private const val PAGE_SIZE = 12
+private enum class CollageTab { Layout, Style }
 
 @Composable
 fun CollageScreen(
@@ -117,17 +125,18 @@ fun CollageScreen(
     val scope = rememberCoroutineScope()
     val photos = remember(items) { items.filter { !it.isVideo && !it.trashed }.distinctBy { it.key } }
     val photosByKey = remember(photos) { photos.associateBy { it.key } }
-    var selectedKeys by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selectedKeys by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val selected = remember(selectedKeys, photosByKey) { selectedKeys.mapNotNull(photosByKey::get) }
-    var ratio by remember { mutableStateOf(CollageRatio.Square) }
-    var layoutId by remember(selected.size) { mutableStateOf<String?>(null) }
+    var ratio by rememberSaveable { mutableStateOf(CollageRatio.Square) }
+    var layoutId by rememberSaveable(selected.size) { mutableStateOf<String?>(null) }
     val templates = remember(selected.size, ratio) { collageLayouts(selected.size, ratio) }
     val layout = templates.firstOrNull { it.id == layoutId } ?: templates.firstOrNull()
-    var page by remember(selected.size, ratio) { mutableIntStateOf(0) }
-    val pageCount = (templates.size + PAGE_SIZE - 1) / PAGE_SIZE
-    var activePhoto by remember(selected.size) { mutableIntStateOf(0) }
-    var gap by remember { mutableFloatStateOf(2f) }
-    var background by remember { mutableStateOf(Color.White) }
+    var activePhoto by rememberSaveable(selected.size) { mutableIntStateOf(0) }
+    var gap by rememberSaveable { mutableFloatStateOf(2f) }
+    var backgroundIndex by rememberSaveable { mutableIntStateOf(0) }
+    val background = collageBackgrounds[backgroundIndex].third
+    var tab by rememberSaveable { mutableStateOf(CollageTab.Layout) }
+    var showingPhotos by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf(false) }
@@ -135,7 +144,7 @@ fun CollageScreen(
 
     fun swap(from: Int, to: Int) {
         if (saving || from !in selected.indices || to !in selected.indices || from == to) return
-        selectedKeys = swapCollageSlots(selected.map { it.key }, from, to)
+        selectedKeys = ArrayList(swapCollageSlots(selected.map { it.key }, from, to))
         activePhoto = to
         status = null
     }
@@ -213,47 +222,62 @@ fun CollageScreen(
             )
             return@Column
         }
-        // One virtualized scroll container: controls and a 10k-photo library
-        // remain reachable without nested scrolling or composing offscreen images.
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(92.dp),
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 22.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (layout != null) {
-                item(key = "preview", span = { GridItemSpan(maxLineSpan) }) {
-                    Column {
-                        Row(
-                            Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        ) {
-                            CollageRatio.entries.forEach { option ->
-                                FilterChip(
-                                    selected = option == ratio,
-                                    enabled = !saving,
-                                    onClick = { ratio = option; status = null },
-                                    label = { Text("${option.x}:${option.y}") },
-                                )
-                            }
-                        }
-                        Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-                            CollagePreview(
-                                selected, layout, ratio, gap, background, activePhoto, saving,
+        if (layout == null) {
+            Column(
+                Modifier.fillMaxSize().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                RayaIcon(R.drawable.ic_dashboard, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
+                Text(t("Start with two photos", "Mulai dengan dua foto"),
+                    Modifier.padding(top = 12.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                Button(onClick = { showingPhotos = true }, modifier = Modifier.padding(top = 10.dp)) {
+                    Text(t("Choose photos", "Pilih foto"))
+                }
+            }
+        } else {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                val preview: @Composable (Modifier) -> Unit = { modifier ->
+                    Surface(modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+                        BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
+                            val previewWidth = minOf(maxWidth, maxHeight * ratio.aspect, 460.dp)
+                            if (previewWidth >= 16.dp) CollagePreview(
+                                selected, layout, ratio, gap, background, activePhoto, saving, previewWidth,
                                 onSelect = { activePhoto = it },
                                 onSwap = ::swap,
                             )
                         }
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                t("Photo", "Foto") + " ${activePhoto + 1}",
-                                Modifier.weight(1f),
-                                style = MaterialTheme.typography.labelMedium,
+                    }
+                }
+                val controls: @Composable (Modifier) -> Unit = { modifier ->
+                    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            FilterChip(tab == CollageTab.Layout, { tab = CollageTab.Layout },
+                                label = { Text(t("Layout", "Tata letak")) }, enabled = !saving)
+                            FilterChip(tab == CollageTab.Style, { tab = CollageTab.Style },
+                                label = { Text(t("Style", "Gaya")) }, enabled = !saving)
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                                TextButton(onClick = { showingPhotos = true }, enabled = !saving) {
+                                    Text(t("Photos (${selected.size})", "Foto (${selected.size})"), maxLines = 1)
+                                }
+                            }
+                        }
+                        when (tab) {
+                            CollageTab.Layout -> CollageLayoutsPanel(
+                                ratio, layout, templates, saving,
+                                onRatio = { ratio = it; status = null },
+                                onLayout = { layoutId = it.id; status = null },
                             )
+                            CollageTab.Style -> CollageStylesPanel(
+                                gap, backgroundIndex, saving,
+                                onGap = { gap = it; status = null },
+                                onBackground = { backgroundIndex = it; status = null },
+                            )
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(t("Photo", "Foto") + " ${activePhoto + 1}",
+                                Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                             TextButton(onClick = { swap(activePhoto, activePhoto - 1) }, enabled = !saving && activePhoto > 0) {
                                 Text(t("Earlier", "Majukan"))
                             }
@@ -261,129 +285,173 @@ fun CollageScreen(
                                 Text(t("Later", "Mundurkan"))
                             }
                         }
-                        Text(
-                            t("Hold and drag a photo to swap it.", "Tahan dan geser foto untuk menukar posisi."),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                         status?.let {
-                            Text(
-                                it, Modifier.padding(top = 8.dp),
-                                color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            )
+                            Text(it, color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
                         }
                     }
                 }
-                item(key = "templates", span = { GridItemSpan(maxLineSpan) }) {
-                    Column(Modifier.padding(vertical = 8.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                t("Layouts", "Tata letak") + " · ${templates.size}",
-                                Modifier.weight(1f).semantics { heading() },
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            if (pageCount > 1) {
-                                TextButton(onClick = { page-- }, enabled = !saving && page > 0) { Text(t("Prev", "Sebelum")) }
-                                Text("${page + 1}/$pageCount", style = MaterialTheme.typography.labelSmall)
-                                TextButton(onClick = { page++ }, enabled = !saving && page < pageCount - 1) { Text(t("Next", "Lanjut")) }
-                            }
-                        }
-                        val first = page * PAGE_SIZE
-                        val visible = templates.subList(first, minOf(first + PAGE_SIZE, templates.size))
-                        LazyRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(visible, key = { it.id }) { candidate ->
-                                val active = candidate.id == layout.id
-                                val shape = RoundedCornerShape(10.dp)
-                                Box(
-                                    Modifier.size(60.dp)
-                                        .clip(shape)
-                                        .border(
-                                            if (active) 2.dp else 1.dp,
-                                            if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                            shape,
-                                        )
-                                        .selectable(active, enabled = !saving, role = Role.RadioButton) {
-                                            layoutId = candidate.id
-                                            status = null
-                                        }
-                                        .semantics {
-                                            contentDescription = t("Layout", "Tata letak") + " ${first + visible.indexOf(candidate) + 1}"
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    val outline = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f)
-                                    CollageSlots(
-                                        layout = candidate,
-                                        gap = 4f,
-                                        modifier = Modifier.widthIn(max = 42.dp).fillMaxWidth().aspectRatio(1f),
-                                    ) {
-                                        candidate.cells.forEach { Box(Modifier.background(outline, RoundedCornerShape(1.dp))) }
-                                    }
-                                }
-                            }
-                        }
+                if (maxWidth >= 620.dp) {
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        preview(Modifier.weight(1f).fillMaxHeight())
+                        controls(Modifier.weight(0.9f).fillMaxHeight())
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        preview(Modifier.weight(1f).fillMaxWidth())
+                        controls(Modifier.fillMaxWidth().fillMaxHeight(if (maxHeight < 460.dp) .57f else .42f))
                     }
                 }
-                item(key = "finish", span = { GridItemSpan(maxLineSpan) }) {
-                    Column {
-                        Text(t("Spacing", "Jarak"), style = MaterialTheme.typography.titleSmall)
-                        Slider(value = gap, onValueChange = { gap = it; status = null }, valueRange = 0f..4f, enabled = !saving,
-                            modifier = Modifier.semantics { contentDescription = t("Photo spacing", "Jarak foto") })
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            collageBackgrounds.forEach { (en, id, color) ->
-                                val chosen = color == background
-                                Box(
-                                    Modifier.size(48.dp).clip(CircleShape).background(color)
-                                        .border(if (chosen) 3.dp else 1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                                        .selectable(chosen, enabled = !saving, role = Role.RadioButton) {
-                                            background = color
-                                            status = null
-                                        }.semantics { contentDescription = t(en, id) },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (chosen) RayaIcon(
-                                        R.drawable.ic_check, null, Modifier.size(20.dp),
-                                        tint = if (color == Color.White || color == collageBackgrounds.last().third) Color.Black else Color.White,
-                                    )
-                                }
-                            }
+            }
+        }
+    }
+    if (showingPhotos) CollagePhotoSheet(
+        photos = photos,
+        existing = selected.map { it.key },
+        onDismiss = { showingPhotos = false },
+        onApply = { chosen ->
+            selectedKeys = ArrayList(chosen)
+            showingPhotos = false
+            status = null
+        },
+    )
+}
+
+@Composable
+private fun CollageLayoutsPanel(
+    ratio: CollageRatio,
+    layout: CollageLayout,
+    templates: List<CollageLayout>,
+    saving: Boolean,
+    onRatio: (CollageRatio) -> Unit,
+    onLayout: (CollageLayout) -> Unit,
+) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        CollageRatio.entries.forEach { option ->
+            FilterChip(option == ratio, { onRatio(option) }, label = { Text("${option.x}:${option.y}") }, enabled = !saving)
+        }
+    }
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        items(templates.size, key = { templates[it].id }) { position ->
+            val candidate = templates[position]
+            val active = candidate.id == layout.id
+            val shape = RoundedCornerShape(10.dp)
+            val colors = MaterialTheme.colorScheme
+            Box(
+                Modifier.size(56.dp).clip(shape)
+                    .background(if (active) colors.secondaryContainer else colors.surfaceContainer)
+                    .border(if (active) 2.dp else 1.dp, if (active) colors.primary else colors.outlineVariant, shape)
+                    .selectable(active, enabled = !saving, role = Role.RadioButton) { onLayout(candidate) }
+                    .semantics { contentDescription = t("Layout", "Tata letak") + " ${position + 1}" },
+                contentAlignment = Alignment.Center,
+            ) {
+                val outline = colors.onSurfaceVariant.copy(alpha = 0.5f)
+                CollageSlots(candidate, 4f, Modifier.widthIn(max = 36.dp).fillMaxWidth().aspectRatio(1f)) {
+                    candidate.cells.forEach { Box(Modifier.background(outline, RoundedCornerShape(1.dp))) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollageStylesPanel(
+    gap: Float,
+    backgroundIndex: Int,
+    saving: Boolean,
+    onGap: (Float) -> Unit,
+    onBackground: (Int) -> Unit,
+) {
+    Text(t("Spacing", "Jarak"), style = MaterialTheme.typography.labelLarge)
+    Slider(value = gap, onValueChange = onGap, valueRange = 0f..4f, enabled = !saving,
+        modifier = Modifier.semantics { contentDescription = t("Photo spacing", "Jarak foto") })
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        collageBackgrounds.forEachIndexed { index, (en, id, color) ->
+            val chosen = index == backgroundIndex
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).background(color)
+                    .border(if (chosen) 3.dp else 1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                    .selectable(chosen, enabled = !saving, role = Role.RadioButton) { onBackground(index) }
+                    .semantics { contentDescription = t(en, id) },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (chosen) RayaIcon(
+                    R.drawable.ic_check, null, Modifier.size(20.dp),
+                    tint = if (color == Color.White || color == collageBackgrounds.last().third) Color.Black else Color.White,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CollagePhotoSheet(
+    photos: List<MediaItem>,
+    existing: List<String>,
+    onDismiss: () -> Unit,
+    onApply: (List<String>) -> Unit,
+) {
+    var draft by rememberSaveable { mutableStateOf(ArrayList(existing)) }
+    val orderByKey = remember(draft) { draft.withIndex().associate { (order, key) -> key to order } }
+    val photosByKey = remember(photos) { photos.associateBy { it.key } }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(.88f).padding(horizontal = 12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(t("Photos", "Foto"), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    Text(t("${draft.size}/$MAX_PHOTOS selected · min. 2", "${draft.size}/$MAX_PHOTOS dipilih · min. 2"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) }
+                Button(onClick = { onApply(draft) }, enabled = draft.size >= 2) { Text(t("Done", "Selesai")) }
+            }
+            if (draft.isNotEmpty()) LazyRow(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(draft.size, key = { draft[it] }) { position ->
+                    val key = draft[position]
+                    val item = photosByKey[key]
+                    if (item != null) {
+                        val shape = MaterialTheme.shapes.small
+                        Box(Modifier.size(54.dp).clip(shape).clickable(
+                            role = Role.Button,
+                            onClickLabel = t("Remove from collage", "Keluarkan dari kolase"),
+                        ) { draft = ArrayList(draft - key) }.semantics { contentDescription = item.name }) {
+                            MediaThumb(item, Modifier.fillMaxSize(), contentDescription = null, animateGif = false)
+                            RayaIcon(R.drawable.ic_close, null, Modifier.align(Alignment.TopEnd).padding(2.dp)
+                                .background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp).size(14.dp))
                         }
                     }
                 }
             }
-            item(key = "photos-heading", span = { GridItemSpan(maxLineSpan) }) {
-                Column(Modifier.padding(top = 10.dp, bottom = 3.dp)) {
-                    Text(t("Photos", "Foto"), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        t("Choose 2–9 photos.", "Pilih 2–9 foto."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            items(photos, key = { "photo:${it.key}" }) { item ->
-                val order = selected.indexOfFirst { it.key == item.key }
-                val shape = RoundedCornerShape(10.dp)
-                Box(
-                    Modifier.aspectRatio(1f).clip(shape)
-                        .then(
-                            if (order >= 0) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape) else Modifier,
-                        )
-                        .selectable(
-                            selected = order >= 0,
-                            enabled = !saving && (order >= 0 || selected.size < MAX_PHOTOS),
-                            role = Role.Checkbox,
-                        ) {
-                            val liveKeys = selected.map { it.key }
-                            selectedKeys = if (order >= 0) liveKeys - item.key else liveKeys + item.key
-                            status = null
-                        }.semantics { contentDescription = item.name },
-                ) {
-                    MediaThumb(item, Modifier.fillMaxSize(), contentDescription = null, animateGif = false)
-                    if (order >= 0) NumberBadge(order + 1, Modifier.align(Alignment.TopEnd).padding(6.dp))
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(84.dp), modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(photos, key = { it.key }) { item ->
+                    val order = orderByKey[item.key]
+                    val shape = MaterialTheme.shapes.small
+                    Box(
+                        Modifier.aspectRatio(1f).clip(shape)
+                            .selectable(order != null, enabled = order != null || draft.size < MAX_PHOTOS, role = Role.Checkbox) {
+                                draft = ArrayList(if (order != null) draft - item.key else draft + item.key)
+                            }.semantics { contentDescription = item.name },
+                    ) {
+                        MediaThumb(item, Modifier.fillMaxSize(), contentDescription = null, animateGif = false)
+                        if (order != null) {
+                            Box(Modifier.fillMaxSize().border(2.dp, MaterialTheme.colorScheme.primary, shape))
+                            NumberBadge(order + 1, Modifier.align(Alignment.TopEnd).padding(5.dp))
+                        }
+                    }
                 }
             }
         }
@@ -424,13 +492,12 @@ private fun CollageSlots(
 @Composable
 private fun CollagePreview(
     photos: List<MediaItem>, layout: CollageLayout, ratio: CollageRatio,
-    gap: Float, background: Color, active: Int, saving: Boolean,
+    gap: Float, background: Color, active: Int, saving: Boolean, maxWidth: Dp,
     onSelect: (Int) -> Unit, onSwap: (Int, Int) -> Unit,
 ) {
     var dragFrom by remember(layout.id) { mutableIntStateOf(-1) }
     var dragTarget by remember(layout.id) { mutableIntStateOf(-1) }
     val latestSwap by rememberUpdatedState(onSwap)
-    val maxWidth = minOf(460f, 360f * ratio.aspect).dp
     CollageSlots(
         layout = layout,
         gap = gap,

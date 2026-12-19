@@ -3,18 +3,30 @@ package com.limaraya.raya.feature.tools
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,10 +36,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.limaraya.raya.R
 import com.limaraya.raya.data.CompressionResult
 import com.limaraya.raya.data.CompressionSource
 import com.limaraya.raya.data.MediaItem
@@ -35,8 +52,10 @@ import com.limaraya.raya.data.PhotoCompression
 import com.limaraya.raya.data.PhotoCompressionFormat
 import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.t
+import com.limaraya.raya.ui.components.RayaIcon
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CompressPhotoDialog(
     item: MediaItem?,
@@ -73,98 +92,144 @@ fun CompressPhotoDialog(
     }
     val before = source
     val saved = result as? CompressionResult.Saved
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = { if (!running) onDismiss() },
-        title = { Text(t("Compress photo", "Kompres foto")) },
-        text = {
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetGesturesEnabled = !running,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !running),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(t("Compress photo", "Kompres foto"), Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge)
+                IconButton(enabled = !running, onClick = onDismiss) {
+                    RayaIcon(R.drawable.ic_close, t("Close", "Tutup"), Modifier.size(22.dp))
+                }
+            }
             Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (before == null) {
                     Text(
                         when {
                             item?.isVideo == true -> t("Choose a photo, not a video.", "Pilih foto, bukan video.")
-                            uri != null -> t("Loading photo…", "Memuat foto…")
-                            else -> t("Choose a photo to make a smaller copy.", "Pilih foto untuk disalin ke ukuran lebih kecil.")
+                            uri != null -> t("Reading photo…", "Membaca foto…")
+                            else -> t("Save a smaller copy. The original stays unchanged.",
+                                "Simpan salinan lebih kecil tanpa mengubah foto asli.")
                         },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    Text(before.displayName, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val size = before.size?.let(::formatSize) ?: t("Unknown", "Tidak diketahui")
-                    Text(t("Original: $size", "Asli: $size"))
-                    if (saved == null) {
-                        if (item == null && !running) {
-                            TextButton(onClick = ::choosePhoto) { Text(t("Change photo", "Ganti foto")) }
+                    val original = before.size?.let(::formatSize)
+                        ?: t("Size unavailable", "Ukuran tidak diketahui")
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                            RayaIcon(R.drawable.ic_photo, null, Modifier.size(23.dp),
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer)
                         }
-                        Text(t("Format", "Format"), style = MaterialTheme.typography.labelMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(before.displayName, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleSmall)
+                            Text(t("Original · $original", "Asli · $original"),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (item == null && saved == null) {
+                            IconButton(onClick = ::choosePhoto, enabled = !running) {
+                                RayaIcon(R.drawable.ic_photo_album, t("Change photo", "Ganti foto"), Modifier.size(23.dp))
+                            }
+                        }
+                    }
+                    if (saved == null) {
+                        CompressionOptions(t("Format", "Format")) {
                             PhotoCompressionFormat.entries.forEach { option ->
-                                FilterChip(
-                                    selected = format == option,
-                                    onClick = { format = option; result = null },
-                                    enabled = !running,
-                                    label = { Text(option.label) },
-                                )
+                                FilterChip(selected = format == option,
+                                    onClick = { format = option; result = null }, enabled = !running,
+                                    label = { Text(option.label) })
                             }
                         }
                         if (format == PhotoCompressionFormat.Jpeg) Text(
-                            t("Transparent areas become white.", "Bagian transparan jadi putih."),
+                            t("JPEG fills transparent areas with white.", "Bagian transparan jadi putih di JPEG."),
                             style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Text(t("Longest edge (px)", "Sisi terpanjang (px)"), style = MaterialTheme.typography.labelMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CompressionOptions(t("Maximum edge", "Sisi terpanjang")) {
                             listOf(1080, 2048, 4096).forEach { option ->
-                                FilterChip(
-                                    selected = option == maxEdge,
-                                    onClick = { maxEdge = option; result = null },
-                                    label = { Text(option.toString()) },
-                                    enabled = !running,
-                                )
+                                FilterChip(selected = option == maxEdge,
+                                    onClick = { maxEdge = option; result = null }, enabled = !running,
+                                    label = { Text("$option px") })
                             }
                         }
-                        Text(t("Quality", "Kualitas"), style = MaterialTheme.typography.labelMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CompressionOptions(t("Quality", "Kualitas")) {
                             listOf(65, 82, 92).forEach { option ->
-                                FilterChip(
-                                    selected = option == quality,
-                                    onClick = { quality = option; result = null },
-                                    label = { Text(option.toString()) },
-                                    enabled = !running,
-                                )
+                                FilterChip(selected = option == quality,
+                                    onClick = { quality = option; result = null }, enabled = !running,
+                                    label = { Text("$option%") })
                             }
                         }
                     }
                 }
-                if (running) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(t("Compressing on this device…", "Mengompres di perangkat…"))
-                }
+                if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
                 when (val outcome = result) {
                     is CompressionResult.Saved -> {
                         val output = formatSize(outcome.outputBytes)
-                        Text(t("${format.label} copy: $output", "Salinan ${format.label}: $output"))
-                        Text(t("Saved to Pictures/Raya. The original is untouched.", "Tersimpan di Pictures/Raya. Foto asli tidak diubah."))
+                        val savings = outcome.sourceBytes?.takeIf { it > outcome.outputBytes }
+                            ?.let { formatSize(it - outcome.outputBytes) }
+                        CompressionOutcome(
+                            title = t("${format.label} saved · $output", "${format.label} tersimpan · $output"),
+                            detail = if (savings == null) t("Pictures/Raya · Original unchanged", "Pictures/Raya · Asli tidak diubah")
+                                else t("$savings smaller · Pictures/Raya", "Hemat $savings · Pictures/Raya"),
+                        )
                     }
-                    is CompressionResult.NotSmaller -> {
-                        val output = formatSize(outcome.outputBytes)
-                        Text(t("Result: $output. Not smaller, so nothing was saved. Try a lower setting.",
-                            "Hasil: $output. Tidak lebih kecil, jadi tidak disimpan. Coba setelan lebih rendah."))
-                    }
-                    CompressionResult.Unsupported -> Text(t("This format or animated photo can't be compressed.", "Format ini atau foto animasi tidak bisa dikompres."))
-                    CompressionResult.Unavailable -> Text(t("Couldn't open the photo. Pick it again.", "Foto tidak bisa dibuka. Pilih lagi."))
-                    CompressionResult.SaveFailed -> Text(t("Couldn't save a copy. Check available storage.", "Salinan gagal disimpan. Cek ruang penyimpanan."))
+                    is CompressionResult.NotSmaller -> CompressionOutcome(
+                        t("No copy saved", "Tidak ada salinan"),
+                        t("${formatSize(outcome.outputBytes)} wasn't smaller. Try a lower size or quality.",
+                            "${formatSize(outcome.outputBytes)} tidak lebih kecil. Turunkan ukuran atau kualitas."),
+                    )
+                    CompressionResult.Unsupported -> CompressionOutcome(
+                        t("Couldn't compress", "Tidak bisa dikompres"),
+                        t("This format or animation isn't supported.", "Format atau animasi ini tidak didukung."),
+                    )
+                    CompressionResult.Unavailable -> CompressionOutcome(
+                        t("Couldn't open the photo", "Foto tidak bisa dibuka"),
+                        t("Choose it again.", "Pilih fotonya lagi."),
+                    )
+                    CompressionResult.SaveFailed -> CompressionOutcome(
+                        t("Couldn't save a copy", "Gagal menyimpan salinan"),
+                        t("Check available storage.", "Cek ruang penyimpanan."),
+                    )
                     null -> Unit
                 }
+                if (before != null && saved == null && !running) {
+                    Text(
+                        t("Original stays unchanged. Actual size appears after encoding.",
+                            "Foto asli tidak diubah. Ukuran hasil diketahui setelah kompresi."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-        },
-        confirmButton = {
             when {
-                saved != null -> TextButton(onClick = onDismiss) { Text(t("Done", "Selesai")) }
-                before != null -> TextButton(
+                saved != null -> Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                    Text(t("Done", "Selesai"))
+                }
+                before != null -> Button(
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = !running,
                     onClick = {
                         running = true
+                        result = null
                         scope.launch {
                             try {
                                 val output = PhotoCompression.save(context, before, maxEdge, quality, format)
@@ -175,14 +240,30 @@ fun CompressPhotoDialog(
                             }
                         }
                     },
-                ) { Text(t("Save copy", "Simpan salinan")) }
-                item == null -> TextButton(onClick = ::choosePhoto) { Text(t("Choose photo", "Pilih foto")) }
+                ) { Text(if (running) t("Compressing…", "Mengompres…") else t("Save copy", "Simpan salinan")) }
+                item == null -> Button(onClick = ::choosePhoto, modifier = Modifier.fillMaxWidth()) {
+                    Text(t("Choose photo", "Pilih foto"))
+                }
             }
-        },
-        dismissButton = {
-            if (!running && saved == null) {
-                TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) }
-            }
-        },
-    )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CompressionOptions(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+    }
+}
+
+@Composable
+private fun CompressionOutcome(title: String, detail: String) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+        .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

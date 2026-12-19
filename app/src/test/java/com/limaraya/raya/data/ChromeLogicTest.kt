@@ -30,11 +30,12 @@ class ChromeLogicTest {
     }
 
     @Test
-    fun `tools contains only create and library actions in display order`() {
+    fun `tools groups actions by purpose in display order`() {
         assertEquals(
             listOf(
-                ToolGroup.Create to listOf(ToolEntry.Collage, ToolEntry.Compress),
-                ToolGroup.Library to listOf(ToolEntry.Cleanup, ToolEntry.PrivacyScan),
+                ToolGroup.Create to listOf(ToolEntry.Collage),
+                ToolGroup.Optimize to listOf(ToolEntry.Compress, ToolEntry.Cleanup),
+                ToolGroup.Check to listOf(ToolEntry.PrivacyScan),
             ),
             toolsGrouped(),
         )
@@ -44,19 +45,16 @@ class ChromeLogicTest {
     fun `paste tone becomes available only with a copied tone`() {
         assertFalse(toolsGrouped().flatMap { it.second }.contains(ToolEntry.PasteTone))
         assertEquals(
-            ToolGroup.Create to listOf(ToolEntry.Collage, ToolEntry.Compress, ToolEntry.PasteTone),
+            ToolGroup.Create to listOf(ToolEntry.Collage, ToolEntry.PasteTone),
             toolsGrouped(hasCopiedTone = true).first(),
         )
         assertEquals(toolsGrouped().last(), toolsGrouped(hasCopiedTone = true).last())
     }
 
-    @Test
-    fun `album management leaves memories separately reachable`() {
-        assertEquals(
-            listOf(AlbumCollection.Archive, AlbumCollection.Vault),
-            MANAGED_COLLECTIONS,
-        )
-        assertFalse(AlbumCollection.Trash in MANAGED_COLLECTIONS)
+    @Test fun selectionReservesCountWidthAtCommonPhoneSizes() {
+        assertEquals(2, selectionActionSlots(292f, 1f))
+        assertEquals(4, selectionActionSlots(362f, 1f))
+        assertEquals(3, selectionActionSlots(362f, 1.4f))
     }
 
     @Test

@@ -9,19 +9,17 @@ import android.graphics.Bitmap
 import android.util.Size
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,13 +27,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -51,9 +47,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,8 +97,8 @@ private enum class CleanupTab {
 
     val label: String
         get() = when (this) {
-            Duplikat -> t("Exact duplicates", "Duplikat persis")
-            Mirip -> t("Similar photos", "Foto mirip")
+            Duplikat -> t("Duplicates", "Duplikat")
+            Mirip -> t("Similar", "Foto mirip")
             Tinjau -> t("Review", "Tinjau")
         }
 }
@@ -118,7 +116,6 @@ private enum class CleanupTab {
  * dari layar ini, dan tidak ada yang terpilih otomatis untuk dihapus
  * tanpa ketukan pengguna.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CleanupScreen(
     items: List<MediaItem>,
@@ -131,7 +128,8 @@ fun CleanupScreen(
     var tab by remember { mutableStateOf(CleanupTab.Duplikat) }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     BackHandler(enabled = selectedKeys.isNotEmpty()) { selectedKeys = emptySet() }
-    var showConfirm by remember { mutableStateOf(false) }
+    var reviewedKeys by remember { mutableStateOf<List<String>?>(null) }
+    var sentToTrash by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     // State pemindaian bersama (satu pemindaian dalam satu waktu).
     var scanJob by remember { mutableStateOf<Job?>(null) }
@@ -154,32 +152,7 @@ fun CleanupScreen(
     // menurut urutan abjad, stabil selama isi grup tidak berubah.
     var keeperOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
-    val validKeys = remember(items) { items.mapTo(mutableSetOf()) { it.key } }
-    val selectedItems = remember(items, selectedKeys) {
-        items.filter { it.key in selectedKeys }
-    }
-    val selectedSize = selectedItems.sumOf { it.sizeBytes }
-
-    val launchTrash = rememberMediaRequestLauncher { ok ->
-        if (ok) {
-            selectedKeys = emptySet()
-            scanMessage = t(
-                "Selected items moved to trash. " +
-                    "They can be restored from Trash for 30 days.",
-                "Item terpilih dipindah ke sampah. " +
-                    "Bisa dipulihkan dari Sampah selama 30 hari.",
-            )
-            onChanged()
-        }
-    }
-
-    fun toggle(item: MediaItem) {
-        selectedKeys = if (item.key in selectedKeys) {
-            selectedKeys - item.key
-        } else {
-            selectedKeys + item.key
-        }
-    }
+    val validKeys = remember(items) { items.filterNot { it.trashed }.mapTo(mutableSetOf()) { it.key } }
 
     fun groupId(group: List<MediaItem>): String = group.minOf { it.key }
 
@@ -203,15 +176,43 @@ fun CleanupScreen(
         selectedKeys = selectedKeys - keeper.key
     }
 
-    fun selectAllExceptKeepers(
-        groups: List<List<MediaItem>>,
-        preferLargest: Boolean,
-    ) {
-        val toSelect = groups.flatMap { group ->
-            val keeper = keeperOf(group, preferLargest)
-            group.filter { it.key != keeper.key }
-        }.map { it.key }
-        selectedKeys = selectedKeys + toSelect
+    val exactGroups = remember(dupGroups, validKeys) {
+        dupGroups?.map { group -> group.filter { it.key in validKeys } }?.filter { it.size > 1 }
+    }
+    val validSimilarGroups = remember(similarGroups, validKeys) {
+        similarGroups.map { group -> group.filter { it.key in validKeys } }.filter { it.size > 1 }
+    }
+    val protectedKeys = remember(exactGroups, validSimilarGroups, keeperOverrides) {
+        buildSet {
+            exactGroups?.forEach { add(keeperOf(it, false).key) }
+            validSimilarGroups.forEach { add(keeperOf(it, true).key) }
+        }
+    }
+    val selectedItems = remember(items, selectedKeys, protectedKeys, validKeys) {
+        items.filter { it.key in selectedKeys && it.key !in protectedKeys && it.key in validKeys }
+    }
+    val selectedSize = selectedItems.sumOf { it.sizeBytes }
+    androidx.compose.runtime.LaunchedEffect(validKeys, protectedKeys) {
+        selectedKeys = selectedKeys.filterTo(mutableSetOf()) { it in validKeys && it !in protectedKeys }
+    }
+
+    val launchTrash = rememberMediaRequestLauncher { ok ->
+        if (ok) {
+            selectedKeys = selectedKeys - sentToTrash
+            scanMessage = t("Moved to Trash.", "Dipindahkan ke Sampah.")
+            onChanged()
+        }
+        sentToTrash = emptySet()
+    }
+
+    fun toggle(item: MediaItem) {
+        if (item.key in protectedKeys || item.key !in validKeys) return
+        selectedKeys = if (item.key in selectedKeys) selectedKeys - item.key else selectedKeys + item.key
+    }
+
+    fun selectAllExceptKeepers(groups: List<List<MediaItem>>) {
+        val keys = groups.flatMap { group -> group.map { it.key } }.toSet() - protectedKeys
+        selectedKeys = if (keys.all { it in selectedKeys }) selectedKeys - keys else selectedKeys + keys
     }
 
     fun startScan(block: suspend CoroutineScope.() -> Unit) {
@@ -228,12 +229,8 @@ fun CleanupScreen(
                     "Pemindaian dibatalkan. Tidak ada yang diubah.",
                 )
                 throw e
-            } catch (e: Exception) {
-                scanMessage = t("Scan failed: ", "Pemindaian gagal: ") +
-                    (e.message ?: t(
-                        "unknown error",
-                        "kesalahan tidak diketahui",
-                    ))
+            } catch (_: Exception) {
+                scanMessage = t("Scan failed. Try again.", "Pemindaian gagal. Coba lagi.")
             } finally {
                 scanJob = null
             }
@@ -254,250 +251,136 @@ fun CleanupScreen(
         grouping = false
     }
 
+    fun scanExact() = startScan {
+        scanLabel = t("Scanning duplicates…", "Memindai duplikat…")
+        dupGroups = withContext(Dispatchers.IO) {
+            findExactDuplicates(context, items.filterNot { it.trashed }) { done, total ->
+                if (done % 16 == 0 || done == total) {
+                    scanDone = done
+                    scanTotal = total
+                }
+            }
+        }
+    }
+
+    fun scanSimilar() = startScan {
+        scanLabel = t("Scanning photos…", "Memindai foto…")
+        val result = withContext(Dispatchers.IO) {
+            computeHashes(context, items.filterNot { it.trashed }) { done, total ->
+                if (done % 32 == 0 || done == total) {
+                    scanDone = done
+                    scanTotal = total
+                }
+            }
+        }
+        similarHashes = result.first
+        similarSkipped = result.second
+    }
+
+    val canRescan = when (tab) {
+        CleanupTab.Duplikat -> exactGroups != null && items.isNotEmpty()
+        CleanupTab.Mirip -> similarHashes != null && items.any { !it.isVideo && !it.trashed }
+        CleanupTab.Tinjau -> false
+    }
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 16.dp, top = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                RayaIcon(
-                    R.drawable.ic_arrow_back,
-                    contentDescription = t("Back", "Kembali"),
-                )
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    t("Cleanup", "Bersih-bersih"),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    I18n.count(items.size, "item", "items", "item") +
-                        " · " + formatSize(
-                        remember(items) { items.sumOf { it.sizeBytes } },
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            NativeIconAction(
+                R.drawable.ic_arrow_back, t("Back", "Kembali"),
+                onClick = { if (selectedKeys.isNotEmpty()) selectedKeys = emptySet() else onBack() },
+            )
+            Text(
+                t("Cleanup", "Bersih-bersih"),
+                Modifier.weight(1f).padding(start = 4.dp).semantics { heading() },
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            if (scanning) {
+                NativeIconAction(R.drawable.ic_close, t("Cancel scan", "Batalkan pemindaian"), onClick = { scanJob?.cancel() })
+            } else if (canRescan) {
+                NativeIconAction(
+                    R.drawable.ic_editor_retry, t("Scan again", "Pindai ulang"),
+                    onClick = { if (tab == CleanupTab.Duplikat) scanExact() else scanSimilar() },
                 )
             }
         }
-
         Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             CleanupTab.entries.forEach { entry ->
-                val chipInteraction = remember(entry) {
-                    androidx.compose.foundation.interaction
-                        .MutableInteractionSource()
-                }
+                val interaction = remember(entry) { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 FilterChip(
                     selected = tab == entry,
                     onClick = { tab = entry },
                     label = { Text(entry.label) },
-                    interactionSource = chipInteraction,
-                    modifier = Modifier.pressScale(chipInteraction),
+                    interactionSource = interaction,
+                    modifier = Modifier.pressScale(interaction),
                 )
             }
         }
-
         if (scanning) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
-                    scanLabel,
-                    style = MaterialTheme.typography.bodyMedium,
+                    if (scanTotal > 0) "$scanLabel $scanDone/$scanTotal" else scanLabel,
+                    style = MaterialTheme.typography.bodySmall,
                 )
-                Spacer(Modifier.height(8.dp))
                 if (scanTotal > 0) {
                     LinearProgressIndicator(
-                        progress = {
-                            (scanDone.toFloat() / scanTotal).coerceIn(0f, 1f)
-                        },
+                        progress = { (scanDone.toFloat() / scanTotal).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Text(
-                        t(
-                            "$scanDone of $scanTotal",
-                            "$scanDone dari $scanTotal",
-                        ),
-                        Modifier.padding(top = 6.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-                NativeIconAction(
-                    R.drawable.ic_close, t("Cancel scan", "Batalkan pemindaian"),
-                    onClick = { scanJob?.cancel() },
-                )
+                } else LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
-        scanMessage?.let { message ->
+        scanMessage?.let { status ->
             Text(
-                message,
-                Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                style = MaterialTheme.typography.bodyMedium,
+                status, Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
         Box(Modifier.weight(1f)) {
             when (tab) {
-                CleanupTab.Duplikat -> {
-                    val groups = remember(dupGroups, items) {
-                        dupGroups
-                            ?.map { group -> group.filter { it.key in validKeys } }
-                            ?.filter { it.size > 1 }
-                    }
-                    when {
-                        groups == null -> ScanIntro(
-                            title = t(
-                                "Find exact copies",
-                                "Cari salinan yang persis sama",
-                            ),
-                            message = t(
-                                "Files of the same size get a sampled hash " +
-                                    "(start, middle, end); only candidates that " +
-                                    "still match get a full hash. Nothing is " +
-                                    "deleted without your say-so.",
-                                "Berkas berukuran sama di-hash sampelnya " +
-                                    "(awal, tengah, akhir), lalu hanya kandidat " +
-                                    "yang masih sama yang di-hash penuh. Tidak " +
-                                    "ada yang dihapus tanpa pilihanmu.",
-                            ),
-                            buttonLabel = t(
-                                "Scan for duplicates",
-                                "Pindai duplikat",
-                            ),
-                            enabled = !scanning && items.isNotEmpty(),
-                            onScan = {
-                                startScan {
-                                    scanLabel = t(
-                                        "Scanning for exact duplicates…",
-                                        "Memindai duplikat persis…",
-                                    )
-                                    dupGroups = withContext(Dispatchers.IO) {
-                                        findExactDuplicates(context, items) { done, total ->
-                                            if (done % 16 == 0 || done == total) {
-                                                scanDone = done
-                                                scanTotal = total
-                                            }
-                                        }
-                                    }
-                                }
-                            },
-                        )
-                        groups.isEmpty() -> Column(Modifier.fillMaxSize()) {
-                            EmptyState(
-                                title = t(
-                                    "No exact duplicates",
-                                    "Tidak ada duplikat persis",
-                                ),
-                                message = t(
-                                    "Every file in this gallery has different " +
-                                        "contents. Photos that look alike but " +
-                                        "aren't identical are in the Similar " +
-                                        "photos tab.",
-                                    "Semua berkas di galeri ini isinya berbeda. " +
-                                        "Foto yang mirip tapi tidak identik bisa " +
-                                        "dicek di tab Foto mirip.",
-                                ),
-                                modifier = Modifier.weight(1f),
-                            )
-                            RescanButton(enabled = !scanning) {
-                                startScan {
-                                    scanLabel = t(
-                                        "Scanning for exact duplicates…",
-                                        "Memindai duplikat persis…",
-                                    )
-                                    dupGroups = withContext(Dispatchers.IO) {
-                                        findExactDuplicates(context, items) { done, total ->
-                                            if (done % 16 == 0 || done == total) {
-                                                scanDone = done
-                                                scanTotal = total
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        else -> Column(Modifier.fillMaxSize()) {
-                            RescanButton(enabled = !scanning) {
-                                startScan {
-                                    scanLabel = t(
-                                        "Scanning for exact duplicates…",
-                                        "Memindai duplikat persis…",
-                                    )
-                                    dupGroups = withContext(Dispatchers.IO) {
-                                        findExactDuplicates(context, items) { done, total ->
-                                            if (done % 16 == 0 || done == total) {
-                                                scanDone = done
-                                                scanTotal = total
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            Box(Modifier.weight(1f)) {
-                        GroupList(
-                            groups = groups,
-                            header = I18n.count(
-                                groups.size,
-                                "duplicate group",
-                                "duplicate groups",
-                                "grup duplikat",
-                            ) + t(" · save up to ", " · bisa hemat ") +
-                                formatSize(
-                                    groups.sumOf { group ->
-                                        group.first().sizeBytes * (group.size - 1)
-                                    },
-                                ),
-                            selectAllLabel = t(
-                                "Select all copies",
-                                "Pilih semua salinan",
-                            ),
-                            keeperOf = { keeperOf(it, preferLargest = false) },
-                            selectedKeys = selectedKeys,
-                            onToggle = ::toggle,
-                            onSetKeeper = ::setKeeper,
-                            onSelectAll = {
-                                selectAllExceptKeepers(groups, preferLargest = false)
-                            },
-                        )
-                            }
-                        }
-                    }
+                CleanupTab.Duplikat -> when {
+                    exactGroups == null -> ScanIntro(
+                        title = t("Find exact copies", "Cari duplikat persis"),
+                        message = t("Check for identical files on this device.", "Cek berkas yang isinya sama persis."),
+                        buttonLabel = t("Scan duplicates", "Pindai duplikat"),
+                        enabled = !scanning && items.isNotEmpty(),
+                        showButton = !scanning,
+                        onScan = ::scanExact,
+                    )
+                    exactGroups.isEmpty() -> EmptyState(
+                        title = t("No exact copies found", "Duplikat persis tidak ditemukan"),
+                        message = t("Try Similar photos for look-alikes.", "Coba Foto mirip untuk mencari yang serupa."),
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    else -> GroupList(
+                        groups = exactGroups,
+                        header = I18n.count(exactGroups.size, "group", "groups", "grup"),
+                        keeperOf = { keeperOf(it, false) },
+                        protectedKeys = protectedKeys,
+                        selectedKeys = selectedKeys,
+                        onToggle = ::toggle,
+                        onSetKeeper = ::setKeeper,
+                        onSelectAll = { selectAllExceptKeepers(exactGroups) },
+                    )
                 }
 
-                CleanupTab.Mirip -> {
-                    Column(Modifier.fillMaxSize()) {
-                        Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                CleanupTab.Mirip -> Column(Modifier.fillMaxSize()) {
+                    if (similarHashes != null) {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                             Text(
-                                t(
-                                    "Similarity sensitivity: max distance " +
-                                        "${threshold.toInt()}",
-                                    "Sensitivitas kemiripan: jarak maks " +
-                                        "${threshold.toInt()}",
-                                ),
+                                t("Match range: ${threshold.toInt()}", "Rentang kemiripan: ${threshold.toInt()}"),
                                 style = MaterialTheme.typography.titleSmall,
-                            )
-                            Text(
-                                t(
-                                    "Higher is looser — photos that are only " +
-                                        "slightly alike get grouped too. Exact " +
-                                        "copies show up here as well (distance 0).",
-                                    "Makin besar makin longgar — foto yang cuma " +
-                                        "mirip sedikit ikut terkelompok. Salinan " +
-                                        "persis juga muncul di sini (jarak 0).",
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Slider(
                                 value = threshold,
@@ -505,257 +388,142 @@ fun CleanupScreen(
                                 valueRange = 0f..16f,
                                 steps = 15,
                                 modifier = Modifier.semantics {
-                                    contentDescription = t(
-                                        "Photo similarity sensitivity",
-                                        "Sensitivitas kemiripan foto",
-                                    )
+                                    contentDescription = t("Photo similarity range", "Rentang kemiripan foto")
                                 },
                             )
+                            if (similarSkipped > 0) {
+                                Text(
+                                    I18n.count(similarSkipped, "photo", "photos", "foto") +
+                                        t(" could not be read.", " tidak bisa dibaca."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
-                        Box(Modifier.weight(1f)) {
+                    }
+                    Box(Modifier.weight(1f)) {
                         when {
                             similarHashes == null -> ScanIntro(
-                                title = t(
-                                    "Find similar photos",
-                                    "Cari foto yang mirip",
-                                ),
-                                message = t(
-                                    "Each photo gets a visual fingerprint " +
-                                        "(64-bit dHash) from a small thumbnail — " +
-                                        "fast and light on memory. Videos " +
-                                        "aren't included.",
-                                    "Setiap foto dihitung sidik visualnya " +
-                                        "(dHash 64-bit) dari thumbnail kecil — " +
-                                        "cepat dan hemat memori. Video tidak ikut.",
-                                ),
-                                buttonLabel = t(
-                                    "Scan similar photos",
-                                    "Pindai foto mirip",
-                                ),
-                                enabled = !scanning && items.any { !it.isVideo },
-                                onScan = {
-                                    startScan {
-                                        scanLabel = t(
-                                            "Fingerprinting photos…",
-                                            "Menghitung sidik visual foto…",
-                                        )
-                                        val result = withContext(Dispatchers.IO) {
-                                            computeHashes(context, items) { done, total ->
-                                                if (done % 32 == 0 || done == total) {
-                                                    scanDone = done
-                                                    scanTotal = total
-                                                }
-                                            }
-                                        }
-                                        similarHashes = result.first
-                                        similarSkipped = result.second
-                                    }
-                                },
+                                title = t("Find similar photos", "Cari foto mirip"),
+                                message = t("Review matches yourself. They may be different photos.", "Tinjau sendiri hasilnya. Foto mirip belum tentu sama."),
+                                buttonLabel = t("Scan photos", "Pindai foto"),
+                                enabled = !scanning && items.any { !it.isVideo && !it.trashed },
+                                showButton = !scanning,
+                                onScan = ::scanSimilar,
                             )
-                            grouping -> Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(24.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(t("Grouping similar photos…", "Mengelompokkan foto mirip…"))
+                            grouping -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(t("Finding matches…", "Mencari kemiripan…"))
                             }
-                            similarGroups.isEmpty() -> Column(Modifier.fillMaxSize()) {
-                                EmptyState(
-                                    title = t(
-                                        "No similar photos",
-                                        "Tidak ada foto mirip",
-                                    ),
-                                    message = t(
-                                        "At this sensitivity, no photos are " +
-                                            "alike enough to group. Raise the " +
-                                            "sensitivity for a looser search.",
-                                        "Pada sensitivitas ini tidak ada foto " +
-                                            "yang cukup mirip untuk dikelompokkan. " +
-                                            "Geser sensitivitas lebih besar untuk " +
-                                            "pencarian yang lebih longgar.",
-                                    ) + if (similarSkipped > 0) {
-                                        " " + I18n.count(
-                                            similarSkipped,
-                                            "photo",
-                                            "photos",
-                                            "foto",
-                                        ) + t(
-                                            " skipped (unreadable thumbnail).",
-                                            " dilewati karena thumbnail-nya " +
-                                                "tidak bisa dibaca.",
-                                        )
-                                    } else {
-                                        ""
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            else -> Column(Modifier.fillMaxSize()) {
-                                if (similarSkipped > 0) {
-                                    Text(
-                                        I18n.count(
-                                            similarSkipped,
-                                            "photo",
-                                            "photos",
-                                            "foto",
-                                        ) + t(
-                                            " skipped (unreadable thumbnail).",
-                                            " dilewati karena thumbnail-nya " +
-                                                "tidak bisa dibaca.",
-                                        ),
-                                        Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Box(Modifier.weight(1f)) {
-                                GroupList(
-                                    groups = similarGroups,
-                                    header = I18n.count(
-                                        similarGroups.size,
-                                        "similar group",
-                                        "similar groups",
-                                        "grup mirip",
-                                    ) + " · " + I18n.count(
-                                        similarGroups.sumOf { it.size },
-                                        "photo",
-                                        "photos",
-                                        "foto",
-                                    ),
-                                    selectAllLabel = t(
-                                        "Select all but the largest",
-                                        "Pilih semua selain terbesar",
-                                    ),
-                                    keeperOf = { keeperOf(it, preferLargest = true) },
-                                    selectedKeys = selectedKeys,
-                                    onToggle = ::toggle,
-                                    onSetKeeper = ::setKeeper,
-                                    onSelectAll = {
-                                        selectAllExceptKeepers(
-                                            similarGroups,
-                                            preferLargest = true,
-                                        )
-                                    },
-                                )
-                                }
-                            }
-                        }
+                            validSimilarGroups.isEmpty() -> EmptyState(
+                                title = t("No similar photos found", "Foto mirip tidak ditemukan"),
+                                message = t("Increase the match range to look more broadly.", "Perbesar rentang untuk pencarian yang lebih longgar."),
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            else -> GroupList(
+                                groups = validSimilarGroups,
+                                header = I18n.count(validSimilarGroups.size, "group", "groups", "grup"),
+                                keeperOf = { keeperOf(it, true) },
+                                protectedKeys = protectedKeys,
+                                selectedKeys = selectedKeys,
+                                onToggle = ::toggle,
+                                onSetKeeper = ::setKeeper,
+                                onSelectAll = { selectAllExceptKeepers(validSimilarGroups) },
+                            )
                         }
                     }
                 }
-
                 CleanupTab.Tinjau -> ReviewList(
                     items = items,
                     selectedKeys = selectedKeys,
+                    protectedKeys = protectedKeys,
                     onToggle = ::toggle,
                     onSelectSection = { section ->
-                        val keys = section.map { it.key }.toSet()
-                        selectedKeys = if (keys.all { it in selectedKeys }) {
-                            selectedKeys - keys
-                        } else {
-                            selectedKeys + keys
-                        }
+                        val keys = section.map { it.key }.toSet() - protectedKeys
+                        selectedKeys = if (keys.all { it in selectedKeys }) selectedKeys - keys else selectedKeys + keys
                     },
                 )
             }
         }
 
         RouteSelectionBar(
-            state = if (selectedItems.isEmpty()) {
-                null
-            } else {
-                SelectionBarState(
-                    count = selectedItems.size,
-                    onClose = { selectedKeys = emptySet() },
-                    subtitle = t(
-                        "Frees ${formatSize(selectedSize)}",
-                        "Membebaskan ${formatSize(selectedSize)}",
-                    ),
-                    actions = listOf(
-                        SelectionAction(
-                            SelectionActionId.Hapus, R.drawable.ic_delete,
-                            t("To trash", "Ke sampah"), destructive = true,
-                        ) { showConfirm = true },
-                    ),
-                )
-            },
-            modifier = Modifier
-                .navigationBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+            state = if (selectedItems.isEmpty()) null else SelectionBarState(
+                count = selectedItems.size,
+                onClose = { selectedKeys = emptySet() },
+                subtitle = formatSize(selectedSize),
+                actions = listOf(
+                    SelectionAction(SelectionActionId.Hapus, R.drawable.ic_check, t("Review", "Tinjau")) {
+                        reviewedKeys = cleanupTrashBatch(selectedItems.map { it.key }, selectedKeys, protectedKeys)
+                    },
+                ),
+            ),
+            modifier = Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
         )
     }
 
-    if (showConfirm) {
-        // Seleksi bersama antar tab: keeper grup duplikat/mirip bisa
-        // ikut terpilih dari tab Tinjau. Peringatkan eksplisit.
-        val keeperKeys = remember(dupGroups, similarGroups, keeperOverrides) {
-            val keys = HashSet<String>()
-            dupGroups?.forEach { group ->
-                val valid = group.filter { it.key in validKeys }
-                if (valid.size > 1) keys += keeperOf(valid, false).key
-            }
-            similarGroups.forEach { group ->
-                if (group.size > 1) keys += keeperOf(group, true).key
-            }
-            keys
-        }
-        val selectedKeepers = selectedItems.count { it.key in keeperKeys }
+    reviewedKeys?.let { snapshot ->
+        val byKey = remember(selectedItems) { selectedItems.associateBy { it.key } }
+        val reviewed = remember(snapshot, byKey) { snapshot.mapNotNull(byKey::get) }
         AlertDialog(
-            onDismissRequest = { showConfirm = false },
-            title = { Text(t("Move to trash?", "Pindah ke sampah?")) },
+            onDismissRequest = { reviewedKeys = null },
+            title = { Text(t("Review items for Trash", "Tinjau item untuk Sampah")) },
             text = {
-                Text(
-                    I18n.count(
-                        selectedItems.size,
-                        "item",
-                        "items",
-                        "item",
-                    ) + t(
-                        " (${formatSize(selectedSize)}) will be moved to " +
-                            "trash and the space freed. Items can still be " +
-                            "restored from Trash for 30 days before the " +
-                            "system deletes them permanently.",
-                        " (${formatSize(selectedSize)}) akan dipindah ke " +
-                            "sampah dan ruangnya dibebaskan. Item masih bisa " +
-                            "dipulihkan dari Sampah selama 30 hari sebelum " +
-                            "dihapus permanen oleh sistem.",
-                    ) + if (selectedKeepers > 0) {
-                        t("\n\nNote: ", "\n\nPerhatian: ") + I18n.count(
-                            selectedKeepers,
-                            "item",
-                            "items",
-                            "item",
-                        ) + t(
-                            " marked as Kept in a duplicate/similar group.",
-                            " di antaranya adalah salinan yang ditandai " +
-                                "Disimpan di grup duplikat/mirip.",
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        I18n.count(reviewed.size, "item", "items", "item") + " · " +
+                            formatSize(reviewed.sumOf { it.sizeBytes }),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        t("You can restore these items from Trash. Moving them does not free space yet.",
+                            "Item bisa dipulihkan dari Sampah. Ruang belum langsung bebas."),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (selectedItems.size > reviewed.size) {
+                        Text(
+                            t("Only the items in this list are included. The rest stay marked.",
+                                "Hanya item di daftar ini yang diproses. Sisanya tetap ditandai."),
+                            style = MaterialTheme.typography.bodySmall,
                         )
-                    } else {
-                        ""
-                    },
-                )
+                    }
+                    if (reviewed.isNotEmpty()) {
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 206.dp)) {
+                            items(reviewed, key = { it.key }) { item ->
+                                Text(item.name, Modifier.padding(vertical = 5.dp), style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
+                    enabled = reviewed.isNotEmpty() && sentToTrash.isEmpty(),
                     onClick = {
-                        showConfirm = false
-                        if (selectedItems.isNotEmpty()) {
-                            launchTrash(trashRequest(context, selectedItems, trash = true))
+                        try {
+                            val request = trashRequest(context, reviewed, trash = true)
+                            if (request != null) {
+                                sentToTrash = reviewed.mapTo(mutableSetOf()) { it.key }
+                                launchTrash(request)
+                            }
+                        } catch (_: Exception) {
+                            sentToTrash = emptySet()
+                            scanMessage = t("Couldn't open the Trash confirmation.", "Konfirmasi Sampah tidak bisa dibuka.")
                         }
+                        reviewedKeys = null
                     },
-                ) {
-                    Text(t("Move to trash", "Pindah ke sampah"))
-                }
+                ) { Text(t("Move to Trash", "Pindah ke Sampah"), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = {
-                TextButton(onClick = { showConfirm = false }) {
-                    Text(t("Cancel", "Batal"))
-                }
-            },
+            dismissButton = { TextButton(onClick = { reviewedKeys = null }) { Text(t("Cancel", "Batal")) } },
         )
     }
 }
+
+internal fun cleanupTrashBatch(
+    orderedKeys: List<String>,
+    marked: Set<String>,
+    protected: Set<String>,
+    maxSize: Int = 2_000,
+): List<String> = orderedKeys.asSequence().distinct()
+    .filter { it in marked && it !in protected }.take(maxSize.coerceIn(0, 2_000)).toList()
 
 @Composable
 private fun ScanIntro(
@@ -763,6 +531,7 @@ private fun ScanIntro(
     message: String,
     buttonLabel: String,
     enabled: Boolean,
+    showButton: Boolean,
     onScan: () -> Unit,
 ) {
     Column(
@@ -783,8 +552,9 @@ private fun ScanIntro(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(20.dp))
-        Button(onClick = onScan, enabled = enabled) {
+        if (showButton) {
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = onScan, enabled = enabled) {
             RayaIcon(
                 R.drawable.ic_search,
                 contentDescription = null,
@@ -792,199 +562,137 @@ private fun ScanIntro(
                 tint = MaterialTheme.colorScheme.onPrimary,
             )
             Spacer(Modifier.width(8.dp))
-            Text(buttonLabel)
+                Text(buttonLabel)
+            }
         }
     }
 }
 
-@Composable
-private fun RescanButton(enabled: Boolean, onRescan: () -> Unit) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(20.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Button(onClick = onRescan, enabled = enabled) {
-            Text(t("Scan again", "Pindai ulang"))
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GroupList(
     groups: List<List<MediaItem>>,
     header: String,
-    selectAllLabel: String,
     keeperOf: (List<MediaItem>) -> MediaItem,
+    protectedKeys: Set<String>,
     selectedKeys: Set<String>,
     onToggle: (MediaItem) -> Unit,
     onSetKeeper: (List<MediaItem>, MediaItem) -> Unit,
     onSelectAll: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 12.dp, top = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                header,
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            NativeIconAction(
-                R.drawable.ic_done_all, selectAllLabel,
-                onClick = onSelectAll, tonal = true,
-            )
-        }
-        LazyColumn(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 4.dp,
-                bottom = 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            items(
-                groups,
-                key = { group -> group.minOf { it.key } + "#" + group.size },
-            ) { group ->
-                val keeper = keeperOf(group)
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                        .padding(12.dp),
-                ) {
-                    Text(
-                        I18n.count(group.size, "item", "items", "item") + t(
-                            " · the one to keep is marked",
-                            " · yang disimpan ditandai",
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    val candidates = remember(groups, protectedKeys) {
+        groups.asSequence().flatten().map { it.key }.filterNot { it in protectedKeys }.toSet()
+    }
+    val allMarked = candidates.isNotEmpty() && candidates.all { it in selectedKeys }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        item(key = "summary") {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(header, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                if (candidates.isNotEmpty()) {
+                    NativeIconAction(
+                        if (allMarked) R.drawable.ic_close else R.drawable.ic_done_all,
+                        if (allMarked) t("Unmark copies", "Batal tandai salinan")
+                        else t("Mark eligible items for review", "Tandai item untuk ditinjau"),
+                        onClick = onSelectAll,
                     )
-                    Spacer(Modifier.height(10.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        group.forEach { item ->
-                            val isKeeper = item.key == keeper.key
-                            val isSelected = item.key in selectedKeys
-                            Column(Modifier.width(92.dp)) {
-                                Box(
-                                    Modifier
-                                        .size(92.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .then(
-                                            when {
-                                                isKeeper -> Modifier.border(
-                                                    3.dp,
-                                                    MaterialTheme.colorScheme.primary,
-                                                    RoundedCornerShape(12.dp),
-                                                )
-                                                isSelected -> Modifier.border(
-                                                    3.dp,
-                                                    MaterialTheme.colorScheme.error,
-                                                    RoundedCornerShape(12.dp),
-                                                )
-                                                else -> Modifier
-                                            },
-                                        )
-                                        .clickable(enabled = !isKeeper) { onToggle(item) }
-                                        .semantics {
-                                            contentDescription = item.name + when {
-                                                isKeeper -> t(", kept", ", disimpan")
-                                                isSelected -> t(
-                                                    ", selected for trash",
-                                                    ", terpilih untuk sampah",
-                                                )
-                                                else -> t(
-                                                    ", tap to select for trash",
-                                                    ", ketuk untuk memilih ke sampah",
-                                                )
-                                            }
-                                        },
-                                ) {
-                                    MediaThumb(
-                                        item = item,
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentDescription = null,
-                                        cornerRadius = 12,
-                                    )
-                                    Box(
-                                        Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(5.dp)
-                                            .size(26.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                when {
-                                                    isKeeper ->
-                                                        MaterialTheme.colorScheme.primary
-                                                    isSelected ->
-                                                        MaterialTheme.colorScheme.error
-                                                    else -> Color.Black.copy(alpha = 0.45f)
-                                                },
-                                            ),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        RayaIcon(
-                                            if (isKeeper) {
-                                                R.drawable.ic_check
-                                            } else {
-                                                R.drawable.ic_delete
-                                            },
-                                            contentDescription = null,
-                                            modifier = Modifier.size(15.dp),
-                                            tint = Color.White,
-                                        )
-                                    }
-                                }
-                                Text(
-                                    item.name,
-                                    Modifier.padding(top = 5.dp),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    "${formatSize(item.sizeBytes)} · " +
-                                        dayLabel(item.sortTimeMs),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (isKeeper) {
-                                    Text(
-                                        t("Kept", "Disimpan"),
-                                        Modifier.padding(top = 4.dp, bottom = 10.dp),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                } else {
-                                    NativeIconAction(
-                                        R.drawable.ic_check, t("Keep this one", "Simpan ini"),
-                                        onClick = { onSetKeeper(group, item) }, tonal = true,
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }
+        groups.forEachIndexed { index, group ->
+            val id = group.minOf { it.key }
+            val keeper = keeperOf(group)
+            item(key = "group-$id") {
+                Text(
+                    t("Group ${index + 1}", "Grup ${index + 1}") + " · " +
+                        I18n.count(group.size, "item", "items", "item"),
+                    Modifier.padding(start = 4.dp, top = 10.dp, bottom = 3.dp).semantics { heading() },
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+            items(group, key = { item -> "row-$id-${item.key}" }) { item ->
+                CleanupMediaRow(
+                    item = item,
+                    isKept = item.key in protectedKeys,
+                    isMarked = item.key in selectedKeys && item.key !in protectedKeys,
+                    onToggle = { onToggle(item) },
+                    onMakeKeeper = if (item.key == keeper.key) null else ({ onSetKeeper(group, item) }),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CleanupMediaRow(
+    item: MediaItem,
+    isKept: Boolean,
+    isMarked: Boolean,
+    onToggle: () -> Unit,
+    onMakeKeeper: (() -> Unit)? = null,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    val state = when {
+        isKept -> t("Kept", "Disimpan")
+        isMarked -> t("Marked for Trash", "Ditandai untuk Sampah")
+        else -> t("Not marked", "Belum ditandai")
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(
+                when {
+                    isKept -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                    isMarked -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                    else -> MaterialTheme.colorScheme.surfaceContainerLow
+                },
+            )
+            .then(if (isKept) Modifier else Modifier.toggleable(isMarked, role = Role.Checkbox) { onToggle() })
+            .semantics { contentDescription = item.name; stateDescription = state }
+            .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MediaThumb(
+            item, Modifier.size(54.dp).clip(RoundedCornerShape(8.dp)),
+            contentDescription = null, cornerRadius = 8, animateGif = false,
+        )
+        Column(Modifier.weight(1f).padding(start = 9.dp, end = 4.dp)) {
+            Text(
+                item.name,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.MiddleEllipsis,
+            )
+            Text(
+                buildString {
+                    append(formatSize(item.sizeBytes))
+                    if (item.isVideo && item.durationMs > 0) append(" · ${formatDuration(item.durationMs)}")
+                    append(" · ${dayLabel(item.sortTimeMs)}")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (isKept || isMarked) {
+                Text(
+                    state,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isKept) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        if (onMakeKeeper != null) {
+            NativeIconAction(
+                R.drawable.ic_verified_user, t("Keep this item", "Simpan item ini"),
+                onClick = onMakeKeeper,
+            )
+        }
+        if (!isKept) Checkbox(checked = isMarked, onCheckedChange = null)
     }
 }
 
@@ -1000,6 +708,7 @@ private data class ReviewSection(
 private fun ReviewList(
     items: List<MediaItem>,
     selectedKeys: Set<String>,
+    protectedKeys: Set<String>,
     onToggle: (MediaItem) -> Unit,
     onSelectSection: (List<MediaItem>) -> Unit,
 ) {
@@ -1091,74 +800,25 @@ private fun ReviewList(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    val allMarked = sectionItems.all { it.key in selectedKeys }
-                    NativeIconAction(
-                        if (allMarked) R.drawable.ic_close else R.drawable.ic_done_all,
-                        if (allMarked) t("Deselect all", "Batalkan semua")
-                        else t("Select all", "Pilih semua"),
-                        onClick = { onSelectSection(sectionItems) },
-                    )
-                }
-            }
-            items(
-                sectionItems,
-                key = { "${section.id}-${it.key}" },
-            ) { item ->
-                val isSelected = item.key in selectedKeys
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onToggle(item) }
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                        .semantics {
-                            contentDescription = item.name +
-                                if (isSelected) {
-                                    t(", selected", ", terpilih")
-                                } else {
-                                    t(", not selected", ", tidak terpilih")
-                                }
-                        },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    MediaThumb(
-                        item = item,
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(RoundedCornerShape(10.dp)),
-                        contentDescription = null,
-                        cornerRadius = 10,
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            item.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            buildString {
-                                append(formatSize(item.sizeBytes))
-                                if (item.isVideo && item.durationMs > 0) {
-                                    append(" · ${formatDuration(item.durationMs)}")
-                                }
-                                append(" · ${dayLabel(item.sortTimeMs)}")
-                                if (item.bucketName.isNotBlank()) {
-                                    append(" · ${item.bucketName}")
-                                }
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    val candidates = sectionItems.filterNot { it.key in protectedKeys }
+                    val allMarked = candidates.isNotEmpty() && candidates.all { it.key in selectedKeys }
+                    if (candidates.isNotEmpty()) {
+                        NativeIconAction(
+                            if (allMarked) R.drawable.ic_close else R.drawable.ic_done_all,
+                            if (allMarked) t("Unmark section", "Batal tandai bagian ini")
+                            else t("Mark section for review", "Tandai bagian untuk ditinjau"),
+                            onClick = { onSelectSection(candidates) },
                         )
                     }
-                    Checkbox(
-                        checked = isSelected,
-                        onCheckedChange = { onToggle(item) },
-                    )
                 }
+            }
+            items(sectionItems, key = { "${section.id}-${it.key}" }) { item ->
+                CleanupMediaRow(
+                    item = item,
+                    isKept = item.key in protectedKeys,
+                    isMarked = item.key in selectedKeys && item.key !in protectedKeys,
+                    onToggle = { onToggle(item) },
+                )
             }
         }
     }

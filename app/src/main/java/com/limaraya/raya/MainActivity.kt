@@ -88,7 +88,6 @@ import com.limaraya.raya.data.ReleaseInfo
 import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.MediaAccess
-import com.limaraya.raya.data.AlbumCollection
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.resolveMediaAccess
 import com.limaraya.raya.data.MotionMode
@@ -610,16 +609,9 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                             backStack.add(Route.Vault)
                                         }
                                     },
-                                    onOpenCollection = { collection ->
+                                    onOpenVault = {
                                         vm.clearSelection()
-                                        backStack.add(
-                                            when (collection) {
-                                                AlbumCollection.Memories -> Route.Memories
-                                                AlbumCollection.Trash -> Route.Trash
-                                                AlbumCollection.Archive -> Route.Archive
-                                                AlbumCollection.Vault -> Route.Vault
-                                            },
-                                        )
+                                        backStack.add(Route.Vault)
                                     },
                                     onOpenViewer = ::openViewer,
                                     onSlideshow = ::openSlideshow,
@@ -644,6 +636,14 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                     onOpenTrash = {
                                         vm.clearSelection()
                                         backStack.add(Route.Trash)
+                                    },
+                                    onOpenArchive = {
+                                        vm.clearSelection()
+                                        backStack.add(Route.Archive)
+                                    },
+                                    onOpenMemories = {
+                                        vm.clearSelection()
+                                        backStack.add(Route.Memories)
                                     },
                                     onOpenViewer = ::openViewer,
                                     onTransfer = { selection, origin -> openTransfer(selection, origin) },

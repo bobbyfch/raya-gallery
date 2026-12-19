@@ -80,8 +80,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.Album
-import com.limaraya.raya.data.AlbumCollection
-import com.limaraya.raya.data.MANAGED_COLLECTIONS
 import com.limaraya.raya.data.AlbumSort
 import com.limaraya.raya.data.AlbumOrderEntry
 import com.limaraya.raya.data.sortedAlbumIds
@@ -116,7 +114,7 @@ import kotlinx.coroutines.withContext
 fun AlbumsScreen(
     vm: RayaViewModel,
     onOpenAlbum: (Long) -> Unit,
-    onOpenCollection: (AlbumCollection) -> Unit,
+    onOpenVault: () -> Unit,
     onAddAlbumToVault: ((Album) -> Unit)? = null,
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit = { _, _ -> },
     onSlideshow: (List<MediaItem>) -> Unit = {},
@@ -233,6 +231,9 @@ fun AlbumsScreen(
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                 )
+                IconButton(onClick = onOpenVault) {
+                    RayaIcon(R.drawable.ic_shield, t("Vault", "Brankas"))
+                }
                 AlbumSortMenu(prefs.albumSort) { sort -> vm.updatePrefs { it.setAlbumSort(sort) } }
                 if (prefs.settings.showSmartAlbums) SmartCreateMenu(startSmart)
             }
@@ -246,43 +247,6 @@ fun AlbumsScreen(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "album-collections") {
-                        AlbumCollections(onOpenCollection)
-                    }
-                    if (prefs.settings.showSmartAlbums) {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "smart-header") {
-                            AlbumSectionTitle(t("Smart albums", "Album pintar"))
-                        }
-                        if (smartAlbums.isEmpty()) {
-                            item(span = { GridItemSpan(maxLineSpan) }, key = "smart-empty") {
-                                SmartEmptyTile()
-                            }
-                        } else {
-                            items(
-                                smartAlbums.chunked(smartColumns),
-                                key = { batch -> "smart-${batch.first().id}" },
-                                span = { GridItemSpan(maxLineSpan) },
-                            ) { batch ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    batch.forEach { smart ->
-                                        androidx.compose.runtime.key(smart.id) {
-                                            SmartAlbumTile(
-                                                smart = smart,
-                                                modifier = Modifier.weight(1f),
-                                                onOpen = { openSmartId = smart.id },
-                                                onEdit = { editedSmart = smart },
-                                                onDelete = { deleteSmartId = smart.id },
-                                            )
-                                        }
-                                    }
-                                    repeat(smartColumns - batch.size) { Spacer(Modifier.weight(1f)) }
-                                }
-                            }
-                        }
-                    }
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "albums-header") {
-                        AlbumSectionTitle(t("On this device", "Di perangkat"), Modifier.padding(top = 4.dp))
-                    }
                     if (albums.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "albums-empty") {
                             if (loading) {
@@ -316,6 +280,31 @@ fun AlbumsScreen(
                             if (orderedMode) AlbumReorder(
                                 section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                             ) else null)
+                    }
+                    if (prefs.settings.showSmartAlbums && smartAlbums.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "smart-header") {
+                            AlbumSectionTitle(t("Smart albums", "Album pintar"))
+                        }
+                        items(
+                            smartAlbums.chunked(smartColumns),
+                            key = { batch -> "smart-${batch.first().id}" },
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) { batch ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                batch.forEach { smart ->
+                                    androidx.compose.runtime.key(smart.id) {
+                                        SmartAlbumTile(
+                                            smart = smart,
+                                            modifier = Modifier.weight(1f),
+                                            onOpen = { openSmartId = smart.id },
+                                            onEdit = { editedSmart = smart },
+                                            onDelete = { deleteSmartId = smart.id },
+                                        )
+                                    }
+                                }
+                                repeat(smartColumns - batch.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
                     }
                     if (hidden.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "hidden-header") {
@@ -408,64 +397,6 @@ private enum class SmartAlbumTemplate(val query: String) {
 private fun displaySmartRule(query: String): String =
     SmartAlbumTemplate.entries.firstOrNull { query.equals(it.query, ignoreCase = true) }?.title ?: query
 
-private fun collectionIcon(collection: AlbumCollection): Int = when (collection) {
-    AlbumCollection.Memories -> R.drawable.ic_memories
-    AlbumCollection.Trash -> R.drawable.ic_delete
-    AlbumCollection.Archive -> R.drawable.ic_archive
-    AlbumCollection.Vault -> R.drawable.ic_shield
-}
-
-@Composable
-private fun AlbumCollections(onOpen: (AlbumCollection) -> Unit) {
-    var manage by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AlbumSectionTitle(t("Collections", "Koleksi"))
-        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-            Column {
-                CollectionRow(
-                    AlbumCollection.Memories.title,
-                    collectionIcon(AlbumCollection.Memories),
-                    R.drawable.ic_native_chevron_right,
-                ) { onOpen(AlbumCollection.Memories) }
-                HorizontalDivider(Modifier.padding(start = 48.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                Box {
-                    CollectionRow(
-                        t("Manage collections", "Kelola koleksi"),
-                        R.drawable.ic_photo_album,
-                        R.drawable.ic_keyboard_arrow_down,
-                    ) { manage = true }
-                    DropdownMenu(expanded = manage, onDismissRequest = { manage = false }) {
-                        MANAGED_COLLECTIONS.forEach { collection ->
-                            DropdownMenuItem(
-                                text = { Text(collection.title) },
-                                leadingIcon = { RayaIcon(collectionIcon(collection), null) },
-                                onClick = { manage = false; onOpen(collection) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CollectionRow(title: String, icon: Int, trailing: Int, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RayaIcon(icon, contentDescription = null, modifier = Modifier.size(21.dp),
-            tint = MaterialTheme.colorScheme.primary)
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-        RayaIcon(trailing, contentDescription = null, modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
 @Composable
 private fun AlbumSectionTitle(title: String, modifier: Modifier = Modifier) {
     Text(title, modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
@@ -508,7 +439,7 @@ private fun SmartCreateMenu(onCreate: (SmartAlbumTemplate?) -> Unit) {
             onClick = { expanded = true },
             modifier = Modifier.size(48.dp),
         ) {
-            RayaIcon(R.drawable.raya_smart_add, t("Create album", "Buat album"),
+            RayaIcon(R.drawable.raya_smart_add, t("Create smart album", "Buat album pintar"),
                 tint = MaterialTheme.colorScheme.onSecondaryContainer)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -529,27 +460,6 @@ private fun SmartCreateMenu(onCreate: (SmartAlbumTemplate?) -> Unit) {
     }
 }
 
-@Composable
-private fun SmartEmptyTile() {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RayaIcon(R.drawable.raya_smart_album, null, Modifier.size(24.dp),
-                tint = MaterialTheme.colorScheme.primary)
-            Text(t("No smart albums yet", "Belum ada album pintar"),
-                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SmartAlbumTile(
     smart: SmartAlbum,

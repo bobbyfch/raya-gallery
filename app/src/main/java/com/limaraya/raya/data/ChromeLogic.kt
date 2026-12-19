@@ -36,21 +36,22 @@ fun tabTransitionDirection(from: RayaTab, to: RayaTab, order: List<RayaTab> = DE
     (order.indexOf(to) - order.indexOf(from)).coerceIn(-1, 1)
 
 enum class ToolGroup {
-    Create, Library;
+    Create, Optimize, Check;
 
     val label: String
         get() = when (this) {
             Create -> t("Create", "Buat")
-            Library -> t("Library", "Galeri")
+            Optimize -> t("Optimize", "Rapikan")
+            Check -> t("Check", "Periksa")
         }
 }
 
 enum class ToolEntry(val group: ToolGroup) {
     Collage(ToolGroup.Create),
-    Compress(ToolGroup.Create),
+    Compress(ToolGroup.Optimize),
     PasteTone(ToolGroup.Create),
-    Cleanup(ToolGroup.Library),
-    PrivacyScan(ToolGroup.Library);
+    Cleanup(ToolGroup.Optimize),
+    PrivacyScan(ToolGroup.Check);
 
     val title: String
         get() = when (this) {
@@ -73,23 +74,7 @@ enum class ToolEntry(val group: ToolGroup) {
 
 fun toolsGrouped(hasCopiedTone: Boolean = false): List<Pair<ToolGroup, List<ToolEntry>>> =
     ToolEntry.entries.filter { it != ToolEntry.PasteTone || hasCopiedTone }
-        .groupBy(ToolEntry::group).toList()
-
-enum class AlbumCollection {
-    Memories, Trash, Archive, Vault;
-
-    val title: String
-        get() = when (this) {
-            Memories -> t("Memories", "Kenangan")
-            Trash -> t("Trash", "Sampah")
-            Archive -> t("Archive", "Arsip")
-            Vault -> t("Vault", "Brankas")
-        }
-}
-
-/** Trash is only surfaced from Collections; other Album sections stay put. */
-val MANAGED_COLLECTIONS: List<AlbumCollection> =
-    listOf(AlbumCollection.Archive, AlbumCollection.Vault)
+        .groupBy(ToolEntry::group).toList().sortedBy { it.first.ordinal }
 
 /** Mode bar bawah tunggal. */
 enum class BottomBarMode { Navigasi, Seleksi }
@@ -119,6 +104,9 @@ enum class SelectionActionId {
  * ±390dp: X + hitungan + 4 aksi + overflow pas satu baris.
  * Urutan masukan dipertahankan; yang tidak muat masuk overflow.
  */
+internal fun selectionActionSlots(widthDp: Float, fontScale: Float): Int =
+    ((widthDp - 150f - (fontScale - 1f).coerceAtLeast(0f) * 42f) / 52f).toInt().coerceIn(1, 4)
+
 internal fun SelectionActionId.isOverflowOnly(): Boolean =
     this == SelectionActionId.Bandingkan || this == SelectionActionId.PindahSalin
 

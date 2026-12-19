@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -78,6 +79,8 @@ fun CollectionsScreen(
     vm: RayaViewModel,
     onOpenFavorites: () -> Unit,
     onOpenTrash: () -> Unit,
+    onOpenArchive: () -> Unit,
+    onOpenMemories: () -> Unit,
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
     onTransfer: (List<MediaItem>, String) -> Unit = { _, _ -> },
 ) {
@@ -160,20 +163,27 @@ fun CollectionsScreen(
                     })
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(152.dp),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                CollectionShortcut(t("Favorites", "Favorit"), R.drawable.ic_favorite, onOpenFavorites)
-                                CollectionShortcut(t("Trash", "Sampah"), R.drawable.ic_delete, onOpenTrash)
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CollectionShortcut(t("Favorites", "Favorit"), R.drawable.ic_favorite, onOpenFavorites, Modifier.weight(1f))
+                                    CollectionShortcut(t("Archive", "Arsip"), R.drawable.ic_archive, onOpenArchive, Modifier.weight(1f))
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CollectionShortcut(t("Memories", "Kenangan"), R.drawable.ic_memories, onOpenMemories, Modifier.weight(1f))
+                                    CollectionShortcut(t("Trash", "Sampah"), R.drawable.ic_delete, onOpenTrash, Modifier.weight(1f))
+                                }
                             }
                         }
                         if (collections.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                             Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(t("No collections yet", "Belum ada koleksi"), style = MaterialTheme.typography.titleMedium)
-                                TextButton(onClick = { naming = true }) { Text(t("Create a collection", "Buat koleksi")) }
+                                Text(t("Use + to group folders and individual items.", "Pakai + untuk mengelompokkan folder dan foto atau video."),
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         items(cards, key = { it.collection.id }) { card ->
@@ -348,13 +358,16 @@ private fun CollectionHeader(title: String, onBack: (() -> Unit)? = null, action
 }
 
 @Composable
-private fun CollectionShortcut(title: String, icon: Int, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-        ListItem(
-            headlineContent = { Text(title) },
-            leadingContent = { RayaIcon(icon, null, tint = MaterialTheme.colorScheme.primary) },
-            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-        )
+private fun CollectionShortcut(title: String, icon: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(onClick = onClick, modifier = modifier, shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RayaIcon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(title, style = MaterialTheme.typography.labelLarge)
+        }
     }
 }
 

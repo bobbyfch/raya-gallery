@@ -47,7 +47,7 @@ Check Nightly with an older officially signed build and with the current build. 
 - From Timeline and Albums, open a portrait JPEG and a landscape WebP. Try Filter → Adjust → Crop, hold Compare, undo, redo, and save a copy. At 320/390 dp and tablet widths, the photo and active slider/controls remain reachable. Test dark/light themes, large text, TalkBack and reduced motion.
 - Favorite a preset, use another, and reopen the editor. Original and recent looks remain available; removing a favorite does not delete the preset or alter a photo.
 - Copy tone from one edited photo, then paste to different orientations from Tools. A failed or revoked item must be reported; cancellation leaves already-saved copies valid. Originals and their geometry stay untouched. New items appear after the gallery refresh.
-- From Timeline, open Favorites and Settings. From Albums, open Trash, Archive, Vault, Memories and an album slideshow. From Tools, open only action-based utilities.
+- From Timeline, open Search and App settings. From Albums, open Vault and a folder slideshow. From Collections, open Favorites, Trash, Archive and Memories. From Tools, open only task-based utilities.
 - Turn burst grouping on/off and restart. Test a matched capture sequence, an unrelated pair, mixed photo/video dates, a deleted or inaccessible cover, and drag marking with grouping active. Opening a stack exposes every frame; no grouping decision may move or delete media.
 
 ### Compact details, framing, and local video edit
@@ -82,3 +82,10 @@ Check Nightly with an older officially signed build and with the current build. 
 
 - Check generated, edited, generic credentialed camera, named workflow, filename-only and blank metadata in both light/dark and with TalkBack. A missing signal does not establish human origin. Use an untouched vendor-exported photo and video, not social-media screenshots.
 - On physical HyperOS, use two throwaway files inherited from folder A and add one explicitly to a different collection. Cancel the Android move once, then move both to unlinked folder B on the same volume. Refresh and restart: both leave the folder-based collection, manual membership keeps the explicitly added item if the URI is stable. Copying creates a separate item and does not inherit its manual membership.
+
+### Layout audit (ten POCO captures)
+
+- At 320/360/390 dp and large text, selection count, transfer and delete stay readable. Timeline exposes one view sheet; grouping returns to date sort when needed. Favorites opens from Collections, not Timeline.
+- Albums shows device folders before any saved smart albums; just one create action and one Vault shortcut. Collections owns Favorites, Archive, Memories and Trash.
+- Preset families open inside a bounded, scrollable sheet. In Collage the preview stays separate from photo selection, and drag/reorder, ratio and export remain available.
+- Tools shows only actions. Check compression export, privacy scan cancel/retry, and Cleanup keep/review across tabs on physical Android.
