@@ -4,6 +4,7 @@ import com.limaraya.raya.data.t
 
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,6 +99,12 @@ fun SearchScreen(
             }
             searchMedia(pool, query, fuzzy = fuzzy)
         }
+    }
+    // Back: batalkan marking dulu, lalu bersihkan query; sesudah itu
+    // handler Home mengembalikan ke Timeline. Keyboard ditutup sistem
+    // sebelum handler ini pada gestur back pertama.
+    BackHandler(enabled = selected.isNotEmpty() || query.isNotEmpty()) {
+        if (selected.isNotEmpty()) vm.clearSelection() else query = ""
     }
     val selectedInResults = remember(results, selected) {
         results.filter { it.key in selected }

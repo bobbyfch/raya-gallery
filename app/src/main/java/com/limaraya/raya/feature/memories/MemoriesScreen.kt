@@ -1,5 +1,6 @@
 package com.limaraya.raya.feature.memories
 
+import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.t
 
 import androidx.compose.foundation.clickable
@@ -38,6 +39,10 @@ import java.util.Calendar
 import kotlin.random.Random
 
 private data class MemoryGroup(
+    // Kunci stabil antar bahasa; exact = tepat tanggal ini tahun lalu
+    // (bukan sorotan cadangan), jangan diturunkan dari teks judul.
+    val key: String,
+    val exact: Boolean,
     val title: String,
     val subtitle: String,
     val items: List<MediaItem>,
@@ -59,9 +64,11 @@ fun MemoriesScreen(
     onSlideshow: (List<MediaItem>) -> Unit,
 ) {
     val now = remember { Calendar.getInstance() }
-    val groups = remember(items) { buildMemoryGroups(items, now) }
-    val isExact = groups.firstOrNull()?.title?.endsWith("tahun lalu") == true &&
-        groups.none { it.subtitle.startsWith("Sorotan cadangan") }
+    // Judul grup dibangun dengan t(); kunci bahasa supaya ikut berganti.
+    val groups = remember(items, I18n.language) {
+        buildMemoryGroups(items, now)
+    }
+    val isExact = groups.firstOrNull()?.exact == true
     val allItems = remember(groups) { groups.flatMap { it.items } }
 
     Column(Modifier.fillMaxSize()) {
@@ -72,11 +79,14 @@ fun MemoriesScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                RayaIcon(R.drawable.ic_arrow_back, contentDescription = "Kembali")
+                RayaIcon(
+                    R.drawable.ic_arrow_back,
+                    contentDescription = t("Back", "Kembali"),
+                )
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Kenangan",
+                    t("Memories", "Kenangan"),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                 )
@@ -102,10 +112,15 @@ fun MemoriesScreen(
 
         if (groups.isEmpty()) {
             EmptyState(
-                title = "Belum ada kenangan",
-                message = "Tidak ada foto atau video dari tanggal ini, minggu ini, " +
-                    "atau bulan ini di tahun-tahun lalu. Kenangan akan muncul " +
-                    "sendirinya seiring galerimu bertambah.",
+                title = t("No memories yet", "Belum ada kenangan"),
+                message = t(
+                    "No photos or videos from this date, week, or month " +
+                        "in past years. Memories will show up on their own " +
+                        "as your gallery grows.",
+                    "Tidak ada foto atau video dari tanggal ini, minggu ini, " +
+                        "atau bulan ini di tahun-tahun lalu. Kenangan akan muncul " +
+                        "sendirinya seiring galerimu bertambah.",
+                ),
                 modifier = Modifier.weight(1f),
             )
             return@Column
@@ -113,8 +128,12 @@ fun MemoriesScreen(
 
         if (!isExact) {
             Text(
-                "Belum ada kenangan tepat hari ini — ini sorotan cadangan dari " +
-                    "waktu yang berdekatan di tahun-tahun lalu.",
+                t(
+                    "Nothing from exactly today — these are fallback " +
+                        "highlights from around this time in past years.",
+                    "Belum ada kenangan tepat hari ini — ini sorotan cadangan dari " +
+                        "waktu yang berdekatan di tahun-tahun lalu.",
+                ),
                 Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -133,7 +152,7 @@ fun MemoriesScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            items(groups, key = { it.title }) { group ->
+            items(groups, key = { it.key }) { group ->
                 MemoryGroupSection(
                     group = group,
                     onOpenViewer = onOpenViewer,
@@ -173,7 +192,10 @@ private fun MemoryGroupSection(
             ) {
                 RayaIcon(
                     R.drawable.ic_play_arrow,
-                    contentDescription = "Putar slideshow ${group.title}",
+                    contentDescription = t(
+                        "Play slideshow ${group.title}",
+                        "Putar slideshow ${group.title}",
+                    ),
                 )
             }
         }
@@ -209,8 +231,12 @@ private fun MemoryGroupSection(
         }
         if (group.items.size > shown.size) {
             Text(
-                "+${group.items.size - shown.size} lainnya — ketuk foto mana pun " +
-                    "lalu geser untuk melihat semuanya.",
+                t(
+                    "+${group.items.size - shown.size} more — tap any photo, " +
+                        "then swipe to see them all.",
+                    "+${group.items.size - shown.size} lainnya — ketuk foto " +
+                        "mana pun lalu geser untuk melihat semuanya.",
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -268,8 +294,15 @@ private fun buildMemoryGroups(items: List<MediaItem>, now: Calendar): List<Memor
             .map { (year, group) ->
                 val yearsAgo = currentYear - year
                 MemoryGroup(
-                    title = if (yearsAgo == 1) "1 tahun lalu" else "$yearsAgo tahun lalu",
-                    subtitle = "$year · ${group.size} item",
+                    key = "exact-$year",
+                    exact = true,
+                    title = if (yearsAgo == 1) {
+                        t("1 year ago", "1 tahun lalu")
+                    } else {
+                        t("$yearsAgo years ago", "$yearsAgo tahun lalu")
+                    },
+                    subtitle = "$year · " +
+                        I18n.count(group.size, "item", "items", "item"),
                     items = group.map { it.item }.sortedBy { it.sortTimeMs },
                 )
             }
@@ -285,8 +318,14 @@ private fun buildMemoryGroups(items: List<MediaItem>, now: Calendar): List<Memor
     if (sameWeek.isNotEmpty()) {
         return listOf(
             MemoryGroup(
-                title = "Minggu ini, tahun-tahun lalu",
-                subtitle = "Sorotan cadangan · ${sameWeek.size} item",
+                key = "fallback-week",
+                exact = false,
+                title = t(
+                    "This week, in past years",
+                    "Minggu ini, tahun-tahun lalu",
+                ),
+                subtitle = t("Fallback highlights · ", "Sorotan cadangan · ") +
+                    I18n.count(sameWeek.size, "item", "items", "item"),
                 items = stableShuffle(sameWeek, now).take(48),
             ),
         )
@@ -297,8 +336,14 @@ private fun buildMemoryGroups(items: List<MediaItem>, now: Calendar): List<Memor
     if (sameMonth.isNotEmpty()) {
         return listOf(
             MemoryGroup(
-                title = "Bulan ini, tahun-tahun lalu",
-                subtitle = "Sorotan cadangan · ${sameMonth.size} item",
+                key = "fallback-month",
+                exact = false,
+                title = t(
+                    "This month, in past years",
+                    "Bulan ini, tahun-tahun lalu",
+                ),
+                subtitle = t("Fallback highlights · ", "Sorotan cadangan · ") +
+                    I18n.count(sameMonth.size, "item", "items", "item"),
                 items = stableShuffle(sameMonth, now).take(48),
             ),
         )

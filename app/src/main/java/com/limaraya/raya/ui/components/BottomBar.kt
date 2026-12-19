@@ -27,9 +27,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -301,12 +299,16 @@ fun SelectionBarContent(
             )
         }
     }
-    val ids = state.actions.map { it.id }
+    // Dedupe: permukaan bisa mendaftarkan id sama dua kali (mis. aksi
+    // koleksi + aksi bawaan); associateBy/getValue dengan duplikat dan
+    // menu berisi kunci ganda pernah bikin crash saat More diklik.
+    val actions = state.actions.distinctBy { it.id }
+    val ids = actions.map { it.id }
     val (primaryIds, overflowIds) = selectionActionLayout(
         ids,
         maxPrimary = if (ids.size <= 5) ids.size else 4,
     )
-    val byId = state.actions.associateBy { it.id }
+    val byId = actions.associateBy { it.id }
     Row(
         Modifier.fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
@@ -368,10 +370,14 @@ fun SelectionBarContent(
                     showLabel = true,
                     width = 52.dp,
                 ) { menuOpen = true }
+                // JANGAN verticalScroll di modifier DropdownMenu: menu
+                // diukur dengan tinggi tak terbatas, scrollable di
+                // dalamnya crash "infinity maximum height constraints"
+                // persis saat More diklik (laporan Bobby). DropdownMenu
+                // Material3 sudah scroll sendiri bila itemnya banyak.
                 DropdownMenu(
                     expanded = menuOpen,
                     onDismissRequest = { menuOpen = false },
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
                 ) {
                     overflowIds.forEach { id ->
                         val action = byId.getValue(id)

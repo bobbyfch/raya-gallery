@@ -168,16 +168,40 @@ fun rememberReducedMotion(): Boolean {
 
 private fun accentScheme(seed: Color, dark: Boolean, amoled: Boolean): ColorScheme {
     val base = if (dark) limarayaDark(amoled) else limarayaLight()
-    // Container dicampur (lerp) ke latar, bukan seed transparan: warna
-    // transparan berubah tergantung permukaan di belakangnya dan teks
-    // onPrimaryContainer jadi tidak bisa diprediksi kontrasnya.
+    // Semua token turunan aksen diturunkan dari seed yang sama. Versi
+    // lama hanya mengganti primary: secondaryContainer tetap pink,
+    // surfaceVariant tetap biru-abu, jadi switch/chip/bar terlihat
+    // tidak konsisten saat aksen diganti (laporan Bobby).
+    // Primary disesuaikan luminansinya agar kontras di kedua tema:
+    // di gelap dicerahkan, di terang digelapkan secukupnya.
+    val primary = if (dark) {
+        lerp(seed, Color.White, 0.35f)
+    } else {
+        lerp(seed, Color.Black, 0.12f)
+    }
+    val onContainer = if (dark) {
+        lerp(seed, Color.White, 0.72f)
+    } else {
+        lerp(seed, Color.Black, 0.38f)
+    }
     return base.copy(
-        primary = seed,
-        onPrimary = if (dark) Color.Black else Color.White,
-        primaryContainer = lerp(base.background, seed, if (dark) 0.38f else 0.20f),
-        onPrimaryContainer = if (dark) Color.White else lerp(seed, Color.Black, 0.25f),
-        secondary = lerp(seed, base.background, 0.25f),
-        tertiary = lerp(seed, base.background, 0.45f),
+        primary = primary,
+        onPrimary = if (dark) Color(0xFF10141C) else Color.White,
+        primaryContainer = lerp(base.background, seed, if (dark) 0.42f else 0.22f),
+        onPrimaryContainer = onContainer,
+        secondary = lerp(primary, base.onSurface, 0.30f),
+        onSecondary = if (dark) Color(0xFF10141C) else Color.White,
+        secondaryContainer = lerp(base.background, seed, if (dark) 0.30f else 0.14f),
+        onSecondaryContainer = onContainer,
+        tertiary = lerp(primary, base.background, 0.35f),
+        onTertiary = if (dark) Color(0xFF10141C) else Color.White,
+        tertiaryContainer = lerp(base.background, seed, if (dark) 0.24f else 0.10f),
+        onTertiaryContainer = onContainer,
+        surfaceVariant = lerp(base.surfaceVariant, seed, if (dark) 0.16f else 0.10f),
+        outline = lerp(base.outline, seed, 0.35f),
+        outlineVariant = lerp(base.outlineVariant, seed, 0.22f),
+        inversePrimary = lerp(seed, Color.White, if (dark) 0.15f else 0.45f),
+        surfaceTint = primary,
     )
 }
 

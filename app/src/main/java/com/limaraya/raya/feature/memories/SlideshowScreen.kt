@@ -46,6 +46,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.limaraya.raya.R
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.t
 import com.limaraya.raya.data.dayLabel
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.ui.components.EmptyState
@@ -94,9 +95,13 @@ fun SlideshowScreen(
                     contentColor = MaterialTheme.colorScheme.onBackground,
                 )
                 EmptyState(
-                    title = "Tidak ada yang diputar",
-                    message = "Slideshow ini kosong. Pilih grup kenangan atau " +
-                        "album yang berisi foto dulu.",
+                    title = t("Nothing to play", "Tidak ada yang diputar"),
+                    message = t(
+                        "This slideshow is empty. Pick a memory group or " +
+                            "an album with photos first.",
+                        "Slideshow ini kosong. Pilih grup kenangan atau " +
+                            "album yang berisi foto dulu.",
+                    ),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -205,7 +210,10 @@ fun SlideshowScreen(
             SlideshowTopBar(
                 title = current.name,
                 subtitle = "${dayLabel(current.sortTimeMs)} · " +
-                    "${pagerState.currentPage + 1} dari ${items.size}",
+                    t(
+                        "${pagerState.currentPage + 1} of ${items.size}",
+                        "${pagerState.currentPage + 1} dari ${items.size}",
+                    ),
                 onBack = onBack,
             )
             if (items.size in 2..24) {
@@ -262,7 +270,10 @@ fun SlideshowScreen(
             ) {
                 RayaIcon(
                     R.drawable.ic_pause,
-                    contentDescription = "Slideshow dijeda, ketuk untuk lanjut",
+                    contentDescription = t(
+                        "Slideshow paused, tap to resume",
+                        "Slideshow dijeda, ketuk untuk lanjut",
+                    ),
                     modifier = Modifier.size(40.dp),
                     tint = Color.White,
                 )
@@ -271,9 +282,12 @@ fun SlideshowScreen(
 
         Text(
             if (playing) {
-                "Ketuk untuk jeda · geser untuk pindah"
+                t(
+                    "Tap to pause · swipe to move",
+                    "Ketuk untuk jeda · geser untuk pindah",
+                )
             } else {
-                "Dijeda · ketuk untuk lanjut"
+                t("Paused · tap to resume", "Dijeda · ketuk untuk lanjut")
             },
             Modifier
                 .align(Alignment.BottomCenter)
@@ -303,7 +317,7 @@ private fun SlideshowTopBar(
         IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
             RayaIcon(
                 R.drawable.ic_close,
-                contentDescription = "Tutup slideshow",
+                contentDescription = t("Close slideshow", "Tutup slideshow"),
                 tint = contentColor,
             )
         }
@@ -369,7 +383,10 @@ private fun SlideshowPage(item: MediaItem, modifier: Modifier = Modifier) {
                     )
                 }
                 Text(
-                    "Video tidak diputar di slideshow",
+                    t(
+                        "Videos don't play in the slideshow",
+                        "Video tidak diputar di slideshow",
+                    ),
                     color = Color.White.copy(alpha = 0.75f),
                     style = MaterialTheme.typography.bodySmall,
                 )

@@ -4,6 +4,7 @@ import com.limaraya.raya.data.t
 
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -192,8 +193,12 @@ fun AlbumsScreen(
                 if (smartAlbums.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "smart-empty") {
                         Text(
-                            "Simpan pencarian sebagai album, mis. \"video minggu lalu\" " +
-                                "atau \">50mb\". Isinya selalu segar.",
+                            t(
+                                "Save a search as an album, e.g. \"video last week\" " +
+                                    "or \">50mb\". It stays up to date.",
+                                "Simpan pencarian sebagai album, mis. \"video minggu lalu\" " +
+                                    "atau \">50mb\". Isinya selalu segar.",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -500,6 +505,7 @@ fun AlbumDetailScreen(
     val albums by vm.albums.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
+    BackHandler(enabled = selected.isNotEmpty()) { vm.clearSelection() }
     val album = remember(albums, bucketId) {
         albums.firstOrNull { it.bucketId == bucketId }
     }
@@ -665,6 +671,7 @@ fun TrashScreen(
     val trashed by vm.trashed.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
+    BackHandler(enabled = selected.isNotEmpty()) { vm.clearSelection() }
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     var confirmEmpty by remember { mutableStateOf(false) }
     val launchRequest = rememberMediaRequestLauncher { ok ->
@@ -800,8 +807,12 @@ fun TrashScreen(
             title = { Text(t("Empty trash?", "Kosongkan sampah?")) },
             text = {
                 Text(
-                    "${trashed.size} item akan dihapus permanen dan " +
-                        t("cannot be undone.", "tidak bisa dikembalikan."),
+                    t(
+                        "${trashed.size} items will be deleted permanently " +
+                            "and cannot be undone.",
+                        "${trashed.size} item akan dihapus permanen dan " +
+                            "tidak bisa dikembalikan.",
+                    ),
                 )
             },
             confirmButton = {

@@ -48,7 +48,7 @@ fun openWith(context: Context, item: MediaItem) {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     runCatching {
-        context.startActivity(Intent.createChooser(intent, "Buka dengan"))
+        context.startActivity(Intent.createChooser(intent, com.limaraya.raya.data.t("Open with", "Buka dengan")))
     }
 }
 

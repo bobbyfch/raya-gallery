@@ -4,10 +4,28 @@ What changed in each version, written for users. GitHub release
 descriptions are taken automatically from the matching version section
 in this file.
 
-## Unreleased — bilingual, smarter badges, photo editor
+## Unreleased — behaviour fixes, named accents
+
+In the latest Nightly (0.5.0 in development); not a milestone
+Release until tested on a real device.
+
+- Back behaves like you expect: while marking photos, back cancels
+  the marking instead of leaving the app. In search it clears the
+  query first, in Settings it steps back one level, and on other
+  tabs it returns to Timeline before exiting.
+- Fixed a crash when tapping More (⋯) in the selection bar.
+- AI badges are one consistent small pill; photo details no longer
+  show the same AI card twice.
+- Accent colors have Limaraya names — Samudra, Rimba, Senja,
+  Anggrek, Delima, Kunyit, Toska, Arang — and now recolor the whole
+  app consistently, switches and sliders included.
+- English mode is English everywhere, Indonesian mode is
+  Indonesian everywhere, including Clean up, Vault, and Memories.
+
+## Earlier nightly — bilingual, smarter badges, photo editor
 
 In the latest Nightly; these changes become the next milestone
-Release (v0.4.0) only after they are tested on a real device.
+Release only after they are tested on a real device.
 
 - Raya now speaks English and Indonesian. English is the default;
   switch anytime in Settings → Appearance (or follow your system

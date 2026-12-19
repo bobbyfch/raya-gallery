@@ -155,7 +155,7 @@ object MediaRepository {
             result += MediaItem(
                 id = id,
                 uri = ContentUris.withAppendedId(base, id),
-                name = c.stringAt(iName, "Tanpa nama"),
+                name = c.stringAt(iName, t("Untitled", "Tanpa nama")),
                 dateAddedSec = c.longAt(iAdded),
                 dateTakenMs = c.longAt(iTaken),
                 sizeBytes = c.longAt(iSize),

@@ -14,6 +14,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -491,13 +493,18 @@ private fun GridCell(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (showAi) {
+                        // Tinggi tetap 18dp di semua kolom: pill tidak
+                        // pernah membengkak jadi lingkaran besar seperti
+                        // screenshot Bobby, teks panjang dipotong elipsis.
                         Row(
                             Modifier
+                                .height(18.dp)
+                                .widthIn(max = 92.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(Color.Black.copy(alpha = 0.58f))
-                                .padding(horizontal = 5.dp, vertical = 2.dp),
+                                .background(Color.Black.copy(alpha = 0.62f))
+                                .padding(horizontal = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
                             RayaIcon(
                                 R.drawable.ic_auto_awesome,
@@ -513,15 +520,17 @@ private fun GridCell(
                                 },
                                 color = Color.White,
                                 fontSize = 9.sp,
+                                lineHeight = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
                         }
                     }
                     if (showGps) {
                         Box(
                             Modifier
-                                .size(16.dp)
+                                .size(18.dp)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.58f)),
                             contentAlignment = Alignment.Center,
@@ -553,14 +562,23 @@ private fun GridCell(
                 Modifier
                     .align(Alignment.TopStart)
                     .padding(6.dp)
-                    .size(24.dp)
+                    .size(23.dp)
                     .clip(CircleShape)
                     .background(
                         if (isSelected) {
                             MaterialTheme.colorScheme.primary
                         } else {
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)
+                            Color.Black.copy(alpha = 0.45f)
                         },
+                    )
+                    .border(
+                        1.5.dp,
+                        if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            Color.White.copy(alpha = 0.85f)
+                        },
+                        CircleShape,
                     ),
                 contentAlignment = Alignment.Center,
             ) {

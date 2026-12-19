@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Rational
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -418,6 +419,21 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             }
                         }
                     val vmSelected by vm.selected.collectAsState()
+                    // Hierarki back di Home: marking dibatalkan dulu
+                    // (contoh eksplisit Bobby — dulu swipe back saat
+                    // marking malah keluar app), lalu tab bukan utama
+                    // kembali ke Timeline, terakhir baru keluar.
+                    BackHandler(
+                        enabled = vmSelected.isNotEmpty() ||
+                            tab != RayaTab.Timeline,
+                    ) {
+                        if (vmSelected.isNotEmpty()) {
+                            vm.clearSelection()
+                            selectionState = null
+                        } else {
+                            tab = RayaTab.Timeline
+                        }
+                    }
                     val backdrop = rememberBackdropState()
                     // Transisi antar menu: fade-through + geser shared-axis
                     // searah urutan tab, tanpa mengkomposisi dua grid.

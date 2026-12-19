@@ -4,6 +4,7 @@ import com.limaraya.raya.data.t
 
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -69,6 +70,7 @@ fun CollectionScreen(
     val context = LocalContext.current
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
+    BackHandler(enabled = selected.isNotEmpty()) { vm.clearSelection() }
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     var shareItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     val launchRequest = rememberMediaRequestLauncher { ok ->

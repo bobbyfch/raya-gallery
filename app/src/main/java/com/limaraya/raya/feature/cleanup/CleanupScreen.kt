@@ -1,11 +1,13 @@
 package com.limaraya.raya.feature.cleanup
 
+import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.t
 
 import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Size
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -88,10 +90,18 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class CleanupTab(val label: String) {
-    Duplikat("Duplikat persis"),
-    Mirip("Foto mirip"),
-    Tinjau("Tinjau"),
+private enum class CleanupTab {
+    Duplikat,
+    Mirip,
+    Tinjau,
+    ;
+
+    val label: String
+        get() = when (this) {
+            Duplikat -> t("Exact duplicates", "Duplikat persis")
+            Mirip -> t("Similar photos", "Foto mirip")
+            Tinjau -> t("Review", "Tinjau")
+        }
 }
 
 /**
@@ -119,6 +129,7 @@ fun CleanupScreen(
 
     var tab by remember { mutableStateOf(CleanupTab.Duplikat) }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    BackHandler(enabled = selectedKeys.isNotEmpty()) { selectedKeys = emptySet() }
     var showConfirm by remember { mutableStateOf(false) }
 
     // State pemindaian bersama (satu pemindaian dalam satu waktu).
@@ -151,8 +162,12 @@ fun CleanupScreen(
     val launchTrash = rememberMediaRequestLauncher { ok ->
         if (ok) {
             selectedKeys = emptySet()
-            scanMessage = "Item terpilih dipindah ke sampah. " +
-                "Bisa dipulihkan dari Sampah selama 30 hari."
+            scanMessage = t(
+                "Selected items moved to trash. " +
+                    "They can be restored from Trash for 30 days.",
+                "Item terpilih dipindah ke sampah. " +
+                    "Bisa dipulihkan dari Sampah selama 30 hari.",
+            )
             onChanged()
         }
     }
@@ -207,11 +222,17 @@ fun CleanupScreen(
             try {
                 block()
             } catch (e: CancellationException) {
-                scanMessage = "Pemindaian dibatalkan. Tidak ada yang diubah."
+                scanMessage = t(
+                    "Scan cancelled. Nothing was changed.",
+                    "Pemindaian dibatalkan. Tidak ada yang diubah.",
+                )
                 throw e
             } catch (e: Exception) {
-                scanMessage = "Pemindaian gagal: " +
-                    (e.message ?: "kesalahan tidak diketahui")
+                scanMessage = t("Scan failed: ", "Pemindaian gagal: ") +
+                    (e.message ?: t(
+                        "unknown error",
+                        "kesalahan tidak diketahui",
+                    ))
             } finally {
                 scanJob = null
             }
@@ -240,16 +261,20 @@ fun CleanupScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                RayaIcon(R.drawable.ic_arrow_back, contentDescription = "Kembali")
+                RayaIcon(
+                    R.drawable.ic_arrow_back,
+                    contentDescription = t("Back", "Kembali"),
+                )
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Bersih-bersih",
+                    t("Cleanup", "Bersih-bersih"),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "${items.size} item · " + formatSize(
+                    I18n.count(items.size, "item", "items", "item") +
+                        " · " + formatSize(
                         remember(items) { items.sumOf { it.sizeBytes } },
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -295,7 +320,10 @@ fun CleanupScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        "$scanDone dari $scanTotal",
+                        t(
+                            "$scanDone of $scanTotal",
+                            "$scanDone dari $scanTotal",
+                        ),
                         Modifier.padding(top = 6.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -327,16 +355,31 @@ fun CleanupScreen(
                     }
                     when {
                         groups == null -> ScanIntro(
-                            title = "Cari salinan yang persis sama",
-                            message = "Berkas berukuran sama di-hash sampelnya " +
-                                "(awal, tengah, akhir), lalu hanya kandidat yang " +
-                                "masih sama yang di-hash penuh. Tidak ada yang " +
-                                "dihapus tanpa pilihanmu.",
-                            buttonLabel = "Pindai duplikat",
+                            title = t(
+                                "Find exact copies",
+                                "Cari salinan yang persis sama",
+                            ),
+                            message = t(
+                                "Files of the same size get a sampled hash " +
+                                    "(start, middle, end); only candidates that " +
+                                    "still match get a full hash. Nothing is " +
+                                    "deleted without your say-so.",
+                                "Berkas berukuran sama di-hash sampelnya " +
+                                    "(awal, tengah, akhir), lalu hanya kandidat " +
+                                    "yang masih sama yang di-hash penuh. Tidak " +
+                                    "ada yang dihapus tanpa pilihanmu.",
+                            ),
+                            buttonLabel = t(
+                                "Scan for duplicates",
+                                "Pindai duplikat",
+                            ),
                             enabled = !scanning && items.isNotEmpty(),
                             onScan = {
                                 startScan {
-                                    scanLabel = "Memindai duplikat persis…"
+                                    scanLabel = t(
+                                        "Scanning for exact duplicates…",
+                                        "Memindai duplikat persis…",
+                                    )
                                     dupGroups = withContext(Dispatchers.IO) {
                                         findExactDuplicates(context, items) { done, total ->
                                             if (done % 16 == 0 || done == total) {
@@ -350,15 +393,27 @@ fun CleanupScreen(
                         )
                         groups.isEmpty() -> Column(Modifier.fillMaxSize()) {
                             EmptyState(
-                                title = "Tidak ada duplikat persis",
-                                message = "Semua berkas di galeri ini isinya berbeda. " +
-                                    "Foto yang mirip tapi tidak identik bisa dicek " +
-                                    "di tab Foto mirip.",
+                                title = t(
+                                    "No exact duplicates",
+                                    "Tidak ada duplikat persis",
+                                ),
+                                message = t(
+                                    "Every file in this gallery has different " +
+                                        "contents. Photos that look alike but " +
+                                        "aren't identical are in the Similar " +
+                                        "photos tab.",
+                                    "Semua berkas di galeri ini isinya berbeda. " +
+                                        "Foto yang mirip tapi tidak identik bisa " +
+                                        "dicek di tab Foto mirip.",
+                                ),
                                 modifier = Modifier.weight(1f),
                             )
                             RescanButton(enabled = !scanning) {
                                 startScan {
-                                    scanLabel = "Memindai duplikat persis…"
+                                    scanLabel = t(
+                                        "Scanning for exact duplicates…",
+                                        "Memindai duplikat persis…",
+                                    )
                                     dupGroups = withContext(Dispatchers.IO) {
                                         findExactDuplicates(context, items) { done, total ->
                                             if (done % 16 == 0 || done == total) {
@@ -373,7 +428,10 @@ fun CleanupScreen(
                         else -> Column(Modifier.fillMaxSize()) {
                             RescanButton(enabled = !scanning) {
                                 startScan {
-                                    scanLabel = "Memindai duplikat persis…"
+                                    scanLabel = t(
+                                        "Scanning for exact duplicates…",
+                                        "Memindai duplikat persis…",
+                                    )
                                     dupGroups = withContext(Dispatchers.IO) {
                                         findExactDuplicates(context, items) { done, total ->
                                             if (done % 16 == 0 || done == total) {
@@ -387,13 +445,21 @@ fun CleanupScreen(
                             Box(Modifier.weight(1f)) {
                         GroupList(
                             groups = groups,
-                            header = "${groups.size} grup duplikat · bisa hemat " +
+                            header = I18n.count(
+                                groups.size,
+                                "duplicate group",
+                                "duplicate groups",
+                                "grup duplikat",
+                            ) + t(" · save up to ", " · bisa hemat ") +
                                 formatSize(
                                     groups.sumOf { group ->
                                         group.first().sizeBytes * (group.size - 1)
                                     },
                                 ),
-                            selectAllLabel = "Pilih semua salinan",
+                            selectAllLabel = t(
+                                "Select all copies",
+                                "Pilih semua salinan",
+                            ),
                             keeperOf = { keeperOf(it, preferLargest = false) },
                             selectedKeys = selectedKeys,
                             onToggle = ::toggle,
@@ -411,13 +477,23 @@ fun CleanupScreen(
                     Column(Modifier.fillMaxSize()) {
                         Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                             Text(
-                                "Sensitivitas kemiripan: jarak maks ${threshold.toInt()}",
+                                t(
+                                    "Similarity sensitivity: max distance " +
+                                        "${threshold.toInt()}",
+                                    "Sensitivitas kemiripan: jarak maks " +
+                                        "${threshold.toInt()}",
+                                ),
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             Text(
-                                "Makin besar makin longgar — foto yang cuma mirip " +
-                                    "sedikit ikut terkelompok. Salinan persis juga " +
-                                    "muncul di sini (jarak 0).",
+                                t(
+                                    "Higher is looser — photos that are only " +
+                                        "slightly alike get grouped too. Exact " +
+                                        "copies show up here as well (distance 0).",
+                                    "Makin besar makin longgar — foto yang cuma " +
+                                        "mirip sedikit ikut terkelompok. Salinan " +
+                                        "persis juga muncul di sini (jarak 0).",
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -427,22 +503,40 @@ fun CleanupScreen(
                                 valueRange = 0f..16f,
                                 steps = 15,
                                 modifier = Modifier.semantics {
-                                    contentDescription = "Sensitivitas kemiripan foto"
+                                    contentDescription = t(
+                                        "Photo similarity sensitivity",
+                                        "Sensitivitas kemiripan foto",
+                                    )
                                 },
                             )
                         }
                         Box(Modifier.weight(1f)) {
                         when {
                             similarHashes == null -> ScanIntro(
-                                title = "Cari foto yang mirip",
-                                message = "Setiap foto dihitung sidik visualnya " +
-                                    "(dHash 64-bit) dari thumbnail kecil — cepat dan " +
-                                    "hemat memori. Video tidak ikut.",
-                                buttonLabel = "Pindai foto mirip",
+                                title = t(
+                                    "Find similar photos",
+                                    "Cari foto yang mirip",
+                                ),
+                                message = t(
+                                    "Each photo gets a visual fingerprint " +
+                                        "(64-bit dHash) from a small thumbnail — " +
+                                        "fast and light on memory. Videos " +
+                                        "aren't included.",
+                                    "Setiap foto dihitung sidik visualnya " +
+                                        "(dHash 64-bit) dari thumbnail kecil — " +
+                                        "cepat dan hemat memori. Video tidak ikut.",
+                                ),
+                                buttonLabel = t(
+                                    "Scan similar photos",
+                                    "Pindai foto mirip",
+                                ),
                                 enabled = !scanning && items.any { !it.isVideo },
                                 onScan = {
                                     startScan {
-                                        scanLabel = "Menghitung sidik visual foto…"
+                                        scanLabel = t(
+                                            "Fingerprinting photos…",
+                                            "Menghitung sidik visual foto…",
+                                        )
                                         val result = withContext(Dispatchers.IO) {
                                             computeHashes(context, items) { done, total ->
                                                 if (done % 32 == 0 || done == total) {
@@ -466,25 +560,48 @@ fun CleanupScreen(
                             }
                             similarGroups.isEmpty() -> Column(Modifier.fillMaxSize()) {
                                 EmptyState(
-                                    title = "Tidak ada foto mirip",
-                                    message = "Pada sensitivitas ini tidak ada foto " +
-                                        "yang cukup mirip untuk dikelompokkan. " +
-                                        "Geser sensitivitas lebih besar untuk " +
-                                        "pencarian yang lebih longgar." +
-                                        if (similarSkipped > 0) {
-                                            " $similarSkipped foto dilewati karena " +
-                                                "thumbnail-nya tidak bisa dibaca."
-                                        } else {
-                                            ""
-                                        },
+                                    title = t(
+                                        "No similar photos",
+                                        "Tidak ada foto mirip",
+                                    ),
+                                    message = t(
+                                        "At this sensitivity, no photos are " +
+                                            "alike enough to group. Raise the " +
+                                            "sensitivity for a looser search.",
+                                        "Pada sensitivitas ini tidak ada foto " +
+                                            "yang cukup mirip untuk dikelompokkan. " +
+                                            "Geser sensitivitas lebih besar untuk " +
+                                            "pencarian yang lebih longgar.",
+                                    ) + if (similarSkipped > 0) {
+                                        " " + I18n.count(
+                                            similarSkipped,
+                                            "photo",
+                                            "photos",
+                                            "foto",
+                                        ) + t(
+                                            " skipped (unreadable thumbnail).",
+                                            " dilewati karena thumbnail-nya " +
+                                                "tidak bisa dibaca.",
+                                        )
+                                    } else {
+                                        ""
+                                    },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
                             else -> Column(Modifier.fillMaxSize()) {
                                 if (similarSkipped > 0) {
                                     Text(
-                                        "$similarSkipped foto dilewati karena " +
-                                            "thumbnail-nya tidak bisa dibaca.",
+                                        I18n.count(
+                                            similarSkipped,
+                                            "photo",
+                                            "photos",
+                                            "foto",
+                                        ) + t(
+                                            " skipped (unreadable thumbnail).",
+                                            " dilewati karena thumbnail-nya " +
+                                                "tidak bisa dibaca.",
+                                        ),
                                         Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -493,9 +610,21 @@ fun CleanupScreen(
                                 Box(Modifier.weight(1f)) {
                                 GroupList(
                                     groups = similarGroups,
-                                    header = "${similarGroups.size} grup mirip · " +
-                                        "${similarGroups.sumOf { it.size }} foto",
-                                    selectAllLabel = "Pilih semua selain terbesar",
+                                    header = I18n.count(
+                                        similarGroups.size,
+                                        "similar group",
+                                        "similar groups",
+                                        "grup mirip",
+                                    ) + " · " + I18n.count(
+                                        similarGroups.sumOf { it.size },
+                                        "photo",
+                                        "photos",
+                                        "foto",
+                                    ),
+                                    selectAllLabel = t(
+                                        "Select all but the largest",
+                                        "Pilih semua selain terbesar",
+                                    ),
                                     keeperOf = { keeperOf(it, preferLargest = true) },
                                     selectedKeys = selectedKeys,
                                     onToggle = ::toggle,
@@ -537,11 +666,14 @@ fun CleanupScreen(
                 SelectionBarState(
                     count = selectedItems.size,
                     onClose = { selectedKeys = emptySet() },
-                    subtitle = "Membebaskan ${formatSize(selectedSize)}",
+                    subtitle = t(
+                        "Frees ${formatSize(selectedSize)}",
+                        "Membebaskan ${formatSize(selectedSize)}",
+                    ),
                     actions = listOf(
                         SelectionAction(
                             SelectionActionId.Hapus, R.drawable.ic_delete,
-                            "Ke sampah", destructive = true,
+                            t("To trash", "Ke sampah"), destructive = true,
                         ) { showConfirm = true },
                     ),
                 )
@@ -572,17 +704,34 @@ fun CleanupScreen(
             title = { Text(t("Move to trash?", "Pindah ke sampah?")) },
             text = {
                 Text(
-                    "${selectedItems.size} item (${formatSize(selectedSize)}) akan " +
-                        "dipindah ke sampah dan ruangnya dibebaskan. Item masih " +
-                        "bisa dipulihkan dari Sampah selama 30 hari sebelum " +
-                        "dihapus permanen oleh sistem." +
-                        if (selectedKeepers > 0) {
-                            "\n\nPerhatian: $selectedKeepers item di antaranya " +
-                                "adalah salinan yang ditandai Disimpan di grup " +
-                                "duplikat/mirip."
-                        } else {
-                            ""
-                        },
+                    I18n.count(
+                        selectedItems.size,
+                        "item",
+                        "items",
+                        "item",
+                    ) + t(
+                        " (${formatSize(selectedSize)}) will be moved to " +
+                            "trash and the space freed. Items can still be " +
+                            "restored from Trash for 30 days before the " +
+                            "system deletes them permanently.",
+                        " (${formatSize(selectedSize)}) akan dipindah ke " +
+                            "sampah dan ruangnya dibebaskan. Item masih bisa " +
+                            "dipulihkan dari Sampah selama 30 hari sebelum " +
+                            "dihapus permanen oleh sistem.",
+                    ) + if (selectedKeepers > 0) {
+                        t("\n\nNote: ", "\n\nPerhatian: ") + I18n.count(
+                            selectedKeepers,
+                            "item",
+                            "items",
+                            "item",
+                        ) + t(
+                            " marked as Kept in a duplicate/similar group.",
+                            " di antaranya adalah salinan yang ditandai " +
+                                "Disimpan di grup duplikat/mirip.",
+                        )
+                    } else {
+                        ""
+                    },
                 )
             },
             confirmButton = {
@@ -713,7 +862,10 @@ private fun GroupList(
                         .padding(12.dp),
                 ) {
                     Text(
-                        "${group.size} item · yang disimpan ditandai",
+                        I18n.count(group.size, "item", "items", "item") + t(
+                            " · the one to keep is marked",
+                            " · yang disimpan ditandai",
+                        ),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -748,9 +900,15 @@ private fun GroupList(
                                         .clickable(enabled = !isKeeper) { onToggle(item) }
                                         .semantics {
                                             contentDescription = item.name + when {
-                                                isKeeper -> ", disimpan"
-                                                isSelected -> ", terpilih untuk sampah"
-                                                else -> ", ketuk untuk memilih ke sampah"
+                                                isKeeper -> t(", kept", ", disimpan")
+                                                isSelected -> t(
+                                                    ", selected for trash",
+                                                    ", terpilih untuk sampah",
+                                                )
+                                                else -> t(
+                                                    ", tap to select for trash",
+                                                    ", ketuk untuk memilih ke sampah",
+                                                )
                                             }
                                         },
                                 ) {
@@ -806,7 +964,7 @@ private fun GroupList(
                                 )
                                 if (isKeeper) {
                                     Text(
-                                        "Disimpan",
+                                        t("Kept", "Disimpan"),
                                         Modifier.padding(top = 4.dp, bottom = 10.dp),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
@@ -829,6 +987,14 @@ private fun GroupList(
     }
 }
 
+private data class ReviewSection(
+    // Kunci stabil antar bahasa, terpisah dari judul tampil.
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val items: List<MediaItem>,
+)
+
 @Composable
 private fun ReviewList(
     items: List<MediaItem>,
@@ -836,35 +1002,50 @@ private fun ReviewList(
     onToggle: (MediaItem) -> Unit,
     onSelectSection: (List<MediaItem>) -> Unit,
 ) {
-    val sections = remember(items) {
+    // Judul seksi dibangun dengan t(); kunci bahasa supaya ikut berganti.
+    val sections = remember(items, I18n.language) {
         val cutoff = System.currentTimeMillis() - 90L * 24 * 60 * 60 * 1000
         listOf(
-            Triple(
-                "Screenshot lama",
-                "Screenshot lebih dari 90 hari",
-                items.filter { it.isScreenshot && it.sortTimeMs < cutoff }
+            ReviewSection(
+                id = "old-screenshots",
+                title = t("Old screenshots", "Screenshot lama"),
+                subtitle = t(
+                    "Screenshots older than 90 days",
+                    "Screenshot lebih dari 90 hari",
+                ),
+                items = items
+                    .filter { it.isScreenshot && it.sortTimeMs < cutoff }
                     .sortedBy { it.sortTimeMs },
             ),
-            Triple(
-                "Berkas terbesar",
-                "50 berkas paling besar",
-                items.sortedByDescending { it.sizeBytes }.take(50),
+            ReviewSection(
+                id = "largest-files",
+                title = t("Largest files", "Berkas terbesar"),
+                subtitle = t("50 biggest files", "50 berkas paling besar"),
+                items = items.sortedByDescending { it.sizeBytes }.take(50),
             ),
-            Triple(
-                "Video terpanjang",
-                "50 video dengan durasi paling panjang",
-                items.filter { it.isVideo && it.durationMs > 0 }
+            ReviewSection(
+                id = "longest-videos",
+                title = t("Longest videos", "Video terpanjang"),
+                subtitle = t(
+                    "50 videos with the longest duration",
+                    "50 video dengan durasi paling panjang",
+                ),
+                items = items.filter { it.isVideo && it.durationMs > 0 }
                     .sortedByDescending { it.durationMs }
                     .take(50),
             ),
         )
     }
 
-    if (sections.all { it.third.isEmpty() }) {
+    if (sections.all { it.items.isEmpty() }) {
         EmptyState(
-            title = "Tidak ada yang perlu ditinjau",
-            message = "Tidak ada screenshot lama, berkas besar, atau video " +
-                "panjang di galeri ini.",
+            title = t("Nothing to review", "Tidak ada yang perlu ditinjau"),
+            message = t(
+                "No old screenshots, large files, or long videos " +
+                    "in this gallery.",
+                "Tidak ada screenshot lama, berkas besar, atau video " +
+                    "panjang di galeri ini.",
+            ),
             modifier = Modifier.fillMaxSize(),
         )
         return
@@ -879,9 +1060,12 @@ private fun ReviewList(
             bottom = 24.dp,
         ),
     ) {
-        sections.forEach { (title, subtitle, sectionItems) ->
+        sections.forEach { section ->
+            val title = section.title
+            val subtitle = section.subtitle
+            val sectionItems = section.items
             if (sectionItems.isEmpty()) return@forEach
-            item(key = "header-$title") {
+            item(key = "header-${section.id}") {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -895,7 +1079,12 @@ private fun ReviewList(
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            "$subtitle · ${sectionItems.size} item · " +
+                            "$subtitle · " + I18n.count(
+                                sectionItems.size,
+                                "item",
+                                "items",
+                                "item",
+                            ) + " · " +
                                 formatSize(sectionItems.sumOf { it.sizeBytes }),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -904,15 +1093,18 @@ private fun ReviewList(
                     TextButton(onClick = { onSelectSection(sectionItems) }) {
                         Text(
                             if (sectionItems.all { it.key in selectedKeys }) {
-                                "Batalkan semua"
+                                t("Deselect all", "Batalkan semua")
                             } else {
-                                "Pilih semua"
+                                t("Select all", "Pilih semua")
                             },
                         )
                     }
                 }
             }
-            items(sectionItems, key = { "$title-${it.key}" }) { item ->
+            items(
+                sectionItems,
+                key = { "${section.id}-${it.key}" },
+            ) { item ->
                 val isSelected = item.key in selectedKeys
                 Row(
                     Modifier
@@ -922,7 +1114,11 @@ private fun ReviewList(
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                         .semantics {
                             contentDescription = item.name +
-                                if (isSelected) ", terpilih" else ", tidak terpilih"
+                                if (isSelected) {
+                                    t(", selected", ", terpilih")
+                                } else {
+                                    t(", not selected", ", tidak terpilih")
+                                }
                         },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

@@ -199,8 +199,12 @@ class RayaSettingsTest {
         assertTrue(isDarkTheme(ThemeMode.Amoled, systemDark = false))
 
         assertNull(accentSeedArgb(AccentMode.MaterialYou, 0xFF112233))
-        assertNull(accentSeedArgb(AccentMode.Limaraya, 0xFF112233))
-        assertEquals(0xFF8E2A4C, accentSeedArgb(AccentMode.Burgundy, 0L))
+        assertNull(accentSeedArgb(AccentMode.MaterialYou, 0xFF112233))
+        assertEquals(0xFF3D6FB4, accentSeedArgb(AccentMode.Samudra, 0L))
+        assertEquals(AccentMode.Samudra, AccentMode.fromStored("Limaraya"))
+        assertEquals(AccentMode.Delima, AccentMode.fromStored("Burgundy"))
+        assertEquals(AccentMode.Senja, AccentMode.fromStored("Oranye"))
+        assertEquals(0xFFA02C3E, accentSeedArgb(AccentMode.Delima, 0L))
         assertEquals(0xFF112233, accentSeedArgb(AccentMode.Kustom, 0x00112233))
     }
 

@@ -25,19 +25,47 @@ enum class ThemeMode {
         }
 }
 
+/**
+ * Aksen bernama ala Limaraya: kata Indonesia yang tetap enak dibaca
+ * dan diucapkan pengguna global. Nama sama di EN/ID; arti kecilnya
+ * tampil sebagai subjudul di Pengaturan.
+ */
 enum class AccentMode {
-    MaterialYou, Limaraya, Burgundy, Olive, Ungu, Oranye, Kustom;
+    MaterialYou, Samudra, Rimba, Senja, Anggrek, Delima, Kunyit,
+    Toska, Arang, Kustom;
 
     val label: String
         get() = when (this) {
             MaterialYou -> "Material You"
-            Limaraya -> t("Limaraya blue", "Biru Limaraya")
-            Burgundy -> "Burgundy"
-            Olive -> "Olive"
-            Ungu -> t("Purple", "Ungu")
-            Oranye -> t("Orange", "Oranye")
             Kustom -> t("Custom", "Kustom")
+            else -> name
         }
+
+    /** Arti nama untuk subjudul; kosong untuk Material You/Kustom. */
+    val meaning: String
+        get() = when (this) {
+            Samudra -> t("ocean blue", "biru samudra")
+            Rimba -> t("jungle green", "hijau rimba")
+            Senja -> t("dusk orange", "oranye senja")
+            Anggrek -> t("orchid purple", "ungu anggrek")
+            Delima -> t("pomegranate red", "merah delima")
+            Kunyit -> t("turmeric gold", "emas kunyit")
+            Toska -> t("teal", "hijau toska")
+            Arang -> t("charcoal", "arang")
+            else -> ""
+        }
+
+    companion object {
+        /** Nama lama (pra-0.5.0) dipetakan agar pilihan pengguna tidak hilang. */
+        fun fromStored(name: String?): AccentMode? = when (name) {
+            "Limaraya" -> Samudra
+            "Burgundy" -> Delima
+            "Olive" -> Rimba
+            "Ungu" -> Anggrek
+            "Oranye" -> Senja
+            else -> entries.firstOrNull { it.name == name }
+        }
+    }
 }
 
 enum class ShareMode {
@@ -113,11 +141,15 @@ fun isDarkTheme(mode: ThemeMode, systemDark: Boolean): Boolean = when (mode) {
  * (Material You dinamis atau biru Limaraya penuh di Theme.kt).
  */
 fun accentSeedArgb(mode: AccentMode, customArgb: Long): Long? = when (mode) {
-    AccentMode.MaterialYou, AccentMode.Limaraya -> null
-    AccentMode.Burgundy -> 0xFF8E2A4C
-    AccentMode.Olive -> 0xFF5C6B3C
-    AccentMode.Ungu -> 0xFF6B4FA1
-    AccentMode.Oranye -> 0xFFC25E1E
+    AccentMode.MaterialYou -> null
+    AccentMode.Samudra -> 0xFF3D6FB4
+    AccentMode.Rimba -> 0xFF4E7A3A
+    AccentMode.Senja -> 0xFFC25E1E
+    AccentMode.Anggrek -> 0xFF7A4FA3
+    AccentMode.Delima -> 0xFFA02C3E
+    AccentMode.Kunyit -> 0xFFB07D10
+    AccentMode.Toska -> 0xFF14707A
+    AccentMode.Arang -> 0xFF4A4A52
     AccentMode.Kustom -> customArgb or 0xFF000000L
 }
 
@@ -368,7 +400,7 @@ data class RayaSettings(
             return SettingsExport(
                 settings = fromMap(map.filterKeys { it in known }),
                 themeMode = ThemeMode.entries.firstOrNull { it.name == map["_themeMode"] },
-                accentMode = AccentMode.entries.firstOrNull { it.name == map["_accentMode"] },
+                accentMode = AccentMode.fromStored(map["_accentMode"]),
                 columns = map["_columns"]?.toIntOrNull()?.coerceIn(2, 6),
                 shareMode = ShareMode.entries.firstOrNull { it.name == map["_shareMode"] },
             )

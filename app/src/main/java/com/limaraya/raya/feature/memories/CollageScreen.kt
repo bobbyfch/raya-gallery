@@ -71,13 +71,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val collageBackgrounds: List<Pair<String, Color>> = listOf(
-    "Putih" to Color.White,
-    "Hitam" to Color.Black,
-    "Biru Limaraya" to Color(0xFF3D5A99),
-    "Burgundy" to Color(0xFF7A2E3F),
-    "Olive" to Color(0xFF6B7248),
-    "Krem" to Color(0xFFF3EAD8),
+// (label English, label Indonesia, warna) untuk contentDescription.
+private val collageBackgrounds: List<Triple<String, String, Color>> = listOf(
+    Triple("White", "Putih", Color.White),
+    Triple("Black", "Hitam", Color.Black),
+    Triple("Limaraya blue", "Biru Limaraya", Color(0xFF3D5A99)),
+    Triple("Burgundy", "Burgundy", Color(0xFF7A2E3F)),
+    Triple("Olive", "Olive", Color(0xFF6B7248)),
+    Triple("Cream", "Krem", Color(0xFFF3EAD8)),
 )
 
 private const val MIN_PHOTOS = 2
@@ -107,7 +108,7 @@ fun CollageScreen(
     }
     var columns by remember { mutableStateOf(3) }
     var gapDp by remember { mutableStateOf(8f) }
-    var background by remember { mutableStateOf(collageBackgrounds.first().second) }
+    var background by remember { mutableStateOf(collageBackgrounds.first().third) }
     var saving by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -120,16 +121,22 @@ fun CollageScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                RayaIcon(R.drawable.ic_arrow_back, contentDescription = "Kembali")
+                RayaIcon(
+                    R.drawable.ic_arrow_back,
+                    contentDescription = t("Back", "Kembali"),
+                )
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Kolase",
+                    t("Collage", "Kolase"),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "${selected.size} dari $MAX_PHOTOS foto dipilih",
+                    t(
+                        "${selected.size} of $MAX_PHOTOS photos selected",
+                        "${selected.size} dari $MAX_PHOTOS foto dipilih",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -160,11 +167,19 @@ fun CollageScreen(
                         }
                         saving = false
                         result.onSuccess {
-                            statusMessage = "Kolase tersimpan di Pictures/Raya."
+                            statusMessage = t(
+                                "Collage saved to Pictures/Raya.",
+                                "Kolase tersimpan di Pictures/Raya.",
+                            )
                             onSaved()
                         }.onFailure { e ->
-                            errorMessage = "Gagal menyimpan kolase: " +
-                                (e.message ?: "kesalahan tidak diketahui")
+                            errorMessage = t(
+                                "Couldn't save the collage: ",
+                                "Gagal menyimpan kolase: ",
+                            ) + (e.message ?: t(
+                                "unknown error",
+                                "kesalahan tidak diketahui",
+                            ))
                         }
                     }
                 },
@@ -186,9 +201,13 @@ fun CollageScreen(
 
         if (photos.isEmpty()) {
             EmptyState(
-                title = "Tidak ada foto",
-                message = "Kolase butuh foto, dan galeri ini belum punya foto " +
-                    "yang bisa dipilih.",
+                title = t("No photos", "Tidak ada foto"),
+                message = t(
+                    "A collage needs photos, and this gallery has none " +
+                        "to pick yet.",
+                    "Kolase butuh foto, dan galeri ini belum punya foto " +
+                        "yang bisa dipilih.",
+                ),
                 modifier = Modifier.weight(1f),
             )
             return@Column
@@ -210,7 +229,10 @@ fun CollageScreen(
 
             if (selected.size < MIN_PHOTOS) {
                 Text(
-                    "Pilih minimal $MIN_PHOTOS foto di bawah untuk membuat kolase.",
+                    t(
+                        "Pick at least $MIN_PHOTOS photos below to make a collage.",
+                        "Pilih minimal $MIN_PHOTOS foto di bawah untuk membuat kolase.",
+                    ),
                     Modifier.padding(top = 10.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -250,7 +272,10 @@ fun CollageScreen(
 
             Spacer(Modifier.height(16.dp))
             Text(
-                "Jarak antar foto: ${gapDp.toInt()}",
+                t(
+                    "Gap between photos: ${gapDp.toInt()}",
+                    "Jarak antar foto: ${gapDp.toInt()}",
+                ),
                 style = MaterialTheme.typography.titleSmall,
             )
             Slider(
@@ -258,7 +283,10 @@ fun CollageScreen(
                 onValueChange = { gapDp = it },
                 valueRange = 0f..24f,
                 modifier = Modifier.semantics {
-                    contentDescription = "Jarak antar foto"
+                    contentDescription = t(
+                        "Gap between photos",
+                        "Jarak antar foto",
+                    )
                 },
             )
 
@@ -267,7 +295,7 @@ fun CollageScreen(
                 Modifier.padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                collageBackgrounds.forEach { (label, color) ->
+                collageBackgrounds.forEach { (labelEn, labelId, color) ->
                     val isSelected = background == color
                     Box(
                         Modifier
@@ -285,8 +313,13 @@ fun CollageScreen(
                             )
                             .clickable { background = color }
                             .semantics {
-                                contentDescription = "Latar $label" +
-                                    if (isSelected) ", terpilih" else ""
+                                contentDescription =
+                                    t("Background $labelEn", "Latar $labelId") +
+                                        if (isSelected) {
+                                            t(", selected", ", terpilih")
+                                        } else {
+                                            ""
+                                        }
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -310,12 +343,16 @@ fun CollageScreen(
 
             Spacer(Modifier.height(20.dp))
             Text(
-                "Pilih foto",
+                t("Choose photos", "Pilih foto"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                "Angka menunjukkan urutan tampil di kolase. Ketuk lagi untuk membatalkan.",
+                t(
+                    "Numbers show the order in the collage. Tap again to undo.",
+                    "Angka menunjukkan urutan tampil di kolase. Ketuk lagi " +
+                        "untuk membatalkan.",
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -358,10 +395,18 @@ fun CollageScreen(
                             }
                             .semantics {
                                 contentDescription = item.name + when {
-                                    order >= 0 -> ", terpilih urutan ${order + 1}"
-                                    selectedKeys.size >= MAX_PHOTOS ->
-                                        ", kolase sudah penuh"
-                                    else -> ", ketuk untuk memilih"
+                                    order >= 0 -> t(
+                                        ", selected, position ${order + 1}",
+                                        ", terpilih urutan ${order + 1}",
+                                    )
+                                    selectedKeys.size >= MAX_PHOTOS -> t(
+                                        ", collage is full",
+                                        ", kolase sudah penuh",
+                                    )
+                                    else -> t(
+                                        ", tap to select",
+                                        ", ketuk untuk memilih",
+                                    )
                                 }
                             },
                     ) {
@@ -425,7 +470,7 @@ private fun CollagePreview(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Pratinjau kolase",
+                    t("Collage preview", "Pratinjau kolase"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -481,7 +526,12 @@ private fun renderAndSaveCollage(
     val rows = ceil(photos.size.toDouble() / columns).toInt().coerceAtLeast(1)
     val cellW = (CANVAS_PX - gapPx * (columns + 1)) / columns
     val cellH = (CANVAS_PX - gapPx * (rows + 1)) / rows
-    require(cellW > 0 && cellH > 0) { "Jarak terlalu besar untuk kanvas." }
+    require(cellW > 0 && cellH > 0) {
+        t(
+            "The gap is too large for the canvas.",
+            "Jarak terlalu besar untuk kanvas.",
+        )
+    }
 
     val bitmap = Bitmap.createBitmap(CANVAS_PX, CANVAS_PX, Bitmap.Config.ARGB_8888)
     try {
@@ -501,7 +551,12 @@ private fun renderAndSaveCollage(
                 (top + cellH).toFloat(),
             )
             val decoded = decodeOriented(context, item.uri, cellW, cellH)
-                ?: throw IllegalStateException("Tidak bisa membaca ${item.name}.")
+                ?: throw IllegalStateException(
+                    t(
+                        "Couldn't read ${item.name}.",
+                        "Tidak bisa membaca ${item.name}.",
+                    ),
+                )
             try {
                 // Center-crop: ambil rect sumber dengan rasio sel.
                 val src = centerCropRect(decoded.width, decoded.height, cellW, cellH)
@@ -605,20 +660,40 @@ private fun saveToMediaStore(context: Context, bitmap: Bitmap): Uri {
     val uri = resolver.insert(
         MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
         values,
-    ) ?: throw IllegalStateException("MediaStore menolak berkas baru.")
+    ) ?: throw IllegalStateException(
+        t(
+            "MediaStore refused the new file.",
+            "MediaStore menolak berkas baru.",
+        ),
+    )
     try {
         val stream = resolver.openOutputStream(uri)
-            ?: throw IllegalStateException("Tidak bisa membuka berkas tujuan.")
+            ?: throw IllegalStateException(
+                t(
+                    "Couldn't open the destination file.",
+                    "Tidak bisa membuka berkas tujuan.",
+                ),
+            )
         stream.use { out ->
             if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)) {
-                throw IllegalStateException("Gagal menulis JPEG kolase.")
+                throw IllegalStateException(
+                    t(
+                        "Couldn't write the collage JPEG.",
+                        "Gagal menulis JPEG kolase.",
+                    ),
+                )
             }
         }
         val done = ContentValues().apply {
             put(MediaStore.Images.Media.IS_PENDING, 0)
         }
         if (resolver.update(uri, done, null, null) <= 0) {
-            throw IllegalStateException("MediaStore menolak menerbitkan kolase")
+            throw IllegalStateException(
+                t(
+                    "MediaStore refused to publish the collage.",
+                    "MediaStore menolak menerbitkan kolase.",
+                ),
+            )
         }
         return uri
     } catch (e: Exception) {

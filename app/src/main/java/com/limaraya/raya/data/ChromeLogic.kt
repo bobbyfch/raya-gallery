@@ -180,8 +180,9 @@ fun selectionActionLayout(
     available: List<SelectionActionId>,
     maxPrimary: Int = 4,
 ): Pair<List<SelectionActionId>, List<SelectionActionId>> {
-    val primary = available.take(maxPrimary.coerceAtLeast(0))
-    val overflow = available.drop(primary.size)
+    val unique = available.distinct()
+    val primary = unique.take(maxPrimary.coerceAtLeast(0))
+    val overflow = unique.drop(primary.size)
     return primary to overflow
 }
 

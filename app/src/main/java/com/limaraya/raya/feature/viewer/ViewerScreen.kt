@@ -829,7 +829,18 @@ private fun InfoSheet(
                     }
                     Spacer(Modifier.height(8.dp))
                 }
-                if (exif.traces.isEmpty()) {
+                // Kartu AI di atas sudah menjelaskan sumbernya; jejak AI
+                // yang sama dari scanHeader tidak ditampilkan dua kali
+                // (screenshot Bobby: dua kartu merah bertumpuk).
+                val otherTraces = if (exif.aiName != null) {
+                    exif.traces.filterNot {
+                        it.label.startsWith("AI") ||
+                            it.label.startsWith("Label AI")
+                    }
+                } else {
+                    exif.traces
+                }
+                if (otherTraces.isEmpty() && exif.aiName == null) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -849,7 +860,7 @@ private fun InfoSheet(
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        exif.traces.forEach { TraceBadge(it, Modifier.fillMaxWidth()) }
+                        otherTraces.forEach { TraceBadge(it, Modifier.fillMaxWidth()) }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -879,7 +890,7 @@ private fun InfoSheet(
                     val exposure = listOfNotNull(exif.aperture, exif.shutter, exif.iso)
                         .joinToString(" · ")
                     if (exposure.isNotBlank()) InfoRow(t("Exposure", "Eksposur"), exposure)
-                    exif.focal?.let { InfoRow("Focal length", it) }
+                    exif.focal?.let { InfoRow(t("Focal length", "Panjang fokal"), it) }
                     exif.software?.let { InfoRow(t("Software", "Perangkat lunak"), it) }
                 }
 

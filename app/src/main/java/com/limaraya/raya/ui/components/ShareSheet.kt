@@ -300,9 +300,14 @@ fun ShareSheet(
                     ShareMode.Asli ->
                         t("The file as-is, including its metadata.", "File apa adanya, termasuk metadata di dalamnya.")
                     ShareMode.AmanPlus ->
-                        "Seperti Aman, plus diperkecil maks ${settings.amanPlusMaxSide}px, " +
-                            "kualitas ${settings.amanPlusQuality}, format " +
-                            "${settings.amanPlusFormat.label}. File asli tidak disentuh." +
+                        t(
+                            "Like Safe, plus resized to ${settings.amanPlusMaxSide}px, " +
+                                "quality ${settings.amanPlusQuality}, format " +
+                                "${settings.amanPlusFormat.label}. Original untouched.",
+                            "Seperti Aman, plus diperkecil maks ${settings.amanPlusMaxSide}px, " +
+                                "kualitas ${settings.amanPlusQuality}, format " +
+                                "${settings.amanPlusFormat.label}. File asli tidak disentuh.",
+                        ) +
                             if (hasVideo) {
                                 t(" Videos cannot be cleaned locally yet and are sent as-is.", " Video belum bisa dibersihkan lokal, dikirim apa adanya.")
                             } else {
@@ -386,15 +391,31 @@ fun ShareSheet(
                                     prepared = uris.toList() to mimes.toList()
                                     status = buildString {
                                         if (remaining > 0) {
-                                            append("$remaining salinan masih " +
-                                                "menyisakan jejak. ")
+                                            append(
+                                                t(
+                                                    "$remaining copies still carry traces. ",
+                                                    "$remaining salinan masih menyisakan jejak. ",
+                                                ),
+                                            )
                                         }
                                         if (failed > 0) {
-                                            append("$failed foto gagal dibersihkan " +
-                                                "dan tidak dikirim. ")
+                                            append(
+                                                t(
+                                                    "$failed photos could not be cleaned " +
+                                                        "and will not be sent. ",
+                                                    "$failed foto gagal dibersihkan " +
+                                                        "dan tidak dikirim. ",
+                                                ),
+                                            )
                                         }
-                                        append("Ketuk Tetap bagikan untuk " +
-                                            "mengirim ${uris.size} item sisanya.")
+                                        append(
+                                            t(
+                                                "Tap Share anyway to send the " +
+                                                    "remaining ${uris.size} items.",
+                                                "Ketuk Tetap bagikan untuk mengirim " +
+                                                    "${uris.size} item sisanya.",
+                                            ),
+                                        )
                                     }
                                 }
                                 else -> {

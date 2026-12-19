@@ -1,5 +1,6 @@
 package com.limaraya.raya.feature.vault
 
+import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.t
 
 import android.app.Activity
@@ -193,8 +194,12 @@ fun VaultScreen(
     suspend fun reload() {
         vaultItems = withContext(Dispatchers.IO) {
             runCatching { VaultStore.list(context) }.getOrElse {
-                status = "Metadata vault tidak bisa dibaca. " +
-                    "Berkas mungkin rusak atau kunci perangkat berubah."
+                status = t(
+                    "Vault metadata can't be read. The file may be " +
+                        "damaged, or the device key has changed.",
+                    "Metadata vault tidak bisa dibaca. Berkas mungkin " +
+                        "rusak atau kunci perangkat berubah.",
+                )
                 emptyList()
             }
         }
@@ -220,12 +225,20 @@ fun VaultScreen(
                         )
                     }
                 }
-                status = "Berhasil masuk vault dan file asli sudah dihapus " +
-                    "dari perangkat."
+                status = t(
+                    "Added to the vault, and the originals were deleted " +
+                        "from the device.",
+                    "Berhasil masuk vault dan file asli sudah dihapus " +
+                        "dari perangkat.",
+                )
             } else {
                 // Jujur: salinan terenkripsi ada, tetapi asli masih di library.
-                status = "Masuk vault berhasil, tetapi penghapusan dibatalkan: " +
-                    "file asli masih ada di library."
+                status = t(
+                    "Added to the vault, but deletion was cancelled: " +
+                        "the originals are still in the library.",
+                    "Masuk vault berhasil, tetapi penghapusan dibatalkan: " +
+                        "file asli masih ada di library.",
+                )
             }
             reload()
             onChanged()
@@ -241,14 +254,18 @@ fun VaultScreen(
         pendingExportPassword = null
         if (uri == null || password == null) {
             status = if (uri == null) {
-                "Ekspor dibatalkan."
+                t("Export cancelled.", "Ekspor dibatalkan.")
             } else {
-                "Ekspor batal: kata sandi hilang di tengah jalan " +
-                    "(proses aplikasi dimulai ulang). Coba lagi."
+                t(
+                    "Export cancelled: the password was lost midway " +
+                        "(the app process restarted). Try again.",
+                    "Ekspor batal: kata sandi hilang di tengah jalan " +
+                        "(proses aplikasi dimulai ulang). Coba lagi.",
+                )
             }
             return@rememberLauncherForActivityResult
         }
-        busy = "Mengenkripsi ekspor vault…"
+        busy = t("Encrypting vault export…", "Mengenkripsi ekspor vault…")
         scope.launch {
             val count = withContext(Dispatchers.IO) {
                 runCatching {
@@ -267,11 +284,20 @@ fun VaultScreen(
                 }
             }
             status = if (count >= 0) {
-                "Ekspor selesai: $count item dalam berkas .rayavault. " +
-                    "Simpan kata sandinya baik-baik, tanpa itu berkas tidak bisa dibuka."
+                t("Export done: ", "Ekspor selesai: ") +
+                    I18n.count(count, "item", "items", "item") + t(
+                        " in the .rayavault file. Keep the password safe — " +
+                            "without it the file can't be opened.",
+                        " dalam berkas .rayavault. Simpan kata sandinya " +
+                            "baik-baik, tanpa itu berkas tidak bisa dibuka.",
+                    )
             } else {
-                "Ekspor gagal dan berkas tujuan yang tidak lengkap " +
-                    "sudah dihapus."
+                t(
+                    "Export failed, and the incomplete destination file " +
+                        "was deleted.",
+                    "Ekspor gagal dan berkas tujuan yang tidak lengkap " +
+                        "sudah dihapus.",
+                )
             }
         }
     }
@@ -308,12 +334,15 @@ fun VaultScreen(
                 onClose = { showPicker = false },
                 onConfirm = { selected ->
                     showPicker = false
-                    busy = "Mengenkripsi ke vault…"
+                    busy = t("Encrypting into the vault…", "Mengenkripsi ke vault…")
                     scope.launch {
                         val added = ArrayList<Pair<VaultItem, Uri>>()
                         var failed = 0
                         selected.forEachIndexed { index, media ->
-                            busy = "Mengenkripsi ${index + 1} dari ${selected.size}…"
+                            busy = t(
+                                "Encrypting ${index + 1} of ${selected.size}…",
+                                "Mengenkripsi ${index + 1} dari ${selected.size}…",
+                            )
                             val vaultItem = withContext(Dispatchers.IO) {
                                 VaultStore.add(context, media)
                             }
@@ -325,12 +354,24 @@ fun VaultScreen(
                         reload()
                         onChanged()
                         if (added.isEmpty()) {
-                            status = "Gagal memasukkan ke vault. " +
-                                "File asli tidak disentuh."
+                            status = t(
+                                "Couldn't add to the vault. " +
+                                    "The originals weren't touched.",
+                                "Gagal memasukkan ke vault. " +
+                                    "File asli tidak disentuh.",
+                            )
                         } else {
                             if (failed > 0) {
-                                status = "$failed item gagal dienkripsi dan " +
-                                    "tetap di library."
+                                status = I18n.count(
+                                    failed,
+                                    "item",
+                                    "items",
+                                    "item",
+                                ) + t(
+                                    " couldn't be encrypted and stayed " +
+                                        "in the library.",
+                                    " gagal dienkripsi dan tetap di library.",
+                                )
                             }
                             // Enkripsi terverifikasi; sekarang minta sistem
                             // menghapus file asli (dialog konfirmasi Android).
@@ -349,9 +390,15 @@ fun VaultScreen(
                             }.onFailure {
                                 expectingSystemUi = false
                                 pendingDeleteIds = emptySet()
-                                status = "Masuk vault berhasil, tetapi permintaan " +
-                                    "hapus asli gagal dibuat: file asli masih " +
-                                    "ada di library."
+                                status = t(
+                                    "Added to the vault, but the request to " +
+                                        "delete the originals couldn't be " +
+                                        "created: the originals are still " +
+                                        "in the library.",
+                                    "Masuk vault berhasil, tetapi permintaan " +
+                                        "hapus asli gagal dibuat: file asli " +
+                                        "masih ada di library.",
+                                )
                             }
                         }
                     }
@@ -367,7 +414,10 @@ fun VaultScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onBack) {
-                        RayaIcon(R.drawable.ic_arrow_back, "Kembali")
+                        RayaIcon(
+                            R.drawable.ic_arrow_back,
+                            t("Back", "Kembali"),
+                        )
                     }
                     RayaIcon(
                         R.drawable.ic_shield,
@@ -383,15 +433,24 @@ fun VaultScreen(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            vaultItems?.let { "${it.size} item terenkripsi" }
-                                ?: "Memuat…",
+                            vaultItems?.let {
+                                I18n.count(
+                                    it.size,
+                                    "encrypted item",
+                                    "encrypted items",
+                                    "item terenkripsi",
+                                )
+                            } ?: t("Loading…", "Memuat…"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
-                            RayaIcon(R.drawable.ic_more_vert, "Menu vault")
+                            RayaIcon(
+                                R.drawable.ic_more_vert,
+                                t("Vault menu", "Menu vault"),
+                            )
                         }
                         DropdownMenu(
                             expanded = menuOpen,
@@ -452,7 +511,10 @@ fun VaultScreen(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
                             IconButton(onClick = { status = null }) {
-                                RayaIcon(R.drawable.ic_close, "Tutup pesan")
+                                RayaIcon(
+                                    R.drawable.ic_close,
+                                    t("Close message", "Tutup pesan"),
+                                )
                             }
                         }
                     }
@@ -516,7 +578,7 @@ fun VaultScreen(
                 confirmPermanentDelete = confirmPermanentDelete,
                 onClose = { viewerItem = null },
                 onRestore = {
-                    busy = "Mengeluarkan dari vault…"
+                    busy = t("Restoring from the vault…", "Mengeluarkan dari vault…")
                     scope.launch {
                         val uri = withContext(Dispatchers.IO) {
                             VaultStore.restore(context, item)
@@ -525,18 +587,28 @@ fun VaultScreen(
                         if (uri != null) {
                             viewerItem = null
                             thumbCache.remove(item.id)
-                            status = "Sudah dikeluarkan ke " +
-                                if (item.isVideo) "Movies/Raya." else "Pictures/Raya."
+                            status = t(
+                                "Restored to ",
+                                "Sudah dikeluarkan ke ",
+                            ) + if (item.isVideo) {
+                                "Movies/Raya."
+                            } else {
+                                "Pictures/Raya."
+                            }
                             reload()
                             onChanged()
                         } else {
-                            status = "Gagal mengeluarkan dari vault. " +
-                                "Item tetap aman di vault."
+                            status = t(
+                                "Couldn't restore from the vault. " +
+                                    "The item is still safe in the vault.",
+                                "Gagal mengeluarkan dari vault. " +
+                                    "Item tetap aman di vault.",
+                            )
                         }
                     }
                 },
                 onDelete = {
-                    busy = "Menghapus dari vault…"
+                    busy = t("Deleting from the vault…", "Menghapus dari vault…")
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) {
                             VaultStore.delete(context, item)
@@ -545,11 +617,17 @@ fun VaultScreen(
                         if (ok) {
                             viewerItem = null
                             thumbCache.remove(item.id)
-                            status = "Terhapus permanen dari vault."
+                            status = t(
+                                "Permanently deleted from the vault.",
+                                "Terhapus permanen dari vault.",
+                            )
                             reload()
                             onChanged()
                         } else {
-                            status = "Gagal menghapus dari vault."
+                            status = t(
+                                "Couldn't delete from the vault.",
+                                "Gagal menghapus dari vault.",
+                            )
                         }
                     }
                 },
@@ -563,7 +641,10 @@ fun VaultScreen(
                 onConfirm = { password ->
                     showExportDialog = false
                     if (vaultItems.isNullOrEmpty()) {
-                        status = "Vault kosong, tidak ada yang diekspor."
+                        status = t(
+                            "The vault is empty, nothing to export.",
+                            "Vault kosong, tidak ada yang diekspor.",
+                        )
                     } else {
                         pendingExportPassword = password
                         expectingSystemUi = true
@@ -579,7 +660,7 @@ fun VaultScreen(
                 onDismiss = { pendingImportUri = null },
                 onConfirm = { password ->
                     pendingImportUri = null
-                    busy = "Membuka berkas vault…"
+                    busy = t("Opening vault file…", "Membuka berkas vault…")
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
                             runCatching {
@@ -590,14 +671,45 @@ fun VaultScreen(
                         }
                         busy = null
                         if (result == null) {
-                            status = "Impor gagal: kata sandi salah atau berkas " +
-                                "bukan .rayavault yang valid."
+                            status = t(
+                                "Import failed: wrong password, or the file " +
+                                    "isn't a valid .rayavault.",
+                                "Impor gagal: kata sandi salah atau berkas " +
+                                    "bukan .rayavault yang valid.",
+                            )
                         } else {
                             status = buildString {
-                                append("Impor selesai: ${result.first} item masuk vault")
+                                append(t("Import done: ", "Impor selesai: "))
+                                append(
+                                    I18n.count(
+                                        result.first,
+                                        "item",
+                                        "items",
+                                        "item",
+                                    ),
+                                )
+                                append(
+                                    t(
+                                        " added to the vault",
+                                        " masuk vault",
+                                    ),
+                                )
                                 if (result.second > 0) {
-                                    append(", ${result.second} dilewati " +
-                                        "(sudah ada atau rusak)")
+                                    append(", ")
+                                    append(
+                                        I18n.count(
+                                            result.second,
+                                            "item",
+                                            "items",
+                                            "item",
+                                        ),
+                                    )
+                                    append(
+                                        t(
+                                            " skipped (already there or damaged)",
+                                            " dilewati (sudah ada atau rusak)",
+                                        ),
+                                    )
                                 }
                                 append(".")
                             }
@@ -695,7 +807,10 @@ private fun PinGate(
             }
             setup -> {
                 if (pin != firstPin) {
-                    error = "PIN konfirmasi tidak sama. Ulangi dari awal."
+                    error = t(
+                        "The confirmation PIN doesn't match. Start over.",
+                        "PIN konfirmasi tidak sama. Ulangi dari awal.",
+                    )
                     firstPin = null
                     pin = ""
                 } else {
@@ -710,7 +825,10 @@ private fun PinGate(
                         if (saved) {
                             onUnlocked()
                         } else {
-                            error = "PIN gagal disimpan. Coba lagi."
+                            error = t(
+                                "Couldn't save the PIN. Try again.",
+                                "PIN gagal disimpan. Coba lagi.",
+                            )
                             firstPin = null
                             pin = ""
                         }
@@ -732,10 +850,17 @@ private fun PinGate(
                         pin = ""
                         lockoutMs = AppLock.lockoutRemainingMs(context)
                         error = if (lockoutMs > 0) {
-                            "Terlalu banyak PIN salah. Coba lagi dalam " +
-                                "${(lockoutMs / 1000).coerceAtLeast(1)} detik."
+                            t(
+                                "Too many wrong PINs. Try again in ",
+                                "Terlalu banyak PIN salah. Coba lagi dalam ",
+                            ) + I18n.count(
+                                (lockoutMs / 1000).coerceAtLeast(1).toInt(),
+                                "second",
+                                "seconds",
+                                "detik",
+                            ) + "."
                         } else {
-                            "PIN salah."
+                            t("Wrong PIN.", "PIN salah.")
                         }
                     }
                 }
@@ -752,7 +877,10 @@ private fun PinGate(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                RayaIcon(R.drawable.ic_arrow_back, "Kembali")
+                RayaIcon(
+                    R.drawable.ic_arrow_back,
+                    t("Back", "Kembali"),
+                )
             }
             Spacer(Modifier.weight(1f))
         }
@@ -768,9 +896,12 @@ private fun PinGate(
         Spacer(Modifier.height(10.dp))
         Text(
             when {
-                setup && firstPin == null -> "Buat PIN Vault"
-                setup -> "Ulangi PIN Vault"
-                else -> "Vault terkunci"
+                setup && firstPin == null -> t(
+                    "Create a Vault PIN",
+                    "Buat PIN Vault",
+                )
+                setup -> t("Repeat the Vault PIN", "Ulangi PIN Vault")
+                else -> t("Vault locked", "Vault terkunci")
             },
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
@@ -779,10 +910,19 @@ private fun PinGate(
         Spacer(Modifier.height(8.dp))
         Text(
             if (setup) {
-                "PIN 4–8 angka untuk membuka vault. Isi vault terenkripsi " +
-                    "di perangkat ini dan tidak pernah meninggalkan HP."
+                t(
+                    "A 4–8 digit PIN opens the vault. Everything inside " +
+                        "is encrypted on this device and never leaves " +
+                        "your phone.",
+                    "PIN 4–8 angka untuk membuka vault. Isi vault " +
+                        "terenkripsi di perangkat ini dan tidak pernah " +
+                        "meninggalkan HP.",
+                )
             } else {
-                "Masukkan PIN untuk membuka vault."
+                t(
+                    "Enter your PIN to open the vault.",
+                    "Masukkan PIN untuk membuka vault.",
+                )
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -820,8 +960,15 @@ private fun PinGate(
                     strokeWidth = 2.dp,
                 )
                 lockoutMs > 0 && !setup -> Text(
-                    "Terkunci sementara, coba lagi dalam " +
-                        "${(lockoutMs / 1000).coerceAtLeast(1)} detik.",
+                    t(
+                        "Locked for now, try again in ",
+                        "Terkunci sementara, coba lagi dalam ",
+                    ) + I18n.count(
+                        (lockoutMs / 1000).coerceAtLeast(1).toInt(),
+                        "second",
+                        "seconds",
+                        "detik",
+                    ) + ".",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -860,9 +1007,9 @@ private fun PinGate(
                             }
                             .semantics {
                                 contentDescription = when (key) {
-                                    "⌫" -> "Hapus angka"
+                                    "⌫" -> t("Delete digit", "Hapus angka")
                                     "" -> ""
-                                    else -> "Angka $key"
+                                    else -> t("Digit $key", "Angka $key")
                                 }
                             },
                         contentAlignment = Alignment.Center,
@@ -885,9 +1032,12 @@ private fun PinGate(
         ) {
             Text(
                 when {
-                    setup && firstPin == null -> "Lanjut"
-                    setup -> "Simpan PIN & buka vault"
-                    else -> "Buka vault"
+                    setup && firstPin == null -> t("Continue", "Lanjut")
+                    setup -> t(
+                        "Save PIN & open vault",
+                        "Simpan PIN & buka vault",
+                    )
+                    else -> t("Open vault", "Buka vault")
                 },
             )
         }
@@ -899,7 +1049,12 @@ private fun PinGate(
                     promptBiometric(
                         context,
                         onSuccess = onUnlocked,
-                        onError = { error = "Biometrik gagal, pakai PIN saja." },
+                        onError = {
+                            error = t(
+                                "Biometrics failed, use your PIN instead.",
+                                "Biometrik gagal, pakai PIN saja.",
+                            )
+                        },
                         signal = biometricSignal,
                     )
                 },
@@ -950,13 +1105,18 @@ private fun promptBiometric(
     runCatching {
         val executor = ContextCompat.getMainExecutor(context)
         val prompt = BiometricPrompt.Builder(context)
-            .setTitle("Buka Vault")
-            .setSubtitle("Verifikasi biometrik untuk membuka vault")
+            .setTitle(t("Open Vault", "Buka Vault"))
+            .setSubtitle(
+                t(
+                    "Verify it's you to open the vault",
+                    "Verifikasi biometrik untuk membuka vault",
+                ),
+            )
             .setAllowedAuthenticators(
                 BiometricManager.Authenticators.BIOMETRIC_STRONG or
                     BiometricManager.Authenticators.BIOMETRIC_WEAK,
             )
-            .setNegativeButton("Pakai PIN", executor) { _, _ -> }
+            .setNegativeButton(t("Use PIN", "Pakai PIN"), executor) { _, _ -> }
             .build()
         prompt.authenticate(
             signal,
@@ -1001,15 +1161,21 @@ private fun VaultEmptyState(onAdd: () -> Unit) {
         FlowerMotif(Modifier.size(96.dp), alpha = 0.85f)
         Spacer(Modifier.height(18.dp))
         Text(
-            "Vault masih kosong",
+            t("The vault is still empty", "Vault masih kosong"),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Foto dan video yang masuk vault dienkripsi AES-256 di " +
-                "perangkat ini, lalu file aslinya dihapus dari library. " +
-                "Tanpa PIN/biometrik, isinya tidak bisa dibuka dari Raya.",
+            t(
+                "Photos and videos in the vault are AES-256 encrypted " +
+                    "on this device, then the originals are removed from " +
+                    "the library. Without your PIN or biometrics, Raya " +
+                    "can't open them.",
+                "Foto dan video yang masuk vault dienkripsi AES-256 di " +
+                    "perangkat ini, lalu file aslinya dihapus dari library. " +
+                    "Tanpa PIN/biometrik, isinya tidak bisa dibuka dari Raya.",
+            ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -1122,7 +1288,7 @@ private fun VaultCell(
                 )
                 Spacer(Modifier.size(3.dp))
                 Text(
-                    "Asli masih ada",
+                    t("Original still here", "Asli masih ada"),
                     color = MaterialTheme.colorScheme.onErrorContainer,
                     style = MaterialTheme.typography.labelSmall,
                 )
@@ -1153,19 +1319,28 @@ private fun VaultPicker(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onClose) {
-                RayaIcon(R.drawable.ic_close, "Tutup pilihan")
+                RayaIcon(
+                    R.drawable.ic_close,
+                    t("Close picker", "Tutup pilihan"),
+                )
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Pilih untuk Vault",
+                    t("Choose for the Vault", "Pilih untuk Vault"),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     if (selected.isEmpty()) {
-                        "Ketuk foto/video yang mau disembunyikan"
+                        t(
+                            "Tap the photos/videos you want to hide",
+                            "Ketuk foto/video yang mau disembunyikan",
+                        )
                     } else {
-                        "${selected.size} terpilih"
+                        t(
+                            "${selected.size} selected",
+                            "${selected.size} terpilih",
+                        )
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1176,7 +1351,10 @@ private fun VaultPicker(
         if (items.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    "Library kosong, tidak ada yang bisa dimasukkan.",
+                    t(
+                        "The library is empty, nothing to add.",
+                        "Library kosong, tidak ada yang bisa dimasukkan.",
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -1229,7 +1407,10 @@ private fun VaultPicker(
                             ) {
                                 RayaIcon(
                                     R.drawable.ic_check,
-                                    contentDescription = "Terpilih",
+                                    contentDescription = t(
+                                        "Selected",
+                                        "Terpilih",
+                                    ),
                                     modifier = Modifier.size(17.dp),
                                     tint = MaterialTheme.colorScheme.onPrimary,
                                 )
@@ -1257,9 +1438,12 @@ private fun VaultPicker(
             Spacer(Modifier.size(8.dp))
             Text(
                 if (selected.isEmpty()) {
-                    "Tambahkan ke Vault"
+                    t("Add to Vault", "Tambahkan ke Vault")
                 } else {
-                    "Tambahkan ${selected.size} ke Vault"
+                    t(
+                        "Add ${selected.size} to Vault",
+                        "Tambahkan ${selected.size} ke Vault",
+                    )
                 },
             )
         }
@@ -1275,15 +1459,32 @@ private fun VaultPicker(
                     tint = MaterialTheme.colorScheme.primary,
                 )
             },
-            title = { Text(t("Move ${selected.size} items into the Vault?", "Masukkan ${selected.size} item ke Vault?")) },
+            title = {
+                Text(
+                    t("Move ", "Masukkan ") + I18n.count(
+                        selected.size,
+                        "item",
+                        "items",
+                        "item",
+                    ) + t(" into the Vault?", " ke Vault?"),
+                )
+            },
             text = {
                 Text(
-                    "Item akan dienkripsi dan diverifikasi dulu. Sesudah itu " +
-                        "file asli dihapus dari perangkat — Android akan " +
-                        "meminta konfirmasi hapus sekali lagi.\n\n" +
-                        "Kalau penghapusan dibatalkan, salinan terenkripsi " +
-                        "tetap ada di vault dan file asli tetap di library " +
-                        "(ditandai apa adanya).",
+                    t(
+                        "Items are encrypted and verified first. Then the " +
+                            "originals are deleted from the device — Android " +
+                            "will ask you to confirm the deletion once " +
+                            "more.\n\nIf you cancel the deletion, the " +
+                            "encrypted copies stay in the vault and the " +
+                            "originals stay in the library (marked as such).",
+                        "Item akan dienkripsi dan diverifikasi dulu. Sesudah " +
+                            "itu file asli dihapus dari perangkat — Android " +
+                            "akan meminta konfirmasi hapus sekali lagi.\n\n" +
+                            "Kalau penghapusan dibatalkan, salinan " +
+                            "terenkripsi tetap ada di vault dan file asli " +
+                            "tetap di library (ditandai apa adanya).",
+                    ),
                 )
             },
             confirmButton = {
@@ -1377,8 +1578,12 @@ private fun VaultViewer(
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Item ini tidak bisa didekripsi. Berkas vault mungkin " +
-                        "rusak atau kunci perangkat sudah berubah.",
+                    t(
+                        "This item can't be decrypted. The vault file may " +
+                            "be damaged, or the device key has changed.",
+                        "Item ini tidak bisa didekripsi. Berkas vault " +
+                            "mungkin rusak atau kunci perangkat sudah berubah.",
+                    ),
                     color = Color.White,
                     textAlign = TextAlign.Center,
                 )
@@ -1439,7 +1644,7 @@ private fun VaultViewer(
             IconButton(onClick = onClose) {
                 RayaIcon(
                     R.drawable.ic_arrow_back,
-                    "Kembali ke vault",
+                    t("Back to vault", "Kembali ke vault"),
                     tint = Color.White,
                 )
             }
@@ -1486,7 +1691,10 @@ private fun VaultViewer(
                     )
                     Spacer(Modifier.size(6.dp))
                     Text(
-                        "File asli item ini masih ada di library.",
+                        t(
+                            "This item's original is still in the library.",
+                            "File asli item ini masih ada di library.",
+                        ),
                         color = Color.White,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -1532,10 +1740,20 @@ private fun VaultViewer(
             title = { Text(t("Restore from Vault?", "Keluarkan dari Vault?")) },
             text = {
                 Text(
-                    "Item didekripsi dan disimpan ke " +
-                        (if (item.isVideo) "Movies/Raya" else "Pictures/Raya") +
+                    t(
+                        "The item is decrypted and saved to ",
+                        "Item didekripsi dan disimpan ke ",
+                    ) + (if (item.isVideo) {
+                        "Movies/Raya"
+                    } else {
+                        "Pictures/Raya"
+                    }) + t(
+                        ", then the encrypted copy is removed from the " +
+                            "vault. Once out, the file shows in the " +
+                            "library again.",
                         ", lalu salinan terenkripsinya dihapus dari vault. " +
-                        "Sesudah keluar, file terlihat lagi di library.",
+                            "Sesudah keluar, file terlihat lagi di library.",
+                    ),
                 )
             },
             confirmButton = {
@@ -1565,13 +1783,22 @@ private fun VaultViewer(
             title = { Text(t("Delete permanently from Vault?", "Hapus permanen dari Vault?")) },
             text = {
                 Text(
-                    "Salinan terenkripsi \"${item.name}\" dihapus selamanya " +
-                        "dan tidak bisa dipulihkan" +
-                        if (item.originalRemaining) {
-                            ". File asli di library tidak ikut terhapus."
-                        } else {
-                            ", termasuk dari ekspor lama yang belum dibuat."
-                        },
+                    t(
+                        "The encrypted copy of \"${item.name}\" is deleted " +
+                            "for good and can't be recovered",
+                        "Salinan terenkripsi \"${item.name}\" dihapus " +
+                            "selamanya dan tidak bisa dipulihkan",
+                    ) + if (item.originalRemaining) {
+                        t(
+                            ". The original in the library stays untouched.",
+                            ". File asli di library tidak ikut terhapus.",
+                        )
+                    } else {
+                        t(
+                            ", including from exports you make later.",
+                            ", termasuk dari ekspor lama yang belum dibuat.",
+                        )
+                    },
                 )
             },
             confirmButton = {
@@ -1614,11 +1841,18 @@ private fun ExportPasswordDialog(
         text = {
             Column {
                 Text(
-                    "Seluruh vault dienkripsi ulang ke satu berkas " +
-                        ".rayavault dengan kata sandi ini, supaya bisa " +
-                        "diimpor di perangkat lain. Kata sandi tidak " +
-                        "disimpan di mana pun — lupa berarti berkas tidak " +
-                        "bisa dibuka selamanya.",
+                    t(
+                        "The whole vault is re-encrypted into one " +
+                            ".rayavault file with this password, so it can " +
+                            "be imported on another device. The password " +
+                            "isn't stored anywhere — forget it and the file " +
+                            "can never be opened.",
+                        "Seluruh vault dienkripsi ulang ke satu berkas " +
+                            ".rayavault dengan kata sandi ini, supaya bisa " +
+                            "diimpor di perangkat lain. Kata sandi tidak " +
+                            "disimpan di mana pun — lupa berarti berkas tidak " +
+                            "bisa dibuka selamanya.",
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(14.dp))
@@ -1679,9 +1913,14 @@ private fun ImportPasswordDialog(
         text = {
             Column {
                 Text(
-                    "Masukkan kata sandi yang dipakai saat berkas " +
-                        ".rayavault ini diekspor. Item yang sudah ada di " +
-                        "vault ini akan dilewati.",
+                    t(
+                        "Enter the password used when this .rayavault " +
+                            "file was exported. Items already in this " +
+                            "vault are skipped.",
+                        "Masukkan kata sandi yang dipakai saat berkas " +
+                            ".rayavault ini diekspor. Item yang sudah ada di " +
+                            "vault ini akan dilewati.",
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(14.dp))
@@ -1795,14 +2034,26 @@ private fun ChangePinDialog(
                         }.getOrDefault(false)
                         checking = false
                         if (ok) {
-                            onDone("PIN Vault sudah diganti.")
+                            onDone(
+                                t(
+                                    "Vault PIN changed.",
+                                    "PIN Vault sudah diganti.",
+                                ),
+                            )
                         } else {
                             val lockout = AppLock.lockoutRemainingMs(context)
                             error = if (lockout > 0) {
-                                "Terlalu banyak PIN salah. Coba lagi " +
-                                    "dalam ${(lockout / 1000).coerceAtLeast(1)} detik."
+                                t(
+                                    "Too many wrong PINs. Try again in ",
+                                    "Terlalu banyak PIN salah. Coba lagi dalam ",
+                                ) + I18n.count(
+                                    (lockout / 1000).coerceAtLeast(1).toInt(),
+                                    "second",
+                                    "seconds",
+                                    "detik",
+                                ) + "."
                             } else {
-                                "PIN lama salah."
+                                t("Current PIN is wrong.", "PIN lama salah.")
                             }
                         }
                     }

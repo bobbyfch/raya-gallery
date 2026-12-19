@@ -78,6 +78,15 @@ class ChromeLogicTest {
         val (p2, o2) = selectionActionLayout(all.take(2))
         assertEquals(2, p2.size)
         assertTrue(o2.isEmpty())
+        // Id ganda dari permukaan seleksi tidak boleh menggandakan menu
+        // overflow (crash More diklik, laporan Bobby 19 Des 2026).
+        val dup = listOf(
+            SelectionActionId.Bagikan, SelectionActionId.Bagikan,
+            SelectionActionId.Hapus, SelectionActionId.Hapus,
+        )
+        val (p3, o3) = selectionActionLayout(dup, maxPrimary = 1)
+        assertEquals(listOf(SelectionActionId.Bagikan), p3)
+        assertEquals(listOf(SelectionActionId.Hapus), o3)
     }
 
     @Test

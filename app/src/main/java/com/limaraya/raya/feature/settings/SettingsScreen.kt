@@ -84,6 +84,7 @@ import coil3.SingletonImageLoader
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.AccentMode
+import com.limaraya.raya.data.accentSeedArgb
 import com.limaraya.raya.data.DateHeaderStyle
 import com.limaraya.raya.data.DoubleTapAction
 import com.limaraya.raya.data.GridLayoutMode
@@ -1283,6 +1284,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val openSection = sections.firstOrNull { it.id == openSectionId }
+            BackHandler(enabled = searching) { query = "" }
             BackHandler(enabled = openSection != null && !searching) {
                 openSectionId = null
             }
@@ -2051,15 +2053,9 @@ private fun AccentRow(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             AccentMode.entries.forEach { mode ->
-                val color = when (mode) {
-                    AccentMode.MaterialYou -> MaterialTheme.colorScheme.primary
-                    AccentMode.Limaraya -> Color(0xFF3D6FB4)
-                    AccentMode.Burgundy -> Color(0xFF8E2A4C)
-                    AccentMode.Olive -> Color(0xFF5C6B3C)
-                    AccentMode.Ungu -> Color(0xFF6B4FA1)
-                    AccentMode.Oranye -> Color(0xFFC25E1E)
-                    AccentMode.Kustom -> Color(customArgb)
-                }
+                val color = accentSeedArgb(mode, customArgb)
+                    ?.let { Color(it) }
+                    ?: MaterialTheme.colorScheme.primary
                 Column(
                     Modifier
                         .width(68.dp)
@@ -2120,6 +2116,15 @@ private fun AccentRow(
                             FontWeight.Normal
                         },
                     )
+                    if (mode.meaning.isNotEmpty()) {
+                        Text(
+                            mode.meaning,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 9.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -2127,7 +2132,7 @@ private fun AccentRow(
         if (selected == AccentMode.Kustom) {
             Spacer(Modifier.height(14.dp))
             Text(
-                "Warna kustom ${hexOf(customArgb)}",
+                t("Custom color ${hexOf(customArgb)}", "Warna kustom ${hexOf(customArgb)}"),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
             )
