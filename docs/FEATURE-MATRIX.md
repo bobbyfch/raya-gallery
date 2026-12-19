@@ -68,9 +68,20 @@ v0.4.0 hanya ditag sesudah tes perangkat.
   viewer diperbaiki di akar (target kembali sesudah swipe, poster
   video menggantikan surface, zoom tidak ikut morph, transisi rute
   fade untuk viewer, system bar kembali di awal transisi keluar).
-- **Gelombang 2 — berikutnya**: settings split + preview 1:1,
-  dwibahasa EN/ID, About, badge AI, detail foto.
-- **Gelombang 3 — sesudahnya**: editor + filter film + optimasi.
+- **Gelombang 2 — selesai 19 Des 2026** (Nightly 9340506): settings
+  split kategori→submenu + preview panel minimize 1:1, dwibahasa
+  EN/ID (English default, ikut sistem opsional), About + cek update
+  via browser, badge AI pill nama sumber (OpenAI/ChatGPT/DALL-E/Sora,
+  Gemini/Imagen/Google AI, Midjourney, Firefly, Stable
+  Diffusion/ComfyUI, xAI/Grok, Meta AI, generik "AI") + badge GPS
+  kecil, detail foto berkelompok + aksi cepat. Editor foto ikut
+  mendarat di gelombang ini (crop/rotate/flip/straighten, 11
+  adjustment, 12 filter plesetan Fujiyama/Leika/Kodok/Senja/Hujan/
+  Arsip, simpan salinan Pictures/Raya, provenance AI jujur).
+- **Gelombang 3 — selesai 19 Des 2026** (Nightly 0de32e2): preload
+  tetangga viewer, cap decode viewer 2560px (zoom tetap crisp,
+  memori aman), audit regresi + docs. Optimasi grid/cache/refresh
+  inkremental dari gelombang sebelumnya dipertahankan.
 
 ## Seluruh fitur gallery lain, per kategori
 
