@@ -45,18 +45,23 @@ internal enum class RayaLauncherIcon(
     fun set(context: Context): Boolean {
         val pm = context.packageManager
         val flags = PackageManager.DONT_KILL_APP
-        fun state(icon: RayaLauncherIcon) = if (icon == this) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         // Android 11/12 don't have an atomic API; enable first so a switching
         // error never removes the only entry point from the launcher.
         return try {
             if (Build.VERSION.SDK_INT >= 33) {
                 pm.setComponentEnabledSettings(entries.map { icon ->
-                    PackageManager.ComponentEnabledSetting(icon.component(context), state(icon), flags)
+                    PackageManager.ComponentEnabledSetting(
+                        icon.component(context),
+                        if (icon == this) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                        else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        flags,
+                    )
                 })
             } else {
-                pm.setComponentEnabledSetting(component(context), state(this), flags)
-                entries.filterNot { it == this }.forEach { pm.setComponentEnabledSetting(it.component(context), state(it), flags) }
+                pm.setComponentEnabledSetting(component(context), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, flags)
+                entries.filterNot { it == this }.forEach {
+                    pm.setComponentEnabledSetting(it.component(context), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, flags)
+                }
             }
             entries.singleOrNull { it.enabled(context) } == this
         } catch (_: IllegalArgumentException) {
