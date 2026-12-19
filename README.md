@@ -10,7 +10,7 @@ A small, fast Android gallery that works entirely on your device.
 No account. No cloud. No ads. Not even the internet permission.
 
 [![CI](https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml/badge.svg)](https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/bobbyfch/raya-gallery?color=3D6FB4&label=stable)](https://github.com/bobbyfch/raya-gallery/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/bobbyfch/raya-gallery?color=3D6FB4&label=release)](https://github.com/bobbyfch/raya-gallery/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/bobbyfch/raya-gallery/total?color=3D6FB4)](https://github.com/bobbyfch/raya-gallery/releases)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B-3D6FB4)
 ![No internet permission](https://img.shields.io/badge/internet%20permission-none-2E7D5B)
@@ -83,7 +83,7 @@ each other:
 
 | Channel | What it is | Get it |
 |---|---|---|
-| **Stable** | Tagged `vX.Y.Z` releases, tested on a real device | [Latest release](https://github.com/bobbyfch/raya-gallery/releases/latest) |
+| **Release** | Tagged `vX.Y.Z` milestone builds, tested on a real device | [Latest release](https://github.com/bobbyfch/raya-gallery/releases/latest) |
 | **Nightly** | Built from every push to `main`. Newest code, may break | [Nightly prerelease](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly) |
 
 Every release ships a single signed APK. There is no
