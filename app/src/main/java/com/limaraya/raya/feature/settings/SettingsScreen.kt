@@ -676,6 +676,11 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                     null, s.autoplayVideo,
                 ) { v -> upd { it.copy(autoplayVideo = v) } },
                 switchRow(
+                    "gif-autoplay", t("Animated GIF autoplay", "GIF animasi diputar otomatis"),
+                    "gif animated autoplay loop animasi webp",
+                    t("GIF and animated WebP play and loop in the grid and viewer. Off shows the first frame with a GIF badge.", "GIF dan WebP animasi diputar dan diulang di grid dan viewer. Mati = frame pertama statis dengan badge GIF."), s.gifAutoplay,
+                ) { v -> upd { it.copy(gifAutoplay = v) } },
+                switchRow(
                     "ulang-video", t("Loop video", "Ulang video (loop)"),
                     "ulang video loop putar terus",
                     null, s.loopVideo,

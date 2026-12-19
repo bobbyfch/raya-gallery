@@ -8,6 +8,7 @@ import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.request.crossfade
 import coil3.video.VideoFrameDecoder
+import coil3.gif.AnimatedImageDecoder
 import okio.Path.Companion.toOkioPath
 
 /**
@@ -19,6 +20,8 @@ class RayaApplication : Application(), SingletonImageLoader.Factory {
         return ImageLoader.Builder(context)
             .components {
                 add(VideoFrameDecoder.Factory())
+                // GIF/WebP animated autoplay+loop (API 28+ ImageDecoder).
+                add(AnimatedImageDecoder.Factory())
             }
             .memoryCache {
                 // Cache yang benar-benar bekerja untuk media lokal: bitmap

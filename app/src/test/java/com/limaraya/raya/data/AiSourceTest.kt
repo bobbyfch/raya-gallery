@@ -293,4 +293,71 @@ class AiSourceTest {
             )
         )
     }
+
+    // --- Database 2026-12-19: Seedream tidak kalah Grok ---
+
+    @Test
+    fun `Seedream menang atas kata grok di prompt`() {
+        val hasil = detectAiSourceFromText(
+            """{"claim_generator_info":[{"name":"Seedream 4.0"}],
+               "prompt":"a grok statue, ai generated look"}"""
+        )
+        assertEquals(AiSource.Seedream, hasil?.source)
+        assertEquals(AiConfidence.Tinggi, hasil?.confidence)
+    }
+
+    @Test
+    fun `Seedream polos di header dikenali`() {
+        assertEquals(
+            AiSource.Seedream,
+            detectAiSourceFromText("<xmp:CreatorTool>Seedream</xmp:CreatorTool>")?.source,
+        )
+        assertEquals(
+            AiSource.Seedream,
+            detectAiSourceFromText("Software: Dreamina Seedream 3.0")?.source,
+        )
+    }
+
+    @Test
+    fun `grok tanpa konteks AI tidak dilabeli`() {
+        assertNull(detectAiSourceFromText("<dc:description>Patung Grok di museum</dc:description>"))
+        assertEquals(
+            AiSource.xAI,
+            detectAiSourceFromText("""{"model":"grok-4","generator":"xAI"}""")?.source,
+        )
+    }
+
+    @Test
+    fun `generator 2026 lain dikenali`() {
+        val kasus = mapOf(
+            """{"model":"flux.1-dev"}""" to AiSource.Flux,
+            "<xmp:CreatorTool>Ideogram 3.0</xmp:CreatorTool>" to AiSource.Ideogram,
+            """{"generator":"Leonardo.Ai"}""" to AiSource.Leonardo,
+            """{"generator":"Recraft V3"}""" to AiSource.Recraft,
+            """{"model":"kling 2.1","generator":"Kuaishou"}""" to AiSource.Kling,
+            """{"model":"veo 3","generator":"Google"}""" to AiSource.Veo,
+            """{"generator":"Hailuo AI"}""" to AiSource.Hailuo,
+            """{"model":"hunyuan-video"}""" to AiSource.Hunyuan,
+            """{"model":"qwen-image-edit"}""" to AiSource.Qwen,
+            """{"model":"nano banana pro"}""" to AiSource.Google,
+        )
+        for ((text, source) in kasus) {
+            assertEquals(text, source, detectAiSourceFromText(text)?.source)
+        }
+    }
+
+    @Test
+    fun `kata ambigu tanpa konteks tidak dilabeli`() {
+        assertNull(detectAiSourceFromText("Sungai Flux di pegunungan, foto kamera"))
+        assertNull(detectAiSourceFromText("Kling adalah nama kucing tetangga"))
+        assertNull(detectAiSourceFromText("Runway bandara saat senja"))
+    }
+
+    @Test
+    fun `nama file bukti lemah keyakinan rendah`() {
+        val hasil = detectAiSourceFromFileName("seedream_20261219.png")
+        assertEquals(AiSource.Seedream, hasil?.source)
+        assertEquals(AiConfidence.Rendah, hasil?.confidence)
+        assertNull(detectAiSourceFromFileName("IMG_20261219.jpg"))
+    }
 }

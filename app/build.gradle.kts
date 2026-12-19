@@ -119,6 +119,7 @@ dependencies {
     // Coil tanpa artifact network: gallery ini nol izin internet.
     implementation(libs.coil.compose)
     implementation(libs.coil.video)
+    implementation(libs.coil.gif)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.kotlinx.coroutines.android)
     // Unit test JVM murni (logika pengaturan + parser pencarian).

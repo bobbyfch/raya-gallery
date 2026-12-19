@@ -24,6 +24,9 @@ data class MediaInfo(
     /** Nama sumber AI terdeteksi ("Gemini", "OpenAI", "AI", ...). */
     val aiName: String? = null,
     val aiEvidence: String? = null,
+    val aiSource: AiSource? = null,
+    val aiConfidence: AiConfidence? = null,
+    val aiField: String? = null,
     val traces: List<Trace> = emptyList(),
 )
 
@@ -46,7 +49,7 @@ suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo =
         }.getOrNull()
         var aiDetection: AiDetection? = null
         if (header != null) {
-            aiDetection = detectAiSource(header)
+            aiDetection = detectAiSource(header) ?: detectAiSourceFromFileName(item.name)
             scanHeader(header).forEach { traces[it.label] = it }
         }
 
@@ -99,6 +102,9 @@ suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo =
         info.copy(
             aiName = aiDetection?.displayName,
             aiEvidence = aiDetection?.evidence,
+            aiSource = aiDetection?.source,
+            aiConfidence = aiDetection?.confidence,
+            aiField = aiDetection?.field,
             traces = traces.values.toList(),
         )
     }
@@ -129,17 +135,20 @@ suspend fun scanBadgeFlags(context: Context, item: MediaItem): BadgeFlags {
             }
         }.getOrNull() ?: return@withContext BadgeFlags()
         val labels = scanHeader(header).map { it.label }
-        val aiDetection = detectAiSource(header)
+        val aiDetection = detectAiSource(header) ?: detectAiSourceFromFileName(item.name)
         var gps = "Lokasi GPS" in labels
         if (!gps && !item.isVideo) {
             gps = runCatching {
                 ExifInterface(java.io.ByteArrayInputStream(header)).latLong != null
             }.getOrDefault(false)
         }
+        // Badge hanya untuk keyakinan cukup; bukti nama file saja
+        // (Rendah) tampil di detail, bukan pill grid.
+        val badgeAi = aiDetection?.takeIf { it.confidence != AiConfidence.Rendah }
         BadgeFlags(
             gps = gps,
-            ai = aiDetection != null,
-            aiName = aiDetection?.displayName,
+            ai = badgeAi != null,
+            aiName = badgeAi?.displayName,
         )
     }
     synchronized(badgeCache) { badgeCache[cacheKey] = flags }

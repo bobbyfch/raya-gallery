@@ -119,6 +119,7 @@ import com.limaraya.raya.data.videoPosterSharedElementEnabled
 import com.limaraya.raya.data.viewerSharedElementEnabled
 import com.limaraya.raya.data.zoomOffsetForTap
 import com.limaraya.raya.ui.components.GlassSurface
+import com.limaraya.raya.ui.components.AiBrandMark
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.ShareSheet
@@ -796,12 +797,7 @@ private fun InfoSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        RayaIcon(
-                            R.drawable.ic_auto_awesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp),
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                        )
+                        AiBrandMark(exif.aiSource)
                         Column {
                             Text(
                                 if (exif.aiName == "AI") {
@@ -817,9 +813,23 @@ private fun InfoSheet(
                                 t(
                                     "Detected from file metadata" +
                                         (exif.aiEvidence?.let { " ($it)" } ?: "") +
+                                        (exif.aiConfidence?.let {
+                                            " · confidence " + when (it.name) {
+                                                "Tinggi" -> "high"
+                                                "Sedang" -> "medium"
+                                                else -> "low (file name only)"
+                                            }
+                                        } ?: "") +
                                         ". Safe Share strips this label from the copy.",
                                     "Terdeteksi dari metadata file" +
                                         (exif.aiEvidence?.let { " ($it)" } ?: "") +
+                                        (exif.aiConfidence?.let {
+                                            " · keyakinan " + when (it.name) {
+                                                "Tinggi" -> "tinggi"
+                                                "Sedang" -> "sedang"
+                                                else -> "rendah (nama file saja)"
+                                            }
+                                        } ?: "") +
                                         ". Bagikan Aman membersihkan label ini dari salinan.",
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
@@ -1365,17 +1375,55 @@ private fun PhotoPage(
             onError = { loadError = true },
             onSuccess = { loadError = false },
         )
-        if (loadError) {
-            Text(
-                t(
-                    "This photo cannot be opened. The file may have been " +
-                        "deleted or its permission revoked.",
-                    "Foto tidak bisa dibuka. Berkas mungkin sudah " +
-                        "dihapus atau izinnya dicabut.",
-                ),
-                color = Color.White,
+        if (loadError || item.needsExternalDecoder) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.padding(32.dp),
-            )
+            ) {
+                Text(
+                    item.formatExt.ifEmpty { "FILE" },
+                    color = Color.White,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (item.needsExternalDecoder) {
+                        t(
+                            "Raya cannot decode this format on this device yet. " +
+                                "Open it with another app, or use Share to send the original file.",
+                            "Raya belum bisa membuka format ini di perangkat ini. " +
+                                "Buka dengan aplikasi lain, atau pakai Bagikan untuk mengirim berkas aslinya.",
+                        )
+                    } else {
+                        t(
+                            "This photo cannot be opened. The file may have been " +
+                                "deleted or its permission revoked.",
+                            "Foto tidak bisa dibuka. Berkas mungkin sudah " +
+                                "dihapus atau izinnya dicabut.",
+                        )
+                    },
+                    color = Color.White,
+                )
+                Spacer(Modifier.height(14.dp))
+                androidx.compose.material3.Button(onClick = {
+                    val intent = android.content.Intent(
+                        android.content.Intent.ACTION_VIEW,
+                    ).apply {
+                        setDataAndType(item.uri, item.mimeType)
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent.createChooser(
+                                intent, t("Open with", "Buka dengan"),
+                            ),
+                        )
+                    }
+                }) {
+                    Text(t("Open with another app", "Buka dengan aplikasi lain"))
+                }
+            }
         }
     }
 }

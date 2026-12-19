@@ -33,8 +33,17 @@ object MediaRepository {
         MediaStore.Files.FileColumns.DATE_EXPIRES,
     )
 
+    // Format baru (JXL/TIFF/DNG/SVG/MKV...) sering terindeks MediaStore
+    // dengan MEDIA_TYPE_NONE/DOCUMENT, jadi ikut diambil lewat MIME agar
+    // tidak hilang diam-diam dari timeline. Yang tidak bisa didecode
+    // perangkat ditampilkan jujur sebagai tile format + buka eksternal.
+    private const val EXTRA_MIMES =
+        "'image/jxl','image/tiff','image/svg+xml','image/x-adobe-dng'," +
+            "'image/x-canon-cr2','image/x-nikon-nef','image/x-sony-arw'," +
+            "'video/x-matroska','video/webm','video/quicktime'"
     private const val selection =
-        "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)"
+        "(${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?) OR " +
+            "${MediaStore.Files.FileColumns.MIME_TYPE} IN (" + EXTRA_MIMES + "))"
 
     private val selectionArgs = arrayOf(
         MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
@@ -145,12 +154,16 @@ object MediaRepository {
         val result = ArrayList<MediaItem>(c.count.coerceAtLeast(0))
         while (c.moveToNext()) {
             val id = c.longAt(iId)
+            val mime = c.stringAt(iMime, "")
             val isVideo = c.intAt(iType) ==
-                MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
-            val base = if (isVideo) {
-                MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-            } else {
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO ||
+                mime.startsWith("video/")
+            val base = when {
+                c.intAt(iType) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO ->
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                c.intAt(iType) == MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE ->
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                else -> MediaStore.Files.getContentUri("external")
             }
             result += MediaItem(
                 id = id,
@@ -163,7 +176,7 @@ object MediaRepository {
                 height = c.intAt(iHeight),
                 durationMs = c.longAt(iDuration),
                 bucketId = c.longAt(iBucketId),
-                bucketName = intern(c.stringAt(iBucketName, "Lainnya")),
+                bucketName = intern(c.stringAt(iBucketName, t("Other", "Lainnya"))),
                 mimeType = intern(
                     c.stringAt(iMime, if (isVideo) "video/*" else "image/*"),
                 ),

@@ -475,6 +475,7 @@ private fun GridCell(
             showDurationBadge = settings.badgeDuration,
             showFormatBadge = settings.badgeFormat,
             sizePx = cellSizePx,
+            animateGif = settings.gifAutoplay,
         )
         if (!selectionMode && (settings.badgeGps || settings.badgeAi)) {
             val context = LocalContext.current

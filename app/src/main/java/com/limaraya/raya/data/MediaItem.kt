@@ -41,6 +41,14 @@ data class MediaItem(
             relativePath.contains("screenshot", ignoreCase = true) ||
             name.startsWith("Screenshot", ignoreCase = true)
     val isGif: Boolean = mimeType.equals("image/gif", ignoreCase = true)
+    /** Ekstensi huruf besar tanpa titik, mis. JXL, DNG, MKV. */
+    val formatExt: String = name.substringAfterLast('.', "").uppercase()
+    val isAnimated: Boolean =
+        isGif || mimeType.equals("image/webp", ignoreCase = true) ||
+            formatExt == "GIF" || formatExt == "WEBP"
+    /** Format yang decoder Android/Coil bawaan umumnya tidak bisa buka. */
+    val needsExternalDecoder: Boolean =
+        formatExt in setOf("JXL", "TIFF", "TIF", "SVG", "DNG", "CR2", "CR3", "NEF", "ARW", "ORF", "RW2", "RAF")
 }
 
 @Immutable

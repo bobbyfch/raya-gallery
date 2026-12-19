@@ -24,6 +24,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Scale
+import coil3.gif.repeatCount
 import com.limaraya.raya.R
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.formatDuration
@@ -57,15 +58,24 @@ fun MediaThumb(
     showDurationBadge: Boolean = true,
     showFormatBadge: Boolean = false,
     sizePx: Int = 0,
+    animateGif: Boolean = true,
 ) {
     val context = LocalContext.current
-    val request = remember(item.uri, sizePx) {
+    val request = remember(item.uri, sizePx, animateGif) {
         ImageRequest.Builder(context)
             .data(item.uri)
             // Singkat saja: crossfade panjang terasa seperti lag saat
             // scroll cepat; dari cache memori Coil melewatinya sendiri.
             .crossfade(120)
             .diskCacheKey("thumb-${item.uri}")
+            .apply {
+                if (item.isAnimated) {
+                    // GIF/WebP animated: autoplay+loop bila setting on;
+                    // off = frame pertama statis (repeatCount 0 tidak
+                    // menghentikan frame, jadi pakai decoder statis).
+                    if (animateGif) repeatCount(-1)
+                }
+            }
             .apply {
                 if (sizePx > 0) {
                     size(sizePx, sizePx)
@@ -83,12 +93,25 @@ fun MediaThumb(
             .clip(RoundedCornerShape(cornerRadius.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        AsyncImage(
-            model = request,
-            contentDescription = contentDescription,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-        )
+        if (item.needsExternalDecoder) {
+            // Format yang decoder bawaan tidak bisa buka (JXL/TIFF/RAW/SVG):
+            // tile jujur berisi ekstensi, bukan kotak kosong/crash.
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    item.formatExt.ifEmpty { "FILE" },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                )
+            }
+        } else {
+            AsyncImage(
+                model = request,
+                contentDescription = contentDescription,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        }
         if (item.isVideo && showDurationBadge) {
             Row(
                 Modifier

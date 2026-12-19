@@ -4,7 +4,7 @@ What changed in each version, written for users. GitHub release
 descriptions are taken automatically from the matching version section
 in this file.
 
-## Unreleased — behaviour fixes, named accents
+## Unreleased — behaviour, AI labels, formats, GIF
 
 In the latest Nightly (0.5.0 in development); not a milestone
 Release until tested on a real device.
@@ -21,6 +21,18 @@ Release until tested on a real device.
   app consistently, switches and sliders included.
 - English mode is English everywhere, Indonesian mode is
   Indonesian everywhere, including Clean up, Vault, and Memories.
+- AI labels updated (database 2026-12-19): Seedream, Flux,
+  Ideogram, Leonardo, Recraft, Runway, Kling, Veo, Pika, Luma,
+  Hailuo, Wan, Hunyuan, and Qwen Image are recognized, and a
+  Seedream file no longer gets mislabeled as Grok. Photo details
+  show the software mark, the evidence, and how confident the
+  detection is.
+- More files show up in your library: JPEG XL, TIFF, DNG/RAW,
+  SVG, MKV, and WebM are indexed instead of silently missing.
+  Formats this device cannot decode show an honest format tile
+  and can be opened in another app.
+- Animated GIF and WebP play and loop in the grid and viewer.
+  Turn it off in Settings → Viewer if you prefer still frames.
 
 ## Earlier nightly — bilingual, smarter badges, photo editor
 

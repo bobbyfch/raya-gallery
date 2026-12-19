@@ -193,6 +193,7 @@ data class RayaSettings(
     val infoPanelDefault: Boolean = false,
     val maxZoom: Float = 6f,
     val autoplayVideo: Boolean = true,
+    val gifAutoplay: Boolean = true,
     val loopVideo: Boolean = false,
     val muteVideoStart: Boolean = false,
     val autoPip: Boolean = true,
@@ -250,6 +251,7 @@ data class RayaSettings(
         "infoPanelDefault" to infoPanelDefault.toString(),
         "maxZoom" to maxZoom.toString(),
         "autoplayVideo" to autoplayVideo.toString(),
+        "gifAutoplay" to gifAutoplay.toString(),
         "loopVideo" to loopVideo.toString(),
         "muteVideoStart" to muteVideoStart.toString(),
         "autoPip" to autoPip.toString(),
@@ -343,6 +345,7 @@ data class RayaSettings(
                 infoPanelDefault = b("infoPanelDefault", d.infoPanelDefault),
                 maxZoom = f("maxZoom", d.maxZoom).coerceIn(2f, 12f),
                 autoplayVideo = b("autoplayVideo", d.autoplayVideo),
+                gifAutoplay = b("gifAutoplay", d.gifAutoplay),
                 loopVideo = b("loopVideo", d.loopVideo),
                 muteVideoStart = b("muteVideoStart", d.muteVideoStart),
                 autoPip = b("autoPip", d.autoPip),
@@ -547,7 +550,7 @@ enum class SettingsSection(val keys: Set<String>) {
     ),
     Viewer(
                 setOf(
-            "showFilmstrip", "infoPanelDefault", "maxZoom", "autoplayVideo", "loopVideo",
+            "showFilmstrip", "infoPanelDefault", "maxZoom", "autoplayVideo", "gifAutoplay", "loopVideo",
             "muteVideoStart", "autoPip", "seekStepSeconds", "gestureVolume",
             "gestureBrightness", "keepScreenOnVideo",
         ),
