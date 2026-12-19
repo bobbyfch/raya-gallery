@@ -267,7 +267,12 @@ fun TimelineScreen(
                 }
                 FilterChip(
                     selected = filter == option,
-                    onClick = { vm.setFilter(option) },
+                    onClick = {
+                        if (filter != option) {
+                            vm.clearSelection()
+                            vm.setFilter(option)
+                        }
+                    },
                     interactionSource = chipInteraction,
                     modifier = Modifier.pressScale(chipInteraction),
                     label = { Text(option.label) },

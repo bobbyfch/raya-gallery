@@ -138,4 +138,15 @@ class GestureLogicTest {
         assertEquals(0f, x, 0.001f)
         assertEquals(0f, y, 0.001f)
     }
+
+    @Test
+    fun fastScrollDeltasStayOnTrackAndCanReachFirstAndLastPhoto() {
+        assertEquals(0.5f, scrubFractionAfterDrag(0.25f, 187.5f, 750f), 0.001f)
+        assertEquals(0f, scrubFractionAfterDrag(0.5f, -999f, 750f), 0.001f)
+        assertEquals(1f, scrubFractionAfterDrag(0.5f, 999f, 750f), 0.001f)
+        assertEquals(0.5f, scrubFractionAfterDrag(0.5f, 999f, 0f), 0.001f)
+        assertEquals(0, scrubTargetIndex(0f, 10_000))
+        assertEquals(9_999, scrubTargetIndex(1f, 10_000))
+        assertEquals(0, scrubTargetIndex(1f, 0))
+    }
 }

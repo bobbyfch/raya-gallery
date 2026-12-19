@@ -4,7 +4,14 @@ What changed in each version, written for users. GitHub release
 descriptions are taken automatically from the matching version section
 in this file.
 
-## Unreleased · Photo editor
+## Unreleased · Albums and Android controls
+
+- Smart Albums now use a dedicated create control and show their matching photos, not a list of filenames. Existing rules can be edited or removed without deleting photos.
+- The editor opens on Presets, with coded photo swatches and a dedicated Strength adjustment. Other editing tools open one control at a time.
+- Search, cleanup, file actions and Settings use consistent Android controls. Taps near the gallery edge are no longer taken by an invisible fast-scroll track.
+- Opening a shared photo works when the permitted library is empty. Automatic update checks wait for saved settings.
+
+## Earlier Nightly · Photo editor
 
 - Fixed an editor regression that left the photo stuck on a loading spinner. Unreadable photos now show an error and a retry action.
 - More room for the photo, with a separate tool panel on larger windows and direct before/after comparison.

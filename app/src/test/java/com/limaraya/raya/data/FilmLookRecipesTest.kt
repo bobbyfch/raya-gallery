@@ -111,4 +111,15 @@ class FilmLookRecipesTest {
         assertEquals(neutral[0], neutral[1], 0.001f)
         assertEquals(neutral[1], neutral[2], 0.001f)
     }
+    @Test fun displayCodesDoNotChangeStorageIdsOrCollide() {
+        val codes = FilmFilters.all.map { FilmFilters.displayCode(it.id) }
+        assertEquals(220, codes.toSet().size)
+        assertTrue(codes.all { it.matches(Regex("[A-Z]{2}[0-9]{2}")) })
+        assertEquals("LR01", FilmFilters.displayCode("utara-es"))
+        assertEquals("EV01", FilmFilters.displayCode("siang-jujur"))
+        assertEquals("BW01", FilmFilters.displayCode(FilmFilters.byFamily("Monochrome").first().id))
+        assertEquals("00", FilmFilters.displayCode(null))
+        assertEquals("utara-es", FilmFilters.byId("utara-es")?.id)
+    }
+
 }

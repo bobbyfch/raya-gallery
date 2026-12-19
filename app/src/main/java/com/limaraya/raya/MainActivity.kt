@@ -75,11 +75,13 @@ import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.limaraya.raya.data.AppLock
 import com.limaraya.raya.ui.components.UpdateDialog
 import com.limaraya.raya.data.shouldAutoCheck
 import com.limaraya.raya.data.Updater
+import com.limaraya.raya.data.PrefsStore
 import com.limaraya.raya.data.ReleaseInfo
 import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.t
@@ -287,10 +289,12 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
     val prefs by vm.prefs.collectAsState()
     var updateInfo by remember { mutableStateOf<ReleaseInfo?>(null) }
     LaunchedEffect(prefs.settings.updateAutoCheck, prefs.settings.updateChannel) {
-        if (prefs.settings.updateAutoCheck &&
+        val savedUpdate = PrefsStore(context.applicationContext).prefs.first().settings
+        if (savedUpdate.updateAutoCheck &&
+            savedUpdate.updateChannel == prefs.settings.updateChannel &&
             shouldAutoCheck(Updater.lastCheckMs(context), System.currentTimeMillis())
         ) {
-            val info = Updater.check(context, prefs.settings.updateChannel)
+            val info = Updater.check(context, savedUpdate.updateChannel)
             if (info != null && Updater.shouldPopup(context, info.apkName)) {
                 Updater.markPopupShown(context, info.apkName)
                 updateInfo = info
@@ -391,9 +395,10 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
     }
 
     val allItems by vm.items.collectAsState()
+    val libraryLoading by vm.loading.collectAsState()
     var viewHandled by remember { mutableStateOf(false) }
-    LaunchedEffect(viewUri, allItems) {
-        if (viewUri != null && !viewHandled && allItems.isNotEmpty()) {
+    LaunchedEffect(viewUri, allItems, libraryLoading) {
+        if (viewUri != null && viewUri.scheme == "content" && !viewHandled && !libraryLoading) {
             viewHandled = true
             val found = allItems.firstOrNull { it.uri == viewUri }
             if (found != null) {

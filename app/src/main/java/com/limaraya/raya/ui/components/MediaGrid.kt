@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -52,7 +51,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -70,11 +68,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -98,11 +100,14 @@ import com.limaraya.raya.data.adaptiveGridColumns
 import kotlinx.coroutines.ensureActive
 import com.limaraya.raya.data.monthLabel
 import com.limaraya.raya.data.pinchTargetColumns
+import com.limaraya.raya.data.scrubFractionAfterDrag
+import com.limaraya.raya.data.scrubTargetIndex
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -148,10 +153,11 @@ fun MediaGrid(
     }
     val locale = I18n.locale
     val zone = java.time.ZoneId.systemDefault()
-    val prepared by produceState<Pair<List<MediaItem>, List<GridEntry>>?>(
-        null, items, Triple(group, locale, zone),
+    val mediaEpoch = remember(items) { Any() }
+    val prepared by produceState<Pair<Any, List<GridEntry>>?>(
+        null, mediaEpoch, Triple(group, locale, zone),
     ) {
-        value = items to withContext(Dispatchers.Default) {
+        value = mediaEpoch to withContext(Dispatchers.Default) {
             val out = ArrayList<GridEntry>(items.size + 16)
             var lastBucket: Long? = null
             items.forEachIndexed { index, item ->
@@ -175,7 +181,14 @@ fun MediaGrid(
         }
     }
     val entries = prepared?.second.orEmpty()
+    val scrubRequests = remember(entries) { Channel<Int>(Channel.CONFLATED) }
     val gridState = rememberLazyGridState()
+    LaunchedEffect(scrubRequests) {
+        for (index in scrubRequests) {
+            // Last request wins when a rapid swipe emits several updates per frame.
+            gridState.requestScrollToItem(index)
+        }
+    }
     // Kembali dari viewer: pastikan thumbnail item yang terakhir dibuka
     // terkomposisi (scroll snap bila di luar layar) SEBELUM morph
     // shared-element berjalan. Dulu grid diam di posisi lama; sesudah
@@ -198,7 +211,6 @@ fun MediaGrid(
     }
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
 
     // Ukuran decode thumbnail = lebar sel grid (dibucket ke kelipatan 64px
     // agar pinch ganti kolom tidak mengacak kunci cache berlebihan).
@@ -226,15 +238,20 @@ fun MediaGrid(
     val currentOnOpen by rememberUpdatedState(onOpen)
     val currentOnToggleSelect by rememberUpdatedState(onToggleSelect)
     val currentOnStartSelection by rememberUpdatedState(onStartSelection)
-    val stableOnOpen = remember { { item: MediaItem -> currentOnOpen(item) } }
-    val stableOnToggleSelect = remember { { item: MediaItem -> currentOnToggleSelect(item) } }
-    val stableOnStartSelection = remember { { item: MediaItem -> currentOnStartSelection(item) } }
-
+    val currentReady by rememberUpdatedState(prepared?.first === mediaEpoch)
+    val stableOnOpen: (MediaItem) -> Unit = remember {
+        { item: MediaItem -> if (currentReady) currentOnOpen(item) }
+    }
+    val stableOnToggleSelect: (MediaItem) -> Unit = remember {
+        { item: MediaItem -> if (currentReady) currentOnToggleSelect(item) }
+    }
     val hold = remember { GridHold() }
-    val stableOnHold = remember {
-        { item: MediaItem ->
-            hold.note(item.key, !hold.selectionAtDown)
-            if (!hold.selectionAtDown) stableOnStartSelection(item)
+    val stableOnHold: (MediaItem, Boolean) -> Unit = remember {
+        { item: MediaItem, wasSelecting: Boolean ->
+            if (currentReady) {
+                hold.note(item.key, !wasSelecting)
+                if (!wasSelecting) currentOnStartSelection(item)
+            }
         }
     }
     val prefetched = remember(gridState, entries, cellSizePx) { mutableSetOf<Int>() }
@@ -274,7 +291,7 @@ fun MediaGrid(
     }
 
     val hitCell: (Offset) -> GridEntry.Cell? = hit@{ offset ->
-        if (prepared?.first !== items) return@hit null
+        if (prepared?.first !== mediaEpoch) return@hit null
         val layout = gridState.layoutInfo
         val y = offset.y + layout.viewportStartOffset
         layout.visibleItemsInfo.firstOrNull { info ->
@@ -285,11 +302,12 @@ fun MediaGrid(
     var edgeDrag by remember { mutableStateOf<GridEdgeDrag?>(null) }
     val currentHitCell by rememberUpdatedState(hitCell)
     val currentDragSelect by rememberUpdatedState(onDragSelect)
-    LaunchedEffect(gridState, entries, edgeDrag?.anchor) {
-        if (edgeDrag == null) return@LaunchedEffect
+    LaunchedEffect(gridState, mediaEpoch, edgeDrag?.anchor) {
+        if (edgeDrag?.epoch !== mediaEpoch) return@LaunchedEffect
         while (true) {
             withFrameNanos { }
             val drag = edgeDrag ?: break
+            if (drag.epoch !== mediaEpoch) break
             if (gridState.scrollBy(drag.delta) == 0f) continue
             val target = currentHitCell(drag.position)?.flatIndex ?: continue
             if (target != hold.lastTarget) {
@@ -313,6 +331,7 @@ fun MediaGrid(
         flatIndexAt = { hitCell(it)?.flatIndex },
         keyAt = { hitCell(it)?.item?.key },
         hold = hold,
+        gestureEpoch = mediaEpoch,
         onDragEdge = { edgeDrag = it },
     )
 
@@ -349,6 +368,7 @@ fun MediaGrid(
                         entry.label,
                         Modifier
                             .animateItem()
+                            .semantics { heading() }
                             .padding(start = 14.dp, top = 20.dp, bottom = 8.dp),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
@@ -372,14 +392,11 @@ fun MediaGrid(
             }
         }
 
-        if (!selectionMode && entries.size > 60) {
+        if (!selectionMode && prepared?.first === mediaEpoch && entries.size > 60) {
             FastScrollHandle(
                 gridState = gridState,
                 entries = entries,
-                items = items,
-                onScrub = { targetIndex ->
-                    scope.launch { gridState.scrollToItem(targetIndex) }
-                },
+                onScrub = { targetIndex -> scrubRequests.trySend(targetIndex) },
                 onMonthChange = {
                     if (settings.haptics) {
                         haptics.performHapticFeedback(
@@ -411,7 +428,7 @@ private fun GridCell(
     animatedVisibilityScope: AnimatedVisibilityScope?,
     onOpen: (MediaItem) -> Unit,
     onToggleSelect: (MediaItem) -> Unit,
-    onStartSelection: (MediaItem) -> Unit,
+    onStartSelection: (MediaItem, Boolean) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     val motionMode = LocalMotionMode.current
@@ -460,7 +477,7 @@ private fun GridCell(
                     if (settings.haptics) {
                         haptics.performHapticFeedback(hapticType(settings.hapticIntensity, longPress = true))
                     }
-                    onStartSelection(item)
+                    onStartSelection(item, selectionMode)
                 },
             ),
     ) {
@@ -606,27 +623,28 @@ private fun GridCell(
 
 internal class GridHold {
     var lastTarget: Int? = null
-    var selectionAtDown = false
+    private var downKey: String? = null
     var key: String? = null
         private set
     var forceAdd = false
         private set
 
-    fun begin(selecting: Boolean) {
-        selectionAtDown = selecting
+    fun begin(itemKey: String?) {
+        downKey = itemKey
         lastTarget = null
         key = null
         forceAdd = false
     }
 
     fun note(itemKey: String, add: Boolean) {
+        if (itemKey != downKey) return
         key = itemKey
         forceAdd = add
     }
 }
 
 internal data class GridEdgeDrag(
-    val anchor: Int, val position: Offset, val delta: Float, val forceAdd: Boolean,
+    val anchor: Int, val position: Offset, val delta: Float, val forceAdd: Boolean, val epoch: Any?,
 )
 
 @Composable
@@ -634,24 +652,24 @@ internal fun rememberGridGestureModifier(
     columns: Int,
     minColumns: Int,
     maxColumns: Int,
-    selectionMode: Boolean,
+    @Suppress("UNUSED_PARAMETER") selectionMode: Boolean,
     onColumnsChange: (Int) -> Unit,
     onPinchStep: () -> Unit,
     onDragSelect: ((Int, Int, Boolean, Boolean) -> Unit)?,
     flatIndexAt: ((Offset) -> Int?)?,
     keyAt: ((Offset) -> String?)? = null,
     hold: GridHold? = null,
+    gestureEpoch: Any? = null,
     onDragEdge: ((GridEdgeDrag?) -> Unit)? = null,
 ): Modifier {
     val currentColumns by rememberUpdatedState(columns)
-    val currentSelectionMode by rememberUpdatedState(selectionMode)
     val currentOnColumnsChange by rememberUpdatedState(onColumnsChange)
     val currentOnPinchStep by rememberUpdatedState(onPinchStep)
     val currentOnDragSelect by rememberUpdatedState(onDragSelect)
     val currentFlatIndexAt by rememberUpdatedState(flatIndexAt)
     val currentKeyAt by rememberUpdatedState(keyAt)
     val currentOnDragEdge by rememberUpdatedState(onDragEdge)
-    return Modifier.pointerInput(hold) {
+    return Modifier.pointerInput(hold, gestureEpoch) {
         try {
             awaitPointerEventScope {
                 var downId: PointerId? = null
@@ -697,6 +715,7 @@ internal fun rememberGridGestureModifier(
                         dragging = false
                         pinchDistance = null
                         pinchUntilAllUp = false
+                        hold?.begin(null)
                         continue
                     }
                     val change = pressed.single()
@@ -705,12 +724,13 @@ internal fun rememberGridGestureModifier(
                         continue
                     }
                     if (downId != change.id) {
+                        if (change.previousPressed) continue
                         downId = change.id
                         start = change.position
                         anchor = currentFlatIndexAt?.invoke(start)
                         startingKey = currentKeyAt?.invoke(start)
                         dragging = false
-                        hold?.begin(currentSelectionMode)
+                        hold?.begin(startingKey)
                         continue
                     }
                     val from = anchor ?: continue
@@ -741,63 +761,68 @@ internal fun rememberGridGestureModifier(
                         Offset(change.position.x, change.position.y.coerceIn(guard, maxOf(guard, size.height - guard))),
                         delta,
                         forceAdd,
+                        gestureEpoch,
                     ))
                 }
             }
         } finally {
+            hold?.begin(null)
             currentOnDragEdge?.invoke(null)
         }
     }
 }
 
-/**
- * Scrubber fast-scroll di tepi kanan. Thumb mengikuti posisi scroll
- * saat tidak diseret; label bulan mengikuti jari pada tinggi layar
- * sebenarnya (dulu offset label tetap 600px, meleset di layar tinggi).
- */
 @Composable
 private fun FastScrollHandle(
     gridState: LazyGridState,
     entries: List<GridEntry>,
-    items: List<MediaItem>,
     onScrub: (entryIndex: Int) -> Unit,
     onMonthChange: () -> Unit = {},
 ) {
     val density = LocalDensity.current
+    val currentOnScrub by rememberUpdatedState(onScrub)
+    val thumbHeight = 56.dp
+    val thumbHeightPx = with(density) { thumbHeight.toPx() }
     var dragging by remember { mutableStateOf(false) }
+    var keepVisible by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
-    var containerHeightPx by remember { mutableFloatStateOf(0f) }
-    val scrolling by remember {
+    var containerHeightPx by remember { mutableStateOf(0f) }
+    val scrolling by remember(gridState) {
         derivedStateOf { gridState.isScrollInProgress }
     }
-    val scrollFraction by remember(entries.size) {
+    LaunchedEffect(scrolling, dragging) {
+        if (scrolling || dragging) {
+            keepVisible = true
+        } else {
+            delay(750)
+            keepVisible = false
+        }
+    }
+    val scrollFraction by remember(gridState, entries.size) {
         derivedStateOf {
-            if (entries.size <= 1) {
-                0f
-            } else {
-                (gridState.firstVisibleItemIndex.toFloat() /
-                    (entries.size - 1)).coerceIn(0f, 1f)
-            }
+            val maxFirst = (gridState.layoutInfo.totalItemsCount -
+                gridState.layoutInfo.visibleItemsInfo.count { it.index >= gridState.firstVisibleItemIndex })
+                .coerceAtLeast(1)
+            (gridState.firstVisibleItemIndex.toFloat() / maxFirst).coerceIn(0f, 1f)
         }
     }
     val fraction = if (dragging) dragFraction else scrollFraction
-    val label = remember(fraction, items) {
-        if (items.isEmpty()) ""
-        else monthLabel(items[(fraction * (items.size - 1)).roundToInt()
-            .coerceIn(0, items.size - 1)].sortTimeMs)
+    val trackPx = (containerHeightPx - thumbHeightPx).coerceAtLeast(0f)
+    val label = if (!dragging) "" else remember(fraction, entries) {
+        val index = scrubTargetIndex(fraction, entries.size)
+        val cell = (entries.getOrNull(index) as? GridEntry.Cell)
+            ?: (entries.getOrNull(index + 1) as? GridEntry.Cell)
+        cell?.item?.let { monthLabel(it.sortTimeMs) }.orEmpty()
     }
-    // Tick haptic halus tiap label bulan berganti saat scrub.
     var lastLabel by remember { mutableStateOf("") }
     LaunchedEffect(label, dragging) {
-        if (dragging && label.isNotEmpty() && lastLabel.isNotEmpty() &&
-            label != lastLabel
-        ) {
+        if (dragging && label.isNotEmpty() && lastLabel.isNotEmpty() && label != lastLabel) {
             onMonthChange()
         }
         lastLabel = label
     }
     AnimatedVisibility(
-        visible = dragging || scrolling,
+        visible = (dragging || scrolling || keepVisible) && entries.size > 1,
         enter = fadeIn(),
         exit = fadeOut(),
         modifier = Modifier.fillMaxSize(),
@@ -807,18 +832,12 @@ private fun FastScrollHandle(
                 .fillMaxSize()
                 .onSizeChanged { containerHeightPx = it.height.toFloat() },
         ) {
-            if (dragging && label.isNotEmpty()) {
+            if (label.isNotEmpty()) {
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
                         .offset {
-                            IntOffset(
-                                x = with(density) { (-44).dp.roundToPx() },
-                                y = (fraction *
-                                    (containerHeightPx -
-                                        with(density) { 48.dp.toPx() }))
-                                    .roundToInt().coerceAtLeast(0),
-                            )
+                            IntOffset((-48).dp.roundToPx(), (fraction * trackPx).roundToInt())
                         }
                         .clip(RoundedCornerShape(14.dp))
                         .background(MaterialTheme.colorScheme.primaryContainer)
@@ -831,54 +850,47 @@ private fun FastScrollHandle(
                     )
                 }
             }
+            // Only the visible thumb has a hit target. The rest of the last
+            // column remains owned by the normal grid taps and swipes.
             Box(
                 Modifier
-                    .align(Alignment.CenterEnd)
-                    .fillMaxHeight()
-                    .width(30.dp)
-                    .pointerInput(entries) {
-                        detectDragGestures(
-                            onDragStart = { offset ->
-                                dragging = true
-                                dragFraction =
-                                    (offset.y / size.height).coerceIn(0f, 1f)
-                                onScrub(
-                                    (dragFraction * (entries.size - 1))
-                                        .roundToInt(),
-                                )
-                            },
-                            onDragEnd = { dragging = false },
-                            onDragCancel = { dragging = false },
-                            onDrag = { change, _ ->
-                                change.consume()
-                                dragFraction =
-                                    (change.position.y / size.height)
-                                        .coerceIn(0f, 1f)
-                                onScrub(
-                                    (dragFraction * (entries.size - 1))
-                                        .roundToInt(),
-                                )
-                            },
-                        )
+                    .align(Alignment.TopEnd)
+                    .offset { IntOffset(0, (fraction * trackPx).roundToInt()) }
+                    .size(width = 48.dp, height = thumbHeight)
+                    .semantics {
+                        contentDescription = t("Fast scroll", "Gulir cepat")
+                        progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                        setProgress { progress ->
+                            currentOnScrub(scrubTargetIndex(progress, entries.size))
+                            true
+                        }
+                    }
+                    .pointerInput(entries, trackPx) {
+                        try {
+                            detectVerticalDragGestures(
+                                onDragStart = {
+                                    dragFraction = scrollFraction
+                                    dragging = true
+                                },
+                                onDragEnd = { dragging = false },
+                                onDragCancel = { dragging = false },
+                                onVerticalDrag = { change, delta ->
+                                    change.consume()
+                                    dragFraction = scrubFractionAfterDrag(dragFraction, delta, trackPx)
+                                    currentOnScrub(scrubTargetIndex(dragFraction, entries.size))
+                                },
+                            )
+                        } finally {
+                            dragging = false
+                        }
                     },
+                contentAlignment = Alignment.CenterEnd,
             ) {
-                // Thumb pendek yang posisinya mencerminkan fraction,
-                // bukan batang tetap setengah layar.
                 Box(
                     Modifier
-                        .align(Alignment.TopEnd)
                         .padding(end = 4.dp)
-                        .offset {
-                            val thumbPx = with(density) { 56.dp.toPx() }
-                            IntOffset(
-                                x = 0,
-                                y = (fraction *
-                                    (containerHeightPx - thumbPx))
-                                    .roundToInt().coerceAtLeast(0),
-                            )
-                        }
                         .width(5.dp)
-                        .height(56.dp)
+                        .height(thumbHeight)
                         .clip(RoundedCornerShape(3.dp))
                         .background(
                             MaterialTheme.colorScheme.onSurface.copy(

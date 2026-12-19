@@ -64,6 +64,7 @@ import com.limaraya.raya.data.dayLabel
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.ui.components.EmptyState
+import com.limaraya.raya.ui.components.NativeIconAction
 import com.limaraya.raya.data.SelectionActionId
 import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.pressScale
@@ -331,9 +332,10 @@ fun CleanupScreen(
                 } else {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
-                TextButton(onClick = { scanJob?.cancel() }) {
-                    Text(t("Cancel scan", "Batalkan pemindaian"))
-                }
+                NativeIconAction(
+                    R.drawable.ic_close, t("Cancel scan", "Batalkan pemindaian"),
+                    onClick = { scanJob?.cancel() },
+                )
             }
         }
         scanMessage?.let { message ->
@@ -833,9 +835,10 @@ private fun GroupList(
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleSmall,
             )
-            TextButton(onClick = onSelectAll) {
-                Text(selectAllLabel)
-            }
+            NativeIconAction(
+                R.drawable.ic_done_all, selectAllLabel,
+                onClick = onSelectAll, tonal = true,
+            )
         }
         LazyColumn(
             Modifier
@@ -971,12 +974,10 @@ private fun GroupList(
                                         fontWeight = FontWeight.Bold,
                                     )
                                 } else {
-                                    TextButton(
-                                        onClick = { onSetKeeper(group, item) },
-                                        modifier = Modifier.height(48.dp),
-                                    ) {
-                                        Text(t("Keep this one", "Simpan ini"))
-                                    }
+                                    NativeIconAction(
+                                        R.drawable.ic_check, t("Keep this one", "Simpan ini"),
+                                        onClick = { onSetKeeper(group, item) }, tonal = true,
+                                    )
                                 }
                             }
                         }
@@ -1090,15 +1091,13 @@ private fun ReviewList(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    TextButton(onClick = { onSelectSection(sectionItems) }) {
-                        Text(
-                            if (sectionItems.all { it.key in selectedKeys }) {
-                                t("Deselect all", "Batalkan semua")
-                            } else {
-                                t("Select all", "Pilih semua")
-                            },
-                        )
-                    }
+                    val allMarked = sectionItems.all { it.key in selectedKeys }
+                    NativeIconAction(
+                        if (allMarked) R.drawable.ic_close else R.drawable.ic_done_all,
+                        if (allMarked) t("Deselect all", "Batalkan semua")
+                        else t("Select all", "Pilih semua"),
+                        onClick = { onSelectSection(sectionItems) },
+                    )
                 }
             }
             items(

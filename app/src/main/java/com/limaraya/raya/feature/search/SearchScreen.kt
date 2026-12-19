@@ -25,7 +25,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -44,6 +43,7 @@ import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.searchMedia
 import com.limaraya.raya.ui.components.EmptyState
+import com.limaraya.raya.ui.components.NativeIconAction
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.data.SelectionActionId
@@ -242,9 +242,10 @@ fun SearchScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(onClick = vm::clearSearchHistory) {
-                                Text(t("Delete", "Hapus"))
-                            }
+                            NativeIconAction(
+                                R.drawable.ic_delete, t("Clear search history", "Hapus riwayat pencarian"),
+                                onClick = vm::clearSearchHistory,
+                            )
                         }
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),

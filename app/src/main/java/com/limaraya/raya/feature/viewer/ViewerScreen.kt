@@ -123,6 +123,8 @@ import com.limaraya.raya.data.videoPosterSharedElementEnabled
 import com.limaraya.raya.data.viewerSharedElementEnabled
 import com.limaraya.raya.data.zoomOffsetForTap
 import com.limaraya.raya.ui.components.GlassSurface
+import com.limaraya.raya.ui.components.NativeIconAction
+import com.limaraya.raya.ui.components.NativeActionRow
 import com.limaraya.raya.ui.components.AiBrandMark
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
@@ -897,19 +899,23 @@ private fun InfoSheet(
                 exif.location?.let { location ->
                     DetailGroup(t("Location", "Lokasi"))
                     InfoRow(t("Coordinates", "Koordinat"), location)
-                    TextButton(
-                        onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    android.content.Intent(
-                                        android.content.Intent.ACTION_VIEW,
-                                        android.net.Uri.parse("geo:$location?q=$location"),
-                                    ),
-                                )
-                            }
-                        },
+                    NativeActionRow(
+                        R.drawable.ic_location_on,
+                        t("Open in maps app", "Buka di aplikasi peta"),
                     ) {
-                        Text(t("Open in maps app", "Buka di aplikasi peta"))
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse("geo:$location?q=$location"),
+                                ),
+                            )
+                        }.onFailure {
+                            android.widget.Toast.makeText(
+                                context, t("No maps app available", "Tidak ada aplikasi peta"),
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        }
                     }
                 }
             }
@@ -1857,7 +1863,10 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
         label = { Text(t("Caption / note", "Caption / catatan")) },
         modifier = Modifier.fillMaxWidth(),
     )
-    TextButton(
+    NativeIconAction(
+        icon = R.drawable.ic_check,
+        label = t("Save tags and note", "Simpan tag dan catatan"),
+        tonal = true,
         enabled = metaEdited,
         onClick = {
             vm.setItemMeta(
@@ -1871,13 +1880,13 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
             metaEdited = false
             status = t("Saved", "Tersimpan")
         },
-    ) { Text(t("Save tags and note", "Simpan tag dan catatan")) }
+    )
 
     DetailGroup(t("File actions", "Tindakan file"))
     Column(Modifier.fillMaxWidth()) {
-        FileAction(t("Rename", "Ganti nama")) { showRename = true }
-        FileAction(t("Move or copy to album", "Pindah atau salin ke album")) { showMoveCopy = true }
-        FileAction(t("Set date to today", "Ubah tanggal ke hari ini")) { confirmDate = true }
+        NativeActionRow(R.drawable.ic_native_edit, t("Rename", "Ganti nama")) { showRename = true }
+        NativeActionRow(R.drawable.ic_photo_album, t("Move or copy to album", "Pindah atau salin ke album")) { showMoveCopy = true }
+        NativeActionRow(R.drawable.ic_native_calendar, t("Set date to today", "Ubah tanggal ke hari ini")) { confirmDate = true }
     }
     status?.let {
         Text(it, style = MaterialTheme.typography.bodySmall,
@@ -1939,7 +1948,7 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
             text = {
                 Column(
                     Modifier
-                        .height(420.dp)
+                        .heightIn(max = 420.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
                     albums.filter { it.bucketId != item.bucketId }.forEach { album ->
@@ -1947,9 +1956,9 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
                             Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(album.name, Modifier.weight(1f), maxLines = 1,
+                            Text(album.name, Modifier.weight(1f), maxLines = 2,
                                 overflow = TextOverflow.Ellipsis)
-                            TextButton(onClick = {
+                            NativeIconAction(R.drawable.ic_native_move, t("Move to ${album.name}", "Pindah ke ${album.name}"), onClick = {
                                 showMoveCopy = false
                                 scope.launch {
                                     val path = album.items.firstOrNull()?.relativePath
@@ -1959,8 +1968,8 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
                                         ?: t("Moved to ${album.name}.", "Dipindah ke ${album.name}.")
                                     vm.reload()
                                 }
-                            }) { Text(t("Move", "Pindah")) }
-                            TextButton(onClick = {
+                            })
+                            NativeIconAction(R.drawable.ic_native_copy, t("Copy to ${album.name}", "Salin ke ${album.name}"), onClick = {
                                 showMoveCopy = false
                                 scope.launch {
                                     val path = album.items.firstOrNull()?.relativePath
@@ -1970,7 +1979,7 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
                                         ?: t("Copied to ${album.name}.", "Disalin ke ${album.name}.")
                                     vm.reload()
                                 }
-                            }) { Text(t("Copy", "Salin")) }
+                            })
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -1980,7 +1989,10 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
                         singleLine = true, modifier = Modifier.fillMaxWidth(),
                     )
                     Row {
-                        TextButton(
+                        NativeIconAction(
+                            icon = R.drawable.ic_native_move,
+                            label = t("Move to new album", "Pindah ke album baru"),
+                            tonal = true,
                             enabled = newAlbum.isNotBlank(),
                             onClick = {
                                 showMoveCopy = false
@@ -1991,8 +2003,11 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
                                     vm.reload()
                                 }
                             },
-                        ) { Text(t("Move to new", "Pindah ke baru")) }
-                        TextButton(
+                        )
+                        NativeIconAction(
+                            icon = R.drawable.ic_native_copy,
+                            label = t("Copy to new album", "Salin ke album baru"),
+                            tonal = true,
                             enabled = newAlbum.isNotBlank(),
                             onClick = {
                                 showMoveCopy = false
@@ -2003,7 +2018,7 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
                                     vm.reload()
                                 }
                             },
-                        ) { Text(t("Copy to new", "Salin ke baru")) }
+                        )
                     }
                 }
             },
@@ -2012,16 +2027,5 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
                 TextButton(onClick = { showMoveCopy = false }) { Text(t("Close", "Tutup")) }
             },
         )
-    }
-}
-
-
-@Composable
-private fun FileAction(label: String, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-    ) {
-        Text(label, modifier = Modifier.weight(1f))
     }
 }

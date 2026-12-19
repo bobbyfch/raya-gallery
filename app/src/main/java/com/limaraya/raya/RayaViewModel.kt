@@ -26,6 +26,7 @@ import com.limaraya.raya.data.toggleSelection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -260,29 +261,28 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun doReload() {
         val app = getApplication<Application>()
         val library = MediaRepository.loadLibrary(app)
-        // Diff + pembersihan seleksi di Default, bukan main thread.
-        val (items, trashed, aliveSelection) = withContext(Dispatchers.Default) {
-            val mergedItems = mergeUnchanged(_items.value, library.items)
-            val mergedTrashed = mergeUnchanged(_trashed.value, library.trashed)
-            val alive = if (_selected.value.isEmpty()) {
-                _selected.value
+        val previousItems = _items.value
+        val previousTrashed = _trashed.value
+        val (items, trashed, aliveKeys) = withContext(Dispatchers.Default) {
+            val mergedItems = mergeUnchanged(previousItems, library.items)
+            val mergedTrashed = mergeUnchanged(previousTrashed, library.trashed)
+            val keys = if (mergedItems === previousItems && mergedTrashed === previousTrashed) {
+                null
             } else {
-                // Item sampah juga bisa terpilih (layar Sampah); dulu
-                // hanya kunci timeline yang dianggap hidup sehingga
-                // seleksi di Sampah terhapus tiap reload.
-                val keys = mergedItems.mapTo(HashSet()) { it.key }
-                mergedTrashed.mapTo(keys) { it.key }
-                _selected.value.intersect(keys)
+                // Include system trash: that screen can also have a selection.
+                mergedItems.mapTo(HashSet()) { it.key }.apply {
+                    mergedTrashed.mapTo(this) { it.key }
+                }
             }
-            Triple(mergedItems, mergedTrashed, alive)
+            Triple(mergedItems, mergedTrashed, keys)
         }
-        // Referensi sama bila isi tak berubah: StateFlow tidak memancarkan
-        // ulang, combine/grid tidak recompose sama sekali. Bila hanya
-        // bertambah, instance lama dipakai ulang sehingga sel yang sudah
-        // tampil di-skip Compose dan posisi scroll berbasis key stabil.
-        if (items !== _items.value) _items.value = items
-        if (trashed !== _trashed.value) _trashed.value = trashed
-        if (aliveSelection !== _selected.value) _selected.value = aliveSelection
+        if (items !== previousItems) _items.value = items
+        if (trashed !== previousTrashed) _trashed.value = trashed
+        // Prune against the CURRENT selection. A tap during the background
+        // query or diff must not be overwritten by an older selection snapshot.
+        if (aliveKeys != null) _selected.update { current ->
+            if (current.all { it in aliveKeys }) current else current.intersect(aliveKeys)
+        }
     }
 
     /**

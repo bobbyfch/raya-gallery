@@ -449,6 +449,25 @@ object FilmFilters {
 
     private val byIdMap: Map<String, FilmFilter> = all.associateBy { it.id }
 
+    private val codePrefixes = mapOf(
+        "Limaraya Editions" to "LR", "Everyday" to "EV", "Portrait" to "PT",
+        "Editorial" to "ED", "Print & Negative" to "PN", "Documentary" to "DC",
+        "Available Light" to "AL", "Slide" to "SL", "Night" to "NT",
+        "Monochrome" to "BW", "Fujiyama" to "FJ", "Leika" to "LK",
+        "Kodok" to "KD", "Limaraya" to "LM", "Agpa" to "AG",
+        "Ilpord" to "IL", "Sinestill" to "SS", "Polaris" to "PO",
+    )
+
+    // Family order is part of its public numbering: append new looks rather than renumbering.
+    private val displayCodes = byFamilyMap.flatMap { (family, looks) ->
+        val prefix = codePrefixes.getValue(family)
+        looks.mapIndexed { index, look -> look.id to prefix + (index + 1).toString().padStart(2, '0') }
+    }.toMap()
+
+    /** Short UI label. Persist and look up the original filter ID, never the label. */
+    fun displayCode(id: String?): String = id?.let(displayCodes::get) ?: "00"
+
+
     /** Filter dengan [id] tersebut, atau null bila id null/tidak dikenal. */
     fun byId(id: String?): FilmFilter? = id?.let { byIdMap[it] }
 }

@@ -125,3 +125,9 @@ fun clampPanOffset(
     val maxY = (scale - 1f) * containerHeight / 2f
     return x.coerceIn(-maxX, maxX) to y.coerceIn(-maxY, maxY)
 }
+
+internal fun scrubFractionAfterDrag(fraction: Float, deltaPx: Float, trackPx: Float): Float =
+    if (trackPx <= 0f) fraction else (fraction + deltaPx / trackPx).coerceIn(0f, 1f)
+
+internal fun scrubTargetIndex(fraction: Float, entryCount: Int): Int =
+    (fraction.coerceIn(0f, 1f) * (entryCount - 1).coerceAtLeast(0)).roundToInt()

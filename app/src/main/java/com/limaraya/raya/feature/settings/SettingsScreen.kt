@@ -99,6 +99,7 @@ import com.limaraya.raya.data.ShareFormat
 import com.limaraya.raya.data.ShareMode
 import com.limaraya.raya.data.ThemeMode
 import com.limaraya.raya.ui.components.UpdateDialog
+import com.limaraya.raya.ui.components.NativeIconAction
 import com.limaraya.raya.data.Updater
 import com.limaraya.raya.data.UpdateCheck
 import com.limaraya.raya.data.UpdateChannel
@@ -578,7 +579,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                     "pratinjau-grid",
                     t("Live preview", "Pratinjau langsung"),
                     "pratinjau preview grid contoh thumbnail sudut jarak tema aksen badge",
-                    t("The preview stays above the list and changes instantly.", "Pratinjau menempel di atas daftar dan berubah saat itu juga."),
+                    t("Check your grid changes as you make them.", "Lihat perubahan grid saat kamu mengaturnya."),
                 ) {
                     if (searching) {
                         LivePreview(s, effColumns, effTheme, effAccent)
@@ -592,13 +593,16 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                             Column(Modifier.weight(1f)) {
                                 RowTitle(
                                     t("Live preview", "Pratinjau langsung"),
-                                    t("Pinned above the list: move a slider or change ", "Menempel di atas daftar: geser slider atau ubah ") +
-                                        t("any option and the preview moves right away.", "pilihan apa pun, pratinjaunya bergerak saat itu juga."),
+                                    t("See grid changes as you make them.", "Lihat perubahan grid saat mengatur."),
                                 )
                             }
-                            TextButton(onClick = { previewExpanded = !previewExpanded }) {
-                                Text(if (previewExpanded) t("Hide", "Sembunyikan") else t("Show", "Tampilkan"))
-                            }
+                            NativeIconAction(
+                                if (previewExpanded) R.drawable.ic_native_expand_less
+                                else R.drawable.ic_keyboard_arrow_down,
+                                if (previewExpanded) t("Hide preview", "Sembunyikan pratinjau")
+                                else t("Show preview", "Tampilkan pratinjau"),
+                                onClick = { previewExpanded = !previewExpanded },
+                            )
                         }
                     }
                 },
@@ -1554,9 +1558,10 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(Modifier.height(8.dp))
-                            TextButton(onClick = { query = "" }) {
-                                Text(t("Clear search", "Hapus pencarian"))
-                            }
+                            NativeIconAction(
+                                R.drawable.ic_close, t("Clear search", "Hapus pencarian"),
+                                onClick = { query = "" }, tonal = true,
+                            )
                         }
                     }
                 }
@@ -1603,17 +1608,13 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                                             color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.SemiBold,
                                         )
-                                        TextButton(
+                                        NativeIconAction(
+                                            if (previewExpanded) R.drawable.ic_native_expand_less
+                                            else R.drawable.ic_keyboard_arrow_down,
+                                            if (previewExpanded) t("Hide preview", "Sembunyikan pratinjau")
+                                            else t("Show preview", "Tampilkan pratinjau"),
                                             onClick = { previewExpanded = !previewExpanded },
-                                        ) {
-                                            Text(
-                                                if (previewExpanded) {
-                                                    t("Minimize", "Minimize")
-                                                } else {
-                                                    t("Show", "Tampilkan")
-                                                },
-                                            )
-                                        }
+                                        )
                                     }
                                     if (previewExpanded) {
                                         LivePreview(s, effColumns, effTheme, effAccent)

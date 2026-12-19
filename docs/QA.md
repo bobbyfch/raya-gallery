@@ -26,3 +26,12 @@ Run unit tests, Android lint and a debug build first:
 ## Updates
 
 Check Nightly with an older officially signed build and with the current build. Switch to Release with no stable APK, test offline, then restore the connection. A debug APK is not a replacement for a differently signed installed app. Verify the published Nightly tag matches a successful main CI commit.
+
+
+## Smart albums and editor controls
+
+- With no media, and with partial photo access, confirm existing smart rules remain visible. Create from a template and a custom search; edit and delete the rule without changing its source files.
+- In a three-column grid at 320dp, fling and tap the last column away from the fast-scroll thumb. Drag only the visible thumb; verify its date matches the landing row.
+- Long-press and drag-select across rows, reverse direction, interrupt with a library refresh, then release. A new swipe should scroll normally. Check TalkBack labels.
+- Edit the same JPG/WebP in portrait and short landscape. Pick two preset codes, tap the active swatch to adjust strength, cancel once and apply once; Compare, Undo, and Save copy should preserve their meanings.
+- With automatic updates disabled, cold-start without a release request. Open a shared media URI with a permitted but empty library.
