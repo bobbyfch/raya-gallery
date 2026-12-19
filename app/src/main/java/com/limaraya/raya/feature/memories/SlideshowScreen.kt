@@ -97,12 +97,11 @@ fun SlideshowScreen(
                 EmptyState(
                     title = t("Nothing to play", "Tidak ada yang diputar"),
                     message = t(
-                        "This slideshow is empty. Pick a memory group or " +
-                            "an album with photos first.",
-                        "Slideshow ini kosong. Pilih grup kenangan atau " +
-                            "album yang berisi foto dulu.",
+                        "Pick an album or a memory.",
+                        "Pilih album atau kenangan.",
                     ),
                     modifier = Modifier.weight(1f),
+                    icon = R.drawable.ic_slideshow,
                 )
             }
             return@Box

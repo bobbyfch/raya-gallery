@@ -20,16 +20,19 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -64,6 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.exifinterface.media.ExifInterface
@@ -122,6 +126,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
     }
     val scope = rememberCoroutineScope()
     var state by remember(item.key) { mutableStateOf(EditorState()) }
+    var committed by remember(item.key) { mutableStateOf(EditorState()) }
     var history by remember(item.key) { mutableStateOf<List<EditorState>>(emptyList()) }
     var redoStack by remember(item.key) { mutableStateOf<List<EditorState>>(emptyList()) }
     var showDiscard by remember { mutableStateOf(false) }
@@ -132,8 +137,11 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
     var status by remember { mutableStateOf<String?>(null) }
 
     fun commit(next: EditorState) {
-        history = (history + state).takeLast(30)
-        redoStack = emptyList()
+        if (next != committed) {
+            history = (history + committed).takeLast(30)
+            redoStack = emptyList()
+            committed = next
+        }
         state = next
     }
     fun requestBack() {
@@ -146,180 +154,197 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
         value = withContext(Dispatchers.IO) { decodeOriented(context, item, 1600) }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = { requestBack() }) {
-                RayaIcon(R.drawable.ic_arrow_back, contentDescription = t("Back", "Kembali"))
-            }
-            Column(Modifier.weight(1f)) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val sideBySide = maxWidth >= 540.dp && maxWidth > maxHeight
+        val controlsHeight = (maxHeight * 0.38f).coerceIn(160.dp, 280.dp)
+        val previewPane: @Composable (Modifier) -> Unit = { pane ->
+            Column(pane, horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val bmp = bitmap
+                    if (bmp == null) {
+                        CircularProgressIndicator()
+                    } else {
+                        EditorPreview(
+                            bitmap = bmp,
+                            state = if (comparing) EditorState() else state,
+                            cropMode = tab == EditorTab.Crop,
+                            onCropChange = { preview(state.copy(crop = it)) },
+                            onCropCommit = { commit(state.copy(crop = it)) },
+                            onCompare = { comparing = it },
+                        )
+                    }
+                }
                 Text(
-                    t("Edit photo", "Edit foto"),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    item.name,
+                    if (comparing) {
+                        t("Original", "Asli")
+                    } else {
+                        t("Hold to see original", "Tahan untuk lihat versi asli")
+                    },
+                    Modifier.padding(horizontal = 20.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
                 )
-            }
-            TextButton(
-                enabled = history.isNotEmpty(),
-                onClick = {
-                    redoStack = redoStack + state
-                    state = history.last()
-                    history = history.dropLast(1)
-                },
-            ) { Text(t("Undo", "Urungkan")) }
-            TextButton(
-                enabled = redoStack.isNotEmpty(),
-                onClick = {
-                    history = history + state
-                    state = redoStack.last()
-                    redoStack = redoStack.dropLast(1)
-                },
-            ) { Text(t("Redo", "Ulangi")) }
-            TextButton(
-                onClick = { commit(EditorState()) },
-            ) { Text(t("Reset", "Atur ulang")) }
-            Button(
-                enabled = bitmap != null && !saving,
-                onClick = {
-                    saving = true
-                    status = null
-                    scope.launch {
-                        val result = withContext(Dispatchers.IO) {
-                            runCatching { saveEdited(context, item, state) }
-                        }
-                        saving = false
-                        if (result.isSuccess) {
-                            vm.reload()
-                            status = t(
-                                "Saved as a new copy in Pictures/Raya. " +
-                                    "The original is untouched.",
-                                "Tersimpan sebagai salinan baru di Pictures/Raya. " +
-                                    "Original tidak disentuh.",
-                            )
-                        } else {
-                            status = t(
-                                "Save failed. The original is untouched.",
-                                "Gagal menyimpan. Original tidak disentuh.",
-                            )
-                        }
-                    }
-                },
-            ) {
-                Text(if (saving) t("Saving…", "Menyimpan…") else t("Save copy", "Simpan salinan"))
+                status?.let {
+                    Text(
+                        it,
+                        Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
         }
-
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            val bmp = bitmap
-            if (bmp == null) {
-                CircularProgressIndicator()
-            } else {
-                EditorPreview(
-                    bitmap = bmp,
-                    state = if (comparing) EditorState() else state,
-                    cropMode = tab == EditorTab.Crop,
-                    onCropChange = { preview(state.copy(crop = it)) },
-                    onCropCommit = { commit(state.copy(crop = it)) },
-                    onCompare = { comparing = it },
-                )
-            }
-        }
-        Text(
-            if (comparing) {
-                t("Original", "Asli")
-            } else {
-                t(
-                    "Hold the photo to compare with the original.",
-                    "Tahan foto untuk membandingkan dengan original.",
-                )
-            },
-            Modifier.padding(horizontal = 20.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        status?.let {
-            Text(
-                it,
-                Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf(
-                EditorTab.Adjust to t("Adjust", "Sesuaikan"),
-                EditorTab.Filters to t("Filters", "Filter"),
-                EditorTab.Crop to t("Crop", "Potong"),
-            ).forEach { (value, label) ->
-                FilterChip(
-                    selected = tab == value,
-                    onClick = { tab = value },
-                    label = { Text(label) },
-                )
-            }
-        }
-
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .height(210.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 4.dp),
-        ) {
-            when (tab) {
-                EditorTab.Adjust -> AdjustPanel(
-                    adj = state.adj,
-                    onPreview = { preview(state.copy(adj = it)) },
-                    onCommit = { commit(state.copy(adj = it)) },
-                )
-                EditorTab.Filters -> FiltersPanel(
-                    bitmap = bitmap,
-                    adj = state.adj,
-                    onSelect = { filter ->
-                        commit(
-                            state.copy(
-                                adj = state.adj.copy(
-                                    filterId = filter?.id,
-                                    filterIntensity = 1f,
-                                    grain = filter?.grain ?: state.adj.grain,
-                                    vignette = filter?.vignette ?: state.adj.vignette,
-                                ),
-                            ),
+        val toolsPane: @Composable (Modifier) -> Unit = { pane ->
+            Column(pane) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        EditorTab.Adjust to t("Adjust", "Setel"),
+                        EditorTab.Filters to t("Filters", "Filter"),
+                        EditorTab.Crop to t("Crop", "Potong"),
+                    ).forEach { (value, label) ->
+                        FilterChip(
+                            modifier = Modifier.weight(1f),
+                            selected = tab == value,
+                            onClick = { tab = value },
+                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         )
-                    },
-                    onIntensityPreview = {
-                        preview(state.copy(adj = state.adj.copy(filterIntensity = it)))
-                    },
-                    onIntensityCommit = {
-                        commit(state.copy(adj = state.adj.copy(filterIntensity = it)))
-                    },
-                )
-                EditorTab.Crop -> CropPanel(
-                    state = state,
-                    imageAspect = bitmap?.let { it.width.toFloat() / it.height } ?: 1f,
-                    onCommit = { commit(it) },
-                    onPreview = { preview(it) },
-                )
+                    }
+                    IconButton(enabled = dirty, onClick = { commit(EditorState()) }) {
+                        RayaIcon(R.drawable.ic_history, contentDescription = t("Reset edits", "Atur ulang editan"))
+                    }
+                }
+
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 4.dp),
+                ) {
+                    when (tab) {
+                        EditorTab.Adjust -> AdjustPanel(
+                            adj = state.adj,
+                            onPreview = { preview(state.copy(adj = it)) },
+                            onCommit = { commit(state.copy(adj = it)) },
+                        )
+                        EditorTab.Filters -> FiltersPanel(
+                            bitmap = bitmap,
+                            adj = state.adj,
+                            onSelect = { filter ->
+                                commit(
+                                    state.copy(
+                                        adj = state.adj.copy(
+                                            filterId = filter?.id,
+                                            filterIntensity = 1f,
+                                            grain = filter?.grain ?: state.adj.grain,
+                                            vignette = filter?.vignette ?: state.adj.vignette,
+                                        ),
+                                    ),
+                                )
+                            },
+                            onIntensityPreview = {
+                                preview(state.copy(adj = state.adj.copy(filterIntensity = it)))
+                            },
+                            onIntensityCommit = {
+                                commit(state.copy(adj = state.adj.copy(filterIntensity = it)))
+                            },
+                        )
+                        EditorTab.Crop -> CropPanel(
+                            state = state,
+                            imageAspect = bitmap?.let { it.width.toFloat() / it.height } ?: 1f,
+                            onCommit = { commit(it) },
+                            onPreview = { preview(it) },
+                        )
+                    }
+                    Spacer(Modifier.height(24.dp))
+                }
             }
-            Spacer(Modifier.height(24.dp))
+        }
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 4.dp, end = 10.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { requestBack() }) {
+                    RayaIcon(R.drawable.ic_arrow_back, contentDescription = t("Back", "Kembali"))
+                }
+                Text(
+                    t("Edit photo", "Edit foto"),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                IconButton(
+                    enabled = history.isNotEmpty(),
+                    onClick = {
+                        redoStack = redoStack + committed
+                        committed = history.last()
+                        state = committed
+                        history = history.dropLast(1)
+                    },
+                ) {
+                    RayaIcon(R.drawable.ic_undo, contentDescription = t("Undo", "Urungkan"))
+                }
+                IconButton(
+                    enabled = redoStack.isNotEmpty(),
+                    onClick = {
+                        history = (history + committed).takeLast(30)
+                        committed = redoStack.last()
+                        state = committed
+                        redoStack = redoStack.dropLast(1)
+                    },
+                ) {
+                    RayaIcon(R.drawable.ic_redo, contentDescription = t("Redo", "Ulangi"))
+                }
+                Button(
+                    enabled = bitmap != null && !saving,
+                    onClick = {
+                        saving = true
+                        status = null
+                        val snapshot = state
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching { saveEdited(context, item, snapshot) }
+                            }
+                            saving = false
+                            if (result.isSuccess) {
+                                vm.reload()
+                                status = t(
+                                    "Copy saved to Pictures/Raya.",
+                                    "Salinan tersimpan di Pictures/Raya.",
+                                )
+                            } else {
+                                status = t(
+                                    "Couldn’t save the copy.",
+                                    "Salinan gagal disimpan.",
+                                )
+                            }
+                        }
+                    },
+                ) {
+                    Text(if (saving) t("Saving…", "Menyimpan…") else t("Save copy", "Simpan"))
+                }
+            }
+
+            if (sideBySide) {
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    previewPane(Modifier.weight(1f).fillMaxHeight())
+                    toolsPane(Modifier.widthIn(max = 440.dp).weight(1f).fillMaxHeight())
+                }
+            } else {
+                previewPane(Modifier.weight(1f).fillMaxWidth())
+                toolsPane(Modifier.widthIn(max = 640.dp).fillMaxWidth().height(controlsHeight).align(Alignment.CenterHorizontally))
+            }
         }
     }
     if (showDiscard) {
@@ -329,8 +354,8 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
             text = {
                 Text(
                     t(
-                        "You have unsaved edits. The original photo is never changed either way.",
-                        "Ada editan yang belum disimpan. Foto original tidak pernah berubah apa pun pilihannya.",
+                        "Your original stays unchanged.",
+                        "Foto asli tetap utuh.",
                     ),
                 )
             },
@@ -511,17 +536,27 @@ private fun AdjustSlider(
     onPreview: (Float) -> Unit,
     onCommit: (Float) -> Unit,
 ) {
+    var dragValue by remember { mutableFloatStateOf(value) }
+    var dragging by remember { mutableStateOf(false) }
+    LaunchedEffect(value) { if (!dragging) dragValue = value }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.width(118.dp), style = MaterialTheme.typography.bodyMedium)
+        Text(label, Modifier.weight(0.82f), style = MaterialTheme.typography.bodyMedium)
         Slider(
-            value = value,
-            onValueChange = onPreview,
-            onValueChangeFinished = { onCommit(value) },
+            value = dragValue,
+            onValueChange = {
+                dragging = true
+                dragValue = it
+                onPreview(it)
+            },
+            onValueChangeFinished = {
+                dragging = false
+                onCommit(dragValue)
+            },
             valueRange = range,
             modifier = Modifier.weight(1f),
         )
         Text(
-            "${(value * 100).roundToInt()}",
+            "${(dragValue * 100).roundToInt()}",
             Modifier.width(36.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -583,26 +618,24 @@ private fun AdjustPanel(
         TextButton(
             enabled = value != 0f,
             onClick = { onCommit(update(adj, 0f)) },
-        ) { Text(t("Reset tool", "Atur ulang alat")) }
+        ) { Text(t("Reset", "Atur ulang")) }
     }
+    var dragValue by remember(active) { mutableFloatStateOf(value) }
+    var dragging by remember(active) { mutableStateOf(false) }
+    LaunchedEffect(value) { if (!dragging) dragValue = value }
     Slider(
-        value = value,
+        value = dragValue,
         onValueChange = { v ->
-            // Detent di nol: dekat nol menempel ke nol.
-            val snapped = if (!unitRange && kotlin.math.abs(v) < 0.03f) 0f else v
-            onPreview(update(adj, snapped))
+            dragging = true
+            dragValue = if (!unitRange && abs(v) < 0.03f) 0f else v
+            onPreview(update(adj, dragValue))
         },
-        onValueChangeFinished = { onCommit(adj) },
+        onValueChangeFinished = {
+            dragging = false
+            onCommit(update(adj, dragValue))
+        },
         valueRange = if (unitRange) 0f..1f else -1f..1f,
         modifier = Modifier.fillMaxWidth().height(48.dp),
-    )
-    Text(
-        t(
-            "Pick a tool, drag one slider. The dot means that tool is changed.",
-            "Pilih alat, geser satu slider. Titik berarti alat itu sudah diubah.",
-        ),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
@@ -614,17 +647,6 @@ private fun FiltersPanel(
     onIntensityPreview: (Float) -> Unit,
     onIntensityCommit: (Float) -> Unit,
 ) {
-    Text(
-        t(
-            "Film looks with parody names, built from our own colour " +
-                "matrices — inspired by analog film, not official presets.",
-            "Look film bernama plesetan, dibangun dari matriks warna " +
-                "buatan sendiri — terinspirasi film analog, bukan preset resmi.",
-        ),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Spacer(Modifier.height(10.dp))
     var family by remember {
         mutableStateOf(
             FilmFilters.byId(adj.filterId)?.family ?: FilmFilters.families.first(),
@@ -665,14 +687,6 @@ private fun FiltersPanel(
     val selected = FilmFilters.byId(adj.filterId)
     if (selected != null) {
         Spacer(Modifier.height(10.dp))
-        Text(
-            if (com.limaraya.raya.data.I18n.isIndonesia) {
-                selected.descriptionId
-            } else {
-                selected.descriptionEn
-            },
-            style = MaterialTheme.typography.bodyMedium,
-        )
         AdjustSlider(
             label = t("Intensity", "Intensitas"),
             value = adj.filterIntensity,

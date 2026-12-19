@@ -1,29 +1,30 @@
 package com.limaraya.raya.feature.tools
 
-import com.limaraya.raya.data.t
-
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
@@ -39,23 +40,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.PrivacyReport
+import com.limaraya.raya.data.TOOL_CATALOG
 import com.limaraya.raya.data.ToolEntry
-import com.limaraya.raya.data.formatSize
+import com.limaraya.raya.data.ToolGroup
 import com.limaraya.raya.data.scanPrivacy
+import com.limaraya.raya.data.t
 import com.limaraya.raya.data.toolsGrouped
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.hapticType
 import com.limaraya.raya.ui.components.pressScale
-import com.limaraya.raya.ui.theme.FrauncesAccentFamily
 
 @DrawableRes
 private fun toolIcon(id: String): Int = when (id) {
@@ -66,217 +69,167 @@ private fun toolIcon(id: String): Int = when (id) {
     "cleanup" -> R.drawable.ic_cleaning
     "vault" -> R.drawable.ic_shield
     "privacy" -> R.drawable.ic_verified_user
-    "memories" -> R.drawable.ic_auto_awesome
+    "memories" -> R.drawable.ic_memories
     "slideshow" -> R.drawable.ic_slideshow
     "collage" -> R.drawable.ic_dashboard
     else -> R.drawable.ic_build
 }
 
-/**
- * Hub Tools: semua yang bukan album tinggal di sini, berkelompok
- * Kelola / Bersih-bersih / Privasi / Buat & lihat. Dulu Sampah, Vault,
- * Memories, Bersih-bersih, Arsip, Privasi, dan Kolase nyampur di tab
- * Album; sekarang Album murni album dan tidak ada fitur yang hilang —
- * katalognya [com.limaraya.raya.data.TOOL_CATALOG] dan diuji unit test.
- *
- * [onOpenTool] menerima id katalog; "privacy" ditangani lokal sebagai
- * dialog dashboard (seperti sebelumnya), sisanya rute di MainActivity.
- */
+private fun toolTitle(entry: ToolEntry): String = when (entry.id) {
+    "privacy" -> t("Privacy scan", "Cek privasi")
+    "memories" -> t("Memories", "Kenangan")
+    "slideshow" -> t("Slideshow", "Tayangan foto")
+    else -> entry.title
+}
+
+private fun toolSubtitle(id: String): String? = when (id) {
+    "cleanup" -> t("Duplicates, screenshots, and large files", "Duplikat, tangkapan layar, dan file besar")
+    "vault" -> t("Locked with PIN or biometrics", "Dikunci PIN atau biometrik")
+    "privacy" -> t("Check location and AI labels", "Cek lokasi dan label AI")
+    "memories" -> t("Around this day in past years", "Sekitar tanggal ini di tahun lalu")
+    "collage" -> t("Combine 2–9 photos", "Gabungkan 2–9 foto")
+    else -> null
+}
+
 @Composable
-fun ToolsScreen(
-    vm: RayaViewModel,
-    onOpenTool: (String) -> Unit,
-) {
+fun ToolsScreen(vm: RayaViewModel, onOpenTool: (String) -> Unit) {
     val items by vm.items.collectAsStateWithLifecycle()
     val trashed by vm.trashed.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     var showPrivacy by remember { mutableStateOf(false) }
 
-    val counts = remember(items, trashed, prefs) {
-        mapOf(
-            "trash" to trashed.size,
-            "archive" to items.count { it.key in prefs.archived },
-            "favorites" to items.count { it.key in prefs.favorites },
-            "privacy" to items.size,
-        )
+    val archived = prefs.archived
+    val favorites = prefs.favorites
+    val counts = remember(items, trashed.size, archived, favorites) {
+        var archiveCount = 0
+        var favoriteCount = 0
+        for (item in items) {
+            if (item.key in archived) archiveCount++
+            if (item.key in favorites) favoriteCount++
+        }
+        mapOf("trash" to trashed.size, "archive" to archiveCount, "favorites" to favoriteCount)
     }
+    val cleanup = TOOL_CATALOG.first { it.id == "cleanup" }
 
-    Column(Modifier.fillMaxSize()) {
-        Text(
-            "Tools",
-            Modifier.padding(start = 18.dp, top = 14.dp),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            t("everything that is not an album, in one place", "semua yang bukan album, di satu tempat"),
-            Modifier.padding(start = 18.dp, top = 2.dp, bottom = 6.dp),
-            fontFamily = FrauncesAccentFamily,
-            fontStyle = FontStyle.Italic,
-            fontSize = 15.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val columns = if (maxWidth >= 600.dp) 2 else 1
         LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            Modifier.widthIn(max = 900.dp).fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            toolsGrouped().forEach { (group, entries) ->
-                item(key = "group-${group.name}") {
-                    Column {
+            item(key = "tools-title") {
+                Text(
+                    t("Tools", "Alat"),
+                    modifier = Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            item(key = "tools-cleanup") {
+                ToolTile(cleanup, null, prefs.settings.haptics, prefs.settings.hapticIntensity, true) {
+                    onOpenTool(cleanup.id)
+                }
+            }
+            toolsGrouped().filter { (group, _) -> group != ToolGroup.BersihBersih }.forEach { (group, entries) ->
+                item(key = "tools-${group.name}") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             group.label,
-                            Modifier.padding(start = 4.dp, bottom = 8.dp),
-                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(start = 2.dp).semantics { heading() },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
                         )
-                        Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant
-                                .copy(alpha = 0.55f),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column {
-                                entries.forEachIndexed { index, entry ->
-                                    ToolRow(
-                                        entry = entry,
-                                        count = counts[entry.id],
-                                        hapticsEnabled = prefs.settings.haptics,
-                                        hapticIntensity =
-                                            prefs.settings.hapticIntensity,
-                                        onClick = {
-                                            if (entry.id == "privacy") {
-                                                showPrivacy = true
-                                            } else {
-                                                onOpenTool(entry.id)
-                                            }
-                                        },
-                                    )
-                                    if (index < entries.lastIndex) {
-                                        Box(
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 68.dp, end = 16.dp)
-                                                .height(1.dp)
-                                                .background(
-                                                    MaterialTheme.colorScheme
-                                                        .outlineVariant
-                                                        .copy(alpha = 0.5f),
-                                                ),
-                                        )
+                        entries.chunked(columns).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { entry ->
+                                    Box(Modifier.weight(1f)) {
+                                        ToolTile(
+                                            entry = entry,
+                                            count = counts[entry.id],
+                                            hapticsEnabled = prefs.settings.haptics,
+                                            hapticIntensity = prefs.settings.hapticIntensity,
+                                        ) {
+                                            if (entry.id == "privacy") showPrivacy = true
+                                            else onOpenTool(entry.id)
+                                        }
                                     }
                                 }
+                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
                     }
                 }
             }
-            item(key = "tools-note") {
-                Text(
-                    t("All tools run locally on this device. ", "Semua tools berjalan lokal di perangkat ini. ") +
-                        t("Network is only used to check for app updates.", "Jaringan hanya dipakai untuk cek pembaruan app."),
-                    Modifier.padding(horizontal = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            item(key = "tools-bottom") { Spacer(Modifier.size(94.dp)) }
         }
     }
 
-    if (showPrivacy) {
-        PrivacyDashboardDialog(
-            items = items,
-            onDismiss = { showPrivacy = false },
-        )
-    }
+    if (showPrivacy) PrivacyDashboardDialog(items = items, onDismiss = { showPrivacy = false })
 }
 
 @Composable
-private fun ToolRow(
+private fun ToolTile(
     entry: ToolEntry,
     count: Int?,
     hapticsEnabled: Boolean,
     hapticIntensity: Int,
+    featured: Boolean = false,
     onClick: () -> Unit,
 ) {
     val interaction = remember(entry.id) { MutableInteractionSource() }
     val haptics = LocalHapticFeedback.current
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(if (featured) 24.dp else 16.dp)
+    val foreground = if (featured) colors.onPrimaryContainer else colors.onSurface
+
     Row(
         Modifier
             .fillMaxWidth()
+            .heightIn(min = if (featured) 82.dp else 64.dp)
             .pressScale(interaction, pressedScale = 0.985f)
-            .clickable(
-                interactionSource = interaction,
-                indication = ripple(),
-            ) {
-                if (hapticsEnabled) {
-                    haptics.performHapticFeedback(
-                        com.limaraya.raya.ui.components.hapticType(
-                            hapticIntensity, longPress = false,
-                        ),
-                    )
-                }
+            .clip(shape)
+            .background(if (featured) colors.primaryContainer else colors.surfaceContainer)
+            .border(1.dp, colors.outlineVariant.copy(alpha = 0.42f), shape)
+            .clickable(interactionSource = interaction, indication = ripple(), role = Role.Button) {
+                if (hapticsEnabled) haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = false))
                 onClick()
             }
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .size(if (featured) 46.dp else 36.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (featured) colors.onPrimaryContainer.copy(alpha = 0.08f) else colors.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
-            RayaIcon(
-                toolIcon(entry.id),
-                contentDescription = null,
-                modifier = Modifier.size(22.dp),
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
+            RayaIcon(toolIcon(entry.id), null, Modifier.size(if (featured) 24.dp else 20.dp),
+                tint = if (featured) foreground else colors.primary)
         }
-        Spacer(Modifier.size(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                entry.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                entry.description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(toolTitle(entry), style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold, color = foreground)
+            toolSubtitle(entry.id)?.let { subtitle ->
+                Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                    color = if (featured) foreground else colors.onSurfaceVariant)
+            }
         }
-        if (count != null) {
-            Text(
-                count.toString(),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-            )
-            Spacer(Modifier.size(6.dp))
+        if (count != null && count > 0) {
+            Text(count.toString(), style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant, maxLines = 1)
         }
         RayaIcon(
-            R.drawable.ic_keyboard_arrow_down,
-            contentDescription = null,
-            modifier = Modifier
-                .size(20.dp)
-                .graphicsLayer { rotationZ = -90f },
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            R.drawable.ic_keyboard_arrow_down, contentDescription = null,
+            modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = -90f },
+            tint = if (featured) foreground else colors.onSurfaceVariant,
         )
     }
 }
 
-/** Dashboard privasi lokal (dipindah dari tab Album ke Tools). */
 @Composable
 fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -289,26 +242,23 @@ fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(t("Privacy dashboard", "Dashboard privasi")) },
+        title = { Text(t("Privacy scan", "Cek privasi")) },
         text = {
             val r = report
             if (r == null) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    Text(t("Scanning locally ${progress.first}/${progress.second} items…", "Memindai lokal ${progress.first}/${progress.second} item…"))
-                    Text(
-                        t("The scan only reads file headers on this device.", "Pemindaian hanya membaca header file di perangkat ini."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Text(t("Checking ${progress.first}/${progress.second}…", "Memeriksa ${progress.first}/${progress.second}…"))
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     Text(t("Scanned: ${r.scanned} of ${r.total} items", "Total dipindai: ${r.scanned} dari ${r.total} item"))
                     Text(t("With GPS: ${r.withGps} items", "Ber-GPS: ${r.withGps} item"))
                     Text(t("AI/C2PA labeled: ${r.withAiLabel} items", "Berlabel AI/C2PA: ${r.withAiLabel} item"))
                     if (r.perAlbum.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
                         Text(
                             t("Albums with the most traces:", "Album paling banyak jejak:"),
                             fontWeight = FontWeight.SemiBold,
@@ -317,11 +267,8 @@ fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
                             Text(t("• $name — $count items", "• $name — $count item"))
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
                     Text(
-                        t("Share with Safe/Safe+ mode to send a copy ", "Bagikan lewat mode Aman/Aman+ untuk mengirim salinan ") +
-                            t("without traces. Library size: ", "tanpa jejak. Ukuran library: ") +
-                            formatSize(items.sumOf { it.sizeBytes }) + ".",
+                        t("Use Safe Share to remove metadata from a copy.", "Gunakan Bagikan Aman untuk menghapus metadata dari salinan."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

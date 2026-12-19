@@ -203,12 +203,11 @@ fun CollageScreen(
             EmptyState(
                 title = t("No photos", "Tidak ada foto"),
                 message = t(
-                    "A collage needs photos, and this gallery has none " +
-                        "to pick yet.",
-                    "Kolase butuh foto, dan galeri ini belum punya foto " +
-                        "yang bisa dipilih.",
+                    "Add at least two photos to make a collage.",
+                    "Tambahkan minimal dua foto untuk membuat kolase.",
                 ),
                 modifier = Modifier.weight(1f),
+                icon = R.drawable.ic_dashboard,
             )
             return@Column
         }

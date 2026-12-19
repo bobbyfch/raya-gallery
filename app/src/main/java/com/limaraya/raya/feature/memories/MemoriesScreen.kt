@@ -114,14 +114,11 @@ fun MemoriesScreen(
             EmptyState(
                 title = t("No memories yet", "Belum ada kenangan"),
                 message = t(
-                    "No photos or videos from this date, week, or month " +
-                        "in past years. Memories will show up on their own " +
-                        "as your gallery grows.",
-                    "Tidak ada foto atau video dari tanggal ini, minggu ini, " +
-                        "atau bulan ini di tahun-tahun lalu. Kenangan akan muncul " +
-                        "sendirinya seiring galerimu bertambah.",
+                    "No photos or videos from around this time in past years.",
+                    "Belum ada foto atau video dari sekitar tanggal ini di tahun lalu.",
                 ),
                 modifier = Modifier.weight(1f),
+                icon = R.drawable.ic_memories,
             )
             return@Column
         }
@@ -129,10 +126,8 @@ fun MemoriesScreen(
         if (!isExact) {
             Text(
                 t(
-                    "Nothing from exactly today — these are fallback " +
-                        "highlights from around this time in past years.",
-                    "Belum ada kenangan tepat hari ini — ini sorotan cadangan dari " +
-                        "waktu yang berdekatan di tahun-tahun lalu.",
+                    "Around this date in past years.",
+                    "Sekitar tanggal ini di tahun lalu.",
                 ),
                 Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.bodyMedium,

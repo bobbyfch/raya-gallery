@@ -36,9 +36,9 @@ import kotlinx.coroutines.launch
 fun UpdateDialog(info: ReleaseInfo, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var phase by remember { mutableStateOf("ask") }
-    var progress by remember { mutableFloatStateOf(0f) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var phase by remember(info.apkName) { mutableStateOf("ask") }
+    var progress by remember(info.apkName) { mutableFloatStateOf(0f) }
+    var error by remember(info.apkName) { mutableStateOf<String?>(null) }
 
     fun startDownload() {
         phase = "downloading"
@@ -68,22 +68,14 @@ fun UpdateDialog(info: ReleaseInfo, onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = { if (phase != "downloading") onDismiss() },
-        title = {
-            Text(
-                t("Update available", "Pembaruan tersedia") + " · " + info.title,
-            )
-        },
+        title = { Text(t("Update available", "Pembaruan tersedia")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 when (phase) {
                     "permission" -> Text(
                         t(
-                            "Android needs your permission to let Raya install updates. " +
-                                "Allow it on the next screen, come back, and tap Update again. " +
-                                "Nothing is downloaded before that.",
-                            "Android butuh izinmu agar Raya bisa memasang pembaruan. " +
-                                "Izinkan di layar berikutnya, kembali, lalu tap Update lagi. " +
-                                "Tidak ada yang diunduh sebelum itu.",
+                            "Allow Raya to install apps from this source. Then come back and tap Update.",
+                            "Izinkan Raya memasang aplikasi dari sumber ini. Setelah kembali, ketuk Perbarui.",
                         ),
                     )
                     "downloading" -> {
@@ -95,22 +87,22 @@ fun UpdateDialog(info: ReleaseInfo, onDismiss: () -> Unit) {
                         )
                     }
                     "error" -> Text(error ?: "")
-                    else -> Text(
-                        info.notes.ifBlank {
-                            t(
-                                "A newer Raya build is on GitHub.",
-                                "Build Raya yang lebih baru ada di GitHub.",
-                            )
-                        },
-                    )
+                    else -> Text(info.title)
                 }
             }
         },
         confirmButton = {
             when (phase) {
                 "permission" -> TextButton(onClick = {
-                    Updater.requestInstallPermission(context)
-                    phase = "ask"
+                    if (Updater.requestInstallPermission(context)) {
+                        phase = "ask"
+                    } else {
+                        error = t(
+                            "Couldn't open install settings on this device.",
+                            "Pengaturan izin pemasangan tidak bisa dibuka di perangkat ini.",
+                        )
+                        phase = "error"
+                    }
                 }) { Text(t("Open permission settings", "Buka pengaturan izin")) }
                 "downloading", "installing" -> {}
                 "error" -> TextButton(onClick = {
@@ -127,7 +119,7 @@ fun UpdateDialog(info: ReleaseInfo, onDismiss: () -> Unit) {
                     } else {
                         startDownload()
                     }
-                }) { Text(t("Update", "Update")) }
+                }) { Text(t("Update", "Perbarui")) }
             }
         },
         dismissButton = {

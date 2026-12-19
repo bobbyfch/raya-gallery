@@ -606,6 +606,7 @@ data class RayaPrefs(
     val columns: Int = 3,
     val shareMode: ShareMode = ShareMode.Aman,
     val sortMode: SortMode = SortMode.TanggalBaru,
+    val timelineGrouping: TimelineGrouping? = null,
     val searchHistory: List<String> = emptyList(),
     val settings: RayaSettings = RayaSettings(),
     val archived: Set<String> = emptySet(),
@@ -622,6 +623,7 @@ class PrefsStore(private val context: Context) {
         val columns = intPreferencesKey("grid_columns")
         val shareMode = stringPreferencesKey("share_mode")
         val sortMode = stringPreferencesKey("sort_mode")
+        val timelineGrouping = stringPreferencesKey("timeline_grouping")
         val history = stringPreferencesKey("search_history")
         val settings = stringPreferencesKey("settings_v3")
         val archived = stringSetPreferencesKey("archived_uris")
@@ -642,6 +644,7 @@ class PrefsStore(private val context: Context) {
                 ?: ShareMode.Aman,
             sortMode = SortMode.entries.firstOrNull { it.name == p[Keys.sortMode] }
                 ?: SortMode.TanggalBaru,
+            timelineGrouping = TimelineGrouping.entries.firstOrNull { it.name == p[Keys.timelineGrouping] },
             searchHistory = p[Keys.history]
                 ?.split("\n")?.filter { it.isNotBlank() } ?: emptyList(),
             settings = RayaSettings.deserialize(p[Keys.settings]),
@@ -688,6 +691,10 @@ class PrefsStore(private val context: Context) {
 
     suspend fun setShareMode(mode: ShareMode) {
         context.dataStore.edit { it[Keys.shareMode] = mode.name }
+    }
+
+    suspend fun setTimelineGrouping(group: TimelineGrouping) {
+        context.dataStore.edit { it[Keys.timelineGrouping] = group.name }
     }
 
     suspend fun setSortMode(mode: SortMode) {

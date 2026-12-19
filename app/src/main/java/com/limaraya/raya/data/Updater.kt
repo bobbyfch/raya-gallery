@@ -8,11 +8,14 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /**
  * Self-updater Raya. Satu-satunya pemakai izin INTERNET: cek dan
@@ -40,36 +43,81 @@ data class ReleaseInfo(
 const val UPDATER_REPO = "bobbyfch/raya-gallery"
 const val RELEASES_PAGE = "https://github.com/bobbyfch/raya-gallery/releases"
 
-/** Hanya URL unduhan APK repo ini yang diterima. */
-fun isTrustedApkUrl(url: String): Boolean =
-    url.startsWith("https://github.com/$UPDATER_REPO/releases/download/") &&
-        url.endsWith(".apk")
+private val trustedApkPattern = Regex(
+    """https://github\.com/$UPDATER_REPO/releases/download/[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*\.apk""",
+)
+private val nightlyApkPattern = Regex("""raya-gallery-nightly-\d{8}-[0-9a-f]{7}\.apk""")
+private val releaseTagPattern = Regex("""v\d+\.\d+\.\d+""")
 
-/** Parse respons GitHub Releases (regex minimal, bisa diuji JVM). */
-fun parseReleaseJson(json: String): ReleaseInfo? {
-    fun str(key: String): String? =
-        Regex(""""$key"\s*:\s*"((?:[^"\\]|\\.)*)"""")
-            .find(json)?.groupValues?.get(1)
-            ?.replace("\\n", "\n")?.replace("\\\"", "\"")
-            ?.replace("\\/", "/")
-    val tag = str("tag_name") ?: return null
-    // Asset APK pertama: browser_download_url ... .apk
-    val apkUrl = Regex(""""browser_download_url"\s*:\s*"(https://[^"]+\.apk)"""")
-        .find(json)?.groupValues?.get(1) ?: return null
-    if (!isTrustedApkUrl(apkUrl)) return null
-    val size = Regex(""""size"\s*:\s*(\d+)""").find(json)
-        ?.groupValues?.get(1)?.toLongOrNull() ?: 0L
-    val digest = Regex(""""digest"\s*:\s*"sha256:([0-9a-fA-F]{64})"""")
-        .find(json)?.groupValues?.get(1)?.lowercase()
-    return ReleaseInfo(
-        tag = tag,
-        title = str("name") ?: tag,
-        notes = (str("body") ?: "").take(1200),
-        apkUrl = apkUrl,
-        apkName = apkUrl.substringAfterLast('/'),
-        apkSize = size,
-        digestSha256 = digest,
-    )
+fun isTrustedApkUrl(url: String): Boolean = trustedApkPattern.matches(url)
+
+fun parseReleaseJson(json: String, channel: UpdateChannel? = null): ReleaseInfo? {
+    val release = try {
+        JSONObject(json)
+    } catch (_: org.json.JSONException) {
+        return null
+    }
+    if (release.isNull("tag_name")) return null
+    val tag = release.optString("tag_name").takeIf { it.isNotBlank() } ?: return null
+    if (release.optBoolean("draft")) return null
+    val assets = release.optJSONArray("assets") ?: return null
+    val prefix = "https://github.com/$UPDATER_REPO/releases/download/$tag/"
+    for (index in 0 until assets.length()) {
+        val asset = assets.optJSONObject(index) ?: continue
+        val name = asset.optString("name")
+        val matchesChannel = when (channel) {
+            UpdateChannel.Nightly -> tag == "nightly" && nightlyApkPattern.matches(name)
+            UpdateChannel.Release -> releaseTagPattern.matches(tag) &&
+                !release.optBoolean("prerelease") && name == "raya-gallery-${tag.removePrefix("v")}.apk"
+            null -> true
+        }
+        if (!matchesChannel) continue
+        val url = asset.optString("browser_download_url")
+        val size = asset.optLong("size", -1)
+        if (!isTrustedApkUrl(url) || url != prefix + name || size <= 0 ||
+            asset.optString("state", "uploaded") != "uploaded"
+        ) continue
+        val digest = Regex("""sha256:([0-9a-fA-F]{64})""")
+            .matchEntire(asset.optString("digest"))?.groupValues?.get(1)?.lowercase()
+        return ReleaseInfo(
+            tag = tag,
+            title = release.optString("name").takeUnless { release.isNull("name") || it.isBlank() } ?: tag,
+            notes = if (release.isNull("body")) "" else release.optString("body").take(1200),
+            apkUrl = url,
+            apkName = name,
+            apkSize = size,
+            digestSha256 = digest,
+        )
+    }
+    return null
+}
+
+sealed interface UpdateCheck {
+    data class Available(val release: ReleaseInfo) : UpdateCheck
+    data object UpToDate : UpdateCheck
+    data object NoRelease : UpdateCheck
+    data object NoApk : UpdateCheck
+    data object Unreachable : UpdateCheck
+    data object RateLimited : UpdateCheck
+    data class ServerError(val status: Int) : UpdateCheck
+}
+
+internal fun resolveUpdate(
+    installedVersionName: String,
+    channel: UpdateChannel,
+    status: Int,
+    body: String = "",
+    rateLimited: Boolean = false,
+): UpdateCheck {
+    if (status == 404) return UpdateCheck.NoRelease
+    if (status == 429 || (status == 403 && rateLimited)) return UpdateCheck.RateLimited
+    if (status != 200) return UpdateCheck.ServerError(status)
+    val release = parseReleaseJson(body, channel) ?: return UpdateCheck.NoApk
+    return if (isUpdateNewer(installedVersionName, release)) {
+        UpdateCheck.Available(release)
+    } else {
+        UpdateCheck.UpToDate
+    }
 }
 
 /**
@@ -93,8 +141,8 @@ fun isUpdateNewer(installedVersionName: String, candidate: ReleaseInfo): Boolean
         ?: return false
     val instVer = Regex("""(\d+)\.(\d+)\.(\d+)""").find(installedVersionName)
         ?: return true
-    val c = candVer.destructured.toList().map { it.toInt() }
-    val i = instVer.destructured.toList().map { it.toInt() }
+    val c = candVer.destructured.toList().map { it.toIntOrNull() ?: return false }
+    val i = instVer.destructured.toList().map { it.toIntOrNull() ?: return false }
     for (k in 0..2) {
         if (c[k] != i[k]) return c[k] > i[k]
     }
@@ -147,36 +195,51 @@ object Updater {
     }.getOrDefault("")
 
     suspend fun check(context: Context, channel: UpdateChannel): ReleaseInfo? =
+        (checkStatus(context, channel) as? UpdateCheck.Available)?.release
+
+    suspend fun checkStatus(context: Context, channel: UpdateChannel): UpdateCheck =
         withContext(Dispatchers.IO) {
             markChecked(context)
-            val path = if (channel == UpdateChannel.Nightly) {
-                "releases/tags/nightly"
-            } else {
-                "releases/latest"
+            val path = when (channel) {
+                UpdateChannel.Nightly -> "releases/tags/nightly"
+                UpdateChannel.Release -> "releases/latest"
             }
-            val json = runCatching {
-                val conn = URL("https://api.github.com/repos/$UPDATER_REPO/$path")
-                    .openConnection() as HttpURLConnection
-                conn.connectTimeout = 10_000
-                conn.readTimeout = 15_000
-                conn.setRequestProperty("Accept", "application/vnd.github+json")
-                conn.setRequestProperty("User-Agent", "RayaGallery-Updater")
-                if (conn.responseCode != 200) return@runCatching null
-                conn.inputStream.bufferedReader().readText()
-            }.getOrNull() ?: return@withContext null
-            val info = parseReleaseJson(json) ?: return@withContext null
-            if (isUpdateNewer(installedVersionName(context), info)) info else null
+            val installed = installedVersionName(context)
+            val endpoint = URL("https://api.github.com/repos/$UPDATER_REPO/$path")
+            try {
+                val conn = endpoint.openConnection() as HttpURLConnection
+                try {
+                    conn.connectTimeout = 10_000
+                    conn.readTimeout = 15_000
+                    conn.setRequestProperty("Accept", "application/vnd.github+json")
+                    conn.setRequestProperty("User-Agent", "RayaGallery-Updater")
+                    conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                    val status = conn.responseCode
+                    val body = if (status == 200) {
+                        conn.inputStream.bufferedReader().use { it.readText() }
+                    } else {
+                        ""
+                    }
+                    val rateLimited = conn.getHeaderField("X-RateLimit-Remaining") == "0" ||
+                        conn.getHeaderField("Retry-After") != null
+                    resolveUpdate(installed, channel, status, body, rateLimited)
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (_: IOException) {
+                UpdateCheck.Unreachable
+            }
         }
 
     fun canInstall(context: Context): Boolean =
         context.packageManager.canRequestPackageInstalls()
 
-    fun requestInstallPermission(context: Context) {
+    fun requestInstallPermission(context: Context): Boolean {
         val intent = Intent(
             Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
             Uri.parse("package:${context.packageName}"),
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(intent) }
+        return runCatching { context.startActivity(intent) }.isSuccess
     }
 
     sealed interface Result {
@@ -190,7 +253,7 @@ object Updater {
         info: ReleaseInfo,
         onProgress: (Float) -> Unit = {},
     ): Result = withContext(Dispatchers.IO) {
-        if (!isTrustedApkUrl(info.apkUrl)) {
+        if (!isTrustedApkUrl(info.apkUrl) || info.apkName != info.apkUrl.substringAfterLast('/')) {
             return@withContext Result.Failed(
                 "Download link is not from Raya's GitHub repo.",
                 "Tautan unduhan bukan dari repo GitHub Raya.",
@@ -198,33 +261,45 @@ object Updater {
         }
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val file = File(dir, info.apkName)
-        val ok = runCatching {
+        var ok = false
+        try {
             val conn = URL(info.apkUrl).openConnection() as HttpURLConnection
-            conn.connectTimeout = 15_000
-            conn.readTimeout = 60_000
-            conn.setRequestProperty("User-Agent", "RayaGallery-Updater")
-            conn.instanceFollowRedirects = true
-            if (conn.responseCode !in 200..299) return@runCatching false
-            val total = conn.contentLengthLong
-            conn.inputStream.use { input ->
-                file.outputStream().use { output ->
-                    val buf = ByteArray(64 * 1024)
-                    var done = 0L
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        output.write(buf, 0, n)
-                        done += n
-                        if (total > 0) onProgress(done.toFloat() / total)
+            try {
+                conn.connectTimeout = 15_000
+                conn.readTimeout = 60_000
+                conn.setRequestProperty("User-Agent", "RayaGallery-Updater")
+                conn.instanceFollowRedirects = true
+                if (conn.responseCode in 200..299) {
+                    val total = info.apkSize.takeIf { it > 0 } ?: conn.contentLengthLong
+                    conn.inputStream.use { input ->
+                        file.outputStream().use { output ->
+                            val buf = ByteArray(64 * 1024)
+                            var done = 0L
+                            while (true) {
+                                ensureActive()
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                done += n
+                                if (total > 0 && done > total) break
+                                output.write(buf, 0, n)
+                                if (total > 0) onProgress(done.toFloat() / total)
+                            }
+                            ok = done > 0 && (total <= 0 || done == total)
+                        }
                     }
                 }
+            } finally {
+                conn.disconnect()
             }
-            true
-        }.getOrDefault(false)
-        if (!ok || !file.exists() || file.length() == 0L) {
+        } catch (_: IOException) {
+            ok = false
+        } finally {
+            if (!ok) file.delete()
+        }
+        if (!ok) {
             return@withContext Result.Failed(
-                "Download failed. Check your connection, or get the APK from GitHub Releases.",
-                "Unduhan gagal. Cek koneksi, atau ambil APK dari GitHub Releases.",
+                "Download failed. Try again or open GitHub Releases.",
+                "Unduhan gagal. Coba lagi atau buka GitHub Releases.",
             )
         }
         if (info.apkSize > 0 && file.length() != info.apkSize) {

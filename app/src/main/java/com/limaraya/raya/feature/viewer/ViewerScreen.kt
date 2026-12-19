@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -82,6 +83,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -103,6 +105,7 @@ import coil3.request.crossfade
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.MediaInfo
+import com.limaraya.raya.data.AiConfidence
 import com.limaraya.raya.data.DoubleTapAction
 import com.limaraya.raya.data.ItemMeta
 import com.limaraya.raya.data.MediaItem
@@ -414,6 +417,25 @@ fun ViewerScreen(
                         fontSize = 12.sp,
                     )
                 }
+                if (!current.trashed) {
+                    val favorite = current.key in prefs.favorites
+                    IconButton(onClick = {
+                        if (prefs.settings.haptics) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        vm.toggleFavorite(current)
+                    }) {
+                        RayaIcon(
+                            if (favorite) R.drawable.ic_favorite else R.drawable.ic_favorite_outline,
+                            contentDescription = if (favorite) {
+                                t("Remove from favorites", "Hapus dari favorit")
+                            } else {
+                                t("Add to favorites", "Tambah ke favorit")
+                            },
+                            tint = if (favorite) Color(0xFFFF91B9) else Color.White,
+                        )
+                    }
+                }
                 Box {
                     IconButton(onClick = { showMenu = true }) {
                         RayaIcon(
@@ -542,22 +564,11 @@ fun ViewerScreen(
                             ViewerAction(R.drawable.ic_share, t("Share", "Bagikan")) {
                                 showShare = true
                             }
-                            val isFavorite = current.key in prefs.favorites
-                            ViewerAction(
-                                R.drawable.ic_favorite,
-                                t("Favorites", "Favorit"),
-                                tint = if (isFavorite) {
-                                    MaterialTheme.colorScheme.secondary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                            ) {
-                                if (prefs.settings.haptics) {
-                                    haptics.performHapticFeedback(
-                                        HapticFeedbackType.TextHandleMove,
-                                    )
+                            if (!current.isVideo) {
+                                ViewerAction(R.drawable.ic_tune, t("Edit", "Edit")) {
+                                    vm.openEditor(current)
+                                    onOpenEditor()
                                 }
-                                vm.toggleFavorite(current)
                             }
                             ViewerAction(R.drawable.ic_info, t("Info", "Info")) { showInfo = true }
                             ViewerAction(R.drawable.ic_delete, t("Delete", "Hapus")) {
@@ -599,7 +610,6 @@ fun ViewerScreen(
                     onOpenEditor()
                 }
             },
-            onToggleFavorite = { vm.toggleFavorite(current) },
             onToggleArchive = { vm.toggleArchived(current) },
             onDelete = {
                 showInfo = false
@@ -628,10 +638,11 @@ private fun ViewerAction(
                 indication = androidx.compose.material3.ripple(),
                 onClick = onClick,
             )
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        RayaIcon(icon, contentDescription = label, modifier = Modifier.size(24.dp), tint = tint)
+        RayaIcon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = tint)
         Text(label, fontSize = 11.sp, color = tint)
     }
 }
@@ -698,7 +709,6 @@ private fun InfoSheet(
     onDismiss: () -> Unit,
     onShare: () -> Unit,
     onEdit: (() -> Unit)?,
-    onToggleFavorite: () -> Unit,
     onToggleArchive: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -721,45 +731,47 @@ private fun InfoSheet(
         ) {
             Text(item.name, style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(10.dp))
-            // Aksi cepat
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                DetailAction(
-                    R.drawable.ic_share,
-                    t("Share safe", "Bagikan aman"),
-                    Modifier.weight(1f),
-                    onShare,
-                )
-                if (onEdit != null) {
-                    DetailAction(
-                        R.drawable.ic_tune,
-                        t("Edit", "Edit"),
-                        Modifier.weight(1f),
-                        onEdit,
-                    )
+            if (!item.trashed) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        DetailAction(
+                            R.drawable.ic_share,
+                            t("Share", "Bagikan"),
+                            Modifier.weight(1f),
+                            onShare,
+                        )
+                        if (onEdit != null) {
+                            DetailAction(
+                                R.drawable.ic_tune,
+                                t("Edit", "Edit"),
+                                Modifier.weight(1f),
+                                onEdit,
+                            )
+                        }
+                    }
+                    val archived = item.key in prefs.archived
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        DetailAction(
+                            R.drawable.ic_archive,
+                            if (archived) t("Unarchive", "Keluarkan dari arsip") else t("Archive", "Arsipkan"),
+                            Modifier.weight(1f),
+                            onToggleArchive,
+                            active = archived,
+                        )
+                        DetailAction(
+                            R.drawable.ic_delete,
+                            t("Move to trash", "Buang ke sampah"),
+                            Modifier.weight(1f),
+                            onDelete,
+                        )
+                    }
                 }
-                DetailAction(
-                    R.drawable.ic_favorite,
-                    t("Favorite", "Favorit"),
-                    Modifier.weight(1f),
-                    onToggleFavorite,
-                    active = item.key in prefs.favorites,
-                )
-                DetailAction(
-                    R.drawable.ic_archive,
-                    t("Archive", "Arsip"),
-                    Modifier.weight(1f),
-                    onToggleArchive,
-                    active = item.key in prefs.archived,
-                )
-                DetailAction(
-                    R.drawable.ic_delete,
-                    t("Delete", "Hapus"),
-                    Modifier.weight(1f),
-                    onDelete,
-                )
             }
 
             DetailGroup(t("Summary", "Ringkasan"))
@@ -794,56 +806,38 @@ private fun InfoSheet(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.errorContainer)
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         AiBrandMark(exif.aiSource)
                         Column {
+                            val source = exif.aiName
+                            val filenameOnly = exif.aiConfidence == AiConfidence.Rendah
                             Text(
-                                if (exif.aiName == "AI") {
-                                    t("AI-generated", "Hasil AI")
-                                } else {
-                                    "AI · ${exif.aiName}"
+                                when {
+                                    source == null || source == "AI" ->
+                                        t("AI detected", "AI terdeteksi")
+                                    filenameOnly ->
+                                        t("Possible AI · $source", "Kemungkinan AI · $source")
+                                    else ->
+                                        t("Generated by $source", "Dibuat dengan $source")
                                 },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
                             Text(
-                                t(
-                                    "Detected from file metadata" +
-                                        (exif.aiEvidence?.let { " ($it)" } ?: "") +
-                                        (exif.aiConfidence?.let {
-                                            " · confidence " + when (it.name) {
-                                                "Tinggi" -> "high"
-                                                "Sedang" -> "medium"
-                                                else -> "low (file name only)"
-                                            }
-                                        } ?: "") +
-                                        ". Safe Share strips this label from the copy.",
-                                    "Terdeteksi dari metadata file" +
-                                        (exif.aiEvidence?.let { " ($it)" } ?: "") +
-                                        (exif.aiConfidence?.let {
-                                            " · keyakinan " + when (it.name) {
-                                                "Tinggi" -> "tinggi"
-                                                "Sedang" -> "sedang"
-                                                else -> "rendah (nama file saja)"
-                                            }
-                                        } ?: "") +
-                                        ". Bagikan Aman membersihkan label ini dari salinan.",
-                                ),
+                                if (filenameOnly) t("File name only", "Nama file saja")
+                                else t("Based on file metadata", "Dari metadata file"),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
                         }
                     }
                     Spacer(Modifier.height(8.dp))
                 }
-                // Kartu AI di atas sudah menjelaskan sumbernya; jejak AI
-                // yang sama dari scanHeader tidak ditampilkan dua kali
-                // (screenshot Bobby: dua kartu merah bertumpuk).
                 val otherTraces = if (exif.aiName != null) {
                     exif.traces.filterNot {
                         it.label.startsWith("AI") ||
@@ -878,14 +872,8 @@ private fun InfoSheet(
                 Spacer(Modifier.height(8.dp))
                 Text(
                     t(
-                        "Local detection from EXIF and file header markers. " +
-                            "Not full C2PA validation, and visual watermarks " +
-                            "embedded in the image are not detected this way. " +
-                            "Use Share → Safe to send a clean copy.",
-                        "Deteksi lokal dari EXIF dan penanda header file. " +
-                            "Bukan validasi C2PA penuh, dan watermark visual " +
-                            "yang menempel di gambar tidak terdeteksi cara ini. " +
-                            "Pakai Bagikan → Aman untuk mengirim salinan bersih.",
+                        "File metadata only. This doesn't verify C2PA or detect visual watermarks.",
+                        "Hanya metadata. Tidak memvalidasi C2PA atau mendeteksi watermark visual.",
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -931,7 +919,7 @@ private fun InfoSheet(
                 InfoRow(t("File location", "Lokasi file"), item.relativePath)
             }
 
-            OrganizeSection(vm = vm, item = item)
+            if (!item.trashed) OrganizeSection(vm = vm, item = item)
         }
     }
 }
@@ -975,12 +963,13 @@ private fun DetailAction(
                 indication = androidx.compose.material3.ripple(),
                 onClick = onClick,
             )
-            .padding(vertical = 10.dp, horizontal = 4.dp),
+            .heightIn(min = 66.dp)
+            .padding(vertical = 10.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         RayaIcon(
             icon,
-            contentDescription = label,
+            contentDescription = null,
             modifier = Modifier.size(22.dp),
             tint = if (active) {
                 MaterialTheme.colorScheme.onPrimaryContainer
@@ -991,8 +980,8 @@ private fun DetailAction(
         Spacer(Modifier.height(4.dp))
         Text(
             label,
-            fontSize = 11.sp,
-            maxLines = 1,
+            style = MaterialTheme.typography.labelMedium,
+            textAlign = TextAlign.Center,
             color = if (active) {
                 MaterialTheme.colorScheme.onPrimaryContainer
             } else {
@@ -1007,15 +996,16 @@ private fun InfoRow(label: String, value: String) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp),
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
             label,
-            Modifier.size(width = 118.dp, height = 20.dp),
+            Modifier.weight(0.4f),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
         )
-        Text(value, style = MaterialTheme.typography.bodyMedium)
+        Text(value, Modifier.weight(0.6f), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -1802,7 +1792,6 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val metaMap by vm.itemMeta.collectAsState()
-    val prefs by vm.prefs.collectAsState()
     val albums by vm.albums.collectAsState()
     val meta = metaMap[item.key] ?: ItemMeta()
     var tagsText by remember(item.key) {
@@ -1821,30 +1810,34 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
     }
     var showRename by remember { mutableStateOf(false) }
     var showMoveCopy by remember { mutableStateOf(false) }
+    var confirmDate by remember { mutableStateOf(false) }
     var status by remember(item.key) { mutableStateOf<String?>(null) }
-    val archived = item.key in prefs.archived
 
-    Spacer(Modifier.height(16.dp))
-    Text(t("Organize", "Organisasi"), style = MaterialTheme.typography.titleMedium)
-    Spacer(Modifier.height(6.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Rating", Modifier.size(width = 118.dp, height = 20.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    DetailGroup(t("Organize", "Kelola"))
+    Text(
+        t("Rating", "Rating"),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         (1..5).forEach { star ->
             IconButton(
                 onClick = {
                     vm.setItemMeta(item, meta.copy(rating = if (meta.rating == star) 0 else star))
                 },
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) {
                 RayaIcon(
-                    R.drawable.ic_favorite,
-                    contentDescription = t("$star stars", "Bintang $star"),
-                    modifier = Modifier.size(20.dp),
+                    if (star <= meta.rating) R.drawable.ic_star_fill else R.drawable.ic_star_outline,
+                    contentDescription = t("Rate $star out of 5", "Beri nilai $star dari 5"),
+                    modifier = Modifier.size(22.dp),
                     tint = if (star <= meta.rating) {
-                        MaterialTheme.colorScheme.secondary
+                        MaterialTheme.colorScheme.primary
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                        MaterialTheme.colorScheme.onSurfaceVariant
                     },
                 )
             }
@@ -1864,38 +1857,51 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
         label = { Text(t("Caption / note", "Caption / catatan")) },
         modifier = Modifier.fillMaxWidth(),
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = {
+    TextButton(
+        enabled = metaEdited,
+        onClick = {
             vm.setItemMeta(
                 item,
                 meta.copy(
-                    tags = tagsText.split(",").map { it.trim() }
+                    tags = tagsText.split(",").map(String::trim)
                         .filter { it.isNotEmpty() }.toSet(),
                     caption = caption.trim(),
                 ),
             )
             metaEdited = false
-            status = t("Tags & caption saved locally.", "Tag & caption tersimpan lokal.")
-        }) { Text(t("Save tags", "Simpan tag")) }
-        TextButton(onClick = { vm.toggleArchived(item) }) {
-            Text(if (archived) t("Remove from archive", "Keluarkan dari arsip") else t("Archive", "Arsipkan"))
-        }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = { showRename = true }) { Text(t("Rename", "Ganti nama")) }
-        TextButton(onClick = { showMoveCopy = true }) { Text(t("Move / copy to album", "Pindah / salin album")) }
-        TextButton(onClick = {
-            scope.launch {
-                status = MediaOps.setDateTaken(
-                    context, item, System.currentTimeMillis(),
-                ) ?: t("Date set to today. Reload the timeline to see it.", "Tanggal diubah ke hari ini. Muat ulang timeline untuk melihatnya.")
-                vm.reload()
-            }
-        }) { Text(t("Date = today", "Tanggal = hari ini")) }
+            status = t("Saved", "Tersimpan")
+        },
+    ) { Text(t("Save tags and note", "Simpan tag dan catatan")) }
+
+    DetailGroup(t("File actions", "Tindakan file"))
+    Column(Modifier.fillMaxWidth()) {
+        FileAction(t("Rename", "Ganti nama")) { showRename = true }
+        FileAction(t("Move or copy to album", "Pindah atau salin ke album")) { showMoveCopy = true }
+        FileAction(t("Set date to today", "Ubah tanggal ke hari ini")) { confirmDate = true }
     }
     status?.let {
         Text(it, style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    if (confirmDate) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDate = false },
+            title = { Text(t("Set date to today?", "Ubah tanggal ke hari ini?")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDate = false
+                    scope.launch {
+                        status = MediaOps.setDateTaken(context, item, System.currentTimeMillis())
+                            ?: t("Date updated", "Tanggal diperbarui")
+                        vm.reload()
+                    }
+                }) { Text(t("Change date", "Ubah tanggal")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDate = false }) { Text(t("Cancel", "Batal")) }
+            },
+        )
     }
 
     if (showRename) {
@@ -1914,7 +1920,7 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
                     showRename = false
                     scope.launch {
                         status = MediaOps.rename(context, item, name)
-                            ?: t("Renamed. Reload to see it.", "Nama diganti. Muat ulang untuk melihatnya.")
+                            ?: t("Renamed", "Nama diganti")
                         vm.reload()
                     }
                 }) { Text(t("Save", "Simpan")) }
@@ -2006,5 +2012,16 @@ private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
                 TextButton(onClick = { showMoveCopy = false }) { Text(t("Close", "Tutup")) }
             },
         )
+    }
+}
+
+
+@Composable
+private fun FileAction(label: String, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) {
+        Text(label, modifier = Modifier.weight(1f))
     }
 }

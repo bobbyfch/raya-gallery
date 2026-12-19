@@ -43,12 +43,6 @@ import com.limaraya.raya.ui.components.ShareSheet
 import com.limaraya.raya.ui.components.rememberMediaRequestLauncher
 import com.limaraya.raya.ui.components.trashRequest
 
-/**
- * Halaman koleksi dari Tools (Favorit / Arsip): grid penuh dengan
- * seleksi + selection bar rute yang sama seperti album detail.
- * Dulu Favorit hanya chip filter dan Arsip hanya dialog daftar nama;
- * sekarang keduanya halaman sungguhan.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CollectionScreen(
@@ -122,8 +116,8 @@ fun CollectionScreen(
                     onOpen = { item -> onOpenViewer(items, item) },
                     onToggleSelect = vm::toggleSelect,
                     onStartSelection = vm::startSelection,
-                    onDragSelect = { anchor, current, isStart ->
-                        vm.dragSelect(items, anchor, current, isStart)
+                    onDragSelect = { anchor, current, isStart, forceAdd ->
+                        vm.dragSelect(items, anchor, current, isStart, forceAdd)
                     },
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
@@ -132,7 +126,11 @@ fun CollectionScreen(
                         bottom = if (selected.isNotEmpty()) 110.dp else 24.dp,
                     ),
                     emptyContent = {
-                        EmptyState(title = emptyTitle, message = emptyMessage)
+                        EmptyState(
+                            title = emptyTitle,
+                            message = emptyMessage,
+                            icon = collectionAction?.icon ?: R.drawable.ic_photo,
+                        )
                     },
                 )
             }

@@ -42,6 +42,7 @@ import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.MediaFilter
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.SortMode
+import com.limaraya.raya.data.TimelineGrouping
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.MediaGrid
@@ -155,6 +156,14 @@ fun TimelineScreen(
         onSelectionChange = onSelectionChange,
     )
 
+    val dateSorted = prefs.sortMode == SortMode.TanggalBaru || prefs.sortMode == SortMode.TanggalLama
+    val timelineGroup = prefs.timelineGrouping ?: when {
+        prefs.settings.dateHeader == com.limaraya.raya.data.DateHeaderStyle.Sembunyi -> TimelineGrouping.None
+        prefs.settings.dateHeader == com.limaraya.raya.data.DateHeaderStyle.Ringkas ||
+            prefs.settings.groupByMonthPinchOut && prefs.columns <= 2 -> TimelineGrouping.Month
+        else -> TimelineGrouping.Day
+    }
+    val effectiveGroup = if (dateSorted) timelineGroup else TimelineGrouping.None
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier
@@ -173,7 +182,7 @@ fun TimelineScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    t("${items.size} items · on this device", "${items.size} item · di perangkat ini"),
+                    t("${items.size} items", "${items.size} item"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -197,6 +206,34 @@ fun TimelineScreen(
                             },
                             onClick = {
                                 vm.setSortMode(mode)
+                                sortMenu = false
+                            },
+                        )
+                    }
+                    androidx.compose.material3.HorizontalDivider()
+                    Text(
+                        t("Group by", "Kelompokkan"),
+                        Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    TimelineGrouping.entries.forEach { group ->
+                        DropdownMenuItem(
+                            text = { Text(when (group) {
+                                TimelineGrouping.Day -> t("Day", "Hari")
+                                TimelineGrouping.Month -> t("Month", "Bulan")
+                                TimelineGrouping.Year -> t("Year", "Tahun")
+                                TimelineGrouping.None -> t("No grouping", "Tanpa kelompok")
+                            }) },
+                            leadingIcon = {
+                                if (effectiveGroup == group) {
+                                    RayaIcon(R.drawable.ic_check, null, Modifier.size(18.dp))
+                                }
+                            },
+                            onClick = {
+                                if (group != TimelineGrouping.None && !dateSorted) {
+                                    vm.setSortMode(SortMode.TanggalBaru)
+                                }
+                                vm.setTimelineGrouping(group)
                                 sortMenu = false
                             },
                         )
@@ -265,8 +302,8 @@ fun TimelineScreen(
                 MediaGrid(
                     items = items,
                     columns = prefs.columns,
-                    grouped = prefs.sortMode == SortMode.TanggalBaru ||
-                        prefs.sortMode == SortMode.TanggalLama,
+                    grouped = dateSorted,
+                    grouping = effectiveGroup,
                     onColumnsChange = vm::setColumns,
                     favorites = prefs.favorites,
                     settings = prefs.settings,
@@ -275,8 +312,8 @@ fun TimelineScreen(
                     onOpen = { item -> onOpenViewer(items, item) },
                     onToggleSelect = vm::toggleSelect,
                     onStartSelection = vm::startSelection,
-                    onDragSelect = { anchor, current, isStart ->
-                        vm.dragSelect(items, anchor, current, isStart)
+                    onDragSelect = { anchor, current, isStart, forceAdd ->
+                        vm.dragSelect(items, anchor, current, isStart, forceAdd)
                     },
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,

@@ -326,8 +326,8 @@ fun SearchScreen(
                                 },
                                 onToggleSelect = vm::toggleSelect,
                                 onStartSelection = vm::startSelection,
-                                onDragSelect = { anchor, current, isStart ->
-                                    vm.dragSelect(results, anchor, current, isStart)
+                                onDragSelect = { anchor, current, isStart, forceAdd ->
+                                    vm.dragSelect(results, anchor, current, isStart, forceAdd)
                                 },
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,

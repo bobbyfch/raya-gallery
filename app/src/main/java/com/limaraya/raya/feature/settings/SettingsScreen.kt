@@ -92,7 +92,6 @@ import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.LanguageMode
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaSettings
-import com.limaraya.raya.data.recommendationReasons
 import com.limaraya.raya.data.recommendedSettings
 import com.limaraya.raya.data.DeviceProfile
 import com.limaraya.raya.data.SettingsSection
@@ -101,6 +100,7 @@ import com.limaraya.raya.data.ShareMode
 import com.limaraya.raya.data.ThemeMode
 import com.limaraya.raya.ui.components.UpdateDialog
 import com.limaraya.raya.data.Updater
+import com.limaraya.raya.data.UpdateCheck
 import com.limaraya.raya.data.UpdateChannel
 import com.limaraya.raya.data.ReleaseInfo
 import com.limaraya.raya.data.formatSize
@@ -171,36 +171,28 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
     val recommended = remember(s.language, deviceProfile) {
         recommendedSettings(s, deviceProfile)
     }
-    // Chip "Recommended" per baris: nilai sekarang sama rekomendasi.
-    val recommendedIds: Set<String> = buildSet {
-        fun addIf(id: String, same: Boolean) { if (same) add(id) }
-        addIf("gif-autoplay", s.gifAutoplay == recommended.gifAutoplay)
-        addIf("batas-cache", s.thumbCacheLimitMb == recommended.thumbCacheLimitMb)
-        addIf("kolom-album", (columnsOverride ?: prefs.columns) == recommended.albumColumns)
-        addIf("gerak-antarmuka", s.motion == recommended.motion)
-        addIf("kurangi-gerak", s.motion == recommended.motion)
-        addIf("amanplus-sisi", s.amanPlusMaxSide == recommended.amanPlusMaxSide)
-        addIf("amanplus-kualitas", s.amanPlusQuality == recommended.amanPlusQuality)
-        addIf("badge-ai", s.badgeAi == recommended.badgeAi)
-        addIf("badge-gps", s.badgeGps == recommended.badgeGps)
-        addIf("badge-durasi", s.badgeDuration == recommended.badgeDuration)
-        addIf("badge-favorit", s.badgeFavorite == recommended.badgeFavorite)
-        addIf("badge-format", s.badgeFormat == recommended.badgeFormat)
-        addIf("hapus-gps", s.stripGps == recommended.stripGps)
-        addIf("hapus-exif", s.stripDeviceExif == recommended.stripDeviceExif)
-        addIf("hapus-xmp", s.stripXmpIptc == recommended.stripXmpIptc)
-        addIf("hapus-label-ai", s.stripAiLabel == recommended.stripAiLabel)
-        addIf("nama-netral", s.stripFileName == recommended.stripFileName)
-        addIf("autoplay-video", s.autoplayVideo == recommended.autoplayVideo)
-        addIf("ulang-video", s.loopVideo == recommended.loopVideo)
-        addIf("haptic", s.haptics == recommended.haptics)
-        addIf("filmstrip", s.showFilmstrip == recommended.showFilmstrip)
-        addIf("label-bilah-bawah", s.bottomBarLabels == recommended.bottomBarLabels)
-        addIf("motif-bunga", s.showMotif == recommended.showMotif)
-        addIf("konfirmasi-hapus", s.confirmPermanentDelete == recommended.confirmPermanentDelete)
-        addIf("simpan-riwayat", s.saveSearchHistory == recommended.saveSearchHistory)
-        addIf("pencarian-lentur", s.fuzzySearch == recommended.fuzzySearch)
-    }
+    val recommendedToggles = mapOf(
+        "gif-autoplay" to recommended.gifAutoplay,
+        "badge-ai" to recommended.badgeAi,
+        "badge-gps" to recommended.badgeGps,
+        "badge-durasi" to recommended.badgeDuration,
+        "badge-favorit" to recommended.badgeFavorite,
+        "badge-format" to recommended.badgeFormat,
+        "hapus-gps" to recommended.stripGps,
+        "hapus-exif" to recommended.stripDeviceExif,
+        "hapus-xmp" to recommended.stripXmpIptc,
+        "hapus-label-ai" to recommended.stripAiLabel,
+        "nama-netral" to recommended.stripFileName,
+        "autoplay-video" to recommended.autoplayVideo,
+        "ulang-video" to recommended.loopVideo,
+        "haptic" to recommended.haptics,
+        "filmstrip" to recommended.showFilmstrip,
+        "label-bilah-bawah" to recommended.bottomBarLabels,
+        "motif-bunga" to recommended.showMotif,
+        "konfirmasi-hapus" to recommended.confirmPermanentDelete,
+        "simpan-riwayat" to recommended.saveSearchHistory,
+        "pencarian-lentur" to recommended.fuzzySearch,
+    )
     val effTheme = themeOverride ?: prefs.themeMode
     val effAccent = accentOverride ?: prefs.accentMode
     val effColumns = columnsOverride ?: prefs.columns
@@ -374,7 +366,12 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
         enabled: Boolean = true,
         onChange: (Boolean) -> Unit,
     ) = RowDef(id, title, keywords, desc ?: "") {
-        SwitchRow(title, desc, checked, enabled, rowMinHeight, onChange)
+        val suggested = recommendedToggles[id]?.takeIf { enabled && it != checked }
+        SettingWithRecommendation(
+            title,
+            suggested?.let { if (it) t("On", "Aktif") else t("Off", "Mati") },
+            { suggested?.let(onChange) },
+        ) { SwitchRow(title, desc, checked, enabled, rowMinHeight, onChange) }
     }
 
     fun sliderRow(
@@ -390,7 +387,13 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
         onPreview: (Float) -> Unit = {},
         onCommit: (Float) -> Unit,
     ) = RowDef(id, title, keywords, desc ?: "") {
-        SliderRow(title, desc, value, range, steps, format, enabled, onPreview, onCommit)
+        val suggested = when (id) {
+            "amanplus-kualitas" -> recommended.amanPlusQuality.toFloat()
+            else -> null
+        }?.takeIf { enabled && it != value && it in range }
+        SettingWithRecommendation(title, suggested?.let(format), { suggested?.let(onCommit) }) {
+            SliderRow(title, desc, value, range, steps, format, enabled, onPreview, onCommit)
+        }
     }
 
     fun <T> choiceRow(
@@ -403,7 +406,17 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
         enabled: Boolean = true,
         onSelect: (T) -> Unit,
     ) = RowDef(id, title, keywords, desc ?: "") {
-        ChoiceRow(title, desc, options, selected, enabled, onSelect)
+        val suggested = options.firstOrNull { (candidate, _) ->
+            enabled && candidate != selected && when (id) {
+                "gerak-antarmuka", "kurangi-gerak" -> candidate == recommended.motion
+                "amanplus-sisi" -> candidate == recommended.amanPlusMaxSide
+                "batas-cache" -> candidate == recommended.thumbCacheLimitMb
+                else -> false
+            }
+        }
+        SettingWithRecommendation(title, suggested?.second, { suggested?.first?.let(onSelect) }) {
+            ChoiceRow(title, desc, options, selected, enabled, onSelect)
+        }
     }
 
     fun <T> segmentedRow(
@@ -415,7 +428,12 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
         selected: T,
         onSelect: (T) -> Unit,
     ) = RowDef(id, title, keywords, desc ?: "") {
-        SegmentedRow(title, desc, options, selected, onSelect)
+        val suggested = options.firstOrNull { (candidate, _) ->
+            id == "kolom-album" && candidate != selected && candidate == recommended.albumColumns
+        }
+        SettingWithRecommendation(title, suggested?.second, { suggested?.first?.let(onSelect) }) {
+            SegmentedRow(title, desc, options, selected, onSelect)
+        }
     }
 
     fun actionRow(
@@ -500,7 +518,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                     id = "kolom-timeline",
                     title = t("Timeline columns", "Kolom timeline"),
                     keywords = "kolom grid timeline pinch cubit jumlah",
-                    desc = t("You can also pinch with two fingers on the grid.", "Juga bisa diubah dengan pinch dua jari di grid."),
+                    desc = t("Pinch the grid to adjust.", "Cubit grid untuk mengatur."),
                     options = (2..6).map { it to it.toString() },
                     selected = effColumns,
                     onSelect = { setColumnsLocal(it) },
@@ -836,14 +854,14 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                 switchRow(
                     "nama-netral", t("Neutral file name", "Nama file netral"),
                     "nama file netral rename share aman",
-                    t("The original name is replaced with a generic one when sharing.", "Nama asli diganti nama generik saat berbagi."), s.stripFileName,
+                    t("Use a generic name when sharing.", "Pakai nama generik saat berbagi."), s.stripFileName,
                 ) { v -> upd { it.copy(stripFileName = v) } },
                 choiceRow(
                     id = "amanplus-sisi",
                     title = t("Safe+ longest side", "Sisi terpanjang Aman+"),
                     keywords = "aman+ sisi terpanjang resize ukuran piksel px",
                     desc = null,
-                    options = listOf(1280, 2048, 2560, 4096).map { it to "$it px" },
+                    options = listOf(1280, 1600, 2048, 2560, 4096).map { it to "$it px" },
                     selected = s.amanPlusMaxSide,
                     onSelect = { v -> upd { it.copy(amanPlusMaxSide = v) } },
                 ),
@@ -1056,8 +1074,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                     id = "batas-cache",
                     title = t("Thumbnail cache limit", "Batas cache thumbnail"),
                     keywords = "batas cache thumbnail ukuran mb gb limit disk",
-                    desc = t("The new limit fully applies after Raya restarts.", "Batas baru berlaku penuh setelah Raya dibuka ulang."),
-                    options = listOf(64, 128, 256, 512, 1024, 2048).map { mb ->
+                    desc = t("Applies after reopening Raya.", "Berlaku setelah Raya dibuka ulang."),
+                    options = listOf(64, 128, 256, 384, 512, 1024, 2048).map { mb ->
                         mb to if (mb >= 1024) "${mb / 1024} GB" else "$mb MB"
                     },
                     selected = s.thumbCacheLimitMb,
@@ -1149,7 +1167,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                     id = "kurangi-gerak",
                     title = t("Reduce motion", "Kurangi gerak"),
                     keywords = "kurangi gerak animasi aksesibilitas motion ringan mati",
-                    desc = t("Same setting as Interface motion in Motion & feel.", "Pengaturan yang sama dengan Gerak antarmuka di bagian Gerak & rasa."),
+                    desc = t("Also available in Motion & feel.", "Juga ada di Gerak & rasa."),
                     options = MotionMode.entries.map { it to it.label },
                     selected = s.motion,
                     onSelect = { v -> upd { it.copy(motion = v) } },
@@ -1233,15 +1251,30 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                             onClick = {
                                 checkingUpdate = true
                                 scope.launch {
-                                    val info = Updater.check(context, s.updateChannel)
-                                    checkingUpdate = false
-                                    if (info != null) {
-                                        updateInfo = info
-                                    } else {
-                                        status = t(
-                                            "You're on the latest ${s.updateChannel.name} build (or GitHub could not be reached).",
-                                            "Kamu sudah di build ${s.updateChannel.name} terbaru (atau GitHub tidak terjangkau).",
-                                        )
+                                    try {
+                                        when (val result = Updater.checkStatus(context, s.updateChannel)) {
+                                            is UpdateCheck.Available -> updateInfo = result.release
+                                            UpdateCheck.UpToDate -> {
+                                                status = t("No newer ${s.updateChannel.name} build.", "Belum ada build ${s.updateChannel.name} yang lebih baru.")
+                                            }
+                                            UpdateCheck.NoRelease -> {
+                                                status = t("No ${s.updateChannel.name} release yet.", "Belum ada rilis ${s.updateChannel.name}.")
+                                            }
+                                            UpdateCheck.NoApk -> {
+                                                status = t("No installable APK on this release.", "Rilis ini belum punya APK yang bisa dipasang.")
+                                            }
+                                            UpdateCheck.Unreachable -> {
+                                                status = t("Couldn't reach GitHub. Check your connection.", "GitHub tidak terjangkau. Cek koneksimu.")
+                                            }
+                                            UpdateCheck.RateLimited -> {
+                                                status = t("GitHub's limit was reached. Try again later.", "Batas GitHub tercapai. Coba lagi nanti.")
+                                            }
+                                            is UpdateCheck.ServerError -> {
+                                                status = t("GitHub returned error ${result.status}.", "GitHub mengembalikan error ${result.status}.")
+                                            }
+                                        }
+                                    } finally {
+                                        checkingUpdate = false
                                     }
                                 }
                             },
@@ -1257,12 +1290,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                         Spacer(Modifier.height(6.dp))
                         Text(
                             t(
-                                "Checks GitHub Releases (${s.updateChannel.name} channel). " +
-                                    "Updating asks for install permission first, then downloads " +
-                                    "and verifies the APK before installing.",
-                                "Mengecek GitHub Releases (kanal ${s.updateChannel.name}). " +
-                                    "Update meminta izin install dulu, lalu mengunduh dan " +
-                                    "memverifikasi APK sebelum memasang.",
+                                "Channel: ${s.updateChannel.name}",
+                                "Kanal: ${s.updateChannel.name}",
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1536,45 +1565,9 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                         section = section,
                         showReset = false,
                         onResetClick = { resetSectionId = section.id },
-                        recommendedIds = recommendedIds,
                     )
                 }
             } else if (openSection == null) {
-                item(key = "rekomendasi") {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                    ) {
-                        Column(Modifier.padding(18.dp)) {
-                            Text(
-                                t("Recommended for this phone", "Rekomendasi untuk HP ini"),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            recommendationReasons(deviceProfile).forEach { (en, id) ->
-                                Text(
-                                    "• " + t(en, id),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            androidx.compose.material3.Button(onClick = {
-                                upd { recommended }
-                                setColumnsLocal(recommended.albumColumns)
-                                status = t(
-                                    "Recommended values applied.",
-                                    "Nilai rekomendasi diterapkan.",
-                                )
-                            }) {
-                                Text(t("Apply all recommendations", "Terapkan semua rekomendasi"))
-                            }
-                        }
-                    }
-                }
                 // Menu utama: satu kartu per kategori.
                 items(sections, key = { it.id }) { section ->
                     CategoryCard(section = section) { openSectionId = section.id }
@@ -1635,7 +1628,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                         section = openSection,
                         showReset = openSection.onReset != null,
                         onResetClick = { resetSectionId = openSection.id },
-                        recommendedIds = recommendedIds,
                     )
                 }
             }
@@ -1825,7 +1817,6 @@ private fun SectionCard(
     section: SectionDef,
     showReset: Boolean,
     onResetClick: () -> Unit,
-    recommendedIds: Set<String> = emptySet(),
 ) {
     Surface(
         modifier = Modifier
@@ -1892,18 +1883,7 @@ private fun SectionCard(
                 // Key per baris: tanpa ini state slider (remember) menempel
                 // pada posisi, bukan barisnya, saat pencarian menyaring daftar.
                 key(row.id) {
-                    Column {
-                        row.content()
-                        if (row.id in recommendedIds) {
-                            Text(
-                                t("✓ Recommended", "✓ Rekomendasi"),
-                                Modifier.padding(start = 18.dp, bottom = 8.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
+                    row.content()
                 }
             }
             Spacer(Modifier.height(6.dp))
@@ -1914,6 +1894,33 @@ private fun SectionCard(
 // ---------------------------------------------------------------------------
 // Kontrol baris
 // ---------------------------------------------------------------------------
+
+@Composable
+private fun SettingWithRecommendation(
+    title: String,
+    suggested: String?,
+    onApply: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    if (suggested == null) {
+        content()
+        return
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f)) { content() }
+        IconButton(onClick = onApply, modifier = Modifier.padding(end = 4.dp, top = 3.dp)) {
+            RayaIcon(
+                R.drawable.ic_recommended_thumb,
+                contentDescription = t(
+                    "Apply recommendation for $title: $suggested",
+                    "Terapkan rekomendasi $title: $suggested",
+                ),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+    }
+}
 
 @Composable
 private fun RowTitle(title: String, desc: String?, enabled: Boolean = true) {

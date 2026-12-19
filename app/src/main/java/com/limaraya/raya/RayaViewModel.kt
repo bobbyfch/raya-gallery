@@ -20,6 +20,7 @@ import com.limaraya.raya.data.ItemMeta
 import com.limaraya.raya.data.SmartAlbum
 import com.limaraya.raya.data.SortMode
 import com.limaraya.raya.data.dragSelection
+import com.limaraya.raya.data.TimelineGrouping
 import com.limaraya.raya.data.sortedByMode
 import com.limaraya.raya.data.toggleSelection
 import kotlinx.coroutines.Dispatchers
@@ -345,6 +346,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         anchorIndex: Int,
         currentIndex: Int,
         isStart: Boolean,
+        forceAdd: Boolean = false,
     ) {
         if (list.isEmpty()) return
         val from = minOf(anchorIndex, currentIndex).coerceIn(0, list.size - 1)
@@ -352,7 +354,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         if (isStart || dragBase == null) {
             dragBase = _selected.value
             val anchorKey = list[anchorIndex.coerceIn(0, list.size - 1)].key
-            dragDeselect = anchorKey in _selected.value
+            dragDeselect = !forceAdd && anchorKey in _selected.value
         }
         val rangeKeys = list.subList(from, to + 1).map { it.key }
         _selected.value = dragSelection(
@@ -407,6 +409,10 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
                 if (bucketId in current) current - bucketId else current + bucketId,
             )
         }
+    }
+
+    fun setTimelineGrouping(group: TimelineGrouping) {
+        viewModelScope.launch { prefsStore.setTimelineGrouping(group) }
     }
 
     fun setColumns(columns: Int) {

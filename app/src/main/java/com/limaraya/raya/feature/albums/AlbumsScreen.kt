@@ -561,8 +561,8 @@ fun AlbumDetailScreen(
                 onOpen = { item -> onOpenViewer(items, item) },
                 onToggleSelect = vm::toggleSelect,
                 onStartSelection = vm::startSelection,
-                onDragSelect = { anchor, current, isStart ->
-                    vm.dragSelect(items, anchor, current, isStart)
+                onDragSelect = { anchor, current, isStart, forceAdd ->
+                    vm.dragSelect(items, anchor, current, isStart, forceAdd)
                 },
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
@@ -729,8 +729,8 @@ fun TrashScreen(
                 onOpen = { item -> onOpenViewer(trashed, item) },
                 onToggleSelect = vm::toggleSelect,
                 onStartSelection = vm::startSelection,
-                onDragSelect = { anchor, current, isStart ->
-                    vm.dragSelect(trashed, anchor, current, isStart)
+                onDragSelect = { anchor, current, isStart, forceAdd ->
+                    vm.dragSelect(trashed, anchor, current, isStart, forceAdd)
                 },
                 contentPadding = PaddingValues(
                     start = 2.dp, end = 2.dp, top = 2.dp,

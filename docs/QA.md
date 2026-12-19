@@ -1,0 +1,28 @@
+# Raya Gallery device checks
+
+Run unit tests, Android lint and a debug build first:
+
+```sh
+./gradlew testDebugUnitTest lintDebug assembleDebug
+```
+
+## Phone and tablet
+
+- 320–359dp: timeline actions, viewer details, editor, welcome, and Tools at normal and enlarged text.
+- 360–599dp: repeat on a typical phone in portrait and landscape; include POCO/HyperOS when available.
+- 600dp, 840dp, 1200dp: resize or rotate; grid density, editor preview/control split, tool cards, large touch targets, edge-to-edge insets.
+- Android 11/12: allow, deny, deny twice, and restore media access through app settings.
+- Android 13: grant only photo or video access; later add the other type.
+- Android 14+: grant a few photos, edit the selected set, switch to full access, revoke from settings, then return.
+
+## Touch and library
+
+- Tap opens a photo. Hold marks it. Hold then sweep adds a range without lifting; sweep backwards restores items outside the range.
+- While marked: tap toggles; a fresh swipe scrolls; a fresh hold on a marked tile can remove a range. Hold near the top/bottom and keep the finger still to test edge scrolling.
+- Test pinch, release one finger, cancel, pull to refresh, TalkBack clicks, then repeat in Timeline, an album, search and a collection.
+- Switch day/month/year/none and verify dates near midnight, month/year rollover, old-to-new, size/name sort, and returning from an offscreen photo.
+- Use at least 10,000 synthetic media rows. Compare first tiles, sustained forward/reverse fling, fast scrub, frames over budget and peak memory before/after on the same device. Use Android Studio Profiler or Perfetto; CI unit tests do not measure scrolling.
+
+## Updates
+
+Check Nightly with an older officially signed build and with the current build. Switch to Release with no stable APK, test offline, then restore the connection. A debug APK is not a replacement for a differently signed installed app. Verify the published Nightly tag matches a successful main CI commit.

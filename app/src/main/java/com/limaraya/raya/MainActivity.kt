@@ -2,6 +2,7 @@ package com.limaraya.raya
 
 import android.Manifest
 import android.app.PictureInPictureParams
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -22,8 +23,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +35,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -47,11 +54,14 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -64,6 +74,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.limaraya.raya.data.AppLock
 import com.limaraya.raya.ui.components.UpdateDialog
@@ -72,7 +83,9 @@ import com.limaraya.raya.data.Updater
 import com.limaraya.raya.data.ReleaseInfo
 import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.t
+import com.limaraya.raya.data.MediaAccess
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.resolveMediaAccess
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaTab
 import com.limaraya.raya.data.SelectionActionId
@@ -222,55 +235,52 @@ private fun requiredPermissions(): Array<String> = when {
     )
 }
 
-private fun hasMediaPermission(context: android.content.Context): Boolean {
-    val mediaPerms = requiredPermissions()
-        .filter { it != Manifest.permission.ACCESS_MEDIA_LOCATION }
-    // Akses sebagian (Android 14+) juga dihitung boleh jalan.
-    return mediaPerms.any {
-        ContextCompat.checkSelfPermission(context, it) ==
-            PackageManager.PERMISSION_GRANTED
-    }
-}
+private fun Context.hasPermission(permission: String): Boolean =
+    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+private fun mediaAccess(context: Context): MediaAccess = resolveMediaAccess(
+    apiLevel = Build.VERSION.SDK_INT,
+    legacyStorage = context.hasPermission(Manifest.permission.READ_EXTERNAL_STORAGE),
+    photos = context.hasPermission(Manifest.permission.READ_MEDIA_IMAGES),
+    videos = context.hasPermission(Manifest.permission.READ_MEDIA_VIDEO),
+    selected = Build.VERSION.SDK_INT >= 34 &&
+        context.hasPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED),
+)
 
 
 @Composable
 private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMime: String? = null) {
     val context = LocalContext.current
     val activity = context as ComponentActivity
-    var granted by remember { mutableStateOf(hasMediaPermission(context)) }
-    var askedOnce by remember { mutableStateOf(false) }
+    var access by remember { mutableStateOf(mediaAccess(context)) }
+    var refreshTick by remember { mutableStateOf(0) }
+    var askedOnce by rememberSaveable { mutableStateOf(false) }
     var tab by remember { mutableStateOf(RayaTab.Timeline) }
     val backStack = remember { mutableStateListOf<Route>(Route.Home) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) {
-        askedOnce = true
-        granted = hasMediaPermission(context)
-        if (granted) vm.reload()
+        access = mediaAccess(context)
+        refreshTick++
     }
 
-    var firstResume by remember { mutableStateOf(true) }
     DisposableEffect(activity) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                val nowGranted = hasMediaPermission(context)
-                if (nowGranted && !granted) granted = true
-                // Resume pertama ditangani LaunchedEffect awal; reload
-                // di sini hanya untuk kembali dari latar/pengaturan.
-                if (nowGranted && !firstResume) vm.reload()
-                firstResume = false
+                access = mediaAccess(context)
+                refreshTick++
             }
         }
         activity.lifecycle.addObserver(observer)
         onDispose { activity.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(Unit) {
-        if (granted) {
+    LaunchedEffect(access, refreshTick) {
+        if (access != MediaAccess.None) {
+            // The system can deliver a permission result and resume together.
+            delay(100)
             vm.reload()
-        } else {
-            permissionLauncher.launch(requiredPermissions())
         }
     }
 
@@ -334,10 +344,13 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
         UpdateDialog(info) { updateInfo = null }
     }
 
-    if (!granted) {
+    if (access == MediaAccess.None) {
         PermissionScreen(
             askedOnce = askedOnce,
-            onRequest = { permissionLauncher.launch(requiredPermissions()) },
+            onRequest = {
+                askedOnce = true
+                permissionLauncher.launch(requiredPermissions())
+            },
             onOpenSettings = { openAppSettings(context) },
         )
         return
@@ -485,19 +498,34 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                 },
                         ) {
                             when (tab) {
-                                RayaTab.Timeline -> TimelineScreen(
-                                    vm = vm,
-                                    onOpenViewer = ::openViewer,
-                                    onOpenSettings = {
-                                        backStack.add(Route.Settings)
-                                    },
-                                    onSelectionChange = onSelectionChange,
-                                    onSlideshow = ::openSlideshow,
-                                    onCollage = ::openCollage,
-                                    sharedTransitionScope =
-                                        this@SharedTransitionLayout,
-                                    animatedVisibilityScope = animatedScope,
-                                )
+                                RayaTab.Timeline -> Column(Modifier.fillMaxSize()) {
+                                    if (access == MediaAccess.Limited && vmSelected.isEmpty()) {
+                                        LimitedMediaNotice(
+                                            onManage = {
+                                                if (Build.VERSION.SDK_INT >= 34) {
+                                                    permissionLauncher.launch(requiredPermissions())
+                                                } else {
+                                                    openAppSettings(context)
+                                                }
+                                            },
+                                        )
+                                    }
+                                    Box(Modifier.weight(1f)) {
+                                        TimelineScreen(
+                                            vm = vm,
+                                            onOpenViewer = ::openViewer,
+                                            onOpenSettings = {
+                                                backStack.add(Route.Settings)
+                                            },
+                                            onSelectionChange = onSelectionChange,
+                                            onSlideshow = ::openSlideshow,
+                                            onCollage = ::openCollage,
+                                            sharedTransitionScope =
+                                                this@SharedTransitionLayout,
+                                            animatedVisibilityScope = animatedScope,
+                                        )
+                                    }
+                                }
                                 RayaTab.Album -> AlbumsScreen(
                                     vm = vm,
                                     onOpenAlbum = { bucketId ->
@@ -799,35 +827,115 @@ private fun PermissionScreen(
     onRequest: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    Column(
+    val colors = MaterialTheme.colorScheme
+    Box(
         Modifier
             .fillMaxSize()
-            .padding(32.dp),
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        FlowerMotif(Modifier.size(92.dp))
-        Spacer(Modifier.height(20.dp))
-        Text(
-            "Raya Gallery",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            t("To show your photos and videos, Raya needs media access permission. ", "Untuk menampilkan foto dan videomu, Raya butuh izin akses media. ") +
-                t("Media location permission is only used to detect GPS traces ", "Izin lokasi media dipakai hanya untuk mendeteksi jejak GPS ") +
-                t("in your own photos. Everything stays on this device — Raya ", "di fotomu sendiri. Semua tetap di perangkat ini — Raya ") +
-                t("only uses the network to check for app updates.", "hanya memakai jaringan untuk cek pembaruan app."),
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Spacer(Modifier.height(26.dp))
-        Button(onClick = onRequest) { Text(t("Allow media access", "Izinkan akses media")) }
-        if (askedOnce) {
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = onOpenSettings) {
-                Text(t("Set up in Settings", "Atur lewat Pengaturan"))
+        Column(
+            Modifier
+                .widthIn(max = 440.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = colors.primaryContainer,
+            ) {
+                Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
+                    FlowerMotif(Modifier.size(56.dp))
+                }
             }
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    "Raya Gallery",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.primary,
+                )
+                Text(
+                    t("Your photos stay here.", "Fotomu tetap di sini."),
+                    modifier = Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = colors.surfaceContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    PermissionReason(
+                        t("Photos & videos", "Foto & video"),
+                        if (Build.VERSION.SDK_INT >= 34) {
+                            t(
+                                "Show everything or just the items you pick.",
+                                "Tampilkan semua atau hanya yang kamu pilih.",
+                            )
+                        } else {
+                            t("Show media from this device.", "Tampilkan media dari perangkat ini.")
+                        },
+                    )
+                    PermissionReason(
+                        t("Photo location · optional", "Lokasi foto · opsional"),
+                        t("Read GPS saved in the photo, not your current location.",
+                            "Baca GPS yang tersimpan di foto, bukan lokasi kamu sekarang."),
+                    )
+                }
+            }
+            Button(onClick = onRequest, modifier = Modifier.fillMaxWidth()) {
+                Text(t("Allow photo & video access", "Izinkan akses foto & video"))
+            }
+            if (askedOnce) {
+                TextButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
+                    Text(t("Open app settings", "Buka pengaturan aplikasi"))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionReason(title: String, description: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        Text(
+            description,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun LimitedMediaNotice(onManage: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Row(
+            Modifier.padding(start = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                t("Limited media access", "Akses media terbatas"),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            TextButton(onClick = onManage) { Text(t("Manage", "Atur akses")) }
         }
     }
 }

@@ -4,17 +4,13 @@ import android.content.Context
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.coroutines.coroutineContext
 
 /**
  * Hasil pindai privasi seluruh library, murni lokal.
@@ -36,30 +32,10 @@ data class PrivacyReport(
     val scanned: Int,
 )
 
-/** Header yang dibaca per file; metadata foto/video praktis selalu di awal. */
-// 128 KB cukup: EXIF/XMP/C2PA praktis selalu di segmen awal berkas.
-// 256 KB x 4.808 item = 1,2 GB dibaca untuk satu dashboard.
 private const val HEADER_BYTES = 128 * 1024
-
-/** Paralelisme terbatas: cukup cepat untuk ribuan item, tidak membanjiri I/O. */
 private const val PARALLELISM = 6
 
-/**
- * Pindai jejak privasi (GPS, label AI/C2PA, XMP/IPTC) untuk banyak item.
- *
- * - Lokal sepenuhnya, nol jaringan.
- * - Hanya membaca header (maks [HEADER_BYTES] per file), tidak pernah
- *   decode bitmap, jadi aman untuk 4.808+ item tanpa OOM.
- * - Bisa dibatalkan: membatalkan coroutine pemanggil menghentikan pindai
- *   (CancellationException diteruskan, bukan ditelan).
- * - [onProgress] dipanggil dari thread I/O dengan (selesai, total);
- *   pemanggil yang menulis state Compose aman karena snapshot state
- *   thread-safe, tetapi jangan sentuh View dari callback ini.
- *
- * Batas jujur: deteksi memakai penanda header + EXIF GPS yang sama dengan
- * [readMediaInfo]. GPS yang tersimpan jauh di luar header (jarang) atau
- * watermark visual di piksel tidak terdeteksi cara ini.
- */
+/** Scans file headers only; onProgress runs on an I/O thread. */
 suspend fun scanPrivacy(
     context: Context,
     items: List<MediaItem>,
@@ -71,19 +47,21 @@ suspend fun scanPrivacy(
         return@withContext PrivacyReport(0, 0, 0, emptyList(), 0)
     }
 
-    val scanned = AtomicInteger(0)
-    val lastReported = AtomicInteger(0)
+    var scanned = 0
+    val progressLock = Any()
     val withGps = AtomicInteger(0)
     val withAiLabel = AtomicInteger(0)
     val albumTraced = ConcurrentHashMap<String, AtomicInteger>()
-    val semaphore = Semaphore(PARALLELISM)
     val resolver = context.contentResolver
+    val workers = minOf(PARALLELISM, total)
 
+    // A fixed worker pool avoids retaining one waiting coroutine per file.
     coroutineScope {
-        items.map { item ->
-            async {
-                semaphore.withPermit {
-                    coroutineContext.ensureActive()
+        repeat(workers) { worker ->
+            launch {
+                for (index in worker until total step workers) {
+                    ensureActive()
+                    val item = items[index]
                     val labels = scanItemLabels(resolver, item)
                     if (labels.isNotEmpty()) {
                         if (labels.any { it == "Lokasi GPS" }) withGps.incrementAndGet()
@@ -96,21 +74,13 @@ suspend fun scanPrivacy(
                             }
                             .incrementAndGet()
                     }
-                    val done = scanned.incrementAndGet()
-                    // Progress berkala + monoton: callback dari banyak
-                    // thread tidak boleh melaporkan angka mundur.
-                    if (done % 16 == 0 || done == total) {
-                        var prev = lastReported.get()
-                        while (done > prev &&
-                            !lastReported.compareAndSet(prev, done)
-                        ) {
-                            prev = lastReported.get()
-                        }
-                        if (done >= lastReported.get()) onProgress(done, total)
+                    synchronized(progressLock) {
+                        scanned++
+                        if (scanned % 16 == 0 || scanned == total) onProgress(scanned, total)
                     }
                 }
             }
-        }.awaitAll()
+        }
     }
 
     PrivacyReport(
@@ -121,7 +91,7 @@ suspend fun scanPrivacy(
             .map { it.key to it.value.get() }
             .sortedByDescending { it.second }
             .take(5),
-        scanned = scanned.get(),
+        scanned = scanned,
     )
 }
 

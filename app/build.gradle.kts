@@ -138,4 +138,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     // Unit test JVM murni (logika pengaturan + parser pencarian).
     testImplementation("junit:junit:4.13.2")
+    // Host-JVM implementation of Android's org.json API.
+    testImplementation("org.json:json:20240303")
 }
