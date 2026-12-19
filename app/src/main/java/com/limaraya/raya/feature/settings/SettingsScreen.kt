@@ -1162,8 +1162,11 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
             title = t("About", "Tentang"),
             subtitle = t("Version, release notes, and licenses", "Versi, catatan rilis, dan lisensi"),
             icon = R.drawable.ic_info,
-            resetNote = null,
-            onReset = null,
+            resetNote = t(
+                "Only the update channel and automatic update checks are reset.",
+                "Hanya kanal pembaruan dan pengecekan pembaruan otomatis yang diatur ulang.",
+            ),
+            onReset = { upd { it.resetSection(SettingsSection.Pembaruan) } },
             rows = listOf(
                 RowDef(
                     "tentang-raya",

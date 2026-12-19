@@ -273,8 +273,14 @@ class EditorLogicTest {
 
     @Test
     fun filterCatalogIsWellFormed() {
-        assertTrue("total filter 10..12, dapat ${FilmFilters.all.size}",
-            FilmFilters.all.size in 10..12)
+        val expectedFamilies = setOf(
+            "Fujiyama", "Leika", "Kodok", "Limaraya",
+            "Agpa", "Ilpord", "Sinestill", "Polaris",
+        )
+        assertTrue(
+            "keluarga filter yang hilang: ${expectedFamilies - FilmFilters.families.toSet()}",
+            FilmFilters.families.containsAll(expectedFamilies),
+        )
         val ids = FilmFilters.all.map { it.id }
         assertEquals("id harus unik", ids.size, ids.toSet().size)
         for (filter in FilmFilters.all) {
@@ -304,6 +310,7 @@ class EditorLogicTest {
             "leika-cinema", "leika-mono",
             "kodok-portrait", "kodok-gold", "kodok-vivid",
             "senja", "hujan", "arsip",
+            "fj-5", "lk-3", "kd-4", "ag-1", "il-1", "ss-1", "po-1", "lm-1",
         )) {
             assertNotNull("filter $id harus ada", FilmFilters.byId(id))
         }

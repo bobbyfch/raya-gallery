@@ -183,11 +183,27 @@ class RayaSettingsTest {
     }
 
     @Test
+    fun `reset pembaruan tidak mengubah preferensi lain`() {
+        val defaults = RayaSettings()
+        val changed = defaults.copy(
+            updateChannel = UpdateChannel.Release,
+            updateAutoCheck = false,
+            thumbCornerDp = 20,
+            stripGps = false,
+        )
+        val reset = changed.resetSection(SettingsSection.Pembaruan)
+        assertEquals(
+            changed.copy(updateChannel = defaults.updateChannel, updateAutoCheck = defaults.updateAutoCheck),
+            reset,
+        )
+    }
+
+    @Test
     fun `semua field tercakup tepat satu bagian reset`() {
         val allKeys = RayaSettings().toMap().keys
         val sectionKeys = SettingsSection.entries.flatMap { it.keys }
-        assertEquals(allKeys, sectionKeys.toSet())
-        assertEquals(allKeys.size, sectionKeys.size)
+        assertEquals("Setiap preferensi harus punya bagian reset", allKeys, sectionKeys.toSet())
+        assertEquals("Setiap preferensi hanya boleh di satu bagian reset", allKeys.size, sectionKeys.size)
     }
 
     @Test

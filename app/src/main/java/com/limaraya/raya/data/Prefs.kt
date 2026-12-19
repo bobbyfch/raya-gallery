@@ -575,7 +575,8 @@ enum class SettingsSection(val keys: Set<String>) {
             "groupByMonthPinchOut", "saveSearchHistory", "fuzzySearch",
         ),
     ),
-    Penyimpanan(setOf("thumbCacheLimitMb"));
+    Penyimpanan(setOf("thumbCacheLimitMb")),
+    Pembaruan(setOf("updateChannel", "updateAutoCheck"));
 
     val label: String
         get() = when (this) {
@@ -585,6 +586,7 @@ enum class SettingsSection(val keys: Set<String>) {
             Privasi -> t("Privacy & sharing", "Privasi & berbagi")
             Organisasi -> t("Organize & search", "Organisasi & pencarian")
             Penyimpanan -> t("Storage", "Penyimpanan")
+            Pembaruan -> t("Updates", "Pembaruan")
         }
 }
 
