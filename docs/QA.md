@@ -124,3 +124,8 @@ Check Nightly with an older officially signed build and with the current build. 
 - Create a new album from the transfer sheet: cancel the Android location picker, then retry with a writable Pictures/DCIM destination. The new album should be selected without starting transfer.
 - Create a collection, switch between Photos and Albums, then add an entire album and selected photos. Removing a collection album must not delete files. Test empty albums, unavailable SD storage, and hidden/archived media not showing in covers.
 - Open the filter browser, verify phone, camera and film illustrations, then search by exact code. Selection, preview and export should still use the same preset.
+
+### Launcher appearance
+- Fresh install: only one Raya launcher entry, with the blue flower on white. Welcome and About match the default.
+- From Settings → Appearance → App icon, select each option and return home. Wait for the launcher to refresh, then open the app and verify its selection. Repeat after update and reboot.
+- Check both Android 11/12 and 13+, HyperOS and an AOSP-style launcher; test round and squircle masks and Android themed icons. Make sure the external photo/video viewer still opens media.

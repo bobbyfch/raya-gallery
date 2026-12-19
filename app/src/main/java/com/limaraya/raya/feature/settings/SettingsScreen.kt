@@ -119,6 +119,8 @@ import com.limaraya.raya.data.StorageAlbumUsage
 import com.limaraya.raya.data.largestStorageAlbums
 import com.limaraya.raya.data.rayaBuildInfo
 import com.limaraya.raya.ui.components.FlowerMotif
+import com.limaraya.raya.ui.components.RayaLauncherArtwork
+import com.limaraya.raya.ui.components.RayaLauncherIcon
 import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.theme.RayaTheme
@@ -473,7 +475,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         SectionDef(
             id = "tampilan",
             title = t("Appearance", "Tampilan"),
-            subtitle = t("Theme, accent, and grid", "Tema, aksen, dan grid"),
+            subtitle = t("Theme, app icon, and grid", "Tema, ikon aplikasi, dan grid"),
             icon = R.drawable.ic_wallpaper,
             resetNote = t(
                 "Resets theme, accent, layout, and linked display options.",
@@ -502,6 +504,10 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         upd { it.copy(language = v) }
                     },
                 ),
+                RowDef("ikon-aplikasi", t("App icon", "Ikon aplikasi"),
+                    "icon ikon launcher app logo bunga limaraya") {
+                    LauncherIconSetting()
+                },
                 segmentedRow(
                     id = "tema",
                     title = t("Theme", "Tema"),
@@ -1204,7 +1210,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     }
                     Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            FlowerMotif(Modifier.size(42.dp))
+                            RayaLauncherArtwork(RayaLauncherIcon.Blue, Modifier.size(48.dp))
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text("Raya Gallery", style = MaterialTheme.typography.titleLarge,
@@ -1678,7 +1684,7 @@ private fun settingGroups(section: SectionDef): List<Pair<String?, List<RowDef>>
         if (row.id == "pratinjau-grid") continue
         val group = when (section.id) {
             "tampilan" -> when (row.id) {
-                "bahasa", "tema", "aksen" -> t("Style", "Gaya")
+                "bahasa", "tema", "aksen", "ikon-aplikasi" -> t("Style", "Gaya")
                 "kolom-timeline", "kolom-album", "layout-grid", "kepala-tanggal",
                 "sudut-thumbnail", "jarak-thumbnail" -> t("Grid", "Kisi")
                 else -> t("Labels and navigation", "Label dan navigasi")
@@ -2795,4 +2801,47 @@ private fun readTextCapped(stream: InputStream, maxBytes: Int): String {
         out.write(buffer, 0, read)
     }
     return out.toString(Charsets.UTF_8.name())
+}
+
+@Composable
+private fun LauncherIconSetting() {
+    val context = LocalContext.current
+    var active by remember(context) { mutableStateOf(RayaLauncherIcon.current(context)) }
+    var failed by remember { mutableStateOf(false) }
+    val color = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(t("App icon", "Ikon aplikasi"), style = MaterialTheme.typography.titleSmall)
+        RayaLauncherIcon.entries.chunked(2).forEach { group ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                group.forEach { icon ->
+                    val selected = active == icon
+                    val shape = RoundedCornerShape(16.dp)
+                    Surface(
+                        modifier = Modifier.weight(1f).clip(shape)
+                            .selectable(selected = selected, role = Role.RadioButton) {
+                                failed = !icon.set(context)
+                                active = RayaLauncherIcon.current(context)
+                            },
+                        shape = shape,
+                        color = if (selected) color.primaryContainer else color.surfaceContainerHigh,
+                    ) {
+                        Column(Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            RayaLauncherArtwork(icon, Modifier.size(52.dp))
+                            Text(icon.label, style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) color.onPrimaryContainer else color.onSurface,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            if (selected) RayaIcon(R.drawable.ic_check, null, Modifier.size(14.dp),
+                                tint = color.onPrimaryContainer)
+                            else Spacer(Modifier.height(14.dp))
+                        }
+                    }
+                }
+            }
+        }
+        if (failed) Text(t("The icon could not be changed.", "Ikon gagal diganti."),
+            color = color.error, style = MaterialTheme.typography.bodySmall)
+    }
 }
