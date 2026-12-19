@@ -192,6 +192,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
     val bitmap = (photo as? EditorPhotoLoad.Ready)?.bitmap
 
     BoxWithConstraints(Modifier.fillMaxSize().background(EditCanvas)) {
+        val showOverflow = maxWidth >= 360.dp
         val sideBySide = (maxWidth >= 540.dp && maxWidth > maxHeight) || maxWidth >= 840.dp
         val controlsHeight = if (tab == EditorTab.Filters) {
             (maxHeight * 0.40f).coerceIn(252.dp, 308.dp)
@@ -364,7 +365,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                 ) {
                     RayaIcon(R.drawable.ic_redo, contentDescription = t("Redo", "Ulangi"), tint = if (redoStack.isEmpty()) EditMuted.copy(alpha = 0.4f) else EditInk)
                 }
-                if (maxWidth >= 360.dp) Box {
+                if (showOverflow) Box {
                     IconButton(onClick = { showMore = true }) {
                         RayaIcon(R.drawable.ic_more_vert, contentDescription = t("More edit options", "Opsi edit lain"), tint = EditInk)
                     }
