@@ -60,7 +60,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
-import com.limaraya.raya.data.AiConfidence
 import com.limaraya.raya.data.ItemMeta
 import com.limaraya.raya.data.MediaInfo
 import com.limaraya.raya.data.MediaItem
@@ -69,8 +68,8 @@ import com.limaraya.raya.data.OrganizeStore
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.fullDateLabel
-import com.limaraya.raya.data.mediaAiSourceLabel
-import com.limaraya.raya.data.mediaAiFilenameHint
+import com.limaraya.raya.data.mediaProvenanceEvidence
+import com.limaraya.raya.data.mediaProvenanceTitle
 import com.limaraya.raya.data.mediaInfoEdits
 import com.limaraya.raya.data.mediaInfoSummary
 import com.limaraya.raya.data.readMediaInfo
@@ -219,17 +218,25 @@ internal fun InfoSheet(
                     Text(t("Reading metadata…", "Membaca metadata…"), style = MaterialTheme.typography.bodySmall)
                 }
             } else {
-                val sourceLabel = mediaAiSourceLabel(exif.aiName, exif.aiConfidence, exif.aiField)
-                if (sourceLabel != null) {
+                val provenance = exif.aiProvenance
+                if (provenance != null) {
                     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AiBrandMark()
-                            Text(sourceLabel, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(mediaProvenanceTitle(provenance), style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                provenance.model?.let { model ->
+                                    Text(model, style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                }
+                                Text(mediaProvenanceEvidence(provenance), style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
                         }
                     }
                 }
@@ -237,23 +244,13 @@ internal fun InfoSheet(
                     t("Source & privacy", "Sumber dan privasi"),
                     R.drawable.ic_shield, privacyOpen, { privacyOpen = !privacyOpen },
                 ) {
-                    val traces = if (sourceLabel == null) exif.traces else exif.traces.filterNot {
+                    val traces = if (provenance == null) exif.traces else exif.traces.filterNot {
                         it.label.startsWith("AI", ignoreCase = true) ||
                             it.label.startsWith("Label AI", ignoreCase = true)
                     }
-                    if (sourceLabel != null) {
-                        val evidence = when {
-                            mediaAiFilenameHint(exif.aiField) ->
-                                t("File name hint only.", "Petunjuk dari nama berkas saja.")
-                            exif.aiField.isNullOrBlank() || exif.aiConfidence == AiConfidence.Rendah ->
-                                t("Source not verified.", "Sumber belum terverifikasi.")
-                            else -> t("File metadata label.", "Label dari metadata berkas.")
-                        }
-                        Text(evidence, style = MaterialTheme.typography.bodySmall)
-                    }
                     traces.forEach { TraceBadge(it, Modifier.fillMaxWidth()) }
-                    if (traces.isEmpty() && sourceLabel == null) Text(
-                        t("No traces found in the file header.", "Tidak ada jejak yang ditemukan di header berkas."),
+                    if (traces.isEmpty() && provenance == null) Text(
+                        t("No metadata traces found.", "Tidak ada jejak metadata yang terbaca."),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(t("Doesn't verify C2PA or read visual watermarks.",

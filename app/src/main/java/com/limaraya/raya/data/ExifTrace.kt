@@ -11,7 +11,7 @@ import kotlin.math.roundToInt
 /** Satu jejak privasi yang terdeteksi lokal di file. Ditandai merah ala Sirna. */
 data class Trace(val label: String, val detail: String)
 
-data class MediaInfo(
+internal data class MediaInfo(
     val camera: String? = null,
     val lens: String? = null,
     val iso: String? = null,
@@ -28,6 +28,7 @@ data class MediaInfo(
     val aiConfidence: AiConfidence? = null,
     val aiField: String? = null,
     val traces: List<Trace> = emptyList(),
+    val aiProvenance: AiProvenance? = null,
 )
 
 /**
@@ -35,7 +36,7 @@ data class MediaInfo(
  * di header file. Ini bukan validasi C2PA penuh dan tidak membaca watermark
  * visual — batas itu disampaikan apa adanya di UI.
  */
-suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo =
+internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo =
     withContext(Dispatchers.IO) {
         val traces = LinkedHashMap<String, Trace>()
         var info = MediaInfo()
@@ -99,6 +100,9 @@ suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo =
                 }
             }
         }
+        val legacy = aiDetection ?: detectAiSourceFromFileName(item.name)
+        val mediaTail = if (item.isVideo) readVideoMetadataTail(context, item.uri) else null
+        val provenance = describeAiProvenance(listOfNotNull(header, mediaTail), legacy)
         info.copy(
             aiName = aiDetection?.displayName,
             aiEvidence = aiDetection?.evidence,
@@ -106,8 +110,21 @@ suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo =
             aiConfidence = aiDetection?.confidence,
             aiField = aiDetection?.field,
             traces = traces.values.toList(),
+            aiProvenance = provenance,
         )
     }
+
+/** Some MP4/MOV encoders append metadata after the video data. Details only. */
+private fun readVideoMetadataTail(context: Context, uri: Uri): ByteArray? = runCatching {
+    val descriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: return@runCatching null
+    android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
+        val channel = input.channel
+        val size = channel.size()
+        if (size <= 512 * 1024) return@use null
+        channel.position(size - 256 * 1024)
+        input.readNBytesCompat(256 * 1024)
+    }
+}.getOrNull()
 
 /** Bendera badge grid: GPS dan/atau label AI terdeteksi di header. */
 data class BadgeFlags(

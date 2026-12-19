@@ -1,8 +1,17 @@
-# Raya Gallery — Feature Matrix & Jalan Tengah
+# Raya Gallery feature map
 
-Daftar seluruh fitur app gallery lain,
-tambahkan yang belum ada, ambil benang merahnya, dan pilih jalan tengah terbaik
-yang bikin Raya lebih baik dari gallery lain — bukan menumpuk semua fitur.
+## Current product audit · 19 Dec 2026
+
+**Raya stays a local gallery: viewer, editor, presets, grids, and organization.** No automatic media upload, account requirement, or bundled AI model. The GitHub update check uses the network. Default navigation is **Timeline → Albums → Collections → Tools**, with search in Timeline and Favorites/Trash in Collections.
+
+| Priority | Gap | Acceptance |
+| --- | --- | --- |
+| 1 | Physical-device performance and gesture evidence. The repo has a handwritten startup profile and a manual checklist, but no runnable end-to-end 10,000-item scroll benchmark. | Measure cold open, fast fling, hold + sweep, fold/rotation and return from the viewer on one low/mid-tier device plus a tablet. Use generated fixtures and report frame timings and peak memory. |
+| 2 | Portable organization. Vault has export and restore, but Collections does not share that backup path. | Export/preview/restore collection structure locally. Show missing media and do not duplicate or erase photos on import. |
+| 3 | Recoverable batch operations. Transfers report completed/skipped/failed; undo for physical moves crosses Android approval and is not guaranteed. | A receipt with source and target plus retry failed only. An undo must ask through the same Android permission flow and never overwrite a file. |
+| Later | Verify Content Credentials without bloating the gallery. | Compare a maintained verifier against the 8 MiB core budget, source coverage and physical-device latency. Keep labels visibly unverified until a signature and file binding have actually been checked. |
+
+**Not next:** social downloaders, cloud library, auto-upload verification, or more filter count for its own sake.
 
 ## Tesis Raya (kenapa bisa menang)
 
@@ -15,7 +24,7 @@ Gallery lain terbelah tiga kubu, masing-masing mengorbankan sesuatu:
 | Lokal ringan | Fossify, Iris, Gallery by Google | Kecil, offline, sederhana | Fitur & motion seadanya, editor minim, search nama file |
 
 **Jalan tengah Raya:** rasa Google Photos (motion, gesture, search yang pintar),
-privasi Fossify (lokal, nol izin internet, tanpa akun), kelengkapan ReFra/Aves
+privasi Fossify (pemrosesan lokal, tanpa akun), kelengkapan ReFra/Aves
 (editor, vault, metadata), dalam ukuran Iris ke bawah (target ≤6 MB), dengan
 identitas visual Limaraya (bunga lima kelopak, corak ASEAN, liquid glass).
 AI dan sync adalah **paket opsional terpisah**, bukan beban APK inti.
@@ -44,9 +53,9 @@ menggantikan chrome bawah, detail sheet geser naik, motion
 shared-element) dan iOS Photos/liquid glass (bar melayang frosted,
 indikator pill bergeser). Benang merah Raya: 4 menu jelas, selection
 morph satu bar, detail berkelompok, editor non-destruktif, motion
-spring halus. Ditolak tetap: cloud/server, akun, izin internet.
+spring halus. Ditolak tetap: cloud/server dan akun; jaringan dipakai updater GitHub.
 
-## Gelombang 0.4.0 (menuju milestone, tiga gelombang)
+## Arsip keputusan pengembangan 0.4.0
 
 Keputusan 19 Des 2026: basis versi naik ke **0.4.0 / versionCode
 400** mulai gelombang 1; rencana lama "v0.4 Pintar (AI opsional)"

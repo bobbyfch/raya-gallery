@@ -14,6 +14,7 @@ An offline photo gallery for Android 11 and newer.
 
 - Browse device albums or build collections from photos, videos, and live folders without making duplicate files. Search from Timeline.
 - Pin and sort albums or arrange them yourself. Edit photos with presets, or organize with favorites, tags, captions, and archive.
+- Photo and video details show readable [AI source metadata](docs/AI-LABELS.md), including the model when declared.
 - Compress a photo to a smaller WebP copy. Make a collage with mixed layouts and five aspect ratios.
 - Keep private files in the encrypted Vault. Copy a whole device album after unlocking, or export and restore with `.rayavault`.
 

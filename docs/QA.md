@@ -77,3 +77,8 @@ Check Nightly with an older officially signed build and with the current build. 
 - From Timeline, Search, a device album and a collection, long-press a mixed photo/video selection and find Move or save without truncating the count. Confirm search and previously used destinations remain visible.
 - Copy to another supported storage volume; check matching file bytes, MIME, original still present, and no partially written output after failure. Move within one volume and confirm Android's write prompt; cancel the prompt and check original paths. Cross-volume move must not silently copy or delete.
 - Add to multiple collections, then move references from within one collection. Dynamic folder inheritance remains excluded only in the origin collection; verify the original path and file are unchanged.
+
+### AI metadata and physical transfer checks
+
+- Check generated, edited, generic credentialed camera, named workflow, filename-only and blank metadata in both light/dark and with TalkBack. A missing signal does not establish human origin. Use an untouched vendor-exported photo and video, not social-media screenshots.
+- On physical HyperOS, use two throwaway files inherited from folder A and add one explicitly to a different collection. Cancel the Android move once, then move both to unlinked folder B on the same volume. Refresh and restart: both leave the folder-based collection, manual membership keeps the explicitly added item if the URI is stable. Copying creates a separate item and does not inherit its manual membership.

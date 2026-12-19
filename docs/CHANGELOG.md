@@ -1,5 +1,10 @@
 # Changelog
 
+## Nightly · 19 Dec 2026 · AI source details
+
+- Photo and video details separate AI generation, AI editing, metadata hints, and Content Credentials. Explicit models are shown when readable; the grid still shows only AI.
+- Reads bounded local metadata from photos and videos, including trailing MP4/MOV metadata and PNG workflow fields. No upload, signature verification, or watermark detection.
+
 ## Nightly · 19 Dec 2026 · Move and save
 
 - Hold a photo or video to select it, then choose **Move or save** from the selection menu.
