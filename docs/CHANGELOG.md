@@ -1,5 +1,12 @@
 # Changelog
 
+## Nightly · 19 Dec 2026 · Photo finishing and Raya mark
+
+- Crop, Film, Adjust and Preset are separate shelves. Added shared preview/export grain, light leaks, glow, halation, date stamp and border.
+- Adjust adds exposure, white and black controls, tonal grading, HSL bands, and master/RGB curves. Save named looks locally or try one of the local suggestions for the current photo.
+- Browse brand-inspired categories and fifteen original Roll 35 looks without replacing earlier preset codes.
+- The five-petal icon now matches startup, the welcome screen, and in-app marks.
+
 ## Nightly · 19 Dec 2026 · Organize gallery
 
 - Create a device folder with Android’s folder picker. Organize selected folders and individual items with a preview, optional nested layout, and explicit system approval for moves.

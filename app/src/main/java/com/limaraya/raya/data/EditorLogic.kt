@@ -32,6 +32,11 @@ package com.limaraya.raya.data
  *   [shadows], [sharpness]: -1f..1f, 0f = netral.
  * - [vignette], [grain], [fade]: 0f..1f, 0f = mati.
  * - [filterIntensity]: 0f..1f, 0f = filter tidak berpengaruh sama sekali.
+ * - Grain size/roughness, light leak, border, glow and halation use 0..1.
+ * - Leak side is left for nonpositive values, right for positive. Leak color
+ *   blends from cool (-1) to warm (+1). Timestamp requires explicit text.
+ * - Exposure, white/black endpoints and RGB gains are -1..1. [colorGrade]
+ *   is a separate nonlinear pass applied after the matrix.
  *
  * Nilai di luar rentang (atau NaN) tidak ditolak di sini; [colorMatrixFor]
  * yang men-clamp/sanitasi, supaya slider UI yang overshoot sesaat tidak
@@ -59,6 +64,24 @@ data class EditAdjustments(
     val fade: Float = 0f,
     val filterId: String? = null,
     val filterIntensity: Float = 1f,
+    val grainOverride: Float? = null,
+    val grainSize: Float = 0.5f,
+    val grainRoughness: Float = 0.5f,
+    val lightLeak: Float = 0f,
+    val lightLeakSide: Float = 0f,
+    val lightLeakColor: Float = 0f,
+    val glow: Float = 0f,
+    val halation: Float = 0f,
+    val timestamp: Boolean = false,
+    val timestampText: String? = null,
+    val border: Float = 0f,
+    val exposure: Float = 0f,
+    val whites: Float = 0f,
+    val blacks: Float = 0f,
+    val redBalance: Float = 0f,
+    val greenBalance: Float = 0f,
+    val blueBalance: Float = 0f,
+    val colorGrade: ColorGrade = ColorGrade(),
 )
 
 /**
@@ -436,11 +459,11 @@ object FilmFilters {
         )
     }
 
-    val cameraFamilies: List<String> = FilmLookRecipes.cameraFamilies.keys.toList()
+    val cameraFamilies: List<String> = FilmLookRecipes.cameraFamilies.keys.toList() + ROLL35_FAMILY
     val editorFamilies: List<String> = FilmLookRecipes.families.keys.toList() + cameraFamilies
-    val curatedIds: List<String> = FilmLookRecipes.cameraFeaturedIds + FilmLookRecipes.curatedIds
+    val curatedIds: List<String> = FilmLookRecipes.cameraFeaturedIds + roll35FeaturedIds + FilmLookRecipes.curatedIds
     private val legacyByFamily = legacy.groupBy { it.family }
-    private val byFamilyMap = FilmLookRecipes.families + FilmLookRecipes.cameraFamilies + legacyByFamily
+    private val byFamilyMap = FilmLookRecipes.families + FilmLookRecipes.cameraFamilies + (ROLL35_FAMILY to roll35Looks()) + legacyByFamily
 
     val families: List<String> = byFamilyMap.keys.toList()
     val all: List<FilmFilter> = byFamilyMap.values.flatten()
@@ -458,7 +481,7 @@ object FilmFilters {
         "Kodok" to "KD", "Limaraya" to "LM", "Agpa" to "AG",
         "Ilpord" to "IL", "Sinestill" to "SS", "Polaris" to "PO",
         "iPhone-inspired" to "IP", "Fuji-inspired" to "FC", "Kodak-inspired" to "KN",
-        "Pocket CCD" to "CC", "Instant & Flash" to "IF",
+        "Pocket CCD" to "CC", "Instant & Flash" to "IF", ROLL35_FAMILY to "R35",
     )
 
     // Family order is part of its public numbering: append new looks rather than renumbering.
@@ -473,6 +496,19 @@ object FilmFilters {
 
     /** Filter dengan [id] tersebut, atau null bila id null/tidak dikenal. */
     fun byId(id: String?): FilmFilter? = id?.let { byIdMap[it] }
+}
+
+/** Null override means preset/legacy behavior; explicit zero disables grain. */
+internal fun effectiveFilmGrain(adj: EditAdjustments): Float {
+    val explicit = adj.grainOverride
+    if (explicit != null && explicit.isFinite()) return clampUnit(explicit)
+    val preset = (FilmFilters.byId(adj.filterId)?.grain ?: 0f) * clampUnit(adj.filterIntensity)
+    return maxOf(clampUnit(adj.grain), preset)
+}
+
+private fun fineTone(value: Float): Float {
+    val v = clampBipolar(value)
+    return v * (0.55f + 0.45f * kotlin.math.abs(v))
 }
 
 /**
@@ -538,6 +574,27 @@ fun colorMatrixFor(adj: EditAdjustments): FloatArray {
 
     // Penyesuaian manual, dalam urutan penerapan.
     val manualSteps = mutableListOf<FloatArray>()
+    // The UI shows stops (EV), so a displayed +0.50 must result in +0.50 EV.
+    val exposure = clampBipolar(adj.exposure)
+    if (exposure != 0f) {
+        // One stop in linear light, approximated as gain in encoded sRGB.
+        val gain = Math.pow(2.0, exposure.toDouble() / 2.2).toFloat()
+        manualSteps += gainOffsetMatrix(rGain = gain, gGain = gain, bGain = gain)
+    }
+    val whites = fineTone(adj.whites)
+    val blacks = fineTone(adj.blacks)
+    if (whites != 0f || blacks != 0f) {
+        // Affine endpoint controls: zero keeps the respective endpoint fixed.
+        val offset = 25f * blacks
+        val gain = 1f + 0.18f * whites - offset / 255f
+        manualSteps += gainOffsetMatrix(gain, gain, gain, offset, offset, offset)
+    }
+    val red = fineTone(adj.redBalance)
+    val green = fineTone(adj.greenBalance)
+    val blue = fineTone(adj.blueBalance)
+    if (red != 0f || green != 0f || blue != 0f) {
+        manualSteps += gainOffsetMatrix(1f + 0.25f * red, 1f + 0.25f * green, 1f + 0.25f * blue)
+    }
     if (saturation != 0f) {
         manualSteps += saturationMatrix(1f + saturation)
     }

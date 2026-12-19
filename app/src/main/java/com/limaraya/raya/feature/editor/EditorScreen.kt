@@ -48,6 +48,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -82,6 +83,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
@@ -97,6 +99,16 @@ import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.EditAdjustments
 import com.limaraya.raya.data.BatchToneClipboard
 import com.limaraya.raya.data.applyToneFinish
+import com.limaraya.raya.data.drawToneDecorations
+import com.limaraya.raya.data.ColorGrade
+import com.limaraya.raya.data.colorGradeCurveLut
+import com.limaraya.raya.data.GradeBand
+import com.limaraya.raya.data.applyColorGradeInPlace
+import com.limaraya.raya.data.applyHighlightFinishInPlace
+import com.limaraya.raya.data.sharpenInPlace
+import com.limaraya.raya.data.effectiveFilmGrain
+import com.limaraya.raya.data.recommendSmartLooks
+import com.limaraya.raya.data.SmartLookRecommendation
 import com.limaraya.raya.data.FilmFilter
 import com.limaraya.raya.data.FilmFilters
 import com.limaraya.raya.data.MediaItem
@@ -112,8 +124,10 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -139,7 +153,7 @@ private data class EditorState(
     val straightenDeg: Float = 0f,
 )
 
-private enum class EditorTab { Adjust, Filters, Crop }
+private enum class EditorTab { Crop, Film, Adjust, Preset }
 
 private val EditCanvas = Color(0xFF101012)
 private val EditPanel = Color(0xFF202023)
@@ -167,12 +181,13 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
     var redoStack by remember(item.key) { mutableStateOf<List<EditorState>>(emptyList()) }
     var showDiscard by remember { mutableStateOf(false) }
     val dirty = state != EditorState()
-    var tab by remember(item.key) { mutableStateOf(EditorTab.Filters) }
+    var tab by remember(item.key) { mutableStateOf(EditorTab.Preset) }
     var focus by remember(item.key) { mutableStateOf<EditFocus?>(null) }
     var baseline by remember(item.key) { mutableStateOf<EditorState?>(null) }
     var comparing by remember(item.key) { mutableStateOf(false) }
     var holdingOriginal by remember(item.key) { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
+    var showRecipes by rememberSaveable(item.key) { mutableStateOf(false) }
     var saving by remember(item.key) { mutableStateOf(false) }
     var savedState by remember(item.key) { mutableStateOf<EditorState?>(null) }
     var status by remember(item.key) { mutableStateOf<String?>(null) }
@@ -252,8 +267,8 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
         val compactToolbar = maxWidth < 360.dp
         val controlsHeight = when (tab) {
             EditorTab.Crop -> 200.dp
-            EditorTab.Adjust -> 200.dp
-            EditorTab.Filters -> if (focus != null) 146.dp else 204.dp
+            EditorTab.Film, EditorTab.Adjust -> 200.dp
+            EditorTab.Preset -> if (focus != null) 146.dp else 224.dp
         }.coerceAtMost((maxHeight * 0.49f).coerceAtLeast(130.dp))
         val previewPane: @Composable (Modifier) -> Unit = { pane ->
             Column(pane, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -359,6 +374,13 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                             )
                         }
                         null -> when (tab) {
+                            EditorTab.Film -> panelState.SaveableStateProvider("film") {
+                                FilmPanel(
+                                    state = state.adj,
+                                    onPreview = { preview(state.copy(adj = it)) },
+                                    onCommit = { commit(state.copy(adj = it)) },
+                                )
+                            }
                             EditorTab.Adjust -> panelState.SaveableStateProvider("adjust") {
                                 AdjustPanel(
                                     adj = state.adj,
@@ -366,21 +388,21 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                                     onCommit = { commit(state.copy(adj = it)) },
                                 )
                             }
-                            EditorTab.Filters -> panelState.SaveableStateProvider("presets") {
+                            EditorTab.Preset -> panelState.SaveableStateProvider("presets") {
                                 FiltersPanel(
                                     bitmap = bitmap,
                                     adj = state.adj,
                                     shelf = shelf,
                                     onToggleFavorite = { id -> shelf = shelfStore.toggleFavorite(id) },
                                     onStrength = { openFocus(EditFocus.Strength) },
-                                    onSelect = { filter ->
+                                    onSelect = { filter, strength ->
                                         if (filter != null && filter.id == state.adj.filterId) {
                                             openFocus(EditFocus.Strength)
                                         } else {
                                             if (filter != null) shelf = shelfStore.select(filter.id)
                                             commit(
                                                 state.copy(
-                                                    adj = state.adj.copy(filterId = filter?.id, filterIntensity = 1f),
+                                                    adj = state.adj.copy(filterId = filter?.id, filterIntensity = strength),
                                                 ),
                                             )
                                         }
@@ -470,6 +492,12 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                             )
                         }
                         DropdownMenuItem(
+                            text = { Text(t("Saved recipes", "Resep tersimpan")) },
+                            leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
+                            enabled = bitmap != null,
+                            onClick = { showMore = false; showRecipes = true },
+                        )
+                        DropdownMenuItem(
                             text = { Text(t("Copy tone for batch", "Salin tone untuk foto lain")) },
                             leadingIcon = { RayaIcon(R.drawable.ic_native_copy, null) },
                             enabled = bitmap != null && state.adj != EditAdjustments(),
@@ -503,7 +531,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                         val snapshot = state
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
-                                runCatching { saveEdited(context, item, snapshot) }
+                                runCatching { saveEdited(context, item, snapshot) { ensureActive() } }
                             }
                             saving = false
                             if (result.isSuccess) {
@@ -557,6 +585,13 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
             }
         }
     }
+    if (showRecipes) EditorRecipeDialog(
+        current = state.adj,
+        onApply = { recipe ->
+            commit(state.copy(adj = recipe.copy(timestamp = state.adj.timestamp, timestampText = state.adj.timestampText)))
+        },
+        onDismiss = { showRecipes = false },
+    )
     if (showDiscard) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showDiscard = false },
@@ -588,8 +623,9 @@ private fun EditorDock(tab: EditorTab, onSelect: (EditorTab) -> Unit) {
     Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 8.dp)) {
         listOf(
             Triple(EditorTab.Crop, R.drawable.ic_crop_editor, t("Crop", "Potong")),
+            Triple(EditorTab.Film, R.drawable.ic_photo, "Film"),
             Triple(EditorTab.Adjust, R.drawable.ic_tune, t("Adjust", "Setel")),
-            Triple(EditorTab.Filters, R.drawable.ic_sparkles_editor, t("Filters", "Filter")),
+            Triple(EditorTab.Preset, R.drawable.ic_sparkles_editor, "Preset"),
         ).forEach { (value, icon, label) ->
             val selected = value == tab
             Column(
@@ -660,16 +696,33 @@ private fun EditorPreview(
     val cropAspect = pixelWidth.toFloat() / pixelHeight.toFloat()
     val displayAspect = if (rotated) 1f / cropAspect else cropAspect
     val matrix = remember(state.adj) { colorMatrixFor(state.adj) }
+    val hasAdvanced = !state.adj.colorGrade.isIdentity || state.adj.glow > 0f || state.adj.halation > 0f || abs(state.adj.sharpness) > 0.01f
+    val previewGeometry = listOf(state.crop, state.aspect, state.rotationQuarters, state.flipped, state.straightenDeg)
+    val advanced = androidx.compose.runtime.key(bitmap, previewGeometry) {
+        produceState<Bitmap?>(null, matrix.toList(), state.adj.colorGrade, state.adj.glow, state.adj.halation, state.adj.sharpness) {
+            if (!hasAdvanced) {
+                value = null
+                return@produceState
+            }
+            delay(48)
+
+            value = try {
+                withContext(Dispatchers.Default) {
+                    renderAdvancedPreview(bitmap, pixelCrop, state, matrix)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }.value
+    }
     val currentCrop by rememberUpdatedState(state.crop)
     val currentRotation by rememberUpdatedState(state.rotationQuarters)
     val currentFlip by rememberUpdatedState(state.flipped)
     val currentOnCropChange by rememberUpdatedState(onCropChange)
     val currentOnCropCommit by rememberUpdatedState(onCropCommit)
     val currentOnCompare by rememberUpdatedState(onCompare)
-    val grainSeed = remember(bitmap) { Random(bitmap.width * 31 + bitmap.height) }
-    val grainPoints = remember(bitmap) {
-        List(900) { Offset(grainSeed.nextFloat(), grainSeed.nextFloat()) }
-    }
     Box(
         Modifier
             .aspectRatio(displayAspect.coerceIn(0.01f, 100f))
@@ -741,7 +794,13 @@ private fun EditorPreview(
                 src.height().coerceAtLeast(1).toFloat(),
                 state.straightenDeg,
             )
-            with(drawContext.canvas) {
+            val rendered = advanced.takeIf { hasAdvanced }
+            if (rendered != null) {
+                drawImage(
+                    rendered.asImageBitmap(),
+                    dstSize = androidx.compose.ui.unit.IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                )
+            } else with(drawContext.canvas) {
                 save()
                 translate(size.width / 2f, size.height / 2f)
                 rotate(state.rotationQuarters * 90f + state.straightenDeg)
@@ -769,43 +828,11 @@ private fun EditorPreview(
                 )
                 restore()
             }
-            // Vignette
-            val vignette = max(
-                state.adj.vignette,
-                (FilmFilters.byId(state.adj.filterId)?.vignette ?: 0f) *
-                    state.adj.filterIntensity,
+            drawToneDecorations(
+                drawContext.canvas.nativeCanvas,
+                RectF(0f, 0f, size.width, size.height),
+                state.adj,
             )
-            if (vignette > 0.01f) {
-                drawRect(
-                    brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.55f * vignette),
-                        ),
-                        center = center,
-                        radius = max(size.width, size.height) * 0.72f,
-                    ),
-                )
-            }
-            // Grain deterministik
-            val grain = max(
-                state.adj.grain,
-                (FilmFilters.byId(state.adj.filterId)?.grain ?: 0f) *
-                    state.adj.filterIntensity,
-            )
-            if (grain > 0.01f) {
-                grainPoints.forEachIndexed { index, point ->
-                    drawCircle(
-                        color = if (index % 2 == 0) {
-                            Color.White.copy(alpha = 0.16f * grain)
-                        } else {
-                            Color.Black.copy(alpha = 0.16f * grain)
-                        },
-                        radius = 1.1f,
-                        center = Offset(point.x * size.width, point.y * size.height),
-                    )
-                }
-            }
             if (cropMode) {
                 val thirdW = size.width / 3f
                 val thirdH = size.height / 3f
@@ -838,6 +865,7 @@ private fun AdjustSlider(
     onPreview: (Float) -> Unit,
     onCommit: (Float) -> Unit,
     valueText: (Float) -> String = { "${(it * 100).roundToInt()}%" },
+    neutral: Float = 0f,
 ) {
     var dragValue by remember { mutableFloatStateOf(value) }
     var dragging by remember { mutableStateOf(false) }
@@ -862,32 +890,43 @@ private fun AdjustSlider(
             colors = SliderDefaults.colors(thumbColor = EditBlue, activeTrackColor = EditBlue, inactiveTrackColor = EditBorder),
             modifier = Modifier.weight(1f),
         )
-        Text(
-            valueText(dragValue),
-            Modifier.padding(start = 6.dp).width(44.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = EditMuted,
-        )
+        TextButton(
+            onClick = { dragging = false; dragValue = neutral; onCommit(neutral) },
+            modifier = Modifier.widthIn(min = 50.dp).semantics { contentDescription = "$label: ${valueText(dragValue)}. " + t("Reset", "Atur ulang") },
+            contentPadding = PaddingValues(horizontal = 3.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = EditBlue),
+        ) { Text("${valueText(dragValue)} ↺", style = MaterialTheme.typography.bodySmall) }
     }
 }
 
 private enum class AdjustmentTool(val en: String, val id: String, val positiveOnly: Boolean = false) {
-    Light("Brightness", "Kecerahan"),
+    Exposure("Exposure", "Eksposur"),
+    Light("Brightness", "Terang"),
     Contrast("Contrast", "Kontras"),
     Color("Saturation", "Saturasi"),
     Warmth("Warmth", "Suhu"),
     Tint("Tint", "Rona"),
     Highlights("Highlights", "Sorotan"),
     Shadows("Shadows", "Bayangan"),
-    Sharpen("Sharpness", "Ketajaman"),
+    Whites("Whites", "Putih"),
+    Blacks("Blacks", "Hitam"),
+    Red("Red", "Merah"),
+    Green("Green", "Hijau"),
+    Blue("Blue", "Biru"),
+    Sharpen("Sharpness", "Tajam"),
     Fade("Fade", "Pudar", true),
-    Vignette("Vignette", "Vinyet", true),
-    Grain("Grain", "Grain", true);
+    Vignette("Vignette", "Vinyet", true);
 
     fun label(): String = t(en, id)
     val range: ClosedFloatingPointRange<Float> get() = if (positiveOnly) 0f..1f else -1f..1f
 
     fun value(a: EditAdjustments): Float = when (this) {
+        Exposure -> a.exposure
+        Whites -> a.whites
+        Blacks -> a.blacks
+        Red -> a.redBalance
+        Green -> a.greenBalance
+        Blue -> a.blueBalance
         Light -> a.brightness
         Contrast -> a.contrast
         Color -> a.saturation
@@ -898,10 +937,15 @@ private enum class AdjustmentTool(val en: String, val id: String, val positiveOn
         Sharpen -> a.sharpness
         Fade -> a.fade
         Vignette -> a.vignette
-        Grain -> a.grain
     }
 
     fun update(a: EditAdjustments, v: Float): EditAdjustments = when (this) {
+        Exposure -> a.copy(exposure = v)
+        Whites -> a.copy(whites = v)
+        Blacks -> a.copy(blacks = v)
+        Red -> a.copy(redBalance = v)
+        Green -> a.copy(greenBalance = v)
+        Blue -> a.copy(blueBalance = v)
         Light -> a.copy(brightness = v)
         Contrast -> a.copy(contrast = v)
         Color -> a.copy(saturation = v)
@@ -912,7 +956,218 @@ private enum class AdjustmentTool(val en: String, val id: String, val positiveOn
         Sharpen -> a.copy(sharpness = v)
         Fade -> a.copy(fade = v)
         Vignette -> a.copy(vignette = v)
-        Grain -> a.copy(grain = v)
+    }
+}
+
+private suspend fun renderAdvancedPreview(
+    source: Bitmap,
+    crop: EditorPixelCrop,
+    state: EditorState,
+    matrix: FloatArray,
+): Bitmap {
+    val rect = Rect(crop.left, crop.top, crop.right, crop.bottom)
+    val w = rect.width().coerceAtLeast(1)
+    val h = rect.height().coerceAtLeast(1)
+    val rotated = state.rotationQuarters % 2 != 0
+    val scale = (960f / max(w, h)).coerceAtMost(1f)
+    val scaledW = (w * scale).roundToInt().coerceAtLeast(1)
+    val scaledH = (h * scale).roundToInt().coerceAtLeast(1)
+    val bitmap = Bitmap.createBitmap(
+        if (rotated) scaledH else scaledW,
+        if (rotated) scaledW else scaledH,
+        Bitmap.Config.ARGB_8888,
+    )
+    val coroutine = currentCoroutineContext()
+    try {
+        val canvas = AndroidCanvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(ColorMatrix(matrix))
+        }
+        val zoom = editorStraightenCover(w.toFloat(), h.toFloat(), state.straightenDeg)
+        canvas.drawColor(android.graphics.Color.BLACK)
+        canvas.save()
+        canvas.translate(bitmap.width / 2f, bitmap.height / 2f)
+        canvas.rotate(state.rotationQuarters * 90f + state.straightenDeg)
+        canvas.scale((if (state.flipped) -1f else 1f) * zoom, zoom)
+        canvas.drawBitmap(source, rect, RectF(-scaledW / 2f, -scaledH / 2f, scaledW / 2f, scaledH / 2f), paint)
+        canvas.restore()
+        applyColorGradeInPlace(bitmap, state.adj.colorGrade) { coroutine.ensureActive() }
+        if (abs(state.adj.sharpness) > 0.01f) sharpenInPlace(bitmap, state.adj.sharpness) { coroutine.ensureActive() }
+        applyHighlightFinishInPlace(bitmap, state.adj) { coroutine.ensureActive() }
+        coroutine.ensureActive()
+        return bitmap
+    } catch (e: Exception) {
+        bitmap.recycle()
+        throw e
+    }
+}
+
+private enum class FilmGroup(val en: String, val id: String) {
+    Grain("Grain", "Grain"),
+    Leak("Light leak", "Bocor cahaya"),
+    Finish("Glow", "Glow"),
+    Stamp("Date stamp", "Cap tanggal"),
+    Border("Border", "Bingkai");
+
+    fun label() = t(en, id)
+}
+
+private enum class FilmControl(
+    val en: String,
+    val id: String,
+    val range: ClosedFloatingPointRange<Float> = 0f..1f,
+) {
+    GrainAmount("Amount", "Intensitas"),
+    GrainSize("Size", "Ukuran"),
+    GrainRoughness("Roughness", "Tekstur"),
+    LeakAmount("Amount", "Intensitas"),
+    LeakColor("Color", "Warna", -1f..1f),
+    Glow("Glow", "Glow"),
+    Halation("Halation", "Halation"),
+    BorderWidth("Width", "Tebal");
+
+    fun label() = t(en, id)
+    fun value(a: EditAdjustments) = when (this) {
+        GrainAmount -> effectiveFilmGrain(a)
+        GrainSize -> a.grainSize
+        GrainRoughness -> a.grainRoughness
+        LeakAmount -> a.lightLeak
+        LeakColor -> a.lightLeakColor
+        Glow -> a.glow
+        Halation -> a.halation
+        BorderWidth -> a.border
+    }
+
+    fun change(a: EditAdjustments, value: Float) = when (this) {
+        GrainAmount -> a.copy(grain = value, grainOverride = value)
+        GrainSize -> a.copy(grainSize = value)
+        GrainRoughness -> a.copy(grainRoughness = value)
+        LeakAmount -> a.copy(lightLeak = value)
+        LeakColor -> a.copy(lightLeakColor = value)
+        Glow -> a.copy(glow = value)
+        Halation -> a.copy(halation = value)
+        BorderWidth -> a.copy(border = value)
+    }
+}
+
+@Composable
+private fun FilmPanel(
+    state: EditAdjustments,
+    onPreview: (EditAdjustments) -> Unit,
+    onCommit: (EditAdjustments) -> Unit,
+) {
+    var groupName by rememberSaveable { mutableStateOf(FilmGroup.Grain.name) }
+    var controlName by rememberSaveable(groupName) { mutableStateOf("") }
+    val group = FilmGroup.entries.firstOrNull { it.name == groupName } ?: FilmGroup.Grain
+    val controls = when (group) {
+        FilmGroup.Grain -> listOf(FilmControl.GrainAmount, FilmControl.GrainSize, FilmControl.GrainRoughness)
+        FilmGroup.Leak -> listOf(FilmControl.LeakAmount, FilmControl.LeakColor)
+        FilmGroup.Finish -> listOf(FilmControl.Glow, FilmControl.Halation)
+        FilmGroup.Stamp -> emptyList()
+        FilmGroup.Border -> listOf(FilmControl.BorderWidth)
+    }
+    LazyRow(
+        Modifier.fillMaxWidth().selectableGroup(),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        items(FilmGroup.entries, key = { it.name }) { value ->
+            ToolUnderline(value.label(), selected = value == group, modified = when (value) {
+                FilmGroup.Grain -> effectiveFilmGrain(state) > 0f
+                FilmGroup.Leak -> state.lightLeak > 0f
+                FilmGroup.Finish -> state.glow > 0f || state.halation > 0f
+                FilmGroup.Stamp -> state.timestamp && !state.timestampText.isNullOrBlank()
+                FilmGroup.Border -> state.border > 0f
+            }) { groupName = value.name }
+        }
+    }
+    if (group == FilmGroup.Stamp) {
+        FilmStampRow(state, onCommit)
+        return
+    }
+    val selected = controls.firstOrNull { it.name == controlName } ?: controls.first()
+    if (controls.size > 1 || group == FilmGroup.Leak) {
+        LazyRow(
+            Modifier.fillMaxWidth().selectableGroup(),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items(controls, key = { it.name }) { control ->
+                ToolUnderline(control.label(), selected = control == selected) { controlName = control.name }
+            }
+            if (group == FilmGroup.Leak) item("side") {
+                TextButton(
+                    onClick = { onCommit(state.copy(lightLeakSide = if (state.lightLeakSide > 0f) -1f else 1f)) },
+                    colors = ButtonDefaults.textButtonColors(contentColor = EditBlue),
+                ) {
+                    Text(if (state.lightLeakSide > 0f) t("Side: right", "Sisi: kanan") else t("Side: left", "Sisi: kiri"))
+                }
+            }
+        }
+    }
+    androidx.compose.runtime.key(selected) {
+        AdjustSlider(
+            label = selected.label(),
+            value = selected.value(state),
+            range = selected.range,
+            valueText = { "${(it * 100).roundToInt()}%" },
+            neutral = if (selected == FilmControl.GrainSize || selected == FilmControl.GrainRoughness) .5f else 0f,
+            onPreview = { onPreview(selected.change(state, it)) },
+            onCommit = { onCommit(selected.change(state, it)) },
+        )
+    }
+}
+
+@Composable
+private fun FilmStampRow(state: EditAdjustments, onCommit: (EditAdjustments) -> Unit) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var draft by rememberSaveable { mutableStateOf("") }
+    val applied = state.timestampText?.takeIf { state.timestamp && it.isNotBlank() }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        FilledTonalButton(
+            onClick = { draft = applied.orEmpty(); editing = true },
+            modifier = Modifier.weight(1f),
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = EditPanel, contentColor = EditInk),
+        ) {
+            RayaIcon(R.drawable.ic_native_calendar, null, Modifier.size(16.dp), EditBlue)
+            Spacer(Modifier.width(8.dp))
+            Text(applied ?: t("Add a date", "Tambahkan tanggal"), maxLines = 1)
+        }
+        if (applied != null) IconButton(onClick = { onCommit(state.copy(timestamp = false, timestampText = null)) }) {
+            RayaIcon(R.drawable.ic_close, t("Remove date stamp", "Hapus cap tanggal"), tint = EditInk)
+        }
+    }
+    if (editing) {
+        val exact = editorFilmDate(draft)
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text(t("Date stamp", "Cap tanggal")) },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it.filter { char -> char in '0'..'9' || char == '-' }.take(10) },
+                    singleLine = true,
+                    label = { Text(t("Date (YYYY-MM-DD)", "Tanggal (TTTT-BB-HH)")) },
+                    isError = draft.length == 10 && exact == null,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = exact != null,
+                    onClick = {
+                        if (exact != null) {
+                            onCommit(state.copy(timestamp = true, timestampText = exact))
+                            editing = false
+                        }
+                    },
+                ) { Text(t("Apply", "Terapkan")) }
+            },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text(t("Cancel", "Batal")) } },
+        )
     }
 }
 
@@ -928,7 +1183,11 @@ private fun EditorDial(
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), color = EditInk, style = MaterialTheme.typography.labelLarge)
-            Text(valueText(value), color = EditBlue, style = MaterialTheme.typography.labelMedium)
+            TextButton(
+                onClick = { onChange(range.endInclusive) },
+                contentPadding = PaddingValues(horizontal = 4.dp),
+                modifier = Modifier.semantics { contentDescription = valueText(value) + ". " + t("Reset strength", "Atur ulang intensitas") },
+            ) { Text("${valueText(value)} ↺", color = EditBlue, style = MaterialTheme.typography.labelMedium) }
         }
         if (cue != null) {
             Text(
@@ -952,14 +1211,18 @@ private fun EditorDial(
 }
 
 private enum class AdjustmentGroup(val tools: List<AdjustmentTool>) {
-    Tone(listOf(AdjustmentTool.Light, AdjustmentTool.Contrast, AdjustmentTool.Highlights, AdjustmentTool.Shadows)),
-    Color(listOf(AdjustmentTool.Color, AdjustmentTool.Warmth, AdjustmentTool.Tint)),
-    Detail(listOf(AdjustmentTool.Sharpen, AdjustmentTool.Fade, AdjustmentTool.Grain, AdjustmentTool.Vignette));
+    Tone(listOf(AdjustmentTool.Exposure, AdjustmentTool.Light, AdjustmentTool.Contrast, AdjustmentTool.Highlights,
+        AdjustmentTool.Shadows, AdjustmentTool.Whites, AdjustmentTool.Blacks)),
+    Color(listOf(AdjustmentTool.Color, AdjustmentTool.Warmth, AdjustmentTool.Tint, AdjustmentTool.Red,
+        AdjustmentTool.Green, AdjustmentTool.Blue)),
+    Detail(listOf(AdjustmentTool.Sharpen, AdjustmentTool.Fade, AdjustmentTool.Vignette)),
+    Grade(emptyList());
 
     fun label(): String = when (this) {
-        Tone -> t("Tone", "Tone")
+        Tone -> t("Light", "Cahaya")
         Color -> t("Color", "Warna")
-        Detail -> t("Detail", "Detail")
+        Detail -> "Detail"
+        Grade -> "Grading"
     }
 }
 
@@ -970,9 +1233,9 @@ private fun AdjustPanel(
     onCommit: (EditAdjustments) -> Unit,
 ) {
     var groupName by rememberSaveable { mutableStateOf(AdjustmentGroup.Tone.name) }
-    var toolName by rememberSaveable { mutableStateOf(AdjustmentTool.Light.name) }
+    var toolName by rememberSaveable { mutableStateOf(AdjustmentTool.Exposure.name) }
     val group = AdjustmentGroup.entries.firstOrNull { it.name == groupName } ?: AdjustmentGroup.Tone
-    val active = group.tools.firstOrNull { it.name == toolName } ?: group.tools.first()
+    val active = group.tools.firstOrNull { it.name == toolName } ?: group.tools.firstOrNull()
     Row(
         Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -980,19 +1243,28 @@ private fun AdjustPanel(
         AdjustmentGroup.entries.forEach { category ->
             ToolUnderline(category.label(), selected = category == group) {
                 groupName = category.name
-                toolName = category.tools.first().name
+                toolName = category.tools.firstOrNull()?.name.orEmpty()
             }
         }
     }
-    Row(
-        Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+    if (active == null) {
+        GradePanel(
+            grade = adj.colorGrade,
+            onPreview = { onPreview(adj.copy(colorGrade = it)) },
+            onCommit = { onCommit(adj.copy(colorGrade = it)) },
+        )
+        return
+    }
+    LazyRow(
+        Modifier.fillMaxWidth().selectableGroup(),
+        contentPadding = PaddingValues(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        group.tools.forEach { tool ->
+        items(group.tools, key = { it.name }) { tool ->
             val selected = tool == active
             val changed = tool.value(adj) != 0f
             Column(
-                Modifier.weight(1f).height(51.dp)
+                Modifier.width(64.dp).height(50.dp)
                     .selectable(selected = selected, role = Role.Tab, onClick = { toolName = tool.name }),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -1015,11 +1287,126 @@ private fun AdjustPanel(
             value = active.value(adj),
             range = active.range,
             valueText = {
-                val value = (it * 100).roundToInt()
-                if (value > 0) "+$value" else value.toString()
+                if (active == AdjustmentTool.Exposure) String.format(java.util.Locale.getDefault(), "%+.2f EV", it)
+                else {
+                    val value = (it * 100).roundToInt()
+                    if (value > 0) "+$value" else value.toString()
+                }
             },
             onPreview = { onPreview(active.update(adj, it)) },
             onCommit = { onCommit(active.update(adj, it)) },
+        )
+    }
+}
+
+private enum class GradeMode { Split, Hsl, Curves }
+
+@Composable
+private fun GradePanel(
+    grade: ColorGrade,
+    onPreview: (ColorGrade) -> Unit,
+    onCommit: (ColorGrade) -> Unit,
+) {
+    var modeIndex by rememberSaveable { mutableStateOf(0) }
+    val mode = GradeMode.entries[modeIndex.coerceIn(0, 2)]
+    var targetIndex by rememberSaveable(mode) { mutableStateOf(0) }
+    var field by rememberSaveable(mode) { mutableStateOf(0) }
+    var point by rememberSaveable { mutableStateOf(128) }
+    val targetLabels = when (mode) {
+        GradeMode.Split -> listOf(t("Shadows", "Bayangan"), t("Midtones", "Tengah"), t("Highlights", "Sorotan"))
+        GradeMode.Hsl -> listOf(t("Red", "Merah"), t("Yellow", "Kuning"), t("Green", "Hijau"),
+            "Cyan", t("Blue", "Biru"), "Magenta")
+        GradeMode.Curves -> listOf("RGB", "R", "G", "B")
+    }
+    val target = targetIndex.coerceIn(targetLabels.indices)
+    val fields = when (mode) {
+        GradeMode.Split -> listOf(t("Amount", "Intensitas"), t("Hue", "Rona"))
+        GradeMode.Hsl -> listOf(t("Hue", "Rona"), t("Saturation", "Saturasi"), t("Lightness", "Terang"))
+        GradeMode.Curves -> listOf("0", "64", "128", "192", "255")
+    }
+    LazyRow(
+        Modifier.fillMaxWidth().selectableGroup(),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+    ) {
+        items(listOf("Split tone", "HSL", t("Curves", "Kurva")), key = { it }) { label ->
+            val index = when (label) { "Split tone" -> 0; "HSL" -> 1; else -> 2 }
+            ToolUnderline(label, selected = modeIndex == index) { modeIndex = index }
+        }
+    }
+    LazyRow(
+        Modifier.fillMaxWidth().selectableGroup(),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+    ) {
+        items(targetLabels, key = { it }) { label ->
+            val index = targetLabels.indexOf(label)
+            ToolUnderline(label, selected = index == target) { targetIndex = index }
+        }
+    }
+    LazyRow(
+        Modifier.fillMaxWidth().selectableGroup(),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+    ) {
+        items(fields, key = { it }) { label ->
+            val index = fields.indexOf(label)
+            ToolUnderline(label, selected = if (mode == GradeMode.Curves) label.toInt() == point else index == field) {
+                if (mode == GradeMode.Curves) point = label.toInt() else field = index
+            }
+        }
+    }
+    val wheel = when (target) { 0 -> grade.shadows; 1 -> grade.midtones; else -> grade.highlights }
+    val band = GradeBand.entries[target.coerceIn(0, GradeBand.entries.lastIndex)]
+    val bandGrade = grade.band(band)
+    val curve = when (target) { 0 -> grade.master; 1 -> grade.red; 2 -> grade.green; else -> grade.blue }
+    val curveLut = remember(curve) { colorGradeCurveLut(curve) }
+    val value = when (mode) {
+        GradeMode.Split -> if (field == 0) wheel.amount else wheel.hue
+        GradeMode.Hsl -> when (field) { 0 -> bandGrade.hueShift; 1 -> bandGrade.saturation; else -> bandGrade.lightness }
+        GradeMode.Curves -> curveLut[point].toFloat()
+    }
+    val range = when (mode) {
+        GradeMode.Split -> if (field == 0) 0f..1f else 0f..359f
+        GradeMode.Hsl -> if (field == 0) -180f..180f else -1f..1f
+        GradeMode.Curves -> 0f..255f
+    }
+    fun update(value: Float): ColorGrade = when (mode) {
+        GradeMode.Split -> {
+            val updated = if (field == 0) wheel.copy(amount = value) else wheel.copy(hue = value)
+            when (target) {
+                0 -> grade.copy(shadows = updated)
+                1 -> grade.copy(midtones = updated)
+                else -> grade.copy(highlights = updated)
+            }
+        }
+        GradeMode.Hsl -> grade.withBand(band, when (field) {
+            0 -> bandGrade.copy(hueShift = value)
+            1 -> bandGrade.copy(saturation = value)
+            else -> bandGrade.copy(lightness = value)
+        })
+        GradeMode.Curves -> {
+            val updated = curve.withPoint(point, value.roundToInt())
+            when (target) {
+                0 -> grade.copy(master = updated)
+                1 -> grade.copy(red = updated)
+                2 -> grade.copy(green = updated)
+                else -> grade.copy(blue = updated)
+            }
+        }
+    }
+    androidx.compose.runtime.key(mode, target, field, point) {
+        AdjustSlider(
+            label = if (mode == GradeMode.Curves) t("Output for $point", "Keluaran untuk $point") else fields[field],
+            value = value,
+            range = range,
+            valueText = {
+                when {
+                    mode == GradeMode.Curves -> it.roundToInt().toString()
+                    mode == GradeMode.Split && field == 1 || mode == GradeMode.Hsl && field == 0 -> "${it.roundToInt()}°"
+                    else -> "${(it * 100).roundToInt()}%"
+                }
+            },
+            neutral = if (mode == GradeMode.Curves) point.toFloat() else 0f,
+            onPreview = { onPreview(update(it)) },
+            onCommit = { onCommit(update(it)) },
         )
     }
 }
@@ -1034,7 +1421,7 @@ private fun AdjustmentGlyph(tool: AdjustmentTool, tint: Color) {
         }
         val stroke = Stroke(1.45f * u)
         when (tool) {
-            AdjustmentTool.Light -> {
+            AdjustmentTool.Exposure, AdjustmentTool.Light -> {
                 drawCircle(tint, 3.6f * u, p(10f, 10f), style = stroke)
                 line(10f, 1f, 10f, 4f); line(10f, 16f, 10f, 19f)
                 line(1f, 10f, 4f, 10f); line(16f, 10f, 19f, 10f)
@@ -1091,9 +1478,19 @@ private fun AdjustmentGlyph(tool: AdjustmentTool, tint: Color) {
                 drawRect(tint, p(2f, 3f), Size(16f * u, 14f * u), style = stroke)
                 drawOval(tint, p(5f, 6f), Size(10f * u, 8f * u), style = stroke)
             }
-            AdjustmentTool.Grain -> {
-                for (y in 0..2) for (x in 0..2) {
-                    drawCircle(tint, 1.15f * u, p(5f + x * 5f, 5f + y * 5f))
+            AdjustmentTool.Whites, AdjustmentTool.Blacks -> {
+                val y = if (tool == AdjustmentTool.Whites) 4f else 11f
+                drawRect(tint, p(3f, y), Size(14f * u, 5f * u), style = stroke)
+                line(4f, 18f - y / 2f, 16f, 18f - y / 2f)
+            }
+            AdjustmentTool.Red, AdjustmentTool.Green, AdjustmentTool.Blue -> {
+                val index = when (tool) {
+                    AdjustmentTool.Red -> 0
+                    AdjustmentTool.Green -> 1
+                    else -> 2
+                }
+                repeat(3) { i ->
+                    drawCircle(tint.copy(alpha = if (i == index) 1f else .30f), 2f * u, p(5f + i * 5, 10f))
                 }
             }
         }
@@ -1107,89 +1504,69 @@ private fun FiltersPanel(
     shelf: PresetShelf,
     onToggleFavorite: (String) -> Unit,
     onStrength: () -> Unit,
-    onSelect: (FilmFilter?) -> Unit,
+    onSelect: (FilmFilter?, Float) -> Unit,
 ) {
-    val defaultFamily = "featured"
+    val defaultFamily = "for-photo"
     val legacyFamily = "archive"
     val allFamily = "all"
     val favoritesFamily = "favorites"
     val recentFamily = "recent"
-    val quickGroups = remember { listOf(defaultFamily, favoritesFamily, recentFamily, allFamily) }
+    val primary = remember { listOf(defaultFamily, favoritesFamily, recentFamily) }
     val cameraGroups = FilmFilters.cameraFamilies
     val moodGroups = remember {
         FilmFilters.editorFamilies.filterNot { it in cameraGroups } + legacyFamily
     }
-    val groups = remember { quickGroups + cameraGroups + moodGroups }
+    val groups = remember { primary + allFamily + cameraGroups + moodGroups }
     var savedFamily by rememberSaveable { mutableStateOf(defaultFamily) }
     val family = savedFamily.takeIf { it in groups } ?: defaultFamily
     var familyMenu by remember { mutableStateOf(false) }
-    val prints = remember(family, shelf) {
+    val suggested by produceState<List<SmartLookRecommendation>?>(null, bitmap) {
+        value = null
+        val source = bitmap ?: return@produceState
+        value = withContext(Dispatchers.Default) {
+            val tiny = Bitmap.createScaledBitmap(source, 24, 24, true)
+            try {
+                val pixels = IntArray(tiny.width * tiny.height)
+                tiny.getPixels(pixels, 0, tiny.width, 0, 0, tiny.width, tiny.height)
+                recommendSmartLooks(pixels, limit = 4)
+            } finally {
+                if (tiny !== source) tiny.recycle()
+            }
+        }
+    }
+    val recommendation = remember(suggested) { suggested.orEmpty().associateBy(SmartLookRecommendation::filterId) }
+    val prints = remember(family, shelf, suggested) {
         when (family) {
-            defaultFamily -> FilmFilters.curatedIds.mapNotNull(FilmFilters::byId)
+            defaultFamily -> suggested?.mapNotNull { FilmFilters.byId(it.filterId) }.orEmpty()
             favoritesFamily -> shelf.favorites.mapNotNull(FilmFilters::byId)
             recentFamily -> shelf.recent.mapNotNull(FilmFilters::byId)
             legacyFamily -> FilmFilters.all.filter { FilmFilters.isLegacyFamily(it.family) }
-            allFamily -> FilmFilters.all.filterNot { FilmFilters.isLegacyFamily(it.family) }
+            allFamily -> FilmFilters.all
             else -> FilmFilters.byFamily(family)
         }
     }
-    Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f)) {
-            TextButton(
-                modifier = Modifier.semantics {
-                    contentDescription = t("Preset category", "Kategori preset") + ": " + presetFamilyLabel(family)
-                },
-                contentPadding = PaddingValues(horizontal = 10.dp),
-                onClick = { familyMenu = true },
-                colors = ButtonDefaults.textButtonColors(contentColor = EditInk),
-            ) {
-                Text(
-                    presetFamilyLabel(family), modifier = Modifier.weight(1f, fill = false),
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                RayaIcon(R.drawable.ic_keyboard_arrow_down, null, Modifier.size(18.dp), EditMuted)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        LazyRow(Modifier.weight(1f).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+            items(primary, key = { it }) { shelfId ->
+                ToolUnderline(presetFamilyLabel(shelfId), selected = family == shelfId) { savedFamily = shelfId }
             }
         }
-        val selectedId = adj.filterId
-        if (selectedId != null) {
-            val isFavorite = selectedId in shelf.favorites
-            IconButton(onClick = { onToggleFavorite(selectedId) }) {
-                RayaIcon(
-                    if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_favorite_outline,
-                    if (isFavorite) t("Remove preset from favorites", "Hapus preset dari favorit")
-                    else t("Favorite preset", "Favoritkan preset"),
-                    modifier = Modifier.size(20.dp),
-                    tint = if (isFavorite) EditBlue else EditInk,
-                )
-            }
-            TextButton(
-                contentPadding = PaddingValues(horizontal = 6.dp),
-                onClick = onStrength,
-                colors = ButtonDefaults.textButtonColors(contentColor = EditBlue),
-            ) {
-                RayaIcon(
-                    R.drawable.ic_tune,
-                    t("Adjust preset strength", "Atur intensitas preset"),
-                    modifier = Modifier.size(16.dp),
-                    tint = EditBlue,
-                )
-                Spacer(Modifier.width(5.dp))
-                Text("${(adj.filterIntensity * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium)
-            }
+        IconButton(onClick = { familyMenu = true }) {
+            RayaIcon(R.drawable.ic_search, t("Browse presets", "Jelajahi preset"), tint = EditBlue)
         }
     }
     if (familyMenu) {
         PresetFamilySheet(
             family = family,
-            quickGroups = quickGroups,
+            quickGroups = listOf(allFamily),
             cameraGroups = cameraGroups,
             moodGroups = moodGroups,
             onSelect = { savedFamily = it; familyMenu = false },
+            onFilter = { filter ->
+                savedFamily = filter.family.takeIf { it in groups } ?: legacyFamily
+                familyMenu = false
+                onSelect(filter, 1f)
+            },
             onDismiss = { familyMenu = false },
         )
     }
@@ -1198,11 +1575,16 @@ private fun FiltersPanel(
             Modifier.fillMaxWidth().selectableGroup().padding(start = 12.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            FilterThumb(bitmap, null, adj.filterId == null, "00") { onSelect(null) }
+            FilterThumb(bitmap, null, adj.filterId == null, "00") { onSelect(null, 1f) }
             if (prints.isEmpty()) {
                 Text(
-                    if (family == favoritesFamily) t("No favorites yet", "Belum ada favorit")
-                    else t("No recent presets", "Belum ada preset terakhir"),
+                    when (family) {
+                        favoritesFamily -> t("No favorites yet", "Belum ada favorit")
+                        recentFamily -> t("No recent presets", "Belum ada preset terakhir")
+                        defaultFamily -> if (suggested == null) t("Reading photo…", "Membaca foto…")
+                            else t("No looks suggested", "Belum ada saran")
+                        else -> t("No presets", "Tidak ada preset")
+                    },
                     Modifier.align(Alignment.CenterVertically).padding(horizontal = 8.dp),
                     color = EditMuted,
                     style = MaterialTheme.typography.labelMedium,
@@ -1214,27 +1596,42 @@ private fun FiltersPanel(
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     items(prints, key = { it.id }) { filter ->
-                        FilterThumb(bitmap, filter, adj.filterId == filter.id, FilmFilters.displayCode(filter.id)) { onSelect(filter) }
+                        val strength = if (family == defaultFamily) recommendation[filter.id]?.strength ?: 1f else 1f
+                        FilterThumb(bitmap, filter, adj.filterId == filter.id, FilmFilters.displayCode(filter.id), strength) {
+                            onSelect(filter, strength)
+                        }
                     }
                 }
             }
         }
     }
     val selected = FilmFilters.byId(adj.filterId)
-    val cue = if (selected != null && prints.any { it.id == selected.id }) {
-        t(selected.descriptionEn, selected.descriptionId)
-    } else if (family in FilmFilters.cameraFamilies) {
-        t("Raya interpretations, not factory profiles", "Interpretasi Raya, bukan profil resmi")
-    } else null
-    if (cue != null) {
-        Text(
-            cue,
-            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 2.dp),
-            style = MaterialTheme.typography.labelSmall,
-            color = EditMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    val cue = when {
+        selected != null -> t(selected.descriptionEn, selected.descriptionId)
+        family !in primary && family != allFamily -> presetFamilyLabel(family)
+        else -> null
+    }
+    if (selected != null || cue != null) Row(
+        Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(cue.orEmpty(), Modifier.weight(1f), color = EditMuted, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+        if (selected != null) {
+            val favorite = selected.id in shelf.favorites
+            IconButton(onClick = { onToggleFavorite(selected.id) }) {
+                RayaIcon(
+                    if (favorite) R.drawable.ic_favorite else R.drawable.ic_favorite_outline,
+                    if (favorite) t("Unfavorite preset", "Hapus dari favorit") else t("Favorite preset", "Favoritkan preset"),
+                    Modifier.size(20.dp), if (favorite) EditBlue else EditInk,
+                )
+            }
+            TextButton(
+                onClick = onStrength,
+                colors = ButtonDefaults.textButtonColors(contentColor = EditBlue),
+                contentPadding = PaddingValues(horizontal = 6.dp),
+            ) { Text("${(adj.filterIntensity * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium) }
+        }
     }
 }
 
@@ -1246,8 +1643,18 @@ private fun PresetFamilySheet(
     cameraGroups: List<String>,
     moodGroups: List<String>,
     onSelect: (String) -> Unit,
+    onFilter: (FilmFilter) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val needle = query.trim()
+    val matches = remember(needle) {
+        if (needle.isEmpty()) emptyList() else FilmFilters.all.filter { filter ->
+            FilmFilters.displayCode(filter.id).contains(needle, ignoreCase = true) ||
+                filter.name.contains(needle, ignoreCase = true) ||
+                presetFamilyLabel(filter.family).contains(needle, ignoreCase = true)
+        }.take(50)
+    }
     val listHeight = (LocalConfiguration.current.screenHeightDp * .50f).coerceIn(120f, 400f).dp
     val sections = listOf(
         t("Library", "Koleksi") to quickGroups,
@@ -1261,15 +1668,37 @@ private fun PresetFamilySheet(
         contentColor = EditInk,
     ) {
         Text(
-            t("Preset categories", "Kategori preset"),
+            t("Browse presets", "Jelajahi preset"),
             modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 6.dp),
             style = MaterialTheme.typography.titleMedium,
+        )
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it.take(60) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+            singleLine = true,
+            label = { Text(t("Code, name, or brand", "Kode, nama, atau merek")) },
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                focusedTextColor = EditInk, unfocusedTextColor = EditInk,
+                focusedBorderColor = EditBlue, unfocusedBorderColor = EditMuted,
+                focusedLabelColor = EditBlue, unfocusedLabelColor = EditMuted,
+            ),
         )
         LazyColumn(
             modifier = Modifier.fillMaxWidth().heightIn(max = listHeight).selectableGroup(),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
         ) {
-            sections.forEachIndexed { index, (title, families) ->
+            if (needle.isNotEmpty()) {
+                if (matches.isEmpty()) item("no-results") {
+                    Text(t("No matching presets", "Preset tidak ditemukan"), modifier = Modifier.padding(12.dp))
+                }
+                items(matches, key = { it.id }) { filter ->
+                    DropdownMenuItem(
+                        text = { Text("${FilmFilters.displayCode(filter.id)} · ${filter.name}", color = EditInk) },
+                        onClick = { onFilter(filter) },
+                    )
+                }
+            } else sections.forEachIndexed { index, (title, families) ->
                 item(key = "section-$index") {
                     Text(
                         title,
@@ -1304,7 +1733,7 @@ private fun PresetFamilySheet(
 }
 
 private fun presetFamilyLabel(group: String): String = when (group) {
-    "featured" -> t("Featured", "Pilihan")
+    "for-photo" -> t("For this photo", "Untuk foto ini")
     "favorites" -> t("Favorites", "Favorit")
     "recent" -> t("Recent", "Terakhir dipakai")
     "all" -> t("All filters", "Semua filter")
@@ -1323,6 +1752,7 @@ private fun FilterThumb(
     filter: FilmFilter?,
     selected: Boolean,
     code: String,
+    strength: Float = 1f,
     onClick: () -> Unit,
 ) {
     val edge = RoundedCornerShape(3.dp)
@@ -1342,8 +1772,8 @@ private fun FilterThumb(
     ) {
         Box(Modifier.fillMaxWidth().height(54.dp).background(EditPanel)) {
             if (bitmap != null) {
-                val matrix = remember(filter?.id) {
-                    colorMatrixFor(EditAdjustments(filterId = filter?.id, filterIntensity = 1f))
+                val matrix = remember(filter?.id, strength) {
+                    colorMatrixFor(EditAdjustments(filterId = filter?.id, filterIntensity = strength))
                 }
                 val image = remember(bitmap) { bitmap.asImageBitmap() }
                 Canvas(Modifier.fillMaxSize()) {
@@ -1464,7 +1894,7 @@ private sealed interface EditorPhotoLoad {
     data class Failed(val issue: PhotoLoadIssue?) : EditorPhotoLoad
 }
 
-private fun saveEdited(context: Context, item: MediaItem, state: EditorState): String {
+private fun saveEdited(context: Context, item: MediaItem, state: EditorState, checkCancelled: () -> Unit): String {
     val source = decodeEditorPhoto(
         context, item.uri, editorExportLimit(Runtime.getRuntime().maxMemory()),
     )
@@ -1501,7 +1931,7 @@ private fun saveEdited(context: Context, item: MediaItem, state: EditorState): S
             canvas.restore()
             source.recycle()
         }
-        applyToneFinish(out, canvas, state.adj)
+        applyToneFinish(out, canvas, state.adj, checkCancelled = checkCancelled)
 
         val name = "raya-edit-${System.currentTimeMillis()}.jpg"
         val values = ContentValues().apply {

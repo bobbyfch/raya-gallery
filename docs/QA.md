@@ -89,3 +89,10 @@ Check Nightly with an older officially signed build and with the current build. 
 - Albums shows device folders before any saved smart albums; just one create action and one Vault shortcut. Collections owns Favorites, Archive, Memories and Trash.
 - Preset families open inside a bounded, scrollable sheet. In Collage the preview stays separate from photo selection, and drag/reorder, ratio and export remain available.
 - Tools shows only actions. Check compression export, privacy scan cancel/retry, and Cleanup keep/review across tabs on physical Android.
+
+### Film and visual identity
+
+- Compare preview and saved copy of bright, dark, and mixed-light images. Test Grain zero on a preset, near-neutral slider changes, EV versus brightness, cropped and rotated photos, and the same color grade at both preview and export sizes.
+- On 320/360/390 dp, short landscape, and tablet, the editor has one active control and all preset families are reachable through Browse/search. Check Smart Look does not auto-apply and reopening preserves recipes.
+- Verify launcher in square/circle masks, themed icons, dark/light onboarding and a permission-denied retry. Confirm export never replaces the source.
+- Measure cold editor open, p95 slider preview latency, peak memory and 12 MP export on a physical device. The 8 MiB APK budget does not prove runtime smoothness.

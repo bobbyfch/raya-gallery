@@ -249,11 +249,7 @@ fun Modifier.pressScale(
 private fun Color.luminance(): Float =
     0.2126f * red + 0.7152f * green + 0.0722f * blue
 
-/**
- * Motif bunga lima kelopak Limaraya, digambar orisinal dengan Canvas:
- * lima kelopak elips mengelilingi titik tengah. Dipakai halus di header
- * dan empty state, bukan dekorasi norak.
- */
+/** A quiet, theme-tinted version of the five-petal launcher silhouette. */
 @Composable
 fun FlowerMotif(
     modifier: Modifier = Modifier,
@@ -262,30 +258,26 @@ fun FlowerMotif(
     alpha: Float = 1f,
 ) {
     Canvas(modifier) {
-        val r = size.minDimension / 2f
+        val f = size.minDimension / 66f
         val cx = size.width / 2f
         val cy = size.height / 2f
-        for (i in 0 until 5) {
-            val angle = -90f + i * 72f
-            rotate(angle, pivot = Offset(cx, cy)) {
-                val petal = Path().apply {
-                    moveTo(cx, cy)
-                    cubicTo(
-                        cx - r * 0.34f, cy - r * 0.38f,
-                        cx - r * 0.30f, cy - r * 0.92f,
-                        cx, cy - r,
-                    )
-                    cubicTo(
-                        cx + r * 0.30f, cy - r * 0.92f,
-                        cx + r * 0.34f, cy - r * 0.38f,
-                        cx, cy,
-                    )
-                    close()
-                }
-                drawPath(petal, color.copy(alpha = (alpha * 0.85f).coerceIn(0f, 1f)))
+        val opacity = alpha.coerceIn(0f, 1f)
+        fun x(offset: Float) = cx + offset * f
+        fun y(offset: Float) = cy + offset * f
+        val petal = Path().apply {
+            moveTo(x(0f), y(-3f))
+            cubicTo(x(-7f), y(-8f), x(-12f), y(-14f), x(-11f), y(-21f))
+            cubicTo(x(-11f), y(-26.8f), x(-6f), y(-30.5f), x(0f), y(-30.5f))
+            cubicTo(x(6f), y(-30.5f), x(11f), y(-26.8f), x(11f), y(-21f))
+            cubicTo(x(12f), y(-14f), x(7f), y(-8f), x(0f), y(-3f))
+            close()
+        }
+        repeat(5) { index ->
+            rotate(index * 72f, pivot = Offset(cx, cy)) {
+                drawPath(petal, color.copy(alpha = color.alpha * opacity))
             }
         }
-        drawCircle(centerColor.copy(alpha = alpha.coerceIn(0f, 1f)), radius = r * 0.16f, center = Offset(cx, cy))
+        drawCircle(centerColor.copy(alpha = centerColor.alpha * opacity), radius = 4.8f * f, center = Offset(cx, cy))
     }
 }
 

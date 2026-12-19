@@ -80,6 +80,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.limaraya.raya.data.AppLock
+import com.limaraya.raya.ui.components.RayaWelcomeHeader
 import com.limaraya.raya.ui.components.UpdateDialog
 import com.limaraya.raya.data.shouldAutoCheck
 import com.limaraya.raya.data.Updater
@@ -951,27 +952,7 @@ private fun PermissionScreen(
                 .padding(vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = colors.primaryContainer,
-            ) {
-                Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
-                    FlowerMotif(Modifier.size(56.dp))
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(
-                    "Raya Gallery",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.primary,
-                )
-                Text(
-                    t("Your photos stay here.", "Fotomu tetap di sini."),
-                    modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+            RayaWelcomeHeader()
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = colors.surfaceContainer,

@@ -2,15 +2,18 @@
 
 Edit a photo in the gallery and tap **Save copy**. Raya leaves the source untouched. The preview stays local and uses a bounded decode; the exported copy uses a separate, larger decode and the same crop, orientation and filter settings.
 
-## Why it looks like this
+## Four editing shelves
 
-- [Snapseed](https://play.google.com/store/apps/details?id=com.niksoftware.snapseed): keep the photo central and edits reversible.
-- [Google Photos](https://blog.google/products-and-platforms/products/photos/google-photos-updates/): group tools by task instead of showing every control at once.
-- [VSCO presets](https://support.vsco.co/en/articles/12698476-using-and-managing-presets): real-photo preview tiles, a browsable collection, and one strength control per look.
+- **Crop:** frame, rotate and flip. Story (9:16) and the other ratios keep their shape when rotating.
+- **Film:** grain amount, size and roughness; light leak amount, color and side; glow and halation; date stamp; border. Zero grain overrides grain from a look. A stamp uses the shot date when it can be read or a date entered explicitly; no default to today's date.
+- **Adjust:** Light separates exposure in EV from brightness and white/black endpoints. Color provides basic controls, tonal grading, six hue bands, and master/RGB curves. Detail has sharpening, fade, and vignette. The panel shows the selected control and its reset, not every slider at once.
+- **Preset:** top shelves for this photo, Favorites and Recent. Browse groups by family and brand inspiration, and search by look name or code. Suggestions inspect a small local color sample and never apply themselves. **Original (00)** removes the preset, not your manual edits.
 
-The 261 looks are original Raya color grades, not copies of branded presets. Use a code like `LR01`, `PT01`, or `BW01` to identify a look; `00` is the unfiltered photo. The selected look has a Strength slider. Favorite and Recent shelves stay on this device. Color, grain, vignette and sharpening are separate controls.
+**Saved recipes** stores your look and adjustments only on this device. Crop, file identity and per-photo date are not saved to a recipe. **Save copy** keeps the source untouched, and the Details → Versions list links the resulting photo back to its source.
 
-Use **More → Copy tone**, then **Tools → Paste tone** to apply the current look and color adjustments to up to 24 photos. Raya saves separate copies. Crop, rotation, flips, and perspective are not pasted; large photos can be downsampled for memory safety. The copied tone stays in Raya for the current app session.
+Roll 35 contains 15 original recipes across Negative, Slide, Monochrome, Cinema and Experimental. The catalog has no imported third-party LUTs or textures. Its grouping takes cues from [Shot on 35](https://apps.apple.com/id/app/shot-on-35/id6828997498), not its proprietary settings or branding. The editing interaction takes cues from [Snapseed](https://support.google.com/snapseed/answer/6158233) and [Lightroom](https://helpx.adobe.com/lightroom/mobile/adjust-light-and-color/adjust-effects-in-lightroom-for-mobile.html).
+
+Use **More → Copy tone**, then **Tools → Paste tone** to batch export independent copies. Crop and orientation are not pasted. Advanced preview uses a bounded, cancellable worker and the same color/effect math as export. Full-resolution export, platform decoder differences and physical-device frame timing still require measurement.
 
 ## Regression check
 
