@@ -6,18 +6,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -57,7 +58,6 @@ import com.limaraya.raya.data.PrivacyReport
 import com.limaraya.raya.data.ToolEntry
 import com.limaraya.raya.data.scanPrivacy
 import com.limaraya.raya.data.t
-import com.limaraya.raya.data.toolsGrouped
 import com.limaraya.raya.feature.albums.OrganizeFoldersSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,58 +93,39 @@ fun ToolsScreen(
         if (!hasCopiedTone) showPaste = false
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val columns = if (maxWidth >= 600.dp) 2 else 1
-        LazyColumn(
-            Modifier.widthIn(max = 900.dp).fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(15.dp),
+    val entries = remember(hasCopiedTone) {
+        listOf(ToolEntry.Collage, ToolEntry.Compress, ToolEntry.Cleanup,
+            ToolEntry.OrganizeFolders, ToolEntry.PrivacyScan) +
+            listOfNotNull(ToolEntry.PasteTone.takeIf { hasCopiedTone })
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "tools-title") {
+            item(key = "tools-title", span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     t("Tools", "Alat"),
-                    modifier = Modifier.semantics { heading() },
+                    modifier = Modifier.padding(bottom = 4.dp).semantics { heading() },
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                 )
             }
-            toolsGrouped(hasCopiedTone).forEach { (group, entries) ->
-                item(key = "tools-${group.name}") {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            group.label,
-                            modifier = Modifier.padding(start = 2.dp).semantics { heading() },
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        entries.chunked(columns).forEach { row ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { entry ->
-                                    Box(Modifier.weight(1f)) {
-                                        ToolTile(
-                                            entry = entry,
-                                            hapticsEnabled = prefs.settings.haptics,
-                                            hapticIntensity = prefs.settings.hapticIntensity,
-                                        ) {
-                                            when (entry) {
-                                                ToolEntry.PrivacyScan -> showPrivacy = true
-                                                ToolEntry.Compress -> showCompress = true
-                                                ToolEntry.PasteTone -> showPaste = true
-                                                ToolEntry.Collage -> onOpenCollage()
-                                                ToolEntry.Cleanup -> onOpenCleanup()
-                                                ToolEntry.OrganizeFolders -> showOrganizer = true
-                                            }
-                                        }
-                                    }
-                                }
-                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                            }
-                        }
+            items(entries, key = { it.name }) { entry ->
+                ToolTile(entry, prefs.settings.haptics, prefs.settings.hapticIntensity) {
+                    when (entry) {
+                        ToolEntry.PrivacyScan -> showPrivacy = true
+                        ToolEntry.Compress -> showCompress = true
+                        ToolEntry.PasteTone -> showPaste = true
+                        ToolEntry.Collage -> onOpenCollage()
+                        ToolEntry.Cleanup -> onOpenCleanup()
+                        ToolEntry.OrganizeFolders -> showOrganizer = true
                     }
                 }
             }
-            item(key = "tools-bottom") { Spacer(Modifier.size(94.dp)) }
         }
     }
 
@@ -178,39 +159,28 @@ private fun ToolTile(
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
 
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 60.dp)
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 132.dp)
             .pressScale(interaction, pressedScale = 0.985f)
-            .clip(shape)
-            .background(colors.surfaceContainer)
+            .clip(shape).background(colors.surfaceContainer)
             .clickable(interactionSource = interaction, indication = ripple(), role = Role.Button) {
                 if (hapticsEnabled) haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = false))
                 onClick()
             }
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(13.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
-            Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(colors.surfaceContainerHigh),
+            Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(colors.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
-            RayaIcon(toolIcon(entry), null, Modifier.size(20.dp), tint = colors.primary)
+            RayaIcon(toolIcon(entry), null, Modifier.size(20.dp), tint = colors.onPrimaryContainer)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(entry.title, style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold, color = colors.onSurface)
             Text(entry.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
-        RayaIcon(
-            R.drawable.ic_native_chevron_right, contentDescription = null,
-            modifier = Modifier.size(18.dp), tint = colors.onSurfaceVariant,
-        )
     }
 }
 

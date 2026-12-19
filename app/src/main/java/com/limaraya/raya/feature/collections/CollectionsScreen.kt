@@ -1,6 +1,7 @@
 package com.limaraya.raya.feature.collections
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,20 +13,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
@@ -46,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -173,6 +175,16 @@ fun CollectionsScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        if (collections.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(t("No collections yet", "Belum ada koleksi"), style = MaterialTheme.typography.titleMedium)
+                                Text(t("Use + to group photos or whole albums.", "Pakai + buat kumpulin foto atau album utuh."),
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        items(cards, key = { it.collection.id }) { card ->
+                            CollectionTile(card) { selected = emptySet(); openId = card.collection.id }
+                        }
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -196,16 +208,7 @@ fun CollectionsScreen(
                                 }
                             }
                         }
-                        if (collections.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                            Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(t("No collections yet", "Belum ada koleksi"), style = MaterialTheme.typography.titleMedium)
-                                Text(t("Use + to group folders and individual items.", "Pakai + untuk mengelompokkan folder dan foto atau video."),
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        items(cards, key = { it.collection.id }) { card ->
-                            CollectionTile(card) { selected = emptySet(); openId = card.collection.id }
-                        }
+
                     }
                 }
                 open == null -> {
@@ -213,7 +216,8 @@ fun CollectionsScreen(
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 }
                 picker == Picker.Folders -> {
-                    CollectionHeader(t("Folders", "Folder"), onBack = ::goBack)
+                    CollectionHeader(t("Add to collection", "Tambah ke koleksi"), onBack = ::goBack)
+                    CollectionPickerTabs(Picker.Folders, busy, ::beginPick)
                     CollectionFolderPicker(library, open.folderKeys, busy) { folder, adding ->
                         persist(
                             action = { if (adding) store.addFolders(setOf(open.id), setOf(folder)) else store.removeFolders(open.id, setOf(folder)) },
@@ -271,6 +275,7 @@ fun CollectionsScreen(
                             )
                         }
                     })
+                    if (picking) CollectionPickerTabs(Picker.Media, busy, ::beginPick)
                     if (!picking && selected.isEmpty()) {
                         CollectionRelinkAction(collection = open, library = library, fullLibrary = items,
                             loading = libraryLoading, modifier = Modifier.padding(horizontal = 16.dp))
@@ -309,7 +314,7 @@ fun CollectionsScreen(
                                 EmptyState(
                                     title = if (picking) t("No media to add", "Tidak ada media untuk ditambah")
                                     else t("Collection is empty", "Koleksi masih kosong"),
-                                    message = if (picking) "" else t("Use + to add media or follow folders.", "Pakai + untuk tambah media atau ikuti folder."),
+                                    message = if (picking) "" else t("Use + to add photos or whole albums.", "Pakai + untuk tambah foto atau album utuh."),
                                     icon = R.drawable.ic_photo_album,
                                 )
                             }
@@ -345,7 +350,10 @@ fun CollectionsScreen(
                     if (open != null) store.rename(open.id, title)
                     else store.create(title)?.let { openId = it; true } ?: false
                 },
-                onSuccess = { naming = false },
+                onSuccess = {
+                    naming = false
+                    if (open == null) beginPick(Picker.Media)
+                },
             )
         },
     )
@@ -434,8 +442,10 @@ private fun CollectionActions(onAddMedia: () -> Unit, onFolders: () -> Unit, onR
     Box {
         FilledTonalIconButton(onClick = { adding = true }) { RayaIcon(R.drawable.raya_smart_add, t("Add to collection", "Tambah ke koleksi")) }
         DropdownMenu(expanded = adding, onDismissRequest = { adding = false }) {
-            DropdownMenuItem(text = { Text(t("Photos and videos", "Foto dan video")) }, onClick = { adding = false; onAddMedia() })
-            DropdownMenuItem(text = { Text(t("Folders", "Folder")) }, onClick = { adding = false; onFolders() })
+            DropdownMenuItem(text = { Text(t("Photos and videos", "Foto dan video")) },
+                leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) }, onClick = { adding = false; onAddMedia() })
+            DropdownMenuItem(text = { Text(t("Entire albums", "Album utuh")) },
+                leadingIcon = { RayaIcon(R.drawable.raya_smart_album, null) }, onClick = { adding = false; onFolders() })
         }
     }
     Box {
@@ -448,47 +458,80 @@ private fun CollectionActions(onAddMedia: () -> Unit, onFolders: () -> Unit, onR
 }
 
 @Composable
+private fun CollectionPickerTabs(current: Picker, busy: Boolean, onPick: (Picker) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(current == Picker.Media, { onPick(Picker.Media) }, { Text(t("Photos & video", "Foto & video")) }, enabled = !busy)
+        FilterChip(current == Picker.Folders, { onPick(Picker.Folders) }, { Text(t("Albums", "Album")) }, enabled = !busy)
+    }
+}
+
+@Composable
 private fun CollectionFolderPicker(
     library: List<MediaItem>,
     followed: Set<CollectionFolderKey>,
     busy: Boolean,
     onToggle: (CollectionFolderKey, Boolean) -> Unit,
 ) {
-    val folders by produceState(emptyList<Pair<CollectionFolderKey, Int>>(), library, followed) {
+    val revision = remember(library, followed) { Any() }
+    val result by produceState<Pair<Any, List<CollectionAlbumTile>>?>(null, revision) {
         value = withContext(Dispatchers.Default) {
             val counts = HashMap<CollectionFolderKey, Int>()
+            val covers = HashMap<CollectionFolderKey, MediaItem>()
             followed.forEach { counts[it] = 0 }
             library.forEach { item ->
-                collectionFolderKey(item)?.let { counts[it] = (counts[it] ?: 0) + 1 }
+                collectionFolderKey(item)?.let { key ->
+                    counts[key] = (counts[key] ?: 0) + 1
+                    covers.putIfAbsent(key, item)
+                }
             }
-            counts.toList().sortedWith(compareBy<Pair<CollectionFolderKey, Int>>(
-                { it.first !in followed }, { it.first.relativePath }, { it.first.volume },
-            ))
+            revision to counts.map { (key, count) -> CollectionAlbumTile(key, count, covers[key]) }
+                .sortedWith(compareBy<CollectionAlbumTile>({ it.key !in followed }, { it.name.lowercase() }, { it.key.volume }))
         }
     }
-    val repeatedPaths = remember(folders) {
-        folders.groupingBy { it.first.relativePath }.eachCount().filterValues { it > 1 }.keys
+    val current = result?.takeIf { it.first === revision }
+    val folders = current?.second.orEmpty()
+    val duplicateNames = remember(folders) {
+        folders.groupingBy { it.name.lowercase() }.eachCount().filterValues { it > 1 }.keys
     }
-    if (folders.isEmpty()) EmptyState(t("No folders", "Tidak ada folder"), "")
-    else LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-        items(folders, key = { (key, _) -> "${key.volume}:${key.relativePath}" }) { (key, count) ->
-            val follows = key in followed
-            ListItem(
-                headlineContent = {
-                    Text(key.relativePath.trimEnd('/').substringAfterLast('/'), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                },
-                supportingContent = {
-                    val location = if (key.relativePath in repeatedPaths) "${key.volume} · ${key.relativePath}" else key.relativePath
-                    Text("$location · " + t("$count items", "$count item"), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                },
-                trailingContent = {
-                    TextButton(onClick = { onToggle(key, !follows) }, enabled = !busy) {
-                        Text(if (follows) t("Unfollow", "Lepas") else t("Follow", "Ikuti"))
-                    }
+    val thumbnailPx = with(LocalDensity.current) { 160.dp.roundToPx() }
+    if (current == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    } else if (folders.isEmpty()) {
+        EmptyState(t("No albums", "Belum ada album"), "")
+    } else LazyVerticalGrid(
+        columns = GridCells.Adaptive(132.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Text(t("New photos in an added album appear here too.",
+                "Foto baru di album yang dipilih ikut muncul di koleksi."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        items(folders, key = { "${it.key.volume}:${it.key.relativePath}" }) { entry ->
+            val marked = entry.key in followed
+            val detail = if (entry.name.lowercase() in duplicateNames)
+                "${entry.key.relativePath} · ${entry.key.volume}"
+            else t("${entry.count} items", "${entry.count} item")
+            TransferDestinationTile(
+                name = entry.name,
+                subtitle = detail,
+                cover = entry.cover,
+                thumbnailPx = thumbnailPx,
+                selected = marked,
+                indicator = { Checkbox(marked, onCheckedChange = null, enabled = !busy) },
+                modifier = Modifier.toggleable(value = marked, enabled = !busy, role = Role.Checkbox) {
+                    onToggle(entry.key, it)
                 },
             )
         }
     }
+}
+
+private data class CollectionAlbumTile(val key: CollectionFolderKey, val count: Int, val cover: MediaItem?) {
+    val name: String get() = key.relativePath.substringAfterLast('/')
 }
 
 @Composable

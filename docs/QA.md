@@ -116,3 +116,11 @@ Check Nightly with an older officially signed build and with the current build. 
 
 - Check 4:5 and 9:16 Crop vs Fit, orientation, and both perspective edges on square and ultrawide sources. A fit-canvas padding tap must not change white balance. Try a midtone neutral, blocked highlight, and clipped shadow.
 - Save each format at reduced and maximum sizes; check actual MIME, dimensions, metadata date options, undo, cancellation, and version linkage. JPEG/WebP compression is never a replacement for the source.
+
+### Album, Collections, Tools and filter browsing
+- At 320dp, 360dp, 390dp and tablet width, open Tools and verify two readable columns; paste tone appears only when a tone is copied.
+- Open About from Timeline options and as the first Settings card. Check Back returns to the initiating screen; version, updates, release notes and licenses remain reachable.
+- Select a mix of photos and videos. Search and choose an album by cover, verify same-name albums show storage details, and make sure Copy and Move require review. Cancel the Android write prompt and confirm originals are unchanged.
+- Create a new album from the transfer sheet: cancel the Android location picker, then retry with a writable Pictures/DCIM destination. The new album should be selected without starting transfer.
+- Create a collection, switch between Photos and Albums, then add an entire album and selected photos. Removing a collection album must not delete files. Test empty albums, unavailable SD storage, and hidden/archived media not showing in covers.
+- Open the filter browser, verify phone, camera and film illustrations, then search by exact code. Selection, preview and export should still use the same preset.

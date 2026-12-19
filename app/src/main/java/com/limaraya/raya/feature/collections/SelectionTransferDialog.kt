@@ -8,6 +8,27 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import com.limaraya.raya.R
+import com.limaraya.raya.data.CollectionLibraryIndex
+import com.limaraya.raya.data.selectionFolderPath
+import com.limaraya.raya.feature.albums.CreateDeviceAlbumSheet
+import com.limaraya.raya.ui.components.MediaThumb
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,8 +38,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -89,6 +108,30 @@ fun SelectionTransferDialog(
             (selectionFolders(libraryItems) + savedFolders).distinctBy { it.volume to it.path }
         }
     }
+    val albumScope = remember(libraryItems) { Any() }
+    val indexedAlbums by produceState<Pair<Any, Map<Pair<String, String>, MediaItem>>?>(null, albumScope) {
+        value = withContext(Dispatchers.Default) {
+            albumScope to buildMap {
+                for (item in libraryItems) {
+                    if (item.trashed) continue
+                    val path = selectionFolderPath(item.relativePath) ?: continue
+                    val key = item.volumeName to path
+                    if (key !in this) put(key, item)
+                }
+            }
+        }
+    }
+    val albumCovers = indexedAlbums?.takeIf { it.first === albumScope }?.second.orEmpty()
+    val currentCoverScope = remember(libraryItems, collections) { Any() }
+    val indexedCovers by produceState<Pair<Any, Map<String, MediaItem?>>?>(null, currentCoverScope) {
+        value = withContext(Dispatchers.Default) {
+            val index = CollectionLibraryIndex(libraryItems)
+            currentCoverScope to collections.associate { it.id to index.cover(it) }
+        }
+    }
+    val collectionCovers = indexedCovers?.takeIf { it.first === currentCoverScope }?.second.orEmpty()
+    var creatingAlbum by rememberSaveable { mutableStateOf(false) }
+    val thumbnailPx = with(LocalDensity.current) { 160.dp.roundToPx() }
     val prefs = remember(context) { context.applicationContext.getSharedPreferences("raya_transfer", Context.MODE_PRIVATE) }
     var recents by remember { mutableStateOf(prefs.getString("recent", "").orEmpty().split('\n').filter(String::isNotBlank)) }
     val sources = remember(items) { items.filterNot(MediaItem::trashed).distinctBy { it.volumeName to it.key } }
@@ -134,6 +177,9 @@ fun SelectionTransferDialog(
             .orderedByTransferRecent(recents) { it.transferId }
     }
     val sharedPaths = remember(folders) { folders.groupingBy { it.path }.eachCount().filterValues { it > 1 }.keys }
+    val repeatedLabels = remember(shownFolders) {
+        shownFolders.groupingBy { it.label }.eachCount().filterValues { it > 1 }.keys
+    }
     val shownCollections = remember(collections, query, recents, originCollectionId) {
         collections.filter { it.id != originCollectionId && it.name.contains(query.trim(), ignoreCase = true) }
             .orderedByTransferRecent(recents) { "collection:${it.id}" }
@@ -197,7 +243,7 @@ fun SelectionTransferDialog(
     ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(.86f).imePadding().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(t("Transfer ${sources.size} items", "Transfer ${sources.size} item"),
+            Text(t("Choose a destination · ${sources.size} items", "Pilih tujuan · ${sources.size} item"),
                 style = MaterialTheme.typography.titleLarge)
             val result = report
             if (result != null) {
@@ -234,41 +280,53 @@ fun SelectionTransferDialog(
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = kind == DestinationKind.Folder, onClick = { kind = DestinationKind.Folder; error = null },
-                        label = { Text(t("Device folders", "Folder perangkat"), maxLines = 1, overflow = TextOverflow.Ellipsis) }, enabled = !busy)
+                        label = { Text(t("Albums", "Album"), maxLines = 1, overflow = TextOverflow.Ellipsis) }, enabled = !busy)
                     FilterChip(selected = kind == DestinationKind.Collection, onClick = { kind = DestinationKind.Collection; error = null },
                         label = { Text(t("Collections", "Koleksi"), maxLines = 1, overflow = TextOverflow.Ellipsis) }, enabled = !busy)
                 }
                 OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text(t("Find a destination", "Cari tujuan")) }, enabled = !busy)
+                    label = { Text(if (kind == DestinationKind.Folder) t("Find an album", "Cari album") else t("Find a collection", "Cari koleksi")) }, enabled = !busy)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 4.dp)) {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(132.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     if (kind == DestinationKind.Folder) {
-                        if (shownFolders.isEmpty()) item { Text(t("No folders found.", "Tidak ada folder yang cocok.")) }
+                        if (shownFolders.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(t("No matching albums.", "Tidak ada album yang cocok."))
+                        }
                         items(shownFolders, key = { it.transferId }) { folder ->
                             val checked = activeFolder == folder
-                            ListItem(
+                            TransferDestinationTile(
+                                name = folder.label,
+                                subtitle = if (folder.path in sharedPaths || folder.label in repeatedLabels)
+                                    "${folder.volume} · ${folder.path}" else null,
+                                cover = albumCovers[folder.volume to folder.path],
+                                thumbnailPx = thumbnailPx,
+                                selected = checked,
+                                indicator = { RadioButton(selected = checked, onClick = null) },
                                 modifier = Modifier.selectable(selected = checked, role = Role.RadioButton) { folderId = folder.transferId },
-                                headlineContent = { Text(folder.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                supportingContent = {
-                                    Text(if (folder.path in sharedPaths) "${folder.volume} · ${folder.path}" else folder.path,
-                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                },
-                                trailingContent = { RadioButton(selected = checked, onClick = null) },
                             )
                         }
                     } else {
-                        if (shownCollections.isEmpty()) item {
+                        if (shownCollections.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(if (query.isNotBlank()) t("No collections found.", "Tidak ada koleksi yang cocok.")
                             else t("Create a collection in the Collections tab first.", "Buat koleksi dulu di tab Koleksi."))
                         }
                         items(shownCollections, key = { it.id }) { collection ->
                             val checked = collection.id in collectionIds
-                            ListItem(
+                            TransferDestinationTile(
+                                name = collection.name,
+                                cover = collectionCovers[collection.id],
+                                thumbnailPx = thumbnailPx,
+                                selected = checked,
+                                indicator = { Checkbox(checked, onCheckedChange = null) },
                                 modifier = Modifier.toggleable(value = checked, enabled = !busy, role = Role.Checkbox) { selecting ->
                                     collectionIds = if (selecting) collectionIds + collection.id else collectionIds - collection.id
                                 },
-                                headlineContent = { Text(collection.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                                trailingContent = { Checkbox(checked, onCheckedChange = null) },
                             )
                         }
                     }
@@ -276,10 +334,11 @@ fun SelectionTransferDialog(
                 if (kind == DestinationKind.Folder) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = fileMode == SelectionTransferMode.Copy,
-                            onClick = { fileMode = SelectionTransferMode.Copy }, label = { Text(t("Copy files", "Salin file")) })
+                            onClick = { fileMode = SelectionTransferMode.Copy }, label = { Text(t("Copy", "Salin")) })
                         FilterChip(selected = fileMode == SelectionTransferMode.Move,
-                            onClick = { fileMode = SelectionTransferMode.Move }, label = { Text(t("Move files", "Pindah file")) })
+                            onClick = { fileMode = SelectionTransferMode.Move }, label = { Text(t("Move", "Pindah")) })
                     }
+                    TextButton(onClick = { creatingAlbum = true }) { Text(t("New album", "Album baru")) }
                     Button(onClick = { confirming = true }, modifier = Modifier.fillMaxWidth(),
                         enabled = activeFolder != null && sources.isNotEmpty()) { Text(t("Review transfer", "Tinjau transfer")) }
                 } else {
@@ -310,6 +369,14 @@ fun SelectionTransferDialog(
             }
         }
     }
+    if (creatingAlbum) CreateDeviceAlbumSheet(
+        onDismiss = { creatingAlbum = false },
+        onCreated = { folder ->
+            creatingAlbum = false
+            query = ""
+            folderId = folder.transferId
+        },
+    )
     if (confirming && activeFolder != null) {
         val move = fileMode == SelectionTransferMode.Move
         AlertDialog(onDismissRequest = { confirming = false },
@@ -325,10 +392,60 @@ fun SelectionTransferDialog(
                 }
             },
             confirmButton = { TextButton(onClick = { performFolder(activeFolder, fileMode) }) {
-                Text(if (move) t("Move files", "Pindahkan file") else t("Copy files", "Salin file"))
+                Text(if (move) t("Move files", "Pindahkan file") else t("Copy", "Salin"))
             } },
             dismissButton = { TextButton(onClick = { confirming = false }) { Text(t("Cancel", "Batal")) } },
         )
+    }
+}
+
+@Composable
+internal fun TransferDestinationTile(
+    name: String,
+    cover: MediaItem?,
+    thumbnailPx: Int,
+    selected: Boolean,
+    indicator: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Surface(
+        modifier = Modifier.fillMaxWidth().clip(shape).then(modifier),
+        shape = shape,
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column {
+            Box(Modifier.fillMaxWidth().aspectRatio(1.5f), contentAlignment = Alignment.Center) {
+                if (cover != null) MediaThumb(
+                    item = cover,
+                    modifier = Modifier.fillMaxSize(),
+                    contentDescription = null,
+                    cornerRadius = 0,
+                    sizePx = thumbnailPx,
+                    showDurationBadge = false,
+                    animateGif = false,
+                ) else Icon(
+                    painterResource(R.drawable.raya_smart_album),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Surface(
+                    Modifier.align(Alignment.TopEnd).padding(6.dp),
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surface,
+                ) {
+                    Box(Modifier.padding(3.dp)) { indicator() }
+                }
+            }
+            Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                subtitle?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
     }
 }
 

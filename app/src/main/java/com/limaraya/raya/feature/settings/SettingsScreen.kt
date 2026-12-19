@@ -141,7 +141,7 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
+fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean = false) {
     val prefs by vm.prefs.collectAsState()
     val items by vm.items.collectAsState()
 
@@ -229,7 +229,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     // Pengaturan terpisah: daftar kategori -> submenu per kategori,
     // bukan satu scroll utuh. Pencarian tetap lintas kategori.
-    var openSectionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openSectionId by rememberSaveable(startInAbout) { mutableStateOf(if (startInAbout) "tentang" else null) }
     var status by rememberSaveable { mutableStateOf<String?>(null) }
     var resetSectionId by rememberSaveable { mutableStateOf<String?>(null) }
     var showLicenses by rememberSaveable { mutableStateOf(false) }
@@ -1379,14 +1379,14 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BackHandler(enabled = searching) { query = "" }
-            BackHandler(enabled = openSection != null && !searching) {
+            BackHandler(enabled = openSection != null && !searching && !startInAbout) {
                 openSectionId = null
             }
             IconButton(
                 onClick = {
                     when {
                         searching -> query = ""
-                        openSection != null -> openSectionId = null
+                        openSection != null && !startInAbout -> openSectionId = null
                         else -> onBack()
                     }
                 },
@@ -1519,7 +1519,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                 }
             } else if (openSection == null) {
                 // Menu utama: satu kartu per kategori.
-                items(sections, key = { it.id }) { section ->
+                items(sections.sortedBy { it.id != "tentang" }, key = { it.id }) { section ->
                     CategoryCard(section = section) { openSectionId = section.id }
                 }
             } else {
@@ -1735,7 +1735,8 @@ private fun CategoryCard(section: SectionDef, onClick: () -> Unit) {
                 onClick = onClick,
             ),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        color = if (section.id == "tentang") MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
     ) {
         Row(
             Modifier
@@ -1762,6 +1763,8 @@ private fun CategoryCard(section: SectionDef, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(
                     section.title,
+                    color = if (section.id == "tentang") MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -1798,7 +1801,8 @@ private fun SectionCard(
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        color = if (section.id == "tentang") MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
     ) {
         Column {
             Row(

@@ -1894,6 +1894,7 @@ private fun PresetFamilySheet(
                 items(matches, key = { it.id }) { filter ->
                     DropdownMenuItem(
                         text = { Text("${FilmFilters.displayCode(filter.id)} · ${filter.name}", color = EditInk) },
+                        leadingIcon = { PresetFamilyArtwork(filter.family, filter.family in cameraGroups) },
                         onClick = { onFilter(filter) },
                     )
                 }
@@ -1910,13 +1911,14 @@ private fun PresetFamilySheet(
                     val selected = group == family
                     val shape = RoundedCornerShape(12.dp)
                     Row(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = if (index == 0) 48.dp else 62.dp).clip(shape)
                             .background(if (selected) EditBlue.copy(alpha = .14f) else Color.Transparent)
                             .selectable(selected = selected, role = Role.RadioButton, onClick = { onSelect(group) })
                             .padding(horizontal = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (index != 0) PresetFamilyArtwork(group, group in cameraGroups)
                         Text(
                             presetFamilyLabel(group),
                             modifier = Modifier.weight(1f),
@@ -1926,6 +1928,61 @@ private fun PresetFamilySheet(
                         if (selected) RayaIcon(R.drawable.ic_check, null, Modifier.size(18.dp), EditBlue)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PresetFamilyArtwork(group: String, isCamera: Boolean) {
+    val name = group.lowercase()
+    val phone = "phone" in name || "pixel" in name || "galaxy" in name
+    val film = "kodak" in name || "agfa" in name || "ilford" in name || "film" in name || "35mm" in name
+    val tint = when {
+        phone -> Color(0xFFBBC9FE)
+        "fuji" in name -> Color(0xFFA8D4BC)
+        film -> Color(0xFFF2C783)
+        isCamera -> Color(0xFFCCD0DC)
+        else -> Color(0xFFCFB6EF)
+    }
+    Canvas(Modifier.size(width = 56.dp, height = 42.dp)
+        .clip(RoundedCornerShape(9.dp)).background(tint.copy(alpha = .13f))) {
+        val u = size.height / 42f
+        val x = size.width / 2f
+        fun tile(l: Float, t: Float, w: Float, h: Float, r: Float, color: Color) {
+            drawRoundRect(color, Offset(x + l * u, t * u), Size(w * u, h * u),
+                androidx.compose.ui.geometry.CornerRadius(r * u))
+        }
+        fun lens(l: Float, t: Float, r: Float, color: Color) {
+            drawCircle(color, r * u, Offset(x + l * u, t * u))
+        }
+        when {
+            phone -> {
+                tile(-10f, 4f, 20f, 34f, 4f, tint)
+                tile(-8f, 6f, 16f, 30f, 3f, EditPanel)
+                tile(-6f, 8f, 10f, 11f, 2f, tint.copy(alpha = .28f))
+                lens(-3f, 11f, 1.6f, tint)
+                lens(1f, 15f, 1.6f, tint)
+            }
+            film -> {
+                tile(-15f, 10f, 30f, 22f, 2f, tint)
+                tile(-10f, 15f, 20f, 12f, 1f, EditPanel)
+                repeat(4) { i ->
+                    tile(-11f + i * 7, 11f, 2f, 2f, .5f, EditPanel)
+                    tile(-11f + i * 7, 29f, 2f, 2f, .5f, EditPanel)
+                }
+            }
+            isCamera -> {
+                tile(-8f, 9f, 13f, 7f, 2f, tint)
+                tile(-17f, 14f, 34f, 19f, 3f, tint)
+                lens(1f, 23f, 7.2f, EditPanel)
+                drawCircle(tint, 4.6f * u, Offset(x + u, 23f * u), style = Stroke(width = u))
+                tile(10f, 17f, 4f, 3f, .5f, EditPanel)
+            }
+            else -> {
+                tile(-14f, 9f, 23f, 20f, 3f, tint.copy(alpha = .44f))
+                tile(-8f, 14f, 23f, 20f, 3f, tint)
+                lens(3.5f, 24f, 4.5f, EditPanel)
             }
         }
     }

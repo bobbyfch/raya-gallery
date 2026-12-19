@@ -89,6 +89,7 @@ fun TimelineScreen(
     vm: RayaViewModel,
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenAbout: () -> Unit,
     onOpenSearch: () -> Unit,
     onSelectionChange: (SelectionBarState?) -> Unit = {},
     onSlideshow: (List<MediaItem>) -> Unit = {},
@@ -325,6 +326,7 @@ fun TimelineScreen(
                 },
                 onStack = { enabled -> vm.updateSettings { it.copy(stackBursts = enabled) } },
                 onSettings = { sortMenu = false; onOpenSettings() },
+                onAbout = { sortMenu = false; onOpenAbout() },
                 onDismiss = { sortMenu = false },
             )
         }
@@ -509,7 +511,7 @@ private fun BurstStackDialog(
 private fun TimelineOptions(
     sort: SortMode, group: TimelineGrouping, stackBursts: Boolean,
     onSort: (SortMode) -> Unit, onGroup: (TimelineGrouping) -> Unit,
-    onStack: (Boolean) -> Unit, onSettings: () -> Unit, onDismiss: () -> Unit,
+    onStack: (Boolean) -> Unit, onSettings: () -> Unit, onAbout: () -> Unit, onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -519,6 +521,19 @@ private fun TimelineOptions(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(t("Timeline view", "Tampilan Timeline"), style = MaterialTheme.typography.titleLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onSettings) {
+                    RayaIcon(R.drawable.ic_settings, null, Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text(t("Settings", "Pengaturan"))
+                }
+                TextButton(onClick = onAbout) {
+                    RayaIcon(R.drawable.ic_info, null, Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text(t("About Raya", "Tentang Raya"))
+                }
+            }
+            androidx.compose.material3.HorizontalDivider()
             Text(t("Sort by", "Urutkan"), style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SortMode.entries.forEach { option ->
@@ -544,12 +559,7 @@ private fun TimelineOptions(
                 Switch(checked = stackBursts, onCheckedChange = onStack,
                     modifier = Modifier.semantics { contentDescription = t("Stack burst photos", "Tumpuk foto beruntun") })
             }
-            androidx.compose.material3.HorizontalDivider()
-            TextButton(onClick = onSettings) {
-                RayaIcon(R.drawable.ic_settings, null, Modifier.size(18.dp))
-                Spacer(Modifier.size(8.dp))
-                Text(t("App settings", "Pengaturan aplikasi"))
-            }
+
         }
     }
 }

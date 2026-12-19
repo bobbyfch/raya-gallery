@@ -146,6 +146,7 @@ private sealed interface Route : NavKey {
     data object Archive : Route
     data object Viewer : Route
     data object Editor : Route
+    data object About : Route
     data object Settings : Route
     data object Vault : Route
     data object Cleanup : Route
@@ -511,7 +512,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
     transferSelection?.let { (files, origin, fromInbox) ->
         SelectionTransferDialog(
             items = files,
-            libraryItems = allItems,
+            libraryItems = visibleItems,
             originCollectionId = origin,
             preferCollections = fromInbox,
             fromInbox = fromInbox,
@@ -601,6 +602,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                         onOpenSettings = {
                                             backStack.add(Route.Settings)
                                         },
+                                        onOpenAbout = { backStack.add(Route.About) },
                                         onOpenSearch = {
                                             vm.clearSelection()
                                             backStack.add(Route.Search)
@@ -924,6 +926,11 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             onBack = { pop() },
                             onSaved = { vm.reload() },
                         )
+                    }
+                }
+                entry<Route.About> {
+                    Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                        SettingsScreen(vm = vm, onBack = { pop() }, startInAbout = true)
                     }
                 }
                 entry<Route.Settings> {
