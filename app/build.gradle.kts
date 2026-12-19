@@ -17,9 +17,23 @@ android {
         applicationId = "com.limaraya.raya"
         minSdk = 30
         targetSdk = 36
-        // CI may override for nightly builds: -Praya.versionCode / -Praya.versionName
-        versionCode = (findProperty("raya.versionCode") as String?)?.toInt() ?: 500
-        versionName = (findProperty("raya.versionName") as String?) ?: "0.5.0"
+        // versionCode selalu naik: nightly = basis*1000 + nomor run
+        // GitHub Actions, milestone Release = basis*1000 + 999 (di
+        // atas nightly basis sama). Workflow lama hanya mengirim
+        // kode basis, jadi hitungan final di sini.
+        val rayaVersionName =
+            (findProperty("raya.versionName") as String?) ?: "0.5.0"
+        val rayaBaseCode =
+            (findProperty("raya.versionCode") as String?)?.toInt() ?: 500
+        val rayaRunNumber =
+            System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+        versionName = rayaVersionName
+        versionCode = when {
+            rayaRunNumber <= 0 -> rayaBaseCode
+            rayaVersionName.contains("nightly") ->
+                rayaBaseCode * 1000 + rayaRunNumber
+            else -> rayaBaseCode * 1000 + 999
+        }
     }
 
     // Signing rilis resmi hanya aktif bila keystore lokal + password tersedia.
