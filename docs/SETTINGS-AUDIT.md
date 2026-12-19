@@ -1,7 +1,7 @@
 # Audit Pengaturan Raya — v0.3.1 (gelombang settings)
 
-Keluhan pemicu (Bobby, POCO F6): "Pratinjau di setting ga work saat saya ubah
-valuenya, cek 1-1 setting agar terbukti works."
+Pemicu: laporan bahwa pratinjau pengaturan tidak berubah saat nilai diubah.
+Seluruh setting dicek satu per satu sampai terbukti bekerja.
 
 ## Ringkasan hitungan
 

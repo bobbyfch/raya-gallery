@@ -93,13 +93,13 @@ loadThumbnail (sudah diparalelkan).
 | 47 | Batch tambah vault: metadata ditulis ulang per item (aman dari crash, O(n²) kecil untuk meta ratusan KB). Meninggalkan layar di tengah batch: item terenkripsi tetap di vault, asli belum diminta hapus, ditandai "asli masih ada" (jujur) | `VaultScreen` | Rendah | Dicatat |
 | 48 | Lockout PIN memakai jam dinding; mengubah jam perangkat bisa memotong jeda. PIN adalah gerbang aplikasi, bukan kunci enkripsi (sudah didokumentasikan di Vault.kt) | `Vault.AppLock` | Rendah | Dicatat |
 | 49 | Setting Aman+ maxSide di UI mungkin menawarkan >4096; sekarang dicap diam-diam 4096 demi OOM — label setting sebaiknya disesuaikan | `SettingsScreen/Prefs` (agent lain) | Rendah | Dicatat |
-| 50 | Izin sebagian (partial access): item yang izinnya dicabut di tengah operasi ditangani per item (gagal dilaporkan, batch lanjut) di share/vault/cleanup/dashboard; perilaku dialog sistem trash untuk item tak terizin perlu tes perangkat POCO F6 | lintas fitur | Sedang | Dicatat-butuh-perangkat |
+| 50 | Izin sebagian (partial access): item yang izinnya dicabut di tengah operasi ditangani per item (gagal dilaporkan, batch lanjut) di share/vault/cleanup/dashboard; perilaku dialog sistem trash untuk item tak terizin perlu tes perangkat | lintas fitur | Sedang | Dicatat-butuh-perangkat |
 | 51 | HEIC/AVIF/RAW yang tidak bisa di-decode BitmapFactory: Share Aman gagal per item dan dilaporkan (tidak mengirim asli diam-diam) — benar, tetapi tidak ada jalur alternatif | `ShareAman(Plus)` | Rendah | Dicatat |
 
 ## Belum terverifikasi
 
 Semua perbaikan di atas hasil audit baca-kode; belum di-build
-(koordinator) dan belum dites di POCO F6. Prioritas tes perangkat:
+(koordinator) dan belum dites di perangkat. Prioritas tes perangkat:
 duplikat 64–192 KB, auto-lock vault vs dialog hapus asli/SAF,
 share batch >24 item ber-GPS, PiP video, slideshow 1 item,
 impor .rayavault rusak/zip besar, dashboard privasi 4.808 item.

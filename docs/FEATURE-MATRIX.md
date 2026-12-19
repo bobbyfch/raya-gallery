@@ -1,6 +1,6 @@
 # Raya Gallery — Feature Matrix & Jalan Tengah
 
-Dicatat 19 Desember 2026 atas arahan Bobby: list seluruh fitur app gallery lain,
+Daftar seluruh fitur app gallery lain,
 tambahkan yang belum ada, ambil benang merahnya, dan pilih jalan tengah terbaik
 yang bikin Raya lebih baik dari gallery lain — bukan menumpuk semua fitur.
 
@@ -146,7 +146,7 @@ Status: ✅ sudah ada v0.1.0 · 🟢 ambil (inti) · 🟡 paket opsional/nanti �
 - 🟡 Enkripsi backup ujung-ke-ujung (Ente) bila sync dibangun
 - 🔴 Iklan, langganan, upsell storage
 
-## Arah resmi: privacy & local-first (keputusan Bobby, 19 Des 2026)
+## Arah resmi: privacy & local-first 
 
 Raya adalah gallery **privacy-first dan local-first**. Semua pemrosesan di
 perangkat, tanpa akun, tanpa jaringan di APK inti, tanpa tracker. Fitur
@@ -196,7 +196,7 @@ dashboard.
 ## Gelombang pengerjaan
 
 - **v0.2 — Rasa** ✅ **selesai 19 Des 2026** (APK `raya-gallery-0.2.0.apk`,
-  4.678.308 byte ±4,46 MiB, nol izin internet; belum tes fisik POCO F6):
+  4.678.308 byte ±4,46 MiB, nol izin internet; belum tes fisik di perangkat uji):
   Material 3 Expressive, Navigation 3, Coil 3, Media3, ikon vector subset
   + ikon app manual, shared-element, predictive back, swipe-down dismiss,
   multi-select+drag, filter/sortir, trash viewer, settings, fast-scroll
@@ -204,13 +204,12 @@ dashboard.
   belum ada). Bonus di luar rencana awal: Share Aman mode Aman untuk foto
   (strip metadata + nama netral + pindai ulang) dan badge jejak GPS/AI
   sudah masuk v0.2. Belum: grup bulan/tahun pinch-out terjauh.
-  Catatan signing: keystore debug v0.1.0 hilang saat env restart;
-  v0.2.0 memakai keystore persisten `signing/raya.keystore` sehingga
-  v0.1.0 harus di-uninstall sekali sebelum memasang v0.2.0.
+  Catatan: v0.1.0 harus di-uninstall sekali sebelum memasang v0.2.0
+  (kunci signing berubah); rilis sesudahnya update in-place.
 - **v0.3 — Lengkap** ✅ **sebagian besar selesai 19 Des 2026** (APK
   `raya-gallery-0.3.0.apk`, 5.088.108 byte ±4,85 MiB, nol izin internet,
-  sertifikat sama persis v0.2.0 `bd23b40d…` → update in-place; build
-  debug+release+lint hijau; belum tes fisik POCO F6): pengaturan dalam
+  update in-place dari v0.2.0; build
+  debug+release+lint hijau; belum tes fisik di perangkat uji): pengaturan dalam
   & kustomisasi penuh (pencarian pengaturan, reset per bagian,
   ekspor/impor JSON), vault AES-256-GCM Keystore+PIN/biometrik+
   ekspor/impor portable, Share Aman+ resize/kompres/konversi + strip
@@ -222,13 +221,11 @@ dashboard.
   (bagian itu tidak selesai di gelombang ini), strip video,
   penghapusan watermark visual, edit lokasi bebas.
 - **v0.3.1 — Audit & optimasi** ✅ **selesai 19 Des 2026** (APK
-  `raya-gallery-0.3.1.apk`, ±4,95 MiB, nol izin internet, sertifikat
-  sama v0.3.0 → update in-place; assembleDebug+Release+lint hijau,
+  `raya-gallery-0.3.1.apk`, ±4,95 MiB, nol izin internet, update in-place; assembleDebug+Release+lint hijau,
   17 unit test hijau manual): pratinjau pengaturan real-time + audit
   58 setting (`docs/SETTINGS-AUDIT.md`), performa load/refresh media
   (decode sebesar sel, diff inkremental, pull-to-refresh), 39 bug
-  diperbaiki dari 51 temuan (`docs/BUG-AUDIT.md`). Belum tes fisik
-  POCO F6; editor foto & trim/GIF tetap belum.
+  diperbaiki dari 51 temuan (`docs/BUG-AUDIT.md`). Belum tes fisik di perangkat uji; editor foto & trim/GIF tetap belum.
 - **v0.4 — Pintar (opsional)**: paket AI unduhan terpisah (search semantik,
   wajah, kategori, OCR/QR), peta penuh, cast.
 - **v0.5 — Terhubung (opsional)**: sync WebDAV/SMB/Immich sebagai flavor
