@@ -176,6 +176,25 @@ fun ViewerScreen(
     // Pindah halaman (filmstrip/geser) selalu melepas kunci zoom;
     // dulu zoomed bisa nyangkut true dan pager tidak bisa digeser.
     LaunchedEffect(pagerState.currentPage) { zoomed = false }
+
+    // Preload foto tetangga pada ukuran decode viewer yang sama, supaya
+    // swipe berikutnya langsung tampil tanpa decode dari nol. Video
+    // dilewati (ExoPlayer menyiapkan sendiri saat halaman jadi aktif).
+    val preloadContext = LocalContext.current
+    LaunchedEffect(pagerState.settledPage, items) {
+        val loader = coil3.SingletonImageLoader.get(preloadContext)
+        for (index in listOf(pagerState.settledPage - 1, pagerState.settledPage + 1)) {
+            val neighbor = items.getOrNull(index) ?: continue
+            if (neighbor.isVideo) continue
+            loader.enqueue(
+                ImageRequest.Builder(preloadContext)
+                    .data(neighbor.uri)
+                    .size(2560, 2560)
+                    .memoryCacheKey("full-${neighbor.uri}")
+                    .build(),
+            )
+        }
+    }
     // Target kembali = halaman yang benar-benar settle, bukan halaman
     // yang sedang disapu. Grid asal scroll ke item ini sebelum morph.
     LaunchedEffect(pagerState.settledPage) {
@@ -1312,6 +1331,10 @@ private fun PhotoPage(
             ImageRequest.Builder(context)
                 .data(item.uri)
                 .crossfade(160)
+                // Decode dibatasi 2560px sisi terpanjang: di layar POCO
+                // (1220px) itu >2x lebar layar sehingga zoom tetap
+                // crisp, tapi foto 50MP tidak lagi menelan ratusan MB.
+                .size(2560, 2560)
                 .memoryCacheKey("full-${item.uri}")
                 .build()
         }

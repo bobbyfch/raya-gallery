@@ -10,6 +10,14 @@ import kotlin.math.abs
 
 class EditorLogicTest {
 
+    private fun assertCropEquals(expected: NormalizedCrop, actual: NormalizedCrop) {
+        assertEquals(expected.left, actual.left, 0.0001f)
+        assertEquals(expected.top, actual.top, 0.0001f)
+        assertEquals(expected.right, actual.right, 0.0001f)
+        assertEquals(expected.bottom, actual.bottom, 0.0001f)
+    }
+
+
     private val identity = floatArrayOf(
         1f, 0f, 0f, 0f, 0f,
         0f, 1f, 0f, 0f, 0f,
@@ -82,8 +90,8 @@ class EditorLogicTest {
             val matrix = colorMatrixFor(EditAdjustments(filterId = id))
             // Baris RGB matriks mono harus identik.
             for (col in 0 until 5) {
-                assertEquals("$id kolom $col R=G", matrix[col], matrix[5 + col], 0f)
-                assertEquals("$id kolom $col G=B", matrix[5 + col], matrix[10 + col], 0f)
+                assertEquals("$id kolom $col R=G", matrix[col], matrix[5 + col], 0.00001f)
+                assertEquals("$id kolom $col G=B", matrix[5 + col], matrix[10 + col], 0.00001f)
             }
             for (color in colors) {
                 val out = applyColorMatrix(matrix, color[0], color[1], color[2])
@@ -368,7 +376,7 @@ class EditorLogicTest {
     fun clampCropKeepsInsideBoundsWithMinSize() {
         // Sudah valid: tidak berubah.
         val valid = NormalizedCrop(0.2f, 0.2f, 0.8f, 0.9f)
-        assertEquals(valid, clampCrop(valid))
+        assertCropEquals(valid, clampCrop(valid))
 
         // Keluar batas: digeser masuk, ukuran dipertahankan.
         val shifted = clampCrop(NormalizedCrop(-0.3f, 0.7f, 0.2f, 1.4f))

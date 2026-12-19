@@ -36,6 +36,10 @@ Release (v0.4.0) only after they are tested on a real device.
   a check-for-updates button that opens GitHub Releases in your
   browser — Raya itself still has no internet permission.
 
+- Smoother browsing: the viewer preloads the neighbouring photos
+  so swiping feels instant, and very large photos decode at a
+  size that stays crisp when you zoom without eating memory.
+
 - Four clear menus: Timeline, Album, Tools, Search. Album is only
   albums now — Trash, Vault, cleanup, Archive, Favorites, Memories,
   Slideshow, Collage, and the privacy dashboard moved to the new
