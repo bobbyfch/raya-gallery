@@ -70,7 +70,8 @@ jobs:
           SHA7=${GITHUB_SHA::7}
           BASE=$(grep -oP 'versionName = \(findProperty.*?\?: "\K[0-9]+\.[0-9]+\.[0-9]+' app/build.gradle.kts || echo 0.0.0)
           CODE=$(echo "$BASE" | awk -F. '{print $1*10000 + $2*100 + $3}')
-          echo "NIGHTLY_NAME=raya-gallery-nightly-${DATE}-${SHA7}" >> "$GITHUB_ENV"
+          NIGHTLY_NAME="raya-gallery-nightly-${DATE}-${SHA7}"
+          echo "NIGHTLY_NAME=${NIGHTLY_NAME}" >> "$GITHUB_ENV"
           ./gradlew assembleRelease \
             -Praya.versionName="${BASE}-nightly.${DATE}+${SHA7}" \
             -Praya.versionCode="${CODE}"
