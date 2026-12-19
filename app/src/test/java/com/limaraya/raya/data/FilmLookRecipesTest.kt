@@ -32,10 +32,10 @@ class FilmLookRecipesTest {
         assertEquals(10, FilmLookRecipes.families.size)
         assertTrue(FilmFilters.editorFamilies.none(FilmFilters::isLegacyFamily))
         assertTrue(FilmLookRecipes.families.keys.all { FilmFilters.byFamily(it).size >= 16 })
-        assertEquals(261, FilmFilters.all.size)
+        assertEquals(261 + 15, FilmFilters.all.size)
         assertEquals(FilmFilters.all.size, FilmFilters.all.map { it.id }.toSet().size)
         val originals = (originalLooks + cameraLooks).map(FilmFilter::id).toSet()
-        assertTrue(FilmFilters.curatedIds.size in 8..24)
+        assertTrue(FilmFilters.curatedIds.size in 8..29)
         assertEquals(FilmFilters.curatedIds.size, FilmFilters.curatedIds.toSet().size)
         assertTrue(originals.containsAll(FilmFilters.curatedIds))
     }
@@ -69,10 +69,10 @@ class FilmLookRecipesTest {
     @Test
     fun cameraPacksKeepTheirOriginalCodesAndLocalizedCues() {
         assertEquals(
-            listOf("iPhone-inspired", "Fuji-inspired", "Kodak-inspired", "Pocket CCD", "Instant & Flash"),
+            listOf("iPhone-inspired", "Fuji-inspired", "Kodak-inspired", "Pocket CCD", "Instant & Flash", ROLL35_FAMILY),
             FilmFilters.cameraFamilies,
         )
-        assertEquals(41, cameraLooks.size)
+        assertEquals(41 + 15, cameraLooks.size)
         val phone = FilmFilters.byFamily("iPhone-inspired")
         assertEquals((1..18).map { "IP" + it.toString().padStart(2, '0') },
             phone.map { FilmFilters.displayCode(it.id) })
@@ -163,7 +163,9 @@ class FilmLookRecipesTest {
     @Test fun displayCodesDoNotChangeStorageIdsOrCollide() {
         val codes = FilmFilters.all.map { FilmFilters.displayCode(it.id) }
         assertEquals(FilmFilters.all.size, codes.toSet().size)
-        assertTrue(codes.all { it.matches(Regex("[A-Z]{2}[0-9]{2}")) })
+        assertTrue(codes.all { it.matches(Regex("(?:[A-Z]{2}|R35)[0-9]{2}")) })
+        assertEquals("R3501", FilmFilters.displayCode("r35-neg-paper"))
+        assertEquals("R3515", FilmFilters.displayCode("r35-exp-broken"))
         assertEquals("LR01", FilmFilters.displayCode("utara-es"))
         assertEquals("EV01", FilmFilters.displayCode("siang-jujur"))
         assertEquals("BW01", FilmFilters.displayCode(FilmFilters.byFamily("Monochrome").first().id))
