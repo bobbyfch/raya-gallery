@@ -407,11 +407,11 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
 
     val allItems by vm.items.collectAsState()
     var compareItems by remember { mutableStateOf<List<MediaItem>?>(null) }
-    var transferSelection by remember { mutableStateOf<Pair<List<MediaItem>, String?>?>(null) }
+    var transferSelection by remember { mutableStateOf<Triple<List<MediaItem>, String?, Boolean>?>(null) }
 
-    fun openTransfer(selection: List<MediaItem>, originCollectionId: String? = null) {
+    fun openTransfer(selection: List<MediaItem>, originCollectionId: String? = null, preferCollections: Boolean = false) {
         val safe = selection.asSequence().filterNot(MediaItem::trashed).distinctBy(MediaItem::key).toList()
-        if (safe.isNotEmpty()) transferSelection = safe to originCollectionId
+        if (safe.isNotEmpty()) transferSelection = Triple(safe, originCollectionId, preferCollections)
     }
 
     fun selectionActions(state: SelectionBarState?, chosen: Set<String>): SelectionBarState? {
@@ -474,11 +474,12 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
             onDismiss = { compareItems = null },
         )
     }
-    transferSelection?.let { (files, origin) ->
+    transferSelection?.let { (files, origin, preferCollections) ->
         SelectionTransferDialog(
             items = files,
             libraryItems = allItems,
             originCollectionId = origin,
+            preferCollections = preferCollections,
             onDismiss = { transferSelection = null },
             onCompleted = { vm.reload() },
         )
@@ -647,6 +648,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                     },
                                     onOpenViewer = ::openViewer,
                                     onTransfer = { selection, origin -> openTransfer(selection, origin) },
+                                    onInboxOrganize = { batch -> openTransfer(batch, preferCollections = true) },
                                 )
                             }
                         }

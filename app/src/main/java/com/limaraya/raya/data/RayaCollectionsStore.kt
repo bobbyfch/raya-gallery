@@ -63,6 +63,9 @@ internal class RayaCollectionsStore(context: Context) {
     suspend fun removeFolders(id: String, folders: Set<CollectionFolderKey>): Boolean =
         updateCollections(setOf(id)) { it.copy(folderKeys = it.folderKeys - folders) }
 
+    suspend fun relinkFolder(id: String, from: CollectionFolderKey, to: CollectionFolderKey): Boolean =
+        updateCollections(setOf(id)) { replaceCollectionFolder(it, from, to) }
+
     suspend fun moveItems(sourceId: String, destinationIds: Set<String>, items: List<MediaItem>): Boolean {
         val refs = items.map(::collectionMediaRef)
         return mutate { moveCollectionItems(it, sourceId, destinationIds, refs) }

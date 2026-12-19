@@ -1,5 +1,11 @@
 # Changelog
 
+## Nightly · 19 Dec 2026 · Organize gallery
+
+- Create a device folder with Android’s folder picker. Organize selected folders and individual items with a preview, optional nested layout, and explicit system approval for moves.
+- Collections adds AI Sources and Inbox. Relink an unavailable folder explicitly without creating a duplicate collection.
+- Photo Details shows Versions for editor, crop and compression copies recorded by Raya.
+
 ## Nightly · 19 Dec 2026 · Clearer gallery layouts
 
 - Timeline owns search and view settings, Albums opens on device folders with one Vault entry, and Collections gives Favorites, Archive, Memories and Trash one home. Selection keeps room for the count on narrow screens.

@@ -172,6 +172,10 @@ internal object PhotoCompression {
             }, null, null)
             if (committed != 1) return@withContext CompressionResult.SaveFailed
             published = true
+            PhotoVersions.record(
+                context, source.uri, destination, PhotoVersionOperation.Compression,
+                format.mimeType.substringAfter('/').uppercase(java.util.Locale.ROOT),
+            )
             CompressionResult.Saved(destination, originalBytes, outputBytes)
         } catch (_: IOException) {
             CompressionResult.SaveFailed

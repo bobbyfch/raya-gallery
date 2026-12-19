@@ -5,7 +5,7 @@
 
 An offline photo gallery for Android 11 and newer.
 
-[Get the Nightly APK](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly) · [Changelog](docs/CHANGELOG.md) · [Feature map](docs/FEATURE-MATRIX.md) · [Photo editor](docs/EDITOR.md)
+[Get the Nightly APK](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly) · [Changelog](docs/CHANGELOG.md) · [Feature map](docs/FEATURE-MATRIX.md) · [Photo editor](docs/EDITOR.md) · [Organize](docs/ORGANIZE.md)
 
 [![CI](https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml/badge.svg)](https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml)
 </div>

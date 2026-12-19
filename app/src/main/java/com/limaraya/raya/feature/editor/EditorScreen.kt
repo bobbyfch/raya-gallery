@@ -100,6 +100,8 @@ import com.limaraya.raya.data.applyToneFinish
 import com.limaraya.raya.data.FilmFilter
 import com.limaraya.raya.data.FilmFilters
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.PhotoVersions
+import com.limaraya.raya.data.PhotoVersionOperation
 import com.limaraya.raya.data.NormalizedCrop
 import com.limaraya.raya.data.clampCrop
 import com.limaraya.raya.data.colorMatrixFor
@@ -1468,6 +1470,7 @@ private fun saveEdited(context: Context, item: MediaItem, state: EditorState): S
     )
     val crop = editorPixelCrop(source.width, source.height, state.crop, state.aspect, state.rotationQuarters)
     val cropRect = Rect(crop.left, crop.top, crop.right, crop.bottom)
+    val cropped = cropRect.width() != source.width || cropRect.height() != source.height
     val width = cropRect.width().coerceAtLeast(1)
     val height = cropRect.height().coerceAtLeast(1)
     val rotated = state.rotationQuarters % 2 != 0
@@ -1549,11 +1552,20 @@ private fun saveEdited(context: Context, item: MediaItem, state: EditorState): S
             }
             values.clear()
             values.put(MediaStore.Images.Media.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
+            check(resolver.update(uri, values, null, null) == 1) { "MediaStore publish failed" }
         } catch (e: Exception) {
             runCatching { resolver.delete(uri, null, null) }
             throw e
         }
+        val otherEdit = state.adj != EditAdjustments() || state.rotationQuarters != 0 || state.flipped || state.straightenDeg != 0f
+        val operation = when {
+            cropped && otherEdit -> PhotoVersionOperation.CropAndEdit
+            cropped -> PhotoVersionOperation.Crop
+            else -> PhotoVersionOperation.Edit
+        }
+        val ratio = state.aspect.takeIf { cropped && it.width > 0 && it.height > 0 &&
+            out.width.toLong() * it.height == out.height.toLong() * it.width }?.label
+        PhotoVersions.record(context, item.uri, uri, operation, "JPEG", ratio)
         return name
     } finally {
         if (!source.isRecycled) source.recycle()

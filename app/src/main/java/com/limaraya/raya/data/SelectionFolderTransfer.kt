@@ -131,12 +131,8 @@ private fun readFolderSource(context: Context, item: MediaItem, uri: Uri): Folde
     }
 }
 
-private fun isMounted(context: Context, destination: SelectionFolder): Boolean =
-    try {
-        destination.volume in MediaStore.getExternalVolumeNames(context)
-    } catch (_: SecurityException) {
-        false
-    }
+internal data class SelectionFolderRoute(val item: MediaItem, val destination: SelectionFolder)
+private data class TransferCandidate(val item: MediaItem, val uri: Uri, val target: SelectionFolder, val path: String)
 
 internal suspend fun transferSelectionToFolder(
     context: Context,
@@ -146,11 +142,23 @@ internal suspend fun transferSelectionToFolder(
     approveMove: suspend (PendingIntent) -> Boolean = { false },
     stopRequested: () -> Boolean = { false },
     onProgress: (SelectionTransferProgress) -> Unit = {},
+): SelectionTransferReport = transferSelectionRoutes(
+    context, items.map { SelectionFolderRoute(it, destination) }, mode, approveMove, stopRequested, onProgress,
+)
+
+internal suspend fun transferSelectionRoutes(
+    context: Context,
+    routes: List<SelectionFolderRoute>,
+    mode: SelectionTransferMode,
+    approveMove: suspend (PendingIntent) -> Boolean,
+    stopRequested: () -> Boolean,
+    onProgress: (SelectionTransferProgress) -> Unit,
+    skipVisibleNameConflicts: Boolean = false,
 ): SelectionTransferReport {
-    val selected = withContext(Dispatchers.Default) { items.distinctBy { it.volumeName to it.key } }
-    val targetPath = selectionFolderPath(destination.path)
-    val targetAvailable = targetPath != null && physicalVolume(destination.volume) &&
-        withContext(Dispatchers.IO) { isMounted(context, destination) }
+    val selected = withContext(Dispatchers.Default) { routes.distinctBy { it.item.volumeName to it.item.key } }
+    val mounted = withContext(Dispatchers.IO) {
+        try { MediaStore.getExternalVolumeNames(context) } catch (_: SecurityException) { emptySet() }
+    }
     val outcomes = ArrayList<SelectionTransferOutcome>(selected.size)
     var progress = SelectionTransferProgress(selected.size)
     var stopped = false
@@ -159,63 +167,90 @@ internal suspend fun transferSelectionToFolder(
         progress = progress.record(status)
         onProgress(progress)
     }
+    fun liveConflict(candidate: TransferCandidate): Boolean =
+        skipVisibleNameConflicts && folderNameExists(context, candidate.target.volume, candidate.path, candidate.item.name)
+
     onProgress(progress)
     val chunkSize = if (mode == SelectionTransferMode.Move) FOLDER_WRITE_CHUNK else 1
     val buffer = if (mode == SelectionTransferMode.Copy) ByteArray(64 * 1024) else null
     for (chunk in selected.asSequence().chunked(chunkSize)) {
         if (stopRequested()) { stopped = true; break }
-        val candidates = ArrayList<Pair<MediaItem, Uri>>(chunk.size)
-        for (item in chunk) {
+        val candidates = ArrayList<TransferCandidate>(chunk.size)
+        for ((item, destination) in chunk) {
             if (stopRequested()) { stopped = true; break }
             val uri = item.canonicalSource()
+            val path = selectionFolderPath(destination.path)
             val blocked = selectionTransferBlock(item.volumeName, item.relativePath, destination, mode)
             when {
-                uri == null -> record(item, SelectionTransferStatus.Unsupported)
+                uri == null || path == null -> record(item, SelectionTransferStatus.Unsupported)
                 blocked != null -> record(item, blocked)
-                !targetAvailable -> record(item, SelectionTransferStatus.WriteFailed)
-                else -> candidates += item to uri
+                destination.volume !in mounted -> record(item, SelectionTransferStatus.WriteFailed)
+                else -> candidates += TransferCandidate(item, uri, destination, path)
             }
         }
         if (stopped) break
         if (candidates.isEmpty()) continue
         if (mode == SelectionTransferMode.Move) {
-            val eligible = ArrayList<Pair<MediaItem, Uri>>(candidates.size)
-            for ((item, uri) in candidates) {
+            val eligible = ArrayList<TransferCandidate>(candidates.size)
+            for (candidate in candidates) {
                 if (stopRequested()) { stopped = true; break }
-                val status = withContext(Dispatchers.IO) { verifyMoveSource(context, item, uri) }
-                if (status == null) eligible += item to uri else record(item, status)
+                val status = withContext(Dispatchers.IO) {
+                    verifyMoveSource(context, candidate.item, candidate.uri)
+                        ?: if (liveConflict(candidate)) SelectionTransferStatus.WriteFailed else null
+                }
+                if (status == null) eligible += candidate else record(candidate.item, status)
             }
             if (stopped) break
             if (eligible.isEmpty()) continue
             val request = withContext(Dispatchers.IO) {
                 try {
-                    MediaStore.createWriteRequest(context.contentResolver, eligible.map { it.second })
+                    MediaStore.createWriteRequest(context.contentResolver, eligible.map { it.uri })
                 } catch (_: SecurityException) { null }
                 catch (_: IllegalArgumentException) { null }
                 catch (_: IllegalStateException) { null }
             }
             if (request == null) {
-                eligible.forEach { record(it.first, SelectionTransferStatus.PermissionDenied) }
+                eligible.forEach { record(it.item, SelectionTransferStatus.PermissionDenied) }
                 continue
             }
             if (stopRequested()) { stopped = true; break }
             if (!approveMove(request)) {
-                eligible.forEach { record(it.first, SelectionTransferStatus.PermissionDenied) }
+                eligible.forEach { record(it.item, SelectionTransferStatus.PermissionDenied) }
                 stopped = true
                 break
             }
-            for ((item, uri) in eligible) {
+            for (candidate in eligible) {
                 if (stopRequested()) { stopped = true; break }
-                record(item, withContext(Dispatchers.IO) { moveFolderSource(context, item, uri, checkNotNull(targetPath)) })
+                record(candidate.item, withContext(Dispatchers.IO) {
+                    if (liveConflict(candidate)) SelectionTransferStatus.WriteFailed
+                    else moveFolderSource(context, candidate.item, candidate.uri, candidate.path)
+                })
             }
             if (stopped) break
         } else {
-            val (item, uri) = candidates.single()
-            record(item, copyFolderSource(context, item, uri, destination.volume, checkNotNull(targetPath), checkNotNull(buffer)))
+            val candidate = candidates.single()
+            val conflict = withContext(Dispatchers.IO) { liveConflict(candidate) }
+            record(candidate.item, if (conflict) SelectionTransferStatus.WriteFailed else copyFolderSource(
+                context, candidate.item, candidate.uri, candidate.target.volume, candidate.path, checkNotNull(buffer),
+            ))
         }
     }
     return SelectionTransferReport(progress, outcomes.toList(), stopped)
 }
+
+/** The provider itself chooses an unused filename even if an inaccessible/racing row isn't visible. */
+private fun folderNameExists(context: Context, volume: String, path: String, name: String): Boolean =
+    try {
+        context.contentResolver.query(
+            MediaStore.Files.getContentUri(volume), arrayOf(MediaStore.MediaColumns._ID),
+            "${MediaStore.MediaColumns.RELATIVE_PATH} = ? COLLATE NOCASE AND " +
+                "${MediaStore.MediaColumns.DISPLAY_NAME} = ? COLLATE NOCASE",
+            arrayOf(path, name), null,
+        )?.use { it.moveToFirst() } ?: false
+    } catch (error: RuntimeException) {
+        if (error is CancellationException) throw error
+        true // Fail closed on an OEM that cannot reliably perform the collision check.
+    }
 
 private fun verifyMoveSource(context: Context, item: MediaItem, uri: Uri): SelectionTransferStatus? =
     try {

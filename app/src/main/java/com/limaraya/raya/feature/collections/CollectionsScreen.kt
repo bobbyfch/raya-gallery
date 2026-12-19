@@ -81,6 +81,7 @@ fun CollectionsScreen(
     onOpenTrash: () -> Unit,
     onOpenArchive: () -> Unit,
     onOpenMemories: () -> Unit,
+    onInboxOrganize: (List<MediaItem>) -> Unit,
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
     onTransfer: (List<MediaItem>, String) -> Unit = { _, _ -> },
 ) {
@@ -88,6 +89,8 @@ fun CollectionsScreen(
     val store = remember(context) { RayaCollectionsStore(context.applicationContext) }
     val collections by store.collections.collectAsStateWithLifecycle(initialValue = emptyList())
     val items by vm.items.collectAsStateWithLifecycle()
+    val libraryLoading by vm.loading.collectAsStateWithLifecycle()
+    var openedUtility by rememberSaveable { mutableStateOf<String?>(null) }
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
@@ -179,6 +182,17 @@ fun CollectionsScreen(
                                 }
                             }
                         }
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(t("Smart views", "Koleksi pintar"), style = MaterialTheme.typography.titleSmall)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CollectionShortcut(t("AI sources", "Sumber AI"), R.drawable.ic_raya_ai_source,
+                                        { openedUtility = "ai" }, Modifier.weight(1f))
+                                    CollectionShortcut(t("Inbox", "Kotak Masuk"), R.drawable.ic_photo_album,
+                                        { openedUtility = "inbox" }, Modifier.weight(1f))
+                                }
+                            }
+                        }
                         if (collections.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                             Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(t("No collections yet", "Belum ada koleksi"), style = MaterialTheme.typography.titleMedium)
@@ -254,6 +268,10 @@ fun CollectionsScreen(
                             )
                         }
                     })
+                    if (!picking && selected.isEmpty()) {
+                        CollectionRelinkAction(collection = open, library = library, fullLibrary = items,
+                            loading = libraryLoading, modifier = Modifier.padding(horizontal = 16.dp))
+                    }
                     var dragBase by remember(picker) { mutableStateOf(setOf<String>()) }
                     var dragAdd by remember(picker) { mutableStateOf(true) }
                     if (contents == null) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -299,6 +317,20 @@ fun CollectionsScreen(
         }
         SnackbarHost(snack, modifier = Modifier.align(Alignment.BottomCenter))
     }
+    when (openedUtility) {
+        "ai" -> AiCollectionsSheet(library, onDismiss = { openedUtility = null }, onOpen = { items, item ->
+            openedUtility = null
+            onOpenViewer(items, item)
+        })
+        "inbox" -> GalleryInboxSheet(library, onDismiss = { openedUtility = null }, onOpen = { items, item ->
+            openedUtility = null
+            onOpenViewer(items, item)
+        }, onOrganize = { batch ->
+            openedUtility = null
+            onInboxOrganize(batch)
+        })
+    }
+
     if (naming) CollectionNameDialog(
         collection = open,
         otherTitles = collections.filter { it.id != open?.id }.map { it.name },

@@ -1,0 +1,49 @@
+package com.limaraya.raya.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GalleryCollectionViewsTest {
+    @Test fun aiGroupsActionsAndDoesNotPromoteFilenameProvider() {
+        assertEquals(AiCollectionGroup(AiCollectionAction.Generated, "OpenAI"),
+            aiCollectionGroup(AiProvenance(AiMediaAction.Generated, "OpenAI", evidence = "Metadata")))
+        assertEquals(AiCollectionGroup(AiCollectionAction.Edited, "Adobe"),
+            aiCollectionGroup(AiProvenance(AiMediaAction.Edited, "Adobe", evidence = "Metadata")))
+        assertEquals(AiCollectionGroup(AiCollectionAction.Uncertain, null),
+            aiCollectionGroup(AiProvenance(AiMediaAction.Possible, "OpenAI", evidence = "File name")))
+        assertEquals(AiCollectionGroup(AiCollectionAction.Uncertain, null),
+            aiCollectionGroup(AiProvenance(AiMediaAction.Credentials, "OpenAI", evidence = "C2PA marker")))
+    }
+
+    @Test fun inboxUsesFolderBoundariesAndSingleKind() {
+        assertEquals(GalleryInboxKind.Screenshot, galleryInboxKind(true, "Download/", "Download"))
+        assertEquals(GalleryInboxKind.Download, galleryInboxKind(false, "Download/web/", "web"))
+        assertEquals(GalleryInboxKind.Received,
+            galleryInboxKind(false, "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/", "WhatsApp Images"))
+        assertNull(galleryInboxKind(false, "Pictures/Downloaded Art/", "Downloaded Art"))
+        assertNull(galleryInboxKind(false, "DCIM/Camera/", "Camera"))
+    }
+
+    @Test fun inboxPrefersAddedTimeAndRejectsUnknownOrFuture() {
+        val now = 1_800_000_000_000L
+        assertTrue(galleryInboxRecent(now / 1000, 10, now))
+        assertTrue(galleryInboxRecent(0, now - 1_000, now))
+        assertTrue(!galleryInboxRecent(now / 1000 + 1, now - 1_000, now))
+        assertTrue(!galleryInboxRecent(0, 0, now))
+        assertTrue(!galleryInboxRecent((now - 31 * 86_400_000L) / 1000, now, now))
+    }
+
+    @Test fun inboxReviewsBoundedAndReusedMediaIdGetsFreshReview() {
+        val old = inboxReviewKey("content://photos/1", 1, 42)
+        val new = inboxReviewKey("content://photos/1", 2, 42)
+        assertNotEquals(old, new)
+        val history = (1..(GALLERY_INBOX_REVIEW_LIMIT + 1)).map { inboxReviewKey("content://photos/$it", it.toLong(), 0) }
+        val retained = trimInboxReviewed(setOf(old), history)
+        assertEquals(GALLERY_INBOX_REVIEW_LIMIT, retained.size)
+        assertTrue(history.last() in retained)
+        assertTrue(old !in retained)
+    }
+}

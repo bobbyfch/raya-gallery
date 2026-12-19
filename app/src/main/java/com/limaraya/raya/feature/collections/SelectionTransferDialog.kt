@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.DeviceAlbumsStore
 import com.limaraya.raya.data.RayaCollectionsStore
 import com.limaraya.raya.data.SelectionFolder
 import com.limaraya.raya.data.SelectionTransferMode
@@ -72,6 +73,7 @@ fun SelectionTransferDialog(
     items: List<MediaItem>,
     libraryItems: List<MediaItem>,
     originCollectionId: String? = null,
+    preferCollections: Boolean = false,
     onDismiss: () -> Unit,
     onCompleted: () -> Unit = {},
 ) {
@@ -79,13 +81,17 @@ fun SelectionTransferDialog(
     val scope = rememberCoroutineScope()
     val store = remember(context) { RayaCollectionsStore(context.applicationContext) }
     val collections by store.collections.collectAsStateWithLifecycle(initialValue = emptyList())
-    val folders by produceState(emptyList<SelectionFolder>(), libraryItems) {
-        value = withContext(Dispatchers.Default) { selectionFolders(libraryItems) }
+    val deviceStore = remember(context) { DeviceAlbumsStore(context.applicationContext) }
+    val savedFolders by deviceStore.folders.collectAsStateWithLifecycle(initialValue = emptyList())
+    val folders by produceState(emptyList<SelectionFolder>(), libraryItems, savedFolders) {
+        value = withContext(Dispatchers.Default) {
+            (selectionFolders(libraryItems) + savedFolders).distinctBy { it.volume to it.path }
+        }
     }
     val prefs = remember(context) { context.applicationContext.getSharedPreferences("raya_transfer", Context.MODE_PRIVATE) }
     var recents by remember { mutableStateOf(prefs.getString("recent", "").orEmpty().split('\n').filter(String::isNotBlank)) }
     val sources = remember(items) { items.filterNot(MediaItem::trashed).distinctBy { it.volumeName to it.key } }
-    var kind by rememberSaveable(originCollectionId) { mutableStateOf(if (originCollectionId == null) DestinationKind.Folder else DestinationKind.Collection) }
+    var kind by rememberSaveable(originCollectionId, preferCollections) { mutableStateOf(if (originCollectionId == null && !preferCollections) DestinationKind.Folder else DestinationKind.Collection) }
     var query by rememberSaveable(kind) { mutableStateOf("") }
     var folderId by rememberSaveable { mutableStateOf<String?>(null) }
     var collectionIds by remember { mutableStateOf(emptySet<String>()) }

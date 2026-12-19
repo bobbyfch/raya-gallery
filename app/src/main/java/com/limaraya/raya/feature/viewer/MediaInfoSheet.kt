@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -65,6 +66,13 @@ import com.limaraya.raya.data.MediaInfo
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.MediaOps
 import com.limaraya.raya.data.OrganizeStore
+import com.limaraya.raya.data.PhotoVersion
+import com.limaraya.raya.data.PhotoVersionOperation
+import com.limaraya.raya.data.PhotoVersions
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.size.Precision
+import coil3.size.Scale
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.fullDateLabel
@@ -317,6 +325,8 @@ internal fun InfoSheet(
                 }
             }
 
+            PhotoVersionsSection(item)
+
             val hasDetails = item.bucketName.isNotBlank() || item.relativePath.isNotBlank() ||
                 item.mimeType.isNotBlank() || exif?.hasDetails() == true
             if (hasDetails) {
@@ -416,6 +426,64 @@ private fun InfoDisclosure(
             )
         }
     }
+}
+
+@Composable
+private fun PhotoVersionsSection(item: MediaItem) {
+    val context = LocalContext.current
+    var versions by remember(item.key) { mutableStateOf(emptyList<PhotoVersion>()) }
+    var selected by remember(item.key) { mutableStateOf<PhotoVersion?>(null) }
+    var expanded by rememberSaveable(item.key) { mutableStateOf(false) }
+    var shown by rememberSaveable(item.key) { mutableStateOf(8) }
+    LaunchedEffect(item) { versions = PhotoVersions.versions(context, item) }
+    if (versions.isEmpty()) return
+    InfoDisclosure(t("Photo versions", "Versi Foto"), R.drawable.ic_photo_album, expanded, { expanded = !expanded }) {
+        versions.take(shown).forEach { version ->
+            val detail = listOfNotNull(version.ratio, version.format).joinToString(" · ")
+            val title = photoVersionLabel(version.operation)
+            NativeActionRow(R.drawable.ic_photo, listOf(title, detail).filter(String::isNotBlank).joinToString(" · ")) {
+                selected = version
+            }
+        }
+        if (shown < versions.size) TextButton(onClick = { shown += 8 }) {
+            Text(t("Show more", "Lihat lagi"))
+        }
+    }
+    selected?.let { version ->
+        var failed by remember(version) { mutableStateOf(false) }
+        val request = remember(context, version) {
+            ImageRequest.Builder(context).data(version.uri).size(1536, 1536)
+                .scale(Scale.FIT).precision(Precision.EXACT).build()
+        }
+        AlertDialog(
+            onDismissRequest = { selected = null },
+            title = { Text(photoVersionLabel(version.operation)) },
+            text = {
+                if (failed) {
+                    Text(t("This photo is unavailable.", "Foto ini tidak tersedia."))
+                } else {
+                    AsyncImage(
+                        model = request,
+                        contentDescription = photoVersionLabel(version.operation),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 124.dp, max = 340.dp),
+                        contentScale = ContentScale.Fit,
+                        onError = { failed = true },
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selected = null }) { Text(t("Close", "Tutup")) }
+            },
+        )
+    }
+}
+
+private fun photoVersionLabel(operation: PhotoVersionOperation?): String = when (operation) {
+    null -> t("Original", "Asli")
+    PhotoVersionOperation.Edit -> t("Edited copy", "Hasil edit")
+    PhotoVersionOperation.Crop -> t("Cropped copy", "Hasil crop")
+    PhotoVersionOperation.CropAndEdit -> t("Cropped & edited copy", "Hasil crop + edit")
+    PhotoVersionOperation.Compression -> t("Compressed copy", "Hasil kompresi")
 }
 
 @Composable

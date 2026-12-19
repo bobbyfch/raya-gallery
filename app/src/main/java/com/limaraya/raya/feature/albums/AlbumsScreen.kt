@@ -80,6 +80,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.Album
+import com.limaraya.raya.data.selectionFolders
+import com.limaraya.raya.data.SelectionFolder
+import com.limaraya.raya.data.DeviceAlbumsStore
 import com.limaraya.raya.data.AlbumSort
 import com.limaraya.raya.data.AlbumOrderEntry
 import com.limaraya.raya.data.sortedAlbumIds
@@ -122,6 +125,18 @@ fun AlbumsScreen(
     val albums by vm.albums.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val allItems by vm.items.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val deviceStore = remember(context.applicationContext) { DeviceAlbumsStore(context.applicationContext) }
+    val createdFolders by deviceStore.folders.collectAsStateWithLifecycle(initialValue = emptyList())
+    val emptyCreatedFolders = androidx.compose.runtime.produceState(emptyList<SelectionFolder>(), allItems, createdFolders) {
+        value = withContext(Dispatchers.Default) {
+            val known = selectionFolders(allItems).mapTo(HashSet()) { it.volume to it.path }
+            createdFolders.filterNot { (it.volume to it.path) in known }
+        }
+    }.value
+    var creatingDeviceAlbum by rememberSaveable { mutableStateOf(false) }
+    var organizingFolders by rememberSaveable { mutableStateOf(false) }
+    var organizerTarget by remember { mutableStateOf<SelectionFolder?>(null) }
     val smartAlbums by vm.smartAlbums.collectAsStateWithLifecycle()
     val itemMeta by vm.itemMeta.collectAsStateWithLifecycle()
     var editedSmart by remember { mutableStateOf<SmartAlbum?>(null) }
@@ -234,8 +249,12 @@ fun AlbumsScreen(
                 IconButton(onClick = onOpenVault) {
                     RayaIcon(R.drawable.ic_shield, t("Vault", "Brankas"))
                 }
-                AlbumSortMenu(prefs.albumSort) { sort -> vm.updatePrefs { it.setAlbumSort(sort) } }
-                if (prefs.settings.showSmartAlbums) SmartCreateMenu(startSmart)
+                AlbumSortMenu(
+                    selected = prefs.albumSort,
+                    onSelect = { sort -> vm.updatePrefs { it.setAlbumSort(sort) } },
+                    onOrganize = { organizerTarget = null; organizingFolders = true },
+                )
+                AlbumCreateMenu(prefs.settings.showSmartAlbums, { creatingDeviceAlbum = true }, startSmart)
             }
             PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh, modifier = Modifier.fillMaxSize()) {
                 LazyVerticalGrid(
@@ -247,7 +266,7 @@ fun AlbumsScreen(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (albums.isEmpty()) {
+                    if (albums.isEmpty() && emptyCreatedFolders.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "albums-empty") {
                             if (loading) {
                                 Box(Modifier.fillMaxWidth().heightIn(min = 80.dp), contentAlignment = Alignment.Center) {
@@ -280,6 +299,21 @@ fun AlbumsScreen(
                             if (orderedMode) AlbumReorder(
                                 section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                             ) else null)
+                    }
+                    items(emptyCreatedFolders, key = { folder -> "created:${folder.volume}:${folder.path}" }) { folder ->
+                        Surface(
+                            onClick = { organizerTarget = folder; organizingFolders = true },
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                RayaIcon(R.drawable.ic_photo_album, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                                Text(folder.label, style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(t("Empty folder", "Folder kosong"), style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                     if (prefs.settings.showSmartAlbums && smartAlbums.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "smart-header") {
@@ -325,6 +359,21 @@ fun AlbumsScreen(
         }
     }
 
+    if (creatingDeviceAlbum) CreateDeviceAlbumSheet(
+        onDismiss = { creatingDeviceAlbum = false },
+        onCreated = { folder ->
+            creatingDeviceAlbum = false
+            organizerTarget = folder
+            vm.reload()
+        },
+    )
+    if (organizingFolders) OrganizeFoldersSheet(
+        libraryItems = allItems,
+        savedFolders = createdFolders,
+        onDismiss = { organizingFolders = false; organizerTarget = null },
+        onChanged = { vm.reload() },
+        initialTarget = organizerTarget,
+    )
     val currentSmart = smartAlbums.firstOrNull { it.id == openSmartId }
     currentSmart?.let { smart ->
         SmartAlbumContents(
@@ -411,13 +460,21 @@ private val AlbumSort.label: String
     }
 
 @Composable
-private fun AlbumSortMenu(selected: AlbumSort, onSelect: (AlbumSort) -> Unit) {
+private fun AlbumSortMenu(selected: AlbumSort, onSelect: (AlbumSort) -> Unit, onOrganize: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }, modifier = Modifier.size(48.dp)) {
-            RayaIcon(R.drawable.ic_sort, t("Sort albums", "Urutkan album") + ": " + selected.label)
+            RayaIcon(R.drawable.ic_sort, t("Album options", "Opsi album"))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(t("Organize folders", "Rapikan folder")) },
+                leadingIcon = { RayaIcon(R.drawable.ic_native_move, null) },
+                onClick = { expanded = false; onOrganize() },
+            )
+            HorizontalDivider()
+            Text(t("Sort folders", "Urutkan folder"), Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.labelMedium)
             AlbumSort.entries.forEach { sort ->
                 DropdownMenuItem(
                     text = { Text(sort.label) },
@@ -432,30 +489,39 @@ private fun AlbumSortMenu(selected: AlbumSort, onSelect: (AlbumSort) -> Unit) {
 }
 
 @Composable
-private fun SmartCreateMenu(onCreate: (SmartAlbumTemplate?) -> Unit) {
+private fun AlbumCreateMenu(showSmart: Boolean, onCreateFolder: () -> Unit, onCreate: (SmartAlbumTemplate?) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         FilledTonalIconButton(
             onClick = { expanded = true },
             modifier = Modifier.size(48.dp),
         ) {
-            RayaIcon(R.drawable.raya_smart_add, t("Create smart album", "Buat album pintar"),
+            RayaIcon(R.drawable.raya_smart_add, t("New album", "Album baru"),
                 tint = MaterialTheme.colorScheme.onSecondaryContainer)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
-                text = { Text(t("New smart album", "Album pintar baru")) },
-                leadingIcon = { RayaIcon(R.drawable.raya_smart_album, null) },
-                onClick = { expanded = false; onCreate(null) },
+                text = { Text(t("New device folder", "Folder baru di perangkat")) },
+                leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
+                onClick = { expanded = false; onCreateFolder() },
             )
-            androidx.compose.material3.HorizontalDivider()
-            SmartAlbumTemplate.entries.forEach { template ->
+            if (showSmart) {
+                HorizontalDivider()
                 DropdownMenuItem(
-                    text = { Text(template.title) },
-                    leadingIcon = { RayaIcon(template.icon, null) },
-                    onClick = { expanded = false; onCreate(template) },
+                    text = { Text(t("New smart album", "Album pintar baru")) },
+                    leadingIcon = { RayaIcon(R.drawable.raya_smart_album, null) },
+                    onClick = { expanded = false; onCreate(null) },
                 )
+                androidx.compose.material3.HorizontalDivider()
+                SmartAlbumTemplate.entries.forEach { template ->
+                    DropdownMenuItem(
+                        text = { Text(template.title) },
+                        leadingIcon = { RayaIcon(template.icon, null) },
+                        onClick = { expanded = false; onCreate(template) },
+                    )
+                }
             }
+
         }
     }
 }

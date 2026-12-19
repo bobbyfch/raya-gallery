@@ -78,6 +78,35 @@ internal fun moveCollectionItems(
     }
 }
 
+internal enum class CollectionFolderVisibility { StorageUnavailable, AccessLimited, NotInLibrary }
+
+internal fun missingCollectionFolders(
+    followed: Set<CollectionFolderKey>,
+    indexed: Set<CollectionFolderKey>,
+    mountedVolumes: Set<String>?,
+    fullMediaAccess: Boolean,
+): Map<CollectionFolderKey, CollectionFolderVisibility> = buildMap {
+    for (folder in followed - indexed) {
+        val reason = when {
+            mountedVolumes != null && folder.volume !in mountedVolumes -> CollectionFolderVisibility.StorageUnavailable
+            !fullMediaAccess -> CollectionFolderVisibility.AccessLimited
+            else -> CollectionFolderVisibility.NotInLibrary
+        }
+        put(folder, reason)
+    }
+}
+
+internal fun replaceCollectionFolder(
+    collection: RayaCollection,
+    from: CollectionFolderKey,
+    to: CollectionFolderKey,
+): RayaCollection {
+    if (from == to || from !in collection.folderKeys) return collection
+    val canonical = collectionFolderKey(to.volume, to.relativePath) ?: return collection
+    if (canonical == from) return collection
+    return collection.copy(folderKeys = collection.folderKeys - from + canonical)
+}
+
 private fun CollectionFolderKey?.linkedIn(collection: RayaCollection): Boolean =
     this != null && this in collection.folderKeys
 
