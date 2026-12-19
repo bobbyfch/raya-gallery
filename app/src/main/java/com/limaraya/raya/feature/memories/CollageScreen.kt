@@ -291,6 +291,7 @@ fun CollageScreen(
                         }
                     }
                 }
+                val controlHeightFraction = if (maxHeight < 460.dp) .57f else .42f
                 if (maxWidth >= 620.dp) {
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         preview(Modifier.weight(1f).fillMaxHeight())
@@ -299,7 +300,7 @@ fun CollageScreen(
                 } else {
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         preview(Modifier.weight(1f).fillMaxWidth())
-                        controls(Modifier.fillMaxWidth().fillMaxHeight(if (maxHeight < 460.dp) .57f else .42f))
+                        controls(Modifier.fillMaxWidth().fillMaxHeight(controlHeightFraction))
                     }
                 }
             }
