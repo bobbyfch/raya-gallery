@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "raya-qa/**"]
+    branches: [main]
     paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
 
@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     name: Test, lint, assemble
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -37,11 +37,7 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-37.1" "build-tools;36.1.0" || \
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-37" "build-tools;36.1.0"
+          bash scripts/ensure-android-sdk.sh
 
       - name: Restore signing keystore
         env:
@@ -59,6 +55,7 @@ jobs:
           ./gradlew testDebugUnitTest assembleRelease \
             -Praya.versionName="${VERSION}"
           cp app/build/outputs/apk/release/app-release.apk "raya-gallery-${VERSION}.apk"
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify "raya-gallery-${VERSION}.apk"
 
       - name: Publish GitHub release
         env:
