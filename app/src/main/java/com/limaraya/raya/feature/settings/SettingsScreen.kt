@@ -376,11 +376,10 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
         onChange: (Boolean) -> Unit,
     ) = RowDef(id, title, keywords, desc ?: "") {
         val suggested = recommendedToggles[id]?.takeIf { enabled && it != checked }
-        SettingWithRecommendation(
-            title,
-            suggested?.let { if (it) t("On", "Aktif") else t("Off", "Mati") },
-            { suggested?.let(onChange) },
-        ) { SwitchRow(title, desc, checked, enabled, rowMinHeight, onChange) }
+        val recommendation = suggested?.let { value ->
+            SettingRecommendation(if (value) t("On", "Aktif") else t("Off", "Mati")) { onChange(value) }
+        }
+        SwitchRow(title, desc, checked, enabled, rowMinHeight, onChange, recommendation)
     }
 
     fun sliderRow(
@@ -400,9 +399,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
             "amanplus-kualitas" -> recommended.amanPlusQuality.toFloat()
             else -> null
         }?.takeIf { enabled && it != value && it in range }
-        SettingWithRecommendation(title, suggested?.let(format), { suggested?.let(onCommit) }) {
-            SliderRow(title, desc, value, range, steps, format, enabled, onPreview, onCommit)
-        }
+        val recommendation = suggested?.let { target -> SettingRecommendation(format(target)) { onCommit(target) } }
+        SliderRow(title, desc, value, range, steps, format, enabled, onPreview, onCommit, recommendation)
     }
 
     fun <T> choiceRow(
@@ -423,12 +421,11 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                 else -> false
             }
         }
-        SettingWithRecommendation(title, suggested?.second, { suggested?.first?.let(onSelect) }) {
-            if (id in setOf("bahasa", "kepala-tanggal", "batas-cache", "kanal-update")) {
-                CompactChoiceRow(title, desc, options, selected, enabled, onSelect)
-            } else {
-                ChoiceRow(title, desc, options, selected, enabled, onSelect)
-            }
+        val recommendation = suggested?.let { (target, label) -> SettingRecommendation(label) { onSelect(target) } }
+        if (id in setOf("bahasa", "kepala-tanggal", "batas-cache", "kanal-update")) {
+            CompactChoiceRow(title, desc, options, selected, enabled, onSelect, recommendation)
+        } else {
+            ChoiceRow(title, desc, options, selected, enabled, onSelect, recommendation)
         }
     }
 
@@ -444,12 +441,11 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
         val suggested = options.firstOrNull { (candidate, _) ->
             id == "kolom-album" && candidate != selected && candidate == recommended.albumColumns
         }
-        SettingWithRecommendation(title, suggested?.second, { suggested?.first?.let(onSelect) }) {
-            if (id in setOf("tema", "kolom-timeline", "kolom-album", "layout-grid")) {
-                CompactChoiceRow(title, desc, options, selected, true, onSelect)
-            } else {
-                SegmentedRow(title, desc, options, selected, onSelect)
-            }
+        val recommendation = suggested?.let { (target, label) -> SettingRecommendation(label) { onSelect(target) } }
+        if (id in setOf("tema", "kolom-timeline", "kolom-album", "layout-grid")) {
+            CompactChoiceRow(title, desc, options, selected, true, onSelect, recommendation)
+        } else {
+            SegmentedRow(title, desc, options, selected, onSelect, recommendation)
         }
     }
 
@@ -1696,7 +1692,6 @@ private fun settingGroups(section: SectionDef): List<Pair<String?, List<RowDef>>
                 "tentang-raya" -> null
                 else -> t("Project", "Proyek")
             }
-            "privasi" -> if (row.id == "sensitive-preview") t("Sensitive preview", "Pratinjau sensitif") else null
             else -> null
         }
         groups.getOrPut(group) { mutableListOf() }.add(row)
@@ -1874,30 +1869,21 @@ private fun SectionCard(
 // Kontrol baris
 // ---------------------------------------------------------------------------
 
+private data class SettingRecommendation(val label: String, val apply: () -> Unit)
+
 @Composable
-private fun SettingWithRecommendation(
-    title: String,
-    suggested: String?,
-    onApply: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    if (suggested == null) {
-        content()
-        return
-    }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        Column(Modifier.weight(1f)) { content() }
-        IconButton(onClick = onApply, modifier = Modifier.padding(end = 4.dp, top = 3.dp)) {
-            RayaIcon(
-                R.drawable.ic_recommended_thumb,
-                contentDescription = t(
-                    "Apply recommendation for $title: $suggested",
-                    "Terapkan rekomendasi $title: $suggested",
-                ),
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(19.dp),
-            )
-        }
+private fun RecommendationIcon(title: String, recommendation: SettingRecommendation?) {
+    if (recommendation == null) return
+    IconButton(onClick = recommendation.apply, modifier = Modifier.size(48.dp)) {
+        RayaIcon(
+            R.drawable.ic_recommended_thumb,
+            contentDescription = t(
+                "Apply recommendation for $title: ${recommendation.label}",
+                "Terapkan rekomendasi $title: ${recommendation.label}",
+            ),
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(19.dp),
+        )
     }
 }
 
@@ -1932,6 +1918,7 @@ private fun SwitchRow(
     enabled: Boolean,
     minHeight: Dp,
     onChange: (Boolean) -> Unit,
+    recommendation: SettingRecommendation? = null,
 ) {
     val interaction = remember(title) {
         androidx.compose.foundation.interaction.MutableInteractionSource()
@@ -1953,7 +1940,8 @@ private fun SwitchRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) { RowTitle(title, desc, enabled) }
-        Spacer(Modifier.width(14.dp))
+        if (recommendation != null) RecommendationIcon(title, recommendation)
+        else Spacer(Modifier.width(14.dp))
         // Klik ditangani barisnya (target besar); switch hanya penunjuk visual.
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
@@ -1970,6 +1958,7 @@ private fun SliderRow(
     enabled: Boolean,
     onPreview: (Float) -> Unit,
     onCommit: (Float) -> Unit,
+    recommendation: SettingRecommendation? = null,
 ) {
     // Nilai lokal selama geser. Setiap gerakan diteruskan ke onPreview
     // (state optimistis + pratinjau hidup, simpan ter-debounce), nilai
@@ -1989,7 +1978,8 @@ private fun SliderRow(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { RowTitle(title, desc, enabled) }
-            Spacer(Modifier.width(12.dp))
+            if (recommendation != null) RecommendationIcon(title, recommendation)
+            else Spacer(Modifier.width(12.dp))
             Text(
                 format(local),
                 style = MaterialTheme.typography.titleMedium,
@@ -2027,6 +2017,7 @@ private fun <T> CompactChoiceRow(
     selected: T,
     enabled: Boolean,
     onSelect: (T) -> Unit,
+    recommendation: SettingRecommendation? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val values = if (options.any { it.first == selected }) options
@@ -2045,6 +2036,7 @@ private fun <T> CompactChoiceRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f)) { RowTitle(title, desc, enabled) }
+            RecommendationIcon(title, recommendation)
             Text(
                 current,
                 Modifier.widthIn(max = valueWidth),
@@ -2097,6 +2089,7 @@ private fun <T> ChoiceRow(
     selected: T,
     enabled: Boolean,
     onSelect: (T) -> Unit,
+    recommendation: SettingRecommendation? = null,
 ) {
     // Nilai hasil impor yang tidak ada di daftar tetap ditampilkan terpilih.
     val allOptions = if (options.any { it.first == selected }) {
@@ -2109,7 +2102,10 @@ private fun <T> ChoiceRow(
             .fillMaxWidth()
             .padding(horizontal = 18.dp, vertical = 12.dp),
     ) {
-        RowTitle(title, desc, enabled)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { RowTitle(title, desc, enabled) }
+            RecommendationIcon(title, recommendation)
+        }
         Spacer(Modifier.height(8.dp))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2154,13 +2150,17 @@ private fun <T> SegmentedRow(
     options: List<Pair<T, String>>,
     selected: T,
     onSelect: (T) -> Unit,
+    recommendation: SettingRecommendation? = null,
 ) {
     Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 18.dp, vertical = 12.dp),
     ) {
-        RowTitle(title, desc)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { RowTitle(title, desc) }
+            RecommendationIcon(title, recommendation)
+        }
         Spacer(Modifier.height(10.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             options.forEachIndexed { index, (value, label) ->
