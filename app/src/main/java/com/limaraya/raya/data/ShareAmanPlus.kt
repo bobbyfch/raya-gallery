@@ -27,8 +27,7 @@ import kotlin.random.Random
  *   terpanjang ke `amanPlusMaxSide`, kualitas `amanPlusQuality`, format
  *   `amanPlusFormat`.
  *
- * Video selalu null: membersihkan metadata video lokal tanpa meng-encode
- * ulang belum bisa dilakukan jujur di sini; pemanggil memberi peringatan.
+ * Video/GIF tidak dikirim diam-diam lewat mode aman.
  * File asli tidak pernah disentuh. Salinan di `cacheDir/share`, orientasi
  * dipertahankan, lalu dipindai ulang dan [SafeCopy.remainingTraces] diisi
  * apa adanya (termasuk jejak yang sengaja dipertahankan toggle).
@@ -40,8 +39,7 @@ import kotlin.random.Random
  *   kembali ke JPEG; keluaran PNG/WebP selalu bersih.
  * - Mode Aman membatasi sisi terpanjang 4096px agar tidak OOM (sama
  *   seperti [makeSafeCopy]); Aman+ mengikuti `amanPlusMaxSide`.
- * - GIF menjadi gambar diam (frame pertama); watermark visual di piksel
- *   tidak hilang dengan cara ini.
+ * - Watermark visual di piksel tidak hilang dengan cara ini.
  */
 suspend fun makeShareCopy(
     context: Context,
@@ -49,10 +47,10 @@ suspend fun makeShareCopy(
     mode: ShareMode,
     settings: RayaSettings,
 ): SafeCopy? = withContext(Dispatchers.IO) {
-    if (mode == ShareMode.Asli || item.isVideo) return@withContext null
+    if (mode == ShareMode.Asli || item.isVideo || item.isGif) return@withContext null
+    if (mode == ShareMode.AmanPlus) return@withContext makeVoidShareCopy(context, item, settings)
     runCatching {
         val resolver = context.contentResolver
-        val plus = mode == ShareMode.AmanPlus
 
         // --- Baca EXIF asli sekali: orientasi + kategori yang mungkin
         // dipertahankan. Nilai disimpan di memori, file asli tidak diubah.
@@ -77,18 +75,9 @@ suspend fun makeShareCopy(
         }
 
         // --- Tentukan format + batas sisi keluaran.
-        val format = when {
-            plus -> when (settings.amanPlusFormat) {
-                ShareFormat.Jpeg -> OutFormat.Jpeg
-                ShareFormat.WebP -> OutFormat.WebP
-                ShareFormat.Png -> OutFormat.Png
-                ShareFormat.Asli -> asliFormat(item)
-            }
-            else -> asliFormat(item)
-        }
-        // Cap 4096: 8192 persegi = bitmap 256 MB, OOM di HP kelas menengah.
-        val maxSide = if (plus) settings.amanPlusMaxSide.coerceIn(320, 4096) else 4096
-        val quality = if (plus) settings.amanPlusQuality.coerceIn(1, 100) else 95
+        val format = asliFormat(item)
+        val maxSide = 4096
+        val quality = 95
 
         // --- Decode hemat memori (sample mendekati target), tegakkan
         // orientasi, lalu resize persis ke batas bila masih lebih besar.
@@ -162,7 +151,7 @@ suspend fun makeShareCopy(
         // privasi), jadi penulisan kembali hanya bila ada toggle menyala.
         val anyStripOn = settings.stripGps || settings.stripDeviceExif ||
             settings.stripXmpIptc || settings.stripAiLabel
-        if (!plus && anyStripOn && format == OutFormat.Jpeg) {
+        if (anyStripOn && format == OutFormat.Jpeg) {
             val keepGps = !settings.stripGps && latLong != null
             val keepDevice = !settings.stripDeviceExif && deviceTags.isNotEmpty()
             if (keepGps || keepDevice) {

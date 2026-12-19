@@ -120,6 +120,7 @@ import com.limaraya.raya.feature.viewer.ComparePhotosDialog
 import com.limaraya.raya.feature.viewer.ViewerScreen
 import com.limaraya.raya.feature.viewer.canComparePhotos
 import com.limaraya.raya.ui.components.FlowerMotif
+import com.limaraya.raya.ui.components.MetadataCopiesDialog
 import com.limaraya.raya.ui.components.RayaBottomBar
 import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.SelectionAction
@@ -432,6 +433,11 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
         if (Build.VERSION.SDK_INT >= 34) permissionLauncher.launch(requiredPermissions())
         else openAppSettings(context)
     }
+    var metadataSelection by remember { mutableStateOf<List<MediaItem>?>(null) }
+    fun openMetadataCopies(items: List<MediaItem>) {
+        val current = items.filterNot(MediaItem::trashed)
+        if (current.any { !it.isVideo && !it.isGif }) metadataSelection = current
+    }
     var compareItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var transferSelection by remember { mutableStateOf<TransferRequest?>(null) }
 
@@ -466,6 +472,13 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                 R.drawable.ic_native_move,
                 t("Move or save", "Pindah atau simpan"),
             ) { openTransfer(selectionAtTap()) })
+            if (allItems.any { it.key in chosen && !it.isVideo && !it.isGif && !it.trashed }) {
+                add(SelectionAction(
+                    SelectionActionId.BersihkanMetadata,
+                    R.drawable.ic_shield,
+                    t("Remove metadata", "Bersihkan metadata"),
+                ) { openMetadataCopies(selectionAtTap()) })
+            }
         }
         return state.copy(actions = state.actions + extra)
     }
@@ -501,6 +514,9 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
     }
 
     val motion = LocalMotionMode.current
+    metadataSelection?.let { items ->
+        MetadataCopiesDialog(items, prefs.settings, onDismiss = { metadataSelection = null }, onSaved = vm::reload)
+    }
     compareItems?.let { snapshot ->
         ComparePhotosDialog(
             items = snapshot,
@@ -670,6 +686,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                         },
                                         onOpenViewer = ::openViewer,
                                         onTransfer = { selection, origin -> openTransfer(selection, origin) },
+                                        onMetadataCopies = ::openMetadataCopies,
                                         onInboxOrganize = { batch -> openTransfer(batch, fromInbox = true) },
                                     )
                                 }

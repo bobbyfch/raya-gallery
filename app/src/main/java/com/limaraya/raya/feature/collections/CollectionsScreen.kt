@@ -87,6 +87,7 @@ fun CollectionsScreen(
     onInboxOrganize: (List<MediaItem>) -> Unit,
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
     onTransfer: (List<MediaItem>, String) -> Unit = { _, _ -> },
+    onMetadataCopies: (List<MediaItem>) -> Unit = {},
 ) {
     val context = LocalContext.current
     val store = remember(context) { RayaCollectionsStore(context.applicationContext) }
@@ -260,6 +261,16 @@ fun CollectionsScreen(
                                                 onTransfer(gridItems.filter { it.key in selected }, open.id)
                                             },
                                         )
+                                        if (gridItems.any { it.key in selected && !it.isVideo && !it.isGif }) {
+                                            DropdownMenuItem(
+                                                text = { Text(t("Remove metadata", "Bersihkan metadata")) },
+                                                leadingIcon = { RayaIcon(R.drawable.ic_shield, null) },
+                                                onClick = {
+                                                    more = false
+                                                    onMetadataCopies(gridItems.filter { it.key in selected })
+                                                },
+                                            )
+                                        }
                                         DropdownMenuItem(
                                             text = { Text(t("Remove from this collection", "Keluarkan dari koleksi")) },
                                             onClick = { more = false; removing = true },

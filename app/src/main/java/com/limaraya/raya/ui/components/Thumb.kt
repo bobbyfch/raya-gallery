@@ -59,6 +59,7 @@ fun MediaThumb(
     showFormatBadge: Boolean = false,
     sizePx: Int = 0,
     animateGif: Boolean = true,
+    compactDuration: Boolean = false,
 ) {
     val context = LocalContext.current
     val request = remember(item.uri, sizePx, animateGif) {
@@ -113,24 +114,28 @@ fun MediaThumb(
             )
         }
         if (item.isVideo && showDurationBadge) {
+            val duration = remember(item.durationMs) { formatDuration(item.durationMs) }
             Row(
                 Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(5.dp)
-                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    .padding(if (compactDuration) 2.dp else 5.dp)
+                    .background(Color.Black.copy(alpha = 0.76f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = if (compactDuration) 3.dp else 6.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RayaIcon(
+                if (!compactDuration) RayaIcon(
                     R.drawable.ic_play_arrow,
                     contentDescription = null,
                     modifier = Modifier.size(13.dp),
                     tint = Color.White,
                 )
                 Text(
-                    remember(item.durationMs) { formatDuration(item.durationMs) },
+                    duration,
                     color = Color.White,
-                    fontSize = 11.sp,
+                    fontSize = if (compactDuration) 9.sp else 11.sp,
+                    softWrap = false,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
             }
         } else if (item.isGif && showDurationBadge) {

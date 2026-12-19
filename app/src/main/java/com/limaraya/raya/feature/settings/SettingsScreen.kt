@@ -820,7 +820,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                             t("A clean copy without the traces below, neutral file name. ", "Salinan bersih tanpa jejak di bawah, nama file netral. ") +
                                 t("Detected traces are marked red before sending.", "Jejak terdeteksi ditandai merah sebelum mengirim.")
                         ShareMode.AmanPlus ->
-                            t("Like Safe, plus resized/reformatted per Safe+ settings.", "Seperti Aman, plus diubah ukuran/format sesuai pengaturan Aman+.")
+                            t("Checked clean copies with neutral file names.", "Salinan diperiksa dan nama file dinetralkan.")
                     },
                     options = ShareMode.entries.map { it to it.label },
                     selected = effShare,
@@ -829,7 +829,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 switchRow(
                     "hapus-gps", t("Strip GPS when sharing", "Bersihkan GPS saat berbagi"),
                     "bersihkan gps lokasi koordinat share aman hapus jejak",
-                    t("Applies to Safe and Safe+ modes.", "Berlaku untuk mode Aman dan Aman+."), s.stripGps,
+                    t("Safe mode only. Void always removes location.", "Khusus mode Aman. Void selalu menghapus lokasi."), s.stripGps,
                 ) { v -> upd { it.copy(stripGps = v) } },
                 switchRow(
                     "hapus-exif", t("Strip device EXIF", "Bersihkan EXIF perangkat"),
@@ -839,13 +839,13 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 switchRow(
                     "hapus-xmp", t("Strip XMP/IPTC", "Bersihkan XMP/IPTC"),
                     "bersihkan xmp iptc metadata share aman",
-                    t("Re-encoded Safe/Safe+ copies never carry XMP/IPTC.", "Salinan Aman/Aman+ hasil encode ulang selalu tanpa XMP/IPTC."),
+                    t("Re-encoded Safe/Void copies never carry XMP/IPTC.", "Salinan Aman/Void hasil encode ulang selalu tanpa XMP/IPTC."),
                     s.stripXmpIptc,
                 ) { v -> upd { it.copy(stripXmpIptc = v) } },
                 switchRow(
                     "hapus-label-ai", t("Strip AI/C2PA labels", "Bersihkan label AI/C2PA"),
                     "bersihkan label ai c2pa provenance share aman",
-                    t("Re-encoded Safe/Safe+ copies never carry AI/C2PA labels.", "Salinan Aman/Aman+ hasil encode ulang selalu tanpa label AI/C2PA."),
+                    t("Re-encoded Safe/Void copies never carry AI/C2PA labels.", "Salinan Aman/Void hasil encode ulang selalu tanpa label AI/C2PA."),
                     s.stripAiLabel,
                 ) { v -> upd { it.copy(stripAiLabel = v) } },
                 switchRow(
@@ -855,7 +855,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 ) { v -> upd { it.copy(stripFileName = v) } },
                 choiceRow(
                     id = "amanplus-sisi",
-                    title = t("Safe+ longest side", "Sisi terpanjang Aman+"),
+                    title = t("Void longest side", "Sisi terpanjang Void"),
                     keywords = "aman+ sisi terpanjang resize ukuran piksel px",
                     desc = null,
                     options = listOf(1280, 1600, 2048, 2560, 4096).map { it to "$it px" },
@@ -864,7 +864,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 ),
                 sliderRow(
                     id = "amanplus-kualitas",
-                    title = t("Safe+ quality", "Kualitas Aman+"),
+                    title = t("Void quality", "Kualitas Void"),
                     keywords = "aman+ kualitas kompres jpeg webp persen",
                     desc = null,
                     value = s.amanPlusQuality.toFloat(),
@@ -876,7 +876,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 ),
                 choiceRow(
                     id = "amanplus-format",
-                    title = t("Safe+ format", "Format Aman+"),
+                    title = t("Void format", "Format Void"),
                     keywords = "aman+ format jpeg webp png konversi",
                     desc = null,
                     options = ShareFormat.entries.map { it to it.label },

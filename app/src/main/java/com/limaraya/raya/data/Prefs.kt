@@ -75,7 +75,7 @@ enum class ShareMode {
         get() = when (this) {
             Asli -> t("Original", "Asli")
             Aman -> t("Safe", "Aman")
-            AmanPlus -> t("Safe+", "Aman+")
+            AmanPlus -> "Void"
         }
 }
 

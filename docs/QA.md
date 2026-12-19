@@ -129,3 +129,10 @@ Check Nightly with an older officially signed build and with the current build. 
 - Fresh install: only one Raya launcher entry, with the blue flower on white. Welcome and About match the default.
 - From Settings → Appearance → App icon, select each option and return home. Wait for the launcher to refresh, then open the app and verify its selection. Repeat after update and reboot.
 - Check both Android 11/12 and 13+, HyperOS and an AOSP-style launcher; test round and squircle masks and Android themed icons. Make sure the external photo/video viewer still opens media.
+
+### Photo metadata, Void, and viewer polish
+- In photo Info, verify an EXIF Software or XMP CreatorTool example shows recorded software only; only a matching edit event in XMP earns “Edited with.” AI attribution remains separate. Include Adobe Photoshop and a non-editor camera firmware sample.
+- In Share → Void, turn off the separate Safe filename/GPS options and verify they cannot affect Void. Inspect a real exported JPEG, PNG, and WebP for embedded metadata, trailing payload and a source-derived filename. Orientation and visible content should survive subject to the configured resizing/format.
+- Select a still photo plus a video/GIF. Confirm the latter are skipped rather than sent unchanged. In selection → Remove metadata, verify only the checked copies are added to Pictures/Raya and the originals remain. Cancel/dismiss without writing when no permission or input is available.
+- In Setel → Otomatis, verify tuning changes modestly on dark/bright photos, does not stack on repeat, leaves filters/crop/user-set values in place and undoes as one step.
+- Play a bright video with filmstrip active: duration stays on one line, playback buttons and time remain legible, and all footer actions align. Check 320/360/390 dp, large fonts, landscape and existing Trash Restore/Delete behavior.

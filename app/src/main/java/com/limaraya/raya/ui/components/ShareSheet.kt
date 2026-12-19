@@ -185,7 +185,7 @@ fun ShareSheet(
     var prepared by remember {
         mutableStateOf<Pair<List<Uri>, List<String>>?>(null)
     }
-    val hasVideo = items.any { it.isVideo }
+    val hasUnsupported = items.any { it.isVideo || it.isGif }
 
     // Pindai SEMUA item (dulu hanya 24 pertama, item ke-25 ber-GPS
     // lolos dari peringatan) dengan paralelisme terbatas.
@@ -289,30 +289,15 @@ fun ShareSheet(
             Text(
                 when (mode) {
                     ShareMode.Aman ->
-                        t("A copy without GPS/EXIF/XMP/IPTC/AI labels, with a neutral ", "Salinan tanpa GPS/EXIF/XMP/IPTC/label AI, nama file ") +
-                            t("file name. The original is untouched.", "dinetralkan. File asli tidak disentuh.") +
-                            if (hasVideo) {
-                                t(" Videos cannot be cleaned locally yet, ", " Video belum bisa dibersihkan lokal, ") +
-                                    t("they are sent as-is.", "dikirim apa adanya.")
-                            } else {
-                                ""
-                            }
+                        t("Makes a copy using your privacy settings.", "Buat salinan sesuai pengaturan privasi.") +
+                            if (hasUnsupported) t(" Videos and GIFs are skipped.", " Video dan GIF dilewati.") else ""
                     ShareMode.Asli ->
-                        t("The file as-is, including its metadata.", "File apa adanya, termasuk metadata di dalamnya.")
+                        t("Shares unmodified files, including their metadata.", "Bagikan file asli beserta metadatanya.")
                     ShareMode.AmanPlus ->
-                        t(
-                            "Like Safe, plus resized to ${settings.amanPlusMaxSide}px, " +
-                                "quality ${settings.amanPlusQuality}, format " +
-                                "${settings.amanPlusFormat.label}. Original untouched.",
-                            "Seperti Aman, plus diperkecil maks ${settings.amanPlusMaxSide}px, " +
-                                "kualitas ${settings.amanPlusQuality}, format " +
-                                "${settings.amanPlusFormat.label}. File asli tidak disentuh.",
-                        ) +
-                            if (hasVideo) {
-                                t(" Videos cannot be cleaned locally yet and are sent as-is.", " Video belum bisa dibersihkan lokal, dikirim apa adanya.")
-                            } else {
-                                ""
-                            }
+                        t("Verified clean copies with neutral names. Does not hide what is visible in the photo.",
+                            "Salinan diperiksa, nama file dinetralkan. Isi yang terlihat di foto tetap sama.") +
+                            if (hasUnsupported) t(" Videos and GIFs are skipped.", " Video dan GIF dilewati.") else ""
+
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -360,12 +345,13 @@ fun ShareSheet(
                             val mimes = ArrayList<String>()
                             var remaining = 0
                             var failed = 0
+                            var skipped = 0
                             items.forEach { item ->
-                                if (item.isVideo) {
-                                    uris += item.uri; mimes += item.mimeType
+                                if (item.isVideo || item.isGif) {
+                                    skipped++
                                 } else {
                                     val copy = makeShareCopy(context, item, mode, settings)
-                                    if (copy == null) {
+                                    if (copy == null || (mode == ShareMode.AmanPlus && copy.remainingTraces.isNotEmpty())) {
                                         failed++
                                     } else {
                                         uris += copy.uri
@@ -382,9 +368,10 @@ fun ShareSheet(
                             busy = false
                             when {
                                 uris.isEmpty() ->
-                                    status = t("Failed to create a clean copy. ", "Gagal membuat salinan bersih. ") +
-                                        t("Try Original mode.", "Coba mode Asli.")
-                                remaining > 0 || failed > 0 -> {
+                                    status = if (skipped == items.size)
+                                        t("No supported photos selected. Nothing was shared.", "Tidak ada foto yang didukung. Tidak ada file yang dibagikan.")
+                                    else t("No verified copies. Nothing was shared.", "Tidak ada salinan yang lolos pemeriksaan. Tidak ada file yang dibagikan.")
+                                remaining > 0 || failed > 0 || skipped > 0 -> {
                                     // Jangan langsung kirim: pesan ini dulu
                                     // tertutup chooser+onDismiss sebelum
                                     // sempat dibaca pengguna.
@@ -408,14 +395,8 @@ fun ShareSheet(
                                                 ),
                                             )
                                         }
-                                        append(
-                                            t(
-                                                "Tap Share anyway to send the " +
-                                                    "remaining ${uris.size} items.",
-                                                "Ketuk Tetap bagikan untuk mengirim " +
-                                                    "${uris.size} item sisanya.",
-                                            ),
-                                        )
+                                        if (skipped > 0) append(t("$skipped unsupported files skipped. ", "$skipped file tidak didukung dan dilewati. "))
+                                        append(t("${uris.size} copies ready to share.", "${uris.size} salinan siap dibagikan."))
                                     }
                                 }
                                 else -> {
@@ -439,7 +420,7 @@ fun ShareSheet(
                 } else {
                     Text(
                         when {
-                            prepared != null -> t("Share anyway", "Tetap bagikan")
+                            prepared != null -> t("Share prepared copies", "Bagikan salinan siap")
                             mode == ShareMode.Asli -> t("Share original", "Bagikan asli")
                             else -> t("Share safe version", "Bagikan versi aman")
                         },

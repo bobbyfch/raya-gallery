@@ -102,6 +102,7 @@ import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.EDITOR_CANVAS_NEUTRAL
 import com.limaraya.raya.data.EditorCanvasFit
 import com.limaraya.raya.data.editorCanvasFit
+import com.limaraya.raya.data.autoPhotoTune
 import com.limaraya.raya.data.EditAdjustments
 import com.limaraya.raya.data.BatchToneClipboard
 import com.limaraya.raya.data.applyToneFinish
@@ -483,6 +484,18 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                             }
                             EditorTab.Adjust -> panelState.SaveableStateProvider("adjust") {
                                 AdjustPanel(
+                                    onAutoTune = bitmap?.takeIf { !saving && !closing }?.let { source ->
+                                        {
+                                            val tiny = Bitmap.createScaledBitmap(source, 32, 32, true)
+                                            try {
+                                                val pixels = IntArray(tiny.width * tiny.height)
+                                                tiny.getPixels(pixels, 0, tiny.width, 0, 0, tiny.width, tiny.height)
+                                                commit(state.copy(adj = autoPhotoTune(pixels, state.adj)))
+                                            } finally {
+                                                if (tiny !== source) tiny.recycle()
+                                            }
+                                        }
+                                    },
                                     adj = state.adj,
                                     onPreview = { preview(state.copy(adj = it)) },
                                     onCommit = { commit(state.copy(adj = it)) },
@@ -1383,6 +1396,7 @@ private fun AdjustPanel(
     onPreview: (EditAdjustments) -> Unit,
     onCommit: (EditAdjustments) -> Unit,
     onPickNeutral: () -> Unit,
+    onAutoTune: (() -> Unit)?,
 ) {
     var groupName by rememberSaveable { mutableStateOf(AdjustmentGroup.Tone.name) }
     var toolName by rememberSaveable { mutableStateOf(AdjustmentTool.Exposure.name) }
@@ -1404,6 +1418,21 @@ private fun AdjustPanel(
         contentPadding = PaddingValues(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        if (group == AdjustmentGroup.Tone) item("auto-tone") {
+            Column(
+                Modifier.width(66.dp).height(50.dp).selectable(
+                    selected = false, enabled = onAutoTune != null, role = Role.Button,
+                    onClick = { onAutoTune?.invoke() },
+                ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                RayaIcon(R.drawable.ic_auto_awesome, null, Modifier.size(19.dp),
+                    if (onAutoTune != null) EditBlue else EditMuted)
+                Spacer(Modifier.height(3.dp))
+                Text(t("Auto", "Otomatis"), style = MaterialTheme.typography.labelSmall, color = EditInk)
+            }
+        }
         if (group == AdjustmentGroup.Color) item("white-balance") {
             Column(
                 Modifier.width(66.dp).height(50.dp).selectable(

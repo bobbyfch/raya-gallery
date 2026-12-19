@@ -29,6 +29,7 @@ internal data class MediaInfo(
     val aiField: String? = null,
     val traces: List<Trace> = emptyList(),
     val aiProvenance: AiProvenance? = null,
+    val editAttribution: EditAttribution? = null,
 )
 
 /**
@@ -79,6 +80,7 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
                             Trace("Info perangkat", "Merek/model kamera ada di EXIF"),
                         )
                     }
+                    val software = exif.getAttribute(ExifInterface.TAG_SOFTWARE)?.trim()?.ifBlank { null }
                     info = MediaInfo(
                         camera = camera,
                         lens = exif.getAttribute(ExifInterface.TAG_LENS_MODEL)?.trim()
@@ -93,8 +95,10 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
                         focal = exif.getAttribute(ExifInterface.TAG_FOCAL_LENGTH)
                             ?.let { parseRational(it) }?.let { "${trimNumber(it)} mm" },
                         takenAt = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL),
-                        software = exif.getAttribute(ExifInterface.TAG_SOFTWARE)?.trim()
-                            ?.ifBlank { null },
+                        software = software,
+                        editAttribution = describeEditAttribution(
+                            software, runCatching { exif.getAttributeBytes(ExifInterface.TAG_XMP) }.getOrNull(),
+                        ),
                         location = location,
                     )
                 }

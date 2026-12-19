@@ -251,6 +251,14 @@ internal fun InfoSheet(
                         }
                     }
                 }
+                exif.editAttribution?.let { declared ->
+                    declared.editedBy?.let { editor ->
+                        InfoField(t("Edit noted in XMP history", "Edit tercatat di riwayat XMP"), editor)
+                    }
+                    if (declared.software.isNotEmpty()) {
+                        InfoField(t("Software recorded", "Aplikasi tercatat"), declared.software.joinToString(" · "))
+                    }
+                }
                 InfoDisclosure(
                     t("Source & privacy", "Sumber dan privasi"),
                     R.drawable.ic_shield, privacyOpen, { privacyOpen = !privacyOpen },
@@ -345,7 +353,6 @@ internal fun InfoSheet(
                         if (exposure.isNotBlank()) InfoField(t("Exposure", "Eksposur"), exposure)
                         metadata.focal?.let { InfoField(t("Focal length", "Panjang fokal"), it) }
                         metadata.takenAt?.let { InfoField(t("Original timestamp", "Waktu asli"), it) }
-                        metadata.software?.let { InfoField(t("Software", "Perangkat lunak"), it) }
                         metadata.location?.let { location ->
                             InfoField(t("Coordinates", "Koordinat"), location)
                             NativeActionRow(R.drawable.ic_location_on, t("Open in maps app", "Buka di aplikasi peta")) {
@@ -388,7 +395,7 @@ internal fun InfoSheet(
 }
 
 private fun MediaInfo.hasDetails(): Boolean = listOf(camera, lens, aperture, shutter, iso, focal,
-    software, location, takenAt).any { !it.isNullOrBlank() }
+    location, takenAt).any { !it.isNullOrBlank() }
 
 @Composable
 private fun FileMenuItem(icon: Int, title: String, destructive: Boolean = false, onClick: () -> Unit) {

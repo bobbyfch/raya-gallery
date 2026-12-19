@@ -395,7 +395,7 @@ fun ViewerScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.38f))
+                    .background(Color.Black.copy(alpha = 0.86f))
                     .statusBarsPadding()
                     .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -417,6 +417,8 @@ fun ViewerScreen(
                     )
                     Text(
                         fullDateLabel(current.sortTimeMs),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         color = Color.White.copy(alpha = 0.75f),
                         fontSize = 12.sp,
                     )
@@ -560,24 +562,26 @@ fun ViewerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (current.trashed) {
-                            ViewerAction(R.drawable.ic_restore_from_trash, t("Restore", "Pulihkan")) {
+                            ViewerAction(R.drawable.ic_restore_from_trash, t("Restore", "Pulihkan"), Modifier.weight(1f)) {
                                 launchRequest(
                                     trashRequest(context, listOf(current), trash = false),
                                 )
                             }
-                            ViewerAction(R.drawable.ic_info, t("Info", "Info")) { showInfo = true }
+                            ViewerAction(R.drawable.ic_info, t("Info", "Info"), Modifier.weight(1f)) { showInfo = true }
                             ViewerAction(
                                 R.drawable.ic_delete_forever,
-                                t("Delete forever", "Hapus permanen"),
+                                t("Delete", "Hapus"),
+                                Modifier.weight(1f),
+                                actionLabel = t("Delete forever", "Hapus permanen"),
                                 tint = MaterialTheme.colorScheme.error,
                             ) {
                                 launchRequest(deleteRequest(context, listOf(current)))
                             }
                         } else {
-                            ViewerAction(R.drawable.ic_share, t("Share", "Bagikan")) {
+                            ViewerAction(R.drawable.ic_share, t("Share", "Bagikan"), Modifier.weight(1f)) {
                                 showShare = true
                             }
-                            ViewerAction(R.drawable.ic_tune, t("Edit", "Edit")) {
+                            ViewerAction(R.drawable.ic_tune, t("Edit", "Edit"), Modifier.weight(1f)) {
                                 if (current.isVideo) {
                                     showVideoEditor = current
                                 } else {
@@ -585,8 +589,9 @@ fun ViewerScreen(
                                     onOpenEditor()
                                 }
                             }
-                            ViewerAction(R.drawable.ic_info, t("Info", "Info")) { showInfo = true }
-                            ViewerAction(R.drawable.ic_delete, t("Move to Trash", "Ke Sampah")) {
+                            ViewerAction(R.drawable.ic_info, t("Info", "Info"), Modifier.weight(1f)) { showInfo = true }
+                            ViewerAction(R.drawable.ic_delete, t("Trash", "Sampah"), Modifier.weight(1f),
+                                actionLabel = t("Move to Trash", "Pindahkan ke Sampah")) {
                                 launchRequest(
                                     trashRequest(context, listOf(current), trash = true),
                                 )
@@ -644,6 +649,8 @@ fun ViewerScreen(
 private fun ViewerAction(
     icon: Int,
     label: String,
+    modifier: Modifier,
+    actionLabel: String = label,
     tint: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit,
 ) {
@@ -651,12 +658,13 @@ private fun ViewerAction(
         androidx.compose.foundation.interaction.MutableInteractionSource()
     }
     Column(
-        Modifier
+        modifier
             .clip(RoundedCornerShape(16.dp))
             .pressScale(interaction, pressedScale = 0.90f)
             .clickable(
                 interactionSource = interaction,
                 indication = androidx.compose.material3.ripple(),
+                onClickLabel = actionLabel,
                 onClick = onClick,
             )
             .heightIn(min = 48.dp)
@@ -664,7 +672,7 @@ private fun ViewerAction(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         RayaIcon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = tint)
-        Text(label, fontSize = 11.sp, color = tint)
+        Text(label, fontSize = 11.sp, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -716,6 +724,8 @@ private fun Filmstrip(
                     modifier = Modifier.fillMaxSize(),
                     contentDescription = item.name,
                     cornerRadius = 10,
+                    compactDuration = true,
+                    animateGif = false,
                 )
             }
         }
@@ -1401,7 +1411,9 @@ private fun VideoPage(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp)
-                    .padding(bottom = 168.dp),
+                    .padding(bottom = 168.dp)
+                    .background(Color.Black.copy(alpha = 0.84f), RoundedCornerShape(20.dp))
+                    .padding(horizontal = 8.dp),
             ) {
                 Slider(
                     value = if (durationMs > 0) {
