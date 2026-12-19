@@ -1,5 +1,12 @@
 # Changelog
 
+## Nightly · 19 Dec 2026 · Editor and collections
+
+- Photo-first editor with Crop, Adjust, and Filter, a visible comparison control, and local Favorite/Recent preset shelves.
+- Copy tone from an edit and apply it to a batch of separate photo copies. Crop and rotation are not pasted.
+- Tools shows actions only. Albums keeps Memories and a collection manager for Trash, Archive, and Vault. Timeline keeps Favorites and Settings.
+- Optional burst stacks keep related captures together; open a stack to inspect each frame. Media is never removed automatically.
+
 ## Nightly · 19 Dec 2026 · Smaller APK
 
 - Setting choices and chevrons line up at the end of the row.

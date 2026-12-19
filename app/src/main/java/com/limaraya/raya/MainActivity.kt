@@ -86,6 +86,7 @@ import com.limaraya.raya.data.ReleaseInfo
 import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.MediaAccess
+import com.limaraya.raya.data.AlbumCollection
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.resolveMediaAccess
 import com.limaraya.raya.data.MotionMode
@@ -522,6 +523,10 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                             onOpenSettings = {
                                                 backStack.add(Route.Settings)
                                             },
+                                            onOpenFavorites = {
+                                                vm.clearSelection()
+                                                backStack.add(Route.Favorites)
+                                            },
                                             onSelectionChange = onSelectionChange,
                                             onSlideshow = ::openSlideshow,
                                             onCollage = ::openCollage,
@@ -539,37 +544,29 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                             Route.AlbumDetail(bucketId),
                                         )
                                     },
+                                    onOpenCollection = { collection ->
+                                        vm.clearSelection()
+                                        backStack.add(
+                                            when (collection) {
+                                                AlbumCollection.Memories -> Route.Memories
+                                                AlbumCollection.Trash -> Route.Trash
+                                                AlbumCollection.Archive -> Route.Archive
+                                                AlbumCollection.Vault -> Route.Vault
+                                            },
+                                        )
+                                    },
                                     onOpenViewer = ::openViewer,
                                     onSlideshow = ::openSlideshow,
                                 )
                                 RayaTab.Tools -> ToolsScreen(
                                     vm = vm,
-                                    onOpenTool = { id ->
+                                    onOpenCollage = {
                                         vm.clearSelection()
-                                        when (id) {
-                                            "trash" -> backStack.add(Route.Trash)
-                                            "archive" ->
-                                                backStack.add(Route.Archive)
-                                            "favorites" ->
-                                                backStack.add(Route.Favorites)
-                                            "settings" ->
-                                                backStack.add(Route.Settings)
-                                            "cleanup" ->
-                                                backStack.add(Route.Cleanup)
-                                            "vault" -> backStack.add(Route.Vault)
-                                            "memories" ->
-                                                backStack.add(Route.Memories)
-                                            "slideshow" -> openSlideshow(
-                                                allItems.filter {
-                                                    !it.trashed &&
-                                                        it.key !in prefs.archived
-                                                },
-                                            )
-                                            "collage" -> openCollage(
-                                                allItems.filter { !it.isVideo },
-                                            )
-                                            // "privacy" ditangani dialog Tools.
-                                        }
+                                        openCollage(allItems.filterNot { it.isVideo || it.trashed })
+                                    },
+                                    onOpenCleanup = {
+                                        vm.clearSelection()
+                                        backStack.add(Route.Cleanup)
                                     },
                                 )
                                 RayaTab.Cari -> SearchScreen(

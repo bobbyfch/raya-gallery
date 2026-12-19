@@ -8,7 +8,9 @@ Edit a photo in the gallery and tap **Save copy**. Raya leaves the source untouc
 - [Google Photos](https://blog.google/products-and-platforms/products/photos/google-photos-updates/): group tools by task instead of showing every control at once.
 - [VSCO presets](https://support.vsco.co/en/articles/12698476-using-and-managing-presets): real-photo preview tiles, a browsable collection, and one strength control per look.
 
-The 261 looks are original Raya color grades, not copies of branded presets. Use a code like `LR01`, `PT01`, or `BW01` to identify a look; `00` is the unfiltered photo. Tap the selected look again for Strength. Color, grain, vignette and sharpening are separate controls.
+The 261 looks are original Raya color grades, not copies of branded presets. Use a code like `LR01`, `PT01`, or `BW01` to identify a look; `00` is the unfiltered photo. The selected look has a Strength slider. Favorite and Recent shelves stay on this device. Color, grain, vignette and sharpening are separate controls.
+
+Use **More → Copy tone**, then **Tools → Paste tone** to apply the current look and color adjustments to up to 24 photos. Raya saves separate copies. Crop, rotation, flips, and perspective are not pasted; large photos can be downsampled for memory safety. The copied tone stays in Raya for the current app session.
 
 ## Regression check
 

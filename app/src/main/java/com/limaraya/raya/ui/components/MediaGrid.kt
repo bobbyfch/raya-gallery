@@ -139,6 +139,7 @@ fun MediaGrid(
     /** Item tujuan kembali dari viewer; grid scroll ke sana sebelum morph. */
     returnKey: String? = null,
     onReturnConsumed: () -> Unit = {},
+    stackCounts: Map<String, Int> = emptyMap(),
     emptyContent: @Composable () -> Unit,
 ) {
     if (items.isEmpty()) {
@@ -376,6 +377,7 @@ fun MediaGrid(
                     is GridEntry.Cell -> GridCell(
                         modifier = Modifier.animateItem(),
                         item = entry.item,
+                        stackCount = stackCounts[entry.item.key] ?: 1,
                         isSelected = entry.item.key in selected,
                         isFavorite = settings.badgeFavorite &&
                             entry.item.key in favorites,
@@ -419,6 +421,7 @@ fun MediaGrid(
 private fun GridCell(
     modifier: Modifier,
     item: MediaItem,
+    stackCount: Int,
     isSelected: Boolean,
     isFavorite: Boolean,
     selectionMode: Boolean,
@@ -458,7 +461,9 @@ private fun GridCell(
                 role = Role.Button
                 this.selected = isSelected
                 contentDescription = item.name +
-                    if (isSelected) t(", selected", ", terpilih") else ""
+                    (if (stackCount > 1 && !selectionMode) {
+                        t(", $stackCount burst photos", ", $stackCount foto beruntun")
+                    } else "") + (if (isSelected) t(", selected", ", terpilih") else "")
             }
             .combinedClickable(
                 onClick = {
@@ -571,6 +576,19 @@ private fun GridCell(
                     }
                 }
             }
+        }
+        if (stackCount > 1 && !selectionMode) {
+            Text(
+                "×$stackCount",
+                Modifier.align(Alignment.BottomStart).padding(4.dp)
+                    .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.72f))
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                color = Color.White,
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
         }
         if (isFavorite && !selectionMode) {
             RayaIcon(

@@ -41,6 +41,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -79,6 +80,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.Album
+import com.limaraya.raya.data.AlbumCollection
+import com.limaraya.raya.data.MANAGED_COLLECTIONS
 import com.limaraya.raya.data.AlbumSort
 import com.limaraya.raya.data.AlbumOrderEntry
 import com.limaraya.raya.data.sortedAlbumIds
@@ -113,6 +116,7 @@ import kotlinx.coroutines.withContext
 fun AlbumsScreen(
     vm: RayaViewModel,
     onOpenAlbum: (Long) -> Unit,
+    onOpenCollection: (AlbumCollection) -> Unit,
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit = { _, _ -> },
     onSlideshow: (List<MediaItem>) -> Unit = {},
 ) {
@@ -241,6 +245,9 @@ fun AlbumsScreen(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "album-collections") {
+                        AlbumCollections(onOpenCollection)
+                    }
                     if (prefs.settings.showSmartAlbums) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "smart-header") {
                             AlbumSectionTitle(t("Smart albums", "Album pintar"))
@@ -399,6 +406,64 @@ private enum class SmartAlbumTemplate(val query: String) {
 
 private fun displaySmartRule(query: String): String =
     SmartAlbumTemplate.entries.firstOrNull { query.equals(it.query, ignoreCase = true) }?.title ?: query
+
+private fun collectionIcon(collection: AlbumCollection): Int = when (collection) {
+    AlbumCollection.Memories -> R.drawable.ic_memories
+    AlbumCollection.Trash -> R.drawable.ic_delete
+    AlbumCollection.Archive -> R.drawable.ic_archive
+    AlbumCollection.Vault -> R.drawable.ic_shield
+}
+
+@Composable
+private fun AlbumCollections(onOpen: (AlbumCollection) -> Unit) {
+    var manage by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AlbumSectionTitle(t("Collections", "Koleksi"))
+        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+            Column {
+                CollectionRow(
+                    AlbumCollection.Memories.title,
+                    collectionIcon(AlbumCollection.Memories),
+                    R.drawable.ic_native_chevron_right,
+                ) { onOpen(AlbumCollection.Memories) }
+                HorizontalDivider(Modifier.padding(start = 48.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                Box {
+                    CollectionRow(
+                        t("Manage collections", "Kelola koleksi"),
+                        R.drawable.ic_photo_album,
+                        R.drawable.ic_keyboard_arrow_down,
+                    ) { manage = true }
+                    DropdownMenu(expanded = manage, onDismissRequest = { manage = false }) {
+                        MANAGED_COLLECTIONS.forEach { collection ->
+                            DropdownMenuItem(
+                                text = { Text(collection.title) },
+                                leadingIcon = { RayaIcon(collectionIcon(collection), null) },
+                                onClick = { manage = false; onOpen(collection) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollectionRow(title: String, icon: Int, trailing: Int, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RayaIcon(icon, contentDescription = null, modifier = Modifier.size(21.dp),
+            tint = MaterialTheme.colorScheme.primary)
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        RayaIcon(trailing, contentDescription = null, modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
 
 @Composable
 private fun AlbumSectionTitle(title: String, modifier: Modifier = Modifier) {
@@ -863,7 +928,10 @@ fun AlbumDetailScreen(
     val album = remember(albums, bucketId) {
         albums.firstOrNull { it.bucketId == bucketId }
     }
+    val items = album?.items.orEmpty()
+    val photos = remember(items) { items.filterNot(MediaItem::isVideo) }
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
+    var showAlbumActions by remember { mutableStateOf(false) }
     var shareItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     val launchRequest = rememberMediaRequestLauncher { ok ->
         if (ok) {
@@ -882,7 +950,7 @@ fun AlbumDetailScreen(
             IconButton(onClick = onBack) {
                 RayaIcon(R.drawable.ic_arrow_back, contentDescription = t("Back", "Kembali"))
             }
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(
                     album?.name ?: t("Album", "Album"),
                     style = MaterialTheme.typography.titleLarge,
@@ -895,9 +963,29 @@ fun AlbumDetailScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (selected.isEmpty() && items.isNotEmpty()) {
+                Box {
+                    IconButton(onClick = { showAlbumActions = true }) {
+                        RayaIcon(R.drawable.ic_more_vert, t("Album actions", "Aksi album"))
+                    }
+                    DropdownMenu(expanded = showAlbumActions, onDismissRequest = { showAlbumActions = false }) {
+                        DropdownMenuItem(
+                            text = { Text(t("Play slideshow", "Putar tayangan")) },
+                            leadingIcon = { RayaIcon(R.drawable.ic_slideshow, null) },
+                            onClick = { showAlbumActions = false; onSlideshow(items) },
+                        )
+                        if (photos.size >= 2) {
+                            DropdownMenuItem(
+                                text = { Text(t("Make collage", "Buat kolase")) },
+                                leadingIcon = { RayaIcon(R.drawable.ic_dashboard, null) },
+                                onClick = { showAlbumActions = false; onCollage(photos) },
+                            )
+                        }
+                    }
+                }
+            }
         }
         Box(Modifier.weight(1f)) {
-            val items = album?.items ?: emptyList()
             PullToRefreshBox(
                 isRefreshing = refreshing,
                 onRefresh = vm::refresh,

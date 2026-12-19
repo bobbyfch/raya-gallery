@@ -4,8 +4,11 @@ import com.limaraya.raya.data.t
 
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,7 +19,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -29,16 +37,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
+import com.limaraya.raya.data.BurstFrame
+import com.limaraya.raya.data.findBurstStacks
 import com.limaraya.raya.data.MediaFilter
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.SortMode
@@ -46,6 +58,7 @@ import com.limaraya.raya.data.TimelineGrouping
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.MediaGrid
+import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.data.SelectionActionId
@@ -56,6 +69,11 @@ import com.limaraya.raya.ui.components.ShareSheet
 import com.limaraya.raya.ui.components.WovenPattern
 import com.limaraya.raya.ui.components.rememberMediaRequestLauncher
 import com.limaraya.raya.ui.components.trashRequest
+import java.time.ZoneId
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,6 +81,7 @@ fun TimelineScreen(
     vm: RayaViewModel,
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenFavorites: () -> Unit,
     onSelectionChange: (SelectionBarState?) -> Unit = {},
     onSlideshow: (List<MediaItem>) -> Unit = {},
     onCollage: (List<MediaItem>) -> Unit = {},
@@ -79,6 +98,70 @@ fun TimelineScreen(
     val shareItemsState = remember { mutableStateOf<List<MediaItem>?>(null) }
     var shareItems by shareItemsState
     var sortMenu by remember { mutableStateOf(false) }
+    var openStackKey by remember { mutableStateOf<String?>(null) }
+
+    val dateSorted = prefs.sortMode == SortMode.TanggalBaru || prefs.sortMode == SortMode.TanggalLama
+    val timelineGroup = prefs.timelineGrouping ?: when {
+        prefs.settings.dateHeader == com.limaraya.raya.data.DateHeaderStyle.Sembunyi -> TimelineGrouping.None
+        prefs.settings.dateHeader == com.limaraya.raya.data.DateHeaderStyle.Ringkas ||
+            prefs.settings.groupByMonthPinchOut && prefs.columns <= 2 -> TimelineGrouping.Month
+        else -> TimelineGrouping.Day
+    }
+    val effectiveGroup = if (dateSorted) timelineGroup else TimelineGrouping.None
+    val burstEnabled = prefs.settings.stackBursts && dateSorted &&
+        filter in listOf(MediaFilter.Semua, MediaFilter.Foto)
+    val zone = ZoneId.systemDefault()
+    val stackEpoch = remember(items, burstEnabled, effectiveGroup, zone) { Any() }
+    val stackSnapshot by produceState<Pair<Any, List<List<MediaItem>>>?>(null, stackEpoch) {
+        value = stackEpoch to if (burstEnabled) withContext(Dispatchers.Default) {
+            val frames = items.mapIndexed { index, item ->
+                if (index % 256 == 0) coroutineContext.ensureActive()
+                BurstFrame(
+                    name = item.name,
+                    folder = if (item.relativePath.isNotBlank()) {
+                        "${item.bucketId}:${item.relativePath}"
+                    } else if (item.bucketId != 0L) {
+                        item.bucketId.toString()
+                    } else "",
+                    sortTimeMs = item.sortTimeMs,
+                    capturedMs = item.dateTakenMs,
+                    dateBucket = if (effectiveGroup == TimelineGrouping.None) 0L
+                        else effectiveGroup.bucket(item.sortTimeMs, zone),
+                    width = item.width,
+                    height = item.height,
+                    isPhoto = !item.isVideo && !item.isScreenshot && !item.isAnimated && !item.trashed,
+                )
+            }
+            findBurstStacks(frames).map { range -> items.subList(range.first, range.last + 1) }
+        } else emptyList()
+    }
+    val stacks = stackSnapshot?.takeIf { it.first === stackEpoch }?.second.orEmpty()
+    val stackLookup = remember(stacks) {
+        stacks.associateBy { it.first().key }
+    }
+    val coverForHidden = remember(stacks) {
+        buildMap {
+            stacks.forEach { stack ->
+                val cover = stack.first().key
+                for (index in 1..stack.lastIndex) put(stack[index].key, cover)
+            }
+        }
+    }
+    // Never hide a photo already marked before stacking (e.g. when a
+    // MediaStore refresh adds another shot at the start of a sequence).
+    val exposed = remember(selected, coverForHidden) {
+        if (selected.isEmpty()) emptySet() else selected.mapNotNullTo(mutableSetOf(), coverForHidden::get)
+    }
+    val collapsedStacks = remember(stackLookup, exposed) { stackLookup.filterKeys { it !in exposed } }
+    val collapsedCounts = remember(collapsedStacks) { collapsedStacks.mapValues { it.value.size } }
+    val visibleItems = remember(items, coverForHidden, exposed) {
+        if (coverForHidden.isEmpty()) items else items.filter { item ->
+            val cover = coverForHidden[item.key]
+            cover == null || cover in exposed
+        }
+    }
+    val returnKey = vm.pendingReturnKey?.takeUnless { burstEnabled && stackSnapshot?.first !== stackEpoch }
+        ?.let { key -> coverForHidden[key]?.takeUnless { it in exposed } ?: key }
 
     val launchRequest = rememberMediaRequestLauncher { ok ->
         if (ok) {
@@ -90,7 +173,7 @@ fun TimelineScreen(
     // Seleksi didaftarkan ke bar bawah tunggal di Home: bar yang sama
     // bermorph jadi selection bar, tidak ada bar kedua menumpuk.
     // Handler stabil, membaca daftar terbaru lewat rememberUpdatedState.
-    val latestItems by androidx.compose.runtime.rememberUpdatedState(items)
+    val latestItems by androidx.compose.runtime.rememberUpdatedState(visibleItems)
     val latestOnSlideshow by androidx.compose.runtime
         .rememberUpdatedState(onSlideshow)
     val latestOnCollage by androidx.compose.runtime
@@ -156,14 +239,6 @@ fun TimelineScreen(
         onSelectionChange = onSelectionChange,
     )
 
-    val dateSorted = prefs.sortMode == SortMode.TanggalBaru || prefs.sortMode == SortMode.TanggalLama
-    val timelineGroup = prefs.timelineGrouping ?: when {
-        prefs.settings.dateHeader == com.limaraya.raya.data.DateHeaderStyle.Sembunyi -> TimelineGrouping.None
-        prefs.settings.dateHeader == com.limaraya.raya.data.DateHeaderStyle.Ringkas ||
-            prefs.settings.groupByMonthPinchOut && prefs.columns <= 2 -> TimelineGrouping.Month
-        else -> TimelineGrouping.Day
-    }
-    val effectiveGroup = if (dateSorted) timelineGroup else TimelineGrouping.None
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier
@@ -187,11 +262,25 @@ fun TimelineScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            IconButton(onClick = onOpenFavorites) {
+                RayaIcon(R.drawable.ic_favorite_outline, contentDescription = t("Favorites", "Favorit"))
+            }
             Box {
                 IconButton(onClick = { sortMenu = true }) {
-                    RayaIcon(R.drawable.ic_sort, contentDescription = t("Sort", "Urutkan"))
+                    RayaIcon(R.drawable.ic_more_vert, contentDescription = t("Options", "Opsi"))
                 }
                 DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(t("Settings", "Pengaturan")) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_settings, contentDescription = null) },
+                        onClick = { sortMenu = false; onOpenSettings() },
+                    )
+                    androidx.compose.material3.HorizontalDivider()
+                    Text(
+                        t("Sort", "Urutkan"),
+                        Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                     SortMode.entries.forEach { mode ->
                         DropdownMenuItem(
                             text = { Text(mode.label) },
@@ -238,10 +327,18 @@ fun TimelineScreen(
                             },
                         )
                     }
+                    androidx.compose.material3.HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(t("Stack burst photos", "Tumpuk foto beruntun")) },
+                        leadingIcon = {
+                            if (prefs.settings.stackBursts) RayaIcon(R.drawable.ic_check, contentDescription = null)
+                        },
+                        onClick = {
+                            vm.updateSettings { it.copy(stackBursts = !it.stackBursts) }
+                            sortMenu = false
+                        },
+                    )
                 }
-            }
-            IconButton(onClick = onOpenSettings) {
-                RayaIcon(R.drawable.ic_settings, contentDescription = t("Settings", "Pengaturan"))
             }
         }
         if (prefs.settings.showMotif) {
@@ -305,7 +402,7 @@ fun TimelineScreen(
                     modifier = Modifier.fillMaxSize(),
                 ) {
                 MediaGrid(
-                    items = items,
+                    items = visibleItems,
                     columns = prefs.columns,
                     grouped = dateSorted,
                     grouping = effectiveGroup,
@@ -314,16 +411,20 @@ fun TimelineScreen(
                     settings = prefs.settings,
                     selected = selected,
                     selectionMode = selected.isNotEmpty(),
-                    onOpen = { item -> onOpenViewer(items, item) },
+                    onOpen = { item ->
+                        if (item.key in collapsedStacks) openStackKey = item.key
+                        else onOpenViewer(visibleItems, item)
+                    },
                     onToggleSelect = vm::toggleSelect,
                     onStartSelection = vm::startSelection,
                     onDragSelect = { anchor, current, isStart, forceAdd ->
-                        vm.dragSelect(items, anchor, current, isStart, forceAdd)
+                        vm.dragSelect(visibleItems, anchor, current, isStart, forceAdd)
                     },
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
-                    returnKey = vm.pendingReturnKey,
+                    returnKey = returnKey,
                     onReturnConsumed = { vm.pendingReturnKey = null },
+                    stackCounts = collapsedCounts,
                     contentPadding = PaddingValues(
                         start = 2.dp, end = 2.dp, top = 2.dp, bottom = 104.dp,
                     ),
@@ -351,6 +452,16 @@ fun TimelineScreen(
         }
     }
 
+    openStackKey?.let { key ->
+        val stack = collapsedStacks[key]
+        if (stack != null) {
+            BurstStackDialog(stack, onDismiss = { openStackKey = null }) { chosen ->
+                openStackKey = null
+                onOpenViewer(stack, chosen)
+            }
+        }
+    }
+
     shareItems?.let { chosen ->
         ShareSheet(
             items = chosen,
@@ -360,4 +471,42 @@ fun TimelineScreen(
             onShared = { vm.clearSelection() },
         )
     }
+}
+
+@Composable
+private fun BurstStackDialog(
+    stack: List<MediaItem>,
+    onDismiss: () -> Unit,
+    onOpen: (MediaItem) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(t("Burst photos", "Foto beruntun")) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(t("Done", "Selesai")) } },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    t("Choose a photo to view or favorite.", "Pilih foto untuk dilihat atau difavoritkan."),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(72.dp),
+                    modifier = Modifier.fillMaxWidth().height(if (stack.size <= 3) 90.dp else 220.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(stack, key = { it.key }) { frame ->
+                        MediaThumb(
+                            frame,
+                            Modifier.aspectRatio(1f).clip(RoundedCornerShape(8.dp))
+                                .clickable(onClickLabel = t("Open photo", "Buka foto")) { onOpen(frame) },
+                            contentDescription = frame.name,
+                            animateGif = false,
+                        )
+                    }
+                }
+            }
+        },
+    )
 }

@@ -16,6 +16,7 @@ class RayaSettingsTest {
             thumbCornerDp = 18,
             thumbSpacingDp = 9,
             dateHeader = DateHeaderStyle.Ringkas,
+            stackBursts = true,
             gridLayout = GridLayoutMode.Mosaic,
             badgeDuration = false,
             badgeGps = false,

@@ -41,3 +41,11 @@ Check Nightly with an older officially signed build and with the current build. 
 - At 320 and 390 dp, landscape, and tablet widths, open Appearance, Timeline & albums, gestures, and storage settings. Choices with short values (such as 4, Grid or System) end at the same section inset as switches and the slider values. Retest with larger text and longer English/Indonesian labels.
 - Update over Nightly 467dfe1 with the detector previously enabled. The detector controls are gone; gallery previews open normally. Confirm Vault, Share settings, albums, and any original download are untouched.
 - Nightly and Stable must pass an 8 MiB signed universal APK budget before publishing.
+
+### Editor, collection routes, and photo sequences
+
+- From Timeline and Albums, open a portrait JPEG and a landscape WebP. Try Filter → Adjust → Crop, hold Compare, undo, redo, and save a copy. At 320/390 dp and tablet widths, the photo and active slider/controls remain reachable. Test dark/light themes, large text, TalkBack and reduced motion.
+- Favorite a preset, use another, and reopen the editor. Original and recent looks remain available; removing a favorite does not delete the preset or alter a photo.
+- Copy tone from one edited photo, then paste to different orientations from Tools. A failed or revoked item must be reported; cancellation leaves already-saved copies valid. Originals and their geometry stay untouched. New items appear after the gallery refresh.
+- From Timeline, open Favorites and Settings. From Albums, open Trash, Archive, Vault, Memories and an album slideshow. From Tools, open only action-based utilities.
+- Turn burst grouping on/off and restart. Test a matched capture sequence, an unrelated pair, mixed photo/video dates, a deleted or inaccessible cover, and drag marking with grouping active. Opening a stack exposes every frame; no grouping decision may move or delete media.

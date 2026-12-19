@@ -23,30 +23,33 @@ class ChromeLogicTest {
     }
 
     @Test
-    fun `semua fitur non-album lama terjangkau dari Tools`() {
-        val legacy = TOOL_CATALOG.map { it.legacyRoute }.toSet()
-        val wajib = setOf(
-            "Trash", "Vault", "Memories", "Cleanup", "ArchiveDialog",
-            "PrivacyDialog", "Collage", "Slideshow", "FavoritesFilter",
-            "Settings",
+    fun `tools contains only create and library actions in display order`() {
+        assertEquals(
+            listOf(
+                ToolGroup.Create to listOf(ToolEntry.Collage, ToolEntry.Compress),
+                ToolGroup.Library to listOf(ToolEntry.Cleanup, ToolEntry.PrivacyScan),
+            ),
+            toolsGrouped(),
         )
-        assertTrue("rute lama hilang: ${wajib - legacy}", legacy.containsAll(wajib))
-        // Tidak ada id ganda.
-        assertEquals(TOOL_CATALOG.size, TOOL_CATALOG.map { it.id }.toSet().size)
     }
 
     @Test
-    fun `tools berkelompok lengkap dan berurutan`() {
-        val grouped = toolsGrouped()
-        assertEquals(ToolGroup.entries, grouped.map { it.first })
+    fun `paste tone becomes available only with a copied tone`() {
+        assertFalse(toolsGrouped().flatMap { it.second }.contains(ToolEntry.PasteTone))
         assertEquals(
-            TOOL_CATALOG.size,
-            grouped.sumOf { it.second.size },
+            ToolGroup.Create to listOf(ToolEntry.Collage, ToolEntry.Compress, ToolEntry.PasteTone),
+            toolsGrouped(hasCopiedTone = true).first(),
         )
-        grouped.forEach { (group, entries) ->
-            assertTrue(entries.isNotEmpty())
-            assertTrue(entries.all { it.group == group })
-        }
+        assertEquals(toolsGrouped().last(), toolsGrouped(hasCopiedTone = true).last())
+    }
+
+    @Test
+    fun `album management leaves memories separately reachable`() {
+        assertEquals(
+            listOf(AlbumCollection.Trash, AlbumCollection.Archive, AlbumCollection.Vault),
+            MANAGED_COLLECTIONS,
+        )
+        assertEquals(AlbumCollection.entries.toSet(), (MANAGED_COLLECTIONS + AlbumCollection.Memories).toSet())
     }
 
     @Test

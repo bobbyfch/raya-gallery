@@ -171,6 +171,7 @@ data class RayaSettings(
     val thumbCornerDp: Int = 2,
     val thumbSpacingDp: Int = 2,
     val dateHeader: DateHeaderStyle = DateHeaderStyle.Lengkap,
+    val stackBursts: Boolean = false,
     val gridLayout: GridLayoutMode = GridLayoutMode.Grid,
     val badgeDuration: Boolean = true,
     val badgeGps: Boolean = true,
@@ -231,6 +232,7 @@ data class RayaSettings(
         "thumbCornerDp" to thumbCornerDp.toString(),
         "thumbSpacingDp" to thumbSpacingDp.toString(),
         "dateHeader" to dateHeader.name,
+        "stackBursts" to stackBursts.toString(),
         "gridLayout" to gridLayout.name,
         "badgeDuration" to badgeDuration.toString(),
         "badgeGps" to badgeGps.toString(),
@@ -326,6 +328,7 @@ data class RayaSettings(
                 thumbCornerDp = i("thumbCornerDp", d.thumbCornerDp).coerceIn(0, 24),
                 thumbSpacingDp = i("thumbSpacingDp", d.thumbSpacingDp).coerceIn(0, 16),
                 dateHeader = e("dateHeader", d.dateHeader, DateHeaderStyle.entries.toTypedArray()),
+                stackBursts = b("stackBursts", d.stackBursts),
                 gridLayout = e("gridLayout", d.gridLayout, GridLayoutMode.entries.toTypedArray()),
                 badgeDuration = b("badgeDuration", d.badgeDuration),
                 badgeGps = b("badgeGps", d.badgeGps),
@@ -542,7 +545,7 @@ internal object FlatJson {
 enum class SettingsSection(val keys: Set<String>) {
     Tampilan(
                 setOf(
-            "language", "albumColumns", "thumbCornerDp", "thumbSpacingDp", "dateHeader", "gridLayout",
+            "language", "albumColumns", "thumbCornerDp", "thumbSpacingDp", "dateHeader", "stackBursts", "gridLayout",
             "badgeDuration", "badgeGps", "badgeAi", "badgeFavorite", "badgeFormat",
             "bottomBarLabels", "showMotif", "fontScale", "customAccentArgb",
             "highContrast", "largeTouchTargets",

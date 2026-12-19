@@ -2,7 +2,6 @@ package com.limaraya.raya.feature.tools
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -49,10 +47,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.BatchToneClipboard
 import com.limaraya.raya.data.PrivacyReport
-import com.limaraya.raya.data.TOOL_CATALOG
 import com.limaraya.raya.data.ToolEntry
-import com.limaraya.raya.data.ToolGroup
 import com.limaraya.raya.data.scanPrivacy
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.toolsGrouped
@@ -61,58 +58,26 @@ import com.limaraya.raya.ui.components.hapticType
 import com.limaraya.raya.ui.components.pressScale
 
 @DrawableRes
-private fun toolIcon(id: String): Int = when (id) {
-    "trash" -> R.drawable.ic_delete
-    "archive" -> R.drawable.ic_archive
-    "favorites" -> R.drawable.ic_favorite
-    "settings" -> R.drawable.ic_settings
-    "cleanup" -> R.drawable.ic_cleaning
-    "vault" -> R.drawable.ic_shield
-    "privacy" -> R.drawable.ic_verified_user
-    "memories" -> R.drawable.ic_memories
-    "slideshow" -> R.drawable.ic_slideshow
-    "collage" -> R.drawable.ic_dashboard
-    "compress" -> R.drawable.ic_raya_compress
-    else -> R.drawable.ic_build
-}
-
-private fun toolTitle(entry: ToolEntry): String = when (entry.id) {
-    "privacy" -> t("Privacy scan", "Cek privasi")
-    "memories" -> t("Memories", "Kenangan")
-    "slideshow" -> t("Slideshow", "Tayangan foto")
-    else -> entry.title
-}
-
-private fun toolSubtitle(id: String): String? = when (id) {
-    "cleanup" -> t("Duplicates, screenshots, and large files", "Duplikat, tangkapan layar, dan file besar")
-    "vault" -> t("Locked with PIN or biometrics", "Dikunci PIN atau biometrik")
-    "privacy" -> t("Check location and AI labels", "Cek lokasi dan label AI")
-    "memories" -> t("Around this day in past years", "Sekitar tanggal ini di tahun lalu")
-    "collage" -> t("Grid and free arrangements", "Grid dan susunan bebas")
-    "compress" -> t("Save a smaller copy", "Simpan salinan lebih kecil")
-    else -> null
+private fun toolIcon(tool: ToolEntry): Int = when (tool) {
+    ToolEntry.Collage -> R.drawable.ic_dashboard
+    ToolEntry.Compress -> R.drawable.ic_raya_compress
+    ToolEntry.PasteTone -> R.drawable.ic_native_copy
+    ToolEntry.Cleanup -> R.drawable.ic_cleaning
+    ToolEntry.PrivacyScan -> R.drawable.ic_verified_user
 }
 
 @Composable
-fun ToolsScreen(vm: RayaViewModel, onOpenTool: (String) -> Unit) {
+fun ToolsScreen(vm: RayaViewModel, onOpenCollage: () -> Unit, onOpenCleanup: () -> Unit) {
     val items by vm.items.collectAsStateWithLifecycle()
-    val trashed by vm.trashed.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
+    val copiedTone by BatchToneClipboard.tone.collectAsStateWithLifecycle()
     var showPrivacy by remember { mutableStateOf(false) }
     var showCompress by remember { mutableStateOf(false) }
-
-    val archived = prefs.archived
-    val favorites = prefs.favorites
-    val counts = remember(items, trashed.size, archived, favorites) {
-        var archiveCount = 0
-        var favoriteCount = 0
-        for (item in items) {
-            if (item.key in archived) archiveCount++
-            if (item.key in favorites) favoriteCount++
-        }
-        mapOf("trash" to trashed.size, "archive" to archiveCount, "favorites" to favoriteCount)
+    var showPaste by remember { mutableStateOf(false) }
+    val hasCopiedTone = copiedTone != null
+    LaunchedEffect(hasCopiedTone) {
+        if (!hasCopiedTone) showPaste = false
     }
-    val cleanup = TOOL_CATALOG.first { it.id == "cleanup" }
 
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val columns = if (maxWidth >= 600.dp) 2 else 1
@@ -129,12 +94,7 @@ fun ToolsScreen(vm: RayaViewModel, onOpenTool: (String) -> Unit) {
                     fontWeight = FontWeight.Bold,
                 )
             }
-            item(key = "tools-cleanup") {
-                ToolTile(cleanup, null, prefs.settings.haptics, prefs.settings.hapticIntensity, true) {
-                    onOpenTool(cleanup.id)
-                }
-            }
-            toolsGrouped().filter { (group, _) -> group != ToolGroup.BersihBersih }.forEach { (group, entries) ->
+            toolsGrouped(hasCopiedTone).forEach { (group, entries) ->
                 item(key = "tools-${group.name}") {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
@@ -150,14 +110,15 @@ fun ToolsScreen(vm: RayaViewModel, onOpenTool: (String) -> Unit) {
                                     Box(Modifier.weight(1f)) {
                                         ToolTile(
                                             entry = entry,
-                                            count = counts[entry.id],
                                             hapticsEnabled = prefs.settings.haptics,
                                             hapticIntensity = prefs.settings.hapticIntensity,
                                         ) {
-                                            when (entry.id) {
-                                                "privacy" -> showPrivacy = true
-                                                "compress" -> showCompress = true
-                                                else -> onOpenTool(entry.id)
+                                            when (entry) {
+                                                ToolEntry.PrivacyScan -> showPrivacy = true
+                                                ToolEntry.Compress -> showCompress = true
+                                                ToolEntry.PasteTone -> showPaste = true
+                                                ToolEntry.Collage -> onOpenCollage()
+                                                ToolEntry.Cleanup -> onOpenCleanup()
                                             }
                                         }
                                     }
@@ -172,6 +133,9 @@ fun ToolsScreen(vm: RayaViewModel, onOpenTool: (String) -> Unit) {
         }
     }
 
+    if (showPaste && hasCopiedTone) {
+        BatchToneDialog(onDismiss = { showPaste = false }, onSaved = { vm.reload() })
+    }
     if (showCompress) CompressPhotoDialog(item = null, onDismiss = { showCompress = false }, onSaved = { vm.reload() })
     if (showPrivacy) PrivacyDashboardDialog(items = items, onDismiss = { showPrivacy = false })
 }
@@ -179,25 +143,22 @@ fun ToolsScreen(vm: RayaViewModel, onOpenTool: (String) -> Unit) {
 @Composable
 private fun ToolTile(
     entry: ToolEntry,
-    count: Int?,
     hapticsEnabled: Boolean,
     hapticIntensity: Int,
-    featured: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val interaction = remember(entry.id) { MutableInteractionSource() }
+    val interaction = remember(entry) { MutableInteractionSource() }
     val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(if (featured) 24.dp else 13.dp)
-    val foreground = if (featured) colors.onPrimaryContainer else colors.onSurface
+    val shape = RoundedCornerShape(16.dp)
 
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = if (featured) 74.dp else 54.dp)
+            .heightIn(min = 60.dp)
             .pressScale(interaction, pressedScale = 0.985f)
             .clip(shape)
-            .background(if (featured) colors.primaryContainer else colors.surfaceContainer)
+            .background(colors.surfaceContainer)
             .clickable(interactionSource = interaction, indication = ripple(), role = Role.Button) {
                 if (hapticsEnabled) haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = false))
                 onClick()
@@ -208,30 +169,21 @@ private fun ToolTile(
     ) {
         Box(
             Modifier
-                .size(if (featured) 46.dp else 36.dp)
+                .size(36.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(if (featured) colors.onPrimaryContainer.copy(alpha = 0.08f) else colors.surfaceContainerHigh),
+                .background(colors.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
-            RayaIcon(toolIcon(entry.id), null, Modifier.size(if (featured) 24.dp else 20.dp),
-                tint = if (featured) foreground else colors.primary)
+            RayaIcon(toolIcon(entry), null, Modifier.size(20.dp), tint = colors.primary)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(toolTitle(entry), style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold, color = foreground)
-            toolSubtitle(entry.id)?.let { subtitle ->
-                Text(subtitle, style = MaterialTheme.typography.bodySmall,
-                    color = if (featured) foreground else colors.onSurfaceVariant)
-            }
-        }
-        if (count != null && count > 0) {
-            Text(count.toString(), style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant, maxLines = 1)
+            Text(entry.title, style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+            Text(entry.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         RayaIcon(
-            R.drawable.ic_keyboard_arrow_down, contentDescription = null,
-            modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = -90f },
-            tint = if (featured) foreground else colors.onSurfaceVariant,
+            R.drawable.ic_native_chevron_right, contentDescription = null,
+            modifier = Modifier.size(18.dp), tint = colors.onSurfaceVariant,
         )
     }
 }
