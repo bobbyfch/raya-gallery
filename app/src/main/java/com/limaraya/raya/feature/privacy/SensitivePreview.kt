@@ -61,7 +61,6 @@ enum class SensitivePreviewState {
 @Composable
 fun rememberSensitivePreview(item: MediaItem): SensitivePreviewState {
     val app = LocalContext.current.applicationContext
-    remember(app) { SensitivePreviewStore.initialize(app) }
     val config by SensitivePreviewStore.config.collectAsState()
     if (!config.enabled) return SensitivePreviewState.Off
     // Do not reuse a prior item's Clear state for even a single frame.
@@ -131,7 +130,6 @@ private fun makeMosaic(resolver: ContentResolver, uri: Uri): ImageBitmap? {
 @Composable
 fun SensitivePreviewSettings() {
     val app = LocalContext.current.applicationContext
-    remember(app) { SensitivePreviewStore.initialize(app) }
     val config by SensitivePreviewStore.config.collectAsState()
     val scope = rememberCoroutineScope()
     val handler = LocalUriHandler.current

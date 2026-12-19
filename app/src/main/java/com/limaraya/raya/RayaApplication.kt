@@ -1,6 +1,7 @@
 package com.limaraya.raya
 
 import android.app.Application
+import com.limaraya.raya.data.SensitivePreviewStore
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -16,6 +17,13 @@ import okio.Path.Companion.toOkioPath
  * Coil tanpa artifact network; jaringan hanya untuk updater.
  */
 class RayaApplication : Application(), SingletonImageLoader.Factory {
+    override fun onCreate() {
+        super.onCreate()
+        // Read the persisted preview mode before Compose can draw any media.
+        // The local inference runtime stays lazy until a preview needs scanning.
+        SensitivePreviewStore.initialize(this)
+    }
+
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         return ImageLoader.Builder(context)
             .components {
