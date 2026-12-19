@@ -61,14 +61,15 @@ jobs:
             -Praya.versionName="${VERSION}" \
             -Praya.versionCode="${CODE}"
           cp app/build/outputs/apk/release/app-release.apk "raya-gallery-${VERSION}.apk"
-          sha256sum "raya-gallery-${VERSION}.apk" > "raya-gallery-${VERSION}.apk.sha256"
 
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
+          NOTES=$(awk -v tag="## ${GITHUB_REF_NAME} " 'index($0, tag) == 1 {found=1; next} found && /^## / {exit} found {print}' docs/CHANGELOG.md)
+          [ -n "$NOTES" ] || NOTES="Rilis stabil Raya Gallery ${GITHUB_REF_NAME}."
           gh release create "$GITHUB_REF_NAME" \
             --title "Raya Gallery ${GITHUB_REF_NAME}" \
-            --notes "Stable release. Signed with the official key; installs over any earlier Raya build since v0.2.0. Verify with the attached .sha256. Changelog: https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/CHANGELOG.md" \
-            "raya-gallery-${VERSION}.apk" "raya-gallery-${VERSION}.apk.sha256"
+            --notes "$NOTES" \
+            "raya-gallery-${VERSION}.apk"

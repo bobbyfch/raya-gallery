@@ -86,7 +86,7 @@ each other:
 | **Stable** | Tagged `vX.Y.Z` releases, tested on a real device | [Latest release](https://github.com/bobbyfch/raya-gallery/releases/latest) |
 | **Nightly** | Built from every push to `main`. Newest code, may break | [Nightly prerelease](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly) |
 
-Every release ships the APK plus a `.sha256` checksum. There is no
+Every release ships a single signed APK. There is no
 in-app updater — Raya has no internet permission, so it cannot check
 for updates itself. Grab new builds from Releases.
 

@@ -76,7 +76,6 @@ jobs:
             -Praya.versionName="${BASE}-nightly.${DATE}+${SHA7}" \
             -Praya.versionCode="${CODE}"
           cp app/build/outputs/apk/release/app-release.apk "${NIGHTLY_NAME}.apk"
-          sha256sum "${NIGHTLY_NAME}.apk" > "${NIGHTLY_NAME}.apk.sha256"
 
       - name: Publish rolling nightly prerelease
         if: env.HAS_SIGNING == 'true'
@@ -87,5 +86,5 @@ jobs:
           gh release create nightly \
             --prerelease \
             --title "Nightly ${NIGHTLY_NAME##*-}" \
-            --notes "Automated nightly build from \`main\` at ${GITHUB_SHA}. Signed with the official key; installs over stable. May break — stable is the safe channel." \
-            "${NIGHTLY_NAME}.apk" "${NIGHTLY_NAME}.apk.sha256"
+            --notes "Build harian otomatis dari kode terbaru. Cocok buat nyobain fitur paling baru, tapi mungkin ada bug — buat pemakaian aman pakai rilis Stable." \
+            "${NIGHTLY_NAME}.apk"

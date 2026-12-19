@@ -1,48 +1,52 @@
 # Changelog
 
-## v0.3.1 — audit, fixes, performance
+Catatan perubahan tiap versi, ditulis buat pengguna. Deskripsi rilis di
+GitHub diambil otomatis dari bagian versi yang bersangkutan di file ini.
 
-- Live settings preview: every visual setting now previews in real time
-  while you change it, sliders included.
-- Faster media loading: thumbnails decode at cell size, incremental
-  refresh diffs (scroll position no longer jumps), pull-to-refresh.
-- 39 bugs fixed from a full audit, including false duplicates for small
-  files, an out-of-memory path in Share Aman, and vault edge cases.
-  Details in [BUG-AUDIT.md](BUG-AUDIT.md) and
-  [SETTINGS-AUDIT.md](SETTINGS-AUDIT.md).
-- Release APK: 4.95 MiB.
+## v0.3.1 — lebih cepat, lebih rapi
 
-## v0.3.0 — deep settings, vault, Share Aman+
+- Pratinjau pengaturan langsung: setiap pengaturan tampilan sekarang
+  kelihatan hasilnya saat itu juga selagi kamu mengubahnya, termasuk
+  slider.
+- Galeri lebih ngebut: thumbnail dimuat seukuran kotaknya, refresh
+  tidak lagi bikin posisi scroll loncat, dan ada tarik-untuk-refresh.
+- 39 bug diperbaiki dari audit menyeluruh, termasuk foto kecil yang
+  salah terdeteksi duplikat, jalur Share Aman yang bisa kehabisan
+  memori, dan beberapa kasus tepi di brankas.
+- Ukuran aplikasi tetap kecil: di bawah 5 MB.
 
-- Settings grew up: grouped, searchable, reset per section, export/import
-  as local JSON. Appearance, motion, viewer/video, privacy, organization,
-  search, storage, accessibility.
-- Encrypted vault: AES-256-GCM with Android Keystore keys, PIN +
-  biometrics, screenshot blocking, portable `.rayavault` export/import.
-- Share Aman+ mode (resize / recompress / convert) and a local privacy
-  dashboard.
-- Tags, star ratings, captions, smart albums, archive, rename,
-  move/copy between albums.
-- Cleanup tools: exact duplicates, similar photos, old screenshots,
-  largest files. Memories, slideshow, collage.
-- Can open photos/videos from other apps (VIEW intent).
-- Release APK: 4.85 MiB.
+## v0.3.0 — pengaturan lengkap, brankas, Share Aman+
 
-## v0.2.0 — the modern rebuild
+- Pengaturan naik kelas: berkelompok, bisa dicari, bisa direset per
+  bagian, dan bisa diekspor/diimpor sebagai file JSON lokal.
+- Brankas terenkripsi dengan PIN dan sidik jari, layar tidak bisa
+  di-screenshot, dan bisa diekspor/diimpor sebagai file `.rayavault`.
+- Share Aman+: mode resize / kompres ulang / konversi format sebelum
+  berbagi, plus dasbor privasi lokal.
+- Tag, rating bintang, caption, album pintar, arsip, ganti nama,
+  pindah/salin antaralbum.
+- Alat bersih-bersih: duplikat persis, foto mirip, screenshot lama,
+  file terbesar. Kenangan, slideshow, dan kolase.
+- Bisa membuka foto/video dari aplikasi lain.
 
-- Material 3 Expressive, Navigation 3, Coil 3, Media3; target Android 16.
-- Shared-element viewer, predictive back, swipe-down close, liquid-glass
-  selection bar, drag multi-select, fast-scroll date scrubber.
-- Share Aman: local trail detection (GPS, EXIF/XMP/IPTC, AI/C2PA labels),
-  Asli/Aman modes, re-scan verification.
-- Natural-language local search, themes incl. AMOLED, Limaraya flower icon.
-- Zero internet permission, verified in the built APK.
-- Release APK: 4.46 MiB.
+## v0.2.0 — dibangun ulang jadi modern
 
-## v0.1.0 — first build
+- Tampilan Material 3 Expressive yang segar, navigasi modern, dan
+  dukungan Android 16.
+- Penampil foto dengan transisi halus, gestur kembali prediktif,
+  geser turun untuk menutup, dan seleksi banyak foto yang enak.
+- Share Aman: deteksi jejak tersembunyi di foto (lokasi GPS, data
+  EXIF/XMP/IPTC, label AI) secara lokal, mode Asli/Aman, dan hasil
+  bersihnya diverifikasi ulang sebelum dibagikan.
+- Pencarian lokal pakai bahasa sehari-hari, tema termasuk AMOLED,
+  ikon bunga Limaraya.
+- Tanpa izin internet sama sekali, terverifikasi di APK-nya.
 
-- Timeline, albums, viewer with pinch zoom, video, share, favorites,
-  trash, EXIF, filename search. Written from scratch, no fork.
-- Note: v0.1.0 was signed with a debug key that no longer exists, so it
-  must be uninstalled once before installing v0.2.0 or later. Every
-  release since v0.2.0 shares one signing key and updates in place.
+## v0.1.0 — rilis pertama
+
+- Linimasa, album, penampil foto cubit-zoom, video, berbagi, favorit,
+  sampah, info EXIF, pencarian nama file. Ditulis dari nol, bukan fork.
+- Catatan: v0.1.0 ditandatangani kunci debug yang sudah tidak ada,
+  jadi harus di-uninstall sekali sebelum memasang v0.2.0 atau lebih
+  baru. Semua rilis sejak v0.2.0 memakai satu kunci yang sama dan
+  bisa update langsung menimpa versi sebelumnya.
