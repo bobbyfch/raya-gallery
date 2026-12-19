@@ -1,0 +1,216 @@
+package com.limaraya.raya.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RayaSettingsTest {
+
+    @Test
+    fun `encode decode round trip mempertahankan semua field`() {
+        val original = RayaSettings(
+            albumColumns = 4,
+            thumbCornerDp = 18,
+            thumbSpacingDp = 9,
+            dateHeader = DateHeaderStyle.Ringkas,
+            gridLayout = GridLayoutMode.Mosaic,
+            badgeDuration = false,
+            badgeGps = false,
+            badgeAi = false,
+            badgeFavorite = false,
+            badgeFormat = true,
+            bottomBarLabels = false,
+            showMotif = false,
+            fontScale = 1.2f,
+            customAccentArgb = 0xFFB03A5B,
+            highContrast = true,
+            largeTouchTargets = true,
+            motion = MotionMode.Mati,
+            haptics = false,
+            hapticIntensity = 3,
+            swipeDownSensitivity = 1.5f,
+            doubleTapAction = DoubleTapAction.Favorit,
+            slideshowSeconds = 9,
+            showFilmstrip = false,
+            infoPanelDefault = true,
+            maxZoom = 9f,
+            autoplayVideo = false,
+            loopVideo = true,
+            muteVideoStart = true,
+            autoPip = false,
+            seekStepSeconds = 30,
+            gestureVolume = false,
+            gestureBrightness = false,
+            keepScreenOnVideo = false,
+            stripGps = false,
+            stripDeviceExif = false,
+            stripXmpIptc = false,
+            stripAiLabel = false,
+            stripFileName = false,
+            amanPlusMaxSide = 1280,
+            amanPlusQuality = 60,
+            amanPlusFormat = ShareFormat.WebP,
+            warnShareOriginalGps = false,
+            appLock = true,
+            autoLockMinutes = 15,
+            blockScreenshotVault = false,
+            blockScreenshotApp = true,
+            hideHiddenFromSearch = false,
+            showSmartAlbums = false,
+            trashShowDaysLeft = false,
+            confirmPermanentDelete = false,
+            groupByMonthPinchOut = false,
+            saveSearchHistory = false,
+            fuzzySearch = false,
+            thumbCacheLimitMb = 512,
+        )
+        assertEquals(original, RayaSettings.deserialize(original.serialize()))
+        assertEquals(original, RayaSettings.fromMap(original.toMap()))
+    }
+
+    @Test
+    fun `deserialize kosong atau rusak kembali ke bawaan`() {
+        assertEquals(RayaSettings(), RayaSettings.deserialize(null))
+        assertEquals(RayaSettings(), RayaSettings.deserialize(""))
+        assertEquals(RayaSettings(), RayaSettings.deserialize("bukan key value\n===\n"))
+    }
+
+    @Test
+    fun `fromMap menjepit nilai di luar rentang dan menolak NaN`() {
+        val s = RayaSettings.fromMap(
+            mapOf(
+                "albumColumns" to "99",
+                "thumbCornerDp" to "-5",
+                "thumbSpacingDp" to "100",
+                "fontScale" to "NaN",
+                "swipeDownSensitivity" to "Infinity",
+                "maxZoom" to "100",
+                "seekStepSeconds" to "7",
+                "amanPlusQuality" to "3",
+                "thumbCacheLimitMb" to "99999",
+                "customAccentArgb" to "4013371",
+                "dateHeader" to "Ngawur",
+                "badgeGps" to "iya",
+            ),
+        )
+        assertEquals(5, s.albumColumns)
+        assertEquals(0, s.thumbCornerDp)
+        assertEquals(16, s.thumbSpacingDp)
+        assertEquals(1f, s.fontScale)
+        assertEquals(1f, s.swipeDownSensitivity)
+        assertEquals(12f, s.maxZoom)
+        assertEquals(10, s.seekStepSeconds)
+        assertEquals(40, s.amanPlusQuality)
+        assertEquals(2048, s.thumbCacheLimitMb)
+        // Alpha dipaksa opaque supaya aksen tidak transparan tak terlihat.
+        assertEquals(0xFF000000L, s.customAccentArgb and 0xFF000000L)
+        assertEquals(DateHeaderStyle.Lengkap, s.dateHeader)
+        assertTrue(s.badgeGps)
+    }
+
+    @Test
+    fun `ekspor impor JSON round trip termasuk preferensi tingkat atas`() {
+        val settings = RayaSettings(thumbCornerDp = 12, badgeFormat = true, fontScale = 0.9f)
+        val json = settings.toJson(
+            themeMode = ThemeMode.Amoled,
+            accentMode = AccentMode.Kustom,
+            columns = 5,
+            shareMode = ShareMode.AmanPlus,
+        )
+        val parsed = RayaSettings.parseExport(json)
+        assertEquals(settings, parsed?.settings)
+        assertEquals(ThemeMode.Amoled, parsed?.themeMode)
+        assertEquals(AccentMode.Kustom, parsed?.accentMode)
+        assertEquals(5, parsed?.columns)
+        assertEquals(ShareMode.AmanPlus, parsed?.shareMode)
+        assertEquals(settings, RayaSettings.fromJson(json))
+    }
+
+    @Test
+    fun `impor file lama tanpa preferensi tingkat atas tetap bisa`() {
+        val parsed = RayaSettings.parseExport(
+            """{"_app":"Raya Gallery","_kind":"pengaturan","thumbCornerDp":"7"}""",
+        )
+        assertEquals(7, parsed?.settings?.thumbCornerDp)
+        assertNull(parsed?.themeMode)
+        assertNull(parsed?.columns)
+    }
+
+    @Test
+    fun `impor menerima nilai angka dan boolean bukan string`() {
+        val parsed = RayaSettings.parseExport(
+            """{"_kind":"pengaturan","amanPlusQuality":70,"badgeAi":false}""",
+        )
+        assertEquals(70, parsed?.settings?.amanPlusQuality)
+        assertFalse(parsed?.settings?.badgeAi ?: true)
+    }
+
+    @Test
+    fun `impor menolak JSON sembarang dan yang rusak`() {
+        assertNull(RayaSettings.parseExport("""{"nama":"budi","umur":30}"""))
+        assertNull(RayaSettings.parseExport("{}"))
+        assertNull(RayaSettings.parseExport("bukan json"))
+        assertNull(RayaSettings.parseExport("""{"_kind":"pengaturan","""))
+        assertNull(RayaSettings.parseExport("""[1,2,3]"""))
+    }
+
+    @Test
+    fun `reset per bagian hanya mengembalikan bagian itu`() {
+        val changed = RayaSettings(
+            thumbCornerDp = 20,
+            fontScale = 1.3f,
+            slideshowSeconds = 12,
+            stripGps = false,
+            thumbCacheLimitMb = 1024,
+        )
+        val tampilan = changed.resetSection(SettingsSection.Tampilan)
+        assertEquals(RayaSettings().thumbCornerDp, tampilan.thumbCornerDp)
+        assertEquals(1f, tampilan.fontScale)
+        assertEquals(12, tampilan.slideshowSeconds)
+        assertFalse(tampilan.stripGps)
+        assertEquals(1024, tampilan.thumbCacheLimitMb)
+
+        val privasi = changed.resetSection(SettingsSection.Privasi)
+        assertTrue(privasi.stripGps)
+        assertEquals(20, privasi.thumbCornerDp)
+
+        val penyimpanan = changed.resetSection(SettingsSection.Penyimpanan)
+        assertEquals(256, penyimpanan.thumbCacheLimitMb)
+        assertEquals(20, penyimpanan.thumbCornerDp)
+    }
+
+    @Test
+    fun `semua field tercakup tepat satu bagian reset`() {
+        val allKeys = RayaSettings().toMap().keys
+        val sectionKeys = SettingsSection.entries.flatMap { it.keys }
+        assertEquals(allKeys, sectionKeys.toSet())
+        assertEquals(allKeys.size, sectionKeys.size)
+    }
+
+    @Test
+    fun `mapping tema gelap dan seed aksen`() {
+        assertTrue(isDarkTheme(ThemeMode.Sistem, systemDark = true))
+        assertFalse(isDarkTheme(ThemeMode.Sistem, systemDark = false))
+        assertFalse(isDarkTheme(ThemeMode.Terang, systemDark = true))
+        assertTrue(isDarkTheme(ThemeMode.Gelap, systemDark = false))
+        assertTrue(isDarkTheme(ThemeMode.Amoled, systemDark = false))
+
+        assertNull(accentSeedArgb(AccentMode.MaterialYou, 0xFF112233))
+        assertNull(accentSeedArgb(AccentMode.Limaraya, 0xFF112233))
+        assertEquals(0xFF8E2A4C, accentSeedArgb(AccentMode.Burgundy, 0L))
+        assertEquals(0xFF112233, accentSeedArgb(AccentMode.Kustom, 0x00112233))
+    }
+
+    @Test
+    fun `mapping mosaic dan mode bagikan bawaan`() {
+        assertEquals(0.75f, mosaicAspectRatio(0))
+        assertEquals(1.25f, mosaicAspectRatio(1))
+        assertEquals(1f, mosaicAspectRatio(2))
+        assertEquals(0.75f, mosaicAspectRatio(5))
+        assertEquals(ShareMode.Aman, RayaPrefs().shareMode)
+        assertEquals(3, RayaPrefs().columns)
+        assertEquals(ShareFormat.Jpeg, RayaSettings().amanPlusFormat)
+    }
+}

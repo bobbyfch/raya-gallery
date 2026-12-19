@@ -1,0 +1,21 @@
+*.iml
+.gradle/
+.kotlin/
+.idea/
+local.properties
+keystore.properties
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing — JANGAN pernah masuk repo publik
+signing/
+*.keystore
+*.jks
+
+# Artefak rilis — distribusi lewat GitHub Releases, bukan git
+*.apk
+*.aab
+*.rayavault

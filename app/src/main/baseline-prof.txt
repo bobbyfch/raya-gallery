@@ -1,0 +1,10 @@
+# Baseline Profile manual (tanpa device): aturan startup inti Raya.
+# Dihasilkan tangan dari jalur startup, bukan dari Macrobenchmark;
+# profileinstaller tetap memasangnya apa adanya.
+HSPLcom/limaraya/raya/MainActivity;-><init>()V
+HSPLcom/limaraya/raya/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/limaraya/raya/RayaApplication;-><init>()V
+HSPLcom/limaraya/raya/RayaViewModel;-><init>(Landroid/app/Application;)V
+HSPLcom/limaraya/raya/data/MediaRepository;->loadAll(Landroid/content/Context;)Ljava/lang/Object;
+Lcom/limaraya/raya/data/MediaItem;
+Lcom/limaraya/raya/data/PrefsStore;

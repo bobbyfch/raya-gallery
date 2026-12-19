@@ -1,0 +1,386 @@
+package com.limaraya.raya
+
+import android.app.Application
+import android.database.ContentObserver
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.limaraya.raya.data.Album
+import com.limaraya.raya.data.MediaFilter
+import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.MediaRepository
+import com.limaraya.raya.data.PrefsStore
+import com.limaraya.raya.data.RayaPrefs
+import com.limaraya.raya.data.RayaSettings
+import com.limaraya.raya.data.OrganizeStore
+import com.limaraya.raya.data.ItemMeta
+import com.limaraya.raya.data.SmartAlbum
+import com.limaraya.raya.data.SortMode
+import com.limaraya.raya.data.sortedByMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class RayaViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val prefsStore = PrefsStore(application)
+    private val organizeStore = OrganizeStore(application)
+
+    val itemMeta: StateFlow<Map<String, ItemMeta>> = organizeStore.meta.stateIn(
+        viewModelScope, SharingStarted.Eagerly, emptyMap(),
+    )
+    val smartAlbums: StateFlow<List<SmartAlbum>> = organizeStore.smartAlbums.stateIn(
+        viewModelScope, SharingStarted.Eagerly, emptyList(),
+    )
+
+    /** Daftar untuk slideshow/kolase yang dibuka dari layar lain. */
+    var slideshowItems: List<MediaItem> = emptyList()
+        private set
+    var collageItems: List<MediaItem> = emptyList()
+        private set
+
+    fun setSlideshowItems(list: List<MediaItem>) { slideshowItems = list }
+    fun setCollageItems(list: List<MediaItem>) { collageItems = list }
+
+    fun setItemMeta(item: MediaItem, meta: ItemMeta) {
+        viewModelScope.launch { organizeStore.setMeta(item.key, meta) }
+    }
+
+    fun saveSmartAlbum(album: SmartAlbum) {
+        viewModelScope.launch { organizeStore.saveSmartAlbum(album) }
+    }
+
+    fun deleteSmartAlbum(id: String) {
+        viewModelScope.launch { organizeStore.deleteSmartAlbum(id) }
+    }
+
+    fun toggleArchived(item: MediaItem) {
+        viewModelScope.launch {
+            val current = prefs.value.archived
+            prefsStore.setArchived(
+                if (item.key in current) current - item.key else current + item.key,
+            )
+        }
+    }
+
+    fun setArchivedFor(items: List<MediaItem>, archived: Boolean) {
+        viewModelScope.launch {
+            val current = prefs.value.archived
+            val keys = items.map { it.key }.toSet()
+            prefsStore.setArchived(if (archived) current + keys else current - keys)
+        }
+    }
+
+    val prefs: StateFlow<RayaPrefs> = prefsStore.prefs.stateIn(
+        viewModelScope, SharingStarted.Eagerly, RayaPrefs(),
+    )
+
+    private val _items = MutableStateFlow<List<MediaItem>>(emptyList())
+    val items: StateFlow<List<MediaItem>> = _items.asStateFlow()
+
+    private val _trashed = MutableStateFlow<List<MediaItem>>(emptyList())
+    val trashed: StateFlow<List<MediaItem>> = _trashed.asStateFlow()
+
+    // True sejak awal: frame pertama menampilkan spinner, bukan flash
+    // "Belum ada media" sebelum query pertama selesai.
+    private val _loading = MutableStateFlow(true)
+    val loading: StateFlow<Boolean> = _loading.asStateFlow()
+
+    /** Hanya true untuk pull-to-refresh manual, bukan refresh observer. */
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    private val _filter = MutableStateFlow(MediaFilter.Semua)
+    val filter: StateFlow<MediaFilter> = _filter.asStateFlow()
+
+    private val _selected = MutableStateFlow<Set<String>>(emptySet())
+    val selected: StateFlow<Set<String>> = _selected.asStateFlow()
+    val selectionMode: StateFlow<Boolean> = _selected
+        .map { it.isNotEmpty() }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Snapshot daftar yang sedang dibuka di viewer + indeks awal. */
+    var viewerItems: List<MediaItem> = emptyList()
+        private set
+    var viewerStartIndex: Int = 0
+        private set
+
+    /** Untuk PiP: video yang sedang diputar di viewer (null bila tidak ada). */
+    @Volatile
+    var pipVideo: MediaItem? = null
+
+    // flowOn(Default): groupBy/filter/sort ribuan item TIDAK boleh jalan di
+    // main thread. Sebelumnya combine ini dieksekusi viewModelScope (Main)
+    // pada tiap reload dan tiap perubahan prefs — sumber jank utama.
+    val albums: StateFlow<List<Album>> = combine(_items, prefs) { items, p ->
+        // _items selalu urut sortTimeMs menurun dan groupBy mempertahankan
+        // urutan dalam grup, jadi isi album tidak perlu di-sort ulang.
+        items.groupBy { it.bucketId }
+            .map { (id, list) ->
+                Album(
+                    bucketId = id,
+                    name = list.first().bucketName,
+                    items = list,
+                    pinned = id in p.pinnedBuckets,
+                    hidden = id in p.hiddenBuckets,
+                )
+            }
+            .sortedWith(
+                compareByDescending<Album> { it.pinned }
+                    .thenByDescending { it.count },
+            )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Item timeline: album tersembunyi dikeluarkan, lalu filter + sortir. */
+    val timelineItems: StateFlow<List<MediaItem>> =
+        combine(_items, prefs, _filter) { items, p, filter ->
+            // Satu lintasan filter, bukan 2-3 daftar perantara.
+            val filtered = items.filter { item ->
+                item.bucketId !in p.hiddenBuckets &&
+                    item.key !in p.archived &&
+                    when (filter) {
+                        MediaFilter.Semua -> true
+                        MediaFilter.Foto -> !item.isVideo
+                        MediaFilter.Video -> item.isVideo
+                        MediaFilter.Favorit -> item.key in p.favorites
+                        MediaFilter.Screenshot -> item.isScreenshot
+                    }
+            }
+            filtered.sortedByMode(p.sortMode)
+        }.flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private var debounceJob: Job? = null
+    private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            // Debounce trailing: burst kamera/screenshot/unduhan memicu
+            // banyak event; tunggu reda 350ms lalu satu reload. Cukup
+            // singkat agar foto baru terasa muncul seketika.
+            debounceJob?.cancel()
+            debounceJob = viewModelScope.launch {
+                delay(350)
+                reload()
+            }
+        }
+    }
+
+    init {
+        viewModelScope.launch { prefsStore.migrateFromV01IfNeeded() }
+        runCatching {
+            application.contentResolver.registerContentObserver(
+                MediaStore.Files.getContentUri("external"),
+                true,
+                observer,
+            )
+        }
+    }
+
+    override fun onCleared() {
+        runCatching {
+            getApplication<Application>().contentResolver
+                .unregisterContentObserver(observer)
+        }
+    }
+
+    // Single-flight: reload yang datang saat query berjalan tidak memulai
+    // query paralel (sebelumnya startup memicu dua query bersamaan dari
+    // LaunchedEffect + ON_RESUME, dan hasil lama bisa menimpa hasil baru);
+    // ia ditandai untuk satu putaran susulan sesudahnya.
+    private var reloadJob: Job? = null
+    private var reloadQueued = false
+    private var manualQueued = false
+
+    fun reload() = requestReload(manual = false)
+
+    /** Pull-to-refresh manual: sama seperti reload, plus indikator tarik. */
+    fun refresh() = requestReload(manual = true)
+
+    private fun requestReload(manual: Boolean) {
+        if (reloadJob?.isActive == true) {
+            reloadQueued = true
+            if (manual) {
+                manualQueued = true
+                _refreshing.value = true
+            }
+            return
+        }
+        reloadJob = viewModelScope.launch {
+            var manualRun = manual
+            do {
+                reloadQueued = false
+                manualQueued = false
+                _loading.value = true
+                if (manualRun) _refreshing.value = true
+                try {
+                    doReload()
+                } finally {
+                    _loading.value = false
+                    if (!manualQueued) _refreshing.value = false
+                }
+                manualRun = manualQueued
+            } while (reloadQueued)
+        }
+    }
+
+    private suspend fun doReload() {
+        val app = getApplication<Application>()
+        val library = MediaRepository.loadLibrary(app)
+        // Diff + pembersihan seleksi di Default, bukan main thread.
+        val (items, trashed, aliveSelection) = withContext(Dispatchers.Default) {
+            val mergedItems = mergeUnchanged(_items.value, library.items)
+            val mergedTrashed = mergeUnchanged(_trashed.value, library.trashed)
+            val alive = if (_selected.value.isEmpty()) {
+                _selected.value
+            } else {
+                val keys = mergedItems.mapTo(HashSet()) { it.key }
+                _selected.value.intersect(keys)
+            }
+            Triple(mergedItems, mergedTrashed, alive)
+        }
+        // Referensi sama bila isi tak berubah: StateFlow tidak memancarkan
+        // ulang, combine/grid tidak recompose sama sekali. Bila hanya
+        // bertambah, instance lama dipakai ulang sehingga sel yang sudah
+        // tampil di-skip Compose dan posisi scroll berbasis key stabil.
+        if (items !== _items.value) _items.value = items
+        if (trashed !== _trashed.value) _trashed.value = trashed
+        if (aliveSelection !== _selected.value) _selected.value = aliveSelection
+    }
+
+    /**
+     * Pakai ulang instance lama untuk item yang tidak berubah; kembalikan
+     * daftar lama apa adanya bila urutan+isi identik.
+     */
+    private fun mergeUnchanged(
+        old: List<MediaItem>,
+        new: List<MediaItem>,
+    ): List<MediaItem> {
+        if (old.isEmpty()) return new
+        val oldByKey = HashMap<String, MediaItem>(old.size * 2)
+        for (item in old) oldByKey[item.key] = item
+        var identical = old.size == new.size
+        val merged = ArrayList<MediaItem>(new.size)
+        for (i in new.indices) {
+            val fresh = new[i]
+            val previous = oldByKey[fresh.key]
+            val chosen = if (previous != null && previous == fresh) previous else fresh
+            if (identical && chosen !== old[i]) identical = false
+            merged += chosen
+        }
+        return if (identical) old else merged
+    }
+
+    fun setFilter(filter: MediaFilter) {
+        _filter.value = filter
+    }
+
+    fun openViewer(list: List<MediaItem>, item: MediaItem) {
+        viewerItems = list
+        viewerStartIndex = list.indexOfFirst { it.key == item.key }.coerceAtLeast(0)
+    }
+
+    // --- Seleksi ---
+    fun toggleSelect(item: MediaItem) {
+        _selected.value =
+            if (item.key in _selected.value) _selected.value - item.key
+            else _selected.value + item.key
+    }
+
+    fun startSelection(item: MediaItem) {
+        _selected.value = setOf(item.key)
+    }
+
+    /** Drag-select: rentang anchor..current di daftar yang sedang tampil. */
+    fun dragSelect(list: List<MediaItem>, anchorIndex: Int, currentIndex: Int) {
+        if (list.isEmpty()) return
+        val from = minOf(anchorIndex, currentIndex).coerceIn(0, list.size - 1)
+        val to = maxOf(anchorIndex, currentIndex).coerceIn(0, list.size - 1)
+        _selected.value = list.subList(from, to + 1).mapTo(HashSet()) { it.key }
+    }
+
+    fun selectAll(list: List<MediaItem>) {
+        _selected.value = list.mapTo(HashSet()) { it.key }
+    }
+
+    fun clearSelection() {
+        _selected.value = emptySet()
+    }
+
+    fun selectedItems(list: List<MediaItem>): List<MediaItem> =
+        list.filter { it.key in _selected.value }
+
+    // --- Preferensi ---
+    fun toggleFavorite(item: MediaItem) {
+        viewModelScope.launch {
+            val current = prefs.value.favorites
+            prefsStore.setFavorites(
+                if (item.key in current) current - item.key else current + item.key,
+            )
+        }
+    }
+
+    fun setFavoritesFor(items: List<MediaItem>, favorite: Boolean) {
+        viewModelScope.launch {
+            val current = prefs.value.favorites
+            val keys = items.map { it.key }.toSet()
+            prefsStore.setFavorites(if (favorite) current + keys else current - keys)
+        }
+    }
+
+    fun togglePinAlbum(bucketId: Long) {
+        viewModelScope.launch {
+            val current = prefs.value.pinnedBuckets
+            prefsStore.setPinned(
+                if (bucketId in current) current - bucketId else current + bucketId,
+            )
+        }
+    }
+
+    fun toggleHideAlbum(bucketId: Long) {
+        viewModelScope.launch {
+            val current = prefs.value.hiddenBuckets
+            prefsStore.setHidden(
+                if (bucketId in current) current - bucketId else current + bucketId,
+            )
+        }
+    }
+
+    fun setColumns(columns: Int) {
+        viewModelScope.launch { prefsStore.setColumns(columns) }
+    }
+
+    fun setSortMode(mode: SortMode) {
+        viewModelScope.launch { prefsStore.setSortMode(mode) }
+    }
+
+    fun updatePrefs(block: suspend (PrefsStore) -> Unit) {
+        viewModelScope.launch { block(prefsStore) }
+    }
+
+    fun updateSettings(block: (RayaSettings) -> RayaSettings) {
+        viewModelScope.launch { prefsStore.updateSettings(block) }
+    }
+
+    fun addSearchHistory(query: String) {
+        viewModelScope.launch { prefsStore.addSearchHistory(query) }
+    }
+
+    fun clearSearchHistory() {
+        viewModelScope.launch { prefsStore.clearSearchHistory() }
+    }
+}

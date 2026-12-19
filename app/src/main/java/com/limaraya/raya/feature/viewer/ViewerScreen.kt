@@ -1,0 +1,1459 @@
+package com.limaraya.raya.feature.viewer
+
+import android.app.Activity
+import android.media.AudioManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.MediaItem as ExoMediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import com.limaraya.raya.R
+import com.limaraya.raya.RayaViewModel
+import com.limaraya.raya.data.MediaInfo
+import com.limaraya.raya.data.DoubleTapAction
+import com.limaraya.raya.data.ItemMeta
+import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.MediaOps
+import com.limaraya.raya.data.formatDuration
+import com.limaraya.raya.data.formatSize
+import com.limaraya.raya.data.fullDateLabel
+import com.limaraya.raya.data.readMediaInfo
+import com.limaraya.raya.ui.components.GlassSurface
+import com.limaraya.raya.ui.components.MediaThumb
+import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.ShareSheet
+import com.limaraya.raya.ui.components.TraceBadge
+import com.limaraya.raya.ui.components.deleteRequest
+import com.limaraya.raya.ui.components.openWith
+import com.limaraya.raya.ui.components.rememberMediaRequestLauncher
+import com.limaraya.raya.ui.components.setWallpaper
+import com.limaraya.raya.ui.components.trashRequest
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.hypot
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ViewerScreen(
+    vm: RayaViewModel,
+    onBack: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope?,
+    animatedVisibilityScope: AnimatedVisibilityScope?,
+) {
+    val context = LocalContext.current
+    val items = remember { vm.viewerItems }
+    val prefs by vm.prefs.collectAsState()
+    if (items.isEmpty()) {
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
+    val pagerState = rememberPagerState(
+        initialPage = vm.viewerStartIndex.coerceIn(0, items.size - 1),
+        pageCount = { items.size },
+    )
+    val scope = rememberCoroutineScope()
+    var chromeVisible by remember { mutableStateOf(true) }
+    var zoomed by remember { mutableStateOf(false) }
+    var showInfo by remember(prefs.settings.infoPanelDefault) {
+        mutableStateOf(prefs.settings.infoPanelDefault)
+    }
+    var showShare by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    var dismissOffset by remember { mutableFloatStateOf(0f) }
+    val snapshotCurrent = items[pagerState.currentPage.coerceIn(0, items.lastIndex)]
+    // Nama/path/tanggal mengikuti data terbaru sesudah rename/pindah;
+    // snapshot pager sendiri tetap untuk urutan halaman.
+    val liveItems by vm.items.collectAsState()
+    val liveTrashed by vm.trashed.collectAsState()
+    val current = remember(snapshotCurrent.key, liveItems, liveTrashed) {
+        liveItems.firstOrNull { it.key == snapshotCurrent.key }
+            ?: liveTrashed.firstOrNull { it.key == snapshotCurrent.key }
+            ?: snapshotCurrent
+    }
+    // Pindah halaman (filmstrip/geser) selalu melepas kunci zoom;
+    // dulu zoomed bisa nyangkut true dan pager tidak bisa digeser.
+    LaunchedEffect(pagerState.currentPage) { zoomed = false }
+    val haptics = LocalHapticFeedback.current
+
+    // Sembunyikan system bar saat chrome disembunyikan.
+    val activity = context as? Activity
+    LaunchedEffect(chromeVisible) {
+        val window = activity?.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (chromeVisible) {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            val window = activity?.window ?: return@onDispose
+            WindowCompat.getInsetsController(window, window.decorView)
+                .show(WindowInsetsCompat.Type.systemBars())
+            vm.pipVideo = null
+        }
+    }
+
+    val launchRequest = rememberMediaRequestLauncher { ok ->
+        if (ok) {
+            vm.reload()
+            onBack()
+        }
+    }
+
+    val bgAlpha = (1f - (dismissOffset / 700f)).coerceIn(0.25f, 1f)
+    val contentScale = (1f - (dismissOffset / 2400f)).coerceIn(0.82f, 1f)
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = bgAlpha)),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationY = dismissOffset
+                    scaleX = contentScale
+                    scaleY = contentScale
+                    alpha = bgAlpha
+                },
+        ) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                userScrollEnabled = !zoomed,
+                key = { items[it].key },
+                beyondViewportPageCount = 1,
+            ) { page ->
+                val item = items[page]
+                val isCurrent = page == pagerState.currentPage
+                val sharedModifier =
+                    if (isCurrent && sharedTransitionScope != null &&
+                        animatedVisibilityScope != null
+                    ) {
+                        with(sharedTransitionScope) {
+                            Modifier.sharedElement(
+                                rememberSharedContentState(key = "media-${item.key}"),
+                                animatedVisibilityScope = animatedVisibilityScope,
+                            )
+                        }
+                    } else {
+                        Modifier
+                    }
+                if (item.isVideo) {
+                    VideoPage(
+                        vm = vm,
+                        item = item,
+                        isCurrent = isCurrent,
+                        chromeVisible = chromeVisible,
+                        onTap = { chromeVisible = !chromeVisible },
+                        modifier = sharedModifier,
+                    )
+                } else {
+                    PhotoPage(
+                        item = item,
+                        isCurrent = isCurrent,
+                        maxZoom = prefs.settings.maxZoom,
+                        doubleTapFavorite =
+                            prefs.settings.doubleTapAction == DoubleTapAction.Favorit,
+                        onDoubleTapFavorite = { vm.toggleFavorite(item) },
+                        onTap = { chromeVisible = !chromeVisible },
+                        onZoomChange = { if (isCurrent) zoomed = it },
+                        onSwipeUp = { showInfo = true },
+                        onDismissDrag = { delta ->
+                            dismissOffset = (dismissOffset + delta).coerceAtLeast(0f)
+                        },
+                        onDismissRelease = { velocity ->
+                            val sensitivity =
+                                prefs.settings.swipeDownSensitivity.coerceAtLeast(0.2f)
+                            if (dismissOffset > 190f / sensitivity ||
+                                velocity > 900f / sensitivity
+                            ) {
+                                if (prefs.settings.haptics) {
+                                    haptics.performHapticFeedback(
+                                    com.limaraya.raya.ui.components.hapticType(
+                                        prefs.settings.hapticIntensity, longPress = true,
+                                    ),
+                                )
+                                }
+                                onBack()
+                            } else {
+                                scope.launch {
+                                    val anim = Animatable(dismissOffset)
+                                    anim.animateTo(0f, spring()) {
+                                        dismissOffset = value
+                                    }
+                                }
+                            }
+                        },
+                        modifier = sharedModifier,
+                    )
+                }
+            }
+        }
+
+        // Chrome atas
+        AnimatedVisibility(
+            visible = chromeVisible,
+            enter = fadeIn() + slideInVertically { -it / 2 },
+            exit = fadeOut() + slideOutVertically { -it / 2 },
+            modifier = Modifier.align(Alignment.TopStart),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.38f))
+                    .statusBarsPadding()
+                    .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    RayaIcon(
+                        R.drawable.ic_arrow_back,
+                        contentDescription = "Kembali",
+                        tint = Color.White,
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        current.name,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        fullDateLabel(current.sortTimeMs),
+                        color = Color.White.copy(alpha = 0.75f),
+                        fontSize = 12.sp,
+                    )
+                }
+                Box {
+                    IconButton(onClick = { showMenu = true }) {
+                        RayaIcon(
+                            R.drawable.ic_more_vert,
+                            contentDescription = "Opsi lain",
+                            tint = Color.White,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                    ) {
+                        if (!current.isVideo) {
+                            DropdownMenuItem(
+                                text = { Text("Jadikan wallpaper") },
+                                leadingIcon = {
+                                    RayaIcon(
+                                        R.drawable.ic_wallpaper,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    setWallpaper(context, current)
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Buka dengan aplikasi lain") },
+                            leadingIcon = {
+                                RayaIcon(
+                                    R.drawable.ic_open_in_new,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            },
+                            onClick = {
+                                showMenu = false
+                                openWith(context, current)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Info & jejak privasi") },
+                            leadingIcon = {
+                                RayaIcon(
+                                    R.drawable.ic_info,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            },
+                            onClick = {
+                                showMenu = false
+                                showInfo = true
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Chrome bawah: filmstrip + aksi
+        AnimatedVisibility(
+            visible = chromeVisible,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 10.dp),
+            ) {
+                if (prefs.settings.showFilmstrip) Filmstrip(
+                    items = items,
+                    currentPage = pagerState.currentPage,
+                    onSelect = { index ->
+                        scope.launch { pagerState.animateScrollToPage(index) }
+                    },
+                )
+                Spacer(Modifier.height(10.dp))
+                GlassSurface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    cornerRadius = 30.dp,
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (current.trashed) {
+                            ViewerAction(R.drawable.ic_restore_from_trash, "Pulihkan") {
+                                launchRequest(
+                                    trashRequest(context, listOf(current), trash = false),
+                                )
+                            }
+                            ViewerAction(R.drawable.ic_info, "Info") { showInfo = true }
+                            ViewerAction(
+                                R.drawable.ic_delete_forever,
+                                "Hapus",
+                                tint = MaterialTheme.colorScheme.error,
+                            ) {
+                                launchRequest(deleteRequest(context, listOf(current)))
+                            }
+                        } else {
+                            ViewerAction(R.drawable.ic_share, "Bagikan") {
+                                showShare = true
+                            }
+                            val isFavorite = current.key in prefs.favorites
+                            ViewerAction(
+                                R.drawable.ic_favorite,
+                                "Favorit",
+                                tint = if (isFavorite) {
+                                    MaterialTheme.colorScheme.secondary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            ) {
+                                if (prefs.settings.haptics) {
+                                    haptics.performHapticFeedback(
+                                        HapticFeedbackType.TextHandleMove,
+                                    )
+                                }
+                                vm.toggleFavorite(current)
+                            }
+                            ViewerAction(R.drawable.ic_info, "Info") { showInfo = true }
+                            ViewerAction(R.drawable.ic_delete, "Hapus") {
+                                launchRequest(
+                                    trashRequest(context, listOf(current), trash = true),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showShare) {
+        ShareSheet(
+            items = listOf(current),
+            defaultMode = prefs.shareMode,
+            settings = prefs.settings,
+            onDismiss = { showShare = false },
+            onShared = {},
+        )
+    }
+    if (showInfo) {
+        InfoSheet(vm = vm, item = current, onDismiss = { showInfo = false })
+    }
+}
+
+@Composable
+private fun ViewerAction(
+    icon: Int,
+    label: String,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit,
+) {
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        RayaIcon(icon, contentDescription = label, modifier = Modifier.size(24.dp), tint = tint)
+        Text(label, fontSize = 11.sp, color = tint)
+    }
+}
+
+@Composable
+private fun Filmstrip(
+    items: List<MediaItem>,
+    currentPage: Int,
+    onSelect: (Int) -> Unit,
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(currentPage) {
+        val visible = listState.layoutInfo.visibleItemsInfo
+            .any { it.index == currentPage }
+        if (!visible) {
+            listState.animateScrollToItem(
+                (currentPage - 3).coerceAtLeast(0),
+            )
+        }
+    }
+    LazyRow(
+        state = listState,
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            horizontal = 16.dp,
+        ),
+    ) {
+        itemsIndexed(items, key = { _, item -> item.key }) { index, item ->
+            val isCurrent = index == currentPage
+            Box(
+                Modifier
+                    .size(width = if (isCurrent) 52.dp else 44.dp, height = 52.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .then(
+                        if (isCurrent) {
+                            Modifier.border(
+                                2.dp,
+                                MaterialTheme.colorScheme.primary,
+                                RoundedCornerShape(10.dp),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clickable { onSelect(index) },
+            ) {
+                MediaThumb(
+                    item = item,
+                    modifier = Modifier.fillMaxSize(),
+                    contentDescription = item.name,
+                    cornerRadius = 10,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InfoSheet(vm: RayaViewModel, item: MediaItem, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var info by remember(item.key) { mutableStateOf<MediaInfo?>(null) }
+    LaunchedEffect(item.key) {
+        info = readMediaInfo(context, item)
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 30.dp),
+        ) {
+            Text(item.name, style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(14.dp))
+            InfoRow("Tanggal", fullDateLabel(item.sortTimeMs))
+            InfoRow("Ukuran", formatSize(item.sizeBytes))
+            if (item.width > 0 && item.height > 0) {
+                InfoRow("Dimensi", "${item.width} × ${item.height}")
+            }
+            if (item.isVideo && item.durationMs > 0) {
+                InfoRow("Durasi", formatDuration(item.durationMs))
+            }
+            InfoRow("Album", item.bucketName)
+            OrganizeSection(vm = vm, item = item)
+            if (item.relativePath.isNotBlank()) {
+                InfoRow("Lokasi file", item.relativePath)
+            }
+            info?.let { exif ->
+                exif.camera?.let { InfoRow("Kamera", it) }
+                exif.lens?.let { InfoRow("Lensa", it) }
+                val exposure = listOfNotNull(exif.aperture, exif.shutter, exif.iso)
+                    .joinToString(" · ")
+                if (exposure.isNotBlank()) InfoRow("Eksposur", exposure)
+                exif.focal?.let { InfoRow("Focal length", it) }
+                exif.software?.let { InfoRow("Perangkat lunak", it) }
+                exif.location?.let { InfoRow("Koordinat", it) }
+
+                Spacer(Modifier.height(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RayaIcon(
+                        R.drawable.ic_verified_user,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        "Jejak privasi",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                if (exif.traces.isEmpty()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RayaIcon(
+                            R.drawable.ic_check_circle,
+                            contentDescription = null,
+                            modifier = Modifier.size(19.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text("Tidak ada jejak GPS/label AI yang terdeteksi.")
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        exif.traces.forEach { TraceBadge(it, Modifier.fillMaxWidth()) }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Deteksi lokal dari EXIF dan penanda header file. " +
+                        "Bukan validasi C2PA penuh, dan watermark visual " +
+                        "yang menempel di gambar tidak terdeteksi cara ini. " +
+                        "Pakai Bagikan → Aman untuk mengirim salinan bersih.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } ?: Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Text("Membaca metadata…")
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+    ) {
+        Text(
+            label,
+            Modifier.size(width = 118.dp, height = 20.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(value, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun PhotoPage(
+    item: MediaItem,
+    isCurrent: Boolean,
+    maxZoom: Float = 6f,
+    doubleTapFavorite: Boolean = false,
+    onDoubleTapFavorite: () -> Unit = {},
+    onTap: () -> Unit,
+    onZoomChange: (Boolean) -> Unit,
+    onSwipeUp: () -> Unit,
+    onDismissDrag: (Float) -> Unit,
+    onDismissRelease: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val scale = remember(item.key) { Animatable(1f) }
+    val offset = remember(item.key) {
+        Animatable(Offset.Zero, Offset.VectorConverter)
+    }
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+
+    LaunchedEffect(isCurrent) {
+        if (!isCurrent) {
+            scale.snapTo(1f)
+            offset.snapTo(Offset.Zero)
+        }
+    }
+
+    fun clampOffset(value: Offset, atScale: Float): Offset {
+        if (atScale <= 1f) return Offset.Zero
+        val maxX = (atScale - 1f) * containerSize.width / 2f
+        val maxY = (atScale - 1f) * containerSize.height / 2f
+        return Offset(
+            value.x.coerceIn(-maxX, maxX),
+            value.y.coerceIn(-maxY, maxY),
+        )
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { containerSize = it }
+            .pointerInput(item.key, doubleTapFavorite) {
+                detectTapGestures(
+                    onTap = { onTap() },
+                    onDoubleTap = { tap ->
+                        if (doubleTapFavorite && scale.value <= 1.05f) {
+                            onDoubleTapFavorite()
+                            return@detectTapGestures
+                        }
+                        scope.launch {
+                            if (scale.value > 1.05f) {
+                                launch { scale.animateTo(1f, spring()) }
+                                offset.animateTo(Offset.Zero, spring())
+                                onZoomChange(false)
+                            } else {
+                                val target = 2.6f
+                                // Zoom ke titik sentuh: geser agar titik itu
+                                // tetap di bawah jari.
+                                val center = Offset(
+                                    containerSize.width / 2f,
+                                    containerSize.height / 2f,
+                                )
+                                val targetOffset = clampOffset(
+                                    Offset(
+                                        (center.x - tap.x) * (target - 1f),
+                                        (center.y - tap.y) * (target - 1f),
+                                    ),
+                                    target,
+                                )
+                                launch { scale.animateTo(target, spring()) }
+                                offset.animateTo(targetOffset, spring())
+                                onZoomChange(true)
+                            }
+                        }
+                    },
+                )
+            }
+            .pointerInput(item.key, maxZoom) {
+                // Gesture utama: pinch zoom, pan+fling saat zoom,
+                // swipe-down tutup / swipe-up info saat skala 1.
+                val velocityTracker = VelocityTracker()
+                awaitPointerEventScope {
+                    var lastCentroid: Offset? = null
+                    var lastDistance = 0f
+                    var dismissing = false
+                    var decidedVertical = false
+                    var totalDy = 0f
+                    var totalDx = 0f
+                    var gestureJob: kotlinx.coroutines.Job? = null
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) {
+                            if (dismissing) {
+                                val velocity = velocityTracker.calculateVelocity()
+                                onDismissRelease(velocity.y)
+                            } else if (scale.value > 1.05f) {
+                                // Fling pan: lanjutkan gerak lalu berhenti
+                                // di dalam batas.
+                                val velocity = velocityTracker.calculateVelocity()
+                                if (hypot(velocity.x, velocity.y) > 240f) {
+                                    scope.launch {
+                                        val target = clampOffset(
+                                            offset.value + Offset(
+                                                velocity.x * 0.16f,
+                                                velocity.y * 0.16f,
+                                            ),
+                                            scale.value,
+                                        )
+                                        offset.animateTo(target, spring())
+                                    }
+                                }
+                            }
+                            lastCentroid = null
+                            lastDistance = 0f
+                            dismissing = false
+                            decidedVertical = false
+                            totalDy = 0f
+                            totalDx = 0f
+                            velocityTracker.resetTracking()
+                            continue
+                        }
+                        // Velocity hanya dari satu jari; dua jari pinch
+                        // membuat tracker membaca lompatan antar jari.
+                        if (pressed.size == 1) {
+                            velocityTracker.addPosition(
+                                pressed[0].uptimeMillis, pressed[0].position,
+                            )
+                        } else {
+                            velocityTracker.resetTracking()
+                        }
+                        if (pressed.size >= 2) {
+                            val centroid = pressed
+                                .map { it.position }
+                                .reduce { acc, p -> acc + p } / pressed.size.toFloat()
+                            val distance = hypot(
+                                pressed[0].position.x - pressed[1].position.x,
+                                pressed[0].position.y - pressed[1].position.y,
+                            )
+                            val prevCentroid = lastCentroid
+                            if (prevCentroid != null && lastDistance > 0f) {
+                                val zoomChange = distance / lastDistance
+                                val panChange = centroid - prevCentroid
+                                gestureJob?.cancel()
+                                gestureJob = scope.launch {
+                                    val newScale = (scale.value * zoomChange)
+                                        .coerceIn(1f, maxZoom.coerceAtLeast(1.5f))
+                                    scale.snapTo(newScale)
+                                    offset.snapTo(
+                                        clampOffset(
+                                            offset.value + panChange, newScale,
+                                        ),
+                                    )
+                                    onZoomChange(newScale > 1.05f)
+                                }
+                            }
+                            lastCentroid = centroid
+                            lastDistance = distance
+                            pressed.forEach { it.consume() }
+                        } else {
+                            val change = pressed[0]
+                            val delta = change.positionChange()
+                            lastCentroid = null
+                            lastDistance = 0f
+                            if (scale.value > 1.05f) {
+                                gestureJob?.cancel()
+                                gestureJob = scope.launch {
+                                    offset.snapTo(
+                                        clampOffset(offset.value + delta, scale.value),
+                                    )
+                                }
+                                change.consume()
+                            } else {
+                                totalDy += delta.y
+                                totalDx += delta.x
+                                if (!decidedVertical &&
+                                    abs(totalDy) > 26f &&
+                                    abs(totalDy) > abs(totalDx) * 1.4f
+                                ) {
+                                    decidedVertical = true
+                                    dismissing = totalDy > 0
+                                    if (!dismissing) onSwipeUp()
+                                }
+                                if (dismissing) {
+                                    onDismissDrag(delta.y)
+                                    change.consume()
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        val request = remember(item.uri) {
+            ImageRequest.Builder(context)
+                .data(item.uri)
+                .crossfade(160)
+                .memoryCacheKey("full-${item.uri}")
+                .build()
+        }
+        var loadError by remember(item.key) { mutableStateOf(false) }
+        AsyncImage(
+            model = request,
+            contentDescription = item.name,
+            modifier = modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                    translationX = offset.value.x
+                    translationY = offset.value.y
+                },
+            contentScale = ContentScale.Fit,
+            onError = { loadError = true },
+            onSuccess = { loadError = false },
+        )
+        if (loadError) {
+            Text(
+                "Foto tidak bisa dibuka. Berkas mungkin sudah " +
+                    "dihapus atau izinnya dicabut.",
+                color = Color.White,
+                modifier = Modifier.padding(32.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun VideoPage(
+    vm: RayaViewModel,
+    item: MediaItem,
+    isCurrent: Boolean,
+    chromeVisible: Boolean,
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val prefs by vm.prefs.collectAsState()
+    val settings = prefs.settings
+    var playing by remember(item.key) { mutableStateOf(false) }
+    var positionMs by remember(item.key) { mutableLongStateOf(0L) }
+    var durationMs by remember(item.key) { mutableLongStateOf(item.durationMs) }
+    var scrubbing by remember(item.key) { mutableStateOf(false) }
+    var indicator by remember { mutableStateOf<String?>(null) }
+    var playerError by remember(item.key) { mutableStateOf<String?>(null) }
+    val currentIsCurrent by rememberUpdatedState(isCurrent)
+
+    // Player dibuat malas: halaman tetangga di pager (beyondViewport)
+    // tidak ikut prepare ExoPlayer; dulu 3 player hidup bersamaan.
+    var player by remember(item.key) { mutableStateOf<ExoPlayer?>(null) }
+    LaunchedEffect(isCurrent) {
+        if (isCurrent && player == null) {
+            val exo = ExoPlayer.Builder(context).build()
+            exo.addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    playing = isPlaying
+                    vm.pipVideo =
+                        if (isPlaying && currentIsCurrent) item else null
+                }
+
+                override fun onPlaybackStateChanged(state: Int) {
+                    if (state == Player.STATE_READY) {
+                        durationMs = exo.duration.coerceAtLeast(0)
+                    }
+                    if (state == Player.STATE_ENDED) {
+                        playing = false
+                        positionMs = durationMs
+                    }
+                }
+
+                override fun onPlayerError(
+                    error: androidx.media3.common.PlaybackException,
+                ) {
+                    playing = false
+                    playerError = "Video tidak bisa diputar. Berkas " +
+                        "mungkin rusak, sudah dihapus, atau formatnya " +
+                        "tidak didukung perangkat."
+                }
+            })
+            exo.setMediaItem(ExoMediaItem.fromUri(item.uri))
+            exo.repeatMode = if (settings.loopVideo) {
+                Player.REPEAT_MODE_ONE
+            } else {
+                Player.REPEAT_MODE_OFF
+            }
+            exo.volume = if (settings.muteVideoStart) 0f else 1f
+            exo.prepare()
+            player = exo
+        }
+    }
+    DisposableEffect(item.key) {
+        onDispose {
+            player?.release()
+            player = null
+            if (vm.pipVideo?.key == item.key) vm.pipVideo = null
+        }
+    }
+    LaunchedEffect(player, isCurrent, settings.autoplayVideo) {
+        val exo = player ?: return@LaunchedEffect
+        if (isCurrent && settings.autoplayVideo) {
+            exo.play()
+        } else if (!isCurrent) {
+            exo.pause()
+        }
+    }
+    LaunchedEffect(player, settings.muteVideoStart) {
+        player?.volume = if (settings.muteVideoStart) 0f else 1f
+    }
+    // Perubahan pengaturan loop berlaku tanpa membuat ulang player.
+    LaunchedEffect(player, settings.loopVideo) {
+        player?.repeatMode = if (settings.loopVideo) {
+            Player.REPEAT_MODE_ONE
+        } else {
+            Player.REPEAT_MODE_OFF
+        }
+    }
+    DisposableEffect(isCurrent, settings.keepScreenOnVideo) {
+        val window = activity?.window
+        if (isCurrent && settings.keepScreenOnVideo) {
+            window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var wasPlayingBeforePause by remember(item.key) { mutableStateOf(false) }
+    DisposableEffect(lifecycleOwner, isCurrent) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    // Masuk PiP juga memicu ON_PAUSE; jangan jeda di sana.
+                    val inPip = activity?.isInPictureInPictureMode == true
+                    if (isCurrent && !inPip) {
+                        wasPlayingBeforePause = player?.isPlaying == true
+                        player?.pause()
+                    }
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    if (isCurrent && wasPlayingBeforePause) player?.play()
+                    wasPlayingBeforePause = false
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(playing, scrubbing, player) {
+        while (playing && !scrubbing) {
+            positionMs = player?.currentPosition ?: 0L
+            delay(300)
+        }
+    }
+    // Kecerahan gesture dikembalikan seperti semula saat keluar.
+    var originalBrightness by remember { mutableStateOf<Float?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            val original = originalBrightness
+            val window = activity?.window
+            if (original != null && window != null) {
+                val attrs = window.attributes
+                attrs.screenBrightness = original
+                window.attributes = attrs
+            }
+        }
+    }
+    var volumeRemainder by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(indicator) {
+        if (indicator != null) {
+            delay(750)
+            indicator = null
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(item.key) {
+                detectTapGestures(
+                    onTap = { onTap() },
+                    onDoubleTap = { tap ->
+                        val stepMs = settings.seekStepSeconds * 1000L
+                        val delta = if (tap.x < size.width / 2) -stepMs else stepMs
+                        player?.seekTo(
+                            ((player?.currentPosition ?: 0L) + delta)
+                                .coerceIn(0, durationMs.coerceAtLeast(0)),
+                        )
+                        indicator = if (delta < 0) "−${settings.seekStepSeconds} dtk" else "+${settings.seekStepSeconds} dtk"
+                    },
+                )
+            }
+            .pointerInput(item.key) {
+                // Geser vertikal: kiri = kecerahan, kanan = volume.
+                val audio = context.getSystemService(AudioManager::class.java)
+                detectVerticalDragGestures { change, dragAmount ->
+                    change.consume()
+                    if (change.position.x < size.width / 2) {
+                        if (!settings.gestureBrightness) return@detectVerticalDragGestures
+                        val window = activity?.window
+                        if (window != null) {
+                            val attrs = window.attributes
+                            if (originalBrightness == null) {
+                                originalBrightness = attrs.screenBrightness
+                            }
+                            val current = if (attrs.screenBrightness < 0) 0.5f
+                            else attrs.screenBrightness
+                            val next = (current - dragAmount / 900f)
+                                .coerceIn(0.02f, 1f)
+                            attrs.screenBrightness = next
+                            window.attributes = attrs
+                            indicator = "Kecerahan ${(next * 100).toInt()}%"
+                        }
+                    } else if (audio != null && settings.gestureVolume) {
+                        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                        val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                        // Akumulasi: dragAmount per event kecil, dulu
+                        // (-drag/60).toInt() hampir selalu 0.
+                        volumeRemainder += -dragAmount / 60f
+                        val step = volumeRemainder.toInt()
+                        if (step != 0) {
+                            volumeRemainder -= step
+                            val next = (current + step).coerceIn(0, max)
+                            audio.setStreamVolume(
+                                AudioManager.STREAM_MUSIC, next, 0,
+                            )
+                            indicator = "Volume ${(next * 100 / max.coerceAtLeast(1))}%"
+                        }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (isCurrent) {
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        this.player = player
+                        useController = false
+                        setBackgroundColor(android.graphics.Color.BLACK)
+                    }
+                },
+                update = { view -> view.player = player },
+                onRelease = { view -> view.player = null },
+                modifier = modifier.fillMaxSize(),
+            )
+            playerError?.let { message ->
+                Text(
+                    message,
+                    color = Color.White,
+                    modifier = Modifier.padding(32.dp),
+                )
+            }
+        } else {
+            MediaThumb(
+                item = item,
+                modifier = Modifier.fillMaxSize(),
+                contentDescription = item.name,
+                cornerRadius = 0,
+            )
+        }
+
+        indicator?.let { text ->
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.Black.copy(alpha = 0.6f))
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+            ) {
+                Text(text, color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        if (isCurrent && chromeVisible) {
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 168.dp),
+            ) {
+                Slider(
+                    value = if (durationMs > 0) {
+                        (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    },
+                    onValueChange = { fraction ->
+                        scrubbing = true
+                        positionMs = (fraction * durationMs).toLong()
+                    },
+                    onValueChangeFinished = {
+                        player?.seekTo(positionMs)
+                        scrubbing = false
+                    },
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "${formatDuration(positionMs)} / ${formatDuration(durationMs)}",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = {
+                        player?.seekTo(
+                            ((player?.currentPosition ?: 0L) - settings.seekStepSeconds * 1000L).coerceAtLeast(0),
+                        )
+                    }) {
+                        RayaIcon(
+                            R.drawable.ic_replay_10,
+                            contentDescription = "Mundur ${settings.seekStepSeconds} detik",
+                            tint = Color.White,
+                        )
+                    }
+                    IconButton(onClick = {
+                        if (player?.isPlaying == true) {
+                            player?.pause()
+                        } else {
+                            if (positionMs >= durationMs && durationMs > 0) {
+                                player?.seekTo(0)
+                            }
+                            player?.play()
+                        }
+                    }) {
+                        RayaIcon(
+                            if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow,
+                            contentDescription = if (playing) "Jeda" else "Putar",
+                            modifier = Modifier.size(34.dp),
+                            tint = Color.White,
+                        )
+                    }
+                    IconButton(onClick = {
+                        player?.seekTo(
+                            ((player?.currentPosition ?: 0L) + settings.seekStepSeconds * 1000L)
+                                .coerceAtMost(durationMs.coerceAtLeast(0)),
+                        )
+                    }) {
+                        RayaIcon(
+                            R.drawable.ic_forward_10,
+                            contentDescription = "Maju ${settings.seekStepSeconds} detik",
+                            tint = Color.White,
+                        )
+                    }
+                    IconButton(onClick = {
+                        val act = activity ?: return@IconButton
+                        runCatching {
+                            // Rational PiP wajib 0,418..2,39; video
+                            // ultrawide/portret ekstrem dulu gagal diam.
+                            val ratio = (item.width.coerceAtLeast(1).toFloat() /
+                                item.height.coerceAtLeast(1))
+                                .coerceIn(0.42f, 2.38f)
+                            val params = android.app.PictureInPictureParams.Builder()
+                                .setAspectRatio(
+                                    android.util.Rational(
+                                        (ratio * 1000).toInt().coerceAtLeast(1),
+                                        1000,
+                                    ),
+                                )
+                                .build()
+                            act.enterPictureInPictureMode(params)
+                        }
+                    }) {
+                        RayaIcon(
+                            R.drawable.ic_picture_in_picture_alt,
+                            contentDescription = "Gambar dalam gambar",
+                            tint = Color.White,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val metaMap by vm.itemMeta.collectAsState()
+    val prefs by vm.prefs.collectAsState()
+    val albums by vm.albums.collectAsState()
+    val meta = metaMap[item.key] ?: ItemMeta()
+    var tagsText by remember(item.key) {
+        mutableStateOf(meta.tags.joinToString(", "))
+    }
+    var caption by remember(item.key) { mutableStateOf(meta.caption) }
+    var metaEdited by remember(item.key) { mutableStateOf(false) }
+    // Sinkron dari store hanya sebelum pengguna mengetik: dulu mengetuk
+    // rating me-reset teks tag/caption yang belum disimpan. Meta yang
+    // datang terlambat dari DataStore tetap terisi selama belum diedit.
+    LaunchedEffect(item.key, meta.tags, meta.caption) {
+        if (!metaEdited) {
+            tagsText = meta.tags.joinToString(", ")
+            caption = meta.caption
+        }
+    }
+    var showRename by remember { mutableStateOf(false) }
+    var showMoveCopy by remember { mutableStateOf(false) }
+    var status by remember(item.key) { mutableStateOf<String?>(null) }
+    val archived = item.key in prefs.archived
+
+    Spacer(Modifier.height(16.dp))
+    Text("Organisasi", style = MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(6.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Rating", Modifier.size(width = 118.dp, height = 20.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        (1..5).forEach { star ->
+            IconButton(
+                onClick = {
+                    vm.setItemMeta(item, meta.copy(rating = if (meta.rating == star) 0 else star))
+                },
+                modifier = Modifier.size(40.dp),
+            ) {
+                RayaIcon(
+                    R.drawable.ic_favorite,
+                    contentDescription = "Bintang $star",
+                    modifier = Modifier.size(20.dp),
+                    tint = if (star <= meta.rating) {
+                        MaterialTheme.colorScheme.secondary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                    },
+                )
+            }
+        }
+    }
+    OutlinedTextField(
+        value = tagsText,
+        onValueChange = { tagsText = it; metaEdited = true },
+        label = { Text("Tag (pisahkan koma)") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Spacer(Modifier.height(8.dp))
+    OutlinedTextField(
+        value = caption,
+        onValueChange = { caption = it; metaEdited = true },
+        label = { Text("Caption / catatan") },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = {
+            vm.setItemMeta(
+                item,
+                meta.copy(
+                    tags = tagsText.split(",").map { it.trim() }
+                        .filter { it.isNotEmpty() }.toSet(),
+                    caption = caption.trim(),
+                ),
+            )
+            metaEdited = false
+            status = "Tag & caption tersimpan lokal."
+        }) { Text("Simpan tag") }
+        TextButton(onClick = { vm.toggleArchived(item) }) {
+            Text(if (archived) "Keluarkan dari arsip" else "Arsipkan")
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = { showRename = true }) { Text("Ganti nama") }
+        TextButton(onClick = { showMoveCopy = true }) { Text("Pindah / salin album") }
+        TextButton(onClick = {
+            scope.launch {
+                status = MediaOps.setDateTaken(
+                    context, item, System.currentTimeMillis(),
+                ) ?: "Tanggal diubah ke hari ini. Muat ulang timeline untuk melihatnya."
+                vm.reload()
+            }
+        }) { Text("Tanggal = hari ini") }
+    }
+    status?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    if (showRename) {
+        var name by remember { mutableStateOf(item.name.substringBeforeLast('.')) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showRename = false },
+            title = { Text("Ganti nama") },
+            text = {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it },
+                    label = { Text("Nama baru") }, singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRename = false
+                    scope.launch {
+                        status = MediaOps.rename(context, item, name)
+                            ?: "Nama diganti. Muat ulang untuk melihatnya."
+                        vm.reload()
+                    }
+                }) { Text("Simpan") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRename = false }) { Text("Batal") }
+            },
+        )
+    }
+
+    if (showMoveCopy) {
+        var newAlbum by remember { mutableStateOf("") }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showMoveCopy = false },
+            title = { Text("Pindah / salin ke album") },
+            text = {
+                Column(
+                    Modifier
+                        .height(420.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    albums.filter { it.bucketId != item.bucketId }.forEach { album ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(album.name, Modifier.weight(1f), maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                            TextButton(onClick = {
+                                showMoveCopy = false
+                                scope.launch {
+                                    val path = album.items.firstOrNull()?.relativePath
+                                        ?.ifBlank { MediaOps.albumPath(album.name) }
+                                        ?: MediaOps.albumPath(album.name)
+                                    status = MediaOps.moveToFolder(context, item, path)
+                                        ?: "Dipindah ke ${album.name}."
+                                    vm.reload()
+                                }
+                            }) { Text("Pindah") }
+                            TextButton(onClick = {
+                                showMoveCopy = false
+                                scope.launch {
+                                    val path = album.items.firstOrNull()?.relativePath
+                                        ?.ifBlank { MediaOps.albumPath(album.name) }
+                                        ?: MediaOps.albumPath(album.name)
+                                    status = MediaOps.copyToFolder(context, item, path)
+                                        ?: "Disalin ke ${album.name}."
+                                    vm.reload()
+                                }
+                            }) { Text("Salin") }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = newAlbum, onValueChange = { newAlbum = it },
+                        label = { Text("Album baru (nama folder)") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row {
+                        TextButton(
+                            enabled = newAlbum.isNotBlank(),
+                            onClick = {
+                                showMoveCopy = false
+                                scope.launch {
+                                    status = MediaOps.moveToFolder(
+                                        context, item, MediaOps.albumPath(newAlbum),
+                                    ) ?: "Dipindah ke album baru $newAlbum."
+                                    vm.reload()
+                                }
+                            },
+                        ) { Text("Pindah ke baru") }
+                        TextButton(
+                            enabled = newAlbum.isNotBlank(),
+                            onClick = {
+                                showMoveCopy = false
+                                scope.launch {
+                                    status = MediaOps.copyToFolder(
+                                        context, item, MediaOps.albumPath(newAlbum),
+                                    ) ?: "Disalin ke album baru $newAlbum."
+                                    vm.reload()
+                                }
+                            },
+                        ) { Text("Salin ke baru") }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showMoveCopy = false }) { Text("Tutup") }
+            },
+        )
+    }
+}

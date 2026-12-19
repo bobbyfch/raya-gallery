@@ -1,0 +1,1814 @@
+package com.limaraya.raya.feature.vault
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.graphics.Bitmap
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.net.Uri
+import android.provider.MediaStore
+import android.view.WindowManager
+import android.widget.MediaController
+import android.widget.VideoView
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.limaraya.raya.R
+import com.limaraya.raya.data.AppLock
+import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.VaultItem
+import com.limaraya.raya.data.VaultStore
+import com.limaraya.raya.data.formatDuration
+import com.limaraya.raya.data.formatSize
+import com.limaraya.raya.data.fullDateLabel
+import com.limaraya.raya.ui.components.FlowerMotif
+import com.limaraya.raya.ui.components.MediaThumb
+import com.limaraya.raya.ui.components.RayaIcon
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * Layar Vault terenkripsi.
+ *
+ * - Gerbang PIN (buat pertama kali dengan konfirmasi) dan/atau biometrik
+ *   platform; perangkat tanpa biometrik cukup PIN.
+ * - FLAG_SECURE selalu selama layar ini terbuka (screenshot/rekaman dan
+ *   pratinjau recents diblokir), dilepas saat keluar. Kunci lagi otomatis
+ *   saat composable keluar karena state terbuka tidak disimpan di mana pun.
+ * - Tambah dari library: enkripsi + verifikasi dulu, baru minta hapus
+ *   asli lewat dialog sistem; menolak hapus berarti item vault tetap ada
+ *   dan status "asli masih di library" ditampilkan apa adanya.
+ * - Ekspor/impor `.rayavault` berkatasandi untuk pindah perangkat.
+ *
+ * Catatan koordinator: biometrik butuh izin normal USE_BIOMETRIC di
+ * manifest; tanpa itu prompt gagal dan layar jatuh ke PIN saja dengan aman.
+ */
+@Composable
+fun VaultScreen(
+    items: List<MediaItem>,
+    onBack: () -> Unit,
+    onChanged: () -> Unit,
+    blockScreenshot: Boolean = true,
+    keepSecureAfterExit: Boolean = false,
+    confirmPermanentDelete: Boolean = true,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val activity = remember(context) { context.findActivity() }
+
+    // FLAG_SECURE selama vault terbuka; lepas saat keluar layar.
+    val keepSecure by rememberUpdatedState(keepSecureAfterExit)
+    DisposableEffect(activity, blockScreenshot) {
+        if (blockScreenshot) {
+            activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        onDispose {
+            if (!keepSecure) {
+                activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+    }
+    // Temp plaintext hanya dibersihkan saat benar-benar keluar layar,
+    // bukan tiap perubahan kunci DisposableEffect di atas.
+    DisposableEffect(Unit) {
+        onDispose { VaultStore.clearTemp(context) }
+    }
+
+    var unlocked by remember { mutableStateOf(false) }
+    var hasPin by remember { mutableStateOf(AppLock.hasPin(context)) }
+    var vaultItems by remember { mutableStateOf<List<VaultItem>?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var showPicker by remember { mutableStateOf(false) }
+    var viewerItem by remember { mutableStateOf<VaultItem?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var showChangePinDialog by remember { mutableStateOf(false) }
+    var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingExportPassword by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // Dialog sistem (hapus asli / SAF) membuat activity berhenti;
+    // itu bukan alasan mengunci di tengah alur.
+    var expectingSystemUi by remember { mutableStateOf(false) }
+    val thumbCache = remember { mutableStateMapOf<String, Bitmap>() }
+    val thumbFailed = remember { mutableSetOf<String>() }
+
+    // Auto-lock: aplikasi ke background (bukan dialog sistem) =
+    // vault terkunci lagi, thumbnail + temp plaintext dibuang.
+    val unlockedNow by rememberUpdatedState(unlocked)
+    val expectingNow by rememberUpdatedState(expectingSystemUi)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP &&
+                unlockedNow && !expectingNow
+            ) {
+                unlocked = false
+                vaultItems = null
+                viewerItem = null
+                showPicker = false
+                thumbCache.clear()
+                thumbFailed.clear()
+                VaultStore.clearTemp(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    suspend fun reload() {
+        vaultItems = withContext(Dispatchers.IO) {
+            runCatching { VaultStore.list(context) }.getOrElse {
+                status = "Metadata vault tidak bisa dibaca. " +
+                    "Berkas mungkin rusak atau kunci perangkat berubah."
+                emptyList()
+            }
+        }
+    }
+
+    LaunchedEffect(unlocked) {
+        if (unlocked) reload()
+    }
+
+    // --- Launcher: hapus asli sesudah masuk vault -------------------------
+    val deleteLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        expectingSystemUi = false
+        val ids = pendingDeleteIds
+        pendingDeleteIds = emptySet()
+        scope.launch {
+            if (result.resultCode == Activity.RESULT_OK) {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        VaultStore.setOriginalRemaining(
+                            context, ids, remaining = false,
+                        )
+                    }
+                }
+                status = "Berhasil masuk vault dan file asli sudah dihapus " +
+                    "dari perangkat."
+            } else {
+                // Jujur: salinan terenkripsi ada, tetapi asli masih di library.
+                status = "Masuk vault berhasil, tetapi penghapusan dibatalkan: " +
+                    "file asli masih ada di library."
+            }
+            reload()
+            onChanged()
+        }
+    }
+
+    // --- Launcher: ekspor .rayavault via SAF ------------------------------
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        expectingSystemUi = false
+        val password = pendingExportPassword
+        pendingExportPassword = null
+        if (uri == null || password == null) {
+            status = if (uri == null) {
+                "Ekspor dibatalkan."
+            } else {
+                "Ekspor batal: kata sandi hilang di tengah jalan " +
+                    "(proses aplikasi dimulai ulang). Coba lagi."
+            }
+            return@rememberLauncherForActivityResult
+        }
+        busy = "Mengenkripsi ekspor vault…"
+        scope.launch {
+            val count = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        VaultStore.exportTo(context, password, out)
+                    } ?: -1
+                }.getOrDefault(-1)
+            }
+            busy = null
+            if (count < 0) {
+                // Berkas parsial jangan ditinggal menyerupai ekspor utuh.
+                runCatching {
+                    android.provider.DocumentsContract.deleteDocument(
+                        context.contentResolver, uri,
+                    )
+                }
+            }
+            status = if (count >= 0) {
+                "Ekspor selesai: $count item dalam berkas .rayavault. " +
+                    "Simpan kata sandinya baik-baik, tanpa itu berkas tidak bisa dibuka."
+            } else {
+                "Ekspor gagal dan berkas tujuan yang tidak lengkap " +
+                    "sudah dihapus."
+            }
+        }
+    }
+
+    // --- Launcher: impor .rayavault via SAF -------------------------------
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        expectingSystemUi = false
+        if (uri != null) pendingImportUri = uri
+    }
+
+    BackHandler(enabled = viewerItem != null || showPicker) {
+        when {
+            viewerItem != null -> viewerItem = null
+            showPicker -> showPicker = false
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        when {
+            !unlocked -> PinGate(
+                setup = !hasPin,
+                onBack = onBack,
+                onUnlocked = {
+                    hasPin = true
+                    unlocked = true
+                },
+            )
+
+            showPicker -> VaultPicker(
+                items = items,
+                busy = busy != null,
+                onClose = { showPicker = false },
+                onConfirm = { selected ->
+                    showPicker = false
+                    busy = "Mengenkripsi ke vault…"
+                    scope.launch {
+                        val added = ArrayList<Pair<VaultItem, Uri>>()
+                        var failed = 0
+                        selected.forEachIndexed { index, media ->
+                            busy = "Mengenkripsi ${index + 1} dari ${selected.size}…"
+                            val vaultItem = withContext(Dispatchers.IO) {
+                                VaultStore.add(context, media)
+                            }
+                            if (vaultItem == null) failed++ else {
+                                added += vaultItem to media.uri
+                            }
+                        }
+                        busy = null
+                        reload()
+                        onChanged()
+                        if (added.isEmpty()) {
+                            status = "Gagal memasukkan ke vault. " +
+                                "File asli tidak disentuh."
+                        } else {
+                            if (failed > 0) {
+                                status = "$failed item gagal dienkripsi dan " +
+                                    "tetap di library."
+                            }
+                            // Enkripsi terverifikasi; sekarang minta sistem
+                            // menghapus file asli (dialog konfirmasi Android).
+                            pendingDeleteIds = added.map { it.first.id }.toSet()
+                            expectingSystemUi = true
+                            runCatching {
+                                val pendingIntent = MediaStore.createDeleteRequest(
+                                    context.contentResolver,
+                                    added.map { it.second },
+                                )
+                                deleteLauncher.launch(
+                                    IntentSenderRequest.Builder(
+                                        pendingIntent.intentSender,
+                                    ).build(),
+                                )
+                            }.onFailure {
+                                expectingSystemUi = false
+                                pendingDeleteIds = emptySet()
+                                status = "Masuk vault berhasil, tetapi permintaan " +
+                                    "hapus asli gagal dibuat: file asli masih " +
+                                    "ada di library."
+                            }
+                        }
+                    }
+                },
+            )
+
+            else -> Column(Modifier.fillMaxSize()) {
+                // --- Bilah atas -------------------------------------------
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack) {
+                        RayaIcon(R.drawable.ic_arrow_back, "Kembali")
+                    }
+                    RayaIcon(
+                        R.drawable.ic_shield,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Vault",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            vaultItems?.let { "${it.size} item terenkripsi" }
+                                ?: "Memuat…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            RayaIcon(R.drawable.ic_more_vert, "Menu vault")
+                        }
+                        DropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Tambah dari library") },
+                                onClick = { menuOpen = false; showPicker = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Ekspor vault (.rayavault)") },
+                                onClick = { menuOpen = false; showExportDialog = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Impor vault") },
+                                onClick = {
+                                    menuOpen = false
+                                    expectingSystemUi = true
+                                    importLauncher.launch(arrayOf("*/*"))
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Ganti PIN") },
+                                onClick = { menuOpen = false; showChangePinDialog = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Kunci sekarang") },
+                                onClick = {
+                                    menuOpen = false
+                                    unlocked = false
+                                    vaultItems = null
+                                    viewerItem = null
+                                    thumbCache.clear()
+                                    thumbFailed.clear()
+                                    VaultStore.clearTemp(context)
+                                },
+                            )
+                        }
+                    }
+                }
+
+                status?.let { message ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                message,
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            IconButton(onClick = { status = null }) {
+                                RayaIcon(R.drawable.ic_close, "Tutup pesan")
+                            }
+                        }
+                    }
+                }
+
+                // --- Isi ---------------------------------------------------
+                val current = vaultItems
+                when {
+                    current == null -> Box(
+                        Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                    current.isEmpty() -> VaultEmptyState(
+                        onAdd = { showPicker = true },
+                    )
+                    else -> LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        items(current, key = { it.id }) { item ->
+                            VaultCell(
+                                item = item,
+                                cache = thumbCache,
+                                failed = thumbFailed,
+                                onClick = { viewerItem = item },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (unlocked && !showPicker && viewerItem == null) {
+            ExtendedFloatingActionButton(
+                onClick = { showPicker = true },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(20.dp),
+                icon = {
+                    RayaIcon(
+                        R.drawable.ic_visibility_off,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+                text = { Text("Tambah ke Vault") },
+            )
+        }
+
+        // --- Viewer --------------------------------------------------------
+        viewerItem?.let { item ->
+            VaultViewer(
+                item = item,
+                busy = busy != null,
+                confirmPermanentDelete = confirmPermanentDelete,
+                onClose = { viewerItem = null },
+                onRestore = {
+                    busy = "Mengeluarkan dari vault…"
+                    scope.launch {
+                        val uri = withContext(Dispatchers.IO) {
+                            VaultStore.restore(context, item)
+                        }
+                        busy = null
+                        if (uri != null) {
+                            viewerItem = null
+                            thumbCache.remove(item.id)
+                            status = "Sudah dikeluarkan ke " +
+                                if (item.isVideo) "Movies/Raya." else "Pictures/Raya."
+                            reload()
+                            onChanged()
+                        } else {
+                            status = "Gagal mengeluarkan dari vault. " +
+                                "Item tetap aman di vault."
+                        }
+                    }
+                },
+                onDelete = {
+                    busy = "Menghapus dari vault…"
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            VaultStore.delete(context, item)
+                        }
+                        busy = null
+                        if (ok) {
+                            viewerItem = null
+                            thumbCache.remove(item.id)
+                            status = "Terhapus permanen dari vault."
+                            reload()
+                            onChanged()
+                        } else {
+                            status = "Gagal menghapus dari vault."
+                        }
+                    }
+                },
+            )
+        }
+
+        // --- Dialog ekspor -------------------------------------------------
+        if (showExportDialog) {
+            ExportPasswordDialog(
+                onDismiss = { showExportDialog = false },
+                onConfirm = { password ->
+                    showExportDialog = false
+                    if (vaultItems.isNullOrEmpty()) {
+                        status = "Vault kosong, tidak ada yang diekspor."
+                    } else {
+                        pendingExportPassword = password
+                        expectingSystemUi = true
+                        exportLauncher.launch("raya-vault.rayavault")
+                    }
+                },
+            )
+        }
+
+        // --- Dialog impor --------------------------------------------------
+        pendingImportUri?.let { uri ->
+            ImportPasswordDialog(
+                onDismiss = { pendingImportUri = null },
+                onConfirm = { password ->
+                    pendingImportUri = null
+                    busy = "Membuka berkas vault…"
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                context.contentResolver.openInputStream(uri)?.use { input ->
+                                    VaultStore.importFrom(context, password, input)
+                                }
+                            }.getOrNull()
+                        }
+                        busy = null
+                        if (result == null) {
+                            status = "Impor gagal: kata sandi salah atau berkas " +
+                                "bukan .rayavault yang valid."
+                        } else {
+                            status = buildString {
+                                append("Impor selesai: ${result.first} item masuk vault")
+                                if (result.second > 0) {
+                                    append(", ${result.second} dilewati " +
+                                        "(sudah ada atau rusak)")
+                                }
+                                append(".")
+                            }
+                            reload()
+                            onChanged()
+                        }
+                    }
+                },
+            )
+        }
+
+        // --- Dialog ganti PIN ----------------------------------------------
+        if (showChangePinDialog) {
+            ChangePinDialog(
+                onDismiss = { showChangePinDialog = false },
+                onDone = { message ->
+                    showChangePinDialog = false
+                    status = message
+                },
+            )
+        }
+
+        // --- Overlay sibuk ---------------------------------------------------
+        if (unlocked) busy?.let { message ->
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(shape = RoundedCornerShape(20.dp)) {
+                    Row(
+                        Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                        Text(message, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Gerbang PIN + biometrik
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun PinGate(
+    setup: Boolean,
+    onBack: () -> Unit,
+    onUnlocked: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pin by remember { mutableStateOf("") }
+    var firstPin by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    var lockoutMs by remember { mutableStateOf(AppLock.lockoutRemainingMs(context)) }
+    val biometricAvailable = remember { isBiometricAvailable(context) }
+
+    LaunchedEffect(lockoutMs) {
+        while (lockoutMs > 0) {
+            delay(500)
+            lockoutMs = AppLock.lockoutRemainingMs(context)
+        }
+    }
+
+    // Prompt biometrik dibatalkan saat gerbang ditinggalkan, supaya
+    // tidak muncul di atas layar lain / membuka vault sesudah keluar.
+    val biometricSignal = remember { android.os.CancellationSignal() }
+    DisposableEffect(Unit) {
+        onDispose { runCatching { biometricSignal.cancel() } }
+    }
+    // Tawarkan biometrik sekali saat gerbang muncul (bukan saat buat PIN).
+    LaunchedEffect(Unit) {
+        if (!setup && biometricAvailable) {
+            promptBiometric(
+                context, onSuccess = onUnlocked, onError = { },
+                signal = biometricSignal,
+            )
+        }
+    }
+
+    fun submit() {
+        if (pin.length < 4 || checking) return
+        error = null
+        when {
+            setup && firstPin == null -> {
+                firstPin = pin
+                pin = ""
+            }
+            setup -> {
+                if (pin != firstPin) {
+                    error = "PIN konfirmasi tidak sama. Ulangi dari awal."
+                    firstPin = null
+                    pin = ""
+                } else {
+                    checking = true
+                    scope.launch {
+                        val saved = runCatching {
+                            withContext(Dispatchers.IO) {
+                                AppLock.setPin(context, pin)
+                            }
+                        }.isSuccess
+                        checking = false
+                        if (saved) {
+                            onUnlocked()
+                        } else {
+                            error = "PIN gagal disimpan. Coba lagi."
+                            firstPin = null
+                            pin = ""
+                        }
+                    }
+                }
+            }
+            else -> {
+                checking = true
+                scope.launch {
+                    val ok = runCatching {
+                        withContext(Dispatchers.IO) {
+                            AppLock.verifyPin(context, pin)
+                        }
+                    }.getOrDefault(false)
+                    checking = false
+                    if (ok) {
+                        onUnlocked()
+                    } else {
+                        pin = ""
+                        lockoutMs = AppLock.lockoutRemainingMs(context)
+                        error = if (lockoutMs > 0) {
+                            "Terlalu banyak PIN salah. Coba lagi dalam " +
+                                "${(lockoutMs / 1000).coerceAtLeast(1)} detik."
+                        } else {
+                            "PIN salah."
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 28.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                RayaIcon(R.drawable.ic_arrow_back, "Kembali")
+            }
+            Spacer(Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(12.dp))
+        FlowerMotif(Modifier.size(72.dp), alpha = 0.9f)
+        Spacer(Modifier.height(16.dp))
+        RayaIcon(
+            R.drawable.ic_shield,
+            contentDescription = null,
+            modifier = Modifier.size(30.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            when {
+                setup && firstPin == null -> "Buat PIN Vault"
+                setup -> "Ulangi PIN Vault"
+                else -> "Vault terkunci"
+            },
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (setup) {
+                "PIN 4–8 angka untuk membuka vault. Isi vault terenkripsi " +
+                    "di perangkat ini dan tidak pernah meninggalkan HP."
+            } else {
+                "Masukkan PIN untuk membuka vault."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(26.dp))
+
+        // Titik PIN
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            repeat(8) { index ->
+                Box(
+                    Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (index < pin.length) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                        )
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant,
+                            CircleShape,
+                        ),
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) {
+            when {
+                checking -> CircularProgressIndicator(
+                    Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                )
+                lockoutMs > 0 && !setup -> Text(
+                    "Terkunci sementara, coba lagi dalam " +
+                        "${(lockoutMs / 1000).coerceAtLeast(1)} detik.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                error != null -> Text(
+                    error!!,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        // Papan angka
+        val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫")
+        keys.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                row.forEach { key ->
+                    Box(
+                        Modifier
+                            .size(72.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (key.isEmpty()) {
+                                    Color.Transparent
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                        .copy(alpha = 0.55f)
+                                },
+                            )
+                            .clickable(enabled = key.isNotEmpty() && !checking) {
+                                error = null
+                                pin = when (key) {
+                                    "⌫" -> pin.dropLast(1)
+                                    else -> if (pin.length < 8) pin + key else pin
+                                }
+                            }
+                            .semantics {
+                                contentDescription = when (key) {
+                                    "⌫" -> "Hapus angka"
+                                    "" -> ""
+                                    else -> "Angka $key"
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (key.isNotEmpty()) {
+                            Text(key, style = MaterialTheme.typography.headlineSmall)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+
+        Button(
+            onClick = { submit() },
+            enabled = pin.length >= 4 && !checking && (setup || lockoutMs <= 0),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+        ) {
+            Text(
+                when {
+                    setup && firstPin == null -> "Lanjut"
+                    setup -> "Simpan PIN & buka vault"
+                    else -> "Buka vault"
+                },
+            )
+        }
+
+        if (!setup && biometricAvailable) {
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = {
+                    promptBiometric(
+                        context,
+                        onSuccess = onUnlocked,
+                        onError = { error = "Biometrik gagal, pakai PIN saja." },
+                        signal = biometricSignal,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+            ) {
+                RayaIcon(
+                    R.drawable.ic_verified_user,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.size(8.dp))
+                Text("Pakai biometrik")
+            }
+        }
+    }
+}
+
+private fun Context.findActivity(): Activity? {
+    var current: Context = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
+}
+
+private fun isBiometricAvailable(context: Context): Boolean = runCatching {
+    val manager = context.getSystemService(BiometricManager::class.java)
+        ?: return false
+    manager.canAuthenticate(
+        BiometricManager.Authenticators.BIOMETRIC_STRONG or
+            BiometricManager.Authenticators.BIOMETRIC_WEAK,
+    ) == BiometricManager.BIOMETRIC_SUCCESS
+}.getOrDefault(false)
+
+/**
+ * Prompt biometrik platform (tanpa androidx.biometric). Kegagalan apa pun
+ * — termasuk izin USE_BIOMETRIC yang belum ada di manifest — jatuh ke PIN.
+ */
+private fun promptBiometric(
+    context: Context,
+    onSuccess: () -> Unit,
+    onError: () -> Unit,
+    signal: android.os.CancellationSignal = android.os.CancellationSignal(),
+) {
+    runCatching {
+        val executor = ContextCompat.getMainExecutor(context)
+        val prompt = BiometricPrompt.Builder(context)
+            .setTitle("Buka Vault")
+            .setSubtitle("Verifikasi biometrik untuk membuka vault")
+            .setAllowedAuthenticators(
+                BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK,
+            )
+            .setNegativeButton("Pakai PIN", executor) { _, _ -> }
+            .build()
+        prompt.authenticate(
+            signal,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(
+                    result: BiometricPrompt.AuthenticationResult?,
+                ) {
+                    onSuccess()
+                }
+
+                override fun onAuthenticationError(
+                    errorCode: Int,
+                    errString: CharSequence?,
+                ) {
+                    // Pengguna memilih PIN / membatalkan: bukan error keras.
+                    if (errorCode != 13 /* ERROR_NEGATIVE_BUTTON */ &&
+                        errorCode != 10 /* USER_CANCELED */ &&
+                        errorCode != 5 /* CANCELED */
+                    ) {
+                        onError()
+                    }
+                }
+            },
+        )
+    }.onFailure { onError() }
+}
+
+// ---------------------------------------------------------------------------
+// Grid vault + empty state
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun VaultEmptyState(onAdd: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        FlowerMotif(Modifier.size(96.dp), alpha = 0.85f)
+        Spacer(Modifier.height(18.dp))
+        Text(
+            "Vault masih kosong",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Foto dan video yang masuk vault dienkripsi AES-256 di " +
+                "perangkat ini, lalu file aslinya dihapus dari library. " +
+                "Tanpa PIN/biometrik, isinya tidak bisa dibuka dari Raya.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(20.dp))
+        Button(onClick = onAdd) {
+            RayaIcon(
+                R.drawable.ic_photo_album,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onPrimary,
+            )
+            Spacer(Modifier.size(8.dp))
+            Text("Pilih dari library")
+        }
+    }
+}
+
+@Composable
+private fun VaultCell(
+    item: VaultItem,
+    cache: MutableMap<String, Bitmap>,
+    failed: MutableSet<String>,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val thumb by produceState<Bitmap?>(initialValue = cache[item.id], key1 = item.id) {
+        // Negative cache: item rusak tidak didekripsi ulang tiap
+        // sel masuk layar lagi.
+        if (value == null && item.id !in failed) {
+            val bitmap = withContext(Dispatchers.IO) {
+                VaultStore.thumbnail(context, item)
+            }
+            if (bitmap == null) {
+                failed.add(item.id)
+            } else {
+                // Evict tertua, bukan clear semua (thrash dekripsi ulang).
+                while (cache.size >= 90) {
+                    val oldest = cache.keys.firstOrNull() ?: break
+                    cache.remove(oldest)
+                }
+                cache[item.id] = bitmap
+                value = bitmap
+            }
+        }
+    }
+    Box(
+        Modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(4.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick),
+    ) {
+        val bitmap = thumb
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = item.name,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            RayaIcon(
+                if (item.isVideo) R.drawable.ic_movie else R.drawable.ic_photo,
+                contentDescription = item.name,
+                modifier = Modifier
+                    .size(34.dp)
+                    .align(Alignment.Center),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (item.isVideo) {
+            Row(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(5.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RayaIcon(
+                    R.drawable.ic_play_arrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(13.dp),
+                    tint = Color.White,
+                )
+                Text(
+                    formatDuration(item.durationMs),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+        if (item.originalRemaining) {
+            Row(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(5.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.errorContainer)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RayaIcon(
+                    R.drawable.ic_info,
+                    contentDescription = null,
+                    modifier = Modifier.size(13.dp),
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Spacer(Modifier.size(3.dp))
+                Text(
+                    "Asli masih ada",
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Picker tambah ke vault
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun VaultPicker(
+    items: List<MediaItem>,
+    busy: Boolean,
+    onClose: () -> Unit,
+    onConfirm: (List<MediaItem>) -> Unit,
+) {
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showConfirm by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onClose) {
+                RayaIcon(R.drawable.ic_close, "Tutup pilihan")
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Pilih untuk Vault",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    if (selected.isEmpty()) {
+                        "Ketuk foto/video yang mau disembunyikan"
+                    } else {
+                        "${selected.size} terpilih"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        if (items.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    "Library kosong, tidak ada yang bisa dimasukkan.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                items(items, key = { it.key }) { media ->
+                    val isSelected = media.key in selected
+                    Box(
+                        Modifier
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable {
+                                selected = if (isSelected) {
+                                    selected - media.key
+                                } else {
+                                    selected + media.key
+                                }
+                            },
+                    ) {
+                        MediaThumb(media, Modifier.fillMaxSize())
+                        if (isSelected) {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        MaterialTheme.colorScheme.primary
+                                            .copy(alpha = 0.28f),
+                                    )
+                                    .border(
+                                        3.dp,
+                                        MaterialTheme.colorScheme.primary,
+                                        RoundedCornerShape(4.dp),
+                                    ),
+                            )
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                RayaIcon(
+                                    R.drawable.ic_check,
+                                    contentDescription = "Terpilih",
+                                    modifier = Modifier.size(17.dp),
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Button(
+            onClick = { showConfirm = true },
+            enabled = selected.isNotEmpty() && !busy,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+                .height(52.dp),
+        ) {
+            RayaIcon(
+                R.drawable.ic_shield,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onPrimary,
+            )
+            Spacer(Modifier.size(8.dp))
+            Text(
+                if (selected.isEmpty()) {
+                    "Tambahkan ke Vault"
+                } else {
+                    "Tambahkan ${selected.size} ke Vault"
+                },
+            )
+        }
+    }
+
+    if (showConfirm) {
+        AlertDialog(
+            onDismissRequest = { showConfirm = false },
+            icon = {
+                RayaIcon(
+                    R.drawable.ic_shield,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            },
+            title = { Text("Masukkan ${selected.size} item ke Vault?") },
+            text = {
+                Text(
+                    "Item akan dienkripsi dan diverifikasi dulu. Sesudah itu " +
+                        "file asli dihapus dari perangkat — Android akan " +
+                        "meminta konfirmasi hapus sekali lagi.\n\n" +
+                        "Kalau penghapusan dibatalkan, salinan terenkripsi " +
+                        "tetap ada di vault dan file asli tetap di library " +
+                        "(ditandai apa adanya).",
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showConfirm = false
+                        onConfirm(items.filter { it.key in selected })
+                    },
+                ) { Text("Enkripsi & hapus asli") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirm = false }) { Text("Batal") }
+            },
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Viewer item vault
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun VaultViewer(
+    item: VaultItem,
+    busy: Boolean,
+    confirmPermanentDelete: Boolean = true,
+    onClose: () -> Unit,
+    onRestore: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val context = LocalContext.current
+    var confirmRestore by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var videoTemp by remember(item.id) { mutableStateOf<File?>(null) }
+    var loadFailed by remember(item.id) { mutableStateOf(false) }
+
+    val photo by produceState<Bitmap?>(initialValue = null, key1 = item.id) {
+        if (!item.isVideo) {
+            value = withContext(Dispatchers.IO) {
+                VaultStore.fullPhoto(context, item)
+            }
+            if (value == null) loadFailed = true
+        }
+    }
+
+    LaunchedEffect(item.id) {
+        if (item.isVideo) {
+            // Video diputar dari temp privat hasil dekripsi; dihapus saat
+            // viewer ditutup (lihat DisposableEffect di bawah).
+            videoTemp = withContext(Dispatchers.IO) {
+                VaultStore.decryptToTemp(context, item)
+            }
+            if (videoTemp == null) loadFailed = true
+        }
+    }
+    DisposableEffect(item.id) {
+        onDispose {
+            videoTemp?.delete()
+            videoTemp = null
+        }
+    }
+    var videoView by remember(item.id) { mutableStateOf<VideoView?>(null) }
+    val viewerLifecycle = LocalLifecycleOwner.current
+    DisposableEffect(viewerLifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                videoView?.takeIf { it.isPlaying }?.pause()
+            }
+        }
+        viewerLifecycle.lifecycle.addObserver(observer)
+        onDispose { viewerLifecycle.lifecycle.removeObserver(observer) }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black),
+    ) {
+        when {
+            loadFailed -> Column(
+                Modifier
+                    .align(Alignment.Center)
+                    .padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                RayaIcon(
+                    R.drawable.ic_info,
+                    contentDescription = null,
+                    modifier = Modifier.size(36.dp),
+                    tint = Color.White,
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Item ini tidak bisa didekripsi. Berkas vault mungkin " +
+                        "rusak atau kunci perangkat sudah berubah.",
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            item.isVideo -> {
+                val temp = videoTemp
+                if (temp == null) {
+                    CircularProgressIndicator(
+                        Modifier.align(Alignment.Center),
+                        color = Color.White,
+                    )
+                } else {
+                    AndroidView(
+                        factory = { ctx ->
+                            VideoView(ctx).apply {
+                                videoView = this
+                                setVideoPath(temp.absolutePath)
+                                setMediaController(
+                                    MediaController(ctx).also { it.setAnchorView(this) },
+                                )
+                                setOnPreparedListener { it.start() }
+                                setOnErrorListener { _, _, _ ->
+                                    loadFailed = true
+                                    true
+                                }
+                            }
+                        },
+                        onRelease = { view ->
+                            view.stopPlayback()
+                            view.setMediaController(null)
+                            if (videoView === view) videoView = null
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+            photo != null -> Image(
+                bitmap = photo!!.asImageBitmap(),
+                contentDescription = item.name,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
+            )
+            else -> CircularProgressIndicator(
+                Modifier.align(Alignment.Center),
+                color = Color.White,
+            )
+        }
+
+        // Bilah atas viewer
+        Row(
+            Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.45f))
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onClose) {
+                RayaIcon(
+                    R.drawable.ic_arrow_back,
+                    "Kembali ke vault",
+                    tint = Color.White,
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    item.name,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    buildString {
+                        append(formatSize(item.sizeBytes))
+                        if (item.dateMs > 0) append(" · ${fullDateLabel(item.dateMs)}")
+                        if (item.isVideo) append(" · ${formatDuration(item.durationMs)}")
+                        if (item.width > 0 && item.height > 0) {
+                            append(" · ${item.width}×${item.height}")
+                        }
+                    },
+                    color = Color.White.copy(alpha = 0.75f),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        // Aksi bawah viewer
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.45f))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            if (item.originalRemaining) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RayaIcon(
+                        R.drawable.ic_info,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp),
+                        tint = MaterialTheme.colorScheme.errorContainer,
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        "File asli item ini masih ada di library.",
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(
+                    onClick = { confirmRestore = true },
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    RayaIcon(
+                        R.drawable.ic_restore_from_trash,
+                        contentDescription = null,
+                        modifier = Modifier.size(19.dp),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(Modifier.size(7.dp))
+                    Text("Keluarkan")
+                }
+                OutlinedButton(
+                    onClick = { if (confirmPermanentDelete) confirmDelete = true else onDelete() },
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    RayaIcon(
+                        R.drawable.ic_delete_forever,
+                        contentDescription = null,
+                        modifier = Modifier.size(19.dp),
+                        tint = Color.White,
+                    )
+                    Spacer(Modifier.size(7.dp))
+                    Text("Hapus permanen", color = Color.White)
+                }
+            }
+        }
+    }
+
+    if (confirmRestore) {
+        AlertDialog(
+            onDismissRequest = { confirmRestore = false },
+            title = { Text("Keluarkan dari Vault?") },
+            text = {
+                Text(
+                    "Item didekripsi dan disimpan ke " +
+                        (if (item.isVideo) "Movies/Raya" else "Pictures/Raya") +
+                        ", lalu salinan terenkripsinya dihapus dari vault. " +
+                        "Sesudah keluar, file terlihat lagi di library.",
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmRestore = false
+                        onRestore()
+                    },
+                ) { Text("Keluarkan") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRestore = false }) { Text("Batal") }
+            },
+        )
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            icon = {
+                RayaIcon(
+                    R.drawable.ic_delete_forever,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            title = { Text("Hapus permanen dari Vault?") },
+            text = {
+                Text(
+                    "Salinan terenkripsi \"${item.name}\" dihapus selamanya " +
+                        "dan tidak bisa dipulihkan" +
+                        if (item.originalRemaining) {
+                            ". File asli di library tidak ikut terhapus."
+                        } else {
+                            ", termasuk dari ekspor lama yang belum dibuat."
+                        },
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmDelete = false
+                        onDelete()
+                    },
+                ) { Text("Hapus permanen") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Batal") }
+            },
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Dialog kata sandi ekspor/impor + ganti PIN
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun ExportPasswordDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    val valid = password.length >= 8 && password == confirm
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            RayaIcon(
+                R.drawable.ic_shield,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        },
+        title = { Text("Ekspor Vault") },
+        text = {
+            Column {
+                Text(
+                    "Seluruh vault dienkripsi ulang ke satu berkas " +
+                        ".rayavault dengan kata sandi ini, supaya bisa " +
+                        "diimpor di perangkat lain. Kata sandi tidak " +
+                        "disimpan di mana pun — lupa berarti berkas tidak " +
+                        "bisa dibuka selamanya.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(14.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Kata sandi ekspor (min. 8 karakter)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = confirm,
+                    onValueChange = { confirm = it },
+                    label = { Text("Ulangi kata sandi") },
+                    singleLine = true,
+                    isError = confirm.isNotEmpty() && confirm != password,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(password) },
+                enabled = valid,
+            ) { Text("Pilih lokasi & ekspor") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Batal") }
+        },
+    )
+}
+
+@Composable
+private fun ImportPasswordDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var password by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            RayaIcon(
+                R.drawable.ic_verified_user,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        },
+        title = { Text("Impor Vault") },
+        text = {
+            Column {
+                Text(
+                    "Masukkan kata sandi yang dipakai saat berkas " +
+                        ".rayavault ini diekspor. Item yang sudah ada di " +
+                        "vault ini akan dilewati.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(14.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Kata sandi ekspor") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(password) },
+                enabled = password.isNotEmpty(),
+            ) { Text("Impor") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Batal") }
+        },
+    )
+}
+
+@Composable
+private fun ChangePinDialog(
+    onDismiss: () -> Unit,
+    onDone: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var oldPin by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    val valid = oldPin.length >= 4 && newPin.length in 4..8 &&
+        newPin == confirmPin && !checking
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ganti PIN Vault") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = oldPin,
+                    onValueChange = { oldPin = it.filter(Char::isDigit).take(8) },
+                    label = { Text("PIN lama") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.NumberPassword,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = newPin,
+                    onValueChange = { newPin = it.filter(Char::isDigit).take(8) },
+                    label = { Text("PIN baru (4–8 angka)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.NumberPassword,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = confirmPin,
+                    onValueChange = { confirmPin = it.filter(Char::isDigit).take(8) },
+                    label = { Text("Ulangi PIN baru") },
+                    singleLine = true,
+                    isError = confirmPin.isNotEmpty() && confirmPin != newPin,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.NumberPassword,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                error?.let {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = valid,
+                onClick = {
+                    checking = true
+                    error = null
+                    scope.launch {
+                        val ok = runCatching {
+                            withContext(Dispatchers.IO) {
+                                if (AppLock.verifyPin(context, oldPin)) {
+                                    AppLock.setPin(context, newPin)
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                        }.getOrDefault(false)
+                        checking = false
+                        if (ok) {
+                            onDone("PIN Vault sudah diganti.")
+                        } else {
+                            val lockout = AppLock.lockoutRemainingMs(context)
+                            error = if (lockout > 0) {
+                                "Terlalu banyak PIN salah. Coba lagi " +
+                                    "dalam ${(lockout / 1000).coerceAtLeast(1)} detik."
+                            } else {
+                                "PIN lama salah."
+                            }
+                        }
+                    }
+                },
+            ) { Text("Ganti PIN") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Batal") }
+        },
+    )
+}

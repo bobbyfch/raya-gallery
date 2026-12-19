@@ -1,0 +1,663 @@
+package com.limaraya.raya.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore by preferencesDataStore(name = "raya")
+
+enum class ThemeMode(val label: String) {
+    Sistem("Sistem"),
+    Terang("Terang"),
+    Gelap("Gelap"),
+    Amoled("AMOLED"),
+}
+
+enum class AccentMode(val label: String) {
+    MaterialYou("Material You"),
+    Limaraya("Biru Limaraya"),
+    Burgundy("Burgundy"),
+    Olive("Olive"),
+    Ungu("Ungu"),
+    Oranye("Oranye"),
+    Kustom("Kustom"),
+}
+
+enum class ShareMode(val label: String) {
+    Asli("Asli"),
+    Aman("Aman"),
+    AmanPlus("Aman+"),
+}
+
+enum class MotionMode(val label: String) {
+    Penuh("Penuh"),
+    Ringan("Ringan"),
+    Mati("Mati"),
+}
+
+enum class DoubleTapAction(val label: String) {
+    Zoom("Zoom"),
+    Favorit("Favorit"),
+}
+
+enum class GridLayoutMode(val label: String) {
+    Grid("Grid"),
+    Mosaic("Mosaic"),
+}
+
+enum class DateHeaderStyle(val label: String) {
+    Lengkap("Lengkap"),
+    Ringkas("Ringkas"),
+    Sembunyi("Sembunyi"),
+}
+
+enum class ShareFormat(val label: String) {
+    Asli("Format asli"),
+    Jpeg("JPEG"),
+    WebP("WebP"),
+    Png("PNG"),
+}
+
+/** Tema gelap efektif: Sistem mengikuti sistem, AMOLED selalu gelap. */
+fun isDarkTheme(mode: ThemeMode, systemDark: Boolean): Boolean = when (mode) {
+    ThemeMode.Sistem -> systemDark
+    ThemeMode.Terang -> false
+    ThemeMode.Gelap, ThemeMode.Amoled -> true
+}
+
+/**
+ * Seed aksen ARGB untuk preset/kustom; null = skema bawaan
+ * (Material You dinamis atau biru Limaraya penuh di Theme.kt).
+ */
+fun accentSeedArgb(mode: AccentMode, customArgb: Long): Long? = when (mode) {
+    AccentMode.MaterialYou, AccentMode.Limaraya -> null
+    AccentMode.Burgundy -> 0xFF8E2A4C
+    AccentMode.Olive -> 0xFF5C6B3C
+    AccentMode.Ungu -> 0xFF6B4FA1
+    AccentMode.Oranye -> 0xFFC25E1E
+    AccentMode.Kustom -> customArgb or 0xFF000000L
+}
+
+/** Rasio aspek sel mosaic (sama dengan pola MediaGrid: id % 5). */
+fun mosaicAspectRatio(index: Int): Float = when (((index % 5) + 5) % 5) {
+    0 -> 0.75f
+    1 -> 1.25f
+    else -> 1f
+}
+
+/**
+ * Semua pengaturan kustomisasi Raya v0.3. Disimpan sebagai satu string
+ * key=value di DataStore supaya menambah field tidak butuh migrasi skema,
+ * dan ekspor/impor JSON tinggal memetakan field yang sama.
+ */
+data class RayaSettings(
+    val albumColumns: Int = 2,
+    val thumbCornerDp: Int = 2,
+    val thumbSpacingDp: Int = 2,
+    val dateHeader: DateHeaderStyle = DateHeaderStyle.Lengkap,
+    val gridLayout: GridLayoutMode = GridLayoutMode.Grid,
+    val badgeDuration: Boolean = true,
+    val badgeGps: Boolean = true,
+    val badgeAi: Boolean = true,
+    val badgeFavorite: Boolean = true,
+    val badgeFormat: Boolean = false,
+    val bottomBarLabels: Boolean = true,
+    val showMotif: Boolean = true,
+    val fontScale: Float = 1f,
+    val customAccentArgb: Long = 0xFF3D5A99,
+    val highContrast: Boolean = false,
+    val largeTouchTargets: Boolean = false,
+    val motion: MotionMode = MotionMode.Penuh,
+    val haptics: Boolean = true,
+    val hapticIntensity: Int = 2,
+    val swipeDownSensitivity: Float = 1f,
+    val doubleTapAction: DoubleTapAction = DoubleTapAction.Zoom,
+    val slideshowSeconds: Int = 4,
+    val showFilmstrip: Boolean = true,
+    val infoPanelDefault: Boolean = false,
+    val maxZoom: Float = 6f,
+    val autoplayVideo: Boolean = true,
+    val loopVideo: Boolean = false,
+    val muteVideoStart: Boolean = false,
+    val autoPip: Boolean = true,
+    val seekStepSeconds: Int = 10,
+    val gestureVolume: Boolean = true,
+    val gestureBrightness: Boolean = true,
+    val keepScreenOnVideo: Boolean = true,
+    val stripGps: Boolean = true,
+    val stripDeviceExif: Boolean = true,
+    val stripXmpIptc: Boolean = true,
+    val stripAiLabel: Boolean = true,
+    val stripFileName: Boolean = true,
+    val amanPlusMaxSide: Int = 2048,
+    val amanPlusQuality: Int = 85,
+    val amanPlusFormat: ShareFormat = ShareFormat.Jpeg,
+    val warnShareOriginalGps: Boolean = true,
+    val appLock: Boolean = false,
+    val autoLockMinutes: Int = 5,
+    val blockScreenshotVault: Boolean = true,
+    val blockScreenshotApp: Boolean = false,
+    val hideHiddenFromSearch: Boolean = true,
+    val showSmartAlbums: Boolean = true,
+    val trashShowDaysLeft: Boolean = true,
+    val confirmPermanentDelete: Boolean = true,
+    val groupByMonthPinchOut: Boolean = true,
+    val saveSearchHistory: Boolean = true,
+    val fuzzySearch: Boolean = true,
+    val thumbCacheLimitMb: Int = 256,
+) {
+    fun toMap(): Map<String, String> = linkedMapOf(
+        "albumColumns" to albumColumns.toString(),
+        "thumbCornerDp" to thumbCornerDp.toString(),
+        "thumbSpacingDp" to thumbSpacingDp.toString(),
+        "dateHeader" to dateHeader.name,
+        "gridLayout" to gridLayout.name,
+        "badgeDuration" to badgeDuration.toString(),
+        "badgeGps" to badgeGps.toString(),
+        "badgeAi" to badgeAi.toString(),
+        "badgeFavorite" to badgeFavorite.toString(),
+        "badgeFormat" to badgeFormat.toString(),
+        "bottomBarLabels" to bottomBarLabels.toString(),
+        "showMotif" to showMotif.toString(),
+        "fontScale" to fontScale.toString(),
+        "customAccentArgb" to customAccentArgb.toString(),
+        "highContrast" to highContrast.toString(),
+        "largeTouchTargets" to largeTouchTargets.toString(),
+        "motion" to motion.name,
+        "haptics" to haptics.toString(),
+        "hapticIntensity" to hapticIntensity.toString(),
+        "swipeDownSensitivity" to swipeDownSensitivity.toString(),
+        "doubleTapAction" to doubleTapAction.name,
+        "slideshowSeconds" to slideshowSeconds.toString(),
+        "showFilmstrip" to showFilmstrip.toString(),
+        "infoPanelDefault" to infoPanelDefault.toString(),
+        "maxZoom" to maxZoom.toString(),
+        "autoplayVideo" to autoplayVideo.toString(),
+        "loopVideo" to loopVideo.toString(),
+        "muteVideoStart" to muteVideoStart.toString(),
+        "autoPip" to autoPip.toString(),
+        "seekStepSeconds" to seekStepSeconds.toString(),
+        "gestureVolume" to gestureVolume.toString(),
+        "gestureBrightness" to gestureBrightness.toString(),
+        "keepScreenOnVideo" to keepScreenOnVideo.toString(),
+        "stripGps" to stripGps.toString(),
+        "stripDeviceExif" to stripDeviceExif.toString(),
+        "stripXmpIptc" to stripXmpIptc.toString(),
+        "stripAiLabel" to stripAiLabel.toString(),
+        "stripFileName" to stripFileName.toString(),
+        "amanPlusMaxSide" to amanPlusMaxSide.toString(),
+        "amanPlusQuality" to amanPlusQuality.toString(),
+        "amanPlusFormat" to amanPlusFormat.name,
+        "warnShareOriginalGps" to warnShareOriginalGps.toString(),
+        "appLock" to appLock.toString(),
+        "autoLockMinutes" to autoLockMinutes.toString(),
+        "blockScreenshotVault" to blockScreenshotVault.toString(),
+        "blockScreenshotApp" to blockScreenshotApp.toString(),
+        "hideHiddenFromSearch" to hideHiddenFromSearch.toString(),
+        "showSmartAlbums" to showSmartAlbums.toString(),
+        "trashShowDaysLeft" to trashShowDaysLeft.toString(),
+        "confirmPermanentDelete" to confirmPermanentDelete.toString(),
+        "groupByMonthPinchOut" to groupByMonthPinchOut.toString(),
+        "saveSearchHistory" to saveSearchHistory.toString(),
+        "fuzzySearch" to fuzzySearch.toString(),
+        "thumbCacheLimitMb" to thumbCacheLimitMb.toString(),
+    )
+
+    fun serialize(): String = toMap().entries.joinToString("\n") { "${it.key}=${it.value}" }
+
+    /**
+     * Ekspor JSON datar (semua nilai string). Tema/aksen/kolom/mode bagikan
+     * ikut bila diberikan, supaya cadangan benar-benar lengkap; file lama
+     * tanpa kunci itu tetap bisa diimpor (nilai di perangkat dipertahankan).
+     */
+    fun toJson(
+        themeMode: ThemeMode? = null,
+        accentMode: AccentMode? = null,
+        columns: Int? = null,
+        shareMode: ShareMode? = null,
+    ): String {
+        val map = linkedMapOf(
+            "_app" to "Raya Gallery",
+            "_kind" to "pengaturan",
+            "_version" to "1",
+        )
+        themeMode?.let { map["_themeMode"] = it.name }
+        accentMode?.let { map["_accentMode"] = it.name }
+        columns?.let { map["_columns"] = it.coerceIn(2, 6).toString() }
+        shareMode?.let { map["_shareMode"] = it.name }
+        map.putAll(toMap())
+        return FlatJson.encode(map)
+    }
+
+    companion object {
+        fun fromMap(m: Map<String, String>): RayaSettings {
+            val d = RayaSettings()
+            fun b(k: String, def: Boolean) = m[k]?.toBooleanStrictOrNull() ?: def
+            fun i(k: String, def: Int) = m[k]?.toIntOrNull() ?: def
+            fun f(k: String, def: Float) = m[k]?.toFloatOrNull()?.takeIf { it.isFinite() } ?: def
+            fun <E : Enum<E>> e(k: String, def: E, values: Array<E>): E =
+                values.firstOrNull { it.name == m[k] } ?: def
+            return RayaSettings(
+                albumColumns = i("albumColumns", d.albumColumns).coerceIn(1, 5),
+                thumbCornerDp = i("thumbCornerDp", d.thumbCornerDp).coerceIn(0, 24),
+                thumbSpacingDp = i("thumbSpacingDp", d.thumbSpacingDp).coerceIn(0, 16),
+                dateHeader = e("dateHeader", d.dateHeader, DateHeaderStyle.entries.toTypedArray()),
+                gridLayout = e("gridLayout", d.gridLayout, GridLayoutMode.entries.toTypedArray()),
+                badgeDuration = b("badgeDuration", d.badgeDuration),
+                badgeGps = b("badgeGps", d.badgeGps),
+                badgeAi = b("badgeAi", d.badgeAi),
+                badgeFavorite = b("badgeFavorite", d.badgeFavorite),
+                badgeFormat = b("badgeFormat", d.badgeFormat),
+                bottomBarLabels = b("bottomBarLabels", d.bottomBarLabels),
+                showMotif = b("showMotif", d.showMotif),
+                fontScale = f("fontScale", d.fontScale).coerceIn(0.85f, 1.3f),
+                customAccentArgb = (m["customAccentArgb"]?.toLongOrNull() ?: d.customAccentArgb) or 0xFF000000L,
+                highContrast = b("highContrast", d.highContrast),
+                largeTouchTargets = b("largeTouchTargets", d.largeTouchTargets),
+                motion = e("motion", d.motion, MotionMode.entries.toTypedArray()),
+                haptics = b("haptics", d.haptics),
+                hapticIntensity = i("hapticIntensity", d.hapticIntensity).coerceIn(1, 3),
+                swipeDownSensitivity = f("swipeDownSensitivity", d.swipeDownSensitivity)
+                    .coerceIn(0.5f, 2f),
+                doubleTapAction = e("doubleTapAction", d.doubleTapAction, DoubleTapAction.entries.toTypedArray()),
+                slideshowSeconds = i("slideshowSeconds", d.slideshowSeconds).coerceIn(2, 15),
+                showFilmstrip = b("showFilmstrip", d.showFilmstrip),
+                infoPanelDefault = b("infoPanelDefault", d.infoPanelDefault),
+                maxZoom = f("maxZoom", d.maxZoom).coerceIn(2f, 12f),
+                autoplayVideo = b("autoplayVideo", d.autoplayVideo),
+                loopVideo = b("loopVideo", d.loopVideo),
+                muteVideoStart = b("muteVideoStart", d.muteVideoStart),
+                autoPip = b("autoPip", d.autoPip),
+                seekStepSeconds = i("seekStepSeconds", d.seekStepSeconds)
+                    .let { if (it in listOf(5, 10, 15, 30)) it else 10 },
+                gestureVolume = b("gestureVolume", d.gestureVolume),
+                gestureBrightness = b("gestureBrightness", d.gestureBrightness),
+                keepScreenOnVideo = b("keepScreenOnVideo", d.keepScreenOnVideo),
+                stripGps = b("stripGps", d.stripGps),
+                stripDeviceExif = b("stripDeviceExif", d.stripDeviceExif),
+                stripXmpIptc = b("stripXmpIptc", d.stripXmpIptc),
+                stripAiLabel = b("stripAiLabel", d.stripAiLabel),
+                stripFileName = b("stripFileName", d.stripFileName),
+                amanPlusMaxSide = i("amanPlusMaxSide", d.amanPlusMaxSide).coerceIn(640, 4096),
+                amanPlusQuality = i("amanPlusQuality", d.amanPlusQuality).coerceIn(40, 100),
+                amanPlusFormat = e("amanPlusFormat", d.amanPlusFormat, ShareFormat.entries.toTypedArray()),
+                warnShareOriginalGps = b("warnShareOriginalGps", d.warnShareOriginalGps),
+                appLock = b("appLock", d.appLock),
+                autoLockMinutes = i("autoLockMinutes", d.autoLockMinutes).coerceIn(0, 60),
+                blockScreenshotVault = b("blockScreenshotVault", d.blockScreenshotVault),
+                blockScreenshotApp = b("blockScreenshotApp", d.blockScreenshotApp),
+                hideHiddenFromSearch = b("hideHiddenFromSearch", d.hideHiddenFromSearch),
+                showSmartAlbums = b("showSmartAlbums", d.showSmartAlbums),
+                trashShowDaysLeft = b("trashShowDaysLeft", d.trashShowDaysLeft),
+                confirmPermanentDelete = b("confirmPermanentDelete", d.confirmPermanentDelete),
+                groupByMonthPinchOut = b("groupByMonthPinchOut", d.groupByMonthPinchOut),
+                saveSearchHistory = b("saveSearchHistory", d.saveSearchHistory),
+                fuzzySearch = b("fuzzySearch", d.fuzzySearch),
+                thumbCacheLimitMb = i("thumbCacheLimitMb", d.thumbCacheLimitMb)
+                    .coerceIn(32, 2048),
+            )
+        }
+
+        fun deserialize(raw: String?): RayaSettings {
+            if (raw.isNullOrBlank()) return RayaSettings()
+            val map = raw.lineSequence().mapNotNull { line ->
+                val idx = line.indexOf('=')
+                if (idx <= 0) null else line.substring(0, idx) to line.substring(idx + 1)
+            }.toMap()
+            return fromMap(map)
+        }
+
+        fun fromJson(json: String): RayaSettings? = parseExport(json)?.settings
+
+        /**
+         * Baca file ekspor. Ditolak (null) bila bukan objek JSON datar,
+         * atau tidak membawa penanda Raya maupun satu pun field dikenal —
+         * supaya file JSON sembarang tidak mengosongkan pengaturan ke bawaan.
+         */
+        fun parseExport(json: String): SettingsExport? {
+            val map = FlatJson.decode(json) ?: return null
+            val known = RayaSettings().toMap().keys
+            val hasKnownField = map.keys.any { it in known }
+            if (map["_kind"] != "pengaturan" && !hasKnownField) return null
+            return SettingsExport(
+                settings = fromMap(map.filterKeys { it in known }),
+                themeMode = ThemeMode.entries.firstOrNull { it.name == map["_themeMode"] },
+                accentMode = AccentMode.entries.firstOrNull { it.name == map["_accentMode"] },
+                columns = map["_columns"]?.toIntOrNull()?.coerceIn(2, 6),
+                shareMode = ShareMode.entries.firstOrNull { it.name == map["_shareMode"] },
+            )
+        }
+    }
+}
+
+/** Hasil impor: pengaturan rinci + preferensi tingkat atas bila ada di file. */
+data class SettingsExport(
+    val settings: RayaSettings,
+    val themeMode: ThemeMode? = null,
+    val accentMode: AccentMode? = null,
+    val columns: Int? = null,
+    val shareMode: ShareMode? = null,
+)
+
+/**
+ * JSON datar murni Kotlin (objek satu tingkat, nilai string/angka/boolean/null)
+ * untuk ekspor/impor pengaturan. Sengaja tanpa org.json: org.json di unit test
+ * JVM adalah stub Android yang melempar, jadi logika ini harus bisa dites
+ * tanpa perangkat. Nilai non-string dibaca sebagai teksnya ("85", "true").
+ */
+internal object FlatJson {
+    fun encode(map: Map<String, String>): String = buildString {
+        append("{\n")
+        map.entries.forEachIndexed { index, (k, v) ->
+            append("  ").append(quote(k)).append(": ").append(quote(v))
+            if (index < map.size - 1) append(",")
+            append("\n")
+        }
+        append("}")
+    }
+
+    private fun quote(s: String): String = buildString {
+        append('"')
+        for (c in s) {
+            when (c) {
+                '"' -> append("\\\"")
+                '\\' -> append("\\\\")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> if (c < ' ') {
+                    append("\\u").append(c.code.toString(16).padStart(4, '0'))
+                } else {
+                    append(c)
+                }
+            }
+        }
+        append('"')
+    }
+
+    fun decode(raw: String): Map<String, String>? {
+        val s = raw.trim().removePrefix("\uFEFF")
+        if (!s.startsWith("{") || !s.endsWith("}")) return null
+        var i = 1
+        val out = linkedMapOf<String, String>()
+        fun skipWs() { while (i < s.length && s[i].isWhitespace()) i++ }
+        fun parseString(): String? {
+            if (i >= s.length || s[i] != '"') return null
+            i++
+            val sb = StringBuilder()
+            while (i < s.length) {
+                val c = s[i++]
+                when (c) {
+                    '"' -> return sb.toString()
+                    '\\' -> {
+                        if (i >= s.length) return null
+                        when (val e = s[i++]) {
+                            '"' -> sb.append('"')
+                            '\\' -> sb.append('\\')
+                            '/' -> sb.append('/')
+                            'b' -> sb.append('\b')
+                            'f' -> sb.append('\u000C')
+                            'n' -> sb.append('\n')
+                            'r' -> sb.append('\r')
+                            't' -> sb.append('\t')
+                            'u' -> {
+                                if (i + 4 > s.length) return null
+                                val hex = s.substring(i, i + 4)
+                                sb.append(hex.toIntOrNull(16)?.toChar() ?: return null)
+                                i += 4
+                            }
+                            else -> return null
+                        }
+                    }
+                    else -> sb.append(c)
+                }
+            }
+            return null
+        }
+        skipWs()
+        if (i < s.length && s[i] == '}') return out
+        while (true) {
+            skipWs()
+            val key = parseString() ?: return null
+            skipWs()
+            if (i >= s.length || s[i] != ':') return null
+            i++
+            skipWs()
+            if (i >= s.length) return null
+            val value: String = if (s[i] == '"') {
+                parseString() ?: return null
+            } else {
+                val start = i
+                while (i < s.length && s[i] != ',' && s[i] != '}') i++
+                val token = s.substring(start, i).trim()
+                if (token.isEmpty() || token == "null") {
+                    if (token == "null") "" else return null
+                } else if (token == "true" || token == "false" ||
+                    token.toDoubleOrNull() != null
+                ) {
+                    token
+                } else {
+                    return null
+                }
+            }
+            out[key] = value
+            skipWs()
+            if (i >= s.length) return null
+            when (s[i]) {
+                ',' -> i++
+                '}' -> return if (i == s.length - 1) out else null
+                else -> return null
+            }
+        }
+    }
+}
+
+enum class SettingsSection(val label: String, val keys: Set<String>) {
+    Tampilan(
+        "Tampilan",
+        setOf(
+            "albumColumns", "thumbCornerDp", "thumbSpacingDp", "dateHeader", "gridLayout",
+            "badgeDuration", "badgeGps", "badgeAi", "badgeFavorite", "badgeFormat",
+            "bottomBarLabels", "showMotif", "fontScale", "customAccentArgb",
+            "highContrast", "largeTouchTargets",
+        ),
+    ),
+    Gerak(
+        "Gerak & rasa",
+        setOf(
+            "motion", "haptics", "hapticIntensity", "swipeDownSensitivity",
+            "doubleTapAction", "slideshowSeconds",
+        ),
+    ),
+    Viewer(
+        "Viewer & video",
+        setOf(
+            "showFilmstrip", "infoPanelDefault", "maxZoom", "autoplayVideo", "loopVideo",
+            "muteVideoStart", "autoPip", "seekStepSeconds", "gestureVolume",
+            "gestureBrightness", "keepScreenOnVideo",
+        ),
+    ),
+    Privasi(
+        "Privasi & berbagi",
+        setOf(
+            "stripGps", "stripDeviceExif", "stripXmpIptc", "stripAiLabel", "stripFileName",
+            "amanPlusMaxSide", "amanPlusQuality", "amanPlusFormat", "warnShareOriginalGps",
+            "appLock", "autoLockMinutes", "blockScreenshotVault", "blockScreenshotApp",
+            "hideHiddenFromSearch",
+        ),
+    ),
+    Organisasi(
+        "Organisasi & pencarian",
+        setOf(
+            "showSmartAlbums", "trashShowDaysLeft", "confirmPermanentDelete",
+            "groupByMonthPinchOut", "saveSearchHistory", "fuzzySearch",
+        ),
+    ),
+    Penyimpanan("Penyimpanan", setOf("thumbCacheLimitMb")),
+}
+
+fun RayaSettings.resetSection(section: SettingsSection): RayaSettings {
+    val defaults = RayaSettings().toMap()
+    val merged = toMap().toMutableMap()
+    section.keys.forEach { k -> defaults[k]?.let { merged[k] = it } }
+    return RayaSettings.fromMap(merged)
+}
+
+data class RayaPrefs(
+    val favorites: Set<String> = emptySet(),
+    val pinnedBuckets: Set<Long> = emptySet(),
+    val hiddenBuckets: Set<Long> = emptySet(),
+    val themeMode: ThemeMode = ThemeMode.Sistem,
+    val accentMode: AccentMode = AccentMode.MaterialYou,
+    val columns: Int = 3,
+    val shareMode: ShareMode = ShareMode.Aman,
+    val sortMode: SortMode = SortMode.TanggalBaru,
+    val searchHistory: List<String> = emptyList(),
+    val settings: RayaSettings = RayaSettings(),
+    val archived: Set<String> = emptySet(),
+)
+
+class PrefsStore(private val context: Context) {
+
+    private object Keys {
+        val favorites = stringSetPreferencesKey("favorite_uris")
+        val pinned = stringSetPreferencesKey("pinned_buckets")
+        val hidden = stringSetPreferencesKey("hidden_buckets")
+        val theme = stringPreferencesKey("theme_mode")
+        val accent = stringPreferencesKey("accent_mode")
+        val columns = intPreferencesKey("grid_columns")
+        val shareMode = stringPreferencesKey("share_mode")
+        val sortMode = stringPreferencesKey("sort_mode")
+        val history = stringPreferencesKey("search_history")
+        val settings = stringPreferencesKey("settings_v3")
+        val archived = stringSetPreferencesKey("archived_uris")
+        val migrated = booleanPreferencesKey("migrated_v01")
+    }
+
+    val prefs: Flow<RayaPrefs> = context.dataStore.data.map { p ->
+        RayaPrefs(
+            favorites = p[Keys.favorites] ?: emptySet(),
+            pinnedBuckets = (p[Keys.pinned] ?: emptySet()).mapNotNull { it.toLongOrNull() }.toSet(),
+            hiddenBuckets = (p[Keys.hidden] ?: emptySet()).mapNotNull { it.toLongOrNull() }.toSet(),
+            themeMode = ThemeMode.entries.firstOrNull { it.name == p[Keys.theme] }
+                ?: ThemeMode.Sistem,
+            accentMode = AccentMode.entries.firstOrNull { it.name == p[Keys.accent] }
+                ?: AccentMode.MaterialYou,
+            columns = (p[Keys.columns] ?: 3).coerceIn(2, 6),
+            shareMode = ShareMode.entries.firstOrNull { it.name == p[Keys.shareMode] }
+                ?: ShareMode.Aman,
+            sortMode = SortMode.entries.firstOrNull { it.name == p[Keys.sortMode] }
+                ?: SortMode.TanggalBaru,
+            searchHistory = p[Keys.history]
+                ?.split("\n")?.filter { it.isNotBlank() } ?: emptyList(),
+            settings = RayaSettings.deserialize(p[Keys.settings]),
+            archived = p[Keys.archived] ?: emptySet(),
+        )
+    }
+
+    suspend fun migrateFromV01IfNeeded() {
+        val current = context.dataStore.data.first()
+        if (current[Keys.migrated] == true) return
+        val legacy = context.getSharedPreferences("raya", Context.MODE_PRIVATE)
+            .getStringSet("favorite_uris", emptySet()) ?: emptySet()
+        context.dataStore.edit { p ->
+            if (legacy.isNotEmpty() && p[Keys.favorites].isNullOrEmpty()) {
+                p[Keys.favorites] = legacy
+            }
+            p[Keys.migrated] = true
+        }
+    }
+
+    suspend fun setFavorites(ids: Set<String>) {
+        context.dataStore.edit { it[Keys.favorites] = ids }
+    }
+
+    suspend fun setPinned(buckets: Set<Long>) {
+        context.dataStore.edit { it[Keys.pinned] = buckets.map(Long::toString).toSet() }
+    }
+
+    suspend fun setHidden(buckets: Set<Long>) {
+        context.dataStore.edit { it[Keys.hidden] = buckets.map(Long::toString).toSet() }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.dataStore.edit { it[Keys.theme] = mode.name }
+    }
+
+    suspend fun setAccentMode(mode: AccentMode) {
+        context.dataStore.edit { it[Keys.accent] = mode.name }
+    }
+
+    suspend fun setColumns(columns: Int) {
+        context.dataStore.edit { it[Keys.columns] = columns.coerceIn(2, 6) }
+    }
+
+    suspend fun setShareMode(mode: ShareMode) {
+        context.dataStore.edit { it[Keys.shareMode] = mode.name }
+    }
+
+    suspend fun setSortMode(mode: SortMode) {
+        context.dataStore.edit { it[Keys.sortMode] = mode.name }
+    }
+
+    suspend fun setSettings(settings: RayaSettings) {
+        context.dataStore.edit { it[Keys.settings] = settings.serialize() }
+        // Cermin sinkron kecil agar batas cache bisa dibaca saat startup.
+        mirrorCacheLimit(settings)
+    }
+
+    /**
+     * Baca-ubah-tulis dalam SATU edit DataStore. Versi lama membaca
+     * prefs.first() lalu menulis string utuh: dua perubahan cepat
+     * (toggle berurutan, slider + toggle) bisa saling menimpa dan
+     * perubahan pertama hilang. Di dalam edit, transform selalu
+     * diterapkan ke nilai tersimpan paling akhir.
+     */
+    suspend fun updateSettings(block: (RayaSettings) -> RayaSettings) {
+        var next: RayaSettings? = null
+        context.dataStore.edit { p ->
+            val updated = block(RayaSettings.deserialize(p[Keys.settings]))
+            next = updated
+            p[Keys.settings] = updated.serialize()
+        }
+        next?.let { mirrorCacheLimit(it) }
+    }
+
+    private fun mirrorCacheLimit(settings: RayaSettings) {
+        context.getSharedPreferences("raya_cache", Context.MODE_PRIVATE)
+            .edit()
+            .putInt("thumb_cache_limit_mb", settings.thumbCacheLimitMb)
+            .apply()
+    }
+
+    suspend fun setArchived(ids: Set<String>) {
+        context.dataStore.edit { it[Keys.archived] = ids }
+    }
+
+    suspend fun addSearchHistory(query: String) {
+        val q = query.trim()
+        if (q.isEmpty()) return
+        // Satu edit atomik: cek toggle + gabung riwayat dari nilai tersimpan.
+        context.dataStore.edit { p ->
+            if (!RayaSettings.deserialize(p[Keys.settings]).saveSearchHistory) {
+                return@edit
+            }
+            val current = p[Keys.history]
+                ?.split("\n")?.filter { it.isNotBlank() } ?: emptyList()
+            val next = (listOf(q) + current
+                .filter { !it.equals(q, ignoreCase = true) }).take(12)
+            p[Keys.history] = next.joinToString("\n")
+        }
+    }
+
+    suspend fun clearSearchHistory() {
+        context.dataStore.edit { it.remove(Keys.history) }
+    }
+}

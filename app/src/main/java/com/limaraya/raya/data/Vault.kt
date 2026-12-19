@@ -1,0 +1,908 @@
+package com.limaraya.raya.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * Vault terenkripsi Raya — desain kripto (orisinal, lokal sepenuhnya):
+ *
+ * - Di perangkat: AES-256-GCM, kunci dibuat & tinggal di Android Keystore
+ *   (alias [VAULT_KEY_ALIAS], tidak bisa diekspor). IV acak per berkas
+ *   (dihasilkan Keystore/Cipher), tag GCM 128 bit diverifikasi saat dekripsi. Berkas item di
+ *   `filesDir/vault/<uuid>.rayav`; metadata (nama asli, mime, ukuran,
+ *   tanggal, dimensi/durasi) dalam satu berkas metadata terenkripsi
+ *   `meta.rayav` dengan format yang sama. Nama berkas di disk tidak
+ *   membocorkan apa pun. Tanpa kunci Keystore, isi tidak bisa dibaca.
+ * - Format berkas terenkripsi: magic "RAYAVLT1" + 1 byte panjang IV + IV +
+ *   ciphertext (tag GCM menempel di akhir oleh Cipher).
+ * - PIN gerbang masuk: hash PBKDF2-HMAC-SHA256 + garam acak di
+ *   SharedPreferences "raya_vault", tidak pernah plaintext, dibandingkan
+ *   constant-time. PIN adalah gerbang aplikasi; kunci Keystore sengaja
+ *   TIDAK diikat autentikasi per-operasi (auth-bound) supaya ekspor/impor
+ *   dan dekripsi batch tidak meminta biometrik berulang — batas jujurnya:
+ *   perlindungan utama adalah sandbox aplikasi + Keystore + FLAG_SECURE,
+ *   bukan PIN sebagai kunci enkripsi.
+ * - Ekspor portable `.rayavault`: arsip zip berisi manifest.json (garam,
+ *   iterasi, verifier), meta.enc dan items/<uuid>.enc. Semua dienkripsi
+ *   ulang dengan kunci ekspor AES-256 hasil PBKDF2-HMAC-SHA256 dari kata
+ *   sandi pengguna (600.000 iterasi, garam acak 16 byte, IV acak per
+ *   berkas). Verifier = enkripsi teks tetap; kata sandi salah gagal di
+ *   verifikasi tag GCM. Impor di perangkat lain cukup kata sandi itu,
+ *   lalu item dienkripsi ulang dengan kunci Keystore perangkat tujuan.
+ *
+ * Tidak ada jaringan, tidak ada log PIN/kunci/kata sandi di mana pun.
+ * Semua fungsi [VaultStore] blocking I/O — panggil dari Dispatchers.IO.
+ */
+
+private const val VAULT_PREFS = "raya_vault"
+private const val VAULT_KEY_ALIAS = "raya_vault"
+private const val PBKDF2_ITERATIONS = 600_000
+private const val SALT_BYTES = 16
+private const val GCM_TAG_BITS = 128
+private val VAULT_MAGIC = "RAYAVLT1".toByteArray(Charsets.US_ASCII)
+private const val EXPORT_VERIFIER_TEXT = "RAYA-VAULT-OK-v1"
+private const val CHUNK = 64 * 1024
+
+private val secureRandom = SecureRandom()
+
+private fun randomBytes(count: Int): ByteArray =
+    ByteArray(count).also { secureRandom.nextBytes(it) }
+
+private fun b64(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
+
+private fun unb64(text: String): ByteArray = Base64.decode(text, Base64.NO_WRAP)
+
+/** Kunci AES-256 dari kata sandi/PIN via PBKDF2-HMAC-SHA256. */
+private fun pbkdf2(password: CharArray, salt: ByteArray, iterations: Int): ByteArray {
+    val spec = PBEKeySpec(password, salt, iterations, 256)
+    return try {
+        SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            .generateSecret(spec).encoded
+    } finally {
+        spec.clearPassword()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// AppLock: PIN gerbang masuk (hash PBKDF2 + garam, bukan kunci enkripsi)
+// ---------------------------------------------------------------------------
+
+object AppLock {
+
+    private const val KEY_SALT = "pin_salt"
+    private const val KEY_HASH = "pin_hash"
+    private const val KEY_ITERATIONS = "pin_iterations"
+    private const val KEY_FAILS = "pin_fails"
+    private const val KEY_LOCKED_UNTIL = "pin_locked_until"
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE)
+
+    fun hasPin(context: Context): Boolean =
+        prefs(context).contains(KEY_HASH) && prefs(context).contains(KEY_SALT)
+
+    fun setPin(context: Context, pin: String) {
+        val salt = randomBytes(SALT_BYTES)
+        val hash = pbkdf2(pin.toCharArray(), salt, PBKDF2_ITERATIONS)
+        prefs(context).edit()
+            .putString(KEY_SALT, b64(salt))
+            .putString(KEY_HASH, b64(hash))
+            .putInt(KEY_ITERATIONS, PBKDF2_ITERATIONS)
+            .putInt(KEY_FAILS, 0)
+            .putLong(KEY_LOCKED_UNTIL, 0L)
+            .apply()
+    }
+
+    /**
+     * Verifikasi PIN constant-time. Sesudah 5 kegagalan berturut-turut ada
+     * jeda paksa yang berlipat (30 detik, 1 menit, … maks 5 menit) supaya
+     * tebak-tebakan PIN pendek tidak bebas. Selama jeda, selalu false.
+     */
+    fun verifyPin(context: Context, pin: String): Boolean {
+        val p = prefs(context)
+        if (System.currentTimeMillis() < p.getLong(KEY_LOCKED_UNTIL, 0L)) return false
+        val salt = p.getString(KEY_SALT, null)?.let { runCatching { unb64(it) }.getOrNull() }
+            ?: return false
+        val expected = p.getString(KEY_HASH, null)?.let { runCatching { unb64(it) }.getOrNull() }
+            ?: return false
+        // Iterasi dari prefs bisa rusak/dimanipulasi; nilai <=0 membuat
+        // PBEKeySpec melempar dan meng-crash gerbang PIN.
+        val iterations = p.getInt(KEY_ITERATIONS, PBKDF2_ITERATIONS)
+            .coerceIn(1, 2_000_000)
+        if (salt.isEmpty() || expected.isEmpty()) return false
+        val actual = pbkdf2(pin.toCharArray(), salt, iterations)
+        val ok = MessageDigest.isEqual(expected, actual)
+        if (ok) {
+            p.edit().putInt(KEY_FAILS, 0).putLong(KEY_LOCKED_UNTIL, 0L).apply()
+        } else {
+            val fails = p.getInt(KEY_FAILS, 0) + 1
+            val editor = p.edit().putInt(KEY_FAILS, fails)
+            if (fails >= 5) {
+                val over = (fails - 5).coerceAtMost(4)
+                val delayMs = (30_000L shl over).coerceAtMost(300_000L)
+                editor.putLong(KEY_LOCKED_UNTIL, System.currentTimeMillis() + delayMs)
+            }
+            editor.apply()
+        }
+        return ok
+    }
+
+    fun clearPin(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_SALT).remove(KEY_HASH).remove(KEY_ITERATIONS)
+            .remove(KEY_FAILS).remove(KEY_LOCKED_UNTIL)
+            .apply()
+    }
+
+    /** Sisa jeda paksa sesudah PIN salah berulang; 0 bila boleh mencoba. */
+    fun lockoutRemainingMs(context: Context): Long =
+        (prefs(context).getLong(KEY_LOCKED_UNTIL, 0L) - System.currentTimeMillis())
+            .coerceAtLeast(0L)
+}
+
+// ---------------------------------------------------------------------------
+// Model + penyimpanan vault
+// ---------------------------------------------------------------------------
+
+/** Satu item di dalam vault. Metadata ini hanya ada di berkas terenkripsi. */
+data class VaultItem(
+    val id: String,
+    val name: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val dateMs: Long,
+    val width: Int,
+    val height: Int,
+    val durationMs: Long,
+    val isVideo: Boolean,
+    /** True bila file asli diketahui masih ada di library (pengguna
+     *  menolak hapus, atau belum terkonfirmasi terhapus). */
+    val originalRemaining: Boolean,
+)
+
+object VaultStore {
+
+    private val lock = Any()
+
+    /** Grid vault bisa meminta belasan thumbnail sekaligus; tiap
+     *  thumbnail mendekripsi berkas penuh ke temp. Batasi 3 bersamaan
+     *  supaya scroll tidak membanjiri I/O + disk temp. */
+    private val thumbSemaphore = java.util.concurrent.Semaphore(3)
+
+    private fun vaultDir(context: Context): File =
+        File(context.filesDir, "vault").apply { mkdirs() }
+
+    private fun metaFile(context: Context): File = File(vaultDir(context), "meta.rayav")
+
+    private fun itemFile(context: Context, id: String): File =
+        File(vaultDir(context), "$id.rayav")
+
+    /** Folder temp plaintext sesaat (viewer video); privat aplikasi. */
+    fun tempDir(context: Context): File =
+        File(context.cacheDir, "vault_tmp").apply { mkdirs() }
+
+    fun clearTemp(context: Context) {
+        runCatching { tempDir(context).listFiles()?.forEach { it.delete() } }
+    }
+
+    // --- Kunci Keystore ---------------------------------------------------
+
+    private fun vaultKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keyStore.getEntry(VAULT_KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)
+            ?.let { return it.secretKey }
+        val generator = KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES,
+            "AndroidKeyStore",
+        )
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                VAULT_KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setRandomizedEncryptionRequired(true)
+                .build(),
+        )
+        return generator.generateKey()
+    }
+
+    // --- Enkripsi/dekripsi stream format RAYAVLT1 -------------------------
+
+    private fun encryptStream(input: InputStream, output: OutputStream, key: SecretKey) {
+        // IV dihasilkan Cipher (untuk kunci Keystore: oleh Keystore sendiri,
+        // sesuai randomizedEncryptionRequired) — acak dan unik per berkas.
+        // IV dari caller akan ditolak Keystore, jadi jangan sediakan sendiri.
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.ENCRYPT_MODE, key)
+        }
+        val iv = cipher.iv
+        require(iv != null && iv.size in 8..32) { "IV GCM tidak tersedia" }
+        output.write(VAULT_MAGIC)
+        output.write(iv.size)
+        output.write(iv)
+        val buffer = ByteArray(CHUNK)
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            if (read > 0) cipher.update(buffer, 0, read)?.let { output.write(it) }
+        }
+        output.write(cipher.doFinal())
+        output.flush()
+    }
+
+    /**
+     * Dekripsi stream; melempar IOException/AEADBadTagException bila berkas
+     * rusak atau kunci salah. Mengembalikan jumlah byte plaintext.
+     */
+    private fun decryptStream(input: InputStream, output: OutputStream, key: SecretKey): Long {
+        val magic = ByteArray(VAULT_MAGIC.size)
+        if (!readFully(input, magic) || !magic.contentEquals(VAULT_MAGIC)) {
+            throw IOException("Bukan berkas vault Raya")
+        }
+        val ivLength = input.read()
+        if (ivLength !in 8..32) throw IOException("Header vault tidak valid")
+        val iv = ByteArray(ivLength)
+        if (!readFully(input, iv)) throw IOException("Header vault terpotong")
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        }
+        var total = 0L
+        val buffer = ByteArray(CHUNK)
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            if (read > 0) {
+                cipher.update(buffer, 0, read)?.let {
+                    output.write(it); total += it.size
+                }
+            }
+        }
+        // doFinal memverifikasi tag GCM; gagal = berkas/kunci salah.
+        val tail = cipher.doFinal()
+        output.write(tail)
+        total += tail.size
+        output.flush()
+        return total
+    }
+
+    private fun readFully(input: InputStream, target: ByteArray): Boolean {
+        var offset = 0
+        while (offset < target.size) {
+            val read = input.read(target, offset, target.size - offset)
+            if (read <= 0) return false
+            offset += read
+        }
+        return true
+    }
+
+    private fun encryptBytes(plain: ByteArray, key: SecretKey): ByteArray {
+        val out = ByteArrayOutputStream()
+        encryptStream(ByteArrayInputStream(plain), out, key)
+        return out.toByteArray()
+    }
+
+    private fun decryptBytes(cipherBytes: ByteArray, key: SecretKey): ByteArray {
+        val out = ByteArrayOutputStream()
+        decryptStream(ByteArrayInputStream(cipherBytes), out, key)
+        return out.toByteArray()
+    }
+
+    // --- Metadata terenkripsi ----------------------------------------------
+
+    private fun itemToJson(item: VaultItem): JSONObject = JSONObject().apply {
+        put("id", item.id)
+        put("name", item.name)
+        put("mime", item.mimeType)
+        put("size", item.sizeBytes)
+        put("dateMs", item.dateMs)
+        put("w", item.width)
+        put("h", item.height)
+        put("dur", item.durationMs)
+        put("video", item.isVideo)
+        put("origRemaining", item.originalRemaining)
+    }
+
+    private fun itemFromJson(obj: JSONObject): VaultItem = VaultItem(
+        id = obj.getString("id"),
+        name = obj.optString("name", "tanpa-nama"),
+        mimeType = obj.optString("mime", "application/octet-stream"),
+        sizeBytes = obj.optLong("size", 0L),
+        dateMs = obj.optLong("dateMs", 0L),
+        width = obj.optInt("w", 0),
+        height = obj.optInt("h", 0),
+        durationMs = obj.optLong("dur", 0L),
+        isVideo = obj.optBoolean("video", false),
+        originalRemaining = obj.optBoolean("origRemaining", false),
+    )
+
+    private fun metaToJsonBytes(items: List<VaultItem>): ByteArray {
+        val array = JSONArray()
+        items.forEach { array.put(itemToJson(it)) }
+        return JSONObject().put("version", 1).put("items", array)
+            .toString().toByteArray(Charsets.UTF_8)
+    }
+
+    private fun metaFromJsonBytes(bytes: ByteArray): List<VaultItem> {
+        val root = JSONObject(String(bytes, Charsets.UTF_8))
+        val array = root.optJSONArray("items") ?: return emptyList()
+        // Satu entri rusak tidak boleh membuat seluruh metadata tidak
+        // terbaca; entri tanpa id UUID polos dilewati (juga mencegah
+        // path traversal lewat id hasil impor yang dimanipulasi).
+        return (0 until array.length()).mapNotNull { index ->
+            val obj = array.optJSONObject(index) ?: return@mapNotNull null
+            val id = obj.optString("id")
+            if (runCatching { UUID.fromString(id) }.isFailure) {
+                null
+            } else {
+                runCatching { itemFromJson(obj) }.getOrNull()
+            }
+        }
+    }
+
+    /** Baca metadata; berkas belum ada = vault kosong. Melempar bila rusak. */
+    fun list(context: Context): List<VaultItem> = synchronized(lock) {
+        val file = metaFile(context)
+        if (!file.exists()) return emptyList()
+        val plain = FileInputStream(file).use { input ->
+            val out = ByteArrayOutputStream()
+            decryptStream(input, out, vaultKey())
+            out.toByteArray()
+        }
+        metaFromJsonBytes(plain).sortedByDescending { it.dateMs }
+    }
+
+    /** Tulis metadata atomik: berkas sementara lalu rename. */
+    private fun saveMeta(context: Context, items: List<VaultItem>) {
+        val tmp = File(vaultDir(context), "meta.tmp")
+        FileOutputStream(tmp).use { out ->
+            encryptStream(
+                ByteArrayInputStream(metaToJsonBytes(items)),
+                out,
+                vaultKey(),
+            )
+        }
+        if (!tmp.renameTo(metaFile(context))) {
+            tmp.copyTo(metaFile(context), overwrite = true)
+            tmp.delete()
+        }
+    }
+
+    // --- Tambah / hapus / tandai -------------------------------------------
+
+    /**
+     * Enkripsi salinan [item] ke vault lalu verifikasi dengan dekripsi
+     * penuh ke sink (tag GCM + ukuran). File asli TIDAK dihapus di sini —
+     * pemanggil meminta hapus asli lewat MediaStore.createDeleteRequest
+     * sesudah fungsi ini sukses. Mengembalikan item vault, atau null
+     * bila gagal (tidak ada sisa berkas setengah jadi yang didaftarkan).
+     */
+    fun add(context: Context, item: MediaItem): VaultItem? = synchronized(lock) {
+        val id = UUID.randomUUID().toString()
+        val tmp = File(vaultDir(context), "$id.tmp")
+        var renamed = false
+        try {
+            val input = context.contentResolver.openInputStream(item.uri)
+                ?: return null
+            input.use { stream ->
+                FileOutputStream(tmp).use { out ->
+                    encryptStream(stream, out, vaultKey())
+                }
+            }
+            // Verifikasi: dekripsi penuh harus lolos tag dan ukurannya cocok.
+            val plainSize = FileInputStream(tmp).use { stream ->
+                decryptStream(stream, NullSink, vaultKey())
+            }
+            if (item.sizeBytes > 0 && plainSize != item.sizeBytes) {
+                tmp.delete()
+                return null
+            }
+            if (!tmp.renameTo(itemFile(context, id))) {
+                tmp.delete()
+                return null
+            }
+            renamed = true
+            val vaultItem = VaultItem(
+                id = id,
+                name = item.name,
+                mimeType = item.mimeType,
+                sizeBytes = if (item.sizeBytes > 0) item.sizeBytes else plainSize,
+                dateMs = item.sortTimeMs,
+                width = item.width,
+                height = item.height,
+                durationMs = item.durationMs,
+                isVideo = item.isVideo,
+                // Sampai hapus asli terkonfirmasi, anggap asli masih ada.
+                originalRemaining = true,
+            )
+            saveMeta(context, list(context) + vaultItem)
+            vaultItem
+        } catch (_: Exception) {
+            tmp.delete()
+            // saveMeta gagal sesudah rename: jangan tinggalkan berkas
+            // yatim yang tidak terdaftar di metadata.
+            if (renamed) itemFile(context, id).delete()
+            null
+        }
+    }
+
+    /** Perbarui status "asli masih di library" sesudah permintaan hapus. */
+    fun setOriginalRemaining(context: Context, ids: Set<String>, remaining: Boolean) {
+        if (ids.isEmpty()) return
+        synchronized(lock) {
+            val items = list(context).map {
+                if (it.id in ids) it.copy(originalRemaining = remaining) else it
+            }
+            saveMeta(context, items)
+        }
+    }
+
+    /** Hapus permanen dari vault (berkas + metadata). */
+    fun delete(context: Context, item: VaultItem): Boolean = synchronized(lock) {
+        runCatching {
+            // Metadata dulu: bila saveMeta gagal, item masih utuh dan
+            // bisa dicoba lagi. Berkas yatim sesudahnya tidak berbahaya.
+            saveMeta(context, list(context).filterNot { it.id == item.id })
+            itemFile(context, item.id).delete()
+            true
+        }.getOrDefault(false)
+    }
+
+    // --- Dekripsi untuk tampil / keluarkan ---------------------------------
+
+    /** Dekripsi ke berkas temp privat; pemanggil wajib menghapusnya. */
+    fun decryptToTemp(context: Context, item: VaultItem): File? = runCatching {
+        val ext = item.name.substringAfterLast('.', "")
+            .filter { it.isLetterOrDigit() }.take(8)
+        // Nama unik per panggilan: thumbnail grid dan viewer bisa
+        // mendekripsi item yang sama bersamaan; nama tetap membuat
+        // satu pihak menghapus temp yang sedang dibaca pihak lain.
+        val tmp = File(
+            tempDir(context),
+            "view_${item.id}_${System.nanoTime()}.${ext.ifBlank { "bin" }}",
+        )
+        FileInputStream(itemFile(context, item.id)).use { input ->
+            FileOutputStream(tmp).use { out ->
+                decryptStream(input, out, vaultKey())
+            }
+        }
+        tmp
+    }.getOrNull()
+
+    /**
+     * Thumbnail dari dekripsi memori terbatas: dekripsi ke temp, decode
+     * tersample maks [maxSide], temp langsung dihapus. Video mengambil
+     * frame lewat MediaMetadataRetriever dari temp yang sama.
+     */
+    fun thumbnail(context: Context, item: VaultItem, maxSide: Int = 512): Bitmap? {
+        thumbSemaphore.acquire()
+        try {
+            return thumbnailLocked(context, item, maxSide)
+        } finally {
+            thumbSemaphore.release()
+        }
+    }
+
+    private fun thumbnailLocked(context: Context, item: VaultItem, maxSide: Int): Bitmap? {
+        val tmp = decryptToTemp(context, item) ?: return null
+        return try {
+            if (item.isVideo) {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(tmp.absolutePath)
+                    if (Build.VERSION.SDK_INT >= 27) {
+                        retriever.getScaledFrameAtTime(
+                            0,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                            maxSide,
+                            maxSide,
+                        ) ?: retriever.frameAtTime
+                    } else {
+                        retriever.frameAtTime
+                    }
+                } finally {
+                    retriever.release()
+                }
+            } else {
+                decodeSampled(tmp, maxSide)
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    /** Foto fullscreen tersample maks [maxSide]; temp dihapus sesudahnya. */
+    fun fullPhoto(context: Context, item: VaultItem, maxSide: Int = 2048): Bitmap? {
+        val tmp = decryptToTemp(context, item) ?: return null
+        return try {
+            decodeSampled(tmp, maxSide)
+        } catch (_: Exception) {
+            null
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    private fun decodeSampled(file: File, maxSide: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        // Hasil decode tidak pernah melebihi maxSide (skema lama bisa
+        // mendekode hampir 2× maxSide: foto 4095² untuk target 2048
+        // = 64 MB sekali decode).
+        while (sample < 128 &&
+            maxOf(bounds.outWidth, bounds.outHeight) / sample > maxSide
+        ) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeFile(file.absolutePath, opts)
+    }
+
+    /**
+     * Keluarkan dari vault: dekripsi streaming ke MediaStore
+     * Pictures/Raya (foto) atau Movies/Raya (video), baru hapus dari
+     * vault sesudah salinan publik utuh. Null bila gagal (item vault
+     * tetap ada).
+     */
+    fun restore(context: Context, item: VaultItem): Uri? = synchronized(lock) {
+        val resolver = context.contentResolver
+        val collection = if (item.isVideo) {
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        } else {
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        }
+        // Nama dari metadata impor bisa mengandung pemisah path.
+        val safeName = item.name.replace('/', '_').replace('\\', '_')
+            .trim().trim('.').ifBlank { "raya-vault" }
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+            put(
+                MediaStore.MediaColumns.MIME_TYPE,
+                item.mimeType.ifBlank {
+                    if (item.isVideo) "video/mp4" else "image/jpeg"
+                },
+            )
+            put(
+                MediaStore.MediaColumns.RELATIVE_PATH,
+                if (item.isVideo) "Movies/Raya" else "Pictures/Raya",
+            )
+            if (item.dateMs > 0) {
+                put(MediaStore.MediaColumns.DATE_TAKEN, item.dateMs)
+            }
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(collection, values) ?: return null
+        try {
+            val out = resolver.openOutputStream(uri)
+                ?: throw IOException("Tidak bisa menulis ke MediaStore")
+            out.use { stream ->
+                FileInputStream(itemFile(context, item.id)).use { input ->
+                    decryptStream(input, stream, vaultKey())
+                }
+            }
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            if (resolver.update(uri, values, null, null) <= 0) {
+                throw IOException("MediaStore menolak menerbitkan salinan")
+            }
+        } catch (_: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            return null
+        }
+        // Salinan publik sudah utuh; sekarang aman menghapus dari vault.
+        // Metadata dulu — saveMeta yang gagal tidak boleh melempar ke
+        // pemanggil sesudah salinan publik terbit.
+        runCatching {
+            saveMeta(context, list(context).filterNot { it.id == item.id })
+            itemFile(context, item.id).delete()
+        }
+        uri
+    }
+
+    // --- Ekspor / impor portable (.rayavault) ------------------------------
+
+    /**
+     * Ekspor seluruh vault ke satu berkas `.rayavault` (zip) yang bisa
+     * dibuka di perangkat lain dengan [password] saja. Setiap item
+     * didekripsi dari kunci Keystore lalu dienkripsi ulang streaming
+     * dengan kunci ekspor PBKDF2 — plaintext tidak pernah menyentuh disk.
+     * Mengembalikan jumlah item terekspor, atau -1 bila gagal.
+     */
+    fun exportTo(context: Context, password: String, output: OutputStream): Int =
+        synchronized(lock) {
+            runCatching {
+                val items = list(context)
+                val salt = randomBytes(SALT_BYTES)
+                val exportKey = SecretKeySpec(
+                    pbkdf2(password.toCharArray(), salt, PBKDF2_ITERATIONS),
+                    "AES",
+                )
+                val manifest = JSONObject().apply {
+                    put("format", "rayavault")
+                    put("version", 1)
+                    put("kdf", "PBKDF2WithHmacSHA256")
+                    put("iterations", PBKDF2_ITERATIONS)
+                    put("salt", b64(salt))
+                    put(
+                        "verifier",
+                        b64(
+                            encryptBytes(
+                                EXPORT_VERIFIER_TEXT.toByteArray(Charsets.UTF_8),
+                                exportKey,
+                            ),
+                        ),
+                    )
+                    put("count", items.size)
+                }
+                ZipOutputStream(output).use { zip ->
+                    zip.putNextEntry(ZipEntry("manifest.json"))
+                    zip.write(manifest.toString().toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+
+                    zip.putNextEntry(ZipEntry("meta.enc"))
+                    encryptStream(
+                        ByteArrayInputStream(metaToJsonBytes(items)),
+                        zip,
+                        exportKey,
+                    )
+                    zip.closeEntry()
+
+                    items.forEach { item ->
+                        zip.putNextEntry(ZipEntry("items/${item.id}.enc"))
+                        // Dekripsi Keystore -> pipa memori terbatas ->
+                        // enkripsi ekspor, tanpa plaintext di disk.
+                        val pipeOut = java.io.PipedOutputStream()
+                        val pipeIn = java.io.PipedInputStream(pipeOut, CHUNK * 4)
+                        val decryptError = arrayOfNulls<Exception>(1)
+                        val worker = Thread {
+                            try {
+                                FileInputStream(itemFile(context, item.id)).use { input ->
+                                    decryptStream(input, pipeOut, vaultKey())
+                                }
+                            } catch (e: Exception) {
+                                decryptError[0] = e
+                            } finally {
+                                runCatching { pipeOut.close() }
+                            }
+                        }
+                        worker.start()
+                        try {
+                            encryptStream(pipeIn, zip, exportKey)
+                        } finally {
+                            runCatching { pipeIn.close() }
+                            worker.join()
+                        }
+                        decryptError[0]?.let { throw it }
+                        zip.closeEntry()
+                    }
+                }
+                items.size
+            }.getOrDefault(-1)
+        }
+
+    /**
+     * Impor berkas `.rayavault` dengan [password]. Item yang id-nya sudah
+     * ada di vault ini dilewati. Mengembalikan (berhasil, dilewati), atau
+     * null bila kata sandi salah / berkas bukan .rayavault / rusak.
+     * Berkas zip dibaca dua tahap: manifest+meta dulu untuk verifikasi,
+     * item ditulis ke berkas sementara dan hanya didaftarkan sesudah
+     * dekripsi+enkripsi ulang utuh terverifikasi tag-nya.
+     */
+    fun importFrom(
+        context: Context,
+        password: String,
+        input: InputStream,
+    ): Pair<Int, Int>? = synchronized(lock) {
+        // ZipInputStream hanya bisa maju; tampung entri item terenkripsi ke
+        // berkas sementara di cache privat agar manifest/meta bisa
+        // diverifikasi sebelum ada yang masuk vault.
+        val staging = File(tempDir(context), "import_${System.nanoTime()}")
+            .apply { mkdirs() }
+        try {
+            var manifest: JSONObject? = null
+            var metaEnc: ByteArray? = null
+            val stagedItems = LinkedHashMap<String, File>()
+            // Cap anti zip-bomb: total staging tidak boleh melewati
+            // ruang bebas (sisakan 64 MB) dan jumlah entri dibatasi.
+            val stagedCap = (staging.usableSpace - 64L * 1024 * 1024)
+                .coerceAtLeast(0L)
+            var stagedBytes = 0L
+            var entryCount = 0
+            ZipInputStream(input).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    if (++entryCount > 10_000) return null
+                    val name = entry.name
+                    when {
+                        name == "manifest.json" -> {
+                            val bytes = zip.readBytesLimited(64 * 1024)
+                                ?: return null
+                            manifest = runCatching {
+                                JSONObject(String(bytes, Charsets.UTF_8))
+                            }.getOrNull() ?: return null
+                        }
+                        name == "meta.enc" -> {
+                            metaEnc = zip.readBytesLimited(16 * 1024 * 1024)
+                                ?: return null
+                        }
+                        name.startsWith("items/") && name.endsWith(".enc") -> {
+                            val id = name.removePrefix("items/")
+                                .removeSuffix(".enc")
+                            // Tolak zip-slip: id harus UUID polos.
+                            if (runCatching { UUID.fromString(id) }.isSuccess) {
+                                val staged = File(staging, "$id.enc")
+                                val copied = FileOutputStream(staged).use { out ->
+                                    zip.copyTo(out, CHUNK)
+                                }
+                                stagedBytes += copied
+                                if (stagedBytes > stagedCap) return null
+                                stagedItems[id] = staged
+                            }
+                        }
+                        // Entri asing diabaikan, tidak pernah ditulis apa adanya.
+                    }
+                    zip.closeEntry()
+                    entry = zip.nextEntry
+                }
+            }
+
+            val mf = manifest ?: return null
+            if (mf.optString("format") != "rayavault") return null
+            val salt = runCatching { unb64(mf.getString("salt")) }.getOrNull()
+                ?: return null
+            val iterations = mf.optInt("iterations", PBKDF2_ITERATIONS)
+                .coerceIn(100_000, 2_000_000)
+            val exportKey = SecretKeySpec(
+                pbkdf2(password.toCharArray(), salt, iterations),
+                "AES",
+            )
+            // Verifier: kata sandi salah gagal di tag GCM di sini.
+            val verifier = runCatching {
+                String(
+                    decryptBytes(unb64(mf.getString("verifier")), exportKey),
+                    Charsets.UTF_8,
+                )
+            }.getOrNull()
+            if (verifier != EXPORT_VERIFIER_TEXT) return null
+
+            val importedMeta = runCatching {
+                metaFromJsonBytes(decryptBytes(metaEnc ?: return null, exportKey))
+            }.getOrNull() ?: return null
+
+            val existing = list(context)
+            val existingIds = existing.map { it.id }.toHashSet()
+            val added = ArrayList<VaultItem>()
+            var skipped = 0
+            val addedIds = HashSet<String>()
+            importedMeta.forEach { meta ->
+                val staged = stagedItems[meta.id]
+                // Id duplikat di dalam metadata impor: yang kedua
+                // dilewati, bukan menimpa + mendaftar dua kali.
+                if (meta.id in existingIds || meta.id in addedIds ||
+                    staged == null
+                ) {
+                    skipped++
+                    return@forEach
+                }
+                val tmp = File(vaultDir(context), "${meta.id}.tmp")
+                val ok = runCatching {
+                    // Dekripsi kunci ekspor -> pipa -> enkripsi Keystore.
+                    val pipeOut = java.io.PipedOutputStream()
+                    val pipeIn = java.io.PipedInputStream(pipeOut, CHUNK * 4)
+                    val decryptError = arrayOfNulls<Exception>(1)
+                    val worker = Thread {
+                        try {
+                            FileInputStream(staged).use { stream ->
+                                decryptStream(stream, pipeOut, exportKey)
+                            }
+                        } catch (e: Exception) {
+                            decryptError[0] = e
+                        } finally {
+                            runCatching { pipeOut.close() }
+                        }
+                    }
+                    worker.start()
+                    try {
+                        FileOutputStream(tmp).use { out ->
+                            encryptStream(pipeIn, out, vaultKey())
+                        }
+                    } finally {
+                        runCatching { pipeIn.close() }
+                        worker.join()
+                    }
+                    decryptError[0]?.let { throw it }
+                    // Verifikasi hasil enkripsi ulang sebelum didaftarkan.
+                    FileInputStream(tmp).use { stream ->
+                        decryptStream(stream, NullSink, vaultKey())
+                    }
+                    tmp.renameTo(itemFile(context, meta.id))
+                }.getOrDefault(false)
+                if (ok) {
+                    added += meta.copy(originalRemaining = false)
+                    addedIds += meta.id
+                } else {
+                    tmp.delete()
+                    skipped++
+                }
+            }
+            if (added.isNotEmpty()) {
+                val saved = runCatching {
+                    saveMeta(context, existing + added)
+                }.isSuccess
+                if (!saved) {
+                    // Rollback berkas yang sudah ter-rename supaya tidak
+                    // jadi yatim tak terdaftar.
+                    added.forEach { itemFile(context, it.id).delete() }
+                    return null
+                }
+            }
+            added.size to skipped
+        } catch (_: Exception) {
+            null
+        } finally {
+            staging.listFiles()?.forEach { it.delete() }
+            staging.delete()
+        }
+    }
+
+    /** Baca entri zip ke memori dengan batas; null bila melebihi batas. */
+    private fun InputStream.readBytesLimited(maxBytes: Int): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(CHUNK)
+        var total = 0
+        while (true) {
+            val read = read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > maxBytes) return null
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+}
+
+/** Sink buang untuk verifikasi dekripsi (OutputStream.nullOutputStream
+ *  baru ada API 33, minSdk Raya 30). */
+private object NullSink : OutputStream() {
+    override fun write(b: Int) = Unit
+    override fun write(b: ByteArray, off: Int, len: Int) = Unit
+}

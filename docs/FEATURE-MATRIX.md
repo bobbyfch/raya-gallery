@@ -1,0 +1,241 @@
+# Raya Gallery — Feature Matrix & Jalan Tengah
+
+Dicatat 19 Desember 2026 atas arahan Bobby: list seluruh fitur app gallery lain,
+tambahkan yang belum ada, ambil benang merahnya, dan pilih jalan tengah terbaik
+yang bikin Raya lebih baik dari gallery lain — bukan menumpuk semua fitur.
+
+## Tesis Raya (kenapa bisa menang)
+
+Gallery lain terbelah tiga kubu, masing-masing mengorbankan sesuatu:
+
+| Kubu | Contoh | Menang di | Kalah di |
+|---|---|---|---|
+| Cloud/AI | Google Photos, Immich, Ente | Search semantik, wajah, backup, memories | Akun/server, privasi, ukuran, ketergantungan jaringan |
+| Lokal lengkap | ReFra, Aves | Vault, editor, metadata dalam, kategori AI lokal | ReFra ±110 MB; Aves UI utilitarian, tanpa vault |
+| Lokal ringan | Fossify, Iris, Gallery by Google | Kecil, offline, sederhana | Fitur & motion seadanya, editor minim, search nama file |
+
+**Jalan tengah Raya:** rasa Google Photos (motion, gesture, search yang pintar),
+privasi Fossify (lokal, nol izin internet, tanpa akun), kelengkapan ReFra/Aves
+(editor, vault, metadata), dalam ukuran Iris ke bawah (target ≤6 MB), dengan
+identitas visual Limaraya (bunga lima kelopak, corak ASEAN, liquid glass).
+AI dan sync adalah **paket opsional terpisah**, bukan beban APK inti.
+
+Prinsip penapis setiap fitur:
+1. Sering dipakai harian? Masuk inti.
+2. Bisa lokal tanpa jaringan? Masuk inti. Butuh jaringan/server? Paket opsional.
+3. Menambah >1 MB? Harus membuktikan nilainya, atau jadi paket opsional.
+4. Duplikat fungsi app lain di HP? Cukup intent/share, jangan bangun ulang.
+
+## Seluruh fitur gallery lain, per kategori
+
+Status: ✅ sudah ada v0.1.0 · 🟢 ambil (inti) · 🟡 paket opsional/nanti ·
+🔴 tolak sadar (bloat/bertentangan tesis)
+
+### 1. Browse & timeline
+- ✅ Timeline grup tanggal (Hari ini/Kemarin/tanggal)
+- 🟢 Grup bulan/tahun saat pinch-out terjauh (zoom timeline ala Google Photos)
+- 🟢 Fast-scroll scrubber tanggal di tepi kanan + label bulan melayang
+- 🟢 Layout mosaic/justified selain grid seragam (ReFra)
+- 🟢 Pinch ubah kolom teranimasi (sudah ada, motion diperbaiki v0.2)
+- 🟢 Filter cepat: Semua / Foto / Video / Favorit / Screenshot
+- 🟢 Sortir: tanggal diambil, tanggal ditambah, nama, ukuran
+- 🟢 Sembunyikan album dari timeline (ignore albums — ReFra/Fossify)
+- 🟢 Album pintar bawaan: Kamera, Screenshot, Unduhan, WhatsApp, Video, GIF, RAW
+- 🟢 Grup RAW+JPG sepasang jadi satu item, burst & salinan edit dilipat (ReFra)
+- 🟡 Memories "Hari ini tahun lalu" lokal (Google/Immich/Ente) — tanpa cloud bisa
+- 🟡 Widget memories & album di home screen
+- 🔴 Stories/highlight otomatis ala media sosial
+
+### 2. Viewer (layar paling penting)
+- ✅ Swipe antar media, pinch zoom, double-tap, tap chrome, video + seek
+- 🟢 Shared-element transition grid→viewer, predictive back
+- 🟢 Swipe-down tutup viewer (foto mengecil, background memudar)
+- 🟢 Swipe-up / panel info: EXIF lengkap, peta mini koordinat, album asal
+- 🟢 Filmstrip thumbnail di bawah viewer
+- 🟢 Zoom pan dengan fling, double-tap zoom ke titik sentuh
+- 🟢 Motion photo / live photo diputar saat ditekan (Aves/Immich)
+- 🟢 Panorama 360° & video 360° (ReFra/Aves)
+- 🟢 GIF animasi diputar inline
+- 🟢 HDR gain-map ditampilkan benar di layar HDR
+- 🟢 Set wallpaper, print, buka dengan app lain (intent VIEW/EDIT)
+- 🟢 Slideshow dengan transisi + musik lokal
+- 🟡 OCR: salin teks dari foto, deteksi QR (ML Kit on-device, paket opsional)
+- 🟡 Cast ke TV (butuh jaringan — paket opsional, bukan izin inti)
+- 🔴 Komentar/like sosial
+
+### 3. Gesture & seleksi
+- 🟢 Long-press multi-select + drag-select menyapu grid
+- 🟢 Batch: share, hapus, favorit, pindah/salin album, rename massal
+- 🟢 Haptic halus: long-press, seleksi, mentok zoom, trash
+- 🟢 Gesture video: geser kiri/kanan seek, atas/bawah volume & brightness, double-tap ±10 dtk, PiP saat keluar
+- 🟢 Pull-down di album untuk kembali, edge swipe predictive back di semua layar
+
+### 4. Organisasi
+- ✅ Albums/folder, favorit, trash sistem, search nama file
+- 🟢 Buat/rename/hapus album, pin album, cover album pilihan, sembunyikan album
+- 🟢 Pindah & salin antar album/folder, buat folder baru dari picker
+- 🟢 Tags & rating bintang, caption/catatan per foto (Aves/F-Stop)
+- 🟢 Smart album dari query tersimpan (mis. "video >50 MB", "screenshot minggu ini")
+- 🟢 Arsip (sembunyi dari timeline, bukan hapus — Google Photos)
+- 🟢 Trash viewer: lihat, restore, hapus permanen, sisa hari
+- 🟢 Rename file, edit tanggal/waktu, edit lokasi (Aves)
+- 🟡 Koleksi album (album di dalam grup — ReFra collections)
+- 🟡 Peta foto: cluster koordinat; tile peta butuh jaringan → versi inti
+  daftar tempat per koordinat, peta penuh paket opsional
+
+### 5. Search
+- ✅ Nama file
+- 🟢 Fuzzy search + riwayat pencarian (ReFra)
+- 🟢 Bahasa alami lokal tanpa AI: "video minggu lalu", "lebih besar 50mb",
+  "screenshot kemarin" — parser query, bukan model (pola Focus Go/Aves)
+- 🟢 Filter gabungan: tipe, album, tanggal, ukuran, kamera, resolusi, ada lokasi
+- 🟡 Search isi foto semantik (CLIP/SigLIP on-device — ReFra/Ente):
+  model ratusan MB → unduhan opsional terpisah, tidak di APK
+- 🟡 Grup wajah/orang (ReFra/Ente on-device): paket opsional yang sama
+- 🟡 Kategori otomatis (alam, dokumen, selfie, makanan): paket opsional
+- 🔴 Search cloud/akun
+
+### 6. Editor foto
+- 🟢 Crop bebas + rasio, rotate, flip, straighten/perspektif
+- 🟢 Adjust: exposure, kontras, highlight/shadow, saturasi, warmth, tint, sharpness, vignette
+- 🟢 Filter preset secukupnya (kurasi Limaraya, bukan 100 filter sampah)
+- 🟢 Markup: coret, teks, stiker bunga, mosaic/blur area, blur wajah sekali tap
+- 🟢 Resize & kompres, konversi format (JPG/PNG/WebP/HEIC→JPG)
+- 🟢 Simpan sebagai salinan / timpa, riwayat undo selama sesi
+- 🟢 Kolase grid sederhana
+- 🟡 Object eraser / magic editor generatif — berat & cloud; tolak di inti,
+  pertimbangkan model lokal kecil bila matang
+- 🔴 Filter wajah/beauty ala kamera sosial
+
+### 7. Editor video
+- 🟢 Trim, potong tengah, speed, rotate, ekstrak frame jadi foto
+- 🟢 GIF maker dari klip
+- 🟢 Kompres video sebelum share (preset ukuran)
+- 🟡 Grade/filter video, teks overlay — setelah trim terbukti enak
+
+### 8. Privasi & keamanan
+- ✅ Nol izin internet, tanpa akun, tanpa tracker
+- 🟢 Vault terenkripsi AES-256 + biometrik/PIN, import/export vault portable (ReFra)
+- 🟢 Kunci app biometrik, blokir screenshot di vault, auto-lock
+- 🟢 Share aman: strip EXIF/lokasi + resize dalam satu tap sebelum kirim
+- 🟢 Hapus metadata permanen dari file (Aves/Fossify) — sinergi Sirna
+- 🟢 Album tersembunyi terpisah dari vault (ringan, tanpa enkripsi)
+- 🔴 Akun, login, sinkronisasi wajib
+
+### 9. Kebersihan & storage (pembeda yang jarang dimiliki gallery lokal)
+- 🟢 Deteksi duplikat persis + mirip (Iris punya; hash lokal tanpa AI berat)
+- 🟢 Foto blur/gelap/screenshot lama: antrean tinjau "bersihkan" sekali swipe
+- 🟢 File terbesar, video terpanjang — peta pemakaian storage per album
+- 🟢 Burst berlebih: pilih terbaik, sisanya ke trash
+
+### 10. Metadata & format
+- ✅ Info EXIF dasar
+- 🟢 EXIF/XMP/IPTC lengkap ala Aves: kamera, lensa, ISO, aperture, shutter, focal
+- 🟢 C2PA content credentials: tampilkan & validasi (Aves 1.15.9+) — masa depan
+- 🟢 Format luas: HEIC, AVIF, WebP animasi, GIF, DNG/RAW preview, TIFF, SVG
+- 🟢 Video: MKV/AVI lama sebatas decoder platform + Media3
+
+### 11. Sistem & integrasi
+- 🟢 Intent: jadi penampil & editor default (VIEW/EDIT), photo picker
+- 🟢 App shortcuts: Kamera, Favorit, Vault, Cari
+- 🟢 Adaptive: tablet/foldable dua panel, landscape viewer benar
+- 🟢 Aksesibilitas: TalkBack, target sentuh ≥48dp, reduced motion dihormati
+- 🟢 Tema: Material You, light/dark/AMOLED, aksen Limaraya, corak ASEAN halus
+- 🟡 Backup/sync opsional: WebDAV/SMB/Immich/Nextcloud (ReFra) — flavor/paket
+  terpisah agar izin internet tidak masuk APK inti
+- 🟡 Enkripsi backup ujung-ke-ujung (Ente) bila sync dibangun
+- 🔴 Iklan, langganan, upsell storage
+
+## Arah resmi: privacy & local-first (keputusan Bobby, 19 Des 2026)
+
+Raya adalah gallery **privacy-first dan local-first**. Semua pemrosesan di
+perangkat, tanpa akun, tanpa jaringan di APK inti, tanpa tracker. Fitur
+pintar/cloud tidak boleh menggerus arah ini; bila dibangun, bentuknya paket
+atau flavor opsional yang terpisah jelas.
+
+### Share Aman — satu pintu ala Sirna
+
+Tombol Share membuka sheet Raya dulu, bukan langsung chooser sistem.
+Satu tempat untuk membersihkan jejak sebelum file keluar dari HP,
+menggabungkan kemampuan Sirna (sirna.limaraya.com) ke dalam gallery:
+
+- **Deteksi sebelum kirim** (lokal, instan): lokasi GPS, EXIF perangkat &
+  serial, XMP/IPTC, label AI & C2PA/Content Credentials, watermark AI yang
+  dikenal (mis. sparkle Gemini), nama file yang membocorkan info.
+  Yang terdeteksi ditandai merah, seperti bahasa visual Sirna.
+- **Tiga mode sekali tap:**
+  1. *Asli* — file apa adanya.
+  2. *Aman* (default) — strip GPS, EXIF/XMP/IPTC, label AI/C2PA; nama file
+     dinetralkan; orientasi & kualitas gambar dipertahankan.
+  3. *Aman+* — semua di Aman, plus resize/kompres preset dan konversi
+     format bila perlu (mis. HEIC→JPG untuk penerima).
+- **Verifikasi jujur ala Sirna:** sesudah dibersihkan, salinan dipindai ulang.
+  Status hanya "Sudah bersih" bila pindaian ulang benar-benar bersih;
+  bila masih ada sisa, tampil "Label tersisa"; bila gagal verifikasi,
+  tampil apa adanya. Tidak ada klaim bersih palsu.
+- **Original tidak disentuh:** yang dikirim salinan sementara hasil
+  pembersihan; file asli di library tetap utuh. Berlaku juga untuk
+  multi-select/batch share.
+- **Watermark terlihat:** penghapusan watermark AI tertentu (reverse alpha
+  blending lokal seperti Sirna) sebagai opsi di sheet yang sama, dengan
+  batas jujur — tidak mengklaim bisa menghapus semua watermark.
+- **Privacy dashboard:** ringkasan library — berapa foto ber-GPS, berapa
+  berlabel AI/C2PA, album mana paling banyak jejaknya — plus antrean
+  tinjau untuk membersihkan massal. Semua dihitung lokal.
+- **Default bisa dikunci di Settings:** mode share bawaan, strip selalu,
+  peringatan bila file ber-GPS akan dikirim sebagai Asli.
+
+Share Aman masuk **v0.3** bersama vault, tetapi deteksi jejak (badge
+GPS/AI di viewer & info) mulai di **v0.2** agar arah privasinya terasa
+sejak gelombang Rasa. **Update 19 Des 2026:** mode Aman untuk foto
+(strip + nama netral + verifikasi pindai ulang) ternyata sudah sekalian
+masuk v0.2.0; yang tersisa untuk v0.3 adalah Aman+ (resize/kompres/
+konversi), strip video, penghapusan watermark visual, dan privacy
+dashboard.
+
+## Gelombang pengerjaan
+
+- **v0.2 — Rasa** ✅ **selesai 19 Des 2026** (APK `raya-gallery-0.2.0.apk`,
+  4.678.308 byte ±4,46 MiB, nol izin internet; belum tes fisik POCO F6):
+  Material 3 Expressive, Navigation 3, Coil 3, Media3, ikon vector subset
+  + ikon app manual, shared-element, predictive back, swipe-down dismiss,
+  multi-select+drag, filter/sortir, trash viewer, settings, fast-scroll
+  scrubber, liquid glass toolbar (translusen; backdrop-blur bawaan Compose
+  belum ada). Bonus di luar rencana awal: Share Aman mode Aman untuk foto
+  (strip metadata + nama netral + pindai ulang) dan badge jejak GPS/AI
+  sudah masuk v0.2. Belum: grup bulan/tahun pinch-out terjauh.
+  Catatan signing: keystore debug v0.1.0 hilang saat env restart;
+  v0.2.0 memakai keystore persisten `signing/raya.keystore` sehingga
+  v0.1.0 harus di-uninstall sekali sebelum memasang v0.2.0.
+- **v0.3 — Lengkap** ✅ **sebagian besar selesai 19 Des 2026** (APK
+  `raya-gallery-0.3.0.apk`, 5.088.108 byte ±4,85 MiB, nol izin internet,
+  sertifikat sama persis v0.2.0 `bd23b40d…` → update in-place; build
+  debug+release+lint hijau; belum tes fisik POCO F6): pengaturan dalam
+  & kustomisasi penuh (pencarian pengaturan, reset per bagian,
+  ekspor/impor JSON), vault AES-256-GCM Keystore+PIN/biometrik+
+  ekspor/impor portable, Share Aman+ resize/kompres/konversi + strip
+  granular + dashboard privasi, tags/rating/caption, smart album
+  query, arsip, rename/pindah/salin/buat folder album, bersih-bersih
+  duplikat persis+mirip dHash+screenshot lama+terbesar, memories
+  lokal, slideshow, kolase, grup bulan pinch-out, intent VIEW.
+  **Belum**: editor foto penuh dan trim video/GIF/kompres video
+  (bagian itu tidak selesai di gelombang ini), strip video,
+  penghapusan watermark visual, edit lokasi bebas.
+- **v0.3.1 — Audit & optimasi** ✅ **selesai 19 Des 2026** (APK
+  `raya-gallery-0.3.1.apk`, ±4,95 MiB, nol izin internet, sertifikat
+  sama v0.3.0 → update in-place; assembleDebug+Release+lint hijau,
+  17 unit test hijau manual): pratinjau pengaturan real-time + audit
+  58 setting (`docs/SETTINGS-AUDIT.md`), performa load/refresh media
+  (decode sebesar sel, diff inkremental, pull-to-refresh), 39 bug
+  diperbaiki dari 51 temuan (`docs/BUG-AUDIT.md`). Belum tes fisik
+  POCO F6; editor foto & trim/GIF tetap belum.
+- **v0.4 — Pintar (opsional)**: paket AI unduhan terpisah (search semantik,
+  wajah, kategori, OCR/QR), peta penuh, cast.
+- **v0.5 — Terhubung (opsional)**: sync WebDAV/SMB/Immich sebagai flavor
+  terpisah; APK inti tetap nol izin internet selamanya.
+
+## Yang sengaja tidak dikejar
+
+Akun & cloud wajib, feed sosial, magic editor generatif cloud, filter beauty,
+stories, iklan/langganan, model AI dibundel di APK. Itu yang bikin gallery
+lain gembrot atau mengikat pengguna; Raya menang justru karena menolaknya.
