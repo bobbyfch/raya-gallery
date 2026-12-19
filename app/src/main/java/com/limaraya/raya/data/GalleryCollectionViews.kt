@@ -7,10 +7,17 @@ internal enum class AiCollectionAction { Generated, Edited, Uncertain }
 internal data class AiCollectionGroup(val action: AiCollectionAction, val provider: String?)
 
 internal fun aiCollectionGroup(provenance: AiProvenance): AiCollectionGroup = when (provenance.action) {
-    AiMediaAction.Generated -> AiCollectionGroup(AiCollectionAction.Generated, provenance.provider)
-    AiMediaAction.Edited -> AiCollectionGroup(AiCollectionAction.Edited, provenance.provider)
+    AiMediaAction.Generated -> if (provenance.provider == null && provenance.softwareHint != null) {
+        AiCollectionGroup(AiCollectionAction.Uncertain, provenance.softwareHint)
+    } else AiCollectionGroup(AiCollectionAction.Generated, provenance.provider)
+    AiMediaAction.Edited -> if (provenance.provider == null && provenance.softwareHint != null) {
+        AiCollectionGroup(AiCollectionAction.Uncertain, provenance.softwareHint)
+    } else AiCollectionGroup(AiCollectionAction.Edited, provenance.provider)
     AiMediaAction.Labeled -> AiCollectionGroup(AiCollectionAction.Uncertain, provenance.provider)
-    AiMediaAction.Possible, AiMediaAction.Credentials -> AiCollectionGroup(AiCollectionAction.Uncertain, null)
+    AiMediaAction.Possible -> AiCollectionGroup(AiCollectionAction.Uncertain, provenance.provider.takeIf {
+        provenance.evidence == "Header"
+    })
+    AiMediaAction.Credentials -> AiCollectionGroup(AiCollectionAction.Uncertain, null)
 }
 
 internal enum class GalleryInboxKind { Screenshot, Download, Received }

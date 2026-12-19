@@ -32,6 +32,12 @@ Run unit tests, Android lint and a debug build first:
 - From Inbox, add a checked item to a collection, then repeat with mark reviewed switched off. Collection links must not move files. Compare original and edited copy from Versions only while both are accessible. Verify Compress and Collage result size and Open after export, and cancel Android Trash approval in Cleanup.
 - Slideshow: pause from the icon, lock or leave the app mid-slide, return, and verify it did not advance offscreen. Compare normal, reduced and motion-off settings. On video, start/end at the playhead and verify the existing range, export copy, and Back behavior on a short landscape screen.
 
+## Photo editor workspaces
+
+- Open a photo at 320dp, 360dp and 390dp, then rotate: Filter starts on All even with no suggestions. All and Brands remain direct actions. Swipe the secondary shelf for Favorites and Recent; select a current or older brand/style, then search an exact code without punctuation. The chosen tile should be visible and selected. Leave the editor, open another photo; confirm it starts in All.
+- Tap a filter twice, change strength, apply; confirm the selected thumbnail matches that strength. Repeat with cancel, original, Undo and Redo. Suggestions must not apply themselves. Try long-press and button comparison with crop and grade applied.
+- From the main dock open Adjust, Grading, Crop and Film. Verify pipette, HSL/curves, fit/perspective, grain/light leak/stamp and large text without losing access to the slider or reset. Copy/paste a tone between photos: crop and date stamp must stay with the destination. Export, press Back during save, confirm only one copy appears and the original is untouched.
+
 ## Updates
 
 Check Nightly with an older officially signed build and with the current build. Switch to Release with no stable APK, test offline, then restore the connection. A debug APK is not a replacement for a differently signed installed app. Verify the published Nightly tag matches a successful main CI commit.

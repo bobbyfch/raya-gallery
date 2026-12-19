@@ -54,6 +54,54 @@ class AiProvenanceTest {
             encoded("${types}trainedAlgorithmicMedia")), null))
     }
 
+    @Test fun explicitIptcSystemOutranksUnrelatedExportTool() {
+        val xmp = """<rdf:Description xmp:CreatorTool="Adobe Firefly"
+            iptc:DigitalSourceType="${types}trainedAlgorithmicMedia" iptc:AISystemUsed="Google"/>"""
+        val details = requireNotNull(describeAiProvenance(listOf(xmp.encodeToByteArray()), null))
+        assertEquals(AiMediaAction.Generated, details.action)
+        assertEquals("Google", details.provider)
+        assertNull(details.model)
+    }
+
+    @Test fun unrelatedEditorModelIsNotDisplayedUnderExplicitIptcProvider() {
+        val xmp = """<rdf:Description xmp:CreatorTool="Firefly Image Model 4"
+            iptc:DigitalSourceType="${types}trainedAlgorithmicMedia" iptc:AISystemUsed="Google"
+            iptc:ModelName="GPT Image 2" iptc:AISystemVersionUsed="Firefly Image Model 4"/>"""
+        val details = requireNotNull(describeAiProvenance(listOf(xmp.encodeToByteArray()), null))
+        assertEquals("Google", details.provider)
+        assertNull(details.model)
+    }
+
+    @Test fun c2paV2InlineActionAgentIdentifiesProviderButClaimGeneratorDoesNot() {
+        fun encoded(value: String): ByteArray {
+            val bytes = value.encodeToByteArray()
+            return (if (bytes.size < 24) byteArrayOf((0x60 + bytes.size).toByte())
+                else byteArrayOf(0x78, bytes.size.toByte())) + bytes
+        }
+        val base = "jumb c2pa.actions".encodeToByteArray() + encoded("digitalSourceType") +
+            encoded("${types}trainedAlgorithmicMedia") + encoded("claim_generator") + encoded("Adobe Firefly")
+        val agent = encoded("softwareAgent") + byteArrayOf(0xa2.toByte()) +
+            encoded("version") + encoded("1") + encoded("name") + encoded("OpenAI")
+        val details = requireNotNull(describeAiProvenance(listOf(base + agent), null))
+        assertEquals(AiMediaAction.Generated, details.action)
+        assertEquals("OpenAI", details.provider)
+        assertNull(describeAiProvenance(listOf(base), null)?.provider)
+        assertNull(describeAiProvenance(listOf(base + agent.copyOf(agent.size - 1)), null)?.provider)
+    }
+
+    @Test fun exactExifSoftwareRetainsUsefulHintWithoutClaimingProviderOfGeneratedImage() {
+        val xmp = """<rdf:Description iptc:DigitalSourceType="${types}trainedAlgorithmicMedia"/>"""
+        val details = requireNotNull(describeAiProvenance(listOf(xmp.encodeToByteArray()), null, "OpenAI"))
+        assertEquals(AiMediaAction.Generated, details.action)
+        assertNull(details.provider)
+        assertEquals("OpenAI", details.softwareHint)
+        assertEquals("AI generated", mediaProvenanceTitle(details))
+        assertEquals(AiCollectionGroup(AiCollectionAction.Uncertain, "OpenAI"), aiCollectionGroup(details))
+        assertEquals(AiProvenance(AiMediaAction.Labeled, "OpenAI", evidence = "EXIF Software"),
+            describeAiProvenance(emptyList(), null, "OpenAI"))
+        assertNull(describeAiProvenance(emptyList(), null, "Regular EXIF camera software"))
+    }
+
     @Test fun unsupportedVersionedModelMayBeShownWhenExplicitlyDeclared() {
         val xmp = """<rdf:Description Iptc4xmpExt:AISystemUsed="Future Image"
             Iptc4xmpExt:AISystemVersionUsed="2.1"/>"""

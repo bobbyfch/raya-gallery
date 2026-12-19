@@ -1,5 +1,12 @@
 # Changelog
 
+## Nightly · Photo editor workspace
+
+- Filter opens the full catalog. Recommendations are optional; brand browsing and code search are direct actions.
+- Grading has its own workspace with a live RGB curve. Adjustments get full-width sliders, and pasted tones keep the destination crop and date stamp. Open the finished copy straight from the editor.
+- Pinned albums display a high-contrast pin. Tools → Tidy up opens the folder organizer directly for merging or preserving subfolders.
+- AI Sources reads more embedded fields and refreshes old classifications on the next scan. It distinguishes declared provenance from hints.
+
 ## Nightly · Library scope and editing recovery
 
 - Memories, Smart Albums, Favorites, Cleanup and the default Collage picker stay within the visible library. Include archived photos explicitly in Collage. Search keeps its own visibility preference.

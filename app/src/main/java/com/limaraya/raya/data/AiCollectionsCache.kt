@@ -20,7 +20,7 @@ internal data class PreparedAiSources(
 
 internal object AiCollectionsCache {
     // Increment when the AI parser or stored result format changes.
-    private const val cacheSchema = 1
+    private const val cacheSchema = 2
     private const val maxEntries = 30_000
     private val lock = Mutex()
 

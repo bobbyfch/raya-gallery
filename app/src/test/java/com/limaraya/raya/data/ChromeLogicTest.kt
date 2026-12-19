@@ -34,7 +34,7 @@ class ChromeLogicTest {
         assertEquals(
             listOf(
                 ToolGroup.Create to listOf(ToolEntry.Collage),
-                ToolGroup.Optimize to listOf(ToolEntry.Compress, ToolEntry.Cleanup),
+                ToolGroup.Optimize to listOf(ToolEntry.Compress, ToolEntry.Cleanup, ToolEntry.OrganizeFolders),
                 ToolGroup.Check to listOf(ToolEntry.PrivacyScan),
             ),
             toolsGrouped(),

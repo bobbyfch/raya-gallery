@@ -14,6 +14,8 @@ class GalleryCollectionViewsTest {
             aiCollectionGroup(AiProvenance(AiMediaAction.Edited, "Adobe", evidence = "Metadata")))
         assertEquals(AiCollectionGroup(AiCollectionAction.Uncertain, null),
             aiCollectionGroup(AiProvenance(AiMediaAction.Possible, "OpenAI", evidence = "File name")))
+        assertEquals(AiCollectionGroup(AiCollectionAction.Uncertain, "OpenAI"),
+            aiCollectionGroup(AiProvenance(AiMediaAction.Possible, "OpenAI", evidence = "Header")))
         assertEquals(AiCollectionGroup(AiCollectionAction.Uncertain, null),
             aiCollectionGroup(AiProvenance(AiMediaAction.Credentials, "OpenAI", evidence = "C2PA marker")))
     }

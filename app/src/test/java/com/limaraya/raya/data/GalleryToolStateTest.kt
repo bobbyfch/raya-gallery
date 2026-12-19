@@ -57,6 +57,20 @@ class GalleryToolStateTest {
         assertTrue(buffer.size() < 200)
     }
 
+    @Test fun aiCacheRejectsUnknownGroupsFromPreviousResolverVersion() {
+        val oldCache = ByteArrayOutputStream()
+        DataOutputStream(oldCache).use { output ->
+            output.writeInt(1)
+            output.writeUTF(AI_LABEL_DB_VERSION)
+            output.writeInt(1)
+            output.writeUTF("a".repeat(64))
+            output.writeInt(AiCollectionAction.Uncertain.ordinal)
+            output.writeUTF("")
+        }
+        val restored = DataInputStream(ByteArrayInputStream(oldCache.toByteArray())).use(AiCollectionsCache::read)
+        assertTrue(restored.isEmpty())
+    }
+
     @Test fun retryNeverIncludesSucceededSkippedOrChangedSources() {
         val retryable = SelectionTransferStatus.entries.filter { it.canRetryFolderTransfer() }.toSet()
         assertEquals(

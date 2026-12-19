@@ -1,7 +1,7 @@
 # Organize in Raya
 
 - **Albums** are real folders. Use **+ → New device folder**, choose a writable parent in Android’s folder picker, then name it. Raya supports folders inside Pictures or DCIM on internal storage and mounted SD cards, not cloud providers or storage roots.
-- **Albums → options → Organize folders** builds a plan from folders and individual items. Choose a destination, then flatten sources into it or preserve their folder structure. Review the paths and conflicts before applying.
+- **Tools → Merge and organize folders** builds a plan from visible folders and individual items. Choose a destination, then merge sources into one folder or keep their subfolders. Review the paths and conflicts before applying. The Album options menu opens the same organizer.
 - **Copy** keeps originals. **Move** stays on the same volume and asks Android before moving other apps’ files. A declined request or interrupted session can leave part of a plan applied: check the item counts and results. Raya does not overwrite an existing file or remove source folders on this screen.
 - **Collections** use links. AI sources are an on-device metadata scan; a missing label is not proof of human origin. Inbox lets you review recent screenshots, downloads and received files without moving them. A missing folder link can be replaced explicitly; temporary unavailability does not delete the collection.
 - **Versions** in photo details links copies actually exported and tracked by Raya. Existing edits from other apps are not guessed by filename or similarity. The source remains untouched.

@@ -51,6 +51,7 @@ enum class ToolEntry(val group: ToolGroup) {
     Compress(ToolGroup.Optimize),
     PasteTone(ToolGroup.Create),
     Cleanup(ToolGroup.Optimize),
+    OrganizeFolders(ToolGroup.Optimize),
     PrivacyScan(ToolGroup.Check);
 
     val title: String
@@ -59,6 +60,7 @@ enum class ToolEntry(val group: ToolGroup) {
             Compress -> t("Compress photo", "Kompres foto")
             PasteTone -> t("Paste tone", "Tempel tone")
             Cleanup -> t("Clean up", "Bersih-bersih")
+            OrganizeFolders -> t("Merge and organize folders", "Gabung dan rapikan folder")
             PrivacyScan -> t("Privacy scan", "Cek privasi")
         }
 
@@ -68,6 +70,7 @@ enum class ToolEntry(val group: ToolGroup) {
             Compress -> t("Save a smaller copy", "Simpan salinan lebih kecil")
             PasteTone -> t("Apply copied edits to photos", "Terapkan edit yang disalin ke foto")
             Cleanup -> t("Find duplicates and large files", "Cari duplikat dan file besar")
+            OrganizeFolders -> t("Merge into one folder or keep subfolders", "Gabung jadi satu folder atau pertahankan subfolder")
             PrivacyScan -> t("Check GPS and AI labels", "Cek GPS dan label AI")
         }
 }

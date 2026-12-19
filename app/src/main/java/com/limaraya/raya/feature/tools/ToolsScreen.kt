@@ -52,11 +52,13 @@ import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.BatchToneClipboard
+import com.limaraya.raya.data.DeviceAlbumsStore
 import com.limaraya.raya.data.PrivacyReport
 import com.limaraya.raya.data.ToolEntry
 import com.limaraya.raya.data.scanPrivacy
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.toolsGrouped
+import com.limaraya.raya.feature.albums.OrganizeFoldersSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.limaraya.raya.ui.components.RayaIcon
@@ -69,6 +71,7 @@ private fun toolIcon(tool: ToolEntry): Int = when (tool) {
     ToolEntry.Compress -> R.drawable.ic_raya_compress
     ToolEntry.PasteTone -> R.drawable.ic_native_copy
     ToolEntry.Cleanup -> R.drawable.ic_cleaning
+    ToolEntry.OrganizeFolders -> R.drawable.ic_native_move
     ToolEntry.PrivacyScan -> R.drawable.ic_verified_user
 }
 
@@ -83,6 +86,7 @@ fun ToolsScreen(
     val copiedTone by BatchToneClipboard.tone.collectAsStateWithLifecycle()
     var showPrivacy by remember { mutableStateOf(false) }
     var showCompress by remember { mutableStateOf(false) }
+    var showOrganizer by remember { mutableStateOf(false) }
     var showPaste by remember { mutableStateOf(false) }
     val hasCopiedTone = copiedTone != null
     LaunchedEffect(hasCopiedTone) {
@@ -129,6 +133,7 @@ fun ToolsScreen(
                                                 ToolEntry.PasteTone -> showPaste = true
                                                 ToolEntry.Collage -> onOpenCollage()
                                                 ToolEntry.Cleanup -> onOpenCleanup()
+                                                ToolEntry.OrganizeFolders -> showOrganizer = true
                                             }
                                         }
                                     }
@@ -148,6 +153,17 @@ fun ToolsScreen(
     }
     if (showCompress) CompressPhotoDialog(item = null, onDismiss = { showCompress = false }, onSaved = { vm.reload() })
     if (showPrivacy) PrivacyDashboardDialog(items = visibleItems, onDismiss = { showPrivacy = false })
+    if (showOrganizer) {
+        val appContext = LocalContext.current.applicationContext
+        val folderStore = remember(appContext) { DeviceAlbumsStore(appContext) }
+        val savedFolders by folderStore.folders.collectAsStateWithLifecycle(initialValue = emptyList())
+        OrganizeFoldersSheet(
+            libraryItems = visibleItems,
+            savedFolders = savedFolders,
+            onDismiss = { showOrganizer = false },
+            onChanged = vm::reload,
+        )
+    }
 }
 
 @Composable

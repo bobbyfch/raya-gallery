@@ -102,7 +102,7 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
         }
         val legacy = aiDetection ?: detectAiSourceFromFileName(item.name)
         val mediaTail = if (item.isVideo) readVideoMetadataTail(context, item.uri) else null
-        val provenance = describeAiProvenance(listOfNotNull(header, mediaTail), legacy)
+        val provenance = describeAiProvenance(listOfNotNull(header, mediaTail), legacy, info.software)
         info.copy(
             aiName = aiDetection?.displayName,
             aiEvidence = aiDetection?.evidence,
@@ -122,7 +122,10 @@ internal suspend fun readAiCollectionLabel(context: Context, item: MediaItem): O
         }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@withContext null
         val tail = if (item.isVideo) readVideoMetadataTail(context, item.uri) else null
         val legacy = detectAiSource(header) ?: detectAiSourceFromFileName(item.name)
-        ObservedAiLabel(describeAiProvenance(listOfNotNull(header, tail), legacy)?.let(::aiCollectionGroup))
+        val software = if (item.isVideo) null else runCatching {
+            ExifInterface(java.io.ByteArrayInputStream(header)).getAttribute(ExifInterface.TAG_SOFTWARE)
+        }.getOrNull()
+        ObservedAiLabel(describeAiProvenance(listOfNotNull(header, tail), legacy, software)?.let(::aiCollectionGroup))
     }
 
 /** Some MP4/MOV encoders append metadata after the video data. Details only. */

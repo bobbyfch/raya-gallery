@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -778,6 +779,12 @@ private fun AlbumCell(
     val allowedTargets = remember(reorder?.ids) { reorder?.ids.orEmpty().toSet() }
     val latestTargets by rememberUpdatedState(allowedTargets)
     val togglePinLabel = if (album.pinned) t("Unpin", "Lepas sematan") else t("Pin to top", "Sematkan di atas")
+    val albumStatus = when {
+        album.pinned && album.hidden -> t("Pinned, hidden from timeline", "Disematkan, disembunyikan dari timeline")
+        album.pinned -> t("Pinned", "Disematkan")
+        album.hidden -> t("Hidden from timeline", "Disembunyikan dari timeline")
+        else -> null
+    }
     val toggleHideLabel = if (album.hidden) t("Show in timeline", "Tampilkan di timeline")
         else t("Hide from timeline", "Sembunyikan dari timeline")
     val vaultLabel = t("Add album to Vault", "Simpan album ke Brankas")
@@ -789,6 +796,7 @@ private fun AlbumCell(
         Modifier.fillMaxWidth()
             .pressScale(cellInteraction, pressedScale = 0.97f)
             .semantics {
+                if (albumStatus != null) stateDescription = albumStatus
                 customActions = buildList {
                     add(CustomAccessibilityAction(togglePinLabel) { onTogglePin(id); true })
                     add(CustomAccessibilityAction(toggleHideLabel) { onToggleHide(id); true })
@@ -851,13 +859,16 @@ private fun AlbumCell(
                 Surface(
                     Modifier.align(Alignment.BottomStart).padding(6.dp),
                     shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    color = if (pin) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
-                    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
                         RayaIcon(
                             if (pin) R.drawable.ic_push_pin else R.drawable.ic_visibility_off,
-                            if (pin) t("Pinned", "Disematkan") else t("Hidden from timeline", "Disembunyikan dari timeline"),
-                            Modifier.size(14.dp),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = if (pin) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }

@@ -7,6 +7,8 @@ internal data class AiProvenance(
     val provider: String? = null,
     val model: String? = null,
     val evidence: String,
+    /** A separately declared authoring tool, not necessarily the origin provider. */
+    val softwareHint: String? = null,
 )
 
 private val xmpDescription = Regex("""<(?:[\w.-]+:)?Description(?=[\s/>])[^>]{0,8192}>""", RegexOption.IGNORE_CASE)
@@ -92,6 +94,61 @@ private fun ByteArray.credentialTextValues(key: String): List<String> {
     return result
 }
 
+/**
+ * C2PA 2.5 distinguishes the action softwareAgent from the claim generator.
+ * Read the bounded inline generator-info map form (previous versions used text).
+ * Indexed agents and arbitrary/malformed maps aren't guessed or authenticated here.
+ */
+private fun ByteArray.credentialInlineSoftwareAgents(): List<String> {
+    val key = "softwareAgent".encodeToByteArray()
+    val names = linkedSetOf<String>()
+    fun text(index: Int): Pair<String, Int>? {
+        if (index !in indices) return null
+        val code = this[index].toInt() and 255
+        val start = index + if (code == 0x78) 2 else 1
+        val length = when (code) {
+            in 0x61..0x77 -> code - 0x60
+            0x78 -> getOrNull(index + 1)?.toInt()?.and(255) ?: return null
+            else -> return null
+        }
+        if (length !in 1..128 || start + length > size) return null
+        val value = decodeToString(start, start + length)
+        if (value.any { it.isISOControl() || it == '\uFFFD' }) return null
+        return value to (start + length)
+    }
+    for (index in 0 until (size - key.size - 1).coerceAtLeast(0)) {
+        if ((this[index].toInt() and 255) != 0x60 + key.size ||
+            !key.indices.all { this[index + it + 1] == key[it] }) continue
+        val map = index + key.size + 1
+        val count = (this[map].toInt() and 255) - 0xa0
+        if (count !in 1..8) continue
+        var cursor = map + 1
+        var name: String? = null
+        var valid = true
+        val seen = hashSetOf<String>()
+        for (entry in 0 until count) {
+            val field = text(cursor)
+            val value = field?.let { text(it.second) }
+            if (field == null || value == null || !seen.add(field.first)) { valid = false; break }
+            cursor = value.second
+            if (field.first == "name") name = value.first
+        }
+        if (valid) name?.let(names::add)
+        if (names.size >= 16) break
+    }
+    return names.toList()
+}
+
+private fun declaredAiProvider(value: String): String? = when (value.trim().lowercase()) {
+    "google", "google deepmind" -> "Google"
+    "adobe" -> "Adobe"
+    "bytedance", "byteplus" -> "ByteDance"
+    "microsoft" -> "Microsoft"
+    "tencent" -> "Tencent"
+    "alibaba" -> "Alibaba"
+    else -> detectAiSourceFromText(value)?.let(::providerFor)
+}
+
 private val pngSignature = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
 
 /** Read bounded, complete PNG text chunks; compressed input never expands beyond the cap. */
@@ -163,6 +220,7 @@ private fun typeAction(kinds: Set<String>): AiMediaAction? = when {
 internal fun describeAiProvenance(
     metadataWindows: List<ByteArray>,
     legacy: AiDetection?,
+    exifSoftware: String? = null,
 ): AiProvenance? {
     val png = metadataWindows.firstOrNull()?.pngFields().orEmpty()
     val texts = metadataWindows.map { it.toString(Charsets.UTF_8) } + listOfNotNull(png["xml:com.adobe.xmp"])
@@ -187,22 +245,28 @@ internal fun describeAiProvenance(
     val xmpAction = typeAction(declaredKinds)
     val manifestAction = typeAction(manifestKinds)
     val action = xmpAction ?: manifestAction
-    val softwareAgents = credentials.flatMap { it.credentialTextValues("softwareAgent") }
+    val softwareAgents = credentials.flatMap {
+        it.credentialTextValues("softwareAgent") + it.credentialInlineSoftwareAgents()
+    }
     val possibleModelFields = fields.filter { it.first in modelFields || it.first in providerFields }.map { it.second } + softwareAgents
     val modelMatches = possibleModelFields.flatMap { fieldValue ->
         modelLabels.mapNotNull { item -> item.pattern.find(fieldValue)?.value?.let { it to item.provider } }
     }.distinctBy { it.first.lowercase() }
-    val declaredProviders = fields.filter { it.first in providerFields }.mapNotNull { (_, value) ->
-        detectAiSourceFromText(value)?.let(::providerFor)
+    val systemProviders = fields.filter { it.first == "aisystemused" }.mapNotNull { (_, value) ->
+        declaredAiProvider(value)
     }.distinct()
+    val declaredProviders = fields.filter { it.first in providerFields && it.first != "aisystemused" }
+        .mapNotNull { (_, value) -> detectAiSourceFromText(value)?.let(::providerFor) }.distinct()
+    val softwareHint = exifSoftware?.let(::detectAiSourceFromText)?.let(::providerFor)
     val signerTools = credentials.flatMap { it.credentialTextValues("claim_generator") }
         .mapNotNull { value -> detectAiSourceFromText(value)?.let(::providerFor) }.distinct()
     val associatedProviders = modelMatches.map { it.second }.filter(String::isNotBlank).distinct()
-    val actionProviders = softwareAgents.mapNotNull { value -> detectAiSourceFromText(value)?.let(::providerFor) }.distinct()
+    val actionProviders = softwareAgents.mapNotNull(::declaredAiProvider).distinct()
     val provider = when {
+        systemProviders.isNotEmpty() -> systemProviders.singleOrNull()
         associatedProviders.isNotEmpty() -> associatedProviders.singleOrNull()
-        declaredProviders.isNotEmpty() -> declaredProviders.singleOrNull()
-        else -> actionProviders.singleOrNull()
+        actionProviders.isNotEmpty() -> actionProviders.singleOrNull()
+        else -> declaredProviders.singleOrNull()
     }
     val explicitModel = fields.singleOrNull { it.first == "modelname" || it.first == "aimodel" }?.second
         ?.takeIf { it.length in 2..80 && it.all { c -> c.isLetterOrDigit() || c in " ._-/+·" } }
@@ -210,13 +274,22 @@ internal fun describeAiProvenance(
         ?.takeIf { it.length in 1..24 && it.all { c -> c.isLetterOrDigit() || c in ".-_" } }
     val system = fields.singleOrNull { it.first == "aisystemused" }?.second
         ?.takeIf { it.length in 2..64 && it.all { c -> c.isLetterOrDigit() || c in " ._-/+·" } }
-    val model = modelMatches.singleOrNull()?.first ?: explicitModel ?: system?.let { name ->
-        version?.let { "$name · $it" } ?: name.takeUnless { it.equals(provider, ignoreCase = true) }
+    fun agreesWithProvider(value: String): Boolean = provider == null ||
+        modelLabels.none { candidate ->
+            candidate.provider.isNotBlank() && candidate.provider != provider && candidate.pattern.containsMatchIn(value)
+        }
+    val compatibleMatches = modelMatches.filter { (_, maker) -> provider == null || maker.isBlank() || maker == provider }
+    val model = compatibleMatches.singleOrNull()?.first ?: explicitModel?.takeIf(::agreesWithProvider) ?: system?.let { name ->
+        if (!agreesWithProvider(name)) null
+        else version?.takeIf(::agreesWithProvider)?.let { "$name · $it" }
+            ?: name.takeUnless { it.equals(provider, ignoreCase = true) }
     }
     if (action != null) return AiProvenance(action, provider, model,
-        if (xmpAction != null) "IPTC Digital Source Type (XMP)" else "Content Credentials")
+        if (xmpAction != null) "IPTC Digital Source Type (XMP)" else "Content Credentials",
+        softwareHint = softwareHint.takeIf { provider == null })
     if (credentials.isNotEmpty() || texts.any(credentialsMarker::containsMatchIn)) return AiProvenance(
         AiMediaAction.Credentials, provider ?: signerTools.singleOrNull(), model, "Content Credentials",
+        softwareHint = softwareHint.takeIf { provider == null && signerTools.singleOrNull() == null },
     )
     if (provider != null || model != null) return AiProvenance(AiMediaAction.Labeled, provider, model, "XMP")
     val settings = png["parameters"]
@@ -226,6 +299,7 @@ internal fun describeAiProvenance(
     if (png["workflow"]?.contains("\"nodes\"") == true && png["prompt"]?.contains("\"class_type\"") == true) {
         return AiProvenance(AiMediaAction.Labeled, "ComfyUI", evidence = "PNG workflow")
     }
+    if (softwareHint != null) return AiProvenance(AiMediaAction.Labeled, softwareHint, evidence = "EXIF Software")
     if (legacy == null) return null
     return if (legacy.source == AiSource.Generic && legacy.confidence != AiConfidence.Rendah) {
         AiProvenance(AiMediaAction.Possible, evidence = "Header")
