@@ -173,7 +173,7 @@ fun TimelineScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    t("${items.size} items · local, no internet", "${items.size} item · lokal, tanpa internet"),
+                    t("${items.size} items · on this device", "${items.size} item · di perangkat ini"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

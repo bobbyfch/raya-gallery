@@ -4,7 +4,7 @@ What changed in each version, written for users. GitHub release
 descriptions are taken automatically from the matching version section
 in this file.
 
-## Unreleased — behaviour, AI labels, formats, GIF
+## Unreleased — behaviour, AI labels, formats, GIF, editor, updater
 
 In the latest Nightly (0.5.0 in development); not a milestone
 Release until tested on a real device.
@@ -45,6 +45,13 @@ Release until tested on a real device.
   Leika, Kodok, Limaraya, Agpa, Ilpord, Sinestill, Polaris —
   tap a family, then pick a coded look (FJ-5, LK-3, KD-4…).
   All looks are Raya's own colour recipes, no borrowed presets.
+- Raya can now update itself: it checks GitHub Releases (Nightly
+  or Release channel, your choice in Settings → About), shows a
+  popup when a newer build exists, asks for install permission
+  first, then downloads and verifies the APK (source, package,
+  version, and signer must match) before installing. This is the
+  only network use in the app — no analytics, no tracking, photos
+  are never uploaded — and automatic checks can be turned off.
 
 ## Earlier nightly — bilingual, smarter badges, photo editor
 
@@ -76,7 +83,7 @@ Release only after they are tested on a real device.
   origin note is kept honest in the copy.
 - About now shows the exact version (Nightly suffix included) and
   a check-for-updates button that opens GitHub Releases in your
-  browser — Raya itself still has no internet permission.
+  browser. (Superseded: Raya now updates in-app; see Unreleased.)
 
 - Smoother browsing: the viewer preloads the neighbouring photos
   so swiping feels instant, and very large photos decode at a
@@ -157,7 +164,7 @@ Release only after they are tested on a real device.
   cleaned result is re-scanned before sharing.
 - Local search in everyday language, themes including AMOLED, and the
   Limaraya flower icon.
-- Zero internet permission, verified in the built APK.
+- No network use in that version. (Superseded by the in-app updater.)
 
 ## v0.1.0 — first release
 

@@ -13,7 +13,7 @@ import okio.Path.Companion.toOkioPath
 
 /**
  * Coil 3 lokal saja: decoder frame video + cache di perangkat.
- * Tidak ada artifact network — gallery ini nol izin internet.
+ * Coil tanpa artifact network; jaringan hanya untuk updater.
  */
 class RayaApplication : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: PlatformContext): ImageLoader {

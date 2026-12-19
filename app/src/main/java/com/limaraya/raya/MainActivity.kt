@@ -66,6 +66,10 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.launch
 import com.limaraya.raya.data.AppLock
+import com.limaraya.raya.ui.components.UpdateDialog
+import com.limaraya.raya.data.shouldAutoCheck
+import com.limaraya.raya.data.Updater
+import com.limaraya.raya.data.ReleaseInfo
 import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.MediaItem
@@ -167,7 +171,6 @@ class MainActivity : ComponentActivity() {
             val vm: RayaViewModel = viewModel()
             viewModelRef = vm
             val prefs by vm.prefs.collectAsState()
-            // Bahasa antarmuka mengikuti pengaturan, ganti langsung.
             SideEffect { I18n.mode = prefs.settings.language }
             RayaTheme(themeMode = prefs.themeMode, accentMode = prefs.accentMode, settings = prefs.settings) {
                 Surface(
@@ -272,6 +275,18 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
     }
 
     val prefs by vm.prefs.collectAsState()
+    var updateInfo by remember { mutableStateOf<ReleaseInfo?>(null) }
+    LaunchedEffect(prefs.settings.updateAutoCheck, prefs.settings.updateChannel) {
+        if (prefs.settings.updateAutoCheck &&
+            shouldAutoCheck(Updater.lastCheckMs(context), System.currentTimeMillis())
+        ) {
+            val info = Updater.check(context, prefs.settings.updateChannel)
+            if (info != null && Updater.shouldPopup(context, info.apkName)) {
+                Updater.markPopupShown(context, info.apkName)
+                updateInfo = info
+            }
+        }
+    }
     var unlocked by remember { mutableStateOf(false) }
     var lastPauseAt by remember { mutableStateOf(0L) }
     DisposableEffect(activity, prefs.settings.blockScreenshotApp) {
@@ -313,6 +328,10 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
     if (prefs.settings.appLock && AppLock.hasPin(context) && !unlocked) {
         AppLockScreen(onUnlocked = { unlocked = true })
         return
+    }
+
+    updateInfo?.let { info ->
+        UpdateDialog(info) { updateInfo = null }
     }
 
     if (!granted) {
@@ -799,7 +818,7 @@ private fun PermissionScreen(
             t("To show your photos and videos, Raya needs media access permission. ", "Untuk menampilkan foto dan videomu, Raya butuh izin akses media. ") +
                 t("Media location permission is only used to detect GPS traces ", "Izin lokasi media dipakai hanya untuk mendeteksi jejak GPS ") +
                 t("in your own photos. Everything stays on this device — Raya ", "di fotomu sendiri. Semua tetap di perangkat ini — Raya ") +
-                t("has no internet permission at all.", "tidak punya izin internet sama sekali."),
+                t("only uses the network to check for app updates.", "hanya memakai jaringan untuk cek pembaruan app."),
             style = MaterialTheme.typography.bodyLarge,
         )
         Spacer(Modifier.height(26.dp))

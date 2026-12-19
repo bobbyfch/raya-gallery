@@ -99,6 +99,10 @@ import com.limaraya.raya.data.SettingsSection
 import com.limaraya.raya.data.ShareFormat
 import com.limaraya.raya.data.ShareMode
 import com.limaraya.raya.data.ThemeMode
+import com.limaraya.raya.ui.components.UpdateDialog
+import com.limaraya.raya.data.Updater
+import com.limaraya.raya.data.UpdateChannel
+import com.limaraya.raya.data.ReleaseInfo
 import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.mosaicAspectRatio
 import com.limaraya.raya.data.resetSection
@@ -228,6 +232,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
     var showLicenses by rememberSaveable { mutableStateOf(false) }
     var showChangelog by rememberSaveable { mutableStateOf(false) }
     var showAppLockInfo by rememberSaveable { mutableStateOf(false) }
+    var updateInfo by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var checkingUpdate by remember { mutableStateOf(false) }
 
     // --- Cache thumbnail Coil (disk + memori) ---
     var cacheRefresh by rememberSaveable { mutableIntStateOf(0) }
@@ -1206,51 +1212,81 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                         Spacer(Modifier.height(12.dp))
                         Text(
                             t(
-                                "${items.size} media on this device. Raya has no " +
-                                    "internet permission, no account, no ads, no " +
-                                    "trackers. Everything — including Safe Share — " +
-                                    "happens locally on your phone.",
-                                "${items.size} media di perangkat ini. Raya tidak punya " +
-                                    "izin internet, tanpa akun, tanpa iklan, tanpa " +
-                                    "tracker. Semua pemrosesan — termasuk Share " +
-                                    "Aman — terjadi lokal di HP kamu.",
+                                "${items.size} media on this device. No account, " +
+                                    "no ads, no trackers. Everything — including " +
+                                    "Safe Share — happens locally. Network is " +
+                                    "only used to check for app updates.",
+                                "${items.size} media di perangkat ini. Tanpa akun, " +
+                                    "tanpa iklan, tanpa tracker. Semua pemrosesan — " +
+                                    "termasuk Share Aman — lokal. Jaringan hanya " +
+                                    "untuk cek pembaruan app.",
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(14.dp))
                         Button(
+                            enabled = !checkingUpdate,
                             onClick = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(
-                                            Intent.ACTION_VIEW,
-                                            Uri.parse(
-                                                "https://github.com/bobbyfch/" +
-                                                    "raya-gallery/releases",
-                                            ),
-                                        ),
-                                    )
+                                checkingUpdate = true
+                                scope.launch {
+                                    val info = Updater.check(context, s.updateChannel)
+                                    checkingUpdate = false
+                                    if (info != null) {
+                                        updateInfo = info
+                                    } else {
+                                        status = t(
+                                            "You're on the latest ${s.updateChannel.name} build (or GitHub could not be reached).",
+                                            "Kamu sudah di build ${s.updateChannel.name} terbaru (atau GitHub tidak terjangkau).",
+                                        )
+                                    }
                                 }
                             },
                         ) {
-                            Text(t("Check for updates", "Cek pembaruan"))
+                            Text(
+                                if (checkingUpdate) {
+                                    t("Checking…", "Mengecek…")
+                                } else {
+                                    t("Check for updates", "Cek pembaruan")
+                                },
+                            )
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
                             t(
-                                "Opens the GitHub Releases page in your browser. " +
-                                    "Raya itself cannot check for updates: it has " +
-                                    "no internet permission, on purpose.",
-                                "Membuka halaman GitHub Releases di browser. Raya " +
-                                    "sendiri tidak bisa cek pembaruan: app ini " +
-                                    "sengaja tanpa izin internet.",
+                                "Checks GitHub Releases (${s.updateChannel.name} channel). " +
+                                    "Updating asks for install permission first, then downloads " +
+                                    "and verifies the APK before installing.",
+                                "Mengecek GitHub Releases (kanal ${s.updateChannel.name}). " +
+                                    "Update meminta izin install dulu, lalu mengunduh dan " +
+                                    "memverifikasi APK sebelum memasang.",
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 },
+                choiceRow(
+                    id = "kanal-update",
+                    title = t("Update channel", "Kanal pembaruan"),
+                    keywords = "update pembaruan kanal nightly release versi baru",
+                    desc = t(
+                        "Nightly is the newest build; Release is the tested milestone.",
+                        "Nightly build paling baru; Release milestone yang sudah dites.",
+                    ),
+                    options = listOf(
+                        UpdateChannel.Nightly to "Nightly",
+                        UpdateChannel.Release to "Release",
+                    ),
+                    selected = s.updateChannel,
+                    onSelect = { v -> upd { it.copy(updateChannel = v) } },
+                ),
+                switchRow(
+                    "cek-update-otomatis", t("Check for updates automatically", "Cek pembaruan otomatis"),
+                    "update pembaruan otomatis popup versi baru",
+                    t("At most once a day when Raya opens. Popup at most once per version per day.", "Maksimal sekali sehari saat Raya dibuka. Popup maksimal sekali per versi per hari."),
+                    s.updateAutoCheck,
+                ) { v -> upd { it.copy(updateAutoCheck = v) } },
                 RowDef(
                     "catatan-rilis",
                     t("Release notes", "Catatan rilis"),
@@ -1282,7 +1318,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                 RowDef(
                     "privasi-lokal",
                     t("Local-first privacy", "Privasi local-first"),
-                    "privasi local first nol izin internet offline tanpa akun tracker",
+                    "privasi local first offline tanpa akun tracker update pembaruan",
                 ) {
                     Row(
                         Modifier
@@ -1305,8 +1341,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                t("Zero internet permission: nothing can be sent ", "Nol izin internet: tidak ada yang bisa dikirim ") +
-                                    t("out, not even by Raya itself.", "keluar, bahkan oleh Raya sendiri."),
+                                t("Photos never leave this device. Network is ", "Foto tidak pernah keluar dari perangkat ini. Jaringan ") +
+                                    t("only for app updates from GitHub.", "hanya untuk pembaruan app dari GitHub."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1640,6 +1676,10 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                 TextButton(onClick = { showAppLockInfo = false }) { Text(t("Got it", "Mengerti")) }
             },
         )
+    }
+
+    updateInfo?.let { info ->
+        UpdateDialog(info) { updateInfo = null }
     }
 
     if (showLicenses) {
@@ -2767,7 +2807,7 @@ private fun ChangelogText() {
             listOf(
                 t("Timeline, albums, photo & video viewer, favorites, trash, ", "Timeline, album, viewer foto & video, favorit, sampah, ") +
                     t("EXIF panel, search, and pinch to change grid columns.", "panel EXIF, pencarian, dan pinch untuk mengubah kolom grid."),
-                t("Zero internet permission since day one.", "Nol izin internet sejak hari pertama."),
+                t("Local-first since day one; network only for updates.", "Local-first sejak hari pertama; jaringan hanya untuk pembaruan."),
             ),
         )
         Spacer(Modifier.height(8.dp))

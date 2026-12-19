@@ -177,7 +177,7 @@ fun ToolsScreen(
             item(key = "tools-note") {
                 Text(
                     t("All tools run locally on this device. ", "Semua tools berjalan lokal di perangkat ini. ") +
-                        t("Raya has no internet permission.", "Raya tidak punya izin internet."),
+                        t("Network is only used to check for app updates.", "Jaringan hanya dipakai untuk cek pembaruan app."),
                     Modifier.padding(horizontal = 4.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

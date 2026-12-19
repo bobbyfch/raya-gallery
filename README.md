@@ -7,13 +7,13 @@
 **Your photos stay yours.**
 
 A small, fast Android gallery that works entirely on your device.
-No account. No cloud. No ads. Not even the internet permission.
+No account. No cloud. No ads. Network only for app updates.
 
 [![CI](https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml/badge.svg)](https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml)
 [![Nightly](https://img.shields.io/github/v/release/bobbyfch/raya-gallery?include_prereleases&filter=nightly&color=3D6FB4&label=nightly)](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly)
 [![Downloads](https://img.shields.io/github/downloads/bobbyfch/raya-gallery/total?color=3D6FB4)](https://github.com/bobbyfch/raya-gallery/releases)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B-3D6FB4)
-![No internet permission](https://img.shields.io/badge/internet%20permission-none-2E7D5B)
+![Local-first](https://img.shields.io/badge/local--first-updates%20only-2E7D5B)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 </div>
@@ -22,9 +22,10 @@ No account. No cloud. No ads. Not even the internet permission.
 
 Most gallery apps want your photos in their cloud, behind their account,
 feeding their AI. Raya takes the opposite bet: everything happens
-locally, and the app physically cannot phone home — it doesn't hold the
-`INTERNET` permission at all. Don't take our word for it: check Android
-Settings, or read the [manifest](app/src/main/AndroidManifest.xml).
+locally. The only network use is checking GitHub Releases for app
+updates and downloading the update APK you approve — no analytics, no
+tracking, photos are never uploaded. You can turn update checks off in
+Settings. Read the [manifest](app/src/main/AndroidManifest.xml) to verify.
 
 > **Early development.** Raya is young and moving fast. Builds are
 > published as Nightly prereleases while the app matures; milestone
