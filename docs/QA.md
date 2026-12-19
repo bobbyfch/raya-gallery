@@ -71,3 +71,9 @@ Check Nightly with an older officially signed build and with the current build. 
 - Copy a mixed album containing visible photos and videos. Vault shows one named group only when unlocked; originals remain, and failed/inaccessible files are reported.
 - Stop after multiple checkpoints or simulate a failed metadata commit. Previous verified groups remain readable and source files untouched. Test time/copy sizes on the physical device before claiming big-album performance.
 - An older Vault/backup without album metadata remains readable. Export and import a grouped album using the existing protected backup format; metadata and contents remain protected.
+
+### Move or save from selection
+
+- From Timeline, Search, a device album and a collection, long-press a mixed photo/video selection and find Move or save without truncating the count. Confirm search and previously used destinations remain visible.
+- Copy to another supported storage volume; check matching file bytes, MIME, original still present, and no partially written output after failure. Move within one volume and confirm Android's write prompt; cancel the prompt and check original paths. Cross-volume move must not silently copy or delete.
+- Add to multiple collections, then move references from within one collection. Dynamic folder inheritance remains excluded only in the origin collection; verify the original path and file are unchanged.

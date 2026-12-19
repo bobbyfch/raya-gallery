@@ -930,6 +930,7 @@ fun AlbumDetailScreen(
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
     onSlideshow: (List<MediaItem>) -> Unit = {},
     onCollage: (List<MediaItem>) -> Unit = {},
+    onTransfer: (List<MediaItem>) -> Unit = {},
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -1078,6 +1079,11 @@ fun AlbumDetailScreen(
                                 SelectionActionId.PilihSemua,
                                 R.drawable.ic_done_all, t("Select all", "Pilih semua"),
                             ) { vm.selectAll(items) },
+                            SelectionAction(
+                                SelectionActionId.PindahSalin,
+                                R.drawable.ic_native_move,
+                                t("Move or save", "Pindah atau simpan"),
+                            ) { onTransfer(selectedItems.toList()) },
                             SelectionAction(
                                 SelectionActionId.Slideshow,
                                 R.drawable.ic_slideshow, t("Slideshow", "Slideshow"),

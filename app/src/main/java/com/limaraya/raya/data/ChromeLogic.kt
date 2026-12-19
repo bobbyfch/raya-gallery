@@ -110,7 +110,7 @@ fun bottomBarMode(selectionCount: Int, surfaceHasSelection: Boolean): BottomBarM
 /** Aksi seleksi yang dikenal bar; urutan = prioritas tampil. */
 enum class SelectionActionId {
     Bagikan, Favorit, Arsip, Pulihkan, Hapus, HapusPermanen,
-    PilihSemua, Slideshow, Kolase, BatalPilih, Bandingkan,
+    PilihSemua, Slideshow, Kolase, BatalPilih, Bandingkan, PindahSalin,
 }
 
 /**
@@ -119,12 +119,15 @@ enum class SelectionActionId {
  * ±390dp: X + hitungan + 4 aksi + overflow pas satu baris.
  * Urutan masukan dipertahankan; yang tidak muat masuk overflow.
  */
+internal fun SelectionActionId.isOverflowOnly(): Boolean =
+    this == SelectionActionId.Bandingkan || this == SelectionActionId.PindahSalin
+
 fun selectionActionLayout(
     available: List<SelectionActionId>,
     maxPrimary: Int = 4,
 ): Pair<List<SelectionActionId>, List<SelectionActionId>> {
     val unique = available.distinct()
-    val primary = unique.filterNot { it == SelectionActionId.Bandingkan }.take(maxPrimary.coerceAtLeast(0))
+    val primary = unique.filterNot(SelectionActionId::isOverflowOnly).take(maxPrimary.coerceAtLeast(0))
     val overflow = unique.filterNot { it in primary }
     return primary to overflow
 }

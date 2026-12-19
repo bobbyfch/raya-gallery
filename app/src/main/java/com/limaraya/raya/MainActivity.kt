@@ -100,6 +100,7 @@ import com.limaraya.raya.feature.albums.AlbumsScreen
 import com.limaraya.raya.feature.albums.TrashScreen
 import com.limaraya.raya.feature.cleanup.CleanupScreen
 import com.limaraya.raya.feature.collections.CollectionsScreen
+import com.limaraya.raya.feature.collections.SelectionTransferDialog
 import com.limaraya.raya.feature.editor.EditorScreen
 import com.limaraya.raya.feature.memories.CollageScreen
 import com.limaraya.raya.feature.memories.MemoriesScreen
@@ -407,17 +408,33 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
 
     val allItems by vm.items.collectAsState()
     var compareItems by remember { mutableStateOf<List<MediaItem>?>(null) }
-    fun withCompare(state: SelectionBarState?, chosen: Set<String>): SelectionBarState? {
-        if (state == null || state.count != 2 || chosen.size != 2) return state
-        val snapshot = allItems.filter { it.key in chosen }
-        if (!canComparePhotos(snapshot)) return state
-        return state.copy(
-            actions = state.actions + SelectionAction(
-                SelectionActionId.Bandingkan,
-                R.drawable.ic_photo_album,
-                t("Compare photos", "Bandingkan foto"),
-            ) { compareItems = snapshot },
-        )
+    var transferSelection by remember { mutableStateOf<Pair<List<MediaItem>, String?>?>(null) }
+
+    fun openTransfer(selection: List<MediaItem>, originCollectionId: String? = null) {
+        val safe = selection.asSequence().filterNot(MediaItem::trashed).distinctBy(MediaItem::key).toList()
+        if (safe.isNotEmpty()) transferSelection = safe to originCollectionId
+    }
+
+    fun selectionActions(state: SelectionBarState?, chosen: Set<String>): SelectionBarState? {
+        if (state == null || chosen.isEmpty() || state.count != chosen.size) return state
+        val extra = buildList {
+            if (chosen.size == 2) {
+                val snapshot = allItems.filter { it.key in chosen }
+                if (canComparePhotos(snapshot)) {
+                    add(SelectionAction(
+                        SelectionActionId.Bandingkan,
+                        R.drawable.ic_photo_album,
+                        t("Compare photos", "Bandingkan foto"),
+                    ) { compareItems = snapshot })
+                }
+            }
+            add(SelectionAction(
+                SelectionActionId.PindahSalin,
+                R.drawable.ic_native_move,
+                t("Move or save", "Pindah atau simpan"),
+            ) { openTransfer(vm.selectedItems(allItems)) })
+        }
+        return state.copy(actions = state.actions + extra)
     }
     val libraryLoading by vm.loading.collectAsState()
     var viewHandled by remember { mutableStateOf(false) }
@@ -456,6 +473,15 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
             isFavorite = { it.key in prefs.favorites },
             onToggleFavorite = vm::toggleFavorite,
             onDismiss = { compareItems = null },
+        )
+    }
+    transferSelection?.let { (files, origin) ->
+        SelectionTransferDialog(
+            items = files,
+            libraryItems = allItems,
+            originCollectionId = origin,
+            onDismiss = { transferSelection = null },
+            onCompleted = { vm.reload() },
         )
     }
     SharedTransitionLayout {
@@ -620,6 +646,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                         backStack.add(Route.Trash)
                                     },
                                     onOpenViewer = ::openViewer,
+                                    onTransfer = { selection, origin -> openTransfer(selection, origin) },
                                 )
                             }
                         }
@@ -634,7 +661,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             },
                             order = prefs.settings.bottomBarOrder,
                             onOrderChange = { order -> vm.updateSettings { it.copy(bottomBarOrder = order) } },
-                            selection = if (vmSelected.isEmpty()) null else withCompare(selectionState, vmSelected),
+                            selection = if (vmSelected.isEmpty()) null else selectionActions(selectionState, vmSelected),
                             showLabels = prefs.settings.bottomBarLabels,
                             largeTargets = prefs.settings.largeTouchTargets,
                             hapticsEnabled = prefs.settings.haptics,
@@ -668,7 +695,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             )
                         }
                         RouteSelectionBar(
-                            state = if (selection.isEmpty()) null else withCompare(registered, selection),
+                            state = if (selection.isEmpty()) null else selectionActions(registered, selection),
                             hapticsEnabled = prefs.settings.haptics,
                             hapticIntensity = prefs.settings.hapticIntensity,
                             backdrop = backdrop,
@@ -694,6 +721,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             onOpenViewer = ::openViewer,
                             onSlideshow = ::openSlideshow,
                             onCollage = ::openCollage,
+                            onTransfer = { openTransfer(it) },
                             sharedTransitionScope = this@SharedTransitionLayout,
                             animatedVisibilityScope = animatedScope,
                         )

@@ -79,6 +79,7 @@ fun CollectionsScreen(
     onOpenFavorites: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
+    onTransfer: (List<MediaItem>, String) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val store = remember(context) { RayaCollectionsStore(context.applicationContext) }
@@ -213,8 +214,27 @@ fun CollectionsScreen(
                                 },
                                 enabled = selected.isNotEmpty() && !busy,
                             ) { Text(t("Add", "Tambah")) }
-                            selected.isNotEmpty() -> TextButton(onClick = { removing = true }, enabled = !busy) {
-                                Text(t("Remove", "Keluarkan"))
+                            selected.isNotEmpty() -> {
+                                var more by remember { mutableStateOf(false) }
+                                Box {
+                                    IconButton(onClick = { more = true }, enabled = !busy) {
+                                        RayaIcon(R.drawable.ic_more_vert, t("Selected media actions", "Aksi foto terpilih"))
+                                    }
+                                    DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text(t("Move or save", "Pindah atau simpan")) },
+                                            leadingIcon = { RayaIcon(R.drawable.ic_native_move, null) },
+                                            onClick = {
+                                                more = false
+                                                onTransfer(gridItems.filter { it.key in selected }, open.id)
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(t("Remove from this collection", "Keluarkan dari koleksi")) },
+                                            onClick = { more = false; removing = true },
+                                        )
+                                    }
+                                }
                             }
                             else -> CollectionActions(
                                 onAddMedia = { beginPick(Picker.Media) },

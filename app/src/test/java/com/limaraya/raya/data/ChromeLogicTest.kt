@@ -7,6 +7,13 @@ import org.junit.Test
 
 class ChromeLogicTest {
 
+    @Test fun transferActionAlwaysStaysInOverflow() {
+        assertEquals(
+            listOf(SelectionActionId.Bagikan) to listOf(SelectionActionId.PindahSalin),
+            selectionActionLayout(listOf(SelectionActionId.Bagikan, SelectionActionId.PindahSalin), 4),
+        )
+    }
+
     @Test
     fun `menu utama tepat empat dengan urutan resmi`() {
         assertEquals(

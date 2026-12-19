@@ -1,5 +1,12 @@
 # Changelog
 
+## Nightly · 19 Dec 2026 · Move and save
+
+- Hold a photo or video to select it, then choose **Move or save** from the selection menu.
+- Pick a device folder to copy files or move them on the same storage volume. Android confirms move access before changing paths.
+- Pick one or more collections to add references. Moving from a collection changes only collection membership, never the original file.
+- Search destinations or choose a recently used one. Finished copies are kept when an operation stops; failures are reported per item.
+
 ## Nightly · 19 Dec 2026 · Collections and navigation
 
 - Collections can follow device folders and include individual photos or videos without duplicating files. Favorites and Trash have their own shortcuts here.

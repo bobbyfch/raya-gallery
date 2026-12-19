@@ -61,6 +61,7 @@ import com.limaraya.raya.data.normalizeTabOrder
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaTab
 import com.limaraya.raya.data.SelectionActionId
+import com.limaraya.raya.data.isOverflowOnly
 import com.limaraya.raya.data.bottomBarMode
 import com.limaraya.raya.data.selectionActionLayout
 import com.limaraya.raya.ui.theme.LocalMotionMode
@@ -333,7 +334,7 @@ fun SelectionBarContent(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Keep room for the count, and reserve a slot for the overflow on narrow displays.
         val slots = ((maxWidth - 118.dp) / 52.dp).toInt().coerceIn(1, 5)
-        val hasOverflow = ids.size > slots || SelectionActionId.Bandingkan in ids
+        val hasOverflow = ids.size > slots || ids.any(SelectionActionId::isOverflowOnly)
         val (primaryIds, overflowIds) = selectionActionLayout(ids, slots - if (hasOverflow) 1 else 0)
         Row(
             Modifier.fillMaxSize(),

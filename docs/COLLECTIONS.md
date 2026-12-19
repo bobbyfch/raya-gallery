@@ -8,3 +8,7 @@ A device album is a physical folder. A collection is a local list of references 
 - Favorites and Trash are separate shortcuts, not normal collection members. Vault stays under Albums and is never indexed here.
 
 The default navigation is **Timeline · Albums · Collections · Tools**. Search opens from Timeline. Hold a tab to reorder it; move controls and Reset are available in the reorder dialog. Select two supported still photos in the gallery and use **Compare photos** from the selection menu.
+
+## Move or save from a selection
+
+Long-press photos/videos from Timeline, a device album, Search, or a collection. **Move or save** separates device folders and virtual Collections. Android grants write access for moves, which only change paths within the same storage volume. Use Copy for a different volume. Collection additions and moves never rewrite media.
