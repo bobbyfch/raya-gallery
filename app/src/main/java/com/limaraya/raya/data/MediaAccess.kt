@@ -14,3 +14,21 @@ internal fun resolveMediaAccess(
     photos || videos || (apiLevel >= 34 && selected) -> MediaAccess.Limited
     else -> MediaAccess.None
 }
+
+/** Default scope for browse, recommendations and local export pickers. Vault items are not MediaStore entries. */
+internal fun inVisibleLibrary(
+    key: String,
+    bucket: Long,
+    trashed: Boolean,
+    hiddenBuckets: Set<Long>,
+    archivedKeys: Set<String>,
+    includeArchive: Boolean = false,
+): Boolean = !trashed && bucket !in hiddenBuckets && (includeArchive || key !in archivedKeys)
+
+internal fun List<MediaItem>.visibleLibrary(
+    hiddenBuckets: Set<Long>,
+    archivedKeys: Set<String>,
+    includeArchive: Boolean = false,
+): List<MediaItem> = filter {
+    inVisibleLibrary(it.key, it.bucketId, it.trashed, hiddenBuckets, archivedKeys, includeArchive)
+}

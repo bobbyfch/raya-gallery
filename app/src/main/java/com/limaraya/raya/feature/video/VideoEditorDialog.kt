@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RangeSlider
@@ -56,7 +57,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import com.limaraya.raya.R
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.data.captureVideoFrame
 import com.limaraya.raya.data.t
 import kotlin.math.abs
@@ -152,6 +155,17 @@ fun VideoEditorDialog(item: MediaItem, onDismiss: () -> Unit, onSaved: () -> Uni
         player?.seekTo(ms)
     }
     fun ratio(ms: Long) = (ms.toDouble() / duration.coerceAtLeast(1)).toFloat().coerceIn(0f, 1f)
+    fun markPosition(markStart: Boolean) {
+        val point = position
+        player?.pause()
+        boundedVideoTrim(duration, if (markStart) point else start, if (markStart) end else point, markStart)
+            ?.let { range ->
+                start = range.startMs
+                end = range.endMs
+                seek(point.coerceIn(start, end - 1))
+                status = null
+            }
+    }
 
     Dialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -169,10 +183,12 @@ fun VideoEditorDialog(item: MediaItem, onDismiss: () -> Unit, onSaved: () -> Uni
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(t("Edit video", "Edit video"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                        TextButton(
+                        IconButton(
                             enabled = !savingFrame,
                             onClick = { if (exporting) job?.cancel() else onDismiss() },
-                        ) { Text(if (exporting) t("Cancel export", "Batalkan ekspor") else t("Close", "Tutup")) }
+                        ) {
+                            RayaIcon(R.drawable.ic_close, if (exporting) t("Cancel export", "Batalkan ekspor") else t("Close", "Tutup"))
+                        }
                     }
                     Box(
                         Modifier.fillMaxWidth().height(previewHeight).background(Color.Black),
@@ -195,13 +211,18 @@ fun VideoEditorDialog(item: MediaItem, onDismiss: () -> Unit, onSaved: () -> Uni
                     Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (ready && trim != null && !exporting) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(enabled = !busy, onClick = {
-                                val preview = player ?: return@TextButton
+                            IconButton(enabled = !busy, onClick = {
+                                val preview = player ?: return@IconButton
                                 if (playing) preview.pause() else {
                                     if (preview.currentPosition !in start until (end - 1)) seek(start)
                                     preview.play()
                                 }
-                            }) { Text(if (playing) t("Pause", "Jeda") else t("Play", "Putar")) }
+                            }) {
+                                RayaIcon(
+                                    if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow,
+                                    if (playing) t("Pause", "Jeda") else t("Play", "Putar"),
+                                )
+                            }
                             Text(videoTime(position), Modifier.weight(1f))
                             TextButton(enabled = !busy && !seeking, onClick = {
                                 val preview = player ?: return@TextButton
@@ -256,7 +277,18 @@ fun VideoEditorDialog(item: MediaItem, onDismiss: () -> Unit, onSaved: () -> Uni
                             enabled = !busy,
                             modifier = Modifier.semantics { contentDescription = trimLabel },
                         )
-                        Text("${videoTime(start)} – ${videoTime(end)} · ${videoTime(trim.durationMs)}")
+                        Text("${videoTime(start)} – ${videoTime(end)} · ${videoTime(trim.durationMs)}",
+                            style = MaterialTheme.typography.bodySmall)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(
+                                modifier = Modifier.weight(1f), enabled = !busy && !seeking && position > start,
+                                onClick = { markPosition(true) },
+                            ) { Text(t("Start here", "Mulai di sini"), maxLines = 2) }
+                            TextButton(
+                                modifier = Modifier.weight(1f), enabled = !busy && !seeking && position > start && position < end,
+                                onClick = { markPosition(false) },
+                            ) { Text(t("End here", "Akhiri di sini"), maxLines = 2) }
+                        }
                         val muteLabel = t("Mute video", "Bisukan video")
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(muteLabel, Modifier.weight(1f))

@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.limaraya.raya.data.Album
 import com.limaraya.raya.data.MediaFilter
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.inVisibleLibrary
 import com.limaraya.raya.data.MediaRepository
 import com.limaraya.raya.data.PrefsStore
 import com.limaraya.raya.data.RayaPrefs
@@ -38,6 +39,30 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+internal data class TimelineScope(
+    val filter: MediaFilter,
+    val sortMode: SortMode,
+    val hiddenBuckets: Set<Long>,
+    val archived: Set<String>,
+    val favorites: Set<String>,
+) {
+    fun sameVisibility(other: TimelineScope) =
+        hiddenBuckets == other.hiddenBuckets && archived == other.archived
+
+    companion object {
+        fun from(prefs: RayaPrefs, filter: MediaFilter) = TimelineScope(
+            filter, prefs.sortMode, prefs.hiddenBuckets, prefs.archived,
+            if (filter == MediaFilter.Favorit) prefs.favorites else emptySet(),
+        )
+    }
+}
+
+internal data class TimelineSnapshot(
+    val source: List<MediaItem>,
+    val scope: TimelineScope,
+    val items: List<MediaItem>,
+)
 
 class RayaViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -167,24 +192,25 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** Item timeline: album tersembunyi dikeluarkan, lalu filter + sortir. */
-    val timelineItems: StateFlow<List<MediaItem>> =
-        combine(_items, prefs, _filter) { items, p, filter ->
-            // Satu lintasan filter, bukan 2-3 daftar perantara.
+    /** Stamp each async result so the UI never acts on rows from the previous scope. */
+    private val timelineScope = combine(prefs, _filter) { prefs, filter ->
+        TimelineScope.from(prefs, filter)
+    }.distinctUntilChanged()
+    internal val timelineSnapshot: StateFlow<TimelineSnapshot?> =
+        combine(_items, timelineScope) { items, scope ->
             val filtered = items.filter { item ->
-                item.bucketId !in p.hiddenBuckets &&
-                    item.key !in p.archived &&
-                    when (filter) {
+                inVisibleLibrary(item.key, item.bucketId, item.trashed, scope.hiddenBuckets, scope.archived) &&
+                    when (scope.filter) {
                         MediaFilter.Semua -> true
                         MediaFilter.Foto -> !item.isVideo
                         MediaFilter.Video -> item.isVideo
-                        MediaFilter.Favorit -> item.key in p.favorites
+                        MediaFilter.Favorit -> item.key in scope.favorites
                         MediaFilter.Screenshot -> item.isScreenshot
                     }
             }
-            filtered.sortedByMode(p.sortMode)
+            TimelineSnapshot(items, scope, filtered.sortedByMode(scope.sortMode))
         }.flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private var debounceJob: Job? = null
     private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {

@@ -61,6 +61,7 @@ import com.limaraya.raya.data.normalizeTabOrder
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaTab
 import com.limaraya.raya.data.SelectionActionId
+import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.isOverflowOnly
 import com.limaraya.raya.data.bottomBarMode
 import com.limaraya.raya.data.selectionActionSlots
@@ -93,6 +94,8 @@ data class SelectionBarState(
     val actions: List<SelectionAction>,
     /** Teks kecil di bawah hitungan, mis. "Membebaskan 12 MB". */
     val subtitle: String? = null,
+    /** Valid selection at tap time. A stale surface returns no items. */
+    val currentItems: (() -> List<MediaItem>)? = null,
 )
 
 /** Ikon menu utama. */

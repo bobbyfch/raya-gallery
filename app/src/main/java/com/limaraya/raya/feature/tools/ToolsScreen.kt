@@ -73,8 +73,12 @@ private fun toolIcon(tool: ToolEntry): Int = when (tool) {
 }
 
 @Composable
-fun ToolsScreen(vm: RayaViewModel, onOpenCollage: () -> Unit, onOpenCleanup: () -> Unit) {
-    val items by vm.items.collectAsStateWithLifecycle()
+fun ToolsScreen(
+    vm: RayaViewModel,
+    onOpenCollage: () -> Unit,
+    onOpenCleanup: () -> Unit,
+    visibleItems: List<MediaItem>,
+) {
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val copiedTone by BatchToneClipboard.tone.collectAsStateWithLifecycle()
     var showPrivacy by remember { mutableStateOf(false) }
@@ -143,7 +147,7 @@ fun ToolsScreen(vm: RayaViewModel, onOpenCollage: () -> Unit, onOpenCleanup: () 
         BatchToneDialog(onDismiss = { showPaste = false }, onSaved = { vm.reload() })
     }
     if (showCompress) CompressPhotoDialog(item = null, onDismiss = { showCompress = false }, onSaved = { vm.reload() })
-    if (showPrivacy) PrivacyDashboardDialog(items = items, onDismiss = { showPrivacy = false })
+    if (showPrivacy) PrivacyDashboardDialog(items = visibleItems, onDismiss = { showPrivacy = false })
 }
 
 @Composable
@@ -233,6 +237,12 @@ fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
                 Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                Text(
+                    t("Visible library only. Archive and hidden albums are excluded.",
+                        "Hanya galeri yang terlihat. Arsip dan album tersembunyi tidak dipindai."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 when {
                     result != null && result.total == 0 -> Text(t("No files to check.", "Belum ada file untuk diperiksa."))
                     result != null -> {

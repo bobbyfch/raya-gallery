@@ -57,7 +57,7 @@ private fun decodeGrade(g: JSONObject?): ColorGrade = g?.let {
     )
 } ?: ColorGrade()
 
-private fun settings(a: EditAdjustments): JSONObject = JSONObject()
+internal fun encodeEditorLook(a: EditAdjustments): JSONObject = JSONObject()
     .put("filter", a.filterId ?: JSONObject.NULL)
     .put("grainOverride", a.grainOverride?.let { unit(it).toDouble() } ?: JSONObject.NULL)
     .put("grade", encodeGrade(a.colorGrade))
@@ -68,7 +68,7 @@ private fun settings(a: EditAdjustments): JSONObject = JSONObject()
             a.redBalance, a.greenBalance, a.blueBalance).forEach { put(bipolar(it).toDouble()) }
     })
 
-private fun adjustments(o: JSONObject): EditAdjustments {
+internal fun decodeEditorLook(o: JSONObject): EditAdjustments {
     val a = o.optJSONArray("v") ?: JSONArray()
     fun u(i: Int, default: Float = 0f) = a.f(i, default, min = 0f)
     return EditAdjustments(
@@ -87,7 +87,7 @@ private fun adjustments(o: JSONObject): EditAdjustments {
 internal fun encodeEditorRecipes(recipes: List<EditorRecipe>): String =
     JSONObject().put("version", 1).put("recipes", JSONArray().apply {
         recipes.take(EDITOR_RECIPE_LIMIT).forEach { row ->
-            recipeName(row.name)?.let { put(JSONObject().put("name", it).put("look", settings(row.adjustments))) }
+            recipeName(row.name)?.let { put(JSONObject().put("name", it).put("look", encodeEditorLook(row.adjustments))) }
         }
     }).toString()
 
@@ -104,7 +104,7 @@ internal fun decodeEditorRecipes(raw: String?): List<EditorRecipe>? {
                 val row = rows.optJSONObject(i) ?: continue
                 val name = recipeName(row.optString("name")) ?: continue
                 val look = row.optJSONObject("look") ?: continue
-                if (none { it.name.equals(name, ignoreCase = true) }) add(EditorRecipe(name, adjustments(look)))
+                if (none { it.name.equals(name, ignoreCase = true) }) add(EditorRecipe(name, decodeEditorLook(look)))
             }
         }
     }.getOrNull()

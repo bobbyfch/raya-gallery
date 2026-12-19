@@ -1,5 +1,6 @@
 package com.limaraya.raya.feature.tools
 
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,6 +28,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,7 +64,7 @@ fun CompressPhotoDialog(
     onDismiss: () -> Unit,
     onSaved: () -> Unit = {},
 ) {
-    val context = LocalContext.current.applicationContext
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var uri by rememberSaveable(item?.key) { mutableStateOf(item?.uri) }
     var source by remember { mutableStateOf<CompressionSource?>(null) }
@@ -211,7 +213,7 @@ fun CompressPhotoDialog(
                     )
                     null -> Unit
                 }
-                if (before != null && saved == null && !running) {
+                if (before != null && saved == null && !running && result == null) {
                     Text(
                         t("Original stays unchanged. Actual size appears after encoding.",
                             "Foto asli tidak diubah. Ukuran hasil diketahui setelah kompresi."),
@@ -221,8 +223,14 @@ fun CompressPhotoDialog(
                 }
             }
             when {
-                saved != null -> Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                    Text(t("Done", "Selesai"))
+                saved != null -> Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    TextButton(onClick = onDismiss) { Text(t("Done", "Selesai")) }
+                    Button(onClick = { openSavedMedia(context, saved.uri, format.mimeType) }) {
+                        Text(t("Open copy", "Buka salinan"))
+                    }
                 }
                 before != null -> Button(
                     modifier = Modifier.fillMaxWidth(),

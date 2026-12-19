@@ -53,6 +53,13 @@ import kotlinx.coroutines.withContext
 
 private const val REVIEWED = "reviewed-v1"
 private const val INBOX_PREFS = "gallery-inbox"
+
+internal fun markInboxItemsReviewed(context: Context, items: List<MediaItem>) {
+    val prefs = context.applicationContext.getSharedPreferences(INBOX_PREFS, Context.MODE_PRIVATE)
+    val keys = items.map { inboxReviewKey(it.key, it.dateAddedSec, it.sizeBytes) }
+    val updated = trimInboxReviewed(prefs.getStringSet(REVIEWED, emptySet()).orEmpty(), keys)
+    prefs.edit().putStringSet(REVIEWED, updated).apply()
+}
 private data class InboxEntry(val item: MediaItem, val kind: GalleryInboxKind) {
     val reviewKey = inboxReviewKey(item.key, item.dateAddedSec, item.sizeBytes)
 }

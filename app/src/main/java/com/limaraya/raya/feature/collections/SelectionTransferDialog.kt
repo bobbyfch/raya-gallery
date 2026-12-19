@@ -76,6 +76,7 @@ fun SelectionTransferDialog(
     preferCollections: Boolean = false,
     onDismiss: () -> Unit,
     onCompleted: () -> Unit = {},
+    fromInbox: Boolean = false,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
@@ -95,6 +96,7 @@ fun SelectionTransferDialog(
     var query by rememberSaveable(kind) { mutableStateOf("") }
     var folderId by rememberSaveable { mutableStateOf<String?>(null) }
     var collectionIds by remember { mutableStateOf(emptySet<String>()) }
+    var markInboxReviewed by rememberSaveable(fromInbox) { mutableStateOf(fromInbox) }
     var moveRefs by rememberSaveable(originCollectionId) { mutableStateOf(false) }
     var fileMode by rememberSaveable { mutableStateOf(SelectionTransferMode.Copy) }
     var confirming by rememberSaveable { mutableStateOf(false) }
@@ -170,6 +172,9 @@ fun SelectionTransferDialog(
                     store.moveItems(originCollectionId, ids, sources) else store.addItems(ids, sources)
                 if (changed) {
                     record(ids.map { "collection:$it" })
+                    if (fromInbox && markInboxReviewed) {
+                        withContext(Dispatchers.IO) { markInboxItemsReviewed(context, sources) }
+                    }
                     onCompleted()
                     onDismiss()
                 } else {
@@ -285,6 +290,16 @@ fun SelectionTransferDialog(
                             label = { Text(t("Add", "Tambah")) })
                         FilterChip(selected = moveRefs, onClick = { moveRefs = true }, enabled = !busy,
                             label = { Text(t("Move links", "Pindah rujukan")) })
+                    }
+                    if (fromInbox) {
+                        ListItem(
+                            modifier = Modifier.toggleable(
+                                value = markInboxReviewed, enabled = !busy, role = Role.Checkbox,
+                                onValueChange = { markInboxReviewed = it },
+                            ),
+                            headlineContent = { Text(t("Mark as reviewed after adding", "Tandai selesai setelah ditambah")) },
+                            trailingContent = { Checkbox(checked = markInboxReviewed, onCheckedChange = null) },
+                        )
                     }
                     Button(onClick = ::performCollections, modifier = Modifier.fillMaxWidth(),
                         enabled = !busy && sources.isNotEmpty() && activeCollections.isNotEmpty()) {

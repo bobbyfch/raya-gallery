@@ -32,7 +32,10 @@ object MediaRepository {
         MediaStore.Files.FileColumns.IS_TRASHED,
         MediaStore.Files.FileColumns.DATE_EXPIRES,
     )
-    private val projection = legacyProjection + MediaStore.MediaColumns.VOLUME_NAME
+    private val volumeProjection = legacyProjection + MediaStore.MediaColumns.VOLUME_NAME
+    private val projection = volumeProjection + arrayOf(
+        MediaStore.MediaColumns.GENERATION_MODIFIED, MediaStore.MediaColumns.DATE_MODIFIED,
+    )
 
     // Format baru (JXL/TIFF/DNG/SVG/MKV...) sering terindeks MediaStore
     // dengan MEDIA_TYPE_NONE/DOCUMENT, jadi ikut diambil lewat MIME agar
@@ -120,9 +123,9 @@ object MediaRepository {
         return try {
             read(projection)
         } catch (_: IllegalArgumentException) {
-            // Keep gallery readable if a vendor MediaProvider omits VOLUME_NAME.
-            // Such rows can still join a collection directly, without guessing a folder identity.
-            runCatching { read(legacyProjection) }.getOrNull()
+            // Some vendor MediaProviders omit generation data or volume names.
+            // Do not guess a volume or persist a versioned check for such rows.
+            runCatching { read(volumeProjection) }.recoverCatching { read(legacyProjection) }.getOrNull()
         } catch (_: Exception) {
             null
         }
@@ -148,6 +151,8 @@ object MediaRepository {
         val iTrashed = idx(MediaStore.Files.FileColumns.IS_TRASHED)
         val iExpires = idx(MediaStore.Files.FileColumns.DATE_EXPIRES)
         val iVolume = idx(MediaStore.MediaColumns.VOLUME_NAME)
+        val iGeneration = idx(MediaStore.MediaColumns.GENERATION_MODIFIED)
+        val iModified = idx(MediaStore.MediaColumns.DATE_MODIFIED)
 
         fun Cursor.longAt(i: Int): Long = if (i < 0 || isNull(i)) 0 else getLong(i)
         fun Cursor.intAt(i: Int): Int = if (i < 0 || isNull(i)) 0 else getInt(i)
@@ -193,6 +198,8 @@ object MediaRepository {
                 trashed = c.intAt(iTrashed) != 0,
                 trashExpiresSec = c.longAt(iExpires),
                 volumeName = intern(c.stringAt(iVolume, "")),
+                generationModified = c.longAt(iGeneration),
+                dateModifiedSec = c.longAt(iModified),
             )
         }
         // Provider mengurutkan DATE_TAKEN lalu DATE_ADDED; item tanpa

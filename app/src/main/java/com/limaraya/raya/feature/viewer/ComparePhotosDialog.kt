@@ -247,7 +247,7 @@ private fun ComparePhotoPane(
             IconButton(onClick = onToggleFavorite) {
                 RayaIcon(
                     if (favorite) R.drawable.ic_favorite else R.drawable.ic_favorite_outline,
-                    if (favorite) t("Remove photo $marker from favorites", "Hapus foto $marker dari favorit")
+                    if (favorite) t("Remove photo $marker from favorites", "Lepas foto $marker dari favorit")
                     else t("Favorite photo $marker", "Favoritkan foto $marker"),
                     tint = if (favorite) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,

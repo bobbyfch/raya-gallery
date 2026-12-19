@@ -432,7 +432,7 @@ fun ViewerScreen(
                         RayaIcon(
                             if (favorite) R.drawable.ic_favorite else R.drawable.ic_favorite_outline,
                             contentDescription = if (favorite) {
-                                t("Remove from favorites", "Hapus dari favorit")
+                                t("Remove from favorites", "Lepas favorit")
                             } else {
                                 t("Add to favorites", "Tambah ke favorit")
                             },
@@ -568,7 +568,7 @@ fun ViewerScreen(
                             ViewerAction(R.drawable.ic_info, t("Info", "Info")) { showInfo = true }
                             ViewerAction(
                                 R.drawable.ic_delete_forever,
-                                t("Delete", "Hapus"),
+                                t("Delete forever", "Hapus permanen"),
                                 tint = MaterialTheme.colorScheme.error,
                             ) {
                                 launchRequest(deleteRequest(context, listOf(current)))
@@ -586,7 +586,7 @@ fun ViewerScreen(
                                 }
                             }
                             ViewerAction(R.drawable.ic_info, t("Info", "Info")) { showInfo = true }
-                            ViewerAction(R.drawable.ic_delete, t("Delete", "Hapus")) {
+                            ViewerAction(R.drawable.ic_delete, t("Move to Trash", "Ke Sampah")) {
                                 launchRequest(
                                     trashRequest(context, listOf(current), trash = true),
                                 )

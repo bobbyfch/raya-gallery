@@ -21,6 +21,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -37,20 +39,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
 import com.limaraya.raya.data.AiCollectionAction
+import com.limaraya.raya.data.AiCollectionsCache
 import com.limaraya.raya.data.AiCollectionGroup
 import com.limaraya.raya.data.MediaItem
-import com.limaraya.raya.data.aiCollectionGroup
-import com.limaraya.raya.data.readMediaInfo
+import com.limaraya.raya.data.ObservedAiLabel
+import com.limaraya.raya.data.PreparedAiSources
+import com.limaraya.raya.data.readAiCollectionLabel
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private const val SCAN_BATCH = 300
+private const val SCAN_CHECKPOINT = 256
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,40 +66,79 @@ fun AiCollectionsSheet(
 ) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    val sources = remember { items.asSequence().filterNot { it.trashed }.distinctBy { it.key }.toList() }
-    var scanned by remember(sources) { mutableIntStateOf(0) }
-    var target by remember(sources) { mutableIntStateOf(0) }
-    var run by remember(sources) { mutableStateOf<Job?>(null) }
-    var failed by remember(sources) { mutableStateOf(false) }
-    val matches = remember(sources) { mutableStateListOf<Pair<AiCollectionGroup, MediaItem>>() }
-    var selected by remember(sources) { mutableStateOf<AiCollectionGroup?>(null) }
+    var prepared by remember(items) { mutableStateOf<PreparedAiSources?>(null) }
+    val successes = remember(items) { mutableMapOf<String, ObservedAiLabel>() }
+    val unreadable = remember(items) { mutableSetOf<String>() }
+    var scanned by remember(items) { mutableIntStateOf(0) }
+    var unreadableCount by remember(items) { mutableIntStateOf(0) }
+    var run by remember(items) { mutableStateOf<Job?>(null) }
+    var failedSave by remember(items) { mutableStateOf(false) }
+    val matches = remember(items) { mutableStateListOf<Pair<AiCollectionGroup, MediaItem>>() }
+    var selected by remember(items) { mutableStateOf<AiCollectionGroup?>(null) }
+    DisposableEffect(items) {
+        onDispose { run?.cancel() }
+    }
+    LaunchedEffect(items) {
+        val state = AiCollectionsCache.prepare(context, items)
+        successes.putAll(state.cached)
+        matches.addAll(state.sources.mapNotNull { source ->
+            state.cached[source.revision]?.group?.let { it to source.item }
+        })
+        scanned = successes.size
+        prepared = state
+    }
     val active = run != null
-    val groups = remember(matches.size) {
+    val total = prepared?.sources?.size ?: 0
+    val groups = remember(matches.size, items) {
         matches.groupBy({ it.first }, { it.second }).entries.sortedWith(
             compareBy({ it.key.action.ordinal }, { it.key.provider == null }, { it.key.provider.orEmpty() }),
         )
     }
     val group = groups.firstOrNull { it.key == selected }
     fun start() {
-        if (active || scanned >= sources.size) return
-        target = minOf(scanned + SCAN_BATCH, sources.size)
-        failed = false
+        val state = prepared ?: return
+        if (run != null || scanned >= state.sources.size) return
+        unreadable.clear()
+        unreadableCount = 0
+        failedSave = false
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            try {
-                for (index in scanned until target) {
-                    ensureActive()
-                    val item = sources[index]
-                    readMediaInfo(context, item).aiProvenance?.let {
-                        matches.add(aiCollectionGroup(it) to item)
-                    }
-                    scanned = index + 1
+            val pending = mutableMapOf<String, ObservedAiLabel>()
+            val newMatches = mutableListOf<Pair<AiCollectionGroup, MediaItem>>()
+            var processed = 0
+            fun refresh() {
+                matches.addAll(newMatches)
+                newMatches.clear()
+                scanned = successes.size
+                unreadableCount = unreadable.size
+            }
+            suspend fun checkpoint() {
+                // Finish an in-flight checkpoint even when the user closes the sheet.
+                try {
+                    withContext(NonCancellable) { AiCollectionsCache.save(context, pending) }
+                    pending.clear()
+                } catch (_: java.io.IOException) {
+                    failedSave = true
                 }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                failed = true
+            }
+            try {
+                for (source in state.sources) {
+                    ensureActive()
+                    if (successes.containsKey(source.revision)) continue
+                    val label = readAiCollectionLabel(context, source.item)
+                    if (label == null) {
+                        unreadable += source.revision
+                    } else {
+                        successes[source.revision] = label
+                        if (source.cacheable) pending[source.revision] = label
+                        label.group?.let { newMatches.add(it to source.item) }
+                    }
+                    processed++
+                    if (processed % 16 == 0) refresh()
+                    if (processed % SCAN_CHECKPOINT == 0) checkpoint()
+                }
             } finally {
-                run = null
+                refresh()
+                try { checkpoint() } finally { run = null }
             }
         }
         run = job
@@ -114,18 +158,23 @@ fun AiCollectionsSheet(
                 }
             }
             if (group == null) {
-                Text(t("On-device file metadata only. Labels are not proof of origin.",
-                    "Hanya metadata file di perangkat. Label bukan bukti asal."),
+                Text(t("Metadata and filename hints stay on this device. Labels are not proof of origin.",
+                    "Metadata dan nama file dicek di perangkat. Label bukan bukti asal."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (sources.isEmpty()) Text(t("No media to scan.", "Belum ada media untuk dipindai."))
+                if (prepared == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (prepared != null && total == 0) Text(t("No media to scan.", "Belum ada media untuk dipindai."))
                 if (scanned > 0 || active) Text(
-                    t("$scanned / ${sources.size} files processed", "$scanned / ${sources.size} file diproses"),
+                    t("$scanned / $total files scanned", "$scanned / $total file dipindai"),
                     style = MaterialTheme.typography.labelMedium,
                 )
-                if (active && target > 0) LinearProgressIndicator(
-                    progress = { scanned.toFloat() / target }, modifier = Modifier.fillMaxWidth(),
+                if (active && total > 0) LinearProgressIndicator(
+                    progress = { (scanned + unreadableCount).toFloat() / total }, modifier = Modifier.fillMaxWidth(),
                 )
-                if (failed) Text(t("Scan paused. You can retry.", "Pindai terhenti. Kamu bisa mencoba lagi."),
+                if (unreadableCount > 0) Text(
+                    t("$unreadableCount files could not be read.", "$unreadableCount file tidak bisa dibaca."),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (failedSave) Text(t("Couldn't save scan progress.", "Progres pindai tidak tersimpan."),
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 if (!active && scanned > 0 && groups.isEmpty()) Text(
                     t("No AI metadata found in these files.", "Tidak ada metadata AI pada file yang sudah diperiksa."),
@@ -159,10 +208,12 @@ fun AiCollectionsSheet(
                 active -> Button(onClick = { run?.cancel() }, modifier = Modifier.fillMaxWidth()) {
                     Text(t("Pause scan", "Jeda pindai"))
                 }
-                group == null && scanned < sources.size -> Button(onClick = ::start, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (scanned == 0) t("Scan metadata", "Pindai metadata")
-                        else t("Scan next ${minOf(SCAN_BATCH, sources.size - scanned)}",
-                            "Pindai ${minOf(SCAN_BATCH, sources.size - scanned)} file berikutnya"))
+                group == null && scanned < total -> Button(onClick = ::start, modifier = Modifier.fillMaxWidth()) {
+                    Text(when {
+                        unreadableCount > 0 && scanned + unreadableCount >= total -> t("Retry unreadable files", "Coba ulang file yang gagal dibaca")
+                        scanned > 0 -> t("Resume scan", "Lanjut pindai")
+                        else -> t("Scan metadata", "Pindai metadata")
+                    })
                 }
             }
         }

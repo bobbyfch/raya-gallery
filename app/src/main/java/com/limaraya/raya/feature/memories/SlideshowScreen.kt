@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -41,11 +43,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.limaraya.raya.R
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.MotionMode
+import com.limaraya.raya.ui.theme.LocalMotionMode
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.dayLabel
 import com.limaraya.raya.data.formatDuration
@@ -69,9 +76,21 @@ fun SlideshowScreen(
     onBack: () -> Unit,
 ) {
     val view = LocalView.current
-    DisposableEffect(view) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val motion = LocalMotionMode.current
+    var foreground by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, _ ->
+            foreground = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    var playing by remember { mutableStateOf(true) }
+    val advancing = playing && foreground && items.size > 1
+    DisposableEffect(view, advancing) {
         val previous = view.keepScreenOn
-        view.keepScreenOn = true
+        if (advancing) view.keepScreenOn = true
         onDispose { view.keepScreenOn = previous }
     }
 
@@ -109,7 +128,7 @@ fun SlideshowScreen(
 
         val seconds = secondsPerPhoto.coerceIn(1, 60)
         val pagerState = rememberPagerState(pageCount = { items.size })
-        var playing by remember { mutableStateOf(true) }
+        var touching by remember { mutableStateOf(false) }
         val progress = remember { Animatable(0f) }
 
         // Satu efek timer: ganti halaman = progres mulai lagi; jeda
@@ -117,22 +136,20 @@ fun SlideshowScreen(
         // terakhir ke pertama tanpa animasi mundur melewati semua.
         var lastPage by remember { mutableStateOf(-1) }
         LaunchedEffect(
-            pagerState.currentPage, playing, pagerState.isScrollInProgress,
+            pagerState.currentPage, advancing, touching, pagerState.isScrollInProgress, motion, items.size,
         ) {
             if (pagerState.currentPage != lastPage) {
                 lastPage = pagerState.currentPage
                 progress.snapTo(0f)
             }
-            if (!playing || items.size == 1 ||
-                pagerState.isScrollInProgress
-            ) {
+            if (!advancing || touching || pagerState.isScrollInProgress) {
                 return@LaunchedEffect
             }
             val remainingMs = ((1f - progress.value) * seconds * 1000).toInt()
                 .coerceAtLeast(1)
             progress.animateTo(1f, tween(remainingMs, easing = LinearEasing))
             val next = (pagerState.currentPage + 1) % items.size
-            if (next == 0) {
+            if (next == 0 || motion == MotionMode.Mati) {
                 pagerState.scrollToPage(0)
             } else {
                 pagerState.animateScrollToPage(next)
@@ -153,22 +170,27 @@ fun SlideshowScreen(
                             val downTime = down.uptimeMillis
                             val downPos = down.position
                             var isTap = true
+                            var released = false
                             var upTime = downTime
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes
-                                    .firstOrNull { it.id == down.id } ?: break
-                                upTime = change.uptimeMillis
-                                if ((change.position - downPos).getDistance() >
-                                    viewConfiguration.touchSlop
-                                ) {
-                                    isTap = false
+                            touching = true
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    upTime = change.uptimeMillis
+                                    if (event.changes.any { it.id != down.id && it.pressed } ||
+                                        (change.position - downPos).getDistance() > viewConfiguration.touchSlop
+                                    ) isTap = false
+                                    if (!change.pressed) {
+                                        released = true
+                                        break
+                                    }
                                 }
-                                if (!change.pressed) break
-                            }
-                            val duration = upTime - downTime
-                            if (isTap && duration < 350) {
-                                playing = !playing
+                                if (released && items.size > 1 && isTap && upTime - downTime < 350) {
+                                    playing = !playing
+                                }
+                            } finally {
+                                touching = false
                             }
                         }
                     }
@@ -177,8 +199,10 @@ fun SlideshowScreen(
             val item = items.getOrNull(page) ?: return@HorizontalPager
             val isCurrent = page == pagerState.currentPage
             val zoom = remember(item.key) { Animatable(1f) }
-            LaunchedEffect(isCurrent, playing) {
-                if (isCurrent && playing) {
+            LaunchedEffect(isCurrent, advancing, touching, motion, seconds) {
+                if (motion != MotionMode.Penuh) {
+                    zoom.snapTo(1f)
+                } else if (isCurrent && advancing && !touching) {
                     val remaining = ((1.10f - zoom.value) / 0.10f * seconds * 1000)
                         .toInt().coerceAtLeast(1)
                     zoom.animateTo(1.10f, tween(remaining, easing = LinearEasing))
@@ -189,11 +213,12 @@ fun SlideshowScreen(
             val offset = pagerState.getOffsetDistanceInPages(page)
             SlideshowPage(
                 item = item,
+                crossfadeMs = if (motion == MotionMode.Penuh) 400 else 0,
                 modifier = Modifier.graphicsLayer {
                     scaleX = zoom.value
                     scaleY = zoom.value
                     // Crossfade ringan mengikuti jarak halaman dari tengah.
-                    alpha = 1f - abs(offset).coerceIn(0f, 1f) * 0.55f
+                    alpha = if (motion == MotionMode.Penuh) 1f - abs(offset).coerceIn(0f, 1f) * 0.55f else 1f
                 },
             )
         }
@@ -204,6 +229,7 @@ fun SlideshowScreen(
             Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
+                .statusBarsPadding()
                 .background(Color.Black.copy(alpha = 0.35f)),
         ) {
             SlideshowTopBar(
@@ -214,6 +240,8 @@ fun SlideshowScreen(
                         "${pagerState.currentPage + 1} dari ${items.size}",
                     ),
                 onBack = onBack,
+                playing = if (items.size > 1) playing else null,
+                onToggle = { playing = !playing },
             )
             if (items.size in 2..24) {
                 Row(
@@ -290,6 +318,7 @@ fun SlideshowScreen(
             },
             Modifier
                 .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
                 .padding(bottom = 20.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .background(Color.Black.copy(alpha = 0.45f))
@@ -306,6 +335,8 @@ private fun SlideshowTopBar(
     subtitle: String?,
     onBack: () -> Unit,
     contentColor: Color = Color.White,
+    playing: Boolean? = null,
+    onToggle: () -> Unit = {},
 ) {
     Row(
         Modifier
@@ -338,16 +369,26 @@ private fun SlideshowTopBar(
                 )
             }
         }
+        if (playing != null) {
+            IconButton(onClick = onToggle, modifier = Modifier.size(48.dp)) {
+                RayaIcon(
+                    if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow,
+                    contentDescription = if (playing) t("Pause slideshow", "Jeda tayangan")
+                        else t("Resume slideshow", "Lanjutkan tayangan"),
+                    tint = contentColor,
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun SlideshowPage(item: MediaItem, modifier: Modifier = Modifier) {
+private fun SlideshowPage(item: MediaItem, crossfadeMs: Int, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val request = remember(item.uri) {
+    val request = remember(item.uri, crossfadeMs) {
         ImageRequest.Builder(context)
             .data(item.uri)
-            .crossfade(400)
+            .crossfade(crossfadeMs)
             .build()
     }
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

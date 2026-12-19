@@ -116,6 +116,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun AlbumsScreen(
     vm: RayaViewModel,
+    visibleLibraryItems: List<MediaItem>,
     onOpenAlbum: (Long) -> Unit,
     onOpenVault: () -> Unit,
     onAddAlbumToVault: ((Album) -> Unit)? = null,
@@ -378,7 +379,7 @@ fun AlbumsScreen(
     currentSmart?.let { smart ->
         SmartAlbumContents(
             smart = smart,
-            allItems = allItems,
+            allItems = visibleLibraryItems,
             itemMeta = itemMeta,
             onDismiss = { openSmartId = null },
             onEdit = { editedSmart = smart },
@@ -398,7 +399,7 @@ fun AlbumsScreen(
             SmartAlbumEditor(
                 draft = draft,
                 editing = smartAlbums.any { it.id == draft.id },
-                allItems = allItems,
+                allItems = visibleLibraryItems,
                 itemMeta = itemMeta,
                 onDismiss = { editedSmart = null },
                 onSave = {
@@ -667,10 +668,11 @@ private fun SmartAlbumContents(
     onSlideshow: (List<MediaItem>) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    val output by produceState<List<MediaItem>?>(null, smart.query, allItems, itemMeta) {
-        value = null
-        value = withContext(Dispatchers.Default) { evalSmartAlbum(smart.query, allItems, itemMeta) }
+    val revision = remember(smart.query, allItems, itemMeta) { Any() }
+    val latest by produceState<Pair<Any, List<MediaItem>>?>(null, revision) {
+        value = withContext(Dispatchers.Default) { revision to evalSmartAlbum(smart.query, allItems, itemMeta) }
     }
+    val output = latest?.takeIf { it.first === revision }?.second
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
@@ -1043,7 +1045,7 @@ fun AlbumDetailScreen(
                             },
                             SelectionAction(
                                 SelectionActionId.Hapus, R.drawable.ic_delete,
-                                t("Delete", "Hapus"), destructive = true,
+                                t("Move to Trash", "Ke Sampah"), destructive = true,
                             ) {
                                 launchRequest(
                                     trashRequest(
@@ -1216,7 +1218,7 @@ fun TrashScreen(
                             },
                             SelectionAction(
                                 SelectionActionId.HapusPermanen,
-                                R.drawable.ic_delete_forever, t("Delete", "Hapus"),
+                                R.drawable.ic_delete_forever, t("Delete forever", "Hapus permanen"),
                                 destructive = true,
                             ) {
                                 launchRequest(deleteRequest(context, chosen))

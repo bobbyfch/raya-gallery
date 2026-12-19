@@ -54,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -79,6 +80,8 @@ import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.limaraya.raya.data.AppLock
 import com.limaraya.raya.ui.components.RayaWelcomeHeader
 import com.limaraya.raya.ui.components.UpdateDialog
@@ -90,6 +93,7 @@ import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.MediaAccess
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.visibleLibrary
 import com.limaraya.raya.data.resolveMediaAccess
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaTab
@@ -126,6 +130,12 @@ import com.limaraya.raya.ui.components.openAppSettings
 import com.limaraya.raya.ui.components.rememberBackdropState
 import com.limaraya.raya.ui.theme.LocalMotionMode
 import com.limaraya.raya.ui.theme.RayaTheme
+
+private data class TransferRequest(
+    val items: List<MediaItem>,
+    val originCollectionId: String?,
+    val fromInbox: Boolean,
+)
 
 private sealed interface Route : NavKey {
     data object Home : Route
@@ -407,16 +417,35 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
     }
 
     val allItems by vm.items.collectAsState()
+    val scopeRevision = remember(allItems, prefs.hiddenBuckets, prefs.archived) { Any() }
+    val scopedMedia by produceState<Pair<Any, Pair<List<MediaItem>, List<MediaItem>>>?>(null, scopeRevision) {
+        value = withContext(Dispatchers.Default) {
+            scopeRevision to allItems.visibleLibrary(prefs.hiddenBuckets, emptySet()).partition { it.key !in prefs.archived }
+        }
+    }
+    // Do not render an obsolete library scope during a settings or media change.
+    val currentMedia = scopedMedia?.takeIf { it.first === scopeRevision }?.second
+    val visibleItems = currentMedia?.first.orEmpty()
+    val archivedItems = currentMedia?.second.orEmpty()
+    val manageMediaAccess = {
+        if (Build.VERSION.SDK_INT >= 34) permissionLauncher.launch(requiredPermissions())
+        else openAppSettings(context)
+    }
     var compareItems by remember { mutableStateOf<List<MediaItem>?>(null) }
-    var transferSelection by remember { mutableStateOf<Triple<List<MediaItem>, String?, Boolean>?>(null) }
+    var transferSelection by remember { mutableStateOf<TransferRequest?>(null) }
 
-    fun openTransfer(selection: List<MediaItem>, originCollectionId: String? = null, preferCollections: Boolean = false) {
+    fun openTransfer(selection: List<MediaItem>, originCollectionId: String? = null, fromInbox: Boolean = false) {
         val safe = selection.asSequence().filterNot(MediaItem::trashed).distinctBy(MediaItem::key).toList()
-        if (safe.isNotEmpty()) transferSelection = Triple(safe, originCollectionId, preferCollections)
+        if (safe.isNotEmpty()) transferSelection = TransferRequest(safe, originCollectionId, fromInbox)
     }
 
     fun selectionActions(state: SelectionBarState?, chosen: Set<String>): SelectionBarState? {
-        if (state == null || chosen.isEmpty() || state.count != chosen.size) return state
+        if (state == null || chosen.isEmpty() || state.count != chosen.size) return null
+        fun selectionAtTap(): List<MediaItem> {
+            if (vm.selected.value != chosen) return emptyList()
+            val current = state.currentItems?.invoke() ?: vm.selectedItems(allItems)
+            return current.takeIf { items -> items.mapTo(hashSetOf(), MediaItem::key) == chosen }.orEmpty()
+        }
         val extra = buildList {
             if (chosen.size == 2) {
                 val snapshot = allItems.filter { it.key in chosen }
@@ -425,14 +454,17 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                         SelectionActionId.Bandingkan,
                         R.drawable.ic_photo_album,
                         t("Compare photos", "Bandingkan foto"),
-                    ) { compareItems = snapshot })
+                    ) {
+                        val current = selectionAtTap()
+                        if (canComparePhotos(current)) compareItems = current
+                    })
                 }
             }
             add(SelectionAction(
                 SelectionActionId.PindahSalin,
                 R.drawable.ic_native_move,
                 t("Move or save", "Pindah atau simpan"),
-            ) { openTransfer(vm.selectedItems(allItems)) })
+            ) { openTransfer(selectionAtTap()) })
         }
         return state.copy(actions = state.actions + extra)
     }
@@ -443,7 +475,8 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
             viewHandled = true
             val found = allItems.firstOrNull { it.uri == viewUri }
             if (found != null) {
-                openViewer(allItems.filter { !it.trashed }, found)
+                // Opening one URI explicitly must not expose neighboring private library items.
+                openViewer(listOf(found), found)
             } else {
                 val mime = viewMime ?: "image/*"
                 val external = MediaItem(
@@ -475,12 +508,13 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
             onDismiss = { compareItems = null },
         )
     }
-    transferSelection?.let { (files, origin, preferCollections) ->
+    transferSelection?.let { (files, origin, fromInbox) ->
         SelectionTransferDialog(
             items = files,
             libraryItems = allItems,
             originCollectionId = origin,
-            preferCollections = preferCollections,
+            preferCollections = fromInbox,
+            fromInbox = fromInbox,
             onDismiss = { transferSelection = null },
             onCompleted = { vm.reload() },
         )
@@ -499,20 +533,14 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
             entryProvider = entryProvider {
                 entry<Route.Home> {
                     val animatedScope = LocalNavAnimatedContentScope.current
-                    // Seleksi permukaan aktif untuk morph bar bawah.
-                    // Hanya perubahan hitungan/null yang diteruskan agar
-                    // pendaftaran ulang tiap recompose tidak berputar.
+                    // Keep the mounted selection state, including its action scope, not just its count.
                     var selectionState by remember {
                         mutableStateOf<SelectionBarState?>(null)
                     }
                     val onSelectionChange: (SelectionBarState?) -> Unit =
                         remember {
                             { next ->
-                                if (next?.count != selectionState?.count ||
-                                    (next == null) != (selectionState == null)
-                                ) {
-                                    selectionState = next
-                                }
+                                if (next != selectionState) selectionState = next
                             }
                         }
                     val vmSelected by vm.selected.collectAsState()
@@ -562,95 +590,87 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                     translationX = tabOffset.value
                                 },
                         ) {
-                            when (tab) {
-                                RayaTab.Timeline -> Column(Modifier.fillMaxSize()) {
-                                    if (access == MediaAccess.Limited && vmSelected.isEmpty()) {
-                                        LimitedMediaNotice(
-                                            onManage = {
-                                                if (Build.VERSION.SDK_INT >= 34) {
-                                                    permissionLauncher.launch(requiredPermissions())
-                                                } else {
-                                                    openAppSettings(context)
-                                                }
-                                            },
-                                        )
-                                    }
-                                    Box(Modifier.weight(1f)) {
-                                        TimelineScreen(
-                                            vm = vm,
-                                            onOpenViewer = ::openViewer,
-                                            onOpenSettings = {
-                                                backStack.add(Route.Settings)
-                                            },
-                                            onOpenSearch = {
-                                                vm.clearSelection()
-                                                backStack.add(Route.Search)
-                                            },
-                                            onSelectionChange = onSelectionChange,
-                                            onSlideshow = ::openSlideshow,
-                                            onCollage = ::openCollage,
-                                            sharedTransitionScope =
-                                                this@SharedTransitionLayout,
-                                            animatedVisibilityScope = animatedScope,
-                                        )
-                                    }
-                                }
-                                RayaTab.Album -> AlbumsScreen(
-                                    vm = vm,
-                                    onOpenAlbum = { bucketId ->
-                                        vm.clearSelection()
-                                        backStack.add(
-                                            Route.AlbumDetail(bucketId),
-                                        )
-                                    },
-                                    onAddAlbumToVault = { album ->
-                                        val snapshot = album.items.filterNot { it.trashed }
-                                        if (snapshot.isNotEmpty()) {
+                            MediaScopeContent(
+                                access == MediaAccess.Limited && vmSelected.isEmpty() && tab != RayaTab.Tools,
+                                manageMediaAccess,
+                            ) {
+                                when (tab) {
+                                    RayaTab.Timeline -> TimelineScreen(
+                                        vm = vm,
+                                        onOpenViewer = ::openViewer,
+                                        onOpenSettings = {
+                                            backStack.add(Route.Settings)
+                                        },
+                                        onOpenSearch = {
                                             vm.clearSelection()
-                                            pendingVaultAlbum = VaultAlbumImport(album.name, snapshot.toList())
+                                            backStack.add(Route.Search)
+                                        },
+                                        onSelectionChange = onSelectionChange,
+                                        onSlideshow = ::openSlideshow,
+                                        onCollage = ::openCollage,
+                                        sharedTransitionScope =
+                                            this@SharedTransitionLayout,
+                                        animatedVisibilityScope = animatedScope,
+                                    )
+                                    RayaTab.Album -> AlbumsScreen(
+                                        vm = vm,
+                                        onOpenAlbum = { bucketId ->
+                                            vm.clearSelection()
+                                            backStack.add(
+                                                Route.AlbumDetail(bucketId),
+                                            )
+                                        },
+                                        onAddAlbumToVault = { album ->
+                                            val snapshot = album.items.filterNot { it.trashed }
+                                            if (snapshot.isNotEmpty()) {
+                                                vm.clearSelection()
+                                                pendingVaultAlbum = VaultAlbumImport(album.name, snapshot.toList())
+                                                backStack.add(Route.Vault)
+                                            }
+                                        },
+                                        onOpenVault = {
+                                            vm.clearSelection()
                                             backStack.add(Route.Vault)
-                                        }
-                                    },
-                                    onOpenVault = {
-                                        vm.clearSelection()
-                                        backStack.add(Route.Vault)
-                                    },
-                                    onOpenViewer = ::openViewer,
-                                    onSlideshow = ::openSlideshow,
-                                )
-                                RayaTab.Tools -> ToolsScreen(
-                                    vm = vm,
-                                    onOpenCollage = {
-                                        vm.clearSelection()
-                                        openCollage(allItems.filterNot { it.isVideo || it.trashed })
-                                    },
-                                    onOpenCleanup = {
-                                        vm.clearSelection()
-                                        backStack.add(Route.Cleanup)
-                                    },
-                                )
-                                RayaTab.Collections -> CollectionsScreen(
-                                    vm = vm,
-                                    onOpenFavorites = {
-                                        vm.clearSelection()
-                                        backStack.add(Route.Favorites)
-                                    },
-                                    onOpenTrash = {
-                                        vm.clearSelection()
-                                        backStack.add(Route.Trash)
-                                    },
-                                    onOpenArchive = {
-                                        vm.clearSelection()
-                                        backStack.add(Route.Archive)
-                                    },
-                                    onOpenMemories = {
-                                        vm.clearSelection()
-                                        backStack.add(Route.Memories)
-                                    },
-                                    onOpenViewer = ::openViewer,
-                                    onTransfer = { selection, origin -> openTransfer(selection, origin) },
-                                    onInboxOrganize = { batch -> openTransfer(batch, preferCollections = true) },
-                                )
+                                        },
+                                        onOpenViewer = ::openViewer,
+                                        onSlideshow = ::openSlideshow,
+                                        visibleLibraryItems = visibleItems,
+                                    )
+                                    RayaTab.Tools -> ToolsScreen(
+                                        vm = vm,
+                                        onOpenCollage = {
+                                            vm.clearSelection()
+                                            openCollage(emptyList())
+                                        },
+                                        visibleItems = visibleItems,
+                                        onOpenCleanup = {
+                                            vm.clearSelection()
+                                            backStack.add(Route.Cleanup)
+                                        },
+                                    )
+                                    RayaTab.Collections -> CollectionsScreen(
+                                        vm = vm,
+                                        onOpenFavorites = {
+                                            vm.clearSelection()
+                                            backStack.add(Route.Favorites)
+                                        },
+                                        onOpenTrash = {
+                                            vm.clearSelection()
+                                            backStack.add(Route.Trash)
+                                        },
+                                        onOpenArchive = {
+                                            vm.clearSelection()
+                                            backStack.add(Route.Archive)
+                                        },
+                                        onOpenMemories = {
+                                            vm.clearSelection()
+                                            backStack.add(Route.Memories)
+                                        },
+                                        onOpenViewer = ::openViewer,
+                                        onTransfer = { selection, origin -> openTransfer(selection, origin) },
+                                        onInboxOrganize = { batch -> openTransfer(batch, fromInbox = true) },
+                                    )
+                                }
                             }
                         }
                         RayaBottomBar(
@@ -684,18 +704,20 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                     val backdrop = rememberBackdropState()
                     Box(Modifier.fillMaxSize().statusBarsPadding()) {
                         Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
-                            SearchScreen(
-                                vm = vm,
-                                onBack = { pop() },
-                                onOpenViewer = ::openViewer,
-                                onSelectionChange = { next ->
-                                    if (next?.count != registered?.count) registered = next
-                                },
-                                onSlideshow = ::openSlideshow,
-                                onCollage = ::openCollage,
-                                sharedTransitionScope = this@SharedTransitionLayout,
-                                animatedVisibilityScope = animatedScope,
-                            )
+                            MediaScopeContent(access == MediaAccess.Limited && selection.isEmpty(), manageMediaAccess) {
+                                SearchScreen(
+                                    vm = vm,
+                                    onBack = { pop() },
+                                    onOpenViewer = ::openViewer,
+                                    onSelectionChange = { next ->
+                                        if (next != registered) registered = next
+                                    },
+                                    onSlideshow = ::openSlideshow,
+                                    onCollage = ::openCollage,
+                                    sharedTransitionScope = this@SharedTransitionLayout,
+                                    animatedVisibilityScope = animatedScope,
+                                )
+                            }
                         }
                         RouteSelectionBar(
                             state = if (selection.isEmpty()) null else selectionActions(registered, selection),
@@ -745,8 +767,8 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                 }
                 entry<Route.Favorites> {
                     val animatedScope = LocalNavAnimatedContentScope.current
-                    val items = remember(allItems, prefs.favorites) {
-                        allItems.filter { it.key in prefs.favorites }
+                    val items = remember(visibleItems, prefs.favorites) {
+                        visibleItems.filter { it.key in prefs.favorites }
                     }
                     Box(
                         Modifier
@@ -763,7 +785,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             items = items,
                             collectionAction = SelectionAction(
                                 SelectionActionId.Favorit,
-                                R.drawable.ic_favorite, t("Remove", "Lepas"),
+                                R.drawable.ic_favorite, t("Remove favorite", "Lepas favorit"),
                             ) {
                                 vm.setFavoritesFor(
                                     vm.selectedItems(items), favorite = false,
@@ -781,8 +803,9 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                 }
                 entry<Route.Archive> {
                     val animatedScope = LocalNavAnimatedContentScope.current
+                    // Opening Archive explicitly shows its media, including items archived from hidden albums.
                     val items = remember(allItems, prefs.archived) {
-                        allItems.filter { it.key in prefs.archived }
+                        allItems.filter { !it.trashed && it.key in prefs.archived }
                     }
                     Box(
                         Modifier
@@ -800,7 +823,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             items = items,
                             collectionAction = SelectionAction(
                                 SelectionActionId.Arsip,
-                                R.drawable.ic_archive, t("Unarchive", "Keluarkan"),
+                                R.drawable.ic_archive, t("Unarchive", "Keluarkan dari arsip"),
                             ) {
                                 vm.setArchivedFor(
                                     vm.selectedItems(items), archived = false,
@@ -862,7 +885,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             .statusBarsPadding(),
                     ) {
                         CleanupScreen(
-                            items = allItems,
+                            items = visibleItems,
                             onBack = { pop() },
                             onChanged = { vm.reload() },
                         )
@@ -875,7 +898,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             .statusBarsPadding(),
                     ) {
                         MemoriesScreen(
-                            items = allItems,
+                            items = visibleItems,
                             onBack = { pop() },
                             onOpenViewer = ::openViewer,
                             onSlideshow = ::openSlideshow,
@@ -896,9 +919,8 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             .statusBarsPadding(),
                     ) {
                         CollageScreen(
-                            items = vm.collageItems.ifEmpty {
-                                allItems.filter { !it.isVideo }
-                            },
+                            items = vm.collageItems.ifEmpty { visibleItems },
+                            archivedItems = if (vm.collageItems.isEmpty()) archivedItems else emptyList(),
                             onBack = { pop() },
                             onSaved = { vm.reload() },
                         )
@@ -1001,6 +1023,14 @@ private fun PermissionReason(title: String, description: String) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+@Composable
+private fun MediaScopeContent(limited: Boolean, onManage: () -> Unit, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        if (limited) LimitedMediaNotice(onManage = onManage)
+        Box(Modifier.weight(1f)) { content() }
     }
 }
 

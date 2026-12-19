@@ -199,8 +199,11 @@ fun CleanupScreen(
     val launchTrash = rememberMediaRequestLauncher { ok ->
         if (ok) {
             selectedKeys = selectedKeys - sentToTrash
-            scanMessage = t("Moved to Trash.", "Dipindahkan ke Sampah.")
+            val count = I18n.count(sentToTrash.size, "item", "items", "item")
+            scanMessage = t("$count moved to Trash.", "$count dipindahkan ke Sampah.")
             onChanged()
+        } else if (sentToTrash.isNotEmpty()) {
+            scanMessage = t("Canceled. Nothing moved.", "Dibatalkan. Tidak ada yang dipindahkan.")
         }
         sentToTrash = emptySet()
     }
@@ -503,6 +506,8 @@ fun CleanupScreen(
                             if (request != null) {
                                 sentToTrash = reviewed.mapTo(mutableSetOf()) { it.key }
                                 launchTrash(request)
+                            } else {
+                                scanMessage = t("No items could be moved.", "Tidak ada item yang bisa dipindahkan.")
                             }
                         } catch (_: Exception) {
                             sentToTrash = emptySet()

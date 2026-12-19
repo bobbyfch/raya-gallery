@@ -140,6 +140,9 @@ fun MediaGrid(
     returnKey: String? = null,
     onReturnConsumed: () -> Unit = {},
     stackCounts: Map<String, Int> = emptyMap(),
+    interactionEnabled: Boolean = true,
+    // Distinguishes different scopes even if they contain the same ordered media.
+    interactionScope: Any? = null,
     emptyContent: @Composable () -> Unit,
 ) {
     if (items.isEmpty()) {
@@ -154,11 +157,9 @@ fun MediaGrid(
     }
     val locale = I18n.locale
     val zone = java.time.ZoneId.systemDefault()
-    val mediaEpoch = remember(items) { Any() }
-    val prepared by produceState<Pair<Any, List<GridEntry>>?>(
-        null, mediaEpoch, Triple(group, locale, zone),
-    ) {
-        value = mediaEpoch to withContext(Dispatchers.Default) {
+    val mediaEpoch = remember(items, group, locale, zone, interactionScope) { Any() }
+    val prepared by produceState<PresentationSnapshot<List<GridEntry>>?>(null, mediaEpoch) {
+        val rows = withContext(Dispatchers.Default) {
             val out = ArrayList<GridEntry>(items.size + 16)
             var lastBucket: Long? = null
             items.forEachIndexed { index, item ->
@@ -180,14 +181,23 @@ fun MediaGrid(
             }
             out
         }
+        value = PresentationSnapshot(mediaEpoch, rows)
     }
-    val entries = prepared?.second.orEmpty()
-    val scrubRequests = remember(entries) { Channel<Int>(Channel.CONFLATED) }
+    val entries = prepared?.value.orEmpty()
+    val presentedGeneration = prepared?.generation
+    val readyGeneration = mediaEpoch.takeIf {
+        interactionEnabled && prepared?.currentFor(mediaEpoch) != null
+    }
+    val currentReadyGeneration by rememberUpdatedState(readyGeneration)
+    val scrubRequests = remember(readyGeneration) { Channel<Int>(Channel.CONFLATED) }
     val gridState = rememberLazyGridState()
     LaunchedEffect(scrubRequests) {
+        if (readyGeneration == null) return@LaunchedEffect
         for (index in scrubRequests) {
             // Last request wins when a rapid swipe emits several updates per frame.
-            gridState.requestScrollToItem(index)
+            if (readyGeneration.matchesPresentation(currentReadyGeneration)) {
+                gridState.requestScrollToItem(index)
+            }
         }
     }
     // Kembali dari viewer: pastikan thumbnail item yang terakhir dibuka
@@ -195,20 +205,23 @@ fun MediaGrid(
     // shared-element berjalan. Dulu grid diam di posisi lama; sesudah
     // swipe foto di viewer, target morph tidak ada dan foto hilang di
     // tengah jalan lalu grid muncul melompat (glitch back laporan Bobby).
-    LaunchedEffect(returnKey, entries) {
+    LaunchedEffect(returnKey, readyGeneration) {
         val key = returnKey ?: return@LaunchedEffect
+        if (!readyGeneration.matchesPresentation(currentReadyGeneration)) return@LaunchedEffect
         val entryIndex = entries.indexOfFirst {
             it is GridEntry.Cell && it.item.key == key
         }
         if (entryIndex >= 0) {
             val visible = gridState.layoutInfo.visibleItemsInfo
-                .any { it.index == entryIndex }
+                .any { it.index == entryIndex && it.key == key }
             if (!visible) {
                 val viewportH = gridState.layoutInfo.viewportSize.height
                 gridState.scrollToItem(entryIndex, -(viewportH / 3))
             }
         }
-        if (entryIndex >= 0) onReturnConsumed()
+        if (entryIndex >= 0 && readyGeneration.matchesPresentation(currentReadyGeneration)) {
+            onReturnConsumed()
+        }
     }
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
@@ -239,24 +252,28 @@ fun MediaGrid(
     val currentOnOpen by rememberUpdatedState(onOpen)
     val currentOnToggleSelect by rememberUpdatedState(onToggleSelect)
     val currentOnStartSelection by rememberUpdatedState(onStartSelection)
-    val currentReady by rememberUpdatedState(prepared?.first === mediaEpoch)
-    val stableOnOpen: (MediaItem) -> Unit = remember {
-        { item: MediaItem -> if (currentReady) currentOnOpen(item) }
+    val stableOnOpen: (MediaItem) -> Unit = remember(presentedGeneration) {
+        { item ->
+            if (presentedGeneration.matchesPresentation(currentReadyGeneration)) currentOnOpen(item)
+        }
     }
-    val stableOnToggleSelect: (MediaItem) -> Unit = remember {
-        { item: MediaItem -> if (currentReady) currentOnToggleSelect(item) }
+    val stableOnToggleSelect: (MediaItem) -> Unit = remember(presentedGeneration) {
+        { item ->
+            if (presentedGeneration.matchesPresentation(currentReadyGeneration)) currentOnToggleSelect(item)
+        }
     }
     val hold = remember { GridHold() }
-    val stableOnHold: (MediaItem, Boolean) -> Unit = remember {
-        { item: MediaItem, wasSelecting: Boolean ->
-            if (currentReady) {
+    val stableOnHold: (MediaItem, Boolean) -> Unit = remember(presentedGeneration) {
+        { item, wasSelecting ->
+            if (presentedGeneration.matchesPresentation(currentReadyGeneration)) {
                 hold.note(item.key, !wasSelecting)
                 if (!wasSelecting) currentOnStartSelection(item)
             }
         }
     }
     val prefetched = remember(gridState, entries, cellSizePx) { mutableSetOf<Int>() }
-    LaunchedEffect(gridState, entries, displayColumns, cellSizePx) {
+    LaunchedEffect(gridState, entries, readyGeneration, displayColumns, cellSizePx) {
+        if (readyGeneration == null) return@LaunchedEffect
         var previousFirst = -1
         snapshotFlow {
             val visible = gridState.layoutInfo.visibleItemsInfo
@@ -292,24 +309,28 @@ fun MediaGrid(
     }
 
     val hitCell: (Offset) -> GridEntry.Cell? = hit@{ offset ->
-        if (prepared?.first !== mediaEpoch) return@hit null
+        if (!readyGeneration.matchesPresentation(currentReadyGeneration)) return@hit null
         val layout = gridState.layoutInfo
         val y = offset.y + layout.viewportStartOffset
         layout.visibleItemsInfo.firstOrNull { info ->
             offset.x >= info.offset.x && offset.x < info.offset.x + info.size.width &&
                 y >= info.offset.y && y < info.offset.y + info.size.height
-        }?.let { entries.getOrNull(it.index) as? GridEntry.Cell }
+        }?.let { info ->
+            // The layout can still report the previous frame's indices after rows update.
+            (entries.getOrNull(info.index) as? GridEntry.Cell)?.takeIf { it.item.key == info.key }
+        }
     }
     var edgeDrag by remember { mutableStateOf<GridEdgeDrag?>(null) }
     val currentHitCell by rememberUpdatedState(hitCell)
     val currentDragSelect by rememberUpdatedState(onDragSelect)
-    LaunchedEffect(gridState, mediaEpoch, edgeDrag?.anchor) {
-        if (edgeDrag?.epoch !== mediaEpoch) return@LaunchedEffect
+    LaunchedEffect(gridState, readyGeneration, edgeDrag?.anchor) {
+        if (readyGeneration == null || edgeDrag?.epoch !== readyGeneration) return@LaunchedEffect
         while (true) {
             withFrameNanos { }
             val drag = edgeDrag ?: break
-            if (drag.epoch !== mediaEpoch) break
+            if (!drag.epoch.matchesPresentation(currentReadyGeneration)) break
             if (gridState.scrollBy(drag.delta) == 0f) continue
+            if (!drag.epoch.matchesPresentation(currentReadyGeneration)) break
             val target = currentHitCell(drag.position)?.flatIndex ?: continue
             if (target != hold.lastTarget) {
                 hold.lastTarget = target
@@ -328,11 +349,15 @@ fun MediaGrid(
                 hapticType(settings.hapticIntensity, longPress = false),
             )
         },
-        onDragSelect = { a, b, start, force -> onDragSelect(a, b, start, force) },
+        onDragSelect = { a, b, start, force ->
+            if (readyGeneration.matchesPresentation(currentReadyGeneration)) {
+                onDragSelect(a, b, start, force)
+            }
+        },
         flatIndexAt = { hitCell(it)?.flatIndex },
         keyAt = { hitCell(it)?.item?.key },
         hold = hold,
-        gestureEpoch = mediaEpoch,
+        gestureEpoch = readyGeneration,
         onDragEdge = { edgeDrag = it },
     )
 
@@ -382,6 +407,7 @@ fun MediaGrid(
                         isFavorite = settings.badgeFavorite &&
                             entry.item.key in favorites,
                         selectionMode = selectionMode,
+                        interactionEnabled = readyGeneration != null,
                         settings = settings,
                         cellSizePx = cellSizePx,
                         sharedTransitionScope = sharedTransitionScope,
@@ -394,11 +420,15 @@ fun MediaGrid(
             }
         }
 
-        if (!selectionMode && prepared?.first === mediaEpoch && entries.size > 60) {
+        if (!selectionMode && readyGeneration != null && entries.size > 60) {
             FastScrollHandle(
                 gridState = gridState,
                 entries = entries,
-                onScrub = { targetIndex -> scrubRequests.trySend(targetIndex) },
+                onScrub = { targetIndex ->
+                    if (readyGeneration.matchesPresentation(currentReadyGeneration)) {
+                        scrubRequests.trySend(targetIndex)
+                    }
+                },
                 onMonthChange = {
                     if (settings.haptics) {
                         haptics.performHapticFeedback(
@@ -425,6 +455,7 @@ private fun GridCell(
     isSelected: Boolean,
     isFavorite: Boolean,
     selectionMode: Boolean,
+    interactionEnabled: Boolean,
     settings: RayaSettings,
     cellSizePx: Int,
     sharedTransitionScope: SharedTransitionScope?,
@@ -466,6 +497,7 @@ private fun GridCell(
                     } else "") + (if (isSelected) t(", selected", ", terpilih") else "")
             }
             .combinedClickable(
+                enabled = interactionEnabled,
                 onClick = {
                     if (selectionMode) {
                         if (settings.haptics) {

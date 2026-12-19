@@ -1,9 +1,23 @@
 package com.limaraya.raya.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MediaAccessTest {
+    @Test
+    fun libraryScopeKeepsArchiveOptInAndNeverSurfacesTrashedOrHiddenMedia() {
+        val archived = setOf("old")
+        val hidden = setOf(7L)
+        assertTrue(inVisibleLibrary("normal", 2, false, hidden, archived))
+        assertFalse(inVisibleLibrary("old", 2, false, hidden, archived))
+        assertTrue(inVisibleLibrary("old", 2, false, hidden, archived, includeArchive = true))
+        assertFalse(inVisibleLibrary("old", 7, false, hidden, archived, includeArchive = true))
+        assertFalse(inVisibleLibrary("normal", 7, false, hidden, archived))
+        assertFalse(inVisibleLibrary("normal", 2, true, hidden, archived, includeArchive = true))
+    }
+
     @Test
     fun legacyStorageAppliesOnAndroid11And12Only() {
         for (api in listOf(30, 31, 32)) {

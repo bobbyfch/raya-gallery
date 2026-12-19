@@ -114,6 +114,17 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
         )
     }
 
+/** This tool reads only the bounded provenance blocks, not GPS/EXIF or pixels. */
+internal suspend fun readAiCollectionLabel(context: Context, item: MediaItem): ObservedAiLabel? =
+    withContext(Dispatchers.IO) {
+        val header = runCatching {
+            context.contentResolver.openInputStream(item.uri)?.use { it.readNBytesCompat(512 * 1024) }
+        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@withContext null
+        val tail = if (item.isVideo) readVideoMetadataTail(context, item.uri) else null
+        val legacy = detectAiSource(header) ?: detectAiSourceFromFileName(item.name)
+        ObservedAiLabel(describeAiProvenance(listOfNotNull(header, tail), legacy)?.let(::aiCollectionGroup))
+    }
+
 /** Some MP4/MOV encoders append metadata after the video data. Details only. */
 private fun readVideoMetadataTail(context: Context, uri: Uri): ByteArray? = runCatching {
     val descriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: return@runCatching null
@@ -143,7 +154,7 @@ private val badgeCache = object : LinkedHashMap<String, BadgeFlags>(128, 0.75f, 
 }
 
 suspend fun scanBadgeFlags(context: Context, item: MediaItem): BadgeFlags {
-    val cacheKey = "${item.key}|${item.sizeBytes}|${item.dateAddedSec}"
+    val cacheKey = "${item.key}|${item.sizeBytes}|${item.dateAddedSec}|${item.generationModified}|${item.dateModifiedSec}"
     synchronized(badgeCache) { badgeCache[cacheKey]?.let { return it } }
     val flags = withContext(Dispatchers.IO) {
         val header = runCatching {

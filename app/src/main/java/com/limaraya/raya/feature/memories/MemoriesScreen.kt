@@ -19,10 +19,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +40,8 @@ import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
 import java.util.Calendar
 import kotlin.random.Random
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private data class MemoryGroup(
     // Kunci stabil antar bahasa; exact = tepat tanggal ini tahun lalu
@@ -65,9 +70,12 @@ fun MemoriesScreen(
 ) {
     val now = remember { Calendar.getInstance() }
     // Judul grup dibangun dengan t(); kunci bahasa supaya ikut berganti.
-    val groups = remember(items, I18n.language) {
-        buildMemoryGroups(items, now)
+    val revision = remember(items, I18n.language) { Any() }
+    val result by produceState<Pair<Any, List<MemoryGroup>>?>(null, revision) {
+        value = withContext(Dispatchers.Default) { revision to buildMemoryGroups(items, now) }
     }
+    val current = result?.takeIf { it.first === revision }
+    val groups = current?.second.orEmpty()
     val isExact = groups.firstOrNull()?.exact == true
     val allItems = remember(groups) { groups.flatMap { it.items } }
 
@@ -110,6 +118,10 @@ fun MemoriesScreen(
             }
         }
 
+        if (current == null) {
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp))
+            return@Column
+        }
         if (groups.isEmpty()) {
             EmptyState(
                 title = t("No memories yet", "Belum ada kenangan"),

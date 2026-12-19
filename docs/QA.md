@@ -23,6 +23,15 @@ Run unit tests, Android lint and a debug build first:
 - Switch day/month/year/none and verify dates near midnight, month/year rollover, old-to-new, size/name sort, and returning from an offscreen photo.
 - Use at least 10,000 synthetic media rows. Compare first tiles, sustained forward/reverse fling, fast scrub, frames over budget and peak memory before/after on the same device. Use Android Studio Profiler or Perfetto; CI unit tests do not measure scrolling.
 
+## Regression: library scope and recovery
+
+- Seed distinct synthetic photos in a normal album, hidden album, and Archive plus a trashed item. Check Memories, Smart Albums, Favorites, Cleanup and Tools: Collage starts in visible photos, optional Archive never reveals hidden albums, and explicitly opening an archived photo still works. Open a content URI from another app and make sure swiping cannot expose neighboring photos.
+- Search between different queries with the same result count, then tap/hold or run an existing selection action during debounce. No stale media opens or changes. Change Timeline grouping during a drag. Scroll and selection should work again once the new rows are ready.
+- Photo editor: commit crop, grain/stamp and exposure, then use Undo. Background the app and force-stop it. Reopen the same photo, resume, and verify crop and redo. Repeat using Start over. Replace/reindex the source and make sure its old draft is not offered. Verify no draft for external or Vault URIs. Save a copy and check no stale draft remains.
+- Folder Organizer: an approved move plus a readable/writable failure in the same run; reopen the receipt, retry only eligible failures, revoke permissions or change the source/destination before retry. Confirm no duplicate copy, overwrite or automatic replay. Reopen after interrupted transfer; uncertain files must not replay automatically. AI Sources: scan a batch, close/reopen, then edit/replace an item and verify its result is rescanned.
+- From Inbox, add a checked item to a collection, then repeat with mark reviewed switched off. Collection links must not move files. Compare original and edited copy from Versions only while both are accessible. Verify Compress and Collage result size and Open after export, and cancel Android Trash approval in Cleanup.
+- Slideshow: pause from the icon, lock or leave the app mid-slide, return, and verify it did not advance offscreen. Compare normal, reduced and motion-off settings. On video, start/end at the playhead and verify the existing range, export copy, and Back behavior on a short landscape screen.
+
 ## Updates
 
 Check Nightly with an older officially signed build and with the current build. Switch to Release with no stable APK, test offline, then restore the connection. A debug APK is not a replacement for a differently signed installed app. Verify the published Nightly tag matches a successful main CI commit.

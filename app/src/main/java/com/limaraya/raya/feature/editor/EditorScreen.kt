@@ -99,7 +99,6 @@ import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.EDITOR_CANVAS_NEUTRAL
 import com.limaraya.raya.data.EditorCanvasFit
 import com.limaraya.raya.data.editorCanvasFit
-import com.limaraya.raya.data.hasEditorPerspective
 import com.limaraya.raya.data.EditAdjustments
 import com.limaraya.raya.data.BatchToneClipboard
 import com.limaraya.raya.data.applyToneFinish
@@ -137,34 +136,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CancellationException
 
-/**
- * Editor foto dasar non-destruktif: hasil selalu salinan baru di
- * Pictures/Raya, original tidak disentuh. Preview memakai bitmap
- * downsample; ekspor decode dimensi penuh (dibatasi 6000px sisi
- * terpanjang demi memori) lalu crop/rotate/flip/straighten, matriks
- * warna, vignette, grain, dan sharpen konvolusi diterapkan di bitmap.
- *
- * Metadata salinan jujur: GPS/EXIF kamera tidak diwarisi; bila sumber
- * terdeteksi AI, provenance-nya ditulis di deskripsi EXIF salinan
- * supaya edit tidak dipakai menghapus asal-usul.
- */
-private data class EditorState(
-    val adj: EditAdjustments = EditAdjustments(),
-    val crop: NormalizedCrop = NormalizedCrop(0f, 0f, 1f, 1f),
-    val aspect: EditorCropAspect = EditorCropAspect.Free,
-    val rotationQuarters: Int = 0,
-    val flipped: Boolean = false,
-    val straightenDeg: Float = 0f,
-    val fitWholePhoto: Boolean = false,
-    val horizontalPerspective: Float = 0f,
-    val verticalPerspective: Float = 0f,
-) {
-    val perspective: Boolean get() = hasEditorPerspective(horizontalPerspective, verticalPerspective)
-    val fitRatio: Float? get() = if (fitWholePhoto && aspect.width > 0 && aspect.height > 0)
-        aspect.width.toFloat() / aspect.height else null
-    val pixelAspect: EditorCropAspect get() = if (fitRatio != null) EditorCropAspect.Free else aspect
-}
-
 private enum class EditorTab { Crop, Film, Adjust, Preset }
 
 private val EditCanvas = Color(0xFF101012)
@@ -178,6 +149,17 @@ private sealed interface EditFocus {
     data object Strength : EditFocus
 }
 
+/**
+ * Editor foto dasar non-destruktif: hasil selalu salinan baru di
+ * Pictures/Raya, original tidak disentuh. Preview memakai bitmap
+ * downsample; ekspor decode dimensi penuh (dibatasi 6000px sisi
+ * terpanjang demi memori) lalu crop/rotate/flip/straighten, matriks
+ * warna, vignette, grain, dan sharpen konvolusi diterapkan di bitmap.
+ *
+ * Metadata salinan jujur: GPS/EXIF kamera tidak diwarisi; bila sumber
+ * terdeteksi AI, provenance-nya ditulis di deskripsi EXIF salinan
+ * supaya edit tidak dipakai menghapus asal-usul.
+ */
 @Composable
 fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -191,7 +173,12 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
     var committed by remember(item.key) { mutableStateOf(EditorState()) }
     var history by remember(item.key) { mutableStateOf<List<EditorState>>(emptyList()) }
     var redoStack by remember(item.key) { mutableStateOf<List<EditorState>>(emptyList()) }
-    var showDiscard by remember { mutableStateOf(false) }
+    var showDiscard by remember(item.key) { mutableStateOf(false) }
+    var draftWriteFailed by remember(item.key) { mutableStateOf(false) }
+    var draftSession by remember(item.key) { mutableStateOf<EditorDraftStore.Session?>(null) }
+    var draftCandidate by remember(item.key) { mutableStateOf<EditorDraft?>(null) }
+    var draftReady by remember(item.key) { mutableStateOf(false) }
+    var closing by remember(item.key) { mutableStateOf(false) }
     val dirty = state != EditorState()
     var tab by remember(item.key) { mutableStateOf(EditorTab.Preset) }
     var focus by remember(item.key) { mutableStateOf<EditFocus?>(null) }
@@ -209,6 +196,31 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
     val panelState = rememberSaveableStateHolder()
     val shelfStore = remember(context.applicationContext) { PresetShelfStore(context) }
     var shelf by remember(shelfStore) { mutableStateOf(shelfStore.load()) }
+
+    LaunchedEffect(item.key) {
+        val (session, recovery) = withContext(Dispatchers.IO) {
+            val session = EditorDraftStore.open(context, item)
+            session to session?.load()
+        }
+        draftSession = session
+        draftCandidate = recovery
+        if (recovery != null) {
+            showRecipes = false
+            showExport = false
+        }
+        draftReady = true
+    }
+    LaunchedEffect(draftSession, draftReady, draftCandidate, committed, history, redoStack, savedState, closing) {
+        val session = draftSession ?: return@LaunchedEffect
+        if (!draftReady || draftCandidate != null || closing) return@LaunchedEffect
+        // Save only committed gestures, not every slider tick or crop drag.
+        val snapshot = when (committed) {
+            EditorState(), savedState -> null
+            else -> EditorDraft(committed, history, redoStack)
+        }
+        val current = currentCoroutineContext()
+        withContext(Dispatchers.IO) { session.save(snapshot) { current.ensureActive() } }
+    }
 
     fun commit(next: EditorState) {
         comparing = false
@@ -249,10 +261,46 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
         state = committed
         redoStack = redoStack.dropLast(1)
     }
+    fun exitEditor() {
+        if (closing) return
+        closing = true
+        val session = draftSession
+        if (session == null) onBack()
+        else scope.launch {
+            withContext(Dispatchers.IO) { session.discard(close = true) }
+            onBack()
+        }
+    }
+    fun saveDraftAndExit() {
+        val session = draftSession ?: return
+        if (closing) return
+        closing = true
+        draftWriteFailed = false
+        val snapshot = if (state != committed) EditorDraft(state, history + committed, emptyList())
+            else EditorDraft(committed, history, redoStack)
+        scope.launch {
+            val current = currentCoroutineContext()
+            val saved = withContext(Dispatchers.IO) {
+                val latest = EditorDraftStore.open(context, item)
+                session.isSameSourceAs(latest) &&
+                    session.save(snapshot, closeAfterSave = true) { current.ensureActive() }
+            }
+            if (saved) {
+                showDiscard = false
+                onBack()
+            } else {
+                draftWriteFailed = true
+                closing = false
+            }
+        }
+    }
     fun requestBack() {
-        if (focus != null) endFocus(keep = false)
-        else if (dirty && state != savedState) showDiscard = true
-        else onBack()
+        if (!draftReady || draftCandidate != null) onBack() // Leave an undecided recovery intact.
+        else if (focus != null) endFocus(keep = false)
+        else if (dirty && state != savedState) {
+            draftWriteFailed = false
+            showDiscard = true
+        } else exitEditor()
     }
     androidx.activity.compose.BackHandler { requestBack() }
     fun preview(next: EditorState) { comparing = false; state = next }
@@ -274,7 +322,9 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
             }
         } ?: EditorPhotoLoad.Failed(null)
     }
-    val bitmap = (photo as? EditorPhotoLoad.Ready)?.bitmap
+    // A slow metadata lookup shouldn't delay decoding the image.
+    val decodedBitmap = (photo as? EditorPhotoLoad.Ready)?.bitmap
+    val bitmap = decodedBitmap.takeIf { draftReady && draftCandidate == null }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(EditCanvas)) {
         val sideBySide = (maxWidth >= 540.dp && maxWidth > maxHeight) || maxWidth >= 840.dp
@@ -294,7 +344,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                         .padding(horizontal = 2.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val bmp = bitmap
+                    val bmp = bitmap ?: decodedBitmap.takeIf { draftCandidate != null }
                     if (bmp == null) {
                         when (val load = photo) {
                             EditorPhotoLoad.Loading -> CircularProgressIndicator(Modifier.size(24.dp), color = EditBlue)
@@ -323,7 +373,9 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                                     Text(t("Retry", "Coba lagi"))
                                 }
                             }
-                            is EditorPhotoLoad.Ready -> Unit
+                            is EditorPhotoLoad.Ready -> if (!draftReady) {
+                                CircularProgressIndicator(Modifier.size(24.dp), color = EditBlue)
+                            } else Unit
                         }
                     } else {
                         EditorPreview(
@@ -353,7 +405,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                                     color = Color.White, modifier = Modifier.background(Color(0xC0000000)).padding(6.dp))
                             }
                         }
-                        FilledTonalButton(
+                        if (bitmap != null) FilledTonalButton(
                             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 5.dp),
                             onClick = { comparing = !comparing },
                             contentPadding = PaddingValues(horizontal = 8.dp),
@@ -556,7 +608,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                         )
                     }
                 }
-                val canSave = bitmap != null && !saving && focus == null
+                val canSave = bitmap != null && !saving && !closing && focus == null
                 FilledTonalButton(
                     enabled = canSave,
                     contentPadding = PaddingValues(horizontal = 10.dp),
@@ -603,7 +655,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
             }
         }
     }
-    if (showExport) EditorExportSheet(
+    if (showExport && bitmap != null) EditorExportSheet(
         onDismiss = { showExport = false },
         onExport = { options ->
             showExport = false
@@ -628,33 +680,87 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
             }
         },
     )
-    if (showRecipes) EditorRecipeDialog(
+    if (showRecipes && bitmap != null) EditorRecipeDialog(
         current = state.adj,
         onApply = { recipe ->
             commit(state.copy(adj = recipe.copy(timestamp = state.adj.timestamp, timestampText = state.adj.timestampText)))
         },
         onDismiss = { showRecipes = false },
     )
-    if (showDiscard) {
+    draftCandidate?.takeIf { decodedBitmap != null }?.let { draft ->
         androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showDiscard = false },
-            title = { Text(t("Discard edits?", "Buang editan?")) },
+            onDismissRequest = { if (!closing) onBack() },
+            title = { Text(t("Resume your edit?", "Lanjut editan?")) },
+            text = { Text(t("Your unsaved edit is still here.", "Editan yang belum disimpan masih ada.")) },
+            confirmButton = {
+                TextButton(enabled = !closing, onClick = {
+                    state = draft.state
+                    committed = draft.state
+                    history = draft.history
+                    redoStack = draft.redo
+                    draftCandidate = null
+                }) { Text(t("Resume", "Lanjut")) }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !closing,
+                    onClick = {
+                        closing = true
+                        scope.launch {
+                            val session = draftSession
+                            withContext(Dispatchers.IO) { session?.discard() }
+                            draftCandidate = null
+                            closing = false
+                        }
+                    },
+                ) { Text(t("Start over", "Mulai ulang")) }
+            },
+        )
+    }
+    if (showDiscard) {
+        val canKeepDraft = draftSession != null
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { if (!closing) showDiscard = false },
+            title = {
+                Text(if (canKeepDraft) t("Leave editor?", "Keluar dari editor?")
+                else t("Discard edits?", "Buang editan?"))
+            },
             text = {
                 Text(
-                    t(
-                        "Your original stays unchanged.",
-                        "Foto asli tetap utuh.",
-                    ),
+                    when {
+                        draftWriteFailed -> t(
+                            "Can’t save this draft. Your edits are still open.",
+                            "Draf gagal disimpan. Editanmu masih terbuka.",
+                        )
+                        canKeepDraft -> t(
+                            "Keep a draft on this device, or discard your edits.",
+                            "Simpan draf di perangkat ini, atau buang editan.",
+                        )
+                        else -> t("Your original stays unchanged.", "Foto asli tetap utuh.")
+                    },
                 )
             },
             confirmButton = {
-                TextButton(onClick = { showDiscard = false; onBack() }) {
-                    Text(t("Discard", "Buang"))
+                if (canKeepDraft) {
+                    TextButton(enabled = !closing, onClick = { saveDraftAndExit() }) {
+                        Text(t("Keep draft", "Simpan draf"))
+                    }
+                } else {
+                    TextButton(enabled = !closing, onClick = { showDiscard = false; exitEditor() }) {
+                        Text(t("Discard", "Buang"))
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDiscard = false }) {
-                    Text(t("Keep editing", "Lanjut edit"))
+                Row {
+                    TextButton(enabled = !closing, onClick = { showDiscard = false }) {
+                        Text(t("Keep editing", "Lanjut edit"))
+                    }
+                    if (canKeepDraft) {
+                        TextButton(enabled = !closing, onClick = { showDiscard = false; exitEditor() }) {
+                            Text(t("Discard", "Buang"))
+                        }
+                    }
                 }
             },
         )

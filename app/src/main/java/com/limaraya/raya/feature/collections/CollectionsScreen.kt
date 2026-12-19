@@ -62,6 +62,7 @@ import com.limaraya.raya.data.collectionFolderKey
 import com.limaraya.raya.data.normalizedCollectionName
 import com.limaraya.raya.data.resolveCollectionItems
 import com.limaraya.raya.data.t
+import com.limaraya.raya.data.visibleLibrary
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.MediaThumb
@@ -102,11 +103,13 @@ fun CollectionsScreen(
     var selected by remember { mutableStateOf(setOf<String>()) }
     var busy by remember { mutableStateOf(false) }
     val open = collections.firstOrNull { it.id == openId }
-    val library by produceState(emptyList(), items, prefs.hiddenBuckets, prefs.archived) {
+    val libraryRevision = remember(items, prefs.hiddenBuckets, prefs.archived) { Any() }
+    val libraryResult by produceState<Pair<Any, List<MediaItem>>?>(null, libraryRevision) {
         value = withContext(Dispatchers.Default) {
-            items.filter { !it.trashed && it.bucketId !in prefs.hiddenBuckets && it.key !in prefs.archived }
+            libraryRevision to items.visibleLibrary(prefs.hiddenBuckets, prefs.archived)
         }
     }
+    val library = libraryResult?.takeIf { it.first === libraryRevision }?.second.orEmpty()
     val cards by produceState(emptyList<CollectionCard>(), collections, library, openId) {
         if (openId == null) value = withContext(Dispatchers.Default) {
             val index = CollectionLibraryIndex(library)

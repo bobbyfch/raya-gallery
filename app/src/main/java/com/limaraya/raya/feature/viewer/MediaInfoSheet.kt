@@ -76,6 +76,7 @@ import coil3.size.Scale
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.fullDateLabel
+import com.limaraya.raya.data.inVisibleLibrary
 import com.limaraya.raya.data.mediaProvenanceEvidence
 import com.limaraya.raya.data.mediaProvenanceTitle
 import com.limaraya.raya.data.mediaInfoEdits
@@ -87,6 +88,8 @@ import com.limaraya.raya.ui.components.NativeActionRow
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.TraceBadge
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 private enum class FileInfoAction { Rename, MoveCopy, Today }
@@ -325,7 +328,7 @@ internal fun InfoSheet(
                 }
             }
 
-            PhotoVersionsSection(item)
+            PhotoVersionsSection(item, vm)
 
             val hasDetails = item.bucketName.isNotBlank() || item.relativePath.isNotBlank() ||
                 item.mimeType.isNotBlank() || exif?.hasDetails() == true
@@ -429,14 +432,47 @@ private fun InfoDisclosure(
 }
 
 @Composable
-private fun PhotoVersionsSection(item: MediaItem) {
+private fun PhotoVersionsSection(item: MediaItem, vm: RayaViewModel) {
     val context = LocalContext.current
-    var versions by remember(item.key) { mutableStateOf(emptyList<PhotoVersion>()) }
+    val library by vm.items.collectAsStateWithLifecycle()
+    val prefs by vm.prefs.collectAsStateWithLifecycle()
+    val hidden = prefs.hiddenBuckets
+    val archived = prefs.archived
+    var matches by remember(item, library, hidden, archived) {
+        mutableStateOf(emptyList<Pair<PhotoVersion, MediaItem>>())
+    }
     var selected by remember(item.key) { mutableStateOf<PhotoVersion?>(null) }
+    var comparing by remember(item.key) { mutableStateOf<PhotoVersion?>(null) }
     var expanded by rememberSaveable(item.key) { mutableStateOf(false) }
     var shown by rememberSaveable(item.key) { mutableStateOf(8) }
-    LaunchedEffect(item) { versions = PhotoVersions.versions(context, item) }
-    if (versions.isEmpty()) return
+    LaunchedEffect(item, library, hidden, archived) {
+        val versions = PhotoVersions.versions(context, item)
+        if (versions.isEmpty()) return@LaunchedEffect
+        matches = withContext(Dispatchers.Default) {
+            val candidates = versions.mapTo(mutableSetOf()) { it.identity.volume to it.identity.id }
+            val live = library.asSequence()
+                .filter {
+                    !it.isVideo && !it.trashed && (it.volumeName to it.id) in candidates &&
+                        (it.key == item.key || inVisibleLibrary(
+                            it.key, it.bucketId, it.trashed, hidden, archived,
+                        ))
+                }
+                .associateBy { it.volumeName to it.id }
+            versions.mapNotNull { version ->
+                val id = version.identity
+                live[id.volume to id.id]?.takeIf { it.dateAddedSec == id.dateAdded }
+                    ?.let { version to it }
+            }.takeIf { rows -> rows.size > 1 && rows.any { it.second.key == item.key } }.orEmpty()
+        }
+    }
+    fun comparePair(version: PhotoVersion): List<MediaItem> {
+        val current = matches.firstOrNull { it.second.key == item.key }?.second
+        val other = matches.firstOrNull { it.first == version }?.second
+        val pair = listOfNotNull(current, other)
+        return if (canComparePhotos(pair)) pair else emptyList()
+    }
+    if (matches.isEmpty()) return
+    val versions = matches.map { it.first }
     InfoDisclosure(t("Photo versions", "Versi Foto"), R.drawable.ic_photo_album, expanded, { expanded = !expanded }) {
         versions.take(shown).forEach { version ->
             val detail = listOfNotNull(version.ratio, version.format).joinToString(" · ")
@@ -449,8 +485,19 @@ private fun PhotoVersionsSection(item: MediaItem) {
             Text(t("Show more", "Lihat lagi"))
         }
     }
-    selected?.let { version ->
+    comparing?.let { version ->
+        val pair = comparePair(version)
+        if (pair.isNotEmpty()) ComparePhotosDialog(
+            items = pair,
+            isFavorite = { it.key in prefs.favorites },
+            onToggleFavorite = vm::toggleFavorite,
+            onDismiss = { comparing = null; selected = version },
+        )
+    }
+    selected?.takeIf { it in versions }?.let { version ->
+        val pair = comparePair(version)
         var failed by remember(version) { mutableStateOf(false) }
+        var loaded by remember(version) { mutableStateOf(false) }
         val request = remember(context, version) {
             ImageRequest.Builder(context).data(version.uri).size(1536, 1536)
                 .scale(Scale.FIT).precision(Precision.EXACT).build()
@@ -468,10 +515,17 @@ private fun PhotoVersionsSection(item: MediaItem) {
                         modifier = Modifier.fillMaxWidth().heightIn(min = 124.dp, max = 340.dp),
                         contentScale = ContentScale.Fit,
                         onError = { failed = true },
+                        onSuccess = { loaded = true },
                     )
                 }
             },
             confirmButton = {
+                if (loaded && !failed && pair.isNotEmpty()) TextButton(onClick = {
+                    selected = null
+                    comparing = version
+                }) { Text(t("Compare", "Bandingkan")) }
+            },
+            dismissButton = {
                 TextButton(onClick = { selected = null }) { Text(t("Close", "Tutup")) }
             },
         )

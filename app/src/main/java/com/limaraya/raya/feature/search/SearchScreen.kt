@@ -30,8 +30,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +48,7 @@ import com.limaraya.raya.data.searchMedia
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.NativeIconAction
 import com.limaraya.raya.ui.components.MediaGrid
+import com.limaraya.raya.ui.components.PresentationSnapshot
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.data.SelectionActionId
 import com.limaraya.raya.ui.components.RegisterSelection
@@ -58,6 +61,17 @@ import com.limaraya.raya.ui.components.trashRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+
+private data class SearchVisibility(
+    val archived: Set<String>,
+    val hiddenBuckets: Set<Long>,
+    val hideHidden: Boolean,
+)
+
+private data class SearchResult(
+    val visibility: SearchVisibility,
+    val items: List<MediaItem>,
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -78,29 +92,54 @@ fun SearchScreen(
     var query by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf("")
     }
-    val shareItemsState = remember { mutableStateOf<List<MediaItem>?>(null) }
-    var shareItems by shareItemsState
-    // Pencarian fuzzy 4.808 item tidak lagi di main thread per
-    // keystroke: debounce singkat + Dispatchers.Default, hasil lama
-    // tetap tampil sampai hasil baru siap.
-    var results by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
-    val archived = prefs.archived
-    val hiddenBuckets = prefs.hiddenBuckets
-    val hideHidden = prefs.settings.hideHiddenFromSearch
+    var queryRevision by remember { mutableLongStateOf(0L) }
+    var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
+    fun changeQuery(value: String) {
+        if (value == query) return
+        query = value
+        queryRevision++
+        shareItems = null
+        vm.clearSelection()
+    }
+    // Keep the last query visible during debounce, but not across a privacy scope change.
+    var snapshot by remember { mutableStateOf<PresentationSnapshot<SearchResult>?>(null) }
+    val visibility = SearchVisibility(prefs.archived, prefs.hiddenBuckets, prefs.settings.hideHiddenFromSearch)
     val fuzzy = prefs.settings.fuzzySearch
-    LaunchedEffect(items, query, archived, hiddenBuckets, hideHidden, fuzzy) {
-        if (query.isBlank()) {
-            results = emptyList()
+    val requestQuery = query
+    val requestItems = items
+    val requestRevision = queryRevision
+    val generation = remember(requestItems, requestQuery, requestRevision, visibility, fuzzy) { Any() }
+    val latestGeneration by rememberUpdatedState(generation)
+    val results = snapshot?.value?.takeIf { it.visibility == visibility }?.items.orEmpty()
+    val ready = snapshot?.currentFor(generation) != null && requestQuery.isNotBlank()
+
+    fun currentResults(): List<MediaItem>? {
+        // Old selection callbacks can outlive a recomposition. Read the actual query
+        // and flows as well, so edits and scope changes invalidate the old action immediately.
+        val livePrefs = vm.prefs.value
+        if (generation !== latestGeneration || queryRevision != requestRevision ||
+            vm.items.value !== requestItems ||
+            livePrefs.archived != visibility.archived || livePrefs.hiddenBuckets != visibility.hiddenBuckets ||
+            livePrefs.settings.hideHiddenFromSearch != visibility.hideHidden ||
+            livePrefs.settings.fuzzySearch != fuzzy
+        ) return null
+        return snapshot?.currentFor(generation)?.items
+    }
+
+    LaunchedEffect(generation) {
+        if (requestQuery.isBlank()) {
+            snapshot = null
             return@LaunchedEffect
         }
         delay(120)
-        results = withContext(Dispatchers.Default) {
-            val pool = items.filter { item ->
-                item.key !in archived &&
-                    (!hideHidden || item.bucketId !in hiddenBuckets)
+        val matches = withContext(Dispatchers.Default) {
+            val pool = requestItems.filter { item ->
+                item.key !in visibility.archived &&
+                    (!visibility.hideHidden || item.bucketId !in visibility.hiddenBuckets)
             }
-            searchMedia(pool, query, fuzzy = fuzzy)
+            searchMedia(pool, requestQuery, fuzzy = fuzzy)
         }
+        snapshot = PresentationSnapshot(generation, SearchResult(visibility, matches))
     }
     // IME back is handled by the platform. Inside the page, clear marking
     // first; the next Back leaves Search without resetting the home tab.
@@ -108,8 +147,8 @@ fun SearchScreen(
         if (selected.isNotEmpty()) vm.clearSelection() else onBack()
     }
     BackHandler(enabled = selected.isNotEmpty()) { handleBack() }
-    val selectedInResults = remember(results, selected) {
-        results.filter { it.key in selected }
+    val selectedInResults = remember(ready, results, selected) {
+        if (ready && selected.isNotEmpty()) results.filter { it.key in selected } else emptyList()
     }
     val launchRequest = rememberMediaRequestLauncher { ok ->
         if (ok) {
@@ -119,59 +158,69 @@ fun SearchScreen(
     }
 
     // Seleksi hasil cari bermorph di bar bawah tunggal Home.
-    val latestResults by androidx.compose.runtime.rememberUpdatedState(results)
-    val latestOnSlideshow by androidx.compose.runtime
-        .rememberUpdatedState(onSlideshow)
-    val latestOnCollage by androidx.compose.runtime
-        .rememberUpdatedState(onCollage)
-    val selectionActions = remember(vm, context, launchRequest) {
+    val latestOnSlideshow by rememberUpdatedState(onSlideshow)
+    val latestOnCollage by rememberUpdatedState(onCollage)
+    val selectionActions = remember(vm, context, launchRequest, generation) {
         listOf(
             SelectionAction(
                 SelectionActionId.Bagikan, R.drawable.ic_share, t("Share", "Bagikan"),
-            ) { shareItemsState.value = vm.selectedItems(latestResults) },
+            ) {
+                currentResults()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
+                    shareItems = PresentationSnapshot(generation, it)
+                }
+            },
             SelectionAction(
                 SelectionActionId.Favorit, R.drawable.ic_favorite, t("Favorites", "Favorit"),
             ) {
-                vm.setFavoritesFor(vm.selectedItems(latestResults), favorite = true)
-                vm.clearSelection()
+                currentResults()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
+                    vm.setFavoritesFor(it, favorite = true)
+                    vm.clearSelection()
+                }
             },
             SelectionAction(
                 SelectionActionId.Arsip, R.drawable.ic_archive, t("Archive", "Arsip"),
             ) {
-                vm.setArchivedFor(vm.selectedItems(latestResults), archived = true)
-                vm.clearSelection()
+                currentResults()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
+                    vm.setArchivedFor(it, archived = true)
+                    vm.clearSelection()
+                }
             },
             SelectionAction(
                 SelectionActionId.Hapus, R.drawable.ic_delete, t("Delete", "Hapus"),
                 destructive = true,
             ) {
-                val chosen = vm.selectedItems(latestResults)
-                if (chosen.isNotEmpty()) {
-                    launchRequest(trashRequest(context, chosen, trash = true))
+                currentResults()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
+                    launchRequest(trashRequest(context, it, trash = true))
                 }
             },
             SelectionAction(
                 SelectionActionId.PilihSemua, R.drawable.ic_done_all,
                 t("Select all", "Pilih semua"),
-            ) { vm.selectAll(latestResults) },
+            ) { currentResults()?.let(vm::selectAll) },
             SelectionAction(
                 SelectionActionId.Slideshow, R.drawable.ic_slideshow,
                 t("Slideshow", "Slideshow"),
             ) {
-                latestOnSlideshow(vm.selectedItems(latestResults))
-                vm.clearSelection()
+                currentResults()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
+                    latestOnSlideshow(it)
+                    vm.clearSelection()
+                }
             },
             SelectionAction(
                 SelectionActionId.Kolase, R.drawable.ic_dashboard, t("Collage", "Kolase"),
             ) {
-                latestOnCollage(
-                    vm.selectedItems(latestResults).filter { !it.isVideo },
-                )
-                vm.clearSelection()
+                currentResults()?.let(vm::selectedItems)?.filterNot { it.isVideo }
+                    ?.takeIf { it.isNotEmpty() }?.let {
+                        latestOnCollage(it)
+                        vm.clearSelection()
+                    }
             },
         )
     }
     val stableOnClose = remember(vm) { { vm.clearSelection() } }
+    val currentSelection = remember(vm, generation) {
+        { currentResults()?.let(vm::selectedItems).orEmpty() }
+    }
     RegisterSelection(
         state = if (selectedInResults.isEmpty()) {
             null
@@ -180,6 +229,7 @@ fun SearchScreen(
                 count = selectedInResults.size,
                 onClose = stableOnClose,
                 actions = selectionActions,
+                currentItems = currentSelection,
             )
         },
         onSelectionChange = onSelectionChange,
@@ -203,7 +253,7 @@ fun SearchScreen(
         }
         OutlinedTextField(
             value = query,
-            onValueChange = { query = it },
+            onValueChange = ::changeQuery,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
@@ -213,7 +263,7 @@ fun SearchScreen(
             },
             trailingIcon = {
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
+                    IconButton(onClick = { changeQuery("") }) {
                         RayaIcon(R.drawable.ic_close, contentDescription = t("Clear", "Bersihkan"))
                     }
                 }
@@ -268,7 +318,7 @@ fun SearchScreen(
                                         .MutableInteractionSource()
                                 }
                                 AssistChip(
-                                    onClick = { query = past },
+                                    onClick = { changeQuery(past) },
                                     label = { Text(past) },
                                     interactionSource = chipInteraction,
                                     modifier = Modifier.pressScale(chipInteraction),
@@ -306,7 +356,7 @@ fun SearchScreen(
                                     .MutableInteractionSource()
                             }
                             AssistChip(
-                                onClick = { query = example },
+                                onClick = { changeQuery(example) },
                                 label = { Text(example) },
                                 interactionSource = chipInteraction,
                                 modifier = Modifier.pressScale(chipInteraction),
@@ -317,7 +367,8 @@ fun SearchScreen(
                 else -> {
                     Column(Modifier.fillMaxSize()) {
                         Text(
-                            t("${results.size} results", "${results.size} hasil"),
+                            if (ready) t("${results.size} results", "${results.size} hasil")
+                            else t("Searching…", "Mencari…"),
                             Modifier.padding(start = 18.dp, bottom = 6.dp),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -329,17 +380,21 @@ fun SearchScreen(
                                 grouped = false,
                                 onColumnsChange = vm::setColumns,
                                 favorites = prefs.favorites,
-                    settings = prefs.settings,
-                                selected = selected,
-                                selectionMode = selected.isNotEmpty(),
+                                settings = prefs.settings,
+                                selected = if (ready) selected else emptySet(),
+                                selectionMode = selectedInResults.isNotEmpty(),
+                                interactionEnabled = ready,
+                                interactionScope = generation,
                                 onOpen = { item ->
-                                    vm.addSearchHistory(query)
-                                    onOpenViewer(results, item)
+                                    currentResults()?.let {
+                                        vm.addSearchHistory(requestQuery)
+                                        onOpenViewer(it, item)
+                                    }
                                 },
-                                onToggleSelect = vm::toggleSelect,
-                                onStartSelection = vm::startSelection,
+                                onToggleSelect = { if (currentResults() != null) vm.toggleSelect(it) },
+                                onStartSelection = { if (currentResults() != null) vm.startSelection(it) },
                                 onDragSelect = { anchor, current, isStart, forceAdd ->
-                                    vm.dragSelect(results, anchor, current, isStart, forceAdd)
+                                    currentResults()?.let { vm.dragSelect(it, anchor, current, isStart, forceAdd) }
                                 },
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,
@@ -350,7 +405,7 @@ fun SearchScreen(
                                     bottom = if (selectedInResults.isEmpty()) 28.dp else 104.dp,
                                 ),
                                 emptyContent = {
-                                    EmptyState(
+                                    if (ready) EmptyState(
                                         title = t("No results", "Tidak ada hasil"),
                                         message = t("No media matches ", "Tidak ada media yang cocok ") +
                                             "dengan \"$query\".",
@@ -364,7 +419,7 @@ fun SearchScreen(
         }
     }
 
-    shareItems?.let { chosen ->
+    shareItems?.currentFor(generation)?.let { chosen ->
         ShareSheet(
             items = chosen,
             defaultMode = prefs.shareMode,

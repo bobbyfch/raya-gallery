@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -28,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -42,13 +44,18 @@ import androidx.compose.ui.unit.dp
 import com.limaraya.raya.data.FolderOrganizationIssue
 import com.limaraya.raya.data.FolderOrganizationLayout
 import com.limaraya.raya.data.FolderOrganizationPlan
+import com.limaraya.raya.data.FolderRetryRow
+import com.limaraya.raya.data.FolderTransferReceipt
+import com.limaraya.raya.data.FolderTransferReceipts
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.OrganizerMediaKey
 import com.limaraya.raya.data.SelectionFolder
 import com.limaraya.raya.data.SelectionFolderRoute
 import com.limaraya.raya.data.SelectionTransferMode
 import com.limaraya.raya.data.SelectionTransferProgress
-import com.limaraya.raya.data.SelectionTransferReport
+import com.limaraya.raya.data.canRetryFolderTransfer
+import com.limaraya.raya.data.galleryToolRevision
+import com.limaraya.raya.data.mediaVolumeVersions
 import com.limaraya.raya.data.organizerKey
 import com.limaraya.raya.data.organizerMedia
 import com.limaraya.raya.data.planFolderOrganization
@@ -63,7 +70,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class OrganizeStep { Sources, Destination, Review }
+private enum class OrganizeStep { Sources, Destination, Review, Receipt }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,11 +96,15 @@ internal fun OrganizeFoldersSheet(
     var readyCount by remember { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var progressing by remember { mutableStateOf<SelectionTransferProgress?>(null) }
-    var summary by remember { mutableStateOf<SelectionTransferReport?>(null) }
+    var receipt by remember { mutableStateOf<FolderTransferReceipt?>(null) }
+    var retryReview by remember { mutableStateOf(false) }
+    var retrySkipped by remember { mutableStateOf(0) }
+    var previewVersions by remember { mutableStateOf(emptyMap<String, String>()) }
     var error by remember { mutableStateOf<String?>(null) }
     var approval by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
     val stop = remember { AtomicBoolean(false) }
     var stopTapped by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { receipt = FolderTransferReceipts.load(context) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = {
         it != SheetValue.Hidden || !busy
     })
@@ -144,7 +155,9 @@ internal fun OrganizeFoldersSheet(
         plan = null
         routes = emptyList()
         readyCount = 0
-        summary = null
+        retryReview = false
+        retrySkipped = 0
+        previewVersions = emptyMap()
         progressing = null
         error = null
         busy = true
@@ -156,6 +169,9 @@ internal fun OrganizeFoldersSheet(
                     val index = library.associateBy(MediaItem::organizerKey)
                     result to result.ready.mapNotNull { row -> index[row.source]?.let { SelectionFolderRoute(it, row.destination) } }
                 }
+                previewVersions = withContext(Dispatchers.IO) {
+                    mediaVolumeVersions(context, request.map { it.item.volumeName } + chosen.volume)
+                }
                 plan = result
                 routes = request
                 readyCount = request.size
@@ -164,25 +180,102 @@ internal fun OrganizeFoldersSheet(
             }
         }
     }
+    fun previewRetry() {
+        val previous = receipt?.takeUnless { it.inProgress } ?: return
+        if (busy || previous.retry.isEmpty()) return
+        busy = true
+        error = null
+        val library = libraryItems
+        scope.launch {
+            try {
+                val (remaining, versions) = FolderTransferReceipts.retryRoutes(context, previous.retry, library)
+                routes = remaining
+                previewVersions = versions
+                retrySkipped = previous.retry.size - remaining.size
+                retryReview = true
+                plan = null
+                progressing = null
+                method = previous.mode
+                readyCount = remaining.size
+                step = OrganizeStep.Review
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     fun execute() {
         if (routes.isEmpty() || busy) return
         val request = routes
         val action = method
+        val versionSnapshot = previewVersions
+        val excludedBeforeStart = if (retryReview) retrySkipped else
+            ((plan?.entries?.size ?: request.size) - request.size).coerceAtLeast(0)
+        fun includingPreviewSkips(progress: SelectionTransferProgress): SelectionTransferProgress =
+            progress.copy(total = progress.total + excludedBeforeStart,
+                processed = progress.processed + excludedBeforeStart, skipped = progress.skipped + excludedBeforeStart)
         busy = true
         error = null
         stop.set(false)
         stopTapped = false
         scope.launch {
+            val failures = mutableListOf<FolderRetryRow>()
+            var checkpoint = includingPreviewSkips(SelectionTransferProgress(request.size))
+            suspend fun save(latest: FolderTransferReceipt): Boolean = try {
+                FolderTransferReceipts.save(context, latest)
+                true
+            } catch (_: IOException) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
             try {
+                val (versions, destinations) = withContext(Dispatchers.Default) {
+                    val affected = request.flatMap { listOf(it.item.volumeName, it.destination.volume) }.toSet()
+                    versionSnapshot.filterKeys { it in affected } to
+                        request.associateBy({ it.item.volumeName to it.item.key }, { it.destination })
+                }
+                if (!save(FolderTransferReceipt(action, checkpoint, inProgress = true, stopped = false))) {
+                    error = t("Nothing transferred. Couldn't start the local receipt.",
+                        "Belum ada file ditransfer. Ringkasan lokal tidak bisa dibuat.")
+                    return@launch
+                }
                 val result = transferSelectionRoutes(
                     context, request, action, ::approve, stop::get,
-                    onProgress = { progressing = it },
+                    onProgress = { progressing = it; checkpoint = includingPreviewSkips(it) },
                     skipVisibleNameConflicts = true,
+                    expectedVolumeVersions = versions,
+                    onOutcome = { item, status ->
+                        if (status.canRetryFolderTransfer() && item.generationModified > 0L) {
+                            val sourceVersion = versions[item.volumeName]
+                            val destination = destinations[item.volumeName to item.key]
+                            val destinationVersion = destination?.let { versions[it.volume] }
+                            if (sourceVersion != null && destination != null && destinationVersion != null) {
+                                failures += FolderRetryRow(item.galleryToolRevision(sourceVersion), destination, destinationVersion)
+                            }
+                        }
+                        if (checkpoint.processed % 24 == 0) {
+                            save(FolderTransferReceipt(action, checkpoint, inProgress = true, stopped = false))
+                        }
+                    },
                 )
-                summary = result
+                val finalReceipt = FolderTransferReceipt(action, includingPreviewSkips(result.progress), inProgress = false,
+                    stopped = result.stopped, retry = failures)
+                val saved = save(finalReceipt)
+                receipt = finalReceipt
                 if (result.progress.succeeded > 0) onChanged()
-            } catch (_: IOException) {
-                error = t("Transfer stopped. Check the destination before retrying.", "Pemindahan berhenti. Cek folder tujuan sebelum mengulang.")
+                if (!saved) error = t("Couldn't save the receipt.", "Ringkasan transfer tidak tersimpan.")
+                step = OrganizeStep.Receipt
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Do not offer retry after an interrupted transfer; an operation may have completed
+                // without a recorded status. The next run must be a fresh explicit preview.
+                val interrupted = FolderTransferReceipt(action, checkpoint, inProgress = true, stopped = true)
+                save(interrupted)
+                receipt = interrupted
+                if (checkpoint.succeeded > 0) onChanged()
+                step = OrganizeStep.Receipt
             } finally {
                 busy = false
             }
@@ -195,7 +288,7 @@ internal fun OrganizeFoldersSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(t("Organize folders", "Rapikan folder"), style = MaterialTheme.typography.headlineSmall)
-            if (step != OrganizeStep.Review) {
+            if (step == OrganizeStep.Sources || step == OrganizeStep.Destination) {
                 OutlinedTextField(
                     value = query, onValueChange = { query = it }, singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -204,6 +297,13 @@ internal fun OrganizeFoldersSheet(
             }
             when (step) {
                 OrganizeStep.Sources -> {
+                    if (receipt != null) TextButton(onClick = { error = null; step = OrganizeStep.Receipt }) {
+                        Text(t("Last transfer", "Transfer terakhir"))
+                    }
+                    Text(t("Includes Archive and hidden albums, not Vault or Trash. Stays on this device.",
+                        "Termasuk Arsip dan album tersembunyi, bukan Vault atau Sampah. Hanya di perangkat ini."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = showingFolders, onClick = { showingFolders = true },
                             label = { Text(t("Folders", "Folder")) })
@@ -273,8 +373,37 @@ internal fun OrganizeFoldersSheet(
                         Button(enabled = target != null, onClick = ::review) { Text(t("Preview", "Pratinjau")) }
                     }
                 }
+                OrganizeStep.Receipt -> {
+                    val last = receipt
+                    if (last != null) {
+                        val count = last.progress
+                        Text(t("Last transfer", "Transfer terakhir"), style = MaterialTheme.typography.titleMedium)
+                        Text(t("${count.succeeded} done · ${count.failed} failed · ${count.skipped} skipped",
+                            "${count.succeeded} selesai · ${count.failed} gagal · ${count.skipped} dilewati"))
+                        if (last.inProgress) Text(t(
+                            "Transfer was interrupted. Check the destination; work after the last checkpoint is unknown.",
+                            "Transfer terputus. Cek folder tujuan; hasil setelah catatan terakhir belum diketahui.",
+                        ))
+                        if (!last.inProgress && count.remaining > 0) Text(t(
+                            "${count.remaining} not processed. Select those files in a new preview.",
+                            "${count.remaining} belum diproses. Pilih file itu lagi untuk membuat pratinjau baru.",
+                        ))
+                        if (!last.inProgress && count.failed > last.retry.size) Text(t(
+                            "Some failures need a new preview because their identity could not be confirmed.",
+                            "Sebagian file gagal perlu pratinjau baru karena identitasnya tidak bisa dipastikan.",
+                        ))
+                    }
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    Spacer(Modifier.weight(1f))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(enabled = !busy, onClick = { step = OrganizeStep.Sources }) { Text(t("Back", "Kembali")) }
+                        if (last?.retry?.isNotEmpty() == true && !last.inProgress) {
+                            Button(enabled = !busy, onClick = ::previewRetry) { Text(t("Review failed files", "Tinjau file gagal")) }
+                        } else Button(enabled = !busy, onClick = onDismiss) { Text(t("Done", "Selesai")) }
+                    }
+                }
                 OrganizeStep.Review -> {
-                    val result = summary
                     val preview = plan
                     val progress = progressing
                     val plannedIssues = remember(preview) { preview?.issueCounts.orEmpty() }
@@ -289,15 +418,22 @@ internal fun OrganizeFoldersSheet(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    if (result != null) Text(t(
-                        "${result.progress.succeeded} done · ${result.progress.failed} failed · ${result.progress.skipped} skipped",
-                        "${result.progress.succeeded} selesai · ${result.progress.failed} gagal · ${result.progress.skipped} dilewati",
-                    ))
-                    if (result != null && result.progress.remaining > 0) Text(t(
-                        "${result.progress.remaining} not processed.", "${result.progress.remaining} belum diproses.",
-                    ))
+                    if (retryReview) {
+                        Text(t("$readyCount failed files ready to retry", "$readyCount file gagal siap dicoba lagi"))
+                        if (retrySkipped > 0) Text(t(
+                            "$retrySkipped changed or no longer accessible.",
+                            "$retrySkipped sudah berubah atau tidak bisa diakses.",
+                        ))
+                    }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (retryReview) items(routes.take(36), key = { "${it.item.volumeName}:${it.item.key}" }) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(it.item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${it.destination.path} · ${it.destination.volume}", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        if (retryReview && readyCount > 36) item { Text(t("+${readyCount - 36} more", "+${readyCount - 36} lainnya")) }
                         if (preview?.entries?.isEmpty() == true) item {
                             Text(t("No accessible media to organize in this selection.", "Tidak ada media yang bisa diakses dalam pilihan ini."))
                         }
@@ -323,11 +459,14 @@ internal fun OrganizeFoldersSheet(
                                 stop.set(true)
                             }) { Text(t("Stop after this file", "Berhenti setelah file ini")) }
                             busy -> Unit
-                            result != null -> Button(onClick = onDismiss) { Text(t("Done", "Selesai")) }
                             else -> {
-                                TextButton(onClick = { step = OrganizeStep.Destination }) { Text(t("Back", "Kembali")) }
+                                TextButton(onClick = { step = if (retryReview) OrganizeStep.Receipt else OrganizeStep.Destination }) { Text(t("Back", "Kembali")) }
                                 Button(enabled = readyCount > 0, onClick = ::execute) {
-                                    Text(if (method == SelectionTransferMode.Move) t("Move files", "Pindah file") else t("Copy files", "Salin file"))
+                                    Text(when {
+                                        retryReview -> t("Retry failed files", "Coba ulang file gagal")
+                                        method == SelectionTransferMode.Move -> t("Move files", "Pindah file")
+                                        else -> t("Copy files", "Salin file")
+                                    })
                                 }
                             }
                         }

@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
+import com.limaraya.raya.TimelineScope
 import com.limaraya.raya.data.BurstFrame
 import com.limaraya.raya.data.findBurstStacks
 import com.limaraya.raya.data.MediaFilter
@@ -64,6 +65,7 @@ import com.limaraya.raya.data.TimelineGrouping
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.MediaGrid
+import com.limaraya.raya.ui.components.PresentationSnapshot
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.RayaIcon
@@ -95,16 +97,20 @@ fun TimelineScreen(
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
     val context = LocalContext.current
-    val items by vm.timelineItems.collectAsStateWithLifecycle()
+    val snapshot by vm.timelineSnapshot.collectAsStateWithLifecycle()
+    val sourceItems by vm.items.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
+    val scope = TimelineScope.from(prefs, filter)
+    val prepared = snapshot
+    val sourceReady = prepared != null && prepared.source === sourceItems && prepared.scope == scope
+    val items = prepared?.takeIf { it.scope.sameVisibility(scope) }?.items.orEmpty()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
-    val shareItemsState = remember { mutableStateOf<List<MediaItem>?>(null) }
-    var shareItems by shareItemsState
+    var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
     var sortMenu by remember { mutableStateOf(false) }
-    var openStackKey by remember { mutableStateOf<String?>(null) }
+    var openStack by remember { mutableStateOf<PresentationSnapshot<String>?>(null) }
 
     val dateSorted = prefs.sortMode == SortMode.TanggalBaru || prefs.sortMode == SortMode.TanggalLama
     val timelineGroup = prefs.timelineGrouping ?: when {
@@ -169,7 +175,9 @@ fun TimelineScreen(
             cover == null || cover in exposed
         }
     }
-    val returnKey = vm.pendingReturnKey?.takeUnless { burstEnabled && stackSnapshot?.first !== stackEpoch }
+    val interactionsReady = sourceReady && (!burstEnabled || stackSnapshot?.first === stackEpoch)
+    val presentation = remember(prepared, scope, stackEpoch) { Any() }
+    val returnKey = vm.pendingReturnKey?.takeIf { interactionsReady }
         ?.let { key -> coverForHidden[key]?.takeUnless { it in exposed } ?: key }
 
     val launchRequest = rememberMediaRequestLauncher { ok ->
@@ -183,66 +191,92 @@ fun TimelineScreen(
     // bermorph jadi selection bar, tidak ada bar kedua menumpuk.
     // Handler stabil, membaca daftar terbaru lewat rememberUpdatedState.
     val latestItems by androidx.compose.runtime.rememberUpdatedState(visibleItems)
+    val latestPresentation by androidx.compose.runtime.rememberUpdatedState(
+        presentation.takeIf { interactionsReady },
+    )
+    fun currentItems(): List<MediaItem>? =
+        latestItems.takeIf {
+            presentation === latestPresentation &&
+                prepared?.source === vm.items.value &&
+                scope == TimelineScope.from(vm.prefs.value, vm.filter.value)
+        }
+    val selectedCount = remember(visibleItems, selected, interactionsReady) {
+        if (!interactionsReady || selected.isEmpty()) 0 else visibleItems.count { it.key in selected }
+    }
     val latestOnSlideshow by androidx.compose.runtime
         .rememberUpdatedState(onSlideshow)
     val latestOnCollage by androidx.compose.runtime
         .rememberUpdatedState(onCollage)
-    val selectionActions = remember(vm, context, launchRequest) {
+    val selectionActions = remember(vm, context, launchRequest, presentation) {
         listOf(
             SelectionAction(
                 SelectionActionId.Bagikan, R.drawable.ic_share, t("Share", "Bagikan"),
-            ) { shareItemsState.value = vm.selectedItems(latestItems) },
+            ) {
+                currentItems()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
+                    shareItems = PresentationSnapshot(presentation, it)
+                }
+            },
             SelectionAction(
                 SelectionActionId.Favorit, R.drawable.ic_favorite, t("Favorites", "Favorit"),
             ) {
-                vm.setFavoritesFor(vm.selectedItems(latestItems), favorite = true)
-                vm.clearSelection()
+                currentItems()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
+                    vm.setFavoritesFor(it, favorite = true)
+                    vm.clearSelection()
+                }
             },
             SelectionAction(
                 SelectionActionId.Arsip, R.drawable.ic_archive, t("Archive", "Arsip"),
             ) {
-                vm.setArchivedFor(vm.selectedItems(latestItems), archived = true)
-                vm.clearSelection()
+                currentItems()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
+                    vm.setArchivedFor(it, archived = true)
+                    vm.clearSelection()
+                }
             },
             SelectionAction(
                 SelectionActionId.Hapus, R.drawable.ic_delete, t("Delete", "Hapus"),
                 destructive = true,
             ) {
-                val chosen = vm.selectedItems(latestItems)
-                if (chosen.isNotEmpty()) {
-                    launchRequest(trashRequest(context, chosen, trash = true))
+                currentItems()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
+                    launchRequest(trashRequest(context, it, trash = true))
                 }
             },
             SelectionAction(
                 SelectionActionId.PilihSemua, R.drawable.ic_done_all,
                 t("Select all", "Pilih semua"),
-            ) { vm.selectAll(latestItems) },
+            ) { currentItems()?.let(vm::selectAll) },
             SelectionAction(
                 SelectionActionId.Slideshow, R.drawable.ic_slideshow,
                 t("Slideshow", "Slideshow"),
             ) {
-                latestOnSlideshow(vm.selectedItems(latestItems))
-                vm.clearSelection()
+                currentItems()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
+                    latestOnSlideshow(it)
+                    vm.clearSelection()
+                }
             },
             SelectionAction(
                 SelectionActionId.Kolase, R.drawable.ic_dashboard, t("Collage", "Kolase"),
             ) {
-                latestOnCollage(
-                    vm.selectedItems(latestItems).filter { !it.isVideo },
-                )
-                vm.clearSelection()
+                currentItems()?.let(vm::selectedItems)?.filterNot { it.isVideo }
+                    ?.takeIf { it.isNotEmpty() }?.let {
+                        latestOnCollage(it)
+                        vm.clearSelection()
+                    }
             },
         )
     }
     val stableOnClose = remember(vm) { { vm.clearSelection() } }
+    val currentSelection = remember(vm, presentation) {
+        { currentItems()?.let(vm::selectedItems).orEmpty() }
+    }
     RegisterSelection(
-        state = if (selected.isEmpty()) {
+        state = if (selectedCount == 0) {
             null
         } else {
             SelectionBarState(
-                count = selected.size,
+                count = selectedCount,
                 onClose = stableOnClose,
                 actions = selectionActions,
+                currentItems = currentSelection,
             )
         },
         onSelectionChange = onSelectionChange,
@@ -266,7 +300,8 @@ fun TimelineScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    t("${items.size} items", "${items.size} item"),
+                    if (sourceReady) t("${items.size} items", "${items.size} item")
+                    else t("Updating…", "Memperbarui…"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -343,7 +378,7 @@ fun TimelineScreen(
         }
 
         Box(Modifier.weight(1f)) {
-            if (loading && items.isEmpty()) {
+            if ((loading || !sourceReady) && items.isEmpty()) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center))
             } else {
                 // Tarik ke bawah = refresh manual; refresh otomatis dari
@@ -361,16 +396,21 @@ fun TimelineScreen(
                     onColumnsChange = vm::setColumns,
                     favorites = prefs.favorites,
                     settings = prefs.settings,
-                    selected = selected,
-                    selectionMode = selected.isNotEmpty(),
+                    selected = if (interactionsReady) selected else emptySet(),
+                    selectionMode = selectedCount > 0,
+                    interactionEnabled = interactionsReady,
+                    interactionScope = presentation,
                     onOpen = { item ->
-                        if (item.key in collapsedStacks) openStackKey = item.key
-                        else onOpenViewer(visibleItems, item)
+                        currentItems()?.let {
+                            if (item.key in collapsedStacks) {
+                                openStack = PresentationSnapshot(presentation, item.key)
+                            } else onOpenViewer(it, item)
+                        }
                     },
-                    onToggleSelect = vm::toggleSelect,
-                    onStartSelection = vm::startSelection,
+                    onToggleSelect = { if (currentItems() != null) vm.toggleSelect(it) },
+                    onStartSelection = { if (currentItems() != null) vm.startSelection(it) },
                     onDragSelect = { anchor, current, isStart, forceAdd ->
-                        vm.dragSelect(visibleItems, anchor, current, isStart, forceAdd)
+                        currentItems()?.let { vm.dragSelect(it, anchor, current, isStart, forceAdd) }
                     },
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
@@ -404,17 +444,17 @@ fun TimelineScreen(
         }
     }
 
-    openStackKey?.let { key ->
+    openStack?.currentFor(presentation)?.let { key ->
         val stack = collapsedStacks[key]
-        if (stack != null) {
-            BurstStackDialog(stack, onDismiss = { openStackKey = null }) { chosen ->
-                openStackKey = null
-                onOpenViewer(stack, chosen)
+        if (interactionsReady && stack != null) {
+            BurstStackDialog(stack, onDismiss = { openStack = null }) { chosen ->
+                openStack = null
+                if (currentItems() != null) onOpenViewer(stack, chosen)
             }
         }
     }
 
-    shareItems?.let { chosen ->
+    if (interactionsReady) shareItems?.currentFor(presentation)?.let { chosen ->
         ShareSheet(
             items = chosen,
             defaultMode = prefs.shareMode,

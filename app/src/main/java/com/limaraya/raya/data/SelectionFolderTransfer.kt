@@ -115,15 +115,22 @@ private fun readFolderSource(context: Context, item: MediaItem, uri: Uri): Folde
         MediaStore.MediaColumns.VOLUME_NAME, MediaStore.MediaColumns.RELATIVE_PATH,
         MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE,
         MediaStore.MediaColumns.IS_TRASHED, MediaStore.MediaColumns.IS_PENDING, MediaStore.MediaColumns.DATE_ADDED,
-    )
+    ) + buildList {
+        if (item.generationModified > 0) add(MediaStore.MediaColumns.GENERATION_MODIFIED)
+        if (item.dateModifiedSec > 0) add(MediaStore.MediaColumns.DATE_MODIFIED)
+    }.toTypedArray()
     return context.contentResolver.query(uri, columns, null, null, null)?.use { cursor ->
         if (!cursor.moveToFirst() || cursor.getInt(5) != 0 || cursor.getInt(6) != 0 ||
             cursor.getString(0) != item.volumeName || cursor.getString(1)?.let(::selectionFolderPath) != selectionFolderPath(item.relativePath) ||
-            (item.dateAddedSec > 0 && cursor.getLong(7) != item.dateAddedSec)
+            (item.dateAddedSec > 0 && cursor.getLong(7) != item.dateAddedSec) ||
+            (item.sizeBytes > 0 && cursor.getLong(4) != item.sizeBytes) ||
+            (item.generationModified > 0 && cursor.getLong(8) != item.generationModified) ||
+            (item.dateModifiedSec > 0 && cursor.getLong(if (item.generationModified > 0) 9 else 8) != item.dateModifiedSec)
         ) return@use null
         val mime = cursor.getString(2).orEmpty()
         val name = cursor.getString(3).orEmpty()
         if (!mime.startsWith(if (item.isVideo) "video/" else "image/") || mime.endsWith("/*") ||
+            (item.mimeType.isNotBlank() && !item.mimeType.endsWith("/*") && !mime.equals(item.mimeType, ignoreCase = true)) ||
             name.isBlank() || name != item.name || name == "." || name == ".." || '/' in name || '\\' in name ||
             name.any { it.isISOControl() }
         ) return@use null
@@ -154,6 +161,8 @@ internal suspend fun transferSelectionRoutes(
     stopRequested: () -> Boolean,
     onProgress: (SelectionTransferProgress) -> Unit,
     skipVisibleNameConflicts: Boolean = false,
+    expectedVolumeVersions: Map<String, String> = emptyMap(),
+    onOutcome: suspend (MediaItem, SelectionTransferStatus) -> Unit = { _, _ -> },
 ): SelectionTransferReport {
     val selected = withContext(Dispatchers.Default) { routes.distinctBy { it.item.volumeName to it.item.key } }
     val mounted = withContext(Dispatchers.IO) {
@@ -162,10 +171,14 @@ internal suspend fun transferSelectionRoutes(
     val outcomes = ArrayList<SelectionTransferOutcome>(selected.size)
     var progress = SelectionTransferProgress(selected.size)
     var stopped = false
-    fun record(item: MediaItem, status: SelectionTransferStatus) {
+    val currentVersions = withContext(Dispatchers.IO) { mediaVolumeVersions(context, expectedVolumeVersions.keys) }
+    fun changedVolume(volume: String): Boolean =
+        expectedVolumeVersions[volume]?.let { it != currentVersions[volume] } == true
+    suspend fun record(item: MediaItem, status: SelectionTransferStatus) {
         outcomes += SelectionTransferOutcome(item.key, status)
         progress = progress.record(status)
         onProgress(progress)
+        onOutcome(item, status)
     }
     fun liveConflict(candidate: TransferCandidate): Boolean =
         skipVisibleNameConflicts && folderNameExists(context, candidate.target.volume, candidate.path, candidate.item.name)
@@ -184,6 +197,8 @@ internal suspend fun transferSelectionRoutes(
             when {
                 uri == null || path == null -> record(item, SelectionTransferStatus.Unsupported)
                 blocked != null -> record(item, blocked)
+                changedVolume(item.volumeName) || changedVolume(destination.volume) ->
+                    record(item, SelectionTransferStatus.SourceChanged)
                 destination.volume !in mounted -> record(item, SelectionTransferStatus.WriteFailed)
                 else -> candidates += TransferCandidate(item, uri, destination, path)
             }
@@ -246,7 +261,7 @@ private fun folderNameExists(context: Context, volume: String, path: String, nam
             "${MediaStore.MediaColumns.RELATIVE_PATH} = ? COLLATE NOCASE AND " +
                 "${MediaStore.MediaColumns.DISPLAY_NAME} = ? COLLATE NOCASE",
             arrayOf(path, name), null,
-        )?.use { it.moveToFirst() } ?: false
+        )?.use { it.moveToFirst() } ?: true
     } catch (error: RuntimeException) {
         if (error is CancellationException) throw error
         true // Fail closed on an OEM that cannot reliably perform the collision check.
@@ -346,6 +361,9 @@ private suspend fun copyFolderSource(
                 return@withContext SelectionTransferStatus.VerificationFailed
             }
             ensureActive()
+            if (readFolderSource(context, item, sourceUri) == null) {
+                return@withContext SelectionTransferStatus.SourceChanged
+            }
             failure = SelectionTransferStatus.WriteFailed
             val complete = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             published = resolver.update(destination, complete, null, null) == 1

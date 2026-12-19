@@ -71,6 +71,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -90,6 +91,9 @@ import com.limaraya.raya.data.collageLayouts
 import com.limaraya.raya.data.collagePixelCells
 import com.limaraya.raya.data.swapCollageSlots
 import com.limaraya.raya.data.t
+import com.limaraya.raya.data.PhotoCompression
+import com.limaraya.raya.data.formatSize
+import com.limaraya.raya.feature.tools.openSavedMedia
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
@@ -114,16 +118,23 @@ private val collageBackgrounds = listOf(
 
 private const val MAX_PHOTOS = 9
 private enum class CollageTab { Layout, Style }
+private data class CollageReceipt(val uri: Uri, val size: Long?)
 
 @Composable
 fun CollageScreen(
     items: List<MediaItem>,
     onBack: () -> Unit,
     onSaved: () -> Unit,
+    archivedItems: List<MediaItem> = emptyList(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val photos = remember(items) { items.filter { !it.isVideo && !it.trashed }.distinctBy { it.key } }
+    var includeArchive by rememberSaveable { mutableStateOf(false) }
+    val availableArchive = remember(archivedItems) { archivedItems.filterNot { it.isVideo || it.trashed } }
+    val photos = remember(items, availableArchive, includeArchive) {
+        (items.asSequence() + if (includeArchive) availableArchive.asSequence() else emptySequence())
+            .filterNot { it.isVideo || it.trashed }.distinctBy { it.key }.toList()
+    }
     val photosByKey = remember(photos) { photos.associateBy { it.key } }
     var selectedKeys by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val selected = remember(selectedKeys, photosByKey) { selectedKeys.mapNotNull(photosByKey::get) }
@@ -139,7 +150,7 @@ fun CollageScreen(
     var showingPhotos by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf(false) }
+    var receipt by remember { mutableStateOf<CollageReceipt?>(null) }
     BackHandler(enabled = saving) {}
 
     fun swap(from: Int, to: Int) {
@@ -183,11 +194,10 @@ fun CollageScreen(
                     val color = background
                     scope.launch {
                         try {
-                            withContext(Dispatchers.IO) {
+                            val uri = withContext(Dispatchers.IO) {
                                 renderAndSaveCollage(context, export, template, format, border, color)
                             }
-                            status = t("Saved to Pictures/Raya.", "Tersimpan di Pictures/Raya.")
-                            error = false
+                            receipt = CollageReceipt(uri, PhotoCompression.describe(context, uri).size)
                             onSaved()
                         } catch (e: CancellationException) {
                             throw e
@@ -196,7 +206,6 @@ fun CollageScreen(
                                 "Couldn't save. Check that the photos are still available.",
                                 "Gagal menyimpan. Pastikan semua foto masih bisa dibuka.",
                             )
-                            error = true
                         } finally {
                             saving = false
                         }
@@ -210,6 +219,49 @@ fun CollageScreen(
                         strokeWidth = 2.dp,
                     )
                 } else Text(t("Save", "Simpan"))
+            }
+        }
+
+        if (availableArchive.isNotEmpty()) {
+            FilterChip(
+                selected = includeArchive,
+                onClick = {
+                    if (includeArchive) {
+                        val archivedKeys = availableArchive.mapTo(hashSetOf(), MediaItem::key)
+                        selectedKeys = ArrayList(selectedKeys.filterNot { it in archivedKeys })
+                    }
+                    includeArchive = !includeArchive
+                },
+                enabled = !saving,
+                label = { Text(t("Include archive", "Sertakan arsip")) },
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+        receipt?.let { saved ->
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
+                        Text(t("Collage saved", "Kolase tersimpan"), style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            listOfNotNull("Pictures/Raya", saved.size?.let(::formatSize)).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = { openSavedMedia(context, saved.uri, "image/jpeg") }, enabled = !saving) {
+                        Text(t("Open", "Buka"))
+                    }
+                    IconButton(onClick = { receipt = null }) {
+                        RayaIcon(R.drawable.ic_close, t("Dismiss save receipt", "Tutup info penyimpanan"))
+                    }
+                }
             }
         }
 
@@ -286,8 +338,8 @@ fun CollageScreen(
                             }
                         }
                         status?.let {
-                            Text(it, color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
+                            Text(it, color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         }
                     }
                 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## Nightly · Library scope and editing recovery
+
+- Memories, Smart Albums, Favorites, Cleanup and the default Collage picker stay within the visible library. Include archived photos explicitly in Collage. Search keeps its own visibility preference.
+- Gallery actions pause while a new search or grouping is being prepared. Photo drafts can be resumed on the same original; exported files remain separate copies.
+- Folder Organizer keeps its latest receipt and can retry eligible failures. AI Sources remembers completed local metadata checks across visits. Add Inbox items to Collections and mark them reviewed in one step.
+- Compare accessible photo versions, open finished exports with their actual size, and set a video trim boundary at the playhead. Slideshow pauses in the background and respects reduced motion.
+
 ## Nightly · 19 Dec 2026 · Framing and export
 
 - Crop includes fit-whole-photo framing and bounded horizontal/vertical perspective correction. Tap a neutral area in Adjust → Color for white balance.

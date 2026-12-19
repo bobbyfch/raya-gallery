@@ -149,7 +149,7 @@ fun CollectionScreen(
                             collectionAction,
                             SelectionAction(
                                 SelectionActionId.Hapus, R.drawable.ic_delete,
-                                t("Delete", "Hapus"), destructive = true,
+                                t("Move to Trash", "Ke Sampah"), destructive = true,
                             ) {
                                 launchRequest(
                                     trashRequest(
