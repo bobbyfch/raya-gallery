@@ -82,14 +82,26 @@ jobs:
         run: |
           DATE=$(date -u +%Y%m%d)
           SHA7=${BUILD_SHA::7}
-          BASE=$(grep -oP 'versionName = \(findProperty.*?\?: "\K[0-9]+\.[0-9]+\.[0-9]+' app/build.gradle.kts || echo 0.0.0)
-          CODE=$(echo "$BASE" | awk -F. '{print $1*10000 + $2*100 + $3}')
+          BASE=$(sed -n 's/^raya\.baseVersion=//p' gradle.properties)
+          [[ "$BASE" =~ ^([0-9]+)\.([0-9]{1,2})\.([0-9]{1,2})$ ]] || {
+            echo "::error::Missing or invalid raya.baseVersion."
+            exit 1
+          }
+          BASE_CODE=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
+          VERSION_CODE=$(( BASE_CODE * 1000 + GITHUB_RUN_NUMBER ))
+          VERSION_NAME="${BASE}-nightly.${DATE}+${SHA7}"
           NIGHTLY_NAME="raya-gallery-nightly-${DATE}-${SHA7}"
-          echo "NIGHTLY_NAME=${NIGHTLY_NAME}" >> "$GITHUB_ENV"
-          ./gradlew assembleRelease \
-            -Praya.versionName="${BASE}-nightly.${DATE}+${SHA7}" \
-            -Praya.versionCode="${CODE}"
+          ./gradlew assembleRelease -Praya.versionName="$VERSION_NAME"
           cp app/build/outputs/apk/release/app-release.apk "${NIGHTLY_NAME}.apk"
+          TOOLS="$ANDROID_HOME/build-tools/36.1.0"
+          "$TOOLS/apksigner" verify "${NIGHTLY_NAME}.apk"
+          BADGING=$("$TOOLS/aapt2" dump badging "${NIGHTLY_NAME}.apk" | sed -n "1p")
+          [[ "$BADGING" == *"versionCode='${VERSION_CODE}' versionName='${VERSION_NAME}'"* ]] || {
+            echo "::error::APK does not match the expected Nightly version."
+            printf '%s\n' "$BADGING"
+            exit 1
+          }
+          echo "NIGHTLY_NAME=${NIGHTLY_NAME}" >> "$GITHUB_ENV"
 
       - name: Publish rolling nightly prerelease
         if: steps.eligible.outputs.eligible == 'true'

@@ -17,23 +17,27 @@ android {
         applicationId = "com.limaraya.raya"
         minSdk = 30
         targetSdk = 36
-        // versionCode selalu naik: nightly = basis*1000 + nomor run
-        // GitHub Actions, milestone Release = basis*1000 + 999 (di
-        // atas nightly basis sama). Workflow lama hanya mengirim
-        // kode basis, jadi hitungan final di sini.
-        val rayaVersionName =
-            (findProperty("raya.versionName") as String?) ?: "0.5.0"
-        val rayaBaseCode =
-            (findProperty("raya.versionCode") as String?)?.toInt() ?: 500
-        val rayaRunNumber =
-            System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
-        versionName = rayaVersionName
-        versionCode = when {
-            rayaRunNumber <= 0 -> rayaBaseCode
-            rayaVersionName.contains("nightly") ->
-                rayaBaseCode * 1000 + rayaRunNumber
-            else -> rayaBaseCode * 1000 + 999
+        val baseVersion = providers.gradleProperty("raya.baseVersion").get()
+        val buildVersion = providers.gradleProperty("raya.versionName").orElse(baseVersion).get()
+        val versionParts = buildVersion.substringBefore('-').split('.').map(String::toInt)
+        require(versionParts.size == 3 && versionParts.drop(1).all { it in 0..99 }) {
+            "Raya version must be major.minor.patch, with minor/patch below 100."
         }
+        val baseCode = versionParts[0] * 10_000L + versionParts[1] * 100 + versionParts[2]
+        val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+        val computedCode = when {
+            runNumber <= 0 -> baseCode
+            "-nightly." in buildVersion -> {
+                require(runNumber in 1..998) { "Nightly exhausted its version range; bump raya.baseVersion." }
+                baseCode * 1_000 + runNumber
+            }
+            else -> baseCode * 1_000 + 999
+        }
+        val overrideCode = providers.gradleProperty("raya.versionCode").orNull?.toLong()
+        val resolvedCode = overrideCode ?: computedCode
+        require(resolvedCode in 1..2_100_000_000L) { "Invalid Raya Android versionCode." }
+        versionName = buildVersion
+        versionCode = resolvedCode.toInt()
     }
 
     // Signing rilis resmi hanya aktif bila keystore lokal + password tersedia.

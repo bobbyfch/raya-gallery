@@ -56,10 +56,8 @@ jobs:
           RAYA_KEY_PASSWORD: ${{ secrets.RAYA_KEY_PASSWORD }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          CODE=$(echo "$VERSION" | awk -F. '{print $1*10000 + $2*100 + $3}')
           ./gradlew testDebugUnitTest assembleRelease \
-            -Praya.versionName="${VERSION}" \
-            -Praya.versionCode="${CODE}"
+            -Praya.versionName="${VERSION}"
           cp app/build/outputs/apk/release/app-release.apk "raya-gallery-${VERSION}.apk"
 
       - name: Publish GitHub release
