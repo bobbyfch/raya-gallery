@@ -28,9 +28,6 @@ import coil3.gif.repeatCount
 import com.limaraya.raya.R
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.formatDuration
-import com.limaraya.raya.feature.privacy.SensitivePreviewState
-import com.limaraya.raya.feature.privacy.SensitivePreviewCover
-import com.limaraya.raya.feature.privacy.rememberSensitivePreview
 
 /**
  * Kunci cache memori thumbnail pada ukuran decode tertentu. Prefetch grid
@@ -64,8 +61,6 @@ fun MediaThumb(
     animateGif: Boolean = true,
 ) {
     val context = LocalContext.current
-    val preview = rememberSensitivePreview(item)
-    val protectVideoPoster = preview != SensitivePreviewState.Off && item.isVideo
     val request = remember(item.uri, sizePx, animateGif) {
         ImageRequest.Builder(context)
             .data(item.uri)
@@ -98,9 +93,7 @@ fun MediaThumb(
             .clip(RoundedCornerShape(cornerRadius.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        if (preview.conceal || protectVideoPoster) {
-            SensitivePreviewCover(item, Modifier.fillMaxSize(), pixelate = preview == SensitivePreviewState.Sensitive)
-        } else if (item.needsExternalDecoder) {
+        if (item.needsExternalDecoder) {
             // Format yang decoder bawaan tidak bisa buka (JXL/TIFF/RAW/SVG):
             // tile jujur berisi ekstensi, bukan kotak kosong/crash.
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

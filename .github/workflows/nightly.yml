@@ -93,6 +93,7 @@ jobs:
           NIGHTLY_NAME="raya-gallery-nightly-${DATE}-${SHA7}"
           ./gradlew assembleRelease -Praya.versionName="$VERSION_NAME"
           cp app/build/outputs/apk/release/app-release.apk "${NIGHTLY_NAME}.apk"
+          bash scripts/check-apk-size.sh "${NIGHTLY_NAME}.apk"
           TOOLS="$ANDROID_HOME/build-tools/36.1.0"
           "$TOOLS/apksigner" verify "${NIGHTLY_NAME}.apk"
           BADGING=$("$TOOLS/aapt2" dump badging "${NIGHTLY_NAME}.apk" | sed -n "1p")

@@ -35,3 +35,9 @@ Check Nightly with an older officially signed build and with the current build. 
 - Long-press and drag-select across rows, reverse direction, interrupt with a library refresh, then release. A new swipe should scroll normally. Check TalkBack labels.
 - Edit the same JPG/WebP in portrait and short landscape. Pick two preset codes, tap the active swatch to adjust strength, cancel once and apply once; Compare, Undo, and Save copy should preserve their meanings.
 - With automatic updates disabled, cold-start without a release request. Open a shared media URI with a permitted but empty library.
+
+### Settings alignment and upgrade from Nightly 467dfe1
+
+- At 320 and 390 dp, landscape, and tablet widths, open Appearance, Timeline & albums, gestures, and storage settings. Choices with short values (such as 4, Grid or System) end at the same section inset as switches and the slider values. Retest with larger text and longer English/Indonesian labels.
+- Update over Nightly 467dfe1 with the detector previously enabled. The detector controls are gone; gallery previews open normally. Confirm Vault, Share settings, albums, and any original download are untouched.
+- Nightly and Stable must pass an 8 MiB signed universal APK budget before publishing.

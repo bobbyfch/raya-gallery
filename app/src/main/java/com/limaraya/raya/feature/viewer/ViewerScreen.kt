@@ -84,7 +84,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -128,9 +127,6 @@ import com.limaraya.raya.ui.components.NativeIconAction
 import com.limaraya.raya.ui.components.NativeActionRow
 import com.limaraya.raya.ui.components.AiBrandMark
 import com.limaraya.raya.feature.tools.CompressPhotoDialog
-import com.limaraya.raya.feature.privacy.SensitivePreviewState
-import com.limaraya.raya.feature.privacy.SensitivePreviewCover
-import com.limaraya.raya.feature.privacy.rememberSensitivePreview
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
@@ -307,12 +303,7 @@ fun ViewerScreen(
                 // melompat ke thumbnail), dan menempel di surface video
                 // (frame hitam). Video morph lewat poster thumbnail;
                 // zoom back fade jujur tanpa lompatan bounds.
-                val preview = rememberSensitivePreview(item)
-                var reveal by remember(item.key, preview) { mutableStateOf(false) }
-                if (!isCurrent && reveal) LaunchedEffect(Unit) { reveal = false }
-                val protectedPlayback = preview != SensitivePreviewState.Off && item.isVideo
-                val concealed = !(reveal && isCurrent) && (preview.conceal || protectedPlayback)
-                val sharedEnabled = if (preview != SensitivePreviewState.Off || motion == MotionMode.Mati) {
+                val sharedEnabled = if (motion == MotionMode.Mati) {
                     false
                 } else if (item.isVideo) {
                     videoPosterSharedElementEnabled(isSettled)
@@ -348,9 +339,7 @@ fun ViewerScreen(
                     } else {
                         Modifier
                     }
-                if (concealed) {
-                    ProtectedViewerPreview(item, preview, item.isVideo || item.isAnimated) { reveal = true }
-                } else if (item.isVideo) {
+                if (item.isVideo) {
                     VideoPage(
                         vm = vm,
                         item = item,
@@ -654,34 +643,6 @@ fun ViewerScreen(
                 launchRequest(trashRequest(context, listOf(current), trash = true))
             },
         )
-    }
-}
-
-@Composable
-private fun ProtectedViewerPreview(item: MediaItem, state: SensitivePreviewState, video: Boolean, onReveal: () -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        if (state == SensitivePreviewState.Sensitive) {
-            SensitivePreviewCover(item, Modifier.fillMaxSize(), pixelate = true)
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)))
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            RayaIcon(R.drawable.ic_shield, null, Modifier.size(28.dp), tint = Color.White.copy(alpha = 0.82f))
-            Text(
-                when (state) {
-                    SensitivePreviewState.Checking -> t("Checking on device…", "Sedang diperiksa di perangkat…")
-                    SensitivePreviewState.Unavailable -> t("Couldn't scan this file", "File ini tidak bisa diperiksa")
-                    SensitivePreviewState.Sensitive -> t("Sensitive preview", "Pratinjau sensitif")
-                    else -> t("Tap to play this file", "Ketuk untuk memutar file ini")
-                },
-                color = Color.White,
-                textAlign = TextAlign.Center,
-            )
-            if (state != SensitivePreviewState.Checking) {
-                androidx.compose.material3.OutlinedButton(onClick = onReveal) {
-                    Text(if (video) t("Open media", "Buka media") else t("Show photo", "Tampilkan foto"), color = Color.White)
-                }
-            }
-        }
     }
 }
 

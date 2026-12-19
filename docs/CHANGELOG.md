@@ -1,5 +1,11 @@
 # Changelog
 
+## Nightly · 19 Dec 2026 · Smaller APK
+
+- Setting choices and chevrons line up at the end of the row.
+- Removed the experimental sensitive-preview detector and its native runtime. Albums, compression, collage, retro presets, and Vault are unchanged.
+
+
 ## Nightly · 19 Dec 2026 · Album & photo tools
 
 - Hold a device album for options, pin it, or arrange it manually. Sort next to the single create button.

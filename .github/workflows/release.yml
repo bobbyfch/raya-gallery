@@ -55,6 +55,7 @@ jobs:
           ./gradlew testDebugUnitTest assembleRelease \
             -Praya.versionName="${VERSION}"
           cp app/build/outputs/apk/release/app-release.apk "raya-gallery-${VERSION}.apk"
+          bash scripts/check-apk-size.sh "raya-gallery-${VERSION}.apk"
           "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify "raya-gallery-${VERSION}.apk"
 
       - name: Publish GitHub release

@@ -1,7 +1,6 @@
 package com.limaraya.raya
 
 import android.app.Application
-import com.limaraya.raya.data.SensitivePreviewStore
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -19,9 +18,10 @@ import okio.Path.Companion.toOkioPath
 class RayaApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
-        // Read the persisted preview mode before Compose can draw any media.
-        // The local inference runtime stays lazy until a preview needs scanning.
-        SensitivePreviewStore.initialize(this)
+        // Drop only the app-private copy from the withdrawn Nightly. Never touch Downloads.
+        val legacyDetector = filesDir.resolve("sensitive-v3-320n.onnx")
+        if (legacyDetector.isFile) legacyDetector.delete()
+        deleteSharedPreferences("sensitive_previews")
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {

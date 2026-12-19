@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -81,6 +82,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -115,7 +117,6 @@ import com.limaraya.raya.data.resetSection
 import com.limaraya.raya.data.StorageAlbumUsage
 import com.limaraya.raya.data.largestStorageAlbums
 import com.limaraya.raya.data.rayaBuildInfo
-import com.limaraya.raya.feature.privacy.SensitivePreviewSettings
 import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.RayaIcon
@@ -805,11 +806,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                 setShare(ShareMode.Aman)
             },
             rows = listOf(
-                RowDef(
-                    "sensitive-preview",
-                    t("Sensitive preview", "Pratinjau sensitif"),
-                    "sensitive preview blur private sensitive nudity coverage privasi sensitif kabur",
-                ) { SensitivePreviewSettings() },
                 segmentedRow(
                     id = "mode-bagikan",
                     title = t("Default share mode", "Mode bagikan bawaan"),
@@ -1633,7 +1629,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                             "Apache License 2.0",
                         "AndroidX Media3 (ExoPlayer)" to "Apache License 2.0",
                         "Coil (thumbnail & video)" to "Apache License 2.0",
-                        "ONNX Runtime" to "MIT License",
                         t("Material Symbols (icons)", "Material Symbols (ikon)") to "Apache License 2.0",
                     ).forEach { (name, license) ->
                         Row(Modifier.padding(vertical = 3.dp)) {
@@ -2037,19 +2032,33 @@ private fun <T> CompactChoiceRow(
     val values = if (options.any { it.first == selected }) options
         else options + (selected to selected.toString())
     val current = values.first { it.first == selected }.second
-    Row(
+    BoxWithConstraints(
         Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button) {
             expanded = true
-        }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        }.heightIn(min = 56.dp).padding(horizontal = 18.dp, vertical = 8.dp),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        Column(Modifier.weight(1f)) { RowTitle(title, desc, enabled) }
-        Text(current, Modifier.weight(0.65f, fill = false),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        RayaIcon(R.drawable.ic_native_chevron_right, null, Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        val valueWidth = maxWidth * 0.42f
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) { RowTitle(title, desc, enabled) }
+            Text(
+                current,
+                Modifier.widthIn(max = valueWidth),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.55f),
+                textAlign = TextAlign.End,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            RayaIcon(
+                R.drawable.ic_native_chevron_right, null, Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.55f),
+            )
+        }
     }
     if (expanded) {
         AlertDialog(
