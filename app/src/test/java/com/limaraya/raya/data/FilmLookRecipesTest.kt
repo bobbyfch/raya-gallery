@@ -24,17 +24,18 @@ class FilmLookRecipesTest {
 
     private fun matrix(filter: FilmFilter) = colorMatrixFor(EditAdjustments(filterId = filter.id))
 
-    private val originalLooks get() = FilmFilters.editorFamilies.flatMap(FilmFilters::byFamily)
+    private val originalLooks get() = FilmLookRecipes.families.keys.flatMap(FilmFilters::byFamily)
+    private val cameraLooks get() = FilmFilters.cameraFamilies.flatMap(FilmFilters::byFamily)
 
     @Test
     fun catalogHasCuratedAndOriginalCollections() {
-        assertEquals(10, FilmFilters.editorFamilies.size)
+        assertEquals(10, FilmLookRecipes.families.size)
         assertTrue(FilmFilters.editorFamilies.none(FilmFilters::isLegacyFamily))
-        assertTrue(FilmFilters.editorFamilies.all { FilmFilters.byFamily(it).size >= 16 })
-        assertTrue(FilmFilters.all.size >= 220)
+        assertTrue(FilmLookRecipes.families.keys.all { FilmFilters.byFamily(it).size >= 16 })
+        assertEquals(261, FilmFilters.all.size)
         assertEquals(FilmFilters.all.size, FilmFilters.all.map { it.id }.toSet().size)
-        val originals = originalLooks.map(FilmFilter::id).toSet()
-        assertTrue(FilmFilters.curatedIds.size in 8..16)
+        val originals = (originalLooks + cameraLooks).map(FilmFilter::id).toSet()
+        assertTrue(FilmFilters.curatedIds.size in 8..24)
         assertEquals(FilmFilters.curatedIds.size, FilmFilters.curatedIds.toSet().size)
         assertTrue(originals.containsAll(FilmFilters.curatedIds))
     }
@@ -65,12 +66,60 @@ class FilmLookRecipesTest {
         }
     }
 
+    @Test
+    fun cameraPacksKeepTheirOriginalCodesAndLocalizedCues() {
+        assertEquals(
+            listOf("iPhone-inspired", "Fuji-inspired", "Kodak-inspired", "Pocket CCD", "Instant & Flash"),
+            FilmFilters.cameraFamilies,
+        )
+        assertEquals(41, cameraLooks.size)
+        val phone = FilmFilters.byFamily("iPhone-inspired")
+        assertEquals((1..18).map { "IP" + it.toString().padStart(2, '0') },
+            phone.map { FilmFilters.displayCode(it.id) })
+        assertEquals("FC01", FilmFilters.displayCode("fc-chrome"))
+        assertEquals("KN01", FilmFilters.displayCode("kn-sunprint"))
+        assertEquals("CC01", FilmFilters.displayCode("ccd-school"))
+        assertEquals("IF01", FilmFilters.displayCode("if-direct"))
+        assertEquals("FJ01", FilmFilters.displayCode("fujiyama-vivid"))
+        assertTrue(cameraLooks.all {
+            it.descriptionEn.isNotBlank() && it.descriptionId.isNotBlank() &&
+                it.descriptionEn != it.descriptionId
+        })
+    }
+
+    @Test
+    fun cameraLooksAreNotClonesOfEachOtherOrExistingPresets() {
+        val values = FilmFilters.all.associate { filter ->
+            filter.id to samples.flatMap { render(matrix(filter), it).take(3) }.toFloatArray()
+        }
+        val baseline = samples.flatMap { it.map(Int::toFloat) }
+        for (newLook in cameraLooks) {
+            val candidate = values.getValue(newLook.id)
+            val candidateShift = FloatArray(candidate.size) { candidate[it] - baseline[it] }
+            for (other in FilmFilters.all) {
+                if (newLook.id == other.id) continue
+                val ref = values.getValue(other.id)
+                val distance = sqrt(candidate.indices.sumOf {
+                    val delta = (candidate[it] - ref[it]).toDouble()
+                    delta * delta
+                } / candidate.size)
+                assertTrue("${newLook.id} / ${other.id}: RMS $distance", distance >= 4.1)
+                if (other.family in FilmFilters.cameraFamilies) {
+                    val refShift = FloatArray(ref.size) { ref[it] - baseline[it] }
+                    val cosine = dot(candidateShift, refShift) /
+                        sqrt(dot(candidateShift, candidateShift) * dot(refShift, refShift))
+                    assertTrue("${newLook.id} / ${other.id}: cosine $cosine", cosine < 0.985)
+                }
+            }
+        }
+    }
+
     private fun dot(a: FloatArray, b: FloatArray): Double =
         a.indices.sumOf { a[it].toDouble() * b[it] }
 
     @Test
     fun originalLooksRetainNeutralStepDetailAndAlpha() {
-        for (look in originalLooks) {
+        for (look in originalLooks + cameraLooks) {
             val m = matrix(look)
             val ramp = (24..232 step 8).map { grey ->
                 render(m, intArrayOf(grey, grey, grey))
@@ -113,7 +162,7 @@ class FilmLookRecipesTest {
     }
     @Test fun displayCodesDoNotChangeStorageIdsOrCollide() {
         val codes = FilmFilters.all.map { FilmFilters.displayCode(it.id) }
-        assertEquals(220, codes.toSet().size)
+        assertEquals(FilmFilters.all.size, codes.toSet().size)
         assertTrue(codes.all { it.matches(Regex("[A-Z]{2}[0-9]{2}")) })
         assertEquals("LR01", FilmFilters.displayCode("utara-es"))
         assertEquals("EV01", FilmFilters.displayCode("siang-jujur"))

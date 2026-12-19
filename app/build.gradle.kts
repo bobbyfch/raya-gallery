@@ -81,7 +81,8 @@ android {
             if (hasRayaSigning) signingConfig = signingConfigs.getByName("raya")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
+                "sensitive-proguard-rules.pro",
             )
         }
     }
@@ -140,6 +141,7 @@ dependencies {
     implementation(libs.coil.gif)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.kotlinx.coroutines.android)
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.26.0")
     // Unit test JVM murni (logika pengaturan + parser pencarian).
     testImplementation("junit:junit:4.13.2")
     // Host-JVM implementation of Android's org.json API.

@@ -25,6 +25,116 @@ internal object FilmLookRecipes {
         "Monochrome" to monochrome(),
     )
 
+    // These families are independent Raya interpretations. Numbering in the
+    // iPhone-inspired roll is an editorial index, not a sensor/model calibration.
+    val cameraFamilies: Map<String, List<FilmFilter>> = linkedMapOf(
+        "iPhone-inspired" to phoneArchive(),
+        "Fuji-inspired" to japanChrome(),
+        "Kodak-inspired" to negativeLab(),
+        "Pocket CCD" to pocketCcd(),
+        "Instant & Flash" to instantFlash(),
+    )
+
+    val cameraFeaturedIds = listOf("ip-roll-03", "ip-roll-08", "ip-roll-13", "ip-roll-18",
+        "fc-chrome", "kn-sunprint", "ccd-blue-hour", "if-direct")
+
+    private fun phoneArchive() = looks("iPhone-inspired") { listOf(
+        look("ip-roll-01", "First Pocket", "Moss shadows · pale sun", "Bayang lumut · matahari pucat",
+            76, 16, 237, -8, 25, -5, -2, 2, -2, 8, 13, 6, 10),
+        look("ip-roll-02", "Low Res", "Soft blacks · apricot whites", "Hitam lunak · putih aprikot",
+            85, 27, 250, -7, 6, 31, 8, -3, -4, -5, 20, 9, 11),
+        look("ip-roll-03", "Cafe Window", "Magenta shade · cool daylight", "Bayang magenta · siang dingin",
+            97, 8, 257, 17, -27, -9, -3, -15, 10, 3, 9, 5, 3),
+        look("ip-roll-04", "Backlit Street", "Deep blacks · blue glare", "Hitam pekat · pendar biru",
+            92, -13, 270, -20, 1, -25, -6, 2, 8, 15, 6, 6, 0),
+        look("ip-roll-05", "Pocket Flash", "Direct flash · skin pink", "Flash langsung · kulit merah muda",
+            111, 1, 270, 2, -9, 9, -7, 12, -6, 11, 8, 14, 2),
+        look("ip-roll-06", "Cloud Break", "Clear blue · quiet greens", "Biru jernih · hijau tenang",
+            107, 8, 261, -12, -2, -10, 4, -2, -11, -9, 2, 4, 1),
+        look("ip-roll-07", "Warm Day", "Peach light · cyan shade", "Cahaya persik · bayang sian",
+            104, 18, 258, -20, 14, 32, 5, 7, -4, -9, 4, 4, 2),
+        look("ip-roll-08", "Train Glass", "Cool shade · glassy whites", "Bayang dingin · putih bening",
+            72, -8, 275, -8, 21, -22, 8, -7, 18, -4, 3, 4, 1),
+        look("ip-roll-09", "Neon Market", "Coral reds · mint light", "Merah koral · cahaya mint",
+            120, 2, 259, 3, 12, -8, 25, -4, 10, 8, 7, 5, 0),
+        look("ip-roll-10", "Wide Window", "Airy shadows · neutral whites", "Bayang lapang · putih netral",
+            72, 26, 265, 2, 3, 1, -3, -5, -4, 7, 0, 1, 2),
+        look("ip-roll-11", "Studio Rose", "Rose mids · slate blues", "Nada mawar · biru batu",
+            94, 2, 254, 3, -11, 13, -14, 16, 1, -18, 2, 3, 1),
+        look("ip-roll-12", "Rain Asphalt", "Graphite contrast · quiet teal", "Kontras grafit · toska tenang",
+            70, -14, 257, -10, 12, -9, 0, -13, 19, -8, 4, 7, 0),
+        look("ip-roll-13", "Day Neutral", "Clear daylight · neutral skin", "Siang jernih · kulit netral",
+            97, 3, 259, 8, -4, 8, -4, -6, 5, -2, 0, 0, 0),
+        look("ip-roll-14", "Late Indoor", "Amber bounce · stable greens", "Pantulan ambar · hijau tenang",
+            87, 9, 256, 13, 3, 41, 7, -12, 8, -12, 2, 4, 2),
+        look("ip-roll-15", "Stage Light", "Cool white · bright violet", "Putih dingin · violet terang",
+            108, 0, 252, -11, -19, -10, -14, -10, -7, 21, 5, 4, 1),
+        look("ip-roll-16", "Clean Skin", "Airy portrait · peach midtones", "Potret ringan · nada persik",
+            89, 16, 265, 9, -7, 17, -2, 8, -6, -6, 0, 2, 1),
+        look("ip-roll-17", "Midnight LED", "Blue blacks · cool LED whites", "Hitam biru · putih LED dingin",
+            91, -5, 253, -34, -7, -30, 3, -9, 13, 25, 8, 8, 0),
+        look("ip-roll-18", "Air and Ink", "White light · ink-blue depth", "Cahaya putih · biru tinta pekat",
+            102, -9, 266, -27, -15, 14, 3, -13, -9, 15, 1, 3, 0),
+    ) }
+
+    private fun japanChrome() = looks("Fuji-inspired") { listOf(
+        look("fc-chrome", "Chrome Walk", "Muted red · cool shadows", "Merah redup · bayang dingin",
+            66, -11, 255, -15, 3, -14, -7, -18, -9, 17, 13, 8, 4),
+        look("fc-green", "Garden Slide", "Leaf greens · clear blues", "Hijau daun · biru jernih",
+            132, 0, 263, -18, 7, -16, -6, -15, 24, -9, 12, 9, 2),
+        look("fc-soft", "Silk Portrait", "Muted pink · delicate whites", "Merah muda redup · putih lembut",
+            67, 21, 248, 12, -16, -5, -6, 18, 9, -1, 18, 3, 5),
+        look("fc-neg", "City Negative", "Copper reds · turquoise shade", "Merah tembaga · teduh toska",
+            110, -9, 251, -24, 25, 18, 10, 19, 8, -12, 18, 6, 3),
+        look("fc-amber", "Album Light", "Amber whites · violet lows", "Putih ambar · bayang violet",
+            85, 14, 246, -4, -29, 26, 5, -5, -4, -4, 16, 5, 5),
+        look("fc-clear", "Bright Clear", "Olive and cobalt · bright whites", "Zaitun dan kobalt · putih terang",
+            110, -4, 265, -3, 6, 4, 5, -12, -18, 12, 8, 4, 0),
+    ) }
+
+    private fun negativeLab() = looks("Kodak-inspired") { listOf(
+        look("kn-sunprint", "Sun Print", "Honey light · blue shadows", "Cahaya madu · bayang biru",
+            113, 2, 266, -17, 2, 34, 16, 12, 8, -8, 22, 9, 4),
+        look("kn-portrait", "Portrait Negative", "Warm skin · subdued greens", "Kulit hangat · hijau tenang",
+            83, 13, 253, 5, 5, 21, 4, 19, -11, -6, 13, 5, 2),
+        look("kn-saturated", "Saturated Print", "Crimson and cyan · fine grain", "Merah tua dan sian · grain halus",
+            138, -8, 265, -8, -8, 3, -6, 12, 19, 25, 7, 5, 2),
+        look("kn-400", "Journeyman 400", "Bright colour · warm mids", "Warna terang · nada hangat",
+            124, 6, 250, 14, 18, 9, 9, 14, -18, -8, 28, 7, 6),
+        look("kn-tungsten", "Tungsten Scan", "Icy tungsten · rose red", "Tungsten dingin · merah mawar",
+            111, -8, 247, -18, 5, -32, -4, 18, 1, 17, 24, 18, 3),
+        look("kn-aged", "Late Lab", "Rust red · faded cyan", "Merah karat · sian pudar",
+            71, 26, 245, -27, 12, 25, 12, 17, -13, 6, 28, 13, 11),
+    ) }
+
+    private fun pocketCcd() = looks("Pocket CCD") { listOf(
+        look("ccd-school", "School Trip", "Sky cyan · hard whites", "Langit sian · putih tegas",
+            119, 1, 278, -19, 2, -15, 11, -8, 16, 16, 10, 6, 0),
+        look("ccd-party", "Party Compact", "Magenta shadows · flash white", "Bayang magenta · putih flash",
+            112, -10, 281, -9, -23, 4, 8, -17, 2, -3, 17, 18, 0),
+        look("ccd-el", "Elevator Mirror", "Fluorescent jade · sharp grey", "Hijau neon · kelabu tajam",
+            86, -3, 261, -5, 29, -1, 25, -12, 13, 4, 12, 7, 2),
+        look("ccd-blue-hour", "Blue Hour", "Electric blue · dark red", "Biru elektrik · merah gelap",
+            114, -14, 242, -28, -7, -36, 8, -18, 3, 27, 13, 12, 1),
+        look("ccd-sun", "Beach Compact", "Punched orange · chalk cyan", "Jingga tegas · sian kapur",
+            127, 11, 273, 4, 3, 21, 21, 16, 2, -16, 7, 7, 0),
+        look("ccd-web", "Web Album", "Pale green wash · lifted blacks", "Baur hijau pucat · hitam terangkat",
+            74, 29, 247, 6, 31, 6, 11, -14, 19, -20, 20, 10, 10),
+    ) }
+
+    private fun instantFlash() = looks("Instant & Flash") { listOf(
+        look("if-direct", "Direct Flash", "Cold flash · dense edges", "Flash dingin · tepi pekat",
+            108, -10, 279, -24, -12, -7, -4, 4, 20, 7, 14, 30, 0),
+        look("if-milk", "Milk Print", "Cream print · lifted blacks", "Cetak krem · hitam terangkat",
+            67, 36, 244, 11, 10, 19, 6, -3, 5, -7, 26, 17, 18),
+        look("if-expired", "Expired Pack", "Lilac shadows · pink whites", "Bayang lilak · putih merah muda",
+            75, 32, 241, -15, -23, 19, -17, 12, 18, -3, 28, 20, 14),
+        look("if-front", "Doorstep Flash", "Hard coral · cyan greys", "Koral tegas · kelabu sian",
+            107, -2, 275, -16, 21, -8, 1, 22, 15, -14, 24, 24, 4),
+        look("if-lobby", "Lobby Print", "Golden flash · violet shade", "Flash emas · teduh violet",
+            95, 5, 266, -5, -30, 32, 9, -14, 14, -12, 18, 18, 6),
+    ) }
+
     private fun limarayaEditions() = looks("Limaraya Editions") { listOf(
         look("utara-es", "Utara Es", "Ice-blue windows", "Biru es di kaca",
             86, 3, 253, -16, 1, 2, -8, -2, 0, 4, 15, 5, 4),

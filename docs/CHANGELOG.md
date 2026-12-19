@@ -1,5 +1,15 @@
 # Changelog
 
+## Nightly · 19 Dec 2026 · Album & photo tools
+
+- Hold a device album for options, pin it, or arrange it manually. Sort next to the single create button.
+- Compact settings and photo details. Sources shown in details are metadata hints, not verification.
+- Compress a static photo to WebP without replacing the original.
+- Collage: five aspect ratios, mixed cell layouts, drag to swap; fixed an image decoder that stopped before export.
+- 41 original camera-inspired presets. Existing recipes and codes remain available.
+- Optional sensitive preview blur with a user-imported local model. No upload or preinstalled model.
+
+
 What changed in each version, written for users. GitHub release
 descriptions are taken automatically from the matching version section
 in this file.

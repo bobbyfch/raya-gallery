@@ -436,10 +436,11 @@ object FilmFilters {
         )
     }
 
-    val editorFamilies: List<String> = FilmLookRecipes.families.keys.toList()
-    val curatedIds: List<String> = FilmLookRecipes.curatedIds
+    val cameraFamilies: List<String> = FilmLookRecipes.cameraFamilies.keys.toList()
+    val editorFamilies: List<String> = FilmLookRecipes.families.keys.toList() + cameraFamilies
+    val curatedIds: List<String> = FilmLookRecipes.cameraFeaturedIds + FilmLookRecipes.curatedIds
     private val legacyByFamily = legacy.groupBy { it.family }
-    private val byFamilyMap = FilmLookRecipes.families + legacyByFamily
+    private val byFamilyMap = FilmLookRecipes.families + FilmLookRecipes.cameraFamilies + legacyByFamily
 
     val families: List<String> = byFamilyMap.keys.toList()
     val all: List<FilmFilter> = byFamilyMap.values.flatten()
@@ -456,6 +457,8 @@ object FilmFilters {
         "Monochrome" to "BW", "Fujiyama" to "FJ", "Leika" to "LK",
         "Kodok" to "KD", "Limaraya" to "LM", "Agpa" to "AG",
         "Ilpord" to "IL", "Sinestill" to "SS", "Polaris" to "PO",
+        "iPhone-inspired" to "IP", "Fuji-inspired" to "FC", "Kodak-inspired" to "KN",
+        "Pocket CCD" to "CC", "Instant & Flash" to "IF",
     )
 
     // Family order is part of its public numbering: append new looks rather than renumbering.

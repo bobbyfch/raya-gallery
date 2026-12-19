@@ -65,6 +65,7 @@ data class ToolEntry(
             "memories" -> "Memories"
             "slideshow" -> "Slideshow"
             "collage" -> t("Collage", "Kolase")
+            "compress" -> t("Compress photo", "Kompres foto")
             else -> id
         }
 
@@ -86,6 +87,7 @@ data class ToolEntry(
             "memories" -> t("This day in past years", "Hari ini tahun lalu")
             "slideshow" -> t("Play photos as a show", "Putar foto sebagai tayangan")
             "collage" -> t("Combine 2–9 photos into one", "Gabung 2–9 foto jadi satu")
+            "compress" -> t("Save a smaller copy", "Simpan salinan lebih kecil")
             else -> ""
         }
 }
@@ -132,6 +134,10 @@ val TOOL_CATALOG: List<ToolEntry> = listOf(
     ToolEntry(
         id = "slideshow", group = ToolGroup.BuatLihat,
         legacyRoute = "Slideshow",
+    ),
+    ToolEntry(
+        id = "compress", group = ToolGroup.BuatLihat,
+        legacyRoute = "CompressPhoto",
     ),
     ToolEntry(
         id = "collage", group = ToolGroup.BuatLihat,

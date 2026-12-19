@@ -1,0 +1,28 @@
+package com.limaraya.raya.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PhotoCompressionTest {
+    @Test fun smallImagesNeverUpscale() {
+        assertEquals(CompressionDimensions(640, 480), compressionDimensions(640, 480, 1080))
+    }
+
+    @Test fun portraitAndLandscapeRespectLongestEdge() {
+        assertEquals(CompressionDimensions(1080, 810), compressionDimensions(4000, 3000, 1080))
+        assertEquals(CompressionDimensions(810, 1080), compressionDimensions(3000, 4000, 1080))
+    }
+
+    @Test fun pixelCeilingAppliesBeforeDecode() {
+        val dimensions = compressionDimensions(100_000, 100_000, 4096)
+        assertTrue(dimensions.width.toLong() * dimensions.height <= 8_000_000)
+        assertEquals(dimensions.width, dimensions.height)
+        assertTrue(dimensions.width in 2800..2900)
+    }
+
+    @Test fun extremePanoramaRemainsNonzeroAndBounded() {
+        assertEquals(CompressionDimensions(10, 1), compressionDimensions(Int.MAX_VALUE, 1, 4096, 10))
+        assertEquals(CompressionDimensions(1, 10), compressionDimensions(1, Int.MAX_VALUE, 4096, 10))
+    }
+}

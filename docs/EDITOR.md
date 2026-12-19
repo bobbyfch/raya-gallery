@@ -8,7 +8,7 @@ Edit a photo in the gallery and tap **Save copy**. Raya leaves the source untouc
 - [Google Photos](https://blog.google/products-and-platforms/products/photos/google-photos-updates/): group tools by task instead of showing every control at once.
 - [VSCO presets](https://support.vsco.co/en/articles/12698476-using-and-managing-presets): real-photo preview tiles, a browsable collection, and one strength control per look.
 
-The 220 looks are original Raya color grades, not copies of branded presets. Use a code like `LR01`, `PT01`, or `BW01` to identify a look; `00` is the unfiltered photo. Tap the selected look again for Strength. Color, grain, vignette and sharpening are separate controls.
+The 261 looks are original Raya color grades, not copies of branded presets. Use a code like `LR01`, `PT01`, or `BW01` to identify a look; `00` is the unfiltered photo. Tap the selected look again for Strength. Color, grain, vignette and sharpening are separate controls.
 
 ## Regression check
 
@@ -16,3 +16,7 @@ The 220 looks are original Raya color grades, not copies of branded presets. Use
 2. Try a missing or inaccessible URI and a malformed file. A message with **Retry** must replace the loading state; **Save copy** must stay disabled.
 3. Compare original, change filter strength, crop/rotate, undo, redo, then save. Reopen the copy and check the original is still unchanged.
 4. Check 320dp and 390dp portrait, short phone landscape, and a wide tablet window. Scan at least one preset family at large font scale.
+
+### Camera-inspired looks
+
+**IP**: phone snapshot; **FC**: Fuji-inspired color; **KN**: Kodak-inspired negatives; **CC**: pocket CCD; **IF**: instant and direct flash. The code is an index, not a device model or a calibrated camera profile. Each preset shows a short visual cue before you apply it.

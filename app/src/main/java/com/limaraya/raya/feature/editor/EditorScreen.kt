@@ -221,10 +221,11 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(EditCanvas)) {
         val sideBySide = (maxWidth >= 540.dp && maxWidth > maxHeight) || maxWidth >= 840.dp
         val controlsHeight = when {
+            focus == EditFocus.Strength -> 146.dp
             focus != null -> 129.dp
             tab == EditorTab.Crop -> 205.dp
             tab == EditorTab.Adjust -> 133.dp
-            else -> 208.dp
+            else -> 226.dp
         }
         val previewPane: @Composable (Modifier) -> Unit = { pane ->
             Column(pane, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -303,6 +304,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                             val code = state.adj.filterId?.let(FilmFilters::displayCode).orEmpty()
                             EditorDial(
                                 label = "$code · ${t("Strength", "Intensitas")}",
+                                cue = FilmFilters.byId(state.adj.filterId)?.let { t(it.descriptionEn, it.descriptionId) },
                                 value = state.adj.filterIntensity,
                                 range = 0f..1f,
                                 onChange = { preview(state.copy(adj = state.adj.copy(filterIntensity = it))) },
@@ -881,11 +883,21 @@ private fun EditorDial(
     range: ClosedFloatingPointRange<Float>,
     onChange: (Float) -> Unit,
     valueText: (Float) -> String,
+    cue: String? = null,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), color = EditInk, style = MaterialTheme.typography.labelLarge)
             Text(valueText(value), color = EditBlue, style = MaterialTheme.typography.labelMedium)
+        }
+        if (cue != null) {
+            Text(
+                cue,
+                color = EditMuted,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         Slider(
             value = value,
@@ -1015,7 +1027,8 @@ private fun FiltersPanel(
     val legacyFamily = t("Archive", "Arsip")
     val allFamily = t("All presets", "Semua preset")
     val groups = remember(defaultFamily, legacyFamily, allFamily) {
-        listOf(defaultFamily, allFamily) + FilmFilters.editorFamilies + legacyFamily
+        listOf(defaultFamily, allFamily) + FilmFilters.cameraFamilies +
+            FilmFilters.editorFamilies.filterNot { it in FilmFilters.cameraFamilies } + legacyFamily
     }
     var savedFamily by rememberSaveable { mutableStateOf(defaultFamily) }
     val family = savedFamily.takeIf { it in groups } ?: defaultFamily
@@ -1038,13 +1051,16 @@ private fun FiltersPanel(
                 onClick = { familyMenu = true },
                 colors = ButtonDefaults.textButtonColors(contentColor = EditInk),
             ) {
-                Text(family, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    presetFamilyLabel(family), style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
                 RayaIcon(R.drawable.ic_keyboard_arrow_down, null, Modifier.size(18.dp), EditMuted)
             }
             DropdownMenu(expanded = familyMenu, onDismissRequest = { familyMenu = false }) {
                 groups.forEach { group ->
                     DropdownMenuItem(
-                        text = { Text(group) },
+                        text = { Text(presetFamilyLabel(group)) },
                         onClick = { savedFamily = group; familyMenu = false },
                     )
                 }
@@ -1080,6 +1096,31 @@ private fun FiltersPanel(
             }
         }
     }
+    val selected = FilmFilters.byId(adj.filterId)
+    val cue = if (selected != null && prints.any { it.id == selected.id }) {
+        t(selected.descriptionEn, selected.descriptionId)
+    } else if (family in FilmFilters.cameraFamilies) {
+        t("Raya interpretations, not factory profiles", "Interpretasi Raya, bukan profil resmi")
+    } else null
+    if (cue != null) {
+        Text(
+            cue,
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 2.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = EditMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private fun presetFamilyLabel(group: String): String = when (group) {
+    "iPhone-inspired" -> t("iPhone-inspired", "Terinspirasi iPhone")
+    "Fuji-inspired" -> t("Fuji-inspired", "Terinspirasi Fuji")
+    "Kodak-inspired" -> t("Kodak-inspired", "Terinspirasi Kodak")
+    "Pocket CCD" -> t("Pocket CCD", "CCD Saku")
+    "Instant & Flash" -> t("Instant & Flash", "Instan & Flash")
+    else -> group
 }
 
 @Composable
@@ -1093,10 +1134,10 @@ private fun FilterThumb(
     val edge = RoundedCornerShape(3.dp)
     val description = if (filter == null) {
         t("00, original", "00, asli")
-    } else if (selected) {
-        t("$code, ${filter.name}, tap again for strength", "$code, ${filter.name}, ketuk lagi untuk intensitas")
     } else {
-        "$code, ${filter.name}"
+        val cue = t(filter.descriptionEn, filter.descriptionId)
+        val label = "$code, ${filter.name}, $cue"
+        if (selected) t("$label, tap again for strength", "$label, ketuk lagi untuk intensitas") else label
     }
     Column(
         modifier = Modifier.width(61.dp).clip(edge)

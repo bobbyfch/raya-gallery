@@ -150,8 +150,8 @@ private fun routeTransition(
     val fromViewer = scope.initialState.key == Route.Viewer
     val duration = when (motion) {
         MotionMode.Mati -> 0
-        MotionMode.Ringan -> 140
-        MotionMode.Penuh -> 260
+        MotionMode.Ringan -> 120
+        MotionMode.Penuh -> 220
     }
     return if (toViewer || fromViewer) {
         fadeIn(tween(duration)) togetherWith fadeOut(tween(duration))

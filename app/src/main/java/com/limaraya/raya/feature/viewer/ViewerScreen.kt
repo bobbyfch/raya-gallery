@@ -10,6 +10,7 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -126,6 +127,11 @@ import com.limaraya.raya.ui.components.GlassSurface
 import com.limaraya.raya.ui.components.NativeIconAction
 import com.limaraya.raya.ui.components.NativeActionRow
 import com.limaraya.raya.ui.components.AiBrandMark
+import com.limaraya.raya.feature.tools.CompressPhotoDialog
+import com.limaraya.raya.feature.privacy.SensitivePreviewState
+import com.limaraya.raya.feature.privacy.SensitivePreviewCover
+import com.limaraya.raya.feature.privacy.rememberSensitivePreview
+import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.ShareSheet
@@ -162,8 +168,15 @@ fun ViewerScreen(
         pageCount = { items.size },
     )
     val scope = rememberCoroutineScope()
+    val motion = prefs.settings.motion
+    val chromeMs = when (motion) {
+        MotionMode.Mati -> 0
+        MotionMode.Ringan -> 105
+        MotionMode.Penuh -> 170
+    }
     var chromeVisible by remember { mutableStateOf(true) }
     var zoomed by remember { mutableStateOf(false) }
+    var showCompress by remember { mutableStateOf<MediaItem?>(null) }
     var showInfo by remember(prefs.settings.infoPanelDefault) {
         mutableStateOf(prefs.settings.infoPanelDefault)
     }
@@ -294,7 +307,14 @@ fun ViewerScreen(
                 // melompat ke thumbnail), dan menempel di surface video
                 // (frame hitam). Video morph lewat poster thumbnail;
                 // zoom back fade jujur tanpa lompatan bounds.
-                val sharedEnabled = if (item.isVideo) {
+                val preview = rememberSensitivePreview(item)
+                var reveal by remember(item.key, preview) { mutableStateOf(false) }
+                if (!isCurrent && reveal) LaunchedEffect(Unit) { reveal = false }
+                val protectedPlayback = preview != SensitivePreviewState.Off && item.isVideo
+                val concealed = !(reveal && isCurrent) && (preview.conceal || protectedPlayback)
+                val sharedEnabled = if (preview != SensitivePreviewState.Off || motion == MotionMode.Mati) {
+                    false
+                } else if (item.isVideo) {
                     videoPosterSharedElementEnabled(isSettled)
                 } else {
                     viewerSharedElementEnabled(
@@ -328,7 +348,9 @@ fun ViewerScreen(
                     } else {
                         Modifier
                     }
-                if (item.isVideo) {
+                if (concealed) {
+                    ProtectedViewerPreview(item, preview, item.isVideo || item.isAnimated) { reveal = true }
+                } else if (item.isVideo) {
                     VideoPage(
                         vm = vm,
                         item = item,
@@ -386,8 +408,10 @@ fun ViewerScreen(
         // Chrome atas
         AnimatedVisibility(
             visible = chromeVisible,
-            enter = fadeIn() + slideInVertically { -it / 2 },
-            exit = fadeOut() + slideOutVertically { -it / 2 },
+            enter = fadeIn(tween(chromeMs)) + if (motion == MotionMode.Penuh)
+                slideInVertically(tween(chromeMs)) { -it / 3 } else androidx.compose.animation.EnterTransition.None,
+            exit = fadeOut(tween(chromeMs)) + if (motion == MotionMode.Penuh)
+                slideOutVertically(tween(chromeMs)) { -it / 3 } else androidx.compose.animation.ExitTransition.None,
             modifier = Modifier.align(Alignment.TopStart),
         ) {
             Row(
@@ -483,6 +507,13 @@ fun ViewerScreen(
                                 },
                             )
                         }
+                        if (!current.isVideo && !current.trashed) {
+                            DropdownMenuItem(
+                                text = { Text(t("Compress photo", "Kompres foto")) },
+                                leadingIcon = { RayaIcon(R.drawable.ic_raya_compress, null, Modifier.size(20.dp)) },
+                                onClick = { showMenu = false; showCompress = current },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text(t("Open with another app", "Buka dengan aplikasi lain")) },
                             leadingIcon = {
@@ -519,8 +550,10 @@ fun ViewerScreen(
         // Chrome bawah: filmstrip + aksi
         AnimatedVisibility(
             visible = chromeVisible,
-            enter = fadeIn() + slideInVertically { it / 2 },
-            exit = fadeOut() + slideOutVertically { it / 2 },
+            enter = fadeIn(tween(chromeMs)) + if (motion == MotionMode.Penuh)
+                slideInVertically(tween(chromeMs)) { it / 3 } else androidx.compose.animation.EnterTransition.None,
+            exit = fadeOut(tween(chromeMs)) + if (motion == MotionMode.Penuh)
+                slideOutVertically(tween(chromeMs)) { it / 3 } else androidx.compose.animation.ExitTransition.None,
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             Column(
@@ -594,6 +627,9 @@ fun ViewerScreen(
             onShared = {},
         )
     }
+    showCompress?.let { photo ->
+        CompressPhotoDialog(item = photo, onDismiss = { showCompress = null }, onSaved = { vm.reload() })
+    }
     if (showInfo) {
         InfoSheet(
             vm = vm,
@@ -618,6 +654,34 @@ fun ViewerScreen(
                 launchRequest(trashRequest(context, listOf(current), trash = true))
             },
         )
+    }
+}
+
+@Composable
+private fun ProtectedViewerPreview(item: MediaItem, state: SensitivePreviewState, video: Boolean, onReveal: () -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (state == SensitivePreviewState.Sensitive) {
+            SensitivePreviewCover(item, Modifier.fillMaxSize(), pixelate = true)
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            RayaIcon(R.drawable.ic_shield, null, Modifier.size(28.dp), tint = Color.White.copy(alpha = 0.82f))
+            Text(
+                when (state) {
+                    SensitivePreviewState.Checking -> t("Checking on device…", "Sedang diperiksa di perangkat…")
+                    SensitivePreviewState.Unavailable -> t("Couldn't scan this file", "File ini tidak bisa diperiksa")
+                    SensitivePreviewState.Sensitive -> t("Sensitive preview", "Pratinjau sensitif")
+                    else -> t("Tap to play this file", "Ketuk untuk memutar file ini")
+                },
+                color = Color.White,
+                textAlign = TextAlign.Center,
+            )
+            if (state != SensitivePreviewState.Checking) {
+                androidx.compose.material3.OutlinedButton(onClick = onReveal) {
+                    Text(if (video) t("Open media", "Buka media") else t("Show photo", "Tampilkan foto"), color = Color.White)
+                }
+            }
+        }
     }
 }
 
@@ -731,53 +795,50 @@ private fun InfoSheet(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 30.dp),
         ) {
-            Text(item.name, style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(10.dp))
+            Text(
+                fullDateLabel(item.sortTimeMs),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Text(
+                item.name,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis,
+            )
             if (!item.trashed) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        DetailAction(
-                            R.drawable.ic_share,
-                            t("Share", "Bagikan"),
-                            Modifier.weight(1f),
-                            onShare,
-                        )
-                        if (onEdit != null) {
-                            DetailAction(
-                                R.drawable.ic_tune,
-                                t("Edit", "Edit"),
-                                Modifier.weight(1f),
-                                onEdit,
-                            )
-                        }
+                Spacer(Modifier.height(12.dp))
+                val archived = item.key in prefs.archived
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainer),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.IconButton(onClick = onShare) {
+                        RayaIcon(R.drawable.ic_share, t("Share", "Bagikan"), Modifier.size(22.dp))
                     }
-                    val archived = item.key in prefs.archived
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        DetailAction(
+                    if (onEdit != null) androidx.compose.material3.IconButton(onClick = onEdit) {
+                        RayaIcon(R.drawable.ic_tune, t("Edit", "Edit"), Modifier.size(22.dp))
+                    }
+                    androidx.compose.material3.IconButton(onClick = onToggleArchive) {
+                        RayaIcon(
                             R.drawable.ic_archive,
                             if (archived) t("Unarchive", "Keluarkan dari arsip") else t("Archive", "Arsipkan"),
-                            Modifier.weight(1f),
-                            onToggleArchive,
-                            active = archived,
+                            Modifier.size(22.dp),
+                            tint = if (archived) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        DetailAction(
-                            R.drawable.ic_delete,
-                            t("Move to trash", "Buang ke sampah"),
-                            Modifier.weight(1f),
-                            onDelete,
-                        )
+                    }
+                    androidx.compose.material3.IconButton(onClick = onDelete) {
+                        RayaIcon(R.drawable.ic_delete, t("Move to trash", "Buang ke sampah"),
+                            Modifier.size(22.dp), tint = MaterialTheme.colorScheme.error)
                     }
                 }
             }
 
             DetailGroup(t("Summary", "Ringkasan"))
-            InfoRow(t("Date", "Tanggal"), fullDateLabel(item.sortTimeMs))
             InfoRow(t("Size", "Ukuran"), formatSize(item.sizeBytes))
             if (item.width > 0 && item.height > 0) {
                 InfoRow(t("Dimensions", "Dimensi"), "${item.width} × ${item.height}")
@@ -802,7 +863,7 @@ private fun InfoSheet(
                 }
             } else {
                 // Asal-usul AI + jejak privasi
-                DetailGroup(t("Origin & privacy traces", "Asal-usul & jejak privasi"))
+                DetailGroup(t("Source & privacy", "Sumber & privasi"))
                 if (exif.aiName != null) {
                     Row(
                         Modifier
@@ -813,7 +874,7 @@ private fun InfoSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        AiBrandMark(exif.aiSource)
+                        AiBrandMark()
                         Column {
                             val source = exif.aiName
                             val filenameOnly = exif.aiConfidence == AiConfidence.Rendah
@@ -824,7 +885,7 @@ private fun InfoSheet(
                                     filenameOnly ->
                                         t("Possible AI · $source", "Kemungkinan AI · $source")
                                     else ->
-                                        t("Generated by $source", "Dibuat dengan $source")
+                                        t("AI source: $source", "Sumber AI: $source")
                                 },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
@@ -940,61 +1001,6 @@ private fun DetailGroup(title: String) {
         color = MaterialTheme.colorScheme.primary,
     )
     Spacer(Modifier.height(6.dp))
-}
-
-@Composable
-private fun DetailAction(
-    icon: Int,
-    label: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-    active: Boolean = false,
-) {
-    val interaction = remember(label) {
-        androidx.compose.foundation.interaction.MutableInteractionSource()
-    }
-    Column(
-        modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                if (active) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                },
-            )
-            .pressScale(interaction, pressedScale = 0.94f)
-            .clickable(
-                interactionSource = interaction,
-                indication = androidx.compose.material3.ripple(),
-                onClick = onClick,
-            )
-            .heightIn(min = 66.dp)
-            .padding(vertical = 10.dp, horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        RayaIcon(
-            icon,
-            contentDescription = null,
-            modifier = Modifier.size(22.dp),
-            tint = if (active) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            textAlign = TextAlign.Center,
-            color = if (active) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-        )
-    }
 }
 
 @Composable

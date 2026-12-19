@@ -1,0 +1,113 @@
+package com.limaraya.raya.data
+
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+internal enum class CollageRatio(val x: Int, val y: Int) {
+    Square(1, 1), Portrait(4, 5), Story(9, 16), Landscape(4, 3), Wide(16, 9);
+
+    val aspect: Float get() = x.toFloat() / y
+    fun outputSize(maxSide: Int = 2048): Pair<Int, Int> {
+        val scale = (maxSide / maxOf(x, y)).coerceAtLeast(1)
+        return x * scale to y * scale
+    }
+}
+
+internal data class CollageCell(val left: Float, val top: Float, val right: Float, val bottom: Float)
+internal data class CollagePixelCell(val left: Int, val top: Int, val right: Int, val bottom: Int)
+internal data class CollageLayout(val id: String, val cells: List<CollageCell>)
+
+/** A complete partition: every selected photo gets one slot, no empty cells. */
+internal fun collageLayouts(count: Int, ratio: CollageRatio): List<CollageLayout> {
+    if (count !in 2..9) return emptyList()
+    val partitions = ArrayList<List<Int>>()
+    fun split(remainder: Int, bands: List<Int>) {
+        if (remainder == 0) {
+            partitions += bands
+        } else if (bands.size < 5) {
+            for (part in 1..minOf(4, remainder)) split(remainder - part, bands + part)
+        }
+    }
+    split(count, emptyList())
+
+    val candidates = ArrayList<Pair<Float, CollageLayout>>()
+    val seen = HashSet<List<Int>>()
+    for (parts in partitions) for (vertical in listOf(false, true)) {
+        // The default grid uses equal bands. The other styles emphasize one
+        // edge or move emphasis through the frame; geometric duplicates fall out.
+        for (style in 0..6) {
+            fun emphasize(index: Int, size: Int, a: Int, b: Int): Float = when {
+                size < 2 -> 1f
+                style == a && index == 0 -> 1.66f
+                style == b && index == size - 1 -> 1.66f
+                else -> 1f
+            }
+            val outer = parts.indices.map { band ->
+                if (style == 5 || style == 6) emphasize(band, parts.size, 5, 6)
+                else emphasize(band, parts.size, 1, 2)
+            }
+            val outerTotal = outer.sum()
+            var bandStart = 0f
+            val cells = ArrayList<CollageCell>(count)
+            parts.forEachIndexed { band, size ->
+                val bandEnd = if (band == parts.lastIndex) 1f else bandStart + outer[band] / outerTotal
+                val inner = List(size) { index ->
+                    if (style == 5 || style == 6) emphasize(index, size, 5, 6)
+                    else emphasize(index, size, 3, 4)
+                }
+                var slotStart = 0f
+                val innerTotal = inner.sum()
+                inner.forEachIndexed { slot, weight ->
+                    val slotEnd = if (slot == inner.lastIndex) 1f else slotStart + weight / innerTotal
+                    cells += if (vertical) CollageCell(bandStart, slotStart, bandEnd, slotEnd)
+                    else CollageCell(slotStart, bandStart, slotEnd, bandEnd)
+                    slotStart = slotEnd
+                }
+                bandStart = bandEnd
+            }
+            // Geometry, not numbering/orientation, defines a distinct template.
+            val signature = cells.sortedWith(compareBy({ it.top }, { it.left })).flatMap {
+                listOf(it.left, it.top, it.right, it.bottom).map { point -> (point * 10_000).roundToInt() }
+            }
+            if (seen.add(signature)) {
+                val distortion = cells.sumOf {
+                    val ar = (it.right - it.left) * ratio.aspect / (it.bottom - it.top)
+                    abs(kotlin.math.ln(ar.toDouble()))
+                }.toFloat() / count
+                val score = distortion + if (style == 0) 0f else 0.06f
+                candidates += score to CollageLayout(
+                    (if (vertical) "v" else "h") + "-" + parts.joinToString("") + "-$style", cells,
+                )
+            }
+        }
+    }
+    return candidates.sortedWith(compareBy({ it.first }, { it.second.id })).map { it.second }
+}
+
+internal fun collagePixelCells(
+    layout: CollageLayout,
+    width: Int,
+    height: Int,
+    gapPercent: Float,
+): List<CollagePixelCell> {
+    // Half the gap on inside edges = one full gap between adjacent cells.
+    // Outer edges get a full gap. Scale with the short side in both preview and export.
+    val gap = minOf(width, height) * gapPercent.coerceIn(0f, 4f) / 100f
+    fun start(edge: Float, size: Int): Int =
+        (edge * size + if (edge == 0f) gap else gap / 2).roundToInt().coerceIn(0, size - 1)
+    fun end(edge: Float, size: Int): Int =
+        (edge * size - if (edge == 1f) gap else gap / 2).roundToInt().coerceIn(1, size)
+    return layout.cells.map { slot ->
+        val x = start(slot.left, width)
+        val y = start(slot.top, height)
+        CollagePixelCell(x, y, end(slot.right, width).coerceAtLeast(x + 1), end(slot.bottom, height).coerceAtLeast(y + 1))
+    }
+}
+
+internal fun <T> swapCollageSlots(items: List<T>, from: Int, to: Int): List<T> {
+    if (from !in items.indices || to !in items.indices || from == to) return items
+    return items.toMutableList().apply {
+        this[from] = items[to]
+        this[to] = items[from]
+    }
+}

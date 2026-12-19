@@ -1,5 +1,7 @@
 package com.limaraya.raya.feature.memories
 
+import com.limaraya.raya.feature.privacy.SensitivePreviewState
+import com.limaraya.raya.feature.privacy.rememberSensitivePreview
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -185,6 +187,13 @@ fun SlideshowScreen(
                 } else if (!isCurrent) {
                     zoom.snapTo(1f)
                 }
+            }
+            val preview = rememberSensitivePreview(item)
+            if (preview.conceal || (preview != SensitivePreviewState.Off && item.isVideo)) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    RayaIcon(R.drawable.ic_shield, null, Modifier.size(28.dp), tint = Color.White)
+                }
+                return@HorizontalPager
             }
             val offset = pagerState.getOffsetDistanceInPages(page)
             SlideshowPage(

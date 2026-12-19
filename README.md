@@ -13,15 +13,15 @@ An offline photo gallery for Android 11 and newer.
 ## Gallery
 
 - Browse a timeline or albums. Search on-device by date, type, size, and more.
-- Edit a photo, or organize it with favorites, tags, captions, and archive.
-- Find duplicates and clear out old screenshots. Revisit memories or make a collage.
-- Keep private files in the encrypted Vault. Export and restore with `.rayavault`.
+- Pin and sort albums or arrange them yourself. Edit photos with presets, or organize with favorites, tags, captions, and archive.
+- Compress a photo to a smaller WebP copy. Make a collage with mixed layouts and five aspect ratios.
+- Keep private files in the encrypted Vault. Optional [sensitive preview blur](docs/SENSITIVE-PREVIEWS.md) runs on-device after importing a supported model.
 
 **Bagikan Aman** removes supported metadata from a copy. **Aman+** can also resize and convert it. Neither changes your original. Video metadata and marks baked into the pixels aren't removed.
 
 ## Updates and permissions
 
-Nightly is the signed prerelease channel. Milestone builds, when available, appear under [Releases](https://github.com/bobbyfch/raya-gallery/releases). Use **Settings → About** to check for updates or download the APK from GitHub. Android may ask you to approve the install.
+Nightly is the signed prerelease channel. Stable builds, when available, appear under [Releases](https://github.com/bobbyfch/raya-gallery/releases). Use **Settings → About** to check for updates or download the APK from GitHub. Android may ask you to approve the install.
 
 No account, ads, analytics, or photo uploads. The app uses the network for its GitHub updater. Media access shows your gallery; optional media location access reads existing GPS tags in your photos. Biometrics unlock the Vault if enabled. See the [Android manifest](app/src/main/AndroidManifest.xml).
 

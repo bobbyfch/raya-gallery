@@ -610,6 +610,8 @@ data class RayaPrefs(
     val searchHistory: List<String> = emptyList(),
     val settings: RayaSettings = RayaSettings(),
     val archived: Set<String> = emptySet(),
+    val albumSort: AlbumSort = AlbumSort.MostItems,
+    val albumOrder: List<Long> = emptyList(),
 )
 
 class PrefsStore(private val context: Context) {
@@ -624,6 +626,8 @@ class PrefsStore(private val context: Context) {
         val shareMode = stringPreferencesKey("share_mode")
         val sortMode = stringPreferencesKey("sort_mode")
         val timelineGrouping = stringPreferencesKey("timeline_grouping")
+        val albumSort = stringPreferencesKey("album_sort")
+        val albumOrder = stringPreferencesKey("album_order")
         val history = stringPreferencesKey("search_history")
         val settings = stringPreferencesKey("settings_v3")
         val archived = stringSetPreferencesKey("archived_uris")
@@ -649,6 +653,8 @@ class PrefsStore(private val context: Context) {
                 ?.split("\n")?.filter { it.isNotBlank() } ?: emptyList(),
             settings = RayaSettings.deserialize(p[Keys.settings]),
             archived = p[Keys.archived] ?: emptySet(),
+            albumSort = AlbumSort.entries.firstOrNull { it.name == p[Keys.albumSort] } ?: AlbumSort.MostItems,
+            albumOrder = decodeAlbumOrder(p[Keys.albumOrder]),
         )
     }
 
@@ -699,6 +705,18 @@ class PrefsStore(private val context: Context) {
 
     suspend fun setSortMode(mode: SortMode) {
         context.dataStore.edit { it[Keys.sortMode] = mode.name }
+    }
+
+    suspend fun setAlbumSort(mode: AlbumSort) {
+        context.dataStore.edit { it[Keys.albumSort] = mode.name }
+    }
+
+    suspend fun moveAlbum(section: List<Long>, source: Long, target: Long) {
+        context.dataStore.edit { prefs ->
+            val current = decodeAlbumOrder(prefs[Keys.albumOrder])
+            val next = moveAlbumOrder(current, section, source, target)
+            if (next != current) prefs[Keys.albumOrder] = next.joinToString(",")
+        }
     }
 
     suspend fun setSettings(settings: RayaSettings) {

@@ -72,6 +72,7 @@ private fun toolIcon(id: String): Int = when (id) {
     "memories" -> R.drawable.ic_memories
     "slideshow" -> R.drawable.ic_slideshow
     "collage" -> R.drawable.ic_dashboard
+    "compress" -> R.drawable.ic_raya_compress
     else -> R.drawable.ic_build
 }
 
@@ -87,7 +88,8 @@ private fun toolSubtitle(id: String): String? = when (id) {
     "vault" -> t("Locked with PIN or biometrics", "Dikunci PIN atau biometrik")
     "privacy" -> t("Check location and AI labels", "Cek lokasi dan label AI")
     "memories" -> t("Around this day in past years", "Sekitar tanggal ini di tahun lalu")
-    "collage" -> t("Combine 2–9 photos", "Gabungkan 2–9 foto")
+    "collage" -> t("Grid and free arrangements", "Grid dan susunan bebas")
+    "compress" -> t("Save a smaller copy", "Simpan salinan lebih kecil")
     else -> null
 }
 
@@ -97,6 +99,7 @@ fun ToolsScreen(vm: RayaViewModel, onOpenTool: (String) -> Unit) {
     val trashed by vm.trashed.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     var showPrivacy by remember { mutableStateOf(false) }
+    var showCompress by remember { mutableStateOf(false) }
 
     val archived = prefs.archived
     val favorites = prefs.favorites
@@ -116,7 +119,7 @@ fun ToolsScreen(vm: RayaViewModel, onOpenTool: (String) -> Unit) {
         LazyColumn(
             Modifier.widthIn(max = 900.dp).fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(15.dp),
         ) {
             item(key = "tools-title") {
                 Text(
@@ -151,8 +154,11 @@ fun ToolsScreen(vm: RayaViewModel, onOpenTool: (String) -> Unit) {
                                             hapticsEnabled = prefs.settings.haptics,
                                             hapticIntensity = prefs.settings.hapticIntensity,
                                         ) {
-                                            if (entry.id == "privacy") showPrivacy = true
-                                            else onOpenTool(entry.id)
+                                            when (entry.id) {
+                                                "privacy" -> showPrivacy = true
+                                                "compress" -> showCompress = true
+                                                else -> onOpenTool(entry.id)
+                                            }
                                         }
                                     }
                                 }
@@ -166,6 +172,7 @@ fun ToolsScreen(vm: RayaViewModel, onOpenTool: (String) -> Unit) {
         }
     }
 
+    if (showCompress) CompressPhotoDialog(item = null, onDismiss = { showCompress = false }, onSaved = { vm.reload() })
     if (showPrivacy) PrivacyDashboardDialog(items = items, onDismiss = { showPrivacy = false })
 }
 
@@ -181,22 +188,21 @@ private fun ToolTile(
     val interaction = remember(entry.id) { MutableInteractionSource() }
     val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(if (featured) 24.dp else 16.dp)
+    val shape = RoundedCornerShape(if (featured) 24.dp else 13.dp)
     val foreground = if (featured) colors.onPrimaryContainer else colors.onSurface
 
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = if (featured) 82.dp else 64.dp)
+            .heightIn(min = if (featured) 74.dp else 54.dp)
             .pressScale(interaction, pressedScale = 0.985f)
             .clip(shape)
             .background(if (featured) colors.primaryContainer else colors.surfaceContainer)
-            .border(1.dp, colors.outlineVariant.copy(alpha = 0.42f), shape)
             .clickable(interactionSource = interaction, indication = ripple(), role = Role.Button) {
                 if (hapticsEnabled) haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = false))
                 onClick()
             }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
