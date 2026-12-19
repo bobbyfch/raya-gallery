@@ -43,7 +43,11 @@ import com.limaraya.raya.data.searchMedia
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.RayaIcon
-import com.limaraya.raya.ui.components.SelectionBar
+import com.limaraya.raya.data.SelectionActionId
+import com.limaraya.raya.ui.components.RegisterSelection
+import com.limaraya.raya.ui.components.SelectionAction
+import com.limaraya.raya.ui.components.SelectionBarState
+import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.ShareSheet
 import com.limaraya.raya.ui.components.rememberMediaRequestLauncher
 import com.limaraya.raya.ui.components.trashRequest
@@ -56,6 +60,9 @@ import kotlinx.coroutines.withContext
 fun SearchScreen(
     vm: RayaViewModel,
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
+    onSelectionChange: (SelectionBarState?) -> Unit = {},
+    onSlideshow: (List<MediaItem>) -> Unit = {},
+    onCollage: (List<MediaItem>) -> Unit = {},
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -66,7 +73,8 @@ fun SearchScreen(
     var query by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf("")
     }
-    var shareItems by remember { mutableStateOf<List<MediaItem>?>(null) }
+    val shareItemsState = remember { mutableStateOf<List<MediaItem>?>(null) }
+    var shareItems by shareItemsState
     // Pencarian fuzzy 4.808 item tidak lagi di main thread per
     // keystroke: debounce singkat + Dispatchers.Default, hasil lama
     // tetap tampil sampai hasil baru siap.
@@ -98,6 +106,73 @@ fun SearchScreen(
             vm.reload()
         }
     }
+
+    // Seleksi hasil cari bermorph di bar bawah tunggal Home.
+    val latestResults by androidx.compose.runtime.rememberUpdatedState(results)
+    val latestOnSlideshow by androidx.compose.runtime
+        .rememberUpdatedState(onSlideshow)
+    val latestOnCollage by androidx.compose.runtime
+        .rememberUpdatedState(onCollage)
+    val selectionActions = remember(vm, context, launchRequest) {
+        listOf(
+            SelectionAction(
+                SelectionActionId.Bagikan, R.drawable.ic_share, "Bagikan",
+            ) { shareItemsState.value = vm.selectedItems(latestResults) },
+            SelectionAction(
+                SelectionActionId.Favorit, R.drawable.ic_favorite, "Favorit",
+            ) {
+                vm.setFavoritesFor(vm.selectedItems(latestResults), favorite = true)
+                vm.clearSelection()
+            },
+            SelectionAction(
+                SelectionActionId.Arsip, R.drawable.ic_archive, "Arsip",
+            ) {
+                vm.setArchivedFor(vm.selectedItems(latestResults), archived = true)
+                vm.clearSelection()
+            },
+            SelectionAction(
+                SelectionActionId.Hapus, R.drawable.ic_delete, "Hapus",
+                destructive = true,
+            ) {
+                val chosen = vm.selectedItems(latestResults)
+                if (chosen.isNotEmpty()) {
+                    launchRequest(trashRequest(context, chosen, trash = true))
+                }
+            },
+            SelectionAction(
+                SelectionActionId.PilihSemua, R.drawable.ic_done_all,
+                "Pilih semua",
+            ) { vm.selectAll(latestResults) },
+            SelectionAction(
+                SelectionActionId.Slideshow, R.drawable.ic_slideshow,
+                "Slideshow",
+            ) {
+                latestOnSlideshow(vm.selectedItems(latestResults))
+                vm.clearSelection()
+            },
+            SelectionAction(
+                SelectionActionId.Kolase, R.drawable.ic_dashboard, "Kolase",
+            ) {
+                latestOnCollage(
+                    vm.selectedItems(latestResults).filter { !it.isVideo },
+                )
+                vm.clearSelection()
+            },
+        )
+    }
+    val stableOnClose = remember(vm) { { vm.clearSelection() } }
+    RegisterSelection(
+        state = if (selectedInResults.isEmpty()) {
+            null
+        } else {
+            SelectionBarState(
+                count = selectedInResults.size,
+                onClose = stableOnClose,
+                actions = selectionActions,
+            )
+        },
+        onSelectionChange = onSelectionChange,
+    )
 
     Column(Modifier.fillMaxSize()) {
         Text(
@@ -167,9 +242,15 @@ fun SearchScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             prefs.searchHistory.forEach { past ->
+                                val chipInteraction = remember(past) {
+                                    androidx.compose.foundation.interaction
+                                        .MutableInteractionSource()
+                                }
                                 AssistChip(
                                     onClick = { query = past },
                                     label = { Text(past) },
+                                    interactionSource = chipInteraction,
+                                    modifier = Modifier.pressScale(chipInteraction),
                                 )
                             }
                         }
@@ -199,9 +280,15 @@ fun SearchScreen(
                             ">50mb",
                             "foto bulan ini",
                         ).forEach { example ->
+                            val chipInteraction = remember(example) {
+                                androidx.compose.foundation.interaction
+                                    .MutableInteractionSource()
+                            }
                             AssistChip(
                                 onClick = { query = example },
                                 label = { Text(example) },
+                                interactionSource = chipInteraction,
+                                modifier = Modifier.pressScale(chipInteraction),
                             )
                         }
                     }
@@ -235,8 +322,10 @@ fun SearchScreen(
                                 },
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,
+                                returnKey = vm.pendingReturnKey,
+                                onReturnConsumed = { vm.pendingReturnKey = null },
                                 contentPadding = PaddingValues(
-                                    start = 2.dp, end = 2.dp, top = 2.dp, bottom = 110.dp,
+                                    start = 2.dp, end = 2.dp, top = 2.dp, bottom = 104.dp,
                                 ),
                                 emptyContent = {
                                     EmptyState(
@@ -246,37 +335,6 @@ fun SearchScreen(
                                     )
                                 },
                             )
-                            if (selectedInResults.isNotEmpty()) {
-                                SelectionBar(
-                                    count = selectedInResults.size,
-                                    onClose = vm::clearSelection,
-                                    onSelectAll = { vm.selectAll(results) },
-                                    onShare = {
-                                        if (selectedInResults.isNotEmpty()) {
-                                            shareItems = selectedInResults
-                                        }
-                                    },
-                                    onFavorite = {
-                                        vm.setFavoritesFor(
-                                            selectedInResults, favorite = true,
-                                        )
-                                        vm.clearSelection()
-                                    },
-                                    onTrash = {
-                                        if (selectedInResults.isNotEmpty()) {
-                                            launchRequest(
-                                                trashRequest(
-                                                    context, selectedInResults,
-                                                    trash = true,
-                                                ),
-                                            )
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                )
-                            }
                         }
                     }
                 }

@@ -113,6 +113,8 @@ import com.limaraya.raya.data.clampPanOffset
 import com.limaraya.raya.data.doubleTapZoomTarget
 import com.limaraya.raya.data.pinchZoomOffset
 import com.limaraya.raya.data.readMediaInfo
+import com.limaraya.raya.data.videoPosterSharedElementEnabled
+import com.limaraya.raya.data.viewerSharedElementEnabled
 import com.limaraya.raya.data.zoomOffsetForTap
 import com.limaraya.raya.ui.components.GlassSurface
 import com.limaraya.raya.ui.components.MediaThumb
@@ -121,6 +123,7 @@ import com.limaraya.raya.ui.components.ShareSheet
 import com.limaraya.raya.ui.components.TraceBadge
 import com.limaraya.raya.ui.components.deleteRequest
 import com.limaraya.raya.ui.components.openWith
+import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.rememberMediaRequestLauncher
 import com.limaraya.raya.ui.components.setWallpaper
 import com.limaraya.raya.ui.components.trashRequest
@@ -170,6 +173,12 @@ fun ViewerScreen(
     // Pindah halaman (filmstrip/geser) selalu melepas kunci zoom;
     // dulu zoomed bisa nyangkut true dan pager tidak bisa digeser.
     LaunchedEffect(pagerState.currentPage) { zoomed = false }
+    // Target kembali = halaman yang benar-benar settle, bukan halaman
+    // yang sedang disapu. Grid asal scroll ke item ini sebelum morph.
+    LaunchedEffect(pagerState.settledPage) {
+        vm.viewerCurrentKey =
+            items[pagerState.settledPage.coerceIn(0, items.lastIndex)].key
+    }
     val haptics = LocalHapticFeedback.current
 
     // Sembunyikan system bar saat chrome disembunyikan.
@@ -191,6 +200,24 @@ fun ViewerScreen(
             WindowCompat.getInsetsController(window, window.decorView)
                 .show(WindowInsetsCompat.Type.systemBars())
             vm.pipVideo = null
+        }
+    }
+    // Begitu transisi keluar mulai (back sistem/predictive/tombol/
+    // swipe-down), kembalikan system bar + chrome SEKARANG. Dulu baru
+    // di onDispose sesudah transisi selesai, sehingga konten asal yang
+    // memakai statusBarsPadding melompat di akhir morph.
+    val exitTransition = animatedVisibilityScope?.transition
+    LaunchedEffect(exitTransition?.targetState) {
+        if (exitTransition != null &&
+            exitTransition.targetState !=
+            androidx.compose.animation.EnterExitState.Visible
+        ) {
+            chromeVisible = true
+            val window = activity?.window
+            if (window != null) {
+                WindowCompat.getInsetsController(window, window.decorView)
+                    .show(WindowInsetsCompat.Type.systemBars())
+            }
         }
     }
 
@@ -216,7 +243,10 @@ fun ViewerScreen(
                     translationY = dismissOffset
                     scaleX = contentScale
                     scaleY = contentScale
-                    alpha = bgAlpha
+                    // Tanpa alpha di sini: shared-element dirender di
+                    // overlay lepas dari alpha induk, jadi foto dulu
+                    // berkedip kembali pekat saat morph mulai. Alpha
+                    // cukup di latar hitam di belakangnya.
                 },
         ) {
             HorizontalPager(
@@ -228,14 +258,42 @@ fun ViewerScreen(
             ) { page ->
                 val item = items[page]
                 val isCurrent = page == pagerState.currentPage
+                val isSettled = page == pagerState.settledPage
+                // Shared-element hanya di halaman settle. Dulu mengikuti
+                // currentPage yang flip di tengah swipe (modifier
+                // berpindah saat gestur), ikut zoom (bounds ter-zoom
+                // melompat ke thumbnail), dan menempel di surface video
+                // (frame hitam). Video morph lewat poster thumbnail;
+                // zoom back fade jujur tanpa lompatan bounds.
+                val sharedEnabled = if (item.isVideo) {
+                    videoPosterSharedElementEnabled(isSettled)
+                } else {
+                    viewerSharedElementEnabled(
+                        isSettledPage = isSettled,
+                        isVideo = false,
+                        zoomed = zoomed && isCurrent,
+                    )
+                }
                 val sharedModifier =
-                    if (isCurrent && sharedTransitionScope != null &&
+                    if (sharedEnabled && sharedTransitionScope != null &&
                         animatedVisibilityScope != null
                     ) {
                         with(sharedTransitionScope) {
-                            Modifier.sharedElement(
+                            Modifier.sharedBounds(
                                 rememberSharedContentState(key = "media-${item.key}"),
                                 animatedVisibilityScope = animatedVisibilityScope,
+                                enter = fadeIn(),
+                                exit = fadeOut(),
+                                resizeMode = SharedTransitionScope.ResizeMode
+                                    .scaleToBounds(),
+                                boundsTransform = { _, _ ->
+                                    spring(
+                                        dampingRatio = 0.9f,
+                                        stiffness =
+                                            androidx.compose.animation.core
+                                                .Spring.StiffnessMediumLow,
+                                    )
+                                },
                             )
                         }
                     } else {
@@ -493,10 +551,18 @@ private fun ViewerAction(
     tint: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit,
 ) {
+    val interaction = remember(label) {
+        androidx.compose.foundation.interaction.MutableInteractionSource()
+    }
     Column(
         Modifier
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .pressScale(interaction, pressedScale = 0.90f)
+            .clickable(
+                interactionSource = interaction,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onClick,
+            )
             .padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -1248,6 +1314,17 @@ private fun VideoPage(
             },
         contentAlignment = Alignment.Center,
     ) {
+        // Poster thumbnail selalu di belakang pemutar dan dialah yang
+        // ikut shared-element. Dulu modifier shared menempel di
+        // AndroidView/PlayerView: surface tidak bisa morph, hasilnya
+        // frame hitam berkedip saat back dari video.
+        MediaThumb(
+            item = item,
+            modifier = modifier.fillMaxSize(),
+            contentDescription = item.name,
+            cornerRadius = 0,
+            sizePx = 720,
+        )
         if (isCurrent) {
             AndroidView(
                 factory = { ctx ->
@@ -1259,7 +1336,7 @@ private fun VideoPage(
                 },
                 update = { view -> view.player = player },
                 onRelease = { view -> view.player = null },
-                modifier = modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize(),
             )
             playerError?.let { message ->
                 Text(
@@ -1268,13 +1345,6 @@ private fun VideoPage(
                     modifier = Modifier.padding(32.dp),
                 )
             }
-        } else {
-            MediaThumb(
-                item = item,
-                modifier = Modifier.fillMaxSize(),
-                contentDescription = item.name,
-                cornerRadius = 0,
-            )
         }
 
         indicator?.let { text ->

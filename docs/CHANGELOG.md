@@ -4,10 +4,32 @@ What changed in each version, written for users. GitHub release
 descriptions are taken automatically from the matching version section
 in this file.
 
-## Unreleased — gestures that behave
+## Unreleased — four menus, one bar, smoother motion
 
 In the latest Nightly; these changes become the next milestone
-Release (v0.3.2) only after they are tested on a real device.
+Release (v0.4.0) only after they are tested on a real device.
+
+- Four clear menus: Timeline, Album, Tools, Search. Album is only
+  albums now — Trash, Vault, cleanup, Archive, Favorites, Memories,
+  Slideshow, Collage, and the privacy dashboard moved to the new
+  Tools hub, grouped so everything is one tap away. Nothing was
+  removed; Favorites and Archive are full pages now instead of a
+  filter chip and a small dialog.
+- The bottom bar is slimmer and truly frosted: photos blur behind
+  it as you scroll. When you select photos, the same bar morphs
+  into the selection bar — no more selection actions hiding under
+  the navigation. Share, Favorite, Archive, and Delete are right
+  there; the rest lives in the overflow menu.
+- Motion everywhere, with springs: the active menu pill glides,
+  menus fade and slide in the direction you tapped, buttons and
+  cards press in softly with a light tick. Reduced-motion settings
+  are still honored.
+- New Limaraya type: Manrope for headings, DM Sans for everyday
+  text, a touch of Fraunces italic for accents. Still a small APK.
+- Going back from the viewer is smooth again: after swiping to
+  another photo, Raya returns to that photo's thumbnail instead of
+  jumping, videos no longer flash black on the way back, and the
+  status bar no longer pops in at the end of the transition.
 
 - Selecting photos one by one works again: tap to mark, tap again to
   unmark, and the count always matches what you see.

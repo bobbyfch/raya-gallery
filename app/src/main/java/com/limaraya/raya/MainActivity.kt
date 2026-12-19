@@ -11,10 +11,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +48,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,32 +59,47 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
+import kotlinx.coroutines.launch
+import com.limaraya.raya.data.AppLock
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.MotionMode
+import com.limaraya.raya.data.RayaTab
+import com.limaraya.raya.data.SelectionActionId
+import com.limaraya.raya.data.tabTransitionDirection
 import com.limaraya.raya.feature.albums.AlbumDetailScreen
 import com.limaraya.raya.feature.albums.AlbumsScreen
-import com.limaraya.raya.data.AppLock
 import com.limaraya.raya.feature.albums.TrashScreen
 import com.limaraya.raya.feature.cleanup.CleanupScreen
 import com.limaraya.raya.feature.memories.CollageScreen
 import com.limaraya.raya.feature.memories.MemoriesScreen
 import com.limaraya.raya.feature.memories.SlideshowScreen
-import com.limaraya.raya.feature.vault.VaultScreen
 import com.limaraya.raya.feature.search.SearchScreen
 import com.limaraya.raya.feature.settings.SettingsScreen
 import com.limaraya.raya.feature.timeline.TimelineScreen
+import com.limaraya.raya.feature.tools.CollectionScreen
+import com.limaraya.raya.feature.tools.ToolsScreen
+import com.limaraya.raya.feature.vault.VaultScreen
 import com.limaraya.raya.feature.viewer.ViewerScreen
 import com.limaraya.raya.ui.components.FlowerMotif
-import com.limaraya.raya.ui.components.GlassSurface
-import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.RayaBottomBar
+import com.limaraya.raya.ui.components.SelectionAction
+import com.limaraya.raya.ui.components.SelectionBarState
+import com.limaraya.raya.ui.components.backdropSource
+import com.limaraya.raya.ui.components.motionSpec
 import com.limaraya.raya.ui.components.openAppSettings
+import com.limaraya.raya.ui.components.rememberBackdropState
+import com.limaraya.raya.ui.theme.LocalMotionMode
 import com.limaraya.raya.ui.theme.RayaTheme
 
 private sealed interface Route : NavKey {
     data object Home : Route
     data class AlbumDetail(val bucketId: Long) : Route
     data object Trash : Route
+    data object Favorites : Route
+    data object Archive : Route
     data object Viewer : Route
     data object Settings : Route
     data object Vault : Route
@@ -85,10 +109,38 @@ private sealed interface Route : NavKey {
     data object Collage : Route
 }
 
-private enum class HomeTab(val label: String, val icon: Int) {
-    Timeline("Timeline", R.drawable.ic_grid_view),
-    Albums("Album", R.drawable.ic_photo_album),
-    Search("Cari", R.drawable.ic_search),
+/**
+ * Transisi antar rute. Ke/dari Viewer: fade saja — morph
+ * shared-element yang membawa gerak; slide/scale layar penuh bawaan
+ * NavDisplay dulu bertarung dengan morph dan bikin kedip/lompat saat
+ * back. Rute lain: shared-axis geser+fade halus. Predictive back
+ * memakai bentuk yang sama, progresnya digerakkan gestur sistem.
+ */
+private fun routeTransition(
+    scope: AnimatedContentTransitionScope<Scene<Route>>,
+    motion: MotionMode,
+    pop: Boolean,
+): ContentTransform {
+    val toViewer = scope.targetState.key == Route.Viewer
+    val fromViewer = scope.initialState.key == Route.Viewer
+    val duration = when (motion) {
+        MotionMode.Mati -> 0
+        MotionMode.Ringan -> 140
+        MotionMode.Penuh -> 260
+    }
+    return if (toViewer || fromViewer) {
+        fadeIn(tween(duration)) togetherWith fadeOut(tween(duration))
+    } else if (pop) {
+        (slideInHorizontally(tween(duration)) { -it / 8 } +
+            fadeIn(tween(duration))) togetherWith
+            (slideOutHorizontally(tween(duration)) { it / 6 } +
+                fadeOut(tween(duration)))
+    } else {
+        (slideInHorizontally(tween(duration)) { it / 6 } +
+            fadeIn(tween(duration))) togetherWith
+            (slideOutHorizontally(tween(duration)) { -it / 8 } +
+                fadeOut(tween(duration)))
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -140,6 +192,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+
 private fun requiredPermissions(): Array<String> = when {
     Build.VERSION.SDK_INT >= 34 -> arrayOf(
         Manifest.permission.READ_MEDIA_IMAGES,
@@ -168,13 +221,14 @@ private fun hasMediaPermission(context: android.content.Context): Boolean {
     }
 }
 
+
 @Composable
 private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMime: String? = null) {
     val context = LocalContext.current
     val activity = context as ComponentActivity
     var granted by remember { mutableStateOf(hasMediaPermission(context)) }
     var askedOnce by remember { mutableStateOf(false) }
-    var tab by remember { mutableStateOf(HomeTab.Timeline) }
+    var tab by remember { mutableStateOf(RayaTab.Timeline) }
     val backStack = remember { mutableStateListOf<Route>(Route.Home) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -268,8 +322,32 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
         backStack.add(Route.Viewer)
     }
 
+    fun openSlideshow(list: List<MediaItem>) {
+        if (list.isEmpty()) return
+        vm.setSlideshowItems(list)
+        backStack.add(Route.Slideshow)
+    }
+
+    fun openCollage(list: List<MediaItem>) {
+        vm.setCollageItems(list)
+        backStack.add(Route.Collage)
+    }
+
     fun pop() {
-        if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+        if (backStack.size <= 1) return
+        val leaving = backStack.last()
+        val below = backStack[backStack.lastIndex - 1]
+        if (leaving == Route.Viewer) {
+            // Grid asal scroll ke item yang terakhir dibuka di viewer
+            // sebelum morph kembali (akar glitch back sesudah swipe).
+            // Hanya rute grid yang mengonsumsi; rute lain fade saja.
+            vm.pendingReturnKey = when (below) {
+                Route.Home, is Route.AlbumDetail,
+                Route.Favorites, Route.Archive -> vm.viewerCurrentKey
+                else -> null
+            }
+        }
+        backStack.removeAt(backStack.lastIndex)
     }
 
     val allItems by vm.items.collectAsState()
@@ -302,131 +380,159 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
         }
     }
 
+    val motion = LocalMotionMode.current
     SharedTransitionLayout {
         NavDisplay(
             backStack = backStack,
             onBack = { pop() },
             sharedTransitionScope = this,
+            transitionSpec = { routeTransition(this, motion, pop = false) },
+            popTransitionSpec = { routeTransition(this, motion, pop = true) },
+            predictivePopTransitionSpec = { _ ->
+                routeTransition(this, motion, pop = true)
+            },
             entryProvider = entryProvider {
                 entry<Route.Home> {
                     val animatedScope = LocalNavAnimatedContentScope.current
+                    // Seleksi permukaan aktif untuk morph bar bawah.
+                    // Hanya perubahan hitungan/null yang diteruskan agar
+                    // pendaftaran ulang tiap recompose tidak berputar.
+                    var selectionState by remember {
+                        mutableStateOf<SelectionBarState?>(null)
+                    }
+                    val onSelectionChange: (SelectionBarState?) -> Unit =
+                        remember {
+                            { next ->
+                                if (next?.count != selectionState?.count ||
+                                    (next == null) != (selectionState == null)
+                                ) {
+                                    selectionState = next
+                                }
+                            }
+                        }
+                    val vmSelected by vm.selected.collectAsState()
+                    val backdrop = rememberBackdropState()
+                    // Transisi antar menu: fade-through + geser shared-axis
+                    // searah urutan tab, tanpa mengkomposisi dua grid.
+                    var previousTab by remember { mutableStateOf(tab) }
+                    val tabAlpha = remember { Animatable(1f) }
+                    val tabOffset = remember { Animatable(0f) }
+                    LaunchedEffect(tab) {
+                        if (previousTab != tab) {
+                            val direction = tabTransitionDirection(previousTab, tab)
+                            previousTab = tab
+                            if (motion != MotionMode.Mati) {
+                                tabAlpha.snapTo(0.35f)
+                                tabOffset.snapTo(direction * 42f)
+                                launchTabAnimation(tabAlpha, tabOffset, motion)
+                            }
+                        }
+                    }
                     Box(
                         Modifier
                             .fillMaxSize()
                             .statusBarsPadding(),
                     ) {
-                        when (tab) {
-                            HomeTab.Timeline -> TimelineScreen(
-                                vm = vm,
-                                onOpenViewer = ::openViewer,
-                                onOpenSettings = { backStack.add(Route.Settings) },
-                                sharedTransitionScope = this@SharedTransitionLayout,
-                                animatedVisibilityScope = animatedScope,
-                            )
-                            HomeTab.Albums -> AlbumsScreen(
-                                vm = vm,
-                                onOpenAlbum = { bucketId ->
-                                    vm.clearSelection()
-                                    backStack.add(Route.AlbumDetail(bucketId))
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .backdropSource(backdrop)
+                                .graphicsLayer {
+                                    alpha = tabAlpha.value
+                                    translationX = tabOffset.value
                                 },
-                                onOpenTrash = {
-                                    vm.clearSelection()
-                                    backStack.add(Route.Trash)
-                                },
-                                onOpenVault = { backStack.add(Route.Vault) },
-                                onOpenCleanup = { backStack.add(Route.Cleanup) },
-                                onOpenMemories = { backStack.add(Route.Memories) },
-                                onOpenViewer = ::openViewer,
-                                onSlideshow = { list ->
-                                    vm.setSlideshowItems(list)
-                                    backStack.add(Route.Slideshow)
-                                },
-                                onCollage = { list ->
-                                    vm.setCollageItems(list)
-                                    backStack.add(Route.Collage)
-                                },
-                            )
-                            HomeTab.Search -> SearchScreen(
-                                vm = vm,
-                                onOpenViewer = ::openViewer,
-                                sharedTransitionScope = this@SharedTransitionLayout,
-                                animatedVisibilityScope = animatedScope,
-                            )
+                        ) {
+                            when (tab) {
+                                RayaTab.Timeline -> TimelineScreen(
+                                    vm = vm,
+                                    onOpenViewer = ::openViewer,
+                                    onOpenSettings = {
+                                        backStack.add(Route.Settings)
+                                    },
+                                    onSelectionChange = onSelectionChange,
+                                    onSlideshow = ::openSlideshow,
+                                    onCollage = ::openCollage,
+                                    sharedTransitionScope =
+                                        this@SharedTransitionLayout,
+                                    animatedVisibilityScope = animatedScope,
+                                )
+                                RayaTab.Album -> AlbumsScreen(
+                                    vm = vm,
+                                    onOpenAlbum = { bucketId ->
+                                        vm.clearSelection()
+                                        backStack.add(
+                                            Route.AlbumDetail(bucketId),
+                                        )
+                                    },
+                                    onOpenViewer = ::openViewer,
+                                    onSlideshow = ::openSlideshow,
+                                )
+                                RayaTab.Tools -> ToolsScreen(
+                                    vm = vm,
+                                    onOpenTool = { id ->
+                                        vm.clearSelection()
+                                        when (id) {
+                                            "trash" -> backStack.add(Route.Trash)
+                                            "archive" ->
+                                                backStack.add(Route.Archive)
+                                            "favorites" ->
+                                                backStack.add(Route.Favorites)
+                                            "settings" ->
+                                                backStack.add(Route.Settings)
+                                            "cleanup" ->
+                                                backStack.add(Route.Cleanup)
+                                            "vault" -> backStack.add(Route.Vault)
+                                            "memories" ->
+                                                backStack.add(Route.Memories)
+                                            "slideshow" -> openSlideshow(
+                                                allItems.filter {
+                                                    !it.trashed &&
+                                                        it.key !in prefs.archived
+                                                },
+                                            )
+                                            "collage" -> openCollage(
+                                                allItems.filter { !it.isVideo },
+                                            )
+                                            // "privacy" ditangani dialog Tools.
+                                        }
+                                    },
+                                )
+                                RayaTab.Cari -> SearchScreen(
+                                    vm = vm,
+                                    onOpenViewer = ::openViewer,
+                                    onSelectionChange = onSelectionChange,
+                                    onSlideshow = ::openSlideshow,
+                                    onCollage = ::openCollage,
+                                    sharedTransitionScope =
+                                        this@SharedTransitionLayout,
+                                    animatedVisibilityScope = animatedScope,
+                                )
+                            }
                         }
-                        GlassSurface(
+                        RayaBottomBar(
+                            tab = tab,
+                            onTab = { next ->
+                                if (next != tab) {
+                                    vm.clearSelection()
+                                    selectionState = null
+                                    tab = next
+                                }
+                            },
+                            selection = if (vmSelected.isEmpty()) {
+                                null
+                            } else {
+                                selectionState
+                            },
+                            showLabels = prefs.settings.bottomBarLabels,
+                            largeTargets = prefs.settings.largeTouchTargets,
+                            hapticsEnabled = prefs.settings.haptics,
+                            hapticIntensity = prefs.settings.hapticIntensity,
+                            backdrop = backdrop,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
-                                .padding(horizontal = 44.dp, vertical = 14.dp)
-                                .fillMaxWidth(),
-                            cornerRadius = 32.dp,
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement =
-                                    androidx.compose.foundation.layout.Arrangement
-                                        .SpaceEvenly,
-                            ) {
-                                HomeTab.entries.forEach { option ->
-                                    val selectedTab = tab == option
-                                    Column(
-                                        Modifier
-                                            .padding(
-                                                horizontal = 18.dp,
-                                                vertical = if (
-                                                    prefs.settings.largeTouchTargets
-                                                ) {
-                                                    8.dp
-                                                } else {
-                                                    4.dp
-                                                },
-                                            ),
-                                        horizontalAlignment =
-                                            Alignment.CenterHorizontally,
-                                    ) {
-                                        androidx.compose.material3.IconButton(
-                                            onClick = {
-                                                vm.clearSelection()
-                                                tab = option
-                                            },
-                                            modifier = Modifier.size(
-                                                if (prefs.settings.largeTouchTargets) {
-                                                    56.dp
-                                                } else {
-                                                    48.dp
-                                                },
-                                            ),
-                                        ) {
-                                            RayaIcon(
-                                                option.icon,
-                                                contentDescription = option.label,
-                                                modifier = Modifier.size(25.dp),
-                                                tint = if (selectedTab) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme
-                                                        .onSurfaceVariant
-                                                },
-                                            )
-                                        }
-                                        if (prefs.settings.bottomBarLabels) Text(
-                                            option.label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (selectedTab) {
-                                                FontWeight.SemiBold
-                                            } else {
-                                                FontWeight.Normal
-                                            },
-                                            color = if (selectedTab) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                        )
                     }
                 }
                 entry<Route.AlbumDetail> { route ->
@@ -441,6 +547,8 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             bucketId = route.bucketId,
                             onBack = { pop() },
                             onOpenViewer = ::openViewer,
+                            onSlideshow = ::openSlideshow,
+                            onCollage = ::openCollage,
                             sharedTransitionScope = this@SharedTransitionLayout,
                             animatedVisibilityScope = animatedScope,
                         )
@@ -459,6 +567,79 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                         )
                     }
                 }
+                entry<Route.Favorites> {
+                    val animatedScope = LocalNavAnimatedContentScope.current
+                    val items = remember(allItems, prefs.favorites) {
+                        allItems.filter { it.key in prefs.favorites }
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding(),
+                    ) {
+                        CollectionScreen(
+                            vm = vm,
+                            title = "Favorit",
+                            subtitle = "ditandai hati",
+                            emptyTitle = "Belum ada favorit",
+                            emptyMessage = "Tandai foto dengan hati saat " +
+                                "membukanya, atau lewat seleksi banyak item.",
+                            items = items,
+                            collectionAction = SelectionAction(
+                                SelectionActionId.Favorit,
+                                R.drawable.ic_favorite, "Lepas",
+                            ) {
+                                vm.setFavoritesFor(
+                                    vm.selectedItems(items), favorite = false,
+                                )
+                                vm.clearSelection()
+                            },
+                            onBack = { pop() },
+                            onOpenViewer = ::openViewer,
+                            onSlideshow = ::openSlideshow,
+                            onCollage = ::openCollage,
+                            sharedTransitionScope = this@SharedTransitionLayout,
+                            animatedVisibilityScope = animatedScope,
+                        )
+                    }
+                }
+                entry<Route.Archive> {
+                    val animatedScope = LocalNavAnimatedContentScope.current
+                    val items = remember(allItems, prefs.archived) {
+                        allItems.filter { it.key in prefs.archived }
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding(),
+                    ) {
+                        CollectionScreen(
+                            vm = vm,
+                            title = "Arsip",
+                            subtitle = "tersembunyi dari timeline",
+                            emptyTitle = "Arsip kosong",
+                            emptyMessage = "Arsip menyembunyikan item dari " +
+                                "timeline tanpa menghapusnya. Arsipkan lewat " +
+                                "seleksi di timeline atau panel Info viewer.",
+                            items = items,
+                            collectionAction = SelectionAction(
+                                SelectionActionId.Arsip,
+                                R.drawable.ic_archive, "Keluarkan",
+                            ) {
+                                vm.setArchivedFor(
+                                    vm.selectedItems(items), archived = false,
+                                )
+                                vm.clearSelection()
+                            },
+                            onBack = { pop() },
+                            onOpenViewer = ::openViewer,
+                            onSlideshow = ::openSlideshow,
+                            onCollage = ::openCollage,
+                            sharedTransitionScope = this@SharedTransitionLayout,
+                            animatedVisibilityScope = animatedScope,
+                        )
+                    }
+                }
                 entry<Route.Viewer> {
                     val animatedScope = LocalNavAnimatedContentScope.current
                     ViewerScreen(
@@ -469,7 +650,6 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                     )
                 }
                 entry<Route.Vault> {
-                    val allItems by vm.items.collectAsState()
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -488,7 +668,6 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                     }
                 }
                 entry<Route.Cleanup> {
-                    val allItems by vm.items.collectAsState()
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -502,7 +681,6 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                     }
                 }
                 entry<Route.Memories> {
-                    val allItems by vm.items.collectAsState()
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -512,10 +690,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             items = allItems,
                             onBack = { pop() },
                             onOpenViewer = ::openViewer,
-                            onSlideshow = { list ->
-                                vm.setSlideshowItems(list)
-                                backStack.add(Route.Slideshow)
-                            },
+                            onSlideshow = ::openSlideshow,
                         )
                     }
                 }
@@ -552,6 +727,17 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                 }
             },
         )
+    }
+}
+
+private suspend fun launchTabAnimation(
+    alpha: Animatable<Float, *>,
+    offset: Animatable<Float, *>,
+    motion: MotionMode,
+) {
+    kotlinx.coroutines.coroutineScope {
+        launch { alpha.animateTo(1f, motionSpec(motion)) }
+        launch { offset.animateTo(0f, motionSpec(motion)) }
     }
 }
 

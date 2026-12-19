@@ -38,7 +38,7 @@ Settings, or read the [manifest](app/src/main/AndroidManifest.xml).
 | **Nightly** | Built automatically from the latest code. Newest features, may contain bugs | [Nightly prerelease](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly) |
 | **Release** | Tagged `vX.Y.Z` milestone builds, tested on a real device | Coming with the first milestone |
 
-Every build is a single signed APK, under 5 MB, for Android 11 and
+Every build is a single signed APK, under 6 MB, for Android 11 and
 newer. Nightly and Release builds share one signing key and install
 over each other, so switching channels never costs your data.
 
@@ -66,11 +66,13 @@ yet, so Raya says so plainly instead of pretending.
 
 ## The gallery itself
 
-- **Browse** — timeline with date groups, pinch to change columns,
-  fast-scroll date scrubber, albums, favorites, archive, smart albums,
-  trash with restore
-- **View** — shared-element transitions, predictive back, swipe-down
-  to close, filmstrip, full EXIF panel
+- **Browse** — four menus (Timeline, Album, Tools, Search): timeline
+  with date groups, pinch to change columns, fast-scroll date
+  scrubber, albums and smart albums; everything that is not an album
+  lives in the Tools hub
+- **View** — shared-element transitions that return to the photo you
+  actually swiped to, predictive back, swipe-down to close,
+  filmstrip, full EXIF panel
 - **Video** — Media3 playback with seek, picture-in-picture, and
   gesture volume/brightness
 - **Search** — plain words, on-device: "video last week", ">50mb",
@@ -87,6 +89,10 @@ yet, so Raya says so plainly instead of pretending.
 
 The interface is currently in Indonesian; English/Indonesian bilingual
 support is on the roadmap.
+
+Type is Manrope (headings), DM Sans (interface), and Fraunces italic
+(accents), bundled under the SIL Open Font License 1.1 — see
+[docs/licenses](docs/licenses).
 
 ## Privacy model
 

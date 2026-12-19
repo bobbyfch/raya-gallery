@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -54,18 +55,19 @@ import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.Album
 import com.limaraya.raya.data.MediaItem
-import com.limaraya.raya.data.PrivacyReport
 import com.limaraya.raya.data.SmartAlbum
 import com.limaraya.raya.data.evalSmartAlbum
-import com.limaraya.raya.data.formatSize
-import com.limaraya.raya.data.scanPrivacy
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.hapticType
 import com.limaraya.raya.ui.components.rememberGridGestureModifier
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
-import com.limaraya.raya.ui.components.SelectionBar
+import com.limaraya.raya.data.SelectionActionId
+import com.limaraya.raya.ui.components.RouteSelectionBar
+import com.limaraya.raya.ui.components.SelectionAction
+import com.limaraya.raya.ui.components.SelectionBarState
+import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.ShareSheet
 import com.limaraya.raya.ui.components.deleteRequest
 import com.limaraya.raya.ui.components.rememberMediaRequestLauncher
@@ -77,31 +79,25 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
+/**
+ * Tab Album: HANYA album — album pintar + folder perangkat.
+ * Sampah, Vault, Memories, Bersih-bersih, Arsip, Privasi, Kolase
+ * pindah ke hub Tools (gelombang 1); tidak ada fitur yang hilang,
+ * katalognya diuji di ChromeLogicTest.
+ */
 fun AlbumsScreen(
     vm: RayaViewModel,
     onOpenAlbum: (Long) -> Unit,
-    onOpenTrash: () -> Unit,
-    onOpenVault: () -> Unit = {},
-    onOpenCleanup: () -> Unit = {},
-    onOpenMemories: () -> Unit = {},
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit = { _, _ -> },
     onSlideshow: (List<MediaItem>) -> Unit = {},
-    onCollage: (List<MediaItem>) -> Unit = {},
 ) {
     val albums by vm.albums.collectAsStateWithLifecycle()
-    val trashed by vm.trashed.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val allItems by vm.items.collectAsStateWithLifecycle()
     val smartAlbums by vm.smartAlbums.collectAsStateWithLifecycle()
     val itemMeta by vm.itemMeta.collectAsStateWithLifecycle()
-    var showArchive by remember { mutableStateOf(false) }
-    var showPrivacy by remember { mutableStateOf(false) }
     var showNewSmart by remember { mutableStateOf(false) }
     var openSmart by remember { mutableStateOf<SmartAlbum?>(null) }
-    // Filter ribuan item hanya saat sumbernya berubah, bukan tiap recompose.
-    val archivedItems = remember(allItems, prefs.archived) {
-        allItems.filter { it.key in prefs.archived }
-    }
     val visible = remember(albums) { albums.filter { !it.hidden } }
     val hidden = remember(albums) { albums.filter { it.hidden } }
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
@@ -170,86 +166,11 @@ fun AlbumsScreen(
                 .fillMaxSize()
                 .then(albumPinchModifier),
             contentPadding = PaddingValues(
-                start = 16.dp, end = 16.dp, top = 10.dp, bottom = 110.dp,
+                start = 16.dp, end = 16.dp, top = 10.dp, bottom = 104.dp,
             ),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }, key = "trash-entry") {
-                Surface(
-                    onClick = onOpenTrash,
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RayaIcon(
-                            R.drawable.ic_delete,
-                            contentDescription = null,
-                            modifier = Modifier.size(26.dp),
-                        )
-                        Spacer(Modifier.size(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Sampah",
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Text(
-                                if (trashed.isEmpty()) {
-                                    "Kosong"
-                                } else {
-                                    "${trashed.size} item · dihapus permanen " +
-                                        "otomatis oleh Android"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        RayaIcon(
-                            R.drawable.ic_keyboard_arrow_down,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            }
-            item(span = { GridItemSpan(maxLineSpan) }, key = "raya-tiles") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        RayaTile(
-                            Modifier.weight(1f), R.drawable.ic_shield,
-                            "Vault", "Terenkripsi, PIN/biometrik", onOpenVault,
-                        )
-                        RayaTile(
-                            Modifier.weight(1f), R.drawable.ic_history,
-                            "Memories", "Hari ini tahun lalu", onOpenMemories,
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        RayaTile(
-                            Modifier.weight(1f), R.drawable.ic_done_all,
-                            "Bersih-bersih", "Duplikat & file besar", onOpenCleanup,
-                        )
-                        RayaTile(
-                            Modifier.weight(1f), R.drawable.ic_visibility_off,
-                            "Arsip", "${archivedItems.size} item tersembunyi",
-                        ) { showArchive = true }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        RayaTile(
-                            Modifier.weight(1f), R.drawable.ic_verified_user,
-                            "Privasi", "Jejak GPS & label AI",
-                        ) { showPrivacy = true }
-                        RayaTile(
-                            Modifier.weight(1f), R.drawable.ic_photo,
-                            "Kolase", "Gabung 2–9 foto",
-                        ) { onCollage(allItems.filter { !it.isVideo }) }
-                    }
-                }
-            }
             if (prefs.settings.showSmartAlbums) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "smart-header") {
                     Row(
@@ -352,44 +273,6 @@ fun AlbumsScreen(
         }
     }
 
-    if (showArchive) {
-        AlertDialog(
-            onDismissRequest = { showArchive = false },
-            title = { Text("Arsip") },
-            text = {
-                if (archivedItems.isEmpty()) {
-                    Text("Belum ada item diarsipkan. Arsip menyembunyikan item " +
-                        "dari timeline tanpa menghapusnya.")
-                } else {
-                    Column {
-                        Text("${archivedItems.size} item. Ketuk untuk membuka, " +
-                            "keluarkan dari arsip lewat panel Info di viewer.")
-                        Spacer(Modifier.height(10.dp))
-                        archivedItems.take(12).forEach { item ->
-                            TextButton(onClick = {
-                                showArchive = false
-                                onOpenViewer(archivedItems, item)
-                            }) {
-                                Text(
-                                    item.name, maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showArchive = false }) { Text("Tutup") }
-            },
-        )
-    }
-    if (showPrivacy) {
-        PrivacyDashboardDialog(
-            items = allItems,
-            onDismiss = { showPrivacy = false },
-        )
-    }
     if (showNewSmart) {
         var name by remember { mutableStateOf("") }
         var query by remember { mutableStateOf("") }
@@ -479,87 +362,6 @@ fun AlbumsScreen(
     }
 }
 
-@Composable
-private fun RayaTile(
-    modifier: Modifier,
-    icon: Int,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = modifier,
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            RayaIcon(icon, contentDescription = null, modifier = Modifier.size(26.dp))
-            Spacer(Modifier.height(8.dp))
-            Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-            )
-        }
-    }
-}
-
-@Composable
-private fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    var report by remember { mutableStateOf<PrivacyReport?>(null) }
-    var progress by remember { mutableStateOf(0 to items.size) }
-    androidx.compose.runtime.LaunchedEffect(items) {
-        report = scanPrivacy(context, items) { done, total -> progress = done to total }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Dashboard privasi") },
-        text = {
-            val r = report
-            if (r == null) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    Text("Memindai lokal ${progress.first}/${progress.second} item…")
-                    Text(
-                        "Pemindaian hanya membaca header file di perangkat ini.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Total dipindai: ${r.scanned} dari ${r.total} item")
-                    Text("Ber-GPS: ${r.withGps} item")
-                    Text("Berlabel AI/C2PA: ${r.withAiLabel} item")
-                    if (r.perAlbum.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text("Album paling banyak jejak:",
-                            fontWeight = FontWeight.SemiBold)
-                        r.perAlbum.forEach { (name, count) ->
-                            Text("• $name — $count item")
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Bagikan lewat mode Aman/Aman+ untuk mengirim salinan " +
-                            "tanpa jejak. Ukuran library: " +
-                            formatSize(items.sumOf { it.sizeBytes }) + ".",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Tutup") }
-        },
-    )
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AlbumCell(
@@ -570,8 +372,15 @@ private fun AlbumCell(
     onToggleHide: (Long) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    val cellInteraction = remember(album.bucketId) {
+        androidx.compose.foundation.interaction.MutableInteractionSource()
+    }
     Column(
-        Modifier.combinedClickable(
+        Modifier
+            .pressScale(cellInteraction, pressedScale = 0.97f)
+            .combinedClickable(
+            interactionSource = cellInteraction,
+            indication = androidx.compose.material3.ripple(),
             onClick = { onOpen(album.bucketId) },
             onLongClick = { menu = true },
         ),
@@ -680,6 +489,8 @@ fun AlbumDetailScreen(
     bucketId: Long,
     onBack: () -> Unit,
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
+    onSlideshow: (List<MediaItem>) -> Unit = {},
+    onCollage: (List<MediaItem>) -> Unit = {},
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -747,8 +558,11 @@ fun AlbumDetailScreen(
                 },
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
+                returnKey = vm.pendingReturnKey,
+                onReturnConsumed = { vm.pendingReturnKey = null },
                 contentPadding = PaddingValues(
-                    start = 2.dp, end = 2.dp, top = 2.dp, bottom = 110.dp,
+                    start = 2.dp, end = 2.dp, top = 2.dp,
+                    bottom = if (selected.isNotEmpty()) 104.dp else 24.dp,
                 ),
                 emptyContent = {
                     EmptyState(
@@ -758,31 +572,73 @@ fun AlbumDetailScreen(
                 },
             )
             }
-            if (selected.isNotEmpty()) {
-                SelectionBar(
-                    count = selected.size,
-                    onClose = vm::clearSelection,
-                    onSelectAll = { vm.selectAll(items) },
-                    onShare = { shareItems = vm.selectedItems(items) },
-                    onFavorite = {
-                        vm.setFavoritesFor(vm.selectedItems(items), favorite = true)
-                        vm.clearSelection()
-                    },
-                    onTrash = {
-                        val chosen = vm.selectedItems(items)
-                        if (chosen.isNotEmpty()) {
-                            launchRequest(trashRequest(context, chosen, trash = true))
-                        }
-                    },
-                    onArchive = {
-                        vm.setArchivedFor(vm.selectedItems(items), archived = true)
-                        vm.clearSelection()
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                )
+            val selectedItems = remember(items, selected) {
+                vm.selectedItems(items)
             }
+            RouteSelectionBar(
+                state = if (selectedItems.isEmpty()) {
+                    null
+                } else {
+                    SelectionBarState(
+                        count = selectedItems.size,
+                        onClose = vm::clearSelection,
+                        actions = listOf(
+                            SelectionAction(
+                                SelectionActionId.Bagikan, R.drawable.ic_share,
+                                "Bagikan",
+                            ) { shareItems = selectedItems },
+                            SelectionAction(
+                                SelectionActionId.Favorit,
+                                R.drawable.ic_favorite, "Favorit",
+                            ) {
+                                vm.setFavoritesFor(selectedItems, favorite = true)
+                                vm.clearSelection()
+                            },
+                            SelectionAction(
+                                SelectionActionId.Arsip, R.drawable.ic_archive,
+                                "Arsip",
+                            ) {
+                                vm.setArchivedFor(selectedItems, archived = true)
+                                vm.clearSelection()
+                            },
+                            SelectionAction(
+                                SelectionActionId.Hapus, R.drawable.ic_delete,
+                                "Hapus", destructive = true,
+                            ) {
+                                launchRequest(
+                                    trashRequest(
+                                        context, selectedItems, trash = true,
+                                    ),
+                                )
+                            },
+                            SelectionAction(
+                                SelectionActionId.PilihSemua,
+                                R.drawable.ic_done_all, "Pilih semua",
+                            ) { vm.selectAll(items) },
+                            SelectionAction(
+                                SelectionActionId.Slideshow,
+                                R.drawable.ic_slideshow, "Slideshow",
+                            ) {
+                                onSlideshow(selectedItems)
+                                vm.clearSelection()
+                            },
+                            SelectionAction(
+                                SelectionActionId.Kolase,
+                                R.drawable.ic_dashboard, "Kolase",
+                            ) {
+                                onCollage(selectedItems.filter { !it.isVideo })
+                                vm.clearSelection()
+                            },
+                        ),
+                    )
+                },
+                hapticsEnabled = prefs.settings.haptics,
+                hapticIntensity = prefs.settings.hapticIntensity,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            )
         }
     }
     shareItems?.let { chosen ->
@@ -868,7 +724,8 @@ fun TrashScreen(
                     vm.dragSelect(trashed, anchor, current, isStart)
                 },
                 contentPadding = PaddingValues(
-                    start = 2.dp, end = 2.dp, top = 2.dp, bottom = 110.dp,
+                    start = 2.dp, end = 2.dp, top = 2.dp,
+                    bottom = if (selected.isNotEmpty()) 104.dp else 24.dp,
                 ),
                 emptyContent = {
                     EmptyState(
@@ -878,46 +735,60 @@ fun TrashScreen(
                 },
             )
             }
-            if (selected.isNotEmpty()) {
-                val chosen = remember(trashed, selected) { vm.selectedItems(trashed) }
-                val daysLeft = remember(chosen) {
-                    chosen.minOfOrNull { it.trashExpiresSec }
-                        ?.takeIf { it > 0 }
-                        ?.let {
-                            TimeUnit.SECONDS.toDays(
-                                it - System.currentTimeMillis() / 1000,
-                            ).coerceAtLeast(0)
-                        }
-                }
-                Column(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                ) {
-                    if (daysLeft != null && prefs.settings.trashShowDaysLeft) {
-                        Text(
-                            "Sisa ±$daysLeft hari sebelum dihapus permanen",
-                            Modifier.padding(bottom = 8.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            val chosen = remember(trashed, selected) { vm.selectedItems(trashed) }
+            val daysLeft = remember(chosen) {
+                chosen.minOfOrNull { it.trashExpiresSec }
+                    ?.takeIf { it > 0 }
+                    ?.let {
+                        TimeUnit.SECONDS.toDays(
+                            it - System.currentTimeMillis() / 1000,
+                        ).coerceAtLeast(0)
                     }
-                    TrashSelectionBar(
-                        count = selected.size,
-                        onClose = vm::clearSelection,
-                        onRestore = {
-                            if (chosen.isNotEmpty()) {
-                                launchRequest(trashRequest(context, chosen, trash = false))
-                            }
-                        },
-                        onDeleteForever = {
-                            if (chosen.isNotEmpty()) {
-                                launchRequest(deleteRequest(context, chosen))
-                            }
-                        },
-                    )
-                }
             }
+            RouteSelectionBar(
+                state = if (chosen.isEmpty()) {
+                    null
+                } else {
+                    SelectionBarState(
+                        count = chosen.size,
+                        onClose = vm::clearSelection,
+                        subtitle = if (
+                            daysLeft != null && prefs.settings.trashShowDaysLeft
+                        ) {
+                            "Sisa ±$daysLeft hari"
+                        } else {
+                            null
+                        },
+                        actions = listOf(
+                            SelectionAction(
+                                SelectionActionId.Pulihkan,
+                                R.drawable.ic_restore_from_trash, "Pulihkan",
+                            ) {
+                                launchRequest(
+                                    trashRequest(context, chosen, trash = false),
+                                )
+                            },
+                            SelectionAction(
+                                SelectionActionId.HapusPermanen,
+                                R.drawable.ic_delete_forever, "Hapus",
+                                destructive = true,
+                            ) {
+                                launchRequest(deleteRequest(context, chosen))
+                            },
+                            SelectionAction(
+                                SelectionActionId.PilihSemua,
+                                R.drawable.ic_done_all, "Pilih semua",
+                            ) { vm.selectAll(trashed) },
+                        ),
+                    )
+                },
+                hapticsEnabled = prefs.settings.haptics,
+                hapticIntensity = prefs.settings.hapticIntensity,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            )
         }
     }
 
@@ -945,52 +816,5 @@ fun TrashScreen(
                 TextButton(onClick = { confirmEmpty = false }) { Text("Batal") }
             },
         )
-    }
-}
-
-@Composable
-private fun TrashSelectionBar(
-    count: Int,
-    onClose: () -> Unit,
-    onRestore: () -> Unit,
-    onDeleteForever: () -> Unit,
-) {
-    com.limaraya.raya.ui.components.GlassSurface(
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 30.dp,
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onClose) {
-                RayaIcon(R.drawable.ic_close, contentDescription = "Tutup seleksi")
-            }
-            Text(
-                "$count terpilih",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onRestore) {
-                RayaIcon(
-                    R.drawable.ic_restore_from_trash,
-                    contentDescription = null,
-                    modifier = Modifier.size(19.dp),
-                )
-                Spacer(Modifier.size(6.dp))
-                Text("Pulihkan")
-            }
-            TextButton(onClick = onDeleteForever) {
-                RayaIcon(
-                    R.drawable.ic_delete_forever,
-                    contentDescription = null,
-                    modifier = Modifier.size(19.dp),
-                    tint = MaterialTheme.colorScheme.error,
-                )
-                Spacer(Modifier.size(6.dp))
-                Text("Hapus", color = MaterialTheme.colorScheme.error)
-            }
-        }
     }
 }

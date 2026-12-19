@@ -43,8 +43,12 @@ import com.limaraya.raya.data.SortMode
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.MediaGrid
+import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.RayaIcon
-import com.limaraya.raya.ui.components.SelectionBar
+import com.limaraya.raya.data.SelectionActionId
+import com.limaraya.raya.ui.components.RegisterSelection
+import com.limaraya.raya.ui.components.SelectionAction
+import com.limaraya.raya.ui.components.SelectionBarState
 import com.limaraya.raya.ui.components.ShareSheet
 import com.limaraya.raya.ui.components.WovenPattern
 import com.limaraya.raya.ui.components.rememberMediaRequestLauncher
@@ -56,6 +60,9 @@ fun TimelineScreen(
     vm: RayaViewModel,
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
     onOpenSettings: () -> Unit,
+    onSelectionChange: (SelectionBarState?) -> Unit = {},
+    onSlideshow: (List<MediaItem>) -> Unit = {},
+    onCollage: (List<MediaItem>) -> Unit = {},
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -66,7 +73,8 @@ fun TimelineScreen(
     val selected by vm.selected.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
-    var shareItems by remember { mutableStateOf<List<MediaItem>?>(null) }
+    val shareItemsState = remember { mutableStateOf<List<MediaItem>?>(null) }
+    var shareItems by shareItemsState
     var sortMenu by remember { mutableStateOf(false) }
 
     val launchRequest = rememberMediaRequestLauncher { ok ->
@@ -75,6 +83,75 @@ fun TimelineScreen(
             vm.reload()
         }
     }
+
+    // Seleksi didaftarkan ke bar bawah tunggal di Home: bar yang sama
+    // bermorph jadi selection bar, tidak ada bar kedua menumpuk.
+    // Handler stabil, membaca daftar terbaru lewat rememberUpdatedState.
+    val latestItems by androidx.compose.runtime.rememberUpdatedState(items)
+    val latestOnSlideshow by androidx.compose.runtime
+        .rememberUpdatedState(onSlideshow)
+    val latestOnCollage by androidx.compose.runtime
+        .rememberUpdatedState(onCollage)
+    val selectionActions = remember(vm, context, launchRequest) {
+        listOf(
+            SelectionAction(
+                SelectionActionId.Bagikan, R.drawable.ic_share, "Bagikan",
+            ) { shareItemsState.value = vm.selectedItems(latestItems) },
+            SelectionAction(
+                SelectionActionId.Favorit, R.drawable.ic_favorite, "Favorit",
+            ) {
+                vm.setFavoritesFor(vm.selectedItems(latestItems), favorite = true)
+                vm.clearSelection()
+            },
+            SelectionAction(
+                SelectionActionId.Arsip, R.drawable.ic_archive, "Arsip",
+            ) {
+                vm.setArchivedFor(vm.selectedItems(latestItems), archived = true)
+                vm.clearSelection()
+            },
+            SelectionAction(
+                SelectionActionId.Hapus, R.drawable.ic_delete, "Hapus",
+                destructive = true,
+            ) {
+                val chosen = vm.selectedItems(latestItems)
+                if (chosen.isNotEmpty()) {
+                    launchRequest(trashRequest(context, chosen, trash = true))
+                }
+            },
+            SelectionAction(
+                SelectionActionId.PilihSemua, R.drawable.ic_done_all,
+                "Pilih semua",
+            ) { vm.selectAll(latestItems) },
+            SelectionAction(
+                SelectionActionId.Slideshow, R.drawable.ic_slideshow,
+                "Slideshow",
+            ) {
+                latestOnSlideshow(vm.selectedItems(latestItems))
+                vm.clearSelection()
+            },
+            SelectionAction(
+                SelectionActionId.Kolase, R.drawable.ic_dashboard, "Kolase",
+            ) {
+                latestOnCollage(
+                    vm.selectedItems(latestItems).filter { !it.isVideo },
+                )
+                vm.clearSelection()
+            },
+        )
+    }
+    val stableOnClose = remember(vm) { { vm.clearSelection() } }
+    RegisterSelection(
+        state = if (selected.isEmpty()) {
+            null
+        } else {
+            SelectionBarState(
+                count = selected.size,
+                onClose = stableOnClose,
+                actions = selectionActions,
+            )
+        },
+        onSelectionChange = onSelectionChange,
+    )
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -145,9 +222,15 @@ fun TimelineScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             MediaFilter.entries.forEach { option ->
+                val chipInteraction = remember(option) {
+                    androidx.compose.foundation.interaction
+                        .MutableInteractionSource()
+                }
                 FilterChip(
                     selected = filter == option,
                     onClick = { vm.setFilter(option) },
+                    interactionSource = chipInteraction,
+                    modifier = Modifier.pressScale(chipInteraction),
                     label = { Text(option.label) },
                     leadingIcon = {
                         RayaIcon(
@@ -195,8 +278,10 @@ fun TimelineScreen(
                     },
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
+                    returnKey = vm.pendingReturnKey,
+                    onReturnConsumed = { vm.pendingReturnKey = null },
                     contentPadding = PaddingValues(
-                        start = 2.dp, end = 2.dp, top = 2.dp, bottom = 110.dp,
+                        start = 2.dp, end = 2.dp, top = 2.dp, bottom = 104.dp,
                     ),
                     emptyContent = {
                         EmptyState(
@@ -218,31 +303,6 @@ fun TimelineScreen(
                     },
                 )
                 }
-            }
-            if (selected.isNotEmpty()) {
-                SelectionBar(
-                    count = selected.size,
-                    onClose = vm::clearSelection,
-                    onSelectAll = { vm.selectAll(items) },
-                    onShare = { shareItems = vm.selectedItems(items) },
-                    onFavorite = {
-                        vm.setFavoritesFor(vm.selectedItems(items), favorite = true)
-                        vm.clearSelection()
-                    },
-                    onTrash = {
-                        val chosen = vm.selectedItems(items)
-                        if (chosen.isNotEmpty()) {
-                            launchRequest(trashRequest(context, chosen, trash = true))
-                        }
-                    },
-                    onArchive = {
-                        vm.setArchivedFor(vm.selectedItems(items), archived = true)
-                        vm.clearSelection()
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                )
             }
         }
     }

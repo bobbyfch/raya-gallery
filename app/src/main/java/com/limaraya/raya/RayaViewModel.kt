@@ -122,6 +122,18 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     var viewerStartIndex: Int = 0
         private set
 
+    /**
+     * Item yang sedang tampil di viewer (halaman settle terakhir).
+     * Dipakai saat back: grid asal scroll ke thumbnail item ini dulu
+     * sebelum morph, bukan kembali ke posisi scroll lama (glitch lama:
+     * sesudah swipe, thumbnail target di luar viewport sehingga
+     * shared-element tidak punya tujuan dan foto hilang di tengah).
+     */
+    var viewerCurrentKey: String? = null
+
+    /** Kunci item yang grid asal harus tuju saat viewer ditutup. */
+    var pendingReturnKey: String? = null
+
     /** Untuk PiP: video yang sedang diputar di viewer (null bila tidak ada). */
     @Volatile
     var pipVideo: MediaItem? = null
@@ -298,6 +310,8 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     fun openViewer(list: List<MediaItem>, item: MediaItem) {
         viewerItems = list
         viewerStartIndex = list.indexOfFirst { it.key == item.key }.coerceAtLeast(0)
+        viewerCurrentKey = item.key
+        pendingReturnKey = null
     }
 
     // --- Seleksi ---

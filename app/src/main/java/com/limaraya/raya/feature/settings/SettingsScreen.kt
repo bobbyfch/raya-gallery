@@ -89,6 +89,7 @@ import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.mosaicAspectRatio
 import com.limaraya.raya.data.resetSection
 import com.limaraya.raya.ui.components.FlowerMotif
+import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.WovenPattern
 import com.limaraya.raya.ui.theme.RayaTheme
@@ -1580,14 +1581,20 @@ private fun SwitchRow(
     minHeight: Dp,
     onChange: (Boolean) -> Unit,
 ) {
+    val interaction = remember(title) {
+        androidx.compose.foundation.interaction.MutableInteractionSource()
+    }
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = minHeight)
+            .pressScale(interaction, pressedScale = 0.99f)
             .toggleable(
                 value = checked,
                 enabled = enabled,
                 role = Role.Switch,
+                interactionSource = interaction,
+                indication = androidx.compose.material3.ripple(),
                 onValueChange = onChange,
             )
             .padding(horizontal = 18.dp, vertical = 12.dp),
@@ -1688,11 +1695,18 @@ private fun <T> ChoiceRow(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             allOptions.forEach { (value, label) ->
+                val chipInteraction = remember(label) {
+                    androidx.compose.foundation.interaction
+                        .MutableInteractionSource()
+                }
                 FilterChip(
                     selected = value == selected,
                     onClick = { onSelect(value) },
                     enabled = enabled,
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    interactionSource = chipInteraction,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .pressScale(chipInteraction),
                     label = { Text(label, maxLines = 1, softWrap = false) },
                     leadingIcon = if (value == selected) {
                         {
@@ -1769,11 +1783,17 @@ private fun ActionRow(
     ) {
         Column(Modifier.weight(1f)) { RowTitle(title, desc, enabled) }
         Spacer(Modifier.width(14.dp))
+        val buttonInteraction = remember(title) {
+            androidx.compose.foundation.interaction.MutableInteractionSource()
+        }
         if (destructive) {
             OutlinedButton(
                 onClick = onClick,
                 enabled = enabled,
-                modifier = Modifier.heightIn(min = 48.dp),
+                interactionSource = buttonInteraction,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .pressScale(buttonInteraction),
             ) {
                 Text(buttonLabel, color = MaterialTheme.colorScheme.error, maxLines = 1)
             }
@@ -1781,7 +1801,10 @@ private fun ActionRow(
             Button(
                 onClick = onClick,
                 enabled = enabled,
-                modifier = Modifier.heightIn(min = 48.dp),
+                interactionSource = buttonInteraction,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .pressScale(buttonInteraction),
             ) {
                 Text(buttonLabel, maxLines = 1)
             }
@@ -2230,6 +2253,7 @@ private fun LivePreview(
                         listOf(
                             R.drawable.ic_grid_view to "Timeline",
                             R.drawable.ic_photo_album to "Album",
+                            R.drawable.ic_build to "Tools",
                             R.drawable.ic_search to "Cari",
                         ).forEachIndexed { index, (icon, label) ->
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {

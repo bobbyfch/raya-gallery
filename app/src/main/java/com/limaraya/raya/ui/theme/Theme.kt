@@ -20,10 +20,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.sp
+import com.limaraya.raya.R
 import com.limaraya.raya.data.AccentMode
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaSettings
@@ -77,16 +81,74 @@ private val RayaShapes = Shapes(
     extraLarge = RoundedCornerShape(34.dp),
 )
 
+/**
+ * Font guidelines Limaraya (Ruang 1.0 Final), dibundel lokal OFL 1.1
+ * (lisensi di docs/licenses + assets/licenses), subset latin agar APK
+ * tetap kecil — total ±350 KB untuk tujuh berkas:
+ * - Manrope: display & judul.
+ * - DM Sans: body & UI.
+ * - Fraunces italic: HANYA aksen kecil (tagline), bukan body.
+ */
+val ManropeFamily = FontFamily(
+    Font(R.font.manrope_semibold, FontWeight.SemiBold),
+    Font(R.font.manrope_bold, FontWeight.Bold),
+    Font(R.font.manrope_extrabold, FontWeight.ExtraBold),
+)
+
+val DmSansFamily = FontFamily(
+    Font(R.font.dm_sans_regular, FontWeight.Normal),
+    Font(R.font.dm_sans_medium, FontWeight.Medium),
+    Font(R.font.dm_sans_bold, FontWeight.Bold),
+)
+
+/** Aksen italic kecil saja (mis. tagline About/Tools), jangan body. */
+val FrauncesAccentFamily = FontFamily(
+    Font(
+        R.font.fraunces_italic_medium,
+        FontWeight.Medium,
+        FontStyle.Italic,
+    ),
+)
+
+private fun displayStyle(
+    size: Int,
+    lineHeight: Int,
+    weight: FontWeight = FontWeight.Bold,
+) = TextStyle(
+    fontFamily = ManropeFamily,
+    fontSize = size.sp,
+    lineHeight = lineHeight.sp,
+    fontWeight = weight,
+    letterSpacing = (-0.2).sp,
+)
+
+private fun bodyStyle(
+    size: Int,
+    lineHeight: Int,
+    weight: FontWeight = FontWeight.Normal,
+) = TextStyle(
+    fontFamily = DmSansFamily,
+    fontSize = size.sp,
+    lineHeight = lineHeight.sp,
+    fontWeight = weight,
+)
+
 private val RayaTypography = Typography(
-    headlineMedium = TextStyle(
-        fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold,
-    ),
-    titleLarge = TextStyle(
-        fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold,
-    ),
-    titleMedium = TextStyle(
-        fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold,
-    ),
+    displayLarge = displayStyle(56, 62, FontWeight.ExtraBold),
+    displayMedium = displayStyle(44, 50, FontWeight.ExtraBold),
+    displaySmall = displayStyle(36, 42, FontWeight.ExtraBold),
+    headlineLarge = displayStyle(32, 38),
+    headlineMedium = displayStyle(28, 34),
+    headlineSmall = displayStyle(24, 30),
+    titleLarge = displayStyle(21, 27),
+    titleMedium = displayStyle(16, 22, FontWeight.SemiBold),
+    titleSmall = bodyStyle(14, 20, FontWeight.Bold),
+    bodyLarge = bodyStyle(16, 24),
+    bodyMedium = bodyStyle(14, 20),
+    bodySmall = bodyStyle(12, 17),
+    labelLarge = bodyStyle(14, 20, FontWeight.Medium),
+    labelMedium = bodyStyle(12, 16, FontWeight.Medium),
+    labelSmall = bodyStyle(11, 15, FontWeight.Medium),
 )
 
 /** Reduced motion sistem: skala animasi 0 di Pengaturan pengembang/aksesibilitas. */

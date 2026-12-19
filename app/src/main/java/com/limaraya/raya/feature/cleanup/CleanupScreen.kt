@@ -60,7 +60,11 @@ import com.limaraya.raya.data.dayLabel
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.ui.components.EmptyState
-import com.limaraya.raya.ui.components.GlassSurface
+import com.limaraya.raya.data.SelectionActionId
+import com.limaraya.raya.ui.components.RouteSelectionBar
+import com.limaraya.raya.ui.components.pressScale
+import com.limaraya.raya.ui.components.SelectionAction
+import com.limaraya.raya.ui.components.SelectionBarState
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.rememberMediaRequestLauncher
@@ -260,10 +264,16 @@ fun CleanupScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             CleanupTab.entries.forEach { entry ->
+                val chipInteraction = remember(entry) {
+                    androidx.compose.foundation.interaction
+                        .MutableInteractionSource()
+                }
                 FilterChip(
                     selected = tab == entry,
                     onClick = { tab = entry },
                     label = { Text(entry.label) },
+                    interactionSource = chipInteraction,
+                    modifier = Modifier.pressScale(chipInteraction),
                 )
             }
         }
@@ -518,49 +528,26 @@ fun CleanupScreen(
             }
         }
 
-        if (selectedItems.isNotEmpty()) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            ) {
-                GlassSurface(Modifier.fillMaxWidth()) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "${selectedItems.size} dipilih",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                "Membebaskan ${formatSize(selectedSize)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        TextButton(onClick = { selectedKeys = emptySet() }) {
-                            Text("Batal pilih")
-                        }
-                        Button(onClick = { showConfirm = true }) {
-                            RayaIcon(
-                                R.drawable.ic_delete,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("Ke sampah")
-                        }
-                    }
-                }
-            }
-        }
+        RouteSelectionBar(
+            state = if (selectedItems.isEmpty()) {
+                null
+            } else {
+                SelectionBarState(
+                    count = selectedItems.size,
+                    onClose = { selectedKeys = emptySet() },
+                    subtitle = "Membebaskan ${formatSize(selectedSize)}",
+                    actions = listOf(
+                        SelectionAction(
+                            SelectionActionId.Hapus, R.drawable.ic_delete,
+                            "Ke sampah", destructive = true,
+                        ) { showConfirm = true },
+                    ),
+                )
+            },
+            modifier = Modifier
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        )
     }
 
     if (showConfirm) {

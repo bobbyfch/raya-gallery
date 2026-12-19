@@ -117,6 +117,9 @@ fun MediaGrid(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     contentPadding: PaddingValues = PaddingValues(2.dp),
     settings: RayaSettings = RayaSettings(),
+    /** Item tujuan kembali dari viewer; grid scroll ke sana sebelum morph. */
+    returnKey: String? = null,
+    onReturnConsumed: () -> Unit = {},
     emptyContent: @Composable () -> Unit,
 ) {
     if (items.isEmpty()) {
@@ -153,6 +156,26 @@ fun MediaGrid(
         out
     }
     val gridState = rememberLazyGridState()
+    // Kembali dari viewer: pastikan thumbnail item yang terakhir dibuka
+    // terkomposisi (scroll snap bila di luar layar) SEBELUM morph
+    // shared-element berjalan. Dulu grid diam di posisi lama; sesudah
+    // swipe foto di viewer, target morph tidak ada dan foto hilang di
+    // tengah jalan lalu grid muncul melompat (glitch back laporan Bobby).
+    LaunchedEffect(returnKey, entries) {
+        val key = returnKey ?: return@LaunchedEffect
+        val entryIndex = entries.indexOfFirst {
+            it is GridEntry.Cell && it.item.key == key
+        }
+        if (entryIndex >= 0) {
+            val visible = gridState.layoutInfo.visibleItemsInfo
+                .any { it.index == entryIndex }
+            if (!visible) {
+                val viewportH = gridState.layoutInfo.viewportSize.height
+                gridState.scrollToItem(entryIndex, -(viewportH / 3))
+            }
+        }
+        onReturnConsumed()
+    }
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -408,9 +431,23 @@ private fun GridCell(
         val sharedModifier =
             if (sharedTransitionScope != null && animatedVisibilityScope != null) {
                 with(sharedTransitionScope) {
-                    Modifier.sharedElement(
+                    Modifier.sharedBounds(
                         rememberSharedContentState(key = "media-${item.key}"),
                         animatedVisibilityScope = animatedVisibilityScope,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        // ScaleToBounds: konten diskalakan ke bounds,
+                        // bukan di-remeasure (Crop grid vs Fit viewer
+                        // dulu melompat di tengah morph).
+                        resizeMode = SharedTransitionScope.ResizeMode
+                            .scaleToBounds(),
+                        boundsTransform = { _, _ ->
+                            androidx.compose.animation.core.spring(
+                                dampingRatio = 0.9f,
+                                stiffness = androidx.compose.animation.core
+                                    .Spring.StiffnessMediumLow,
+                            )
+                        },
                     )
                 }
             } else {

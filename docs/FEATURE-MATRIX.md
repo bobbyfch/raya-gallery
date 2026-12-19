@@ -26,6 +26,52 @@ Prinsip penapis setiap fitur:
 3. Menambah >1 MB? Harus membuktikan nilainya, atau jadi paket opsional.
 4. Duplikat fungsi app lain di HP? Cukup intent/share, jangan bangun ulang.
 
+## Riset pembanding (dicek 19 Des 2026)
+
+Adaptasi orisinal saja — tidak menyalin kode/aset siapa pun.
+
+| App | Versi dicek | Kuat di | Adopsi / tolak untuk Raya |
+|---|---|---|---|
+| Aves | 1.15.14 (5–11 Des 2026) | Metadata/C2PA dalam, navigasi koleksi/tag | Adopsi: kedalaman metadata & detail berkelompok. Tolak: UI utilitarian padat |
+| Fossify Gallery | 1.14.3 (21 Nov 2026, commit 15 Des) | Editor bawaan, privasi nol internet, UI sederhana | Adopsi: tesis privasi + kesederhanaan. Tolak: motion seadanya |
+| Ente Photos | 1.3.71 (7 Des 2026) | E2E/cloud, timeline bersih | Adopsi: rasa timeline bersih. Tolak: cloud/akun |
+| Immich | v3.4.2 (18 Nov 2026) | Self-host, detail/search rapi | Adopsi: pola detail & search. Tolak: server wajib |
+| Iris Gallery | 0.9.9 (17–23 Nov 2026) | Compose offline, editor+EXIF+vault, 8,2 MB | Adopsi: bukti Compose offline ringkas bisa lengkap. Target ukuran Raya tetap di bawahnya |
+| ReFra | 5.2.2 (4 Okt 2026) | Compose modern, kategori AI/panorama | Adopsi: keberanian kategori. Catatan: paling lama tidak update di antara kandidat; tolak ukuran ±110 MB |
+
+Pola platform yang diadopsi: Google Photos (selection mode
+menggantikan chrome bawah, detail sheet geser naik, motion
+shared-element) dan iOS Photos/liquid glass (bar melayang frosted,
+indikator pill bergeser). Benang merah Raya: 4 menu jelas, selection
+morph satu bar, detail berkelompok, editor non-destruktif, motion
+spring halus. Ditolak tetap: cloud/server, akun, izin internet.
+
+## Gelombang 0.4.0 (menuju milestone, tiga gelombang)
+
+Keputusan 19 Des 2026: basis versi naik ke **0.4.0 / versionCode
+400** mulai gelombang 1; rencana lama "v0.4 Pintar (AI opsional)"
+geser ke sesudah milestone ini. Nightly tetap rolling prerelease;
+v0.4.0 hanya ditag sesudah tes perangkat.
+
+- **Gelombang 1 — navigasi, bar, motion, font, glitch back**
+  (dikerjakan 19 Des 2026): menu jadi Timeline/Album/Tools/Cari,
+  Album murni album, non-album pindah hub Tools berkelompok
+  (Kelola/Bersih-bersih/Privasi/Buat & lihat), Favorit & Arsip jadi
+  halaman penuh. Bottom bar liquid glass ramping ±62dp (dari ±84dp)
+  dengan backdrop blur sungguhan (strip bar saja, sepertiga
+  resolusi, RenderEffect API 31+; fallback translusen di API 30),
+  pill indikator spring, selection morph satu wadah di semua
+  permukaan seleksi, motion tekan/chip/kartu/pengaturan menghormati
+  reduce-motion. Font Limaraya Ruang 1.0: Manrope display, DM Sans
+  body/UI, Fraunces italic aksen kecil — OFL 1.1, subset latin
+  ±350 KB total, lisensi di `docs/licenses/` + aset app. Glitch back
+  viewer diperbaiki di akar (target kembali sesudah swipe, poster
+  video menggantikan surface, zoom tidak ikut morph, transisi rute
+  fade untuk viewer, system bar kembali di awal transisi keluar).
+- **Gelombang 2 — berikutnya**: settings split + preview 1:1,
+  dwibahasa EN/ID, About, badge AI, detail foto.
+- **Gelombang 3 — sesudahnya**: editor + filter film + optimasi.
+
 ## Seluruh fitur gallery lain, per kategori
 
 Status: ✅ sudah ada v0.1.0 · 🟢 ambil (inti) · 🟡 paket opsional/nanti ·
@@ -234,8 +280,10 @@ dashboard.
   viewer bisa zoom out lagi (pan lama meng-consume tap), pinch zoom ke
   centroid + snap-back, fast-scroll mengikuti posisi. Berikutnya:
   dwibahasa EN/ID + rombak Pengaturan/menu + About.
-- **v0.4 — Pintar (opsional)**: paket AI unduhan terpisah (search semantik,
-  wajah, kategori, OCR/QR), peta penuh, cast.
+- **v0.4.0 — Navigasi & rasa** (tiga gelombang, lihat bagian
+  "Gelombang 0.4.0" di atas; basis 0.4.0/versionCode 400).
+- **Pintar (opsional, sesudah 0.4.0)**: paket AI unduhan terpisah
+  (search semantik, wajah, kategori, OCR/QR), peta penuh, cast.
 - **v0.5 — Terhubung (opsional)**: sync WebDAV/SMB/Immich sebagai flavor
   terpisah; APK inti tetap nol izin internet selamanya.
 
