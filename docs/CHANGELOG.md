@@ -33,6 +33,11 @@ Release until tested on a real device.
   and can be opened in another app.
 - Animated GIF and WebP play and loop in the grid and viewer.
   Turn it off in Settings → Viewer if you prefer still frames.
+- Settings no longer pins a preview over the list; the preview sits
+  at the top of visual sections and scrolls away. Settings now
+  shows values recommended for your phone (RAM, refresh rate,
+  screen density) with one button to apply them all, and every
+  setting was audited to make sure it actually does something.
 
 ## Earlier nightly — bilingual, smarter badges, photo editor
 

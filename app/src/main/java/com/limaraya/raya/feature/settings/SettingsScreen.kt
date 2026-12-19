@@ -92,6 +92,9 @@ import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.LanguageMode
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaSettings
+import com.limaraya.raya.data.recommendationReasons
+import com.limaraya.raya.data.recommendedSettings
+import com.limaraya.raya.data.DeviceProfile
 import com.limaraya.raya.data.SettingsSection
 import com.limaraya.raya.data.ShareFormat
 import com.limaraya.raya.data.ShareMode
@@ -142,6 +145,58 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
     var columnsOverride by remember { mutableStateOf<Int?>(null) }
     var shareOverride by remember { mutableStateOf<ShareMode?>(null) }
     val s = settingsOverride ?: prefs.settings
+    val context = LocalContext.current
+    val deviceProfile = remember {
+        val am = context.getSystemService(android.app.ActivityManager::class.java)
+        val mem = android.app.ActivityManager.MemoryInfo()
+        am?.getMemoryInfo(mem)
+        val display = context.resources.displayMetrics
+        DeviceProfile(
+            ramGb = mem.totalMem / 1_073_741_824.0,
+            refreshHz = runCatching {
+                (context as? android.app.Activity)?.windowManager
+                    ?.defaultDisplay?.refreshRate ?: 60f
+            }.getOrDefault(60f),
+            densityDpi = display.densityDpi,
+            freeStorageGb = runCatching {
+                android.os.StatFs(context.filesDir.path).availableBytes /
+                    1_073_741_824.0
+            }.getOrDefault(0.0),
+        )
+    }
+    val recommended = remember(s.language, deviceProfile) {
+        recommendedSettings(s, deviceProfile)
+    }
+    // Chip "Recommended" per baris: nilai sekarang sama rekomendasi.
+    val recommendedIds: Set<String> = buildSet {
+        fun addIf(id: String, same: Boolean) { if (same) add(id) }
+        addIf("gif-autoplay", s.gifAutoplay == recommended.gifAutoplay)
+        addIf("batas-cache", s.thumbCacheLimitMb == recommended.thumbCacheLimitMb)
+        addIf("kolom-album", (columnsOverride ?: prefs.columns) == recommended.albumColumns)
+        addIf("gerak-antarmuka", s.motion == recommended.motion)
+        addIf("kurangi-gerak", s.motion == recommended.motion)
+        addIf("amanplus-sisi", s.amanPlusMaxSide == recommended.amanPlusMaxSide)
+        addIf("amanplus-kualitas", s.amanPlusQuality == recommended.amanPlusQuality)
+        addIf("badge-ai", s.badgeAi == recommended.badgeAi)
+        addIf("badge-gps", s.badgeGps == recommended.badgeGps)
+        addIf("badge-durasi", s.badgeDuration == recommended.badgeDuration)
+        addIf("badge-favorit", s.badgeFavorite == recommended.badgeFavorite)
+        addIf("badge-format", s.badgeFormat == recommended.badgeFormat)
+        addIf("hapus-gps", s.stripGps == recommended.stripGps)
+        addIf("hapus-exif", s.stripDeviceExif == recommended.stripDeviceExif)
+        addIf("hapus-xmp", s.stripXmpIptc == recommended.stripXmpIptc)
+        addIf("hapus-label-ai", s.stripAiLabel == recommended.stripAiLabel)
+        addIf("nama-netral", s.stripFileName == recommended.stripFileName)
+        addIf("autoplay-video", s.autoplayVideo == recommended.autoplayVideo)
+        addIf("ulang-video", s.loopVideo == recommended.loopVideo)
+        addIf("haptic", s.haptics == recommended.haptics)
+        addIf("filmstrip", s.showFilmstrip == recommended.showFilmstrip)
+        addIf("label-bilah-bawah", s.bottomBarLabels == recommended.bottomBarLabels)
+        addIf("motif-bunga", s.showMotif == recommended.showMotif)
+        addIf("konfirmasi-hapus", s.confirmPermanentDelete == recommended.confirmPermanentDelete)
+        addIf("simpan-riwayat", s.saveSearchHistory == recommended.saveSearchHistory)
+        addIf("pencarian-lentur", s.fuzzySearch == recommended.fuzzySearch)
+    }
     val effTheme = themeOverride ?: prefs.themeMode
     val effAccent = accentOverride ?: prefs.accentMode
     val effColumns = columnsOverride ?: prefs.columns
@@ -162,7 +217,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
         if (prefs.shareMode == shareOverride) shareOverride = null
     }
     var previewExpanded by rememberSaveable { mutableStateOf(true) }
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var query by rememberSaveable { mutableStateOf("") }
@@ -1388,8 +1442,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
         }
 
         val openSection = sections.firstOrNull { it.id == openSectionId }
-        // Preview punya ruang sendiri hanya di submenu yang visual;
-        // panelnya tetap (sticky) dan bisa di-minimize.
+        // Preview inline di awal submenu visual, ikut scroll pergi
+        // (sticky lama mengganggu, keluhan Bobby).
         val previewSections = setOf("tampilan", "gerak", "viewer", "aksesibilitas")
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -1443,16 +1497,52 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                         section = section,
                         showReset = false,
                         onResetClick = { resetSectionId = section.id },
+                        recommendedIds = recommendedIds,
                     )
                 }
             } else if (openSection == null) {
+                item(key = "rekomendasi") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Column(Modifier.padding(18.dp)) {
+                            Text(
+                                t("Recommended for this phone", "Rekomendasi untuk HP ini"),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            recommendationReasons(deviceProfile).forEach { (en, id) ->
+                                Text(
+                                    "• " + t(en, id),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            androidx.compose.material3.Button(onClick = {
+                                upd { recommended }
+                                setColumnsLocal(recommended.albumColumns)
+                                status = t(
+                                    "Recommended values applied.",
+                                    "Nilai rekomendasi diterapkan.",
+                                )
+                            }) {
+                                Text(t("Apply all recommendations", "Terapkan semua rekomendasi"))
+                            }
+                        }
+                    }
+                }
                 // Menu utama: satu kartu per kategori.
                 items(sections, key = { it.id }) { section ->
                     CategoryCard(section = section) { openSectionId = section.id }
                 }
             } else {
                 if (openSection.id in previewSections) {
-                    stickyHeader(key = "pratinjau-langsung") {
+                    item(key = "pratinjau-langsung") {
                         Box(
                             Modifier
                                 .fillMaxWidth()
@@ -1506,6 +1596,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit) {
                         section = openSection,
                         showReset = openSection.onReset != null,
                         onResetClick = { resetSectionId = openSection.id },
+                        recommendedIds = recommendedIds,
                     )
                 }
             }
@@ -1691,6 +1782,7 @@ private fun SectionCard(
     section: SectionDef,
     showReset: Boolean,
     onResetClick: () -> Unit,
+    recommendedIds: Set<String> = emptySet(),
 ) {
     Surface(
         modifier = Modifier
@@ -1756,7 +1848,20 @@ private fun SectionCard(
                 }
                 // Key per baris: tanpa ini state slider (remember) menempel
                 // pada posisi, bukan barisnya, saat pencarian menyaring daftar.
-                key(row.id) { row.content() }
+                key(row.id) {
+                    Column {
+                        row.content()
+                        if (row.id in recommendedIds) {
+                            Text(
+                                t("✓ Recommended", "✓ Rekomendasi"),
+                                Modifier.padding(start = 18.dp, bottom = 8.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
             }
             Spacer(Modifier.height(6.dp))
         }

@@ -97,6 +97,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
+import coil3.gif.repeatCount
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.limaraya.raya.R
@@ -336,6 +337,7 @@ fun ViewerScreen(
                         item = item,
                         isCurrent = isCurrent,
                         maxZoom = prefs.settings.maxZoom,
+                        animateGif = prefs.settings.gifAutoplay,
                         hapticsEnabled = prefs.settings.haptics,
                         hapticIntensity = prefs.settings.hapticIntensity,
                         doubleTapFavorite =
@@ -1037,6 +1039,7 @@ private fun PhotoPage(
     item: MediaItem,
     isCurrent: Boolean,
     maxZoom: Float = 6f,
+    animateGif: Boolean = true,
     hapticsEnabled: Boolean = true,
     hapticIntensity: Int = 2,
     doubleTapFavorite: Boolean = false,
@@ -1348,10 +1351,11 @@ private fun PhotoPage(
             },
         contentAlignment = Alignment.Center,
     ) {
-        val request = remember(item.uri) {
+        val request = remember(item.uri, animateGif) {
             ImageRequest.Builder(context)
                 .data(item.uri)
                 .crossfade(160)
+                .apply { if (item.isAnimated && animateGif) repeatCount(-1) }
                 // Decode dibatasi 2560px sisi terpanjang: di layar POCO
                 // (1220px) itu >2x lebar layar sehingga zoom tetap
                 // crisp, tapi foto 50MP tidak lagi menelan ratusan MB.
