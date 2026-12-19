@@ -31,6 +31,7 @@ data class MediaItem(
     val relativePath: String = "",
     val trashed: Boolean = false,
     val trashExpiresSec: Long = 0,
+    val volumeName: String = "",
 ) {
     // Dihitung sekali saat konstruksi, bukan tiap akses: key dipakai di
     // key grid, set favorit/seleksi/arsip, dan filter timeline (4.808 item).

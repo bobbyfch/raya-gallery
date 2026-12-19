@@ -191,7 +191,12 @@ data class VaultItem(
     /** True bila file asli diketahui masih ada di library (pengguna
      *  menolak hapus, atau belum terkonfirmasi terhapus). */
     val originalRemaining: Boolean,
+    val albumId: String? = null,
+    val albumLabel: String? = null,
 )
+
+internal fun visibleVaultAlbumMedia(items: List<MediaItem>): List<MediaItem> =
+    vaultAlbumSnapshot(items, MediaItem::key) { isLocalVaultAlbumSource(it.key, it.mimeType, it.trashed) }
 
 object VaultStore {
 
@@ -336,20 +341,29 @@ object VaultStore {
         put("dur", item.durationMs)
         put("video", item.isVideo)
         put("origRemaining", item.originalRemaining)
+        if (item.albumId != null && item.albumLabel != null) {
+            put("albumId", item.albumId)
+            put("albumLabel", item.albumLabel)
+        }
     }
 
-    private fun itemFromJson(obj: JSONObject): VaultItem = VaultItem(
-        id = obj.getString("id"),
-        name = obj.optString("name", "tanpa-nama"),
-        mimeType = obj.optString("mime", "application/octet-stream"),
-        sizeBytes = obj.optLong("size", 0L),
-        dateMs = obj.optLong("dateMs", 0L),
-        width = obj.optInt("w", 0),
-        height = obj.optInt("h", 0),
-        durationMs = obj.optLong("dur", 0L),
-        isVideo = obj.optBoolean("video", false),
-        originalRemaining = obj.optBoolean("origRemaining", false),
-    )
+    private fun itemFromJson(obj: JSONObject): VaultItem {
+        val album = VaultAlbumGroup.fromStored(obj.optString("albumId"), obj.optString("albumLabel"))
+        return VaultItem(
+            id = obj.getString("id"),
+            name = obj.optString("name", "tanpa-nama"),
+            mimeType = obj.optString("mime", "application/octet-stream"),
+            sizeBytes = obj.optLong("size", 0L),
+            dateMs = obj.optLong("dateMs", 0L),
+            width = obj.optInt("w", 0),
+            height = obj.optInt("h", 0),
+            durationMs = obj.optLong("dur", 0L),
+            isVideo = obj.optBoolean("video", false),
+            originalRemaining = obj.optBoolean("origRemaining", false),
+            albumId = album?.id,
+            albumLabel = album?.label,
+        )
+    }
 
     private fun metaToJsonBytes(items: List<VaultItem>): ByteArray {
         val array = JSONArray()
@@ -387,18 +401,16 @@ object VaultStore {
         metaFromJsonBytes(plain).sortedByDescending { it.dateMs }
     }
 
-    /** Tulis metadata atomik: berkas sementara lalu rename. */
-    private fun saveMeta(context: Context, items: List<VaultItem>) {
+    /** Replace only after the encrypted temporary metadata is complete and flushed. */
+    private fun saveMeta(context: Context, items: List<VaultItem>, key: SecretKey = vaultKey()) {
         val tmp = File(vaultDir(context), "meta.tmp")
-        FileOutputStream(tmp).use { out ->
-            encryptStream(
-                ByteArrayInputStream(metaToJsonBytes(items)),
-                out,
-                vaultKey(),
-            )
-        }
-        if (!tmp.renameTo(metaFile(context))) {
-            tmp.copyTo(metaFile(context), overwrite = true)
+        try {
+            FileOutputStream(tmp).use { out ->
+                encryptStream(ByteArrayInputStream(metaToJsonBytes(items)), out, key)
+                out.fd.sync()
+            }
+            if (!tmp.renameTo(metaFile(context))) throw IOException("Vault metadata commit failed")
+        } finally {
             tmp.delete()
         }
     }
@@ -406,38 +418,30 @@ object VaultStore {
     // --- Tambah / hapus / tandai -------------------------------------------
 
     /**
-     * Enkripsi salinan [item] ke vault lalu verifikasi dengan dekripsi
-     * penuh ke sink (tag GCM + ukuran). File asli TIDAK dihapus di sini —
-     * pemanggil meminta hapus asli lewat MediaStore.createDeleteRequest
-     * sesudah fungsi ini sukses. Mengembalikan item vault, atau null
-     * bila gagal (tidak ada sisa berkas setengah jadi yang didaftarkan).
+     * Encrypt and verify the existing per-item format. Keeps the original in the
+     * library. Not visible in the Vault until the encrypted index is committed.
      */
-    fun add(context: Context, item: MediaItem): VaultItem? = synchronized(lock) {
+    private fun stageVerifiedCopy(
+        context: Context,
+        item: MediaItem,
+        key: SecretKey,
+        group: VaultAlbumGroup? = null,
+    ): VaultItem? {
         val id = UUID.randomUUID().toString()
         val tmp = File(vaultDir(context), "$id.tmp")
-        var renamed = false
-        try {
-            val input = context.contentResolver.openInputStream(item.uri)
-                ?: return null
+        return try {
+            val input = context.contentResolver.openInputStream(item.uri) ?: return null
             input.use { stream ->
                 FileOutputStream(tmp).use { out ->
-                    encryptStream(stream, out, vaultKey())
+                    encryptStream(stream, out, key)
                 }
             }
-            // Verifikasi: dekripsi penuh harus lolos tag dan ukurannya cocok.
             val plainSize = FileInputStream(tmp).use { stream ->
-                decryptStream(stream, NullSink, vaultKey())
+                decryptStream(stream, NullSink, key)
             }
-            if (item.sizeBytes > 0 && plainSize != item.sizeBytes) {
-                tmp.delete()
-                return null
-            }
-            if (!tmp.renameTo(itemFile(context, id))) {
-                tmp.delete()
-                return null
-            }
-            renamed = true
-            val vaultItem = VaultItem(
+            if (plainSize <= 0 || (item.sizeBytes > 0 && plainSize != item.sizeBytes)) return null
+            if (!tmp.renameTo(itemFile(context, id))) return null
+            VaultItem(
                 id = id,
                 name = item.name,
                 mimeType = item.mimeType,
@@ -447,18 +451,71 @@ object VaultStore {
                 height = item.height,
                 durationMs = item.durationMs,
                 isVideo = item.isVideo,
-                // Sampai hapus asli terkonfirmasi, anggap asli masih ada.
                 originalRemaining = true,
+                albumId = group?.id,
+                albumLabel = group?.label,
             )
-            saveMeta(context, list(context) + vaultItem)
-            vaultItem
         } catch (_: Exception) {
+            itemFile(context, id).delete()
+            null
+        } finally {
             tmp.delete()
-            // saveMeta gagal sesudah rename: jangan tinggalkan berkas
-            // yatim yang tidak terdaftar di metadata.
-            if (renamed) itemFile(context, id).delete()
+        }
+    }
+
+    /**
+     * Add one item for the existing Vault picker. The caller may make a separate
+     * Android deletion request only after this verified copy is committed.
+     */
+    fun add(context: Context, item: MediaItem): VaultItem? = synchronized(lock) {
+        val key = runCatching { vaultKey() }.getOrNull() ?: return null
+        val existing = runCatching { list(context) }.getOrNull() ?: return null
+        val verified = stageVerifiedCopy(context, item, key) ?: return null
+        try {
+            saveMeta(context, existing + verified, key)
+            verified
+        } catch (_: Exception) {
+            itemFile(context, verified.id).delete()
             null
         }
+    }
+
+    /**
+     * Copy an album snapshot, never move originals. Every copied file passes the
+     * same authenticated verification as a single Vault add. Checkpoints bound
+     * metadata writes and retain prior safe copies if interrupted or disk fills.
+     */
+    internal fun copyAlbum(
+        context: Context,
+        label: String,
+        items: List<MediaItem>,
+        stopRequested: () -> Boolean,
+        onProgress: (VaultAlbumCopyProgress) -> Unit,
+    ): VaultAlbumCopyProgress = synchronized(lock) {
+        val input = visibleVaultAlbumMedia(items)
+        if (input.isEmpty() || stopRequested()) return VaultAlbumCopyProgress(total = input.size)
+        val safeLabel = cleanVaultAlbumLabel(label).ifEmpty { t("Album copy", "Salinan album") }
+        val group = VaultAlbumGroup(UUID.randomUUID().toString(), safeLabel)
+        val key = vaultKey()
+        val index = list(context).toMutableList()
+        runVaultAlbumCopy(
+            input = input,
+            stopRequested = stopRequested,
+            stage = { stageVerifiedCopy(context, it, key, group) },
+            persist = { pending ->
+                val oldSize = index.size
+                index += pending
+                try {
+                    saveMeta(context, index, key)
+                    true
+                } catch (_: Exception) {
+                    index.subList(oldSize, index.size).clear()
+                    false
+                }
+            },
+            rollback = { itemFile(context, it.id).delete() },
+            onProgress = onProgress,
+        )
     }
 
     /** Perbarui status "asli masih di library" sesudah permintaan hapus. */

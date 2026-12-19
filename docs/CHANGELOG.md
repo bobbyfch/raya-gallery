@@ -1,5 +1,12 @@
 # Changelog
 
+## Nightly · 19 Dec 2026 · Collections and navigation
+
+- Collections can follow device folders and include individual photos or videos without duplicating files. Favorites and Trash have their own shortcuts here.
+- Search opens from Timeline. Hold a bottom tab to reorder Timeline, Albums, Collections, and Tools.
+- Select two supported still photos to compare them from the selection menu.
+- Hold a device album to copy it to Vault as one named group after unlocking. Originals stay where they are.
+
 ## Nightly · 19 Dec 2026 · Photo and video finishing
 
 - Compact photo details with a single source row, optional Organize controls, and file actions in the menu.

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -71,6 +72,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
@@ -97,6 +99,7 @@ import com.limaraya.raya.feature.albums.AlbumDetailScreen
 import com.limaraya.raya.feature.albums.AlbumsScreen
 import com.limaraya.raya.feature.albums.TrashScreen
 import com.limaraya.raya.feature.cleanup.CleanupScreen
+import com.limaraya.raya.feature.collections.CollectionsScreen
 import com.limaraya.raya.feature.editor.EditorScreen
 import com.limaraya.raya.feature.memories.CollageScreen
 import com.limaraya.raya.feature.memories.MemoriesScreen
@@ -106,10 +109,14 @@ import com.limaraya.raya.feature.settings.SettingsScreen
 import com.limaraya.raya.feature.timeline.TimelineScreen
 import com.limaraya.raya.feature.tools.CollectionScreen
 import com.limaraya.raya.feature.tools.ToolsScreen
+import com.limaraya.raya.feature.vault.VaultAlbumImport
 import com.limaraya.raya.feature.vault.VaultScreen
+import com.limaraya.raya.feature.viewer.ComparePhotosDialog
 import com.limaraya.raya.feature.viewer.ViewerScreen
+import com.limaraya.raya.feature.viewer.canComparePhotos
 import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.RayaBottomBar
+import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.SelectionAction
 import com.limaraya.raya.ui.components.SelectionBarState
 import com.limaraya.raya.ui.components.backdropSource
@@ -121,6 +128,7 @@ import com.limaraya.raya.ui.theme.RayaTheme
 
 private sealed interface Route : NavKey {
     data object Home : Route
+    data object Search : Route
     data class AlbumDetail(val bucketId: Long) : Route
     data object Trash : Route
     data object Favorites : Route
@@ -260,6 +268,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
     var askedOnce by rememberSaveable { mutableStateOf(false) }
     var tab by remember { mutableStateOf(RayaTab.Timeline) }
     val backStack = remember { mutableStateListOf<Route>(Route.Home) }
+    var pendingVaultAlbum by remember { mutableStateOf<VaultAlbumImport?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -382,13 +391,14 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
         if (backStack.size <= 1) return
         val leaving = backStack.last()
         val below = backStack[backStack.lastIndex - 1]
+        if (leaving == Route.Vault) pendingVaultAlbum = null
         if (leaving == Route.Viewer) {
             // Grid asal scroll ke item yang terakhir dibuka di viewer
             // sebelum morph kembali (akar glitch back sesudah swipe).
             // Hanya rute grid yang mengonsumsi; rute lain fade saja.
             vm.pendingReturnKey = when (below) {
                 Route.Home, is Route.AlbumDetail,
-                Route.Favorites, Route.Archive -> vm.viewerCurrentKey
+                Route.Favorites, Route.Archive, Route.Search -> vm.viewerCurrentKey
                 else -> null
             }
         }
@@ -396,6 +406,19 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
     }
 
     val allItems by vm.items.collectAsState()
+    var compareItems by remember { mutableStateOf<List<MediaItem>?>(null) }
+    fun withCompare(state: SelectionBarState?, chosen: Set<String>): SelectionBarState? {
+        if (state == null || state.count != 2 || chosen.size != 2) return state
+        val snapshot = allItems.filter { it.key in chosen }
+        if (!canComparePhotos(snapshot)) return state
+        return state.copy(
+            actions = state.actions + SelectionAction(
+                SelectionActionId.Bandingkan,
+                R.drawable.ic_photo_album,
+                t("Compare photos", "Bandingkan foto"),
+            ) { compareItems = snapshot },
+        )
+    }
     val libraryLoading by vm.loading.collectAsState()
     var viewHandled by remember { mutableStateOf(false) }
     LaunchedEffect(viewUri, allItems, libraryLoading) {
@@ -427,9 +450,18 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
     }
 
     val motion = LocalMotionMode.current
+    compareItems?.let { snapshot ->
+        ComparePhotosDialog(
+            items = snapshot,
+            isFavorite = { it.key in prefs.favorites },
+            onToggleFavorite = vm::toggleFavorite,
+            onDismiss = { compareItems = null },
+        )
+    }
     SharedTransitionLayout {
         NavDisplay(
             backStack = backStack,
+            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
             onBack = { pop() },
             sharedTransitionScope = this,
             transitionSpec = { routeTransition(this, motion, pop = false) },
@@ -480,7 +512,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                     val tabOffset = remember { Animatable(0f) }
                     LaunchedEffect(tab) {
                         if (previousTab != tab) {
-                            val direction = tabTransitionDirection(previousTab, tab)
+                            val direction = tabTransitionDirection(previousTab, tab, prefs.settings.bottomBarOrder)
                             previousTab = tab
                             if (motion != MotionMode.Mati) {
                                 tabAlpha.snapTo(0.35f)
@@ -523,9 +555,9 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                             onOpenSettings = {
                                                 backStack.add(Route.Settings)
                                             },
-                                            onOpenFavorites = {
+                                            onOpenSearch = {
                                                 vm.clearSelection()
-                                                backStack.add(Route.Favorites)
+                                                backStack.add(Route.Search)
                                             },
                                             onSelectionChange = onSelectionChange,
                                             onSlideshow = ::openSlideshow,
@@ -543,6 +575,14 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                         backStack.add(
                                             Route.AlbumDetail(bucketId),
                                         )
+                                    },
+                                    onAddAlbumToVault = { album ->
+                                        val snapshot = album.items.filterNot { it.trashed }
+                                        if (snapshot.isNotEmpty()) {
+                                            vm.clearSelection()
+                                            pendingVaultAlbum = VaultAlbumImport(album.name, snapshot.toList())
+                                            backStack.add(Route.Vault)
+                                        }
                                     },
                                     onOpenCollection = { collection ->
                                         vm.clearSelection()
@@ -569,15 +609,17 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                         backStack.add(Route.Cleanup)
                                     },
                                 )
-                                RayaTab.Cari -> SearchScreen(
+                                RayaTab.Collections -> CollectionsScreen(
                                     vm = vm,
+                                    onOpenFavorites = {
+                                        vm.clearSelection()
+                                        backStack.add(Route.Favorites)
+                                    },
+                                    onOpenTrash = {
+                                        vm.clearSelection()
+                                        backStack.add(Route.Trash)
+                                    },
                                     onOpenViewer = ::openViewer,
-                                    onSelectionChange = onSelectionChange,
-                                    onSlideshow = ::openSlideshow,
-                                    onCollage = ::openCollage,
-                                    sharedTransitionScope =
-                                        this@SharedTransitionLayout,
-                                    animatedVisibilityScope = animatedScope,
                                 )
                             }
                         }
@@ -590,11 +632,9 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                     tab = next
                                 }
                             },
-                            selection = if (vmSelected.isEmpty()) {
-                                null
-                            } else {
-                                selectionState
-                            },
+                            order = prefs.settings.bottomBarOrder,
+                            onOrderChange = { order -> vm.updateSettings { it.copy(bottomBarOrder = order) } },
+                            selection = if (vmSelected.isEmpty()) null else withCompare(selectionState, vmSelected),
                             showLabels = prefs.settings.bottomBarLabels,
                             largeTargets = prefs.settings.largeTouchTargets,
                             hapticsEnabled = prefs.settings.haptics,
@@ -603,6 +643,39 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                        )
+                    }
+                }
+                entry<Route.Search> {
+                    val animatedScope = LocalNavAnimatedContentScope.current
+                    val selection by vm.selected.collectAsState()
+                    var registered by remember { mutableStateOf<SelectionBarState?>(null) }
+                    val backdrop = rememberBackdropState()
+                    Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                        Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
+                            SearchScreen(
+                                vm = vm,
+                                onBack = { pop() },
+                                onOpenViewer = ::openViewer,
+                                onSelectionChange = { next ->
+                                    if (next?.count != registered?.count) registered = next
+                                },
+                                onSlideshow = ::openSlideshow,
+                                onCollage = ::openCollage,
+                                sharedTransitionScope = this@SharedTransitionLayout,
+                                animatedVisibilityScope = animatedScope,
+                            )
+                        }
+                        RouteSelectionBar(
+                            state = if (selection.isEmpty()) null else withCompare(registered, selection),
+                            hapticsEnabled = prefs.settings.haptics,
+                            hapticIntensity = prefs.settings.hapticIntensity,
+                            backdrop = backdrop,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .imePadding()
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                         )
                     }
@@ -739,6 +812,8 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                     ) {
                         VaultScreen(
                             items = allItems,
+                            incomingAlbum = pendingVaultAlbum,
+                            onIncomingAlbumHandled = { pendingVaultAlbum = null },
                             onBack = { pop() },
                             onChanged = { vm.reload() },
                             blockScreenshot = prefs.settings.blockScreenshotVault ||

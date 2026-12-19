@@ -14,6 +14,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.limaraya.raya.R
 import com.limaraya.raya.data.BottomBarMode
+import com.limaraya.raya.data.normalizeTabOrder
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaTab
 import com.limaraya.raya.data.SelectionActionId
@@ -97,7 +99,7 @@ fun tabIcon(tab: RayaTab): Int = when (tab) {
     RayaTab.Timeline -> R.drawable.ic_grid_view
     RayaTab.Album -> R.drawable.ic_photo_album
     RayaTab.Tools -> R.drawable.ic_build
-    RayaTab.Cari -> R.drawable.ic_search
+    RayaTab.Collections -> R.drawable.ic_dashboard
 }
 
 /**
@@ -110,6 +112,8 @@ fun tabIcon(tab: RayaTab): Int = when (tab) {
 fun RayaBottomBar(
     tab: RayaTab,
     onTab: (RayaTab) -> Unit,
+    order: List<RayaTab>,
+    onOrderChange: (List<RayaTab>) -> Unit,
     selection: SelectionBarState?,
     showLabels: Boolean,
     largeTargets: Boolean,
@@ -120,6 +124,14 @@ fun RayaBottomBar(
 ) {
     val motion = LocalMotionMode.current
     val mode = bottomBarMode(selection?.count ?: 0, selection != null)
+    var editingOrder by remember { mutableStateOf(false) }
+    if (editingOrder && mode == BottomBarMode.Navigasi) {
+        BottomBarOrderDialog(
+            initialOrder = order,
+            onDismiss = { editingOrder = false },
+            onSave = { next -> onOrderChange(next); editingOrder = false },
+        )
+    }
     // Tahan seleksi terakhir selama morph keluar agar bar tidak kosong
     // berkedip di tengah animasi.
     var lastSelection by remember { mutableStateOf(selection) }
@@ -153,6 +165,8 @@ fun RayaBottomBar(
                 BottomBarMode.Navigasi -> NavRow(
                     tab = tab,
                     onTab = onTab,
+                    order = order,
+                    onEditOrder = { editingOrder = true },
                     showLabels = showLabels,
                     hapticsEnabled = hapticsEnabled,
                     hapticIntensity = hapticIntensity,
@@ -178,17 +192,20 @@ fun RayaBottomBar(
 private fun NavRow(
     tab: RayaTab,
     onTab: (RayaTab) -> Unit,
+    order: List<RayaTab>,
+    onEditOrder: () -> Unit,
     showLabels: Boolean,
     hapticsEnabled: Boolean,
     hapticIntensity: Int,
 ) {
     val motion = LocalMotionMode.current
     val haptics = LocalHapticFeedback.current
+    val tabs = remember(order) { normalizeTabOrder(order) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val itemWidth = maxWidth / RayaTab.entries.size
+        val itemWidth = maxWidth / tabs.size
         val pillWidth = (itemWidth - 10.dp).coerceAtLeast(48.dp)
         val pillOffset by animateDpAsState(
-            targetValue = itemWidth * tab.ordinal + (itemWidth - pillWidth) / 2,
+            targetValue = itemWidth * tabs.indexOf(tab).coerceAtLeast(0) + (itemWidth - pillWidth) / 2,
             animationSpec = motionSpec(motion),
             label = "navPill",
         )
@@ -204,7 +221,7 @@ private fun NavRow(
                 .background(MaterialTheme.colorScheme.primaryContainer),
         )
         Row(Modifier.fillMaxSize()) {
-            RayaTab.entries.forEach { option ->
+            tabs.forEach { option ->
                 val selectedTab = tab == option
                 val interaction = remember(option) { MutableInteractionSource() }
                 val iconScale by animateFloatAsState(
@@ -227,18 +244,26 @@ private fun NavRow(
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(50))
                         .pressScale(interaction, pressedScale = 0.92f)
-                        .clickable(
+                        .combinedClickable(
                             interactionSource = interaction,
                             indication = ripple(),
                             role = Role.Tab,
-                        ) {
-                            if (hapticsEnabled && !selectedTab) {
-                                haptics.performHapticFeedback(
-                                    hapticType(hapticIntensity, longPress = false),
+                            onLongClickLabel = t("Reorder tabs", "Atur urutan tab"),
+                            onLongClick = {
+                                if (hapticsEnabled) haptics.performHapticFeedback(
+                                    hapticType(hapticIntensity, longPress = true),
                                 )
-                            }
-                            onTab(option)
-                        }
+                                onEditOrder()
+                            },
+                            onClick = {
+                                if (hapticsEnabled && !selectedTab) {
+                                    haptics.performHapticFeedback(
+                                        hapticType(hapticIntensity, longPress = false),
+                                    )
+                                }
+                                onTab(option)
+                            },
+                        )
                         .semantics {
                             role = Role.Tab
                             selected = selectedTab
@@ -304,112 +329,114 @@ fun SelectionBarContent(
     // menu berisi kunci ganda pernah bikin crash saat More diklik.
     val actions = state.actions.distinctBy { it.id }
     val ids = actions.map { it.id }
-    val (primaryIds, overflowIds) = selectionActionLayout(
-        ids,
-        maxPrimary = if (ids.size <= 5) ids.size else 4,
-    )
     val byId = actions.associateBy { it.id }
-    Row(
-        Modifier.fillMaxSize(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BarIconButton(
-            icon = R.drawable.ic_close,
-            label = t("Close selection", "Tutup seleksi"),
-            showLabel = false,
-            width = 46.dp,
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Keep room for the count, and reserve a slot for the overflow on narrow displays.
+        val slots = ((maxWidth - 118.dp) / 52.dp).toInt().coerceIn(1, 5)
+        val hasOverflow = ids.size > slots || SelectionActionId.Bandingkan in ids
+        val (primaryIds, overflowIds) = selectionActionLayout(ids, slots - if (hasOverflow) 1 else 0)
+        Row(
+            Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            tick()
-            state.onClose()
-        }
-        Column(
-            Modifier
-                .weight(1f)
-                .padding(start = 2.dp, end = 4.dp),
-        ) {
-            Text(
-                t("${state.count} selected", "${state.count} terpilih"),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (state.subtitle != null) {
+            BarIconButton(
+                icon = R.drawable.ic_close,
+                label = t("Close selection", "Tutup seleksi"),
+                showLabel = false,
+                width = 46.dp,
+            ) {
+                tick()
+                state.onClose()
+            }
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(start = 2.dp, end = 4.dp),
+            ) {
                 Text(
-                    state.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    t("${state.count} selected", "${state.count} terpilih"),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (state.subtitle != null) {
+                    Text(
+                        state.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-        }
-        primaryIds.forEach { id ->
-            val action = byId.getValue(id)
-            BarIconButton(
-                icon = action.icon,
-                label = action.label,
-                showLabel = true,
-                width = 52.dp,
-                tint = if (action.destructive) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-            ) {
-                tick()
-                action.onClick()
-            }
-        }
-        if (overflowIds.isNotEmpty()) {
-            var menuOpen by remember { mutableStateOf(false) }
-            Box {
+            primaryIds.forEach { id ->
+                val action = byId.getValue(id)
                 BarIconButton(
-                    icon = R.drawable.ic_more_vert,
-                    label = t("More", "Lainnya"),
+                    icon = action.icon,
+                    label = action.label,
                     showLabel = true,
                     width = 52.dp,
-                ) { menuOpen = true }
-                // JANGAN verticalScroll di modifier DropdownMenu: menu
-                // diukur dengan tinggi tak terbatas, scrollable di
-                // dalamnya crash "infinity maximum height constraints"
-                // persis saat More diklik (laporan Bobby). DropdownMenu
-                // Material3 sudah scroll sendiri bila itemnya banyak.
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false },
+                    tint = if (action.destructive) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
                 ) {
-                    overflowIds.forEach { id ->
-                        val action = byId.getValue(id)
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    action.label,
-                                    color = if (action.destructive) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        Color.Unspecified
-                                    },
-                                )
-                            },
-                            leadingIcon = {
-                                RayaIcon(
-                                    action.icon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                    tint = if (action.destructive) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                )
-                            },
-                            onClick = {
-                                menuOpen = false
-                                tick()
-                                action.onClick()
-                            },
-                        )
+                    tick()
+                    action.onClick()
+                }
+            }
+            if (overflowIds.isNotEmpty()) {
+                var menuOpen by remember { mutableStateOf(false) }
+                Box {
+                    BarIconButton(
+                        icon = R.drawable.ic_more_vert,
+                        label = t("More", "Lainnya"),
+                        showLabel = true,
+                        width = 52.dp,
+                    ) { menuOpen = true }
+                    // JANGAN verticalScroll di modifier DropdownMenu: menu
+                    // diukur dengan tinggi tak terbatas, scrollable di
+                    // dalamnya crash "infinity maximum height constraints"
+                    // persis saat More diklik (laporan Bobby). DropdownMenu
+                    // Material3 sudah scroll sendiri bila itemnya banyak.
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                    ) {
+                        overflowIds.forEach { id ->
+                            val action = byId.getValue(id)
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        action.label,
+                                        color = if (action.destructive) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            Color.Unspecified
+                                        },
+                                    )
+                                },
+                                leadingIcon = {
+                                    RayaIcon(
+                                        action.icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                        tint = if (action.destructive) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                    )
+                                },
+                                onClick = {
+                                    menuOpen = false
+                                    tick()
+                                    action.onClick()
+                                },
+                            )
+                        }
                     }
                 }
             }

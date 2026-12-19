@@ -10,15 +10,15 @@ class ChromeLogicTest {
     @Test
     fun `menu utama tepat empat dengan urutan resmi`() {
         assertEquals(
-            listOf("Timeline", "Album", "Tools", "Search"),
-            RayaTab.entries.map { it.label },
+            listOf("timeline", "albums", "collections", "tools"),
+            DEFAULT_TAB_ORDER.map { it.storageId },
         )
     }
 
     @Test
     fun `arah transisi tab mengikuti urutan`() {
         assertEquals(1, tabTransitionDirection(RayaTab.Timeline, RayaTab.Tools))
-        assertEquals(-1, tabTransitionDirection(RayaTab.Cari, RayaTab.Album))
+        assertEquals(-1, tabTransitionDirection(RayaTab.Collections, RayaTab.Album))
         assertEquals(0, tabTransitionDirection(RayaTab.Album, RayaTab.Album))
     }
 
@@ -46,10 +46,35 @@ class ChromeLogicTest {
     @Test
     fun `album management leaves memories separately reachable`() {
         assertEquals(
-            listOf(AlbumCollection.Trash, AlbumCollection.Archive, AlbumCollection.Vault),
+            listOf(AlbumCollection.Archive, AlbumCollection.Vault),
             MANAGED_COLLECTIONS,
         )
-        assertEquals(AlbumCollection.entries.toSet(), (MANAGED_COLLECTIONS + AlbumCollection.Memories).toSet())
+        assertFalse(AlbumCollection.Trash in MANAGED_COLLECTIONS)
+    }
+
+    @Test
+    fun `tab order ignores obsolete and duplicate ids and appends missing tabs`() {
+        assertEquals(DEFAULT_TAB_ORDER, decodeTabOrder(null))
+        assertEquals(
+            listOf(RayaTab.Tools, RayaTab.Album, RayaTab.Timeline, RayaTab.Collections),
+            decodeTabOrder("Tools,Cari,Album,Tools,unknown"),
+        )
+    }
+
+    @Test
+    fun `moving a tab updates real order and preserves every destination`() {
+        val reordered = moveTab(DEFAULT_TAB_ORDER, RayaTab.Tools, 0)
+        assertEquals(listOf(RayaTab.Tools, RayaTab.Timeline, RayaTab.Album, RayaTab.Collections), reordered)
+        assertEquals(-1, tabTransitionDirection(RayaTab.Timeline, RayaTab.Tools, reordered))
+        assertEquals(reordered, moveTab(reordered, RayaTab.Tools, -1))
+    }
+
+    @Test
+    fun `compare remains in overflow even with free primary space`() {
+        assertEquals(
+            listOf(SelectionActionId.Bagikan) to listOf(SelectionActionId.Bandingkan),
+            selectionActionLayout(listOf(SelectionActionId.Bagikan, SelectionActionId.Bandingkan)),
+        )
     }
 
     @Test

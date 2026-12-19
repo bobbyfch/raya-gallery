@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,6 +63,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SearchScreen(
     vm: RayaViewModel,
+    onBack: () -> Unit,
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
     onSelectionChange: (SelectionBarState?) -> Unit = {},
     onSlideshow: (List<MediaItem>) -> Unit = {},
@@ -100,12 +102,12 @@ fun SearchScreen(
             searchMedia(pool, query, fuzzy = fuzzy)
         }
     }
-    // Back: batalkan marking dulu, lalu bersihkan query; sesudah itu
-    // handler Home mengembalikan ke Timeline. Keyboard ditutup sistem
-    // sebelum handler ini pada gestur back pertama.
-    BackHandler(enabled = selected.isNotEmpty() || query.isNotEmpty()) {
-        if (selected.isNotEmpty()) vm.clearSelection() else query = ""
+    // IME back is handled by the platform. Inside the page, clear marking
+    // first; the next Back leaves Search without resetting the home tab.
+    fun handleBack() {
+        if (selected.isNotEmpty()) vm.clearSelection() else onBack()
     }
+    BackHandler(enabled = selected.isNotEmpty()) { handleBack() }
     val selectedInResults = remember(results, selected) {
         results.filter { it.key in selected }
     }
@@ -183,13 +185,22 @@ fun SearchScreen(
         onSelectionChange = onSelectionChange,
     )
 
-    Column(Modifier.fillMaxSize()) {
-        Text(
-            t("Search", "Cari"),
-            Modifier.padding(start = 18.dp, top = 14.dp, bottom = 10.dp),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-        )
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NativeIconAction(
+                R.drawable.ic_arrow_back, t("Back", "Kembali"),
+                onClick = ::handleBack,
+            )
+            Text(
+                t("Search", "Cari"),
+                Modifier.padding(start = 6.dp),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -335,7 +346,8 @@ fun SearchScreen(
                                 returnKey = vm.pendingReturnKey,
                                 onReturnConsumed = { vm.pendingReturnKey = null },
                                 contentPadding = PaddingValues(
-                                    start = 2.dp, end = 2.dp, top = 2.dp, bottom = 104.dp,
+                                    start = 2.dp, end = 2.dp, top = 2.dp,
+                                    bottom = if (selectedInResults.isEmpty()) 28.dp else 104.dp,
                                 ),
                                 emptyContent = {
                                     EmptyState(

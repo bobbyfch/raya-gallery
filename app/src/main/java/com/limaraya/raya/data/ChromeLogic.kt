@@ -1,21 +1,39 @@
 package com.limaraya.raya.data
 
-/** The four main destinations, in tab order. */
-enum class RayaTab {
-    Timeline, Album, Tools, Cari;
+/** Stable IDs are stored independently of labels, translations and enum ordinals. */
+enum class RayaTab(val storageId: String) {
+    Timeline("timeline"), Album("albums"), Collections("collections"), Tools("tools");
 
     val label: String
         get() = when (this) {
             Timeline -> "Timeline"
-            Album -> "Album"
+            Album -> t("Albums", "Album")
+            Collections -> t("Collections", "Koleksi")
             Tools -> t("Tools", "Alat")
-            Cari -> t("Search", "Cari")
         }
 }
 
-/** Arah geser transisi antar menu: +1 ke kanan, -1 ke kiri, 0 diam. */
-fun tabTransitionDirection(from: RayaTab, to: RayaTab): Int =
-    (to.ordinal - from.ordinal).coerceIn(-1, 1)
+val DEFAULT_TAB_ORDER: List<RayaTab> = RayaTab.entries.toList()
+
+internal fun normalizeTabOrder(order: List<RayaTab>): List<RayaTab> = (order + DEFAULT_TAB_ORDER).distinct()
+
+internal fun decodeTabOrder(raw: String?): List<RayaTab> = normalizeTabOrder(
+    raw.orEmpty().split(',').mapNotNull { id ->
+        val clean = id.trim()
+        RayaTab.entries.firstOrNull {
+            it.storageId.equals(clean, ignoreCase = true) || it.name.equals(clean, ignoreCase = true)
+        }
+    },
+)
+
+internal fun moveTab(order: List<RayaTab>, tab: RayaTab, targetIndex: Int): List<RayaTab> {
+    val current = order.indexOf(tab)
+    if (current < 0 || targetIndex !in order.indices || targetIndex == current) return order
+    return order.toMutableList().apply { add(targetIndex, removeAt(current)) }
+}
+
+fun tabTransitionDirection(from: RayaTab, to: RayaTab, order: List<RayaTab> = DEFAULT_TAB_ORDER): Int =
+    (order.indexOf(to) - order.indexOf(from)).coerceIn(-1, 1)
 
 enum class ToolGroup {
     Create, Library;
@@ -69,9 +87,9 @@ enum class AlbumCollection {
         }
 }
 
-/** The Album surface owns disposal, archive, and personal storage collections. */
+/** Trash is only surfaced from Collections; other Album sections stay put. */
 val MANAGED_COLLECTIONS: List<AlbumCollection> =
-    listOf(AlbumCollection.Trash, AlbumCollection.Archive, AlbumCollection.Vault)
+    listOf(AlbumCollection.Archive, AlbumCollection.Vault)
 
 /** Mode bar bawah tunggal. */
 enum class BottomBarMode { Navigasi, Seleksi }
@@ -92,7 +110,7 @@ fun bottomBarMode(selectionCount: Int, surfaceHasSelection: Boolean): BottomBarM
 /** Aksi seleksi yang dikenal bar; urutan = prioritas tampil. */
 enum class SelectionActionId {
     Bagikan, Favorit, Arsip, Pulihkan, Hapus, HapusPermanen,
-    PilihSemua, Slideshow, Kolase, BatalPilih,
+    PilihSemua, Slideshow, Kolase, BatalPilih, Bandingkan,
 }
 
 /**
@@ -106,8 +124,8 @@ fun selectionActionLayout(
     maxPrimary: Int = 4,
 ): Pair<List<SelectionActionId>, List<SelectionActionId>> {
     val unique = available.distinct()
-    val primary = unique.take(maxPrimary.coerceAtLeast(0))
-    val overflow = unique.drop(primary.size)
+    val primary = unique.filterNot { it == SelectionActionId.Bandingkan }.take(maxPrimary.coerceAtLeast(0))
+    val overflow = unique.filterNot { it in primary }
     return primary to overflow
 }
 

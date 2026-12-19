@@ -35,7 +35,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
@@ -48,6 +51,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -55,6 +59,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,6 +94,9 @@ import com.limaraya.raya.R
 import com.limaraya.raya.data.AppLock
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.VaultItem
+import com.limaraya.raya.data.VaultAlbumCopyProgress
+import com.limaraya.raya.data.cleanVaultAlbumLabel
+import com.limaraya.raya.data.visibleVaultAlbumMedia
 import com.limaraya.raya.data.VaultStore
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.formatSize
@@ -97,10 +105,16 @@ import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Layar Vault terenkripsi.
@@ -118,6 +132,9 @@ import java.io.File
  * Catatan koordinator: biometrik butuh izin normal USE_BIOMETRIC di
  * manifest; tanpa itu prompt gagal dan layar jatuh ke PIN saja dengan aman.
  */
+/** A device album captured by the caller before navigation, never a live query. */
+data class VaultAlbumImport(val label: String, val items: List<MediaItem>)
+
 @Composable
 fun VaultScreen(
     items: List<MediaItem>,
@@ -126,6 +143,8 @@ fun VaultScreen(
     blockScreenshot: Boolean = true,
     keepSecureAfterExit: Boolean = false,
     confirmPermanentDelete: Boolean = true,
+    incomingAlbum: VaultAlbumImport? = null,
+    onIncomingAlbumHandled: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -155,6 +174,13 @@ fun VaultScreen(
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var showPicker by remember { mutableStateOf(false) }
+    var albumCandidate by remember { mutableStateOf<VaultAlbumImport?>(null) }
+    var albumJob by remember { mutableStateOf<Job?>(null) }
+    var expandedVaultAlbums by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val albumStop = remember { AtomicBoolean(false) }
+    val albumProgressState = remember { MutableStateFlow<VaultAlbumCopyProgress?>(null) }
+    val albumProgress by albumProgressState.collectAsState()
+    var stoppingAlbum by remember { mutableStateOf(false) }
     var viewerItem by remember { mutableStateOf<VaultItem?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
@@ -182,6 +208,14 @@ fun VaultScreen(
                 vaultItems = null
                 viewerItem = null
                 showPicker = false
+                albumCandidate = null
+                expandedVaultAlbums = emptySet()
+                albumStop.set(true)
+                albumJob?.cancel()
+                albumJob = null
+                albumProgressState.value = null
+                stoppingAlbum = false
+                status = null
                 thumbCache.clear()
                 thumbFailed.clear()
                 VaultStore.clearTemp(context)
@@ -207,6 +241,63 @@ fun VaultScreen(
 
     LaunchedEffect(unlocked) {
         if (unlocked) reload()
+    }
+
+    fun prepareAlbum(batch: VaultAlbumImport) {
+        val available = visibleVaultAlbumMedia(batch.items)
+        if (available.isEmpty()) {
+            status = t("No local photos or videos in this album.", "Tidak ada foto atau video lokal di album ini.")
+            return
+        }
+        val label = cleanVaultAlbumLabel(batch.label).ifEmpty { t("Album copy", "Salinan album") }
+        showPicker = false
+        albumCandidate = VaultAlbumImport(label, available)
+    }
+
+    LaunchedEffect(unlocked, incomingAlbum, busy) {
+        // Do not read or show counts and labels until the existing gate opens.
+        if (unlocked && incomingAlbum != null && busy == null && albumProgressState.value == null) {
+            prepareAlbum(incomingAlbum)
+            onIncomingAlbumHandled()
+        }
+    }
+
+    fun copyPreparedAlbum(batch: VaultAlbumImport) {
+        if (!unlocked || albumProgressState.value != null || busy != null) return
+        albumCandidate = null
+        albumStop.set(false)
+        stoppingAlbum = false
+        albumProgressState.value = VaultAlbumCopyProgress(batch.items.size)
+        albumJob = scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val running = currentCoroutineContext()
+                try {
+                    VaultStore.copyAlbum(
+                        context, batch.label, batch.items,
+                        stopRequested = { albumStop.get() || !running.isActive },
+                        onProgress = { if (running.isActive) albumProgressState.value = it },
+                    )
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (!unlocked) return@launch
+            albumProgressState.value = null
+            stoppingAlbum = false
+            status = if (result == null) {
+                t("Can't copy the album. Originals were kept.", "Album gagal disalin. File asli tetap utuh.")
+            } else buildString {
+                append(t("${result.copied} copied", "${result.copied} disalin"))
+                if (result.failed != 0) append(t(", ${result.failed} failed", ", ${result.failed} gagal"))
+                if (result.remaining != 0) append(t(", ${result.remaining} not processed", ", ${result.remaining} belum diproses"))
+                append(t(". Originals kept.", ". File asli tetap ada."))
+            }
+            reload()
+            onChanged()
+            albumJob = null
+        }
     }
 
     // --- Launcher: hapus asli sesudah masuk vault -------------------------
@@ -310,10 +401,15 @@ fun VaultScreen(
         if (uri != null) pendingImportUri = uri
     }
 
-    BackHandler(enabled = viewerItem != null || showPicker) {
+    BackHandler(enabled = viewerItem != null || showPicker || albumCandidate != null ||
+        albumProgress != null || incomingAlbum != null
+    ) {
         when {
+            albumProgress != null -> Unit
+            albumCandidate != null -> albumCandidate = null
             viewerItem != null -> viewerItem = null
             showPicker -> showPicker = false
+            incomingAlbum != null -> { onIncomingAlbumHandled(); onBack() }
         }
     }
 
@@ -321,7 +417,10 @@ fun VaultScreen(
         when {
             !unlocked -> PinGate(
                 setup = !hasPin,
-                onBack = onBack,
+                onBack = {
+                    if (incomingAlbum != null) onIncomingAlbumHandled()
+                    onBack()
+                },
                 onUnlocked = {
                     hasPin = true
                     unlocked = true
@@ -332,6 +431,7 @@ fun VaultScreen(
                 items = items,
                 busy = busy != null,
                 onClose = { showPicker = false },
+                onAlbumSelected = ::prepareAlbum,
                 onConfirm = { selected ->
                     showPicker = false
                     busy = t("Encrypting into the vault…", "Mengenkripsi ke vault…")
@@ -480,6 +580,9 @@ fun VaultScreen(
                                 text = { Text(t("Lock now", "Kunci sekarang")) },
                                 onClick = {
                                     menuOpen = false
+                                    expandedVaultAlbums = emptySet()
+                                    albumCandidate = null
+                                    status = null
                                     unlocked = false
                                     vaultItems = null
                                     viewerItem = null
@@ -522,6 +625,7 @@ fun VaultScreen(
 
                 // --- Isi ---------------------------------------------------
                 val current = vaultItems
+                val grouped = remember(current) { current.orEmpty().groupBy { it.albumId } }
                 when {
                     current == null -> Box(
                         Modifier.fillMaxSize(),
@@ -540,20 +644,39 @@ fun VaultScreen(
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        items(current, key = { it.id }) { item ->
-                            VaultCell(
-                                item = item,
-                                cache = thumbCache,
-                                failed = thumbFailed,
-                                onClick = { viewerItem = item },
-                            )
+                        grouped.forEach { (albumId, group) ->
+                            if (albumId != null) {
+                                val expanded = albumId in expandedVaultAlbums
+                                item(key = "vault-album-$albumId", span = { GridItemSpan(maxLineSpan) }) {
+                                    VaultAlbumRow(
+                                        title = group.first().albumLabel ?: t("Album copy", "Salinan album"),
+                                        count = group.size,
+                                        expanded = expanded,
+                                        onClick = {
+                                            expandedVaultAlbums = if (expanded) expandedVaultAlbums - albumId
+                                            else expandedVaultAlbums + albumId
+                                        },
+                                    )
+                                }
+                            }
+                            if (albumId == null || albumId in expandedVaultAlbums) {
+                                items(group, key = { it.id }) { item ->
+                                    VaultCell(
+                                        item = item,
+                                        cache = thumbCache,
+                                        failed = thumbFailed,
+                                        onClick = { viewerItem = item },
+                                    )
+                                }
+                            }
                         }
+                        item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(80.dp)) }
                     }
                 }
             }
         }
 
-        if (unlocked && !showPicker && viewerItem == null) {
+        if (unlocked && !showPicker && viewerItem == null && albumProgress == null) {
             ExtendedFloatingActionButton(
                 onClick = { showPicker = true },
                 modifier = Modifier
@@ -567,6 +690,51 @@ fun VaultScreen(
                     )
                 },
                 text = { Text(t("Add to Vault", "Tambah ke Vault")) },
+            )
+        }
+
+        if (unlocked) albumCandidate?.let { batch ->
+            AlertDialog(
+                onDismissRequest = { albumCandidate = null },
+                icon = { RayaIcon(R.drawable.ic_shield, null) },
+                title = { Text(t("Copy album to Vault?", "Salin album ke Vault?")) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(batch.label, style = MaterialTheme.typography.titleMedium)
+                        Text(I18n.count(batch.items.size, "local item", "local items", "item lokal"))
+                        Text(t("Copies are encrypted. Originals remain visible in the gallery.",
+                            "Salinan dienkripsi. File asli tetap terlihat di galeri."))
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = { copyPreparedAlbum(batch) }) { Text(t("Copy album", "Salin album")) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { albumCandidate = null }) { Text(t("Cancel", "Batal")) }
+                },
+            )
+        }
+        if (unlocked) albumProgress?.let { progress ->
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text(t("Copying album", "Menyalin album")) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LinearProgressIndicator(
+                            progress = { if (progress.total > 0) progress.attempted.toFloat() / progress.total else 0f },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(t("${progress.attempted} of ${progress.total} checked",
+                            "${progress.attempted} dari ${progress.total} diperiksa"))
+                        if (stoppingAlbum) Text(t("Stopping after the current file…", "Berhenti setelah file ini…"))
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !stoppingAlbum, onClick = {
+                        stoppingAlbum = true
+                        albumStop.set(true)
+                    }) { Text(t("Stop", "Berhenti")) }
+                },
             )
         }
 
@@ -1302,12 +1470,50 @@ private fun VaultCell(
 // ---------------------------------------------------------------------------
 
 @Composable
+private fun VaultAlbumRow(
+    title: String,
+    count: Int,
+    expanded: Boolean?,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        RayaIcon(R.drawable.ic_photo_album, null, tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                I18n.count(count, "item", "items", "item"),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        RayaIcon(
+            when (expanded) {
+                null -> R.drawable.ic_native_chevron_right
+                true -> R.drawable.ic_native_expand_less
+                false -> R.drawable.ic_keyboard_arrow_down
+            },
+            when (expanded) {
+                null -> null
+                true -> t("Collapse album", "Tutup album")
+                false -> t("Expand album", "Buka album")
+            },
+        )
+    }
+}
+
+@Composable
 private fun VaultPicker(
     items: List<MediaItem>,
     busy: Boolean,
     onClose: () -> Unit,
+    onAlbumSelected: (VaultAlbumImport) -> Unit,
     onConfirm: (List<MediaItem>) -> Unit,
 ) {
+    var pickAlbums by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showConfirm by remember { mutableStateOf(false) }
 
@@ -1326,12 +1532,15 @@ private fun VaultPicker(
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    t("Choose for the Vault", "Pilih untuk Vault"),
+                    if (pickAlbums) t("Select an album", "Pilih album")
+                    else t("Choose for the Vault", "Pilih untuk Vault"),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    if (selected.isEmpty()) {
+                    if (pickAlbums) {
+                        t("Copy a whole album; keep originals", "Salin seluruh album; file asli tetap ada")
+                    } else if (selected.isEmpty()) {
                         t(
                             "Tap the photos/videos you want to hide",
                             "Ketuk foto/video yang mau disembunyikan",
@@ -1346,9 +1555,34 @@ private fun VaultPicker(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            IconButton(enabled = !busy, onClick = { pickAlbums = !pickAlbums }) {
+                RayaIcon(
+                    if (pickAlbums) R.drawable.ic_grid_view else R.drawable.ic_photo_album,
+                    if (pickAlbums) t("Choose individual items", "Pilih file satuan") else t("Choose a whole album", "Pilih seluruh album"),
+                )
+            }
         }
 
-        if (items.isEmpty()) {
+        if (pickAlbums) {
+            val localAlbums = remember(items) {
+                visibleVaultAlbumMedia(items).groupBy { it.bucketId }.values
+                    .sortedBy { it.first().bucketName.lowercase() }
+            }
+            if (localAlbums.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(t("No local albums", "Tidak ada album lokal"))
+                }
+            } else {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                    items(localAlbums, key = { it.first().bucketId }) { album ->
+                        val label = album.first().bucketName.ifBlank { t("Unnamed album", "Album tanpa nama") }
+                        VaultAlbumRow(title = label, count = album.size, expanded = null, onClick = {
+                            onAlbumSelected(VaultAlbumImport(label, album.toList()))
+                        })
+                    }
+                }
+            }
+        } else if (items.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     t(
@@ -1421,7 +1655,7 @@ private fun VaultPicker(
             }
         }
 
-        Button(
+        if (!pickAlbums) Button(
             onClick = { showConfirm = true },
             enabled = selected.isNotEmpty() && !busy,
             modifier = Modifier

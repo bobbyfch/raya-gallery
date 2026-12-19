@@ -15,7 +15,7 @@ object MediaRepository {
     class Library(val items: List<MediaItem>, val trashed: List<MediaItem>)
 
     // Proyeksi minimal: hanya kolom yang benar-benar dipakai UI/operasi.
-    private val projection = arrayOf(
+    private val legacyProjection = arrayOf(
         MediaStore.Files.FileColumns._ID,
         MediaStore.Files.FileColumns.DISPLAY_NAME,
         MediaStore.Files.FileColumns.DATE_ADDED,
@@ -32,6 +32,7 @@ object MediaRepository {
         MediaStore.Files.FileColumns.IS_TRASHED,
         MediaStore.Files.FileColumns.DATE_EXPIRES,
     )
+    private val projection = legacyProjection + MediaStore.MediaColumns.VOLUME_NAME
 
     // Format baru (JXL/TIFF/DNG/SVG/MKV...) sering terindeks MediaStore
     // dengan MEDIA_TYPE_NONE/DOCUMENT, jadi ikut diambil lewat MIME agar
@@ -114,11 +115,17 @@ object MediaRepository {
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, matchTrashed)
             putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_EXCLUDE)
         }
-        return runCatching {
-            context.contentResolver.query(collection, projection, args, null)?.use { c ->
-                readCursor(c)
-            } ?: emptyList()
-        }.getOrNull()
+        fun read(columns: Array<String>): List<MediaItem> =
+            context.contentResolver.query(collection, columns, args, null)?.use(::readCursor) ?: emptyList()
+        return try {
+            read(projection)
+        } catch (_: IllegalArgumentException) {
+            // Keep gallery readable if a vendor MediaProvider omits VOLUME_NAME.
+            // Such rows can still join a collection directly, without guessing a folder identity.
+            runCatching { read(legacyProjection) }.getOrNull()
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun readCursor(c: Cursor): List<MediaItem> {
@@ -140,6 +147,7 @@ object MediaRepository {
         val iPath = idx(MediaStore.Files.FileColumns.RELATIVE_PATH)
         val iTrashed = idx(MediaStore.Files.FileColumns.IS_TRASHED)
         val iExpires = idx(MediaStore.Files.FileColumns.DATE_EXPIRES)
+        val iVolume = idx(MediaStore.MediaColumns.VOLUME_NAME)
 
         fun Cursor.longAt(i: Int): Long = if (i < 0 || isNull(i)) 0 else getLong(i)
         fun Cursor.intAt(i: Int): Int = if (i < 0 || isNull(i)) 0 else getInt(i)
@@ -184,6 +192,7 @@ object MediaRepository {
                 relativePath = intern(c.stringAt(iPath, "")),
                 trashed = c.intAt(iTrashed) != 0,
                 trashExpiresSec = c.longAt(iExpires),
+                volumeName = intern(c.stringAt(iVolume, "")),
             )
         }
         // Provider mengurutkan DATE_TAKEN lalu DATE_ADDED; item tanpa

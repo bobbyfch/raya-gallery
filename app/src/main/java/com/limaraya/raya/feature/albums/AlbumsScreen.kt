@@ -117,6 +117,7 @@ fun AlbumsScreen(
     vm: RayaViewModel,
     onOpenAlbum: (Long) -> Unit,
     onOpenCollection: (AlbumCollection) -> Unit,
+    onAddAlbumToVault: ((Album) -> Unit)? = null,
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit = { _, _ -> },
     onSlideshow: (List<MediaItem>) -> Unit = {},
 ) {
@@ -311,7 +312,7 @@ fun AlbumsScreen(
                         val section = remember(visible, album.pinned) {
                             visible.filter { it.pinned == album.pinned }.map(Album::bucketId)
                         }
-                        AlbumCell(album, coverSizePx, onOpenAlbum, onTogglePin, onToggleHide,
+                        AlbumCell(album, coverSizePx, onOpenAlbum, onTogglePin, onToggleHide, onAddAlbumToVault,
                             if (orderedMode) AlbumReorder(
                                 section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                             ) else null)
@@ -324,7 +325,7 @@ fun AlbumsScreen(
                             val section = remember(hidden, album.pinned) {
                                 hidden.filter { it.pinned == album.pinned }.map(Album::bucketId)
                             }
-                            AlbumCell(album, coverSizePx, onOpenAlbum, onTogglePin, onToggleHide,
+                            AlbumCell(album, coverSizePx, onOpenAlbum, onTogglePin, onToggleHide, onAddAlbumToVault,
                                 if (orderedMode) AlbumReorder(
                                     section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                                 ) else null)
@@ -784,6 +785,7 @@ private fun AlbumCell(
     onOpen: (Long) -> Unit,
     onTogglePin: (Long) -> Unit,
     onToggleHide: (Long) -> Unit,
+    onAddAlbumToVault: ((Album) -> Unit)?,
     reorder: AlbumReorder?,
 ) {
     val id = album.bucketId
@@ -800,6 +802,7 @@ private fun AlbumCell(
     val togglePinLabel = if (album.pinned) t("Unpin", "Lepas sematan") else t("Pin to top", "Sematkan di atas")
     val toggleHideLabel = if (album.hidden) t("Show in timeline", "Tampilkan di timeline")
         else t("Hide from timeline", "Sembunyikan dari timeline")
+    val vaultLabel = t("Add album to Vault", "Simpan album ke Brankas")
     val earlierLabel = t("Move earlier", "Pindah lebih awal")
     val laterLabel = t("Move later", "Pindah lebih akhir")
     val shape = RoundedCornerShape(18.dp)
@@ -811,6 +814,9 @@ private fun AlbumCell(
                 customActions = buildList {
                     add(CustomAccessibilityAction(togglePinLabel) { onTogglePin(id); true })
                     add(CustomAccessibilityAction(toggleHideLabel) { onToggleHide(id); true })
+                    if (onAddAlbumToVault != null && album.items.isNotEmpty()) {
+                        add(CustomAccessibilityAction(vaultLabel) { onAddAlbumToVault(album); true })
+                    }
                     if (reorder != null && earlier != null) {
                         add(CustomAccessibilityAction(earlierLabel) { reorder.move(id, earlier, reorder.ids); true })
                     }
@@ -890,6 +896,13 @@ private fun AlbumCell(
                         leadingIcon = { RayaIcon(R.drawable.ic_visibility_off, null) },
                         onClick = { onToggleHide(id); menu = false },
                     )
+                    if (onAddAlbumToVault != null && album.items.isNotEmpty()) {
+                        DropdownMenuItem(
+                            text = { Text(vaultLabel) },
+                            leadingIcon = { RayaIcon(R.drawable.ic_shield, null) },
+                            onClick = { menu = false; onAddAlbumToVault(album) },
+                        )
+                    }
                     if (reorder != null && earlier != null) {
                         DropdownMenuItem(text = { Text(earlierLabel) },
                             onClick = { reorder.move(id, earlier, reorder.ids); menu = false })

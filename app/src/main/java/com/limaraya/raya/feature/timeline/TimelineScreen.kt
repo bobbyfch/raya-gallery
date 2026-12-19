@@ -81,7 +81,7 @@ fun TimelineScreen(
     vm: RayaViewModel,
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenFavorites: () -> Unit,
+    onOpenSearch: () -> Unit,
     onSelectionChange: (SelectionBarState?) -> Unit = {},
     onSlideshow: (List<MediaItem>) -> Unit = {},
     onCollage: (List<MediaItem>) -> Unit = {},
@@ -262,8 +262,8 @@ fun TimelineScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = onOpenFavorites) {
-                RayaIcon(R.drawable.ic_favorite_outline, contentDescription = t("Favorites", "Favorit"))
+            IconButton(onClick = onOpenSearch) {
+                RayaIcon(R.drawable.ic_search, contentDescription = t("Search", "Cari"))
             }
             Box {
                 IconButton(onClick = { sortMenu = true }) {

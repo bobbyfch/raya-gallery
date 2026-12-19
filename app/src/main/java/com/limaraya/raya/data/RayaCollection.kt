@@ -1,0 +1,148 @@
+package com.limaraya.raya.data
+
+/** The same relative folder path on two volumes represents two different folders. */
+internal data class CollectionFolderKey(val volume: String, val relativePath: String)
+
+internal data class RayaCollection(
+    val id: String,
+    val name: String,
+    val folderKeys: Set<CollectionFolderKey> = emptySet(),
+    val mediaKeys: Set<String> = emptySet(),
+    val excludedKeys: Set<String> = emptySet(),
+)
+
+/** Contains references only. No source items are copied, rewritten or moved. */
+internal data class CollectionMediaRef(
+    val key: String,
+    val folder: CollectionFolderKey?,
+    val trashed: Boolean = false,
+)
+
+internal fun collectionFolderKey(volume: String, relativePath: String): CollectionFolderKey? {
+    val path = relativePath.trim('/').split('/').filter(String::isNotEmpty)
+    if (volume.isBlank() || path.isEmpty() || path.any { it == "." || it == ".." }) return null
+    return CollectionFolderKey(volume, path.joinToString("/"))
+}
+
+private fun collectionVolume(item: MediaItem): String = item.volumeName.ifBlank {
+    if (item.uri.authority == "media") item.uri.pathSegments.firstOrNull().orEmpty() else ""
+}
+
+internal fun collectionFolderKey(item: MediaItem): CollectionFolderKey? =
+    collectionFolderKey(item.volumeName, item.relativePath)
+
+internal fun collectionMediaRef(item: MediaItem): CollectionMediaRef {
+    val volume = collectionVolume(item)
+    return CollectionMediaRef(
+        key = "${volume.length}:$volume${item.key}",
+        folder = collectionFolderKey(item),
+        trashed = item.trashed,
+    )
+}
+
+internal fun normalizedCollectionName(name: String): String? =
+    name.trim().takeIf { it.isNotEmpty() && it.length <= 64 && it.none(Char::isISOControl) }
+
+internal fun insertCollectionItems(collection: RayaCollection, items: Iterable<CollectionMediaRef>): RayaCollection {
+    val keys = items.filterNot { it.trashed }.mapTo(HashSet()) { it.key }
+    return collection.copy(mediaKeys = collection.mediaKeys + keys, excludedKeys = collection.excludedKeys - keys)
+}
+
+internal fun excludeCollectionItems(collection: RayaCollection, items: Iterable<CollectionMediaRef>): RayaCollection {
+    val refs = items.toList()
+    val keys = refs.mapTo(HashSet()) { it.key }
+    val inherited = refs.filter { it.folder.linkedIn(collection) }.mapTo(HashSet()) { it.key }
+    return collection.copy(
+        mediaKeys = collection.mediaKeys - keys,
+        excludedKeys = collection.excludedKeys + inherited,
+    )
+}
+
+internal fun moveCollectionItems(
+    collections: List<RayaCollection>,
+    sourceId: String,
+    destinationIds: Set<String>,
+    refs: List<CollectionMediaRef>,
+): List<RayaCollection> {
+    val source = collections.firstOrNull { it.id == sourceId } ?: return collections
+    val destinations = collections.filter { it.id != sourceId && it.id in destinationIds }
+    if (destinations.isEmpty()) return collections
+    val eligible = refs.filter(source::includes)
+    if (eligible.isEmpty()) return collections
+    return collections.map {
+        when {
+            it.id == sourceId -> excludeCollectionItems(it, eligible)
+            it.id in destinationIds -> insertCollectionItems(it, eligible)
+            else -> it
+        }
+    }
+}
+
+private fun CollectionFolderKey?.linkedIn(collection: RayaCollection): Boolean =
+    this != null && this in collection.folderKeys
+
+private fun RayaCollection.includes(ref: CollectionMediaRef): Boolean =
+    !ref.trashed && ref.key !in excludedKeys && (ref.key in mediaKeys || ref.folder.linkedIn(this))
+
+internal fun <T> resolveCollection(
+    collection: RayaCollection,
+    items: Iterable<T>,
+    refOf: (T) -> CollectionMediaRef,
+): List<T> {
+    val seen = HashSet<String>()
+    return items.filter { item ->
+        val ref = refOf(item)
+        collection.includes(ref) && seen.add(ref.key)
+    }
+}
+
+internal fun resolveCollectionItems(collection: RayaCollection, items: Iterable<MediaItem>): List<MediaItem> =
+    resolveCollection(collection, items, ::collectionMediaRef)
+
+/** Build once per library revision; each count touches only the collection's references. */
+internal class CollectionRefIndex(refs: Iterable<CollectionMediaRef>) {
+    private data class Indexed(val ordinal: Int, val ref: CollectionMediaRef)
+    private val byKey = HashMap<String, Indexed>()
+    private val byFolder = HashMap<CollectionFolderKey, MutableList<Indexed>>()
+
+    init {
+        for ((ordinal, ref) in refs.withIndex()) {
+            if (ref.trashed) continue
+            val indexed = Indexed(ordinal, ref)
+            if (byKey.putIfAbsent(ref.key, indexed) != null) continue
+            ref.folder?.let { folder -> byFolder.getOrPut(folder) { ArrayList() }.add(indexed) }
+        }
+    }
+
+    fun count(collection: RayaCollection): Int =
+        collection.folderKeys.sumOf { byFolder[it]?.size ?: 0 } +
+            collection.mediaKeys.count { key ->
+                val ref = byKey[key]?.ref
+                ref != null && !ref.folder.linkedIn(collection) && key !in collection.excludedKeys
+            } -
+            collection.excludedKeys.count { byKey[it]?.ref?.folder.linkedIn(collection) }
+
+    fun coverKey(collection: RayaCollection): String? {
+        var cover: Indexed? = null
+        fun consider(candidate: Indexed) {
+            if (candidate.ordinal < (cover?.ordinal ?: Int.MAX_VALUE)) cover = candidate
+        }
+        for (key in collection.mediaKeys) {
+            if (key !in collection.excludedKeys) byKey[key]?.let(::consider)
+        }
+        for (folder in collection.folderKeys) {
+            byFolder[folder]?.firstOrNull { it.ref.key !in collection.excludedKeys }?.let(::consider)
+        }
+        return cover?.ref?.key
+    }
+}
+
+internal class CollectionLibraryIndex(items: Iterable<MediaItem>) {
+    private val itemsByKey = HashMap<String, MediaItem>()
+    private val refs = CollectionRefIndex(items.asSequence().filterNot { it.trashed }.map {
+        collectionMediaRef(it).also { ref -> itemsByKey.putIfAbsent(ref.key, it) }
+    }.asIterable())
+
+    fun count(collection: RayaCollection): Int = refs.count(collection)
+    fun cover(collection: RayaCollection): MediaItem? = refs.coverKey(collection)?.let(itemsByKey::get)
+}

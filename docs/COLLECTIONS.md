@@ -1,0 +1,10 @@
+# Collections
+
+A device album is a physical folder. A collection is a local list of references to photos, videos, and folders: one file can appear in multiple collections, without copying it.
+
+- Select **Add folders** to follow one or more folders. New media in those folders appears automatically after Android indexes it. Folder links are based on volume and path, so equally named folders on an SD card and internal storage stay separate. Link the new path after a folder is renamed outside Raya.
+- Select **Add photos & videos** for individual files. A photo found through two paths appears once. Removing a folder-derived photo only hides it from that collection; adding it explicitly again restores it.
+- Unfollow a folder or delete a collection without deleting any gallery file. Requires Android media access; revoked or unavailable items are not shown.
+- Favorites and Trash are separate shortcuts, not normal collection members. Vault stays under Albums and is never indexed here.
+
+The default navigation is **Timeline · Albums · Collections · Tools**. Search opens from Timeline. Hold a tab to reorder it; move controls and Reset are available in the reorder dialog. Select two supported still photos in the gallery and use **Compare photos** from the selection menu.

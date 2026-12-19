@@ -56,3 +56,18 @@ Check Nightly with an older officially signed build and with the current build. 
 - Set a noncentered crop, switch between 4:5 and 9:16, turn it 90°, and export. Compare the subject and aspect ratio in the preview with the saved file. Repeat with a very small photo.
 - Open any local video from Viewer → Edit. Set nonzero start/end, preview, mute and save a copy. Verify audible vs muted output, visible duration, original path/size, cancel/insufficient storage, and portrait, short, HEVC, or unsupported input. Capture a frame at the playhead and verify JPEG orientation in the library.
 - Compress a transparent photo as WebP and JPEG. Keep transparency in WebP, flatten to white for JPEG, and do not save any output that is not smaller than the known original.
+
+### Collections and navigation
+
+- Create a collection, follow five folders, and add the same file directly. Counts, covers, and grids deduplicate a 10k synthetic library. New folder contents appear; unrelated folders with identical names on different volumes stay separate.
+- Remove a folder-derived file, re-add it, unfollow a folder, rename and delete a collection. No collection action rewrites, renames, trashes, or deletes any physical file.
+- With partial permission or an SD card ejected, see only available items. Restore access and verify existing references resolve again. Vault items never appear in these lists or global search.
+- Search from Timeline, open a result, back to preserved query and scroll; check Favorites/Trash from Collections. Reorder the bottom bar by drag and by accessibility buttons, then restart and Reset.
+- Compare exactly two distinct still photos; compare action is disabled for video, animated or trashed items. Toggle favorites independently and test narrow portrait, landscape, and tablet.
+
+### Vault album copy
+
+- Hold a device album and choose Vault. Cancel before PIN, after unlock, and before confirmation; no copy starts automatically. Check the second entry from the unlocked Vault picker.
+- Copy a mixed album containing visible photos and videos. Vault shows one named group only when unlocked; originals remain, and failed/inaccessible files are reported.
+- Stop after multiple checkpoints or simulate a failed metadata commit. Previous verified groups remain readable and source files untouched. Test time/copy sizes on the physical device before claiming big-album performance.
+- An older Vault/backup without album metadata remains readable. Export and import a grouped album using the existing protected backup format; metadata and contents remain protected.

@@ -17,6 +17,7 @@ class RayaSettingsTest {
             thumbSpacingDp = 9,
             dateHeader = DateHeaderStyle.Ringkas,
             stackBursts = true,
+            bottomBarOrder = moveTab(DEFAULT_TAB_ORDER, RayaTab.Tools, 0),
             gridLayout = GridLayoutMode.Mosaic,
             badgeDuration = false,
             badgeGps = false,

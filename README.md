@@ -12,10 +12,10 @@ An offline photo gallery for Android 11 and newer.
 
 ## Gallery
 
-- Browse a timeline or albums. Search on-device by date, type, size, and more.
+- Browse device albums or build collections from photos, videos, and live folders without making duplicate files. Search from Timeline.
 - Pin and sort albums or arrange them yourself. Edit photos with presets, or organize with favorites, tags, captions, and archive.
 - Compress a photo to a smaller WebP copy. Make a collage with mixed layouts and five aspect ratios.
-- Keep private files in the encrypted Vault. Export and restore with `.rayavault`.
+- Keep private files in the encrypted Vault. Copy a whole device album after unlocking, or export and restore with `.rayavault`.
 
 **Bagikan Aman** removes supported metadata from a copy. **Aman+** can also resize and convert it. Neither changes your original. Video metadata and marks baked into the pixels aren't removed.
 
