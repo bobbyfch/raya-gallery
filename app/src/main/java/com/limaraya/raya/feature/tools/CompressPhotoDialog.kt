@@ -32,6 +32,7 @@ import com.limaraya.raya.data.CompressionResult
 import com.limaraya.raya.data.CompressionSource
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.PhotoCompression
+import com.limaraya.raya.data.PhotoCompressionFormat
 import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.t
 import kotlinx.coroutines.launch
@@ -48,6 +49,7 @@ fun CompressPhotoDialog(
     var source by remember { mutableStateOf<CompressionSource?>(null) }
     var maxEdge by rememberSaveable { mutableIntStateOf(2048) }
     var quality by rememberSaveable { mutableIntStateOf(82) }
+    var format by rememberSaveable { mutableStateOf(PhotoCompressionFormat.Webp) }
     var running by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<CompressionResult?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { chosen ->
@@ -84,7 +86,7 @@ fun CompressPhotoDialog(
                         when {
                             item?.isVideo == true -> t("Choose a photo, not a video.", "Pilih foto, bukan video.")
                             uri != null -> t("Loading photo…", "Memuat foto…")
-                            else -> t("Choose a photo to make a smaller WebP copy.", "Pilih foto untuk disalin ke WebP yang lebih kecil.")
+                            else -> t("Choose a photo to make a smaller copy.", "Pilih foto untuk disalin ke ukuran lebih kecil.")
                         },
                     )
                 } else {
@@ -95,6 +97,21 @@ fun CompressPhotoDialog(
                         if (item == null && !running) {
                             TextButton(onClick = ::choosePhoto) { Text(t("Change photo", "Ganti foto")) }
                         }
+                        Text(t("Format", "Format"), style = MaterialTheme.typography.labelMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            PhotoCompressionFormat.entries.forEach { option ->
+                                FilterChip(
+                                    selected = format == option,
+                                    onClick = { format = option; result = null },
+                                    enabled = !running,
+                                    label = { Text(option.label) },
+                                )
+                            }
+                        }
+                        if (format == PhotoCompressionFormat.Jpeg) Text(
+                            t("Transparent areas become white.", "Bagian transparan jadi putih."),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                         Text(t("Longest edge (px)", "Sisi terpanjang (px)"), style = MaterialTheme.typography.labelMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(1080, 2048, 4096).forEach { option ->
@@ -106,7 +123,7 @@ fun CompressPhotoDialog(
                                 )
                             }
                         }
-                        Text(t("WebP quality", "Kualitas WebP"), style = MaterialTheme.typography.labelMedium)
+                        Text(t("Quality", "Kualitas"), style = MaterialTheme.typography.labelMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(65, 82, 92).forEach { option ->
                                 FilterChip(
@@ -126,13 +143,13 @@ fun CompressPhotoDialog(
                 when (val outcome = result) {
                     is CompressionResult.Saved -> {
                         val output = formatSize(outcome.outputBytes)
-                        Text(t("WebP copy: $output", "Salinan WebP: $output"))
+                        Text(t("${format.label} copy: $output", "Salinan ${format.label}: $output"))
                         Text(t("Saved to Pictures/Raya. The original is untouched.", "Tersimpan di Pictures/Raya. Foto asli tidak diubah."))
                     }
                     is CompressionResult.NotSmaller -> {
                         val output = formatSize(outcome.outputBytes)
-                        Text(t("WebP result: $output. Not smaller, so nothing was saved. Try a lower setting.",
-                            "Hasil WebP: $output. Tidak lebih kecil, jadi tidak disimpan. Coba setelan lebih rendah."))
+                        Text(t("Result: $output. Not smaller, so nothing was saved. Try a lower setting.",
+                            "Hasil: $output. Tidak lebih kecil, jadi tidak disimpan. Coba setelan lebih rendah."))
                     }
                     CompressionResult.Unsupported -> Text(t("This format or animated photo can't be compressed.", "Format ini atau foto animasi tidak bisa dikompres."))
                     CompressionResult.Unavailable -> Text(t("Couldn't open the photo. Pick it again.", "Foto tidak bisa dibuka. Pilih lagi."))
@@ -150,7 +167,7 @@ fun CompressPhotoDialog(
                         running = true
                         scope.launch {
                             try {
-                                val output = PhotoCompression.save(context, before, maxEdge, quality)
+                                val output = PhotoCompression.save(context, before, maxEdge, quality, format)
                                 result = output
                                 if (output is CompressionResult.Saved) onSaved()
                             } finally {

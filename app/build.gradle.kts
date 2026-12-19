@@ -134,6 +134,7 @@ dependencies {
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.ui)
+    implementation(libs.androidx.media3.transformer)
     // Coil tanpa artifact network; INTERNET hanya untuk updater.
     implementation(libs.coil.compose)
     implementation(libs.coil.video)

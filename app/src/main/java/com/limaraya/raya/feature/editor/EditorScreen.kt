@@ -95,7 +95,6 @@ import com.limaraya.raya.data.FilmFilter
 import com.limaraya.raya.data.FilmFilters
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.NormalizedCrop
-import com.limaraya.raya.data.centeredCropForAspect
 import com.limaraya.raya.data.clampCrop
 import com.limaraya.raya.data.colorMatrixFor
 import com.limaraya.raya.data.detectAiSource
@@ -126,7 +125,7 @@ import kotlinx.coroutines.CancellationException
 private data class EditorState(
     val adj: EditAdjustments = EditAdjustments(),
     val crop: NormalizedCrop = NormalizedCrop(0f, 0f, 1f, 1f),
-    val aspect: Float? = null,
+    val aspect: EditorCropAspect = EditorCropAspect.Free,
     val rotationQuarters: Int = 0,
     val flipped: Boolean = false,
     val straightenDeg: Float = 0f,
@@ -645,8 +644,12 @@ private fun EditorPreview(
     onCompare: (Boolean) -> Unit,
 ) {
     val rotated = state.rotationQuarters % 2 != 0
-    val cropAspect = (state.crop.width * bitmap.width) /
-        max(1f, state.crop.height * bitmap.height)
+    val pixelCrop = remember(bitmap, state.crop, state.aspect, state.rotationQuarters) {
+        editorPixelCrop(bitmap.width, bitmap.height, state.crop, state.aspect, state.rotationQuarters)
+    }
+    val pixelWidth = pixelCrop.right - pixelCrop.left
+    val pixelHeight = pixelCrop.bottom - pixelCrop.top
+    val cropAspect = pixelWidth.toFloat() / pixelHeight.toFloat()
     val displayAspect = if (rotated) 1f / cropAspect else cropAspect
     val matrix = remember(state.adj) { colorMatrixFor(state.adj) }
     val currentCrop by rememberUpdatedState(state.crop)
@@ -724,12 +727,7 @@ private fun EditorPreview(
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val src = Rect(
-                (state.crop.left * bitmap.width).roundToInt(),
-                (state.crop.top * bitmap.height).roundToInt(),
-                (state.crop.right * bitmap.width).roundToInt(),
-                (state.crop.bottom * bitmap.height).roundToInt(),
-            )
+            val src = Rect(pixelCrop.left, pixelCrop.top, pixelCrop.right, pixelCrop.bottom)
             val straightenScale = editorStraightenCover(
                 src.width().coerceAtLeast(1).toFloat(),
                 src.height().coerceAtLeast(1).toFloat(),
@@ -1307,22 +1305,26 @@ private fun CropPanel(
     onCommit: (EditorState) -> Unit,
     onPreview: (EditorState) -> Unit,
 ) {
-    val options: List<Pair<String, Float?>> = listOf(
-        t("Free", "Bebas") to null,
-        "1:1" to 1f,
-        "4:5" to (4f / 5f),
-        "3:2" to (3f / 2f),
-        "16:9" to (16f / 9f),
-        t("Original", "Asli") to imageAspect,
-    ).distinctBy { it.second }
     LazyRow(
         Modifier.fillMaxWidth().selectableGroup(),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        items(options) { (label, aspect) ->
+        items(EditorCropAspect.entries, key = { it.name }) { aspect ->
+            val label = when (aspect) {
+                EditorCropAspect.Free -> t("Free", "Bebas")
+                EditorCropAspect.Original -> t("Original", "Asli")
+                else -> aspect.label
+            }
             ToolUnderline(label, selected = state.aspect == aspect) {
-                onCommit(state.copy(aspect = aspect, crop = centeredCropForAspect(imageAspect, aspect)))
+                if (aspect != state.aspect) {
+                    onCommit(
+                        state.copy(
+                            aspect = aspect,
+                            crop = fitEditorCrop(state.crop, aspect, imageAspect, state.rotationQuarters),
+                        ),
+                    )
+                }
             }
         }
     }
@@ -1331,7 +1333,15 @@ private fun CropPanel(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = { onCommit(state.copy(rotationQuarters = (state.rotationQuarters + 1) % 4)) }) {
+        IconButton(onClick = {
+            val rotated = (state.rotationQuarters + 1) % 4
+            onCommit(
+                state.copy(
+                    rotationQuarters = rotated,
+                    crop = fitEditorCrop(state.crop, state.aspect, imageAspect, rotated),
+                ),
+            )
+        }) {
             RayaIcon(R.drawable.ic_editor_rotate, t("Rotate 90°", "Putar 90°"), tint = EditInk)
         }
         IconButton(onClick = { onCommit(state.copy(flipped = !state.flipped)) }) {
@@ -1341,13 +1351,13 @@ private fun CropPanel(
                 tint = if (state.flipped) EditBlue else EditInk,
             )
         }
-        val adjusted = state.aspect != null || state.rotationQuarters != 0 || state.flipped ||
+        val adjusted = state.aspect != EditorCropAspect.Free || state.rotationQuarters != 0 || state.flipped ||
             state.straightenDeg != 0f || state.crop != NormalizedCrop(0f, 0f, 1f, 1f)
         IconButton(enabled = adjusted, onClick = {
             onCommit(
                 state.copy(
                     crop = NormalizedCrop(0f, 0f, 1f, 1f),
-                    aspect = null,
+                    aspect = EditorCropAspect.Free,
                     rotationQuarters = 0,
                     flipped = false,
                     straightenDeg = 0f,
@@ -1377,12 +1387,8 @@ private fun saveEdited(context: Context, item: MediaItem, state: EditorState): S
     val source = decodeEditorPhoto(
         context, item.uri, editorExportLimit(Runtime.getRuntime().maxMemory()),
     )
-    val cropRect = Rect(
-        (state.crop.left * source.width).roundToInt().coerceIn(0, source.width - 1),
-        (state.crop.top * source.height).roundToInt().coerceIn(0, source.height - 1),
-        (state.crop.right * source.width).roundToInt().coerceIn(1, source.width),
-        (state.crop.bottom * source.height).roundToInt().coerceIn(1, source.height),
-    )
+    val crop = editorPixelCrop(source.width, source.height, state.crop, state.aspect, state.rotationQuarters)
+    val cropRect = Rect(crop.left, crop.top, crop.right, crop.bottom)
     val width = cropRect.width().coerceAtLeast(1)
     val height = cropRect.height().coerceAtLeast(1)
     val rotated = state.rotationQuarters % 2 != 0

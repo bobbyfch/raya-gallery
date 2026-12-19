@@ -3,6 +3,9 @@ package com.limaraya.raya.data
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.PorterDuff
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Environment
@@ -33,6 +36,11 @@ internal fun compressionDimensions(
     // A one-pixel-wide panorama still has to fit the pixel ceiling.
     val boundedHeight = minOf(scaledHeight.toLong(), maxPixels).toInt()
     return CompressionDimensions(minOf(scaledWidth.toLong(), maxPixels / boundedHeight).toInt(), boundedHeight)
+}
+
+internal enum class PhotoCompressionFormat(val label: String, val extension: String, val mimeType: String) {
+    Webp("WebP", "webp", "image/webp"),
+    Jpeg("JPEG", "jpg", "image/jpeg"),
 }
 
 internal data class CompressionSource(val uri: Uri, val displayName: String, val size: Long?)
@@ -81,6 +89,7 @@ internal object PhotoCompression {
         source: CompressionSource,
         maxEdge: Int,
         quality: Int,
+        format: PhotoCompressionFormat = PhotoCompressionFormat.Webp,
     ): CompressionResult = withContext(Dispatchers.IO) {
         if (source.uri.scheme != "content" || quality !in 1..100 || maxEdge !in 1..4096) {
             return@withContext CompressionResult.Unsupported
@@ -90,6 +99,7 @@ internal object PhotoCompression {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, source.uri)) { decoder, info, _ ->
                 if (info.isAnimated) throw UnsupportedPhoto()
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.isMutableRequired = format == PhotoCompressionFormat.Jpeg
                 // Normalize to SDR/sRGB and bound the decoded allocation, not just the encoded bytes.
                 decoder.setTargetColorSpace(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB))
                 val bounds = compressionDimensions(info.size.width, info.size.height, maxEdge)
@@ -110,10 +120,18 @@ internal object PhotoCompression {
         var pending: Uri? = null
         var published = false
         try {
-            val temp = File.createTempFile("compress-", ".webp", context.cacheDir)
+            val temp = File.createTempFile("compress-", ".${format.extension}", context.cacheDir)
             staged = temp
+            val encoder = when (format) {
+                PhotoCompressionFormat.Webp -> Bitmap.CompressFormat.WEBP_LOSSY
+                PhotoCompressionFormat.Jpeg -> {
+                    // JPEG needs a solid background. Reuse the bounded decoded bitmap.
+                    if (bitmap.hasAlpha()) Canvas(bitmap).drawColor(Color.WHITE, PorterDuff.Mode.DST_OVER)
+                    Bitmap.CompressFormat.JPEG
+                }
+            }
             val encoded = temp.outputStream().buffered().use { output ->
-                bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, quality, output)
+                bitmap.compress(encoder, quality, output)
             }
             ensureActive()
             val outputBytes = temp.length()
@@ -126,8 +144,8 @@ internal object PhotoCompression {
                 .replace(Regex("[^\\p{L}\\p{N}._ -]"), "_").trim(' ', '.')
                 .take(80).ifBlank { "photo" }
             val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, "${stem}-compressed-${UUID.randomUUID().toString().take(8)}.webp")
-                put(MediaStore.MediaColumns.MIME_TYPE, "image/webp")
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "${stem}-compressed-${UUID.randomUUID().toString().take(8)}.${format.extension}")
+                put(MediaStore.MediaColumns.MIME_TYPE, format.mimeType)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Raya")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }

@@ -22,3 +22,10 @@ Use **More → Copy tone**, then **Tools → Paste tone** to apply the current l
 ### Camera-inspired looks
 
 **IP**: phone snapshot; **FC**: Fuji-inspired color; **KN**: Kodak-inspired negatives; **CC**: pocket CCD; **IF**: instant and direct flash. The code is an index, not a device model or a calibrated camera profile. Each preset shows a short visual cue before you apply it.
+
+
+### Framing and local video
+
+Story (9:16) and other fixed aspect ratios keep their shape when you rotate. The crop tries to keep the same subject in view when you switch ratios.
+
+From a video in Viewer, choose **Edit**. Trim the range, mute the copy if needed, or save a still from the playhead. The video export is a separate MP4 and the still is a JPEG. Export stays on the device; Raya does not download video links.

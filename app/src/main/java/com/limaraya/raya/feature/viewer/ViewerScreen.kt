@@ -18,8 +18,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +48,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
@@ -104,34 +101,25 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
-import com.limaraya.raya.data.MediaInfo
-import com.limaraya.raya.data.AiConfidence
 import com.limaraya.raya.data.DoubleTapAction
-import com.limaraya.raya.data.ItemMeta
 import com.limaraya.raya.data.MediaItem
-import com.limaraya.raya.data.MediaOps
 import com.limaraya.raya.data.formatDuration
-import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.fullDateLabel
 import com.limaraya.raya.data.ZOOMED_THRESHOLD
 import com.limaraya.raya.data.ZOOM_SNAP_BACK_THRESHOLD
 import com.limaraya.raya.data.clampPanOffset
 import com.limaraya.raya.data.doubleTapZoomTarget
 import com.limaraya.raya.data.pinchZoomOffset
-import com.limaraya.raya.data.readMediaInfo
 import com.limaraya.raya.data.videoPosterSharedElementEnabled
 import com.limaraya.raya.data.viewerSharedElementEnabled
 import com.limaraya.raya.data.zoomOffsetForTap
 import com.limaraya.raya.ui.components.GlassSurface
-import com.limaraya.raya.ui.components.NativeIconAction
-import com.limaraya.raya.ui.components.NativeActionRow
-import com.limaraya.raya.ui.components.AiBrandMark
 import com.limaraya.raya.feature.tools.CompressPhotoDialog
+import com.limaraya.raya.feature.video.VideoEditorDialog
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.ShareSheet
-import com.limaraya.raya.ui.components.TraceBadge
 import com.limaraya.raya.ui.components.deleteRequest
 import com.limaraya.raya.ui.components.openWith
 import com.limaraya.raya.ui.components.pressScale
@@ -173,6 +161,7 @@ fun ViewerScreen(
     var chromeVisible by remember { mutableStateOf(true) }
     var zoomed by remember { mutableStateOf(false) }
     var showCompress by remember { mutableStateOf<MediaItem?>(null) }
+    var showVideoEditor by remember { mutableStateOf<MediaItem?>(null) }
     var showInfo by remember(prefs.settings.infoPanelDefault) {
         mutableStateOf(prefs.settings.infoPanelDefault)
     }
@@ -343,7 +332,7 @@ fun ViewerScreen(
                     VideoPage(
                         vm = vm,
                         item = item,
-                        isCurrent = isCurrent,
+                        isCurrent = isCurrent && showVideoEditor == null,
                         chromeVisible = chromeVisible,
                         onTap = { chromeVisible = !chromeVisible },
                         modifier = sharedModifier,
@@ -588,8 +577,10 @@ fun ViewerScreen(
                             ViewerAction(R.drawable.ic_share, t("Share", "Bagikan")) {
                                 showShare = true
                             }
-                            if (!current.isVideo) {
-                                ViewerAction(R.drawable.ic_tune, t("Edit", "Edit")) {
+                            ViewerAction(R.drawable.ic_tune, t("Edit", "Edit")) {
+                                if (current.isVideo) {
+                                    showVideoEditor = current
+                                } else {
                                     vm.openEditor(current)
                                     onOpenEditor()
                                 }
@@ -619,6 +610,9 @@ fun ViewerScreen(
     showCompress?.let { photo ->
         CompressPhotoDialog(item = photo, onDismiss = { showCompress = null }, onSaved = { vm.reload() })
     }
+    showVideoEditor?.let { video ->
+        VideoEditorDialog(item = video, onDismiss = { showVideoEditor = null }, onSaved = { vm.reload() })
+    }
     if (showInfo) {
         InfoSheet(
             vm = vm,
@@ -628,15 +622,15 @@ fun ViewerScreen(
                 showInfo = false
                 showShare = true
             },
-            onEdit = if (current.isVideo || current.trashed) {
-                null
-            } else {
-                {
-                    showInfo = false
+            onEdit = if (current.trashed) null else ({
+                showInfo = false
+                if (current.isVideo) {
+                    showVideoEditor = current
+                } else {
                     vm.openEditor(current)
                     onOpenEditor()
                 }
-            },
+            }),
             onToggleArchive = { vm.toggleArchived(current) },
             onDelete = {
                 showInfo = false
@@ -725,260 +719,6 @@ private fun Filmstrip(
                 )
             }
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun InfoSheet(
-    vm: RayaViewModel,
-    item: MediaItem,
-    onDismiss: () -> Unit,
-    onShare: () -> Unit,
-    onEdit: (() -> Unit)?,
-    onToggleArchive: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val context = LocalContext.current
-    val prefs by vm.prefs.collectAsState()
-    var info by remember(item.key) { mutableStateOf<MediaInfo?>(null) }
-    LaunchedEffect(item.key) {
-        info = readMediaInfo(context, item)
-    }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 30.dp),
-        ) {
-            Text(
-                fullDateLabel(item.sortTimeMs),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Text(
-                item.name,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis,
-            )
-            if (!item.trashed) {
-                Spacer(Modifier.height(12.dp))
-                val archived = item.key in prefs.archived
-                Row(
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    androidx.compose.material3.IconButton(onClick = onShare) {
-                        RayaIcon(R.drawable.ic_share, t("Share", "Bagikan"), Modifier.size(22.dp))
-                    }
-                    if (onEdit != null) androidx.compose.material3.IconButton(onClick = onEdit) {
-                        RayaIcon(R.drawable.ic_tune, t("Edit", "Edit"), Modifier.size(22.dp))
-                    }
-                    androidx.compose.material3.IconButton(onClick = onToggleArchive) {
-                        RayaIcon(
-                            R.drawable.ic_archive,
-                            if (archived) t("Unarchive", "Keluarkan dari arsip") else t("Archive", "Arsipkan"),
-                            Modifier.size(22.dp),
-                            tint = if (archived) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    androidx.compose.material3.IconButton(onClick = onDelete) {
-                        RayaIcon(R.drawable.ic_delete, t("Move to trash", "Buang ke sampah"),
-                            Modifier.size(22.dp), tint = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
-
-            DetailGroup(t("Summary", "Ringkasan"))
-            InfoRow(t("Size", "Ukuran"), formatSize(item.sizeBytes))
-            if (item.width > 0 && item.height > 0) {
-                InfoRow(t("Dimensions", "Dimensi"), "${item.width} × ${item.height}")
-            }
-            if (item.isVideo && item.durationMs > 0) {
-                InfoRow(t("Duration", "Durasi"), formatDuration(item.durationMs))
-            }
-            InfoRow("Album", item.bucketName)
-            if (item.mimeType.isNotBlank()) {
-                InfoRow(t("Type", "Jenis"), item.mimeType)
-            }
-
-            val exif = info
-            if (exif == null) {
-                Spacer(Modifier.height(16.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text(t("Reading metadata…", "Membaca metadata…"))
-                }
-            } else {
-                // Asal-usul AI + jejak privasi
-                DetailGroup(t("Source & privacy", "Sumber & privasi"))
-                if (exif.aiName != null) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.secondaryContainer)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        AiBrandMark()
-                        Column {
-                            val source = exif.aiName
-                            val filenameOnly = exif.aiConfidence == AiConfidence.Rendah
-                            Text(
-                                when {
-                                    source == null || source == "AI" ->
-                                        t("AI detected", "AI terdeteksi")
-                                    filenameOnly ->
-                                        t("Possible AI · $source", "Kemungkinan AI · $source")
-                                    else ->
-                                        t("AI source: $source", "Sumber AI: $source")
-                                },
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                            Text(
-                                if (filenameOnly) t("File name only", "Nama file saja")
-                                else t("Based on file metadata", "Dari metadata file"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-                val otherTraces = if (exif.aiName != null) {
-                    exif.traces.filterNot {
-                        it.label.startsWith("AI") ||
-                            it.label.startsWith("Label AI")
-                    }
-                } else {
-                    exif.traces
-                }
-                if (otherTraces.isEmpty() && exif.aiName == null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        RayaIcon(
-                            R.drawable.ic_check_circle,
-                            contentDescription = null,
-                            modifier = Modifier.size(19.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            t(
-                                "No GPS/AI-label traces detected.",
-                                "Tidak ada jejak GPS/label AI yang terdeteksi.",
-                            ),
-                        )
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        otherTraces.forEach { TraceBadge(it, Modifier.fillMaxWidth()) }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    t(
-                        "File metadata only. This doesn't verify C2PA or detect visual watermarks.",
-                        "Hanya metadata. Tidak memvalidasi C2PA atau mendeteksi watermark visual.",
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                val hasCamera = listOf(
-                    exif.camera, exif.lens, exif.aperture, exif.shutter,
-                    exif.iso, exif.focal, exif.software,
-                ).any { !it.isNullOrBlank() }
-                if (hasCamera) {
-                    DetailGroup(t("Camera", "Kamera"))
-                    exif.camera?.let { InfoRow(t("Camera", "Kamera"), it) }
-                    exif.lens?.let { InfoRow(t("Lens", "Lensa"), it) }
-                    val exposure = listOfNotNull(exif.aperture, exif.shutter, exif.iso)
-                        .joinToString(" · ")
-                    if (exposure.isNotBlank()) InfoRow(t("Exposure", "Eksposur"), exposure)
-                    exif.focal?.let { InfoRow(t("Focal length", "Panjang fokal"), it) }
-                    exif.software?.let { InfoRow(t("Software", "Perangkat lunak"), it) }
-                }
-
-                exif.location?.let { location ->
-                    DetailGroup(t("Location", "Lokasi"))
-                    InfoRow(t("Coordinates", "Koordinat"), location)
-                    NativeActionRow(
-                        R.drawable.ic_location_on,
-                        t("Open in maps app", "Buka di aplikasi peta"),
-                    ) {
-                        runCatching {
-                            context.startActivity(
-                                android.content.Intent(
-                                    android.content.Intent.ACTION_VIEW,
-                                    android.net.Uri.parse("geo:$location?q=$location"),
-                                ),
-                            )
-                        }.onFailure {
-                            android.widget.Toast.makeText(
-                                context, t("No maps app available", "Tidak ada aplikasi peta"),
-                                android.widget.Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    }
-                }
-            }
-
-            if (item.relativePath.isNotBlank()) {
-                DetailGroup(t("File", "Berkas"))
-                InfoRow(t("File location", "Lokasi file"), item.relativePath)
-            }
-
-            if (!item.trashed) OrganizeSection(vm = vm, item = item)
-        }
-    }
-}
-
-@Composable
-private fun DetailGroup(title: String) {
-    Spacer(Modifier.height(18.dp))
-    Text(
-        title,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
-    )
-    Spacer(Modifier.height(6.dp))
-}
-
-@Composable
-private fun InfoRow(label: String, value: String) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            label,
-            Modifier.weight(0.4f),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(value, Modifier.weight(0.6f), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -1756,243 +1496,5 @@ private fun VideoPage(
                 }
             }
         }
-    }
-}
-
-
-@Composable
-private fun OrganizeSection(vm: RayaViewModel, item: MediaItem) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val metaMap by vm.itemMeta.collectAsState()
-    val albums by vm.albums.collectAsState()
-    val meta = metaMap[item.key] ?: ItemMeta()
-    var tagsText by remember(item.key) {
-        mutableStateOf(meta.tags.joinToString(", "))
-    }
-    var caption by remember(item.key) { mutableStateOf(meta.caption) }
-    var metaEdited by remember(item.key) { mutableStateOf(false) }
-    // Sinkron dari store hanya sebelum pengguna mengetik: dulu mengetuk
-    // rating me-reset teks tag/caption yang belum disimpan. Meta yang
-    // datang terlambat dari DataStore tetap terisi selama belum diedit.
-    LaunchedEffect(item.key, meta.tags, meta.caption) {
-        if (!metaEdited) {
-            tagsText = meta.tags.joinToString(", ")
-            caption = meta.caption
-        }
-    }
-    var showRename by remember { mutableStateOf(false) }
-    var showMoveCopy by remember { mutableStateOf(false) }
-    var confirmDate by remember { mutableStateOf(false) }
-    var status by remember(item.key) { mutableStateOf<String?>(null) }
-
-    DetailGroup(t("Organize", "Kelola"))
-    Text(
-        t("Rating", "Rating"),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        (1..5).forEach { star ->
-            IconButton(
-                onClick = {
-                    vm.setItemMeta(item, meta.copy(rating = if (meta.rating == star) 0 else star))
-                },
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-            ) {
-                RayaIcon(
-                    if (star <= meta.rating) R.drawable.ic_star_fill else R.drawable.ic_star_outline,
-                    contentDescription = t("Rate $star out of 5", "Beri nilai $star dari 5"),
-                    modifier = Modifier.size(22.dp),
-                    tint = if (star <= meta.rating) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
-        }
-    }
-    OutlinedTextField(
-        value = tagsText,
-        onValueChange = { tagsText = it; metaEdited = true },
-        label = { Text(t("Tags (comma-separated)", "Tag (pisahkan koma)")) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Spacer(Modifier.height(8.dp))
-    OutlinedTextField(
-        value = caption,
-        onValueChange = { caption = it; metaEdited = true },
-        label = { Text(t("Caption / note", "Caption / catatan")) },
-        modifier = Modifier.fillMaxWidth(),
-    )
-    NativeIconAction(
-        icon = R.drawable.ic_check,
-        label = t("Save tags and note", "Simpan tag dan catatan"),
-        tonal = true,
-        enabled = metaEdited,
-        onClick = {
-            vm.setItemMeta(
-                item,
-                meta.copy(
-                    tags = tagsText.split(",").map(String::trim)
-                        .filter { it.isNotEmpty() }.toSet(),
-                    caption = caption.trim(),
-                ),
-            )
-            metaEdited = false
-            status = t("Saved", "Tersimpan")
-        },
-    )
-
-    DetailGroup(t("File actions", "Tindakan file"))
-    Column(Modifier.fillMaxWidth()) {
-        NativeActionRow(R.drawable.ic_native_edit, t("Rename", "Ganti nama")) { showRename = true }
-        NativeActionRow(R.drawable.ic_photo_album, t("Move or copy to album", "Pindah atau salin ke album")) { showMoveCopy = true }
-        NativeActionRow(R.drawable.ic_native_calendar, t("Set date to today", "Ubah tanggal ke hari ini")) { confirmDate = true }
-    }
-    status?.let {
-        Text(it, style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-
-    if (confirmDate) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirmDate = false },
-            title = { Text(t("Set date to today?", "Ubah tanggal ke hari ini?")) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDate = false
-                    scope.launch {
-                        status = MediaOps.setDateTaken(context, item, System.currentTimeMillis())
-                            ?: t("Date updated", "Tanggal diperbarui")
-                        vm.reload()
-                    }
-                }) { Text(t("Change date", "Ubah tanggal")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDate = false }) { Text(t("Cancel", "Batal")) }
-            },
-        )
-    }
-
-    if (showRename) {
-        var name by remember { mutableStateOf(item.name.substringBeforeLast('.')) }
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showRename = false },
-            title = { Text(t("Rename", "Ganti nama")) },
-            text = {
-                OutlinedTextField(
-                    value = name, onValueChange = { name = it },
-                    label = { Text(t("New name", "Nama baru")) }, singleLine = true,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showRename = false
-                    scope.launch {
-                        status = MediaOps.rename(context, item, name)
-                            ?: t("Renamed", "Nama diganti")
-                        vm.reload()
-                    }
-                }) { Text(t("Save", "Simpan")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRename = false }) { Text(t("Cancel", "Batal")) }
-            },
-        )
-    }
-
-    if (showMoveCopy) {
-        var newAlbum by remember { mutableStateOf("") }
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showMoveCopy = false },
-            title = { Text(t("Move / copy to album", "Pindah / salin ke album")) },
-            text = {
-                Column(
-                    Modifier
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    albums.filter { it.bucketId != item.bucketId }.forEach { album ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(album.name, Modifier.weight(1f), maxLines = 2,
-                                overflow = TextOverflow.Ellipsis)
-                            NativeIconAction(R.drawable.ic_native_move, t("Move to ${album.name}", "Pindah ke ${album.name}"), onClick = {
-                                showMoveCopy = false
-                                scope.launch {
-                                    val path = album.items.firstOrNull()?.relativePath
-                                        ?.ifBlank { MediaOps.albumPath(album.name) }
-                                        ?: MediaOps.albumPath(album.name)
-                                    status = MediaOps.moveToFolder(context, item, path)
-                                        ?: t("Moved to ${album.name}.", "Dipindah ke ${album.name}.")
-                                    vm.reload()
-                                }
-                            })
-                            NativeIconAction(R.drawable.ic_native_copy, t("Copy to ${album.name}", "Salin ke ${album.name}"), onClick = {
-                                showMoveCopy = false
-                                scope.launch {
-                                    val path = album.items.firstOrNull()?.relativePath
-                                        ?.ifBlank { MediaOps.albumPath(album.name) }
-                                        ?: MediaOps.albumPath(album.name)
-                                    status = MediaOps.copyToFolder(context, item, path)
-                                        ?: t("Copied to ${album.name}.", "Disalin ke ${album.name}.")
-                                    vm.reload()
-                                }
-                            })
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = newAlbum, onValueChange = { newAlbum = it },
-                        label = { Text(t("New album (folder name)", "Album baru (nama folder)")) },
-                        singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row {
-                        NativeIconAction(
-                            icon = R.drawable.ic_native_move,
-                            label = t("Move to new album", "Pindah ke album baru"),
-                            tonal = true,
-                            enabled = newAlbum.isNotBlank(),
-                            onClick = {
-                                showMoveCopy = false
-                                scope.launch {
-                                    status = MediaOps.moveToFolder(
-                                        context, item, MediaOps.albumPath(newAlbum),
-                                    ) ?: t("Moved to new album $newAlbum.", "Dipindah ke album baru $newAlbum.")
-                                    vm.reload()
-                                }
-                            },
-                        )
-                        NativeIconAction(
-                            icon = R.drawable.ic_native_copy,
-                            label = t("Copy to new album", "Salin ke album baru"),
-                            tonal = true,
-                            enabled = newAlbum.isNotBlank(),
-                            onClick = {
-                                showMoveCopy = false
-                                scope.launch {
-                                    status = MediaOps.copyToFolder(
-                                        context, item, MediaOps.albumPath(newAlbum),
-                                    ) ?: t("Copied to new album $newAlbum.", "Disalin ke album baru $newAlbum.")
-                                    vm.reload()
-                                }
-                            },
-                        )
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showMoveCopy = false }) { Text(t("Close", "Tutup")) }
-            },
-        )
     }
 }

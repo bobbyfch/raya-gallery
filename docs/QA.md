@@ -49,3 +49,10 @@ Check Nightly with an older officially signed build and with the current build. 
 - Copy tone from one edited photo, then paste to different orientations from Tools. A failed or revoked item must be reported; cancellation leaves already-saved copies valid. Originals and their geometry stay untouched. New items appear after the gallery refresh.
 - From Timeline, open Favorites and Settings. From Albums, open Trash, Archive, Vault, Memories and an album slideshow. From Tools, open only action-based utilities.
 - Turn burst grouping on/off and restart. Test a matched capture sequence, an unrelated pair, mixed photo/video dates, a deleted or inaccessible cover, and drag marking with grouping active. Opening a stack exposes every frame; no grouping decision may move or delete media.
+
+### Compact details, framing, and local video edit
+
+- Open Details on an ordinary photo, an AI-labeled image with only a filename hint, a video, and trashed media. Summary fits above Organize; verify both file action locations and no accidental writes when backing out of dirty tags or notes.
+- Set a noncentered crop, switch between 4:5 and 9:16, turn it 90°, and export. Compare the subject and aspect ratio in the preview with the saved file. Repeat with a very small photo.
+- Open any local video from Viewer → Edit. Set nonzero start/end, preview, mute and save a copy. Verify audible vs muted output, visible duration, original path/size, cancel/insufficient storage, and portrait, short, HEVC, or unsupported input. Capture a frame at the playhead and verify JPEG orientation in the library.
+- Compress a transparent photo as WebP and JPEG. Keep transparency in WebP, flatten to white for JPEG, and do not save any output that is not smaller than the known original.

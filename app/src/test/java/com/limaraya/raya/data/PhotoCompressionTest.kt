@@ -5,6 +5,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PhotoCompressionTest {
+    @Test fun webpAndJpegCopiesUseCoherentFileTypes() {
+        assertEquals("webp", PhotoCompressionFormat.Webp.extension)
+        assertEquals("image/webp", PhotoCompressionFormat.Webp.mimeType)
+        assertEquals("jpg", PhotoCompressionFormat.Jpeg.extension)
+        assertEquals("image/jpeg", PhotoCompressionFormat.Jpeg.mimeType)
+    }
+
     @Test fun smallImagesNeverUpscale() {
         assertEquals(CompressionDimensions(640, 480), compressionDimensions(640, 480, 1080))
     }

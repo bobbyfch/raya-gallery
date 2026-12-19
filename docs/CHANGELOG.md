@@ -1,5 +1,12 @@
 # Changelog
 
+## Nightly · 19 Dec 2026 · Photo and video finishing
+
+- Compact photo details with a single source row, optional Organize controls, and file actions in the menu.
+- Added a 9:16 story crop. Changing ratios keeps the subject in view where possible; rotating no longer flips a fixed ratio.
+- Edit local videos: trim, mute, and save a separate MP4. Save the playhead as a JPEG frame.
+- Compress photos to WebP or JPEG with size and quality controls.
+
 ## Nightly · 19 Dec 2026 · Editor and collections
 
 - Photo-first editor with Crop, Adjust, and Filter, a visible comparison control, and local Favorite/Recent preset shelves.
