@@ -86,5 +86,5 @@ jobs:
           gh release create nightly \
             --prerelease \
             --title "Nightly ${NIGHTLY_NAME##*-}" \
-            --notes "Build harian otomatis dari kode terbaru. Cocok buat nyobain fitur paling baru, tapi mungkin ada bug — buat pemakaian aman pakai rilis Stable." \
+            --notes "Automated daily build from the latest code. Great for trying the newest features, but it may contain bugs — use the Stable release for everyday use." \
             "${NIGHTLY_NAME}.apk"
