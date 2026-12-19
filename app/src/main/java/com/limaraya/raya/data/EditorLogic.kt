@@ -20,11 +20,8 @@ package com.limaraya.raya.data
  * Baris alpha selalu identitas (0,0,0,1,0) dan kolom alpha pada baris RGB
  * selalu 0: editor ini tidak pernah mengubah alpha.
  *
- * Semua matriks filter di file ini buatan sendiri (kombinasi saturasi,
- * kontras, gain/offset per kanal, dan cross-talk antar kanal). Nama filter
- * adalah plesetan, bukan merek asli; tidak ada LUT proprietary yang disalin
- * dan tidak ada klaim resmi/afiliasi dengan produsen film mana pun. Karakter
- * warna yang dikejar hanya "terinspirasi" kesan umum film analog.
+ * Matriks di katalog dibuat sendiri; bukan LUT atau simulasi film resmi.
+ * Nama dan ID lama dipertahankan untuk kompatibilitas.
  */
 
 /**
@@ -121,13 +118,8 @@ data class FilmFilter(
             "vignette=$vignette, fade=$fade)"
 }
 
-/**
- * Katalog filter film Raya. Nama keluarga adalah plesetan (Fujiyama, Leika,
- * Kodok) plus look suasana Limaraya sendiri (Senja, Hujan, Arsip).
- */
 object FilmFilters {
-
-    val all: List<FilmFilter> = listOf(
+    private val legacy: List<FilmFilter> = listOf(
         // --- Keluarga Fujiyama ---
         FilmFilter(
             id = "fujiyama-vivid",
@@ -417,16 +409,16 @@ object FilmFilters {
             mono("il-1", "IL-1 HP-ish", "Ilpord", 1.08f, 3f, 0.24f, 0.18f, 0.08f, en = "Classic press mono.", idn = "Mono pers klasik."),
             mono("il-2", "IL-2 Delta-ish", "Ilpord", 1.04f, 5f, 0.14f, 0.14f, 0.10f, en = "Smooth modern mono.", idn = "Mono modern yang halus."),
             mono("il-3", "IL-3 Pan-ish", "Ilpord", 1.22f, -4f, 0.20f, 0.26f, 0.04f, en = "High-contrast pan mono.", idn = "Mono pan kontras tinggi."),
-            mono("il-4", "IL-4 SFX-ish", "Ilpord", 1.14f, 8f, 0.28f, 0.30f, 0.12f, en = "Infrared-ish bright foliage mono.", idn = "Mono mirip inframerah, daun terang."),
+            mono("il-4", "IL-4 SFX-ish", "Ilpord", 1.14f, 8f, 0.28f, 0.30f, 0.12f, en = "Bright high-contrast grey.", idn = "Kelabu terang berkontras tinggi."),
             mono("il-5", "IL-5 Soft", "Ilpord", 0.94f, 8f, 0.18f, 0.12f, 0.18f, en = "Soft grey portrait mono.", idn = "Mono abu lembut untuk potret."),
-            mono("il-6", "IL-6 Push", "Ilpord", 1.34f, -8f, 0.36f, 0.36f, 0.02f, en = "Pushed two stops, gritty.", idn = "Di-push dua stop, kasar."),
+            mono("il-6", "IL-6 Push", "Ilpord", 1.34f, -8f, 0.36f, 0.36f, 0.02f, en = "Hard contrast with dark grey tones.", idn = "Kontras tegas, nada kelabu gelap."),
             // Sinestill
-            f("ss-1", "SS-1 800T-ish", "Sinestill", 1.02f, 1.04f, 0.96f, 1.0f, 1.10f, -2f, 0f, 8f, grain = 0.24f, vig = 0.24f, fade = 0.08f, en = "Tungsten night, halation warmth.", idn = "Malam tungsten, hangat halation."),
+            f("ss-1", "SS-1 800T-ish", "Sinestill", 1.02f, 1.04f, 0.96f, 1.0f, 1.10f, -2f, 0f, 8f, grain = 0.24f, vig = 0.24f, fade = 0.08f, en = "Cool tungsten night colour.", idn = "Warna tungsten malam yang dingin."),
             f("ss-2", "SS-2 50D-ish", "Sinestill", 1.08f, 1.02f, 1.04f, 1.02f, 0.96f, 3f, 1f, -3f, grain = 0.10f, vig = 0.12f, fade = 0.06f, en = "Daylight cinema calm.", idn = "Tenang sinema siang."),
             f("ss-3", "SS-3 400D-ish", "Sinestill", 1.12f, 1.05f, 1.06f, 1.01f, 0.95f, 4f, 1f, -4f, grain = 0.18f, vig = 0.16f, fade = 0.08f, en = "Warm daylight, gentle glow.", idn = "Siang hangat, pendaran lembut."),
             f("ss-4", "SS-4 Redscale", "Sinestill", 1.10f, 1.08f, 1.28f, 0.86f, 0.62f, 14f, -4f, -14f, grain = 0.28f, vig = 0.28f, fade = 0.10f, en = "Redscale fire tones.", idn = "Nada api redscale."),
             f("ss-5", "SS-5 Bleach", "Sinestill", 0.62f, 1.24f, 1.02f, 1.0f, 1.02f, -4f, -2f, 2f, grain = 0.22f, vig = 0.26f, fade = 0.03f, en = "Bleach-bypass grit.", idn = "Kasar bleach-bypass."),
-            f("ss-6", "SS-6 Teal", "Sinestill", 1.06f, 1.12f, 0.94f, 1.04f, 1.08f, -6f, 2f, 6f, grain = 0.16f, vig = 0.30f, fade = 0.05f, en = "Teal shadows, warm highlights.", idn = "Bayangan teal, highlight hangat."),
+            f("ss-6", "SS-6 Teal", "Sinestill", 1.06f, 1.12f, 0.94f, 1.04f, 1.08f, -6f, 2f, 6f, grain = 0.16f, vig = 0.30f, fade = 0.05f, en = "Cyan tint with crisp contrast.", idn = "Rona sian dengan kontras tegas."),
             // Polaris instant
             f("po-1", "PO-1 Instant", "Polaris", 1.05f, 0.96f, 1.05f, 1.01f, 0.95f, 6f, 3f, -3f, grain = 0.12f, vig = 0.20f, fade = 0.20f, en = "Instant print softness.", idn = "Lembut cetakan instan."),
             f("po-2", "PO-2 SX-ish", "Polaris", 0.92f, 0.92f, 1.03f, 1.02f, 0.97f, 8f, 6f, 0f, grain = 0.16f, vig = 0.24f, fade = 0.28f, en = "Dreamy instant fade.", idn = "Pudar instan seperti mimpi."),
@@ -444,10 +436,16 @@ object FilmFilters {
         )
     }
 
-    /** Keluarga filter urut tampil untuk drill-down editor. */
-    val families: List<String> = all.map { it.family }.distinct()
+    val editorFamilies: List<String> = FilmLookRecipes.families.keys.toList()
+    val curatedIds: List<String> = FilmLookRecipes.curatedIds
+    private val legacyByFamily = legacy.groupBy { it.family }
+    private val byFamilyMap = FilmLookRecipes.families + legacyByFamily
 
-    fun byFamily(family: String): List<FilmFilter> = all.filter { it.family == family }
+    val families: List<String> = byFamilyMap.keys.toList()
+    val all: List<FilmFilter> = byFamilyMap.values.flatten()
+
+    fun isLegacyFamily(family: String): Boolean = family in legacyByFamily
+    fun byFamily(family: String): List<FilmFilter> = byFamilyMap[family].orEmpty()
 
     private val byIdMap: Map<String, FilmFilter> = all.associateBy { it.id }
 

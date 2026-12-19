@@ -1,0 +1,114 @@
+package com.limaraya.raya.data
+
+import kotlin.math.abs
+import kotlin.math.sqrt
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FilmLookRecipesTest {
+    // Synthetic code values, not a calibrated colour chart or an image quality benchmark.
+    private val samples = listOf(
+        intArrayOf(22, 22, 22), intArrayOf(64, 64, 64), intArrayOf(128, 128, 128),
+        intArrayOf(194, 194, 194), intArrayOf(234, 234, 234),
+        intArrayOf(79, 53, 44), intArrayOf(120, 81, 62), intArrayOf(164, 112, 86),
+        intArrayOf(201, 146, 114), intArrayOf(235, 190, 162),
+        intArrayOf(182, 47, 63), intArrayOf(199, 102, 51), intArrayOf(215, 170, 43),
+        intArrayOf(104, 126, 54), intArrayOf(52, 120, 88), intArrayOf(43, 127, 141),
+        intArrayOf(51, 82, 163), intArrayOf(97, 68, 135), intArrayOf(163, 82, 129),
+        intArrayOf(18, 39, 78), intArrayOf(240, 222, 184),
+    )
+
+    private fun render(matrix: FloatArray, sample: IntArray) =
+        applyColorMatrix(matrix, sample[0].toFloat(), sample[1].toFloat(), sample[2].toFloat())
+
+    private fun matrix(filter: FilmFilter) = colorMatrixFor(EditAdjustments(filterId = filter.id))
+
+    private val originalLooks get() = FilmFilters.editorFamilies.flatMap(FilmFilters::byFamily)
+
+    @Test
+    fun catalogHasCuratedAndOriginalCollections() {
+        assertEquals(10, FilmFilters.editorFamilies.size)
+        assertTrue(FilmFilters.editorFamilies.none(FilmFilters::isLegacyFamily))
+        assertTrue(FilmFilters.editorFamilies.all { FilmFilters.byFamily(it).size >= 16 })
+        assertTrue(FilmFilters.all.size >= 220)
+        assertEquals(FilmFilters.all.size, FilmFilters.all.map { it.id }.toSet().size)
+        val originals = originalLooks.map(FilmFilter::id).toSet()
+        assertTrue(FilmFilters.curatedIds.size in 8..16)
+        assertEquals(FilmFilters.curatedIds.size, FilmFilters.curatedIds.toSet().size)
+        assertTrue(originals.containsAll(FilmFilters.curatedIds))
+    }
+
+    @Test
+    fun originalRecipesAreNotIntensityVariants() {
+        val looks = originalLooks
+        val baseline = samples.flatMap { colour -> colour.map(Int::toFloat) }
+        val signatures = looks.map { look ->
+            val m = matrix(look)
+            samples.flatMap { render(m, it).take(3) }.toFloatArray()
+        }
+        val shifts = signatures.map { signature ->
+            FloatArray(signature.size) { signature[it] - baseline[it] }
+        }
+        val norms = shifts.map { sqrt(dot(it, it)) }
+        for (i in looks.indices) {
+            for (j in i + 1 until looks.size) {
+                val distance = signatures[i].indices.sumOf {
+                    val delta = (signatures[i][it] - signatures[j][it]).toDouble()
+                    delta * delta
+                } / signatures[i].size
+                val cosine = dot(shifts[i], shifts[j]) / (norms[i] * norms[j])
+                val label = "${looks[i].id} / ${looks[j].id}"
+                assertTrue("$label is too close: RMS ${sqrt(distance)}", distance >= 4.1 * 4.1)
+                assertTrue("$label may be the same look at another strength: $cosine", cosine < 0.995)
+            }
+        }
+    }
+
+    private fun dot(a: FloatArray, b: FloatArray): Double =
+        a.indices.sumOf { a[it].toDouble() * b[it] }
+
+    @Test
+    fun originalLooksRetainNeutralStepDetailAndAlpha() {
+        for (look in originalLooks) {
+            val m = matrix(look)
+            val ramp = (24..232 step 8).map { grey ->
+                render(m, intArrayOf(grey, grey, grey))
+            }
+            ramp.zipWithNext().forEach { (low, high) ->
+                (0..2).forEach { i ->
+                    assertTrue("${look.id} channel $i reverses or clips the mid-ramp",
+                        high[i] - low[i] > 0.1f)
+                }
+            }
+            val alpha = m[15] * 110f + m[16] * 84f + m[17] * 72f + m[18] * 73f + m[19]
+            assertEquals(look.id, 73f, alpha, 0.001f)
+        }
+    }
+
+    @Test
+    fun everydayAndPortraitDoNotReverseSkinTestSwatches() {
+        val shades = samples.subList(5, 10)
+        for (look in listOf("Everyday", "Portrait").flatMap(FilmFilters::byFamily)) {
+            val m = matrix(look)
+            for (input in shades) {
+                val out = render(m, input)
+                assertTrue(look.id, out[0] > out[1] && out[1] > out[2])
+                assertTrue(look.id, (0..2).all { abs(out[it] - input[it]) <= 28f })
+            }
+        }
+    }
+
+    @Test
+    fun monoChannelFiltersTreatRealColoursDifferently() {
+        val red = intArrayOf(200, 30, 30)
+        val blue = intArrayOf(30, 30, 200)
+        val redFilter = matrix(checkNotNull(FilmFilters.byId("saring-merah")))
+        val blueFilter = matrix(checkNotNull(FilmFilters.byId("saring-biru")))
+        assertTrue(render(redFilter, red)[0] > render(redFilter, blue)[0] + 80f)
+        assertTrue(render(blueFilter, blue)[0] > render(blueFilter, red)[0] + 40f)
+        val neutral = render(matrix(checkNotNull(FilmFilters.byId("tinta-netral"))), red)
+        assertEquals(neutral[0], neutral[1], 0.001f)
+        assertEquals(neutral[1], neutral[2], 0.001f)
+    }
+}

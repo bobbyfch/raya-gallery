@@ -1,0 +1,18 @@
+# Raya photo editor
+
+Edit a photo in the gallery and tap **Save copy**. Raya leaves the source untouched. The preview stays local and uses a bounded decode; the exported copy uses a separate, larger decode and the same crop, orientation and filter settings.
+
+## Why it looks like this
+
+- [Snapseed](https://play.google.com/store/apps/details?id=com.niksoftware.snapseed): keep the photo central and edits reversible.
+- [Google Photos](https://blog.google/products-and-platforms/products/photos/google-photos-updates/): group tools by task instead of showing every control at once.
+- [VSCO presets](https://support.vsco.co/en/articles/12698476-using-and-managing-presets): real-photo preview tiles, a browsable collection, and one strength control per look.
+
+The looks are original Raya color grades, not exact emulations of branded film stocks. Color, grain, vignette and sharpening are separate controls.
+
+## Regression check
+
+1. Open and edit a regular JPEG, rotated EXIF JPEG, PNG or WebP, and a large camera photo. Test one photo from Android's selected-photos access mode.
+2. Try a missing or inaccessible URI and a malformed file. A message with **Retry** must replace the loading state; **Save copy** must stay disabled.
+3. Compare original, change filter strength, crop/rotate, undo, redo, then save. Reopen the copy and check the original is still unchanged.
+4. Check 320dp and 390dp portrait, short phone landscape, and a wide tablet window. Scan at least one preset family at large font scale.

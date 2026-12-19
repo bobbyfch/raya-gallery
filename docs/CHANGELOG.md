@@ -4,10 +4,14 @@ What changed in each version, written for users. GitHub release
 descriptions are taken automatically from the matching version section
 in this file.
 
-## Unreleased — behaviour, AI labels, formats, GIF, editor, updater
+## Unreleased · Photo editor
 
-In the latest Nightly (0.5.0 in development); not a milestone
-Release until tested on a real device.
+- Fixed an editor regression that left the photo stuck on a loading spinner. Unreadable photos now show an error and a retry action.
+- More room for the photo, with a separate tool panel on larger windows and direct before/after comparison.
+- Browse 220 original color looks by collection with real thumbnails and adjustable strength. Earlier looks are available in Archive.
+- Saving still creates a new file in `Pictures/Raya`; the original stays untouched.
+
+## Earlier Nightly changes
 
 - Back behaves like you expect: while marking photos, back cancels
   the marking instead of leaving the app. In search it clears the

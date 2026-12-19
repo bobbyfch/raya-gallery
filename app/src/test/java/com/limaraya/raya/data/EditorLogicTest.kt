@@ -410,17 +410,17 @@ class EditorLogicTest {
     }
 
     @Test
-    fun `katalog filter puluhan per keluarga berkode`() {
-        assertTrue(FilmFilters.all.size >= 55)
-        assertEquals(
-            listOf("Fujiyama", "Leika", "Kodok", "Limaraya", "Agpa", "Ilpord", "Sinestill", "Polaris"),
-            FilmFilters.families,
-        )
-        for (family in FilmFilters.families) {
-            assertTrue(family, FilmFilters.byFamily(family).size >= 5)
-        }
-        // Id unik.
-        assertEquals(FilmFilters.all.size, FilmFilters.all.map { it.id }.toSet().size)
+    fun legacyFilterIdsRemainDiscoverable() {
+        val legacyFamilies = listOf("Fujiyama", "Leika", "Kodok", "Limaraya", "Agpa", "Ilpord", "Sinestill", "Polaris")
+        assertEquals(legacyFamilies, FilmFilters.families.filter(FilmFilters::isLegacyFamily))
+        val legacyIds = listOf(
+            "fujiyama-vivid", "fujiyama-soft", "fujiyama-chrome", "fujiyama-mono",
+            "leika-cinema", "leika-mono", "kodok-portrait", "kodok-gold", "kodok-vivid",
+            "senja", "hujan", "arsip",
+        ) + (5..10).map { "fj-$it" } + (3..8).map { "lk-$it" } + (4..9).map { "kd-$it" } +
+            listOf("ag", "il", "ss", "po", "lm").flatMap { prefix -> (1..6).map { "$prefix-$it" } }
+        assertEquals(60, legacyIds.size)
+        assertEquals(legacyIds.toSet(), legacyFamilies.flatMap(FilmFilters::byFamily).map { it.id }.toSet())
     }
 
     @Test

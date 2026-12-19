@@ -3,22 +3,23 @@ package com.limaraya.raya.feature.editor
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.provider.MediaStore
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -34,11 +35,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -53,12 +63,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
@@ -67,9 +77,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.exifinterface.media.ExifInterface
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
@@ -88,11 +98,12 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CancellationException
 
 /**
  * Editor foto dasar non-destruktif: hasil selalu salinan baru di
@@ -116,6 +127,14 @@ private data class EditorState(
 
 private enum class EditorTab { Adjust, Filters, Crop }
 
+private val EditCanvas = Color(0xFF0F1116)
+private val EditPanel = Color(0xFF1A1E26)
+private val EditBorder = Color(0xFF343A49)
+private val EditInk = Color(0xFFF2F4FA)
+private val EditMuted = Color(0xFFB0B7C8)
+private val EditBlue = Color(0xFFABC3FF)
+private val EditBlueInk = Color(0xFF142857)
+
 @Composable
 fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -132,11 +151,14 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
     var showDiscard by remember { mutableStateOf(false) }
     val dirty = state != EditorState()
     var tab by remember { mutableStateOf(EditorTab.Adjust) }
-    var comparing by remember { mutableStateOf(false) }
+    var comparing by remember(item.key) { mutableStateOf(false) }
+    var holdingOriginal by remember(item.key) { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
 
     fun commit(next: EditorState) {
+        comparing = false
         if (next != committed) {
             history = (history + committed).takeLast(30)
             redoStack = emptyList()
@@ -148,137 +170,171 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
         if (dirty) showDiscard = true else onBack()
     }
     androidx.activity.compose.BackHandler { requestBack() }
-    fun preview(next: EditorState) { state = next }
+    fun preview(next: EditorState) { comparing = false; state = next }
 
-    val bitmap by produceState<Bitmap?>(null, item.key) {
-        value = withContext(Dispatchers.IO) { decodeOriented(context, item, 1600) }
+    var decodeAttempt by remember(item.key) { mutableStateOf(0) }
+    val photo by produceState<EditorPhotoLoad>(EditorPhotoLoad.Loading, item.key, decodeAttempt) {
+        value = EditorPhotoLoad.Loading
+        value = withTimeoutOrNull(12_000) {
+            withContext(Dispatchers.IO) {
+                try {
+                    EditorPhotoLoad.Ready(decodeEditorPhoto(context, item.uri, 1600))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: EditorPhotoException) {
+                    EditorPhotoLoad.Failed(e.issue)
+                } catch (_: Exception) {
+                    EditorPhotoLoad.Failed(PhotoLoadIssue.Unsupported)
+                }
+            }
+        } ?: EditorPhotoLoad.Failed(null)
     }
+    val bitmap = (photo as? EditorPhotoLoad.Ready)?.bitmap
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val sideBySide = maxWidth >= 540.dp && maxWidth > maxHeight
-        val controlsHeight = (maxHeight * 0.38f).coerceIn(160.dp, 280.dp)
+    BoxWithConstraints(Modifier.fillMaxSize().background(EditCanvas)) {
+        val sideBySide = (maxWidth >= 540.dp && maxWidth > maxHeight) || maxWidth >= 840.dp
+        val controlsHeight = if (tab == EditorTab.Filters) {
+            (maxHeight * 0.40f).coerceIn(252.dp, 308.dp)
+        } else {
+            (maxHeight * 0.34f).coerceIn(206.dp, 264.dp)
+        }
         val previewPane: @Composable (Modifier) -> Unit = { pane ->
             Column(pane, horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     val bmp = bitmap
                     if (bmp == null) {
-                        CircularProgressIndicator()
+                        when (val load = photo) {
+                            EditorPhotoLoad.Loading -> CircularProgressIndicator(Modifier.size(24.dp), color = EditBlue)
+                            is EditorPhotoLoad.Failed -> Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    when (load.issue) {
+                                        PhotoLoadIssue.Access -> t("Photo access lost", "Akses foto terputus")
+                                        PhotoLoadIssue.Unsupported -> t("Can’t open this photo", "Foto ini tidak bisa dibuka")
+                                        null -> t("Photo took too long to open", "Foto terlalu lama dibuka")
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = EditInk,
+                                )
+                                TextButton(
+                                    onClick = { decodeAttempt++ },
+                                    colors = ButtonDefaults.textButtonColors(contentColor = EditBlue),
+                                ) {
+                                    Text(t("Retry", "Coba lagi"))
+                                }
+                            }
+                            is EditorPhotoLoad.Ready -> Unit
+                        }
                     } else {
                         EditorPreview(
                             bitmap = bmp,
-                            state = if (comparing) EditorState() else state,
-                            cropMode = tab == EditorTab.Crop,
+                            state = if (comparing || holdingOriginal) EditorState() else state,
+                            cropMode = tab == EditorTab.Crop && !(comparing || holdingOriginal),
                             onCropChange = { preview(state.copy(crop = it)) },
                             onCropCommit = { commit(state.copy(crop = it)) },
-                            onCompare = { comparing = it },
+                            onCompare = { holdingOriginal = it },
                         )
                     }
                 }
-                Text(
-                    if (comparing) {
-                        t("Original", "Asli")
-                    } else {
-                        t("Hold to see original", "Tahan untuk lihat versi asli")
-                    },
-                    Modifier.padding(horizontal = 20.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                status?.let {
-                    Text(
-                        it,
-                        Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                if (bitmap != null) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            status ?: if (comparing || holdingOriginal) t("Original", "Asli") else "",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = EditMuted,
+                        )
+                        TextButton(
+                            enabled = dirty && tab != EditorTab.Crop,
+                            onClick = { comparing = !comparing },
+                            colors = ButtonDefaults.textButtonColors(contentColor = EditBlue, disabledContentColor = EditMuted.copy(alpha = 0.48f)),
+                        ) {
+                            Text(if (comparing) t("Show edit", "Lihat hasil") else t("Compare", "Bandingkan"))
+                        }
+                    }
                 }
             }
         }
         val toolsPane: @Composable (Modifier) -> Unit = { pane ->
-            Column(pane) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf(
-                        EditorTab.Adjust to t("Adjust", "Setel"),
-                        EditorTab.Filters to t("Filters", "Filter"),
-                        EditorTab.Crop to t("Crop", "Potong"),
-                    ).forEach { (value, label) ->
-                        FilterChip(
-                            modifier = Modifier.weight(1f),
-                            selected = tab == value,
-                            onClick = { tab = value },
-                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        )
-                    }
-                    IconButton(enabled = dirty, onClick = { commit(EditorState()) }) {
-                        RayaIcon(R.drawable.ic_history, contentDescription = t("Reset edits", "Atur ulang editan"))
-                    }
-                }
-
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 4.dp),
-                ) {
-                    when (tab) {
-                        EditorTab.Adjust -> AdjustPanel(
-                            adj = state.adj,
-                            onPreview = { preview(state.copy(adj = it)) },
-                            onCommit = { commit(state.copy(adj = it)) },
-                        )
-                        EditorTab.Filters -> FiltersPanel(
-                            bitmap = bitmap,
-                            adj = state.adj,
-                            onSelect = { filter ->
-                                commit(
-                                    state.copy(
-                                        adj = state.adj.copy(
-                                            filterId = filter?.id,
-                                            filterIntensity = 1f,
-                                            grain = filter?.grain ?: state.adj.grain,
-                                            vignette = filter?.vignette ?: state.adj.vignette,
+            Surface(
+                modifier = pane.padding(horizontal = if (sideBySide) 8.dp else 0.dp),
+                shape = if (sideBySide) RoundedCornerShape(18.dp) else RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                color = EditPanel,
+                contentColor = EditInk,
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(top = 10.dp, bottom = 4.dp),
+                    ) {
+                        when (tab) {
+                            EditorTab.Adjust -> AdjustPanel(
+                                adj = state.adj,
+                                onPreview = { preview(state.copy(adj = it)) },
+                                onCommit = { commit(state.copy(adj = it)) },
+                            )
+                            EditorTab.Filters -> FiltersPanel(
+                                bitmap = bitmap,
+                                adj = state.adj,
+                                onSelect = { filter ->
+                                    commit(
+                                        state.copy(
+                                            adj = state.adj.copy(
+                                                filterId = filter?.id,
+                                                filterIntensity = 1f,
+                                            ),
                                         ),
-                                    ),
-                                )
-                            },
-                            onIntensityPreview = {
-                                preview(state.copy(adj = state.adj.copy(filterIntensity = it)))
-                            },
-                            onIntensityCommit = {
-                                commit(state.copy(adj = state.adj.copy(filterIntensity = it)))
-                            },
-                        )
-                        EditorTab.Crop -> CropPanel(
-                            state = state,
-                            imageAspect = bitmap?.let { it.width.toFloat() / it.height } ?: 1f,
-                            onCommit = { commit(it) },
-                            onPreview = { preview(it) },
-                        )
+                                    )
+                                },
+                                onIntensityPreview = {
+                                    preview(state.copy(adj = state.adj.copy(filterIntensity = it)))
+                                },
+                                onIntensityCommit = {
+                                    commit(state.copy(adj = state.adj.copy(filterIntensity = it)))
+                                },
+                            )
+                            EditorTab.Crop -> CropPanel(
+                                state = state,
+                                imageAspect = bitmap?.let { it.width.toFloat() / it.height } ?: 1f,
+                                onCommit = { commit(it) },
+                                onPreview = { preview(it) },
+                            )
+                        }
                     }
-                    Spacer(Modifier.height(24.dp))
+                    HorizontalDivider(color = EditBorder)
+                    EditorDock(tab = tab, onSelect = {
+                        comparing = false
+                        holdingOriginal = false
+                        tab = it
+                    })
                 }
             }
         }
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 4.dp, end = 10.dp, top = 4.dp),
+                Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = { requestBack() }) {
-                    RayaIcon(R.drawable.ic_arrow_back, contentDescription = t("Back", "Kembali"))
+                    RayaIcon(R.drawable.ic_close, contentDescription = t("Close editor", "Tutup editor"), tint = EditInk)
                 }
                 Text(
-                    t("Edit photo", "Edit foto"),
+                    t("Edit", "Edit"),
+                    color = EditInk,
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
@@ -287,27 +343,48 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                 IconButton(
                     enabled = history.isNotEmpty(),
                     onClick = {
+                        comparing = false
                         redoStack = redoStack + committed
                         committed = history.last()
                         state = committed
                         history = history.dropLast(1)
                     },
                 ) {
-                    RayaIcon(R.drawable.ic_undo, contentDescription = t("Undo", "Urungkan"))
+                    RayaIcon(R.drawable.ic_undo, contentDescription = t("Undo", "Urungkan"), tint = if (history.isEmpty()) EditMuted.copy(alpha = 0.4f) else EditInk)
                 }
                 IconButton(
                     enabled = redoStack.isNotEmpty(),
                     onClick = {
+                        comparing = false
                         history = (history + committed).takeLast(30)
                         committed = redoStack.last()
                         state = committed
                         redoStack = redoStack.dropLast(1)
                     },
                 ) {
-                    RayaIcon(R.drawable.ic_redo, contentDescription = t("Redo", "Ulangi"))
+                    RayaIcon(R.drawable.ic_redo, contentDescription = t("Redo", "Ulangi"), tint = if (redoStack.isEmpty()) EditMuted.copy(alpha = 0.4f) else EditInk)
+                }
+                if (maxWidth >= 360.dp) Box {
+                    IconButton(onClick = { showMore = true }) {
+                        RayaIcon(R.drawable.ic_more_vert, contentDescription = t("More edit options", "Opsi edit lain"), tint = EditInk)
+                    }
+                    DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
+                        DropdownMenuItem(
+                            text = { Text(t("Reset all edits", "Atur ulang semua editan")) },
+                            enabled = dirty,
+                            onClick = { showMore = false; commit(EditorState()) },
+                        )
+                    }
                 }
                 Button(
                     enabled = bitmap != null && !saving,
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EditBlue,
+                        contentColor = EditBlueInk,
+                        disabledContainerColor = EditBorder,
+                        disabledContentColor = EditMuted,
+                    ),
                     onClick = {
                         saving = true
                         status = null
@@ -332,18 +409,23 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                         }
                     },
                 ) {
-                    Text(if (saving) t("Saving…", "Menyimpan…") else t("Save copy", "Simpan"))
+                    Text(if (saving) t("Saving…", "Menyimpan…") else t("Save copy", "Simpan salinan"), maxLines = 1)
                 }
             }
 
-            if (sideBySide) {
+            if (bitmap == null) {
+                previewPane(Modifier.weight(1f).fillMaxWidth())
+            } else if (sideBySide) {
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     previewPane(Modifier.weight(1f).fillMaxHeight())
-                    toolsPane(Modifier.widthIn(max = 440.dp).weight(1f).fillMaxHeight())
+                    toolsPane(Modifier.widthIn(max = 400.dp).weight(0.8f).fillMaxHeight().padding(bottom = 8.dp))
                 }
             } else {
                 previewPane(Modifier.weight(1f).fillMaxWidth())
-                toolsPane(Modifier.widthIn(max = 640.dp).fillMaxWidth().height(controlsHeight).align(Alignment.CenterHorizontally))
+                toolsPane(
+                    Modifier.widthIn(max = 640.dp).fillMaxWidth()
+                        .height(controlsHeight).align(Alignment.CenterHorizontally),
+                )
             }
         }
     }
@@ -374,6 +456,54 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
 }
 
 @Composable
+private fun EditorDock(tab: EditorTab, onSelect: (EditorTab) -> Unit) {
+    Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 8.dp)) {
+        listOf(
+            Triple(EditorTab.Adjust, R.drawable.ic_tune, t("Adjust", "Setel")),
+            Triple(EditorTab.Filters, R.drawable.ic_sparkles_editor, t("Looks", "Filter")),
+            Triple(EditorTab.Crop, R.drawable.ic_crop_editor, t("Crop", "Potong")),
+        ).forEach { (value, icon, label) ->
+            val selected = value == tab
+            Column(
+                Modifier.weight(1f).height(57.dp)
+                    .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(value) }),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                RayaIcon(icon, contentDescription = null, tint = if (selected) EditBlue else EditMuted, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) EditBlue else EditMuted,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolUnderline(label: String, selected: Boolean, modified: Boolean = false, onClick: () -> Unit) {
+    Column(
+        Modifier.height(48.dp)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            if (modified) "$label •" else label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) EditBlue else EditMuted,
+        )
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.width(14.dp).height(2.dp).background(if (selected) EditBlue else Color.Transparent))
+    }
+}
+
+@Composable
 private fun EditorPreview(
     bitmap: Bitmap,
     state: EditorState,
@@ -387,42 +517,75 @@ private fun EditorPreview(
         max(1f, state.crop.height * bitmap.height)
     val displayAspect = if (rotated) 1f / cropAspect else cropAspect
     val matrix = remember(state.adj) { colorMatrixFor(state.adj) }
+    val currentCrop by rememberUpdatedState(state.crop)
+    val currentRotation by rememberUpdatedState(state.rotationQuarters)
+    val currentFlip by rememberUpdatedState(state.flipped)
+    val currentOnCropChange by rememberUpdatedState(onCropChange)
+    val currentOnCropCommit by rememberUpdatedState(onCropCommit)
+    val currentOnCompare by rememberUpdatedState(onCompare)
     val grainSeed = remember(bitmap) { Random(bitmap.width * 31 + bitmap.height) }
     val grainPoints = remember(bitmap) {
         List(900) { Offset(grainSeed.nextFloat(), grainSeed.nextFloat()) }
     }
     Box(
         Modifier
-            .fillMaxWidth()
-            .aspectRatio(displayAspect.coerceIn(0.4f, 2.6f))
+            .aspectRatio(displayAspect.coerceIn(0.01f, 100f))
             .clip(RoundedCornerShape(18.dp))
             .background(Color.Black)
             .pointerInput(cropMode) {
                 if (cropMode) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        val crop = state.crop
-                        val scale = if (zoom == 0f) 1f else 1f / zoom
-                        val newW = (crop.width * scale).coerceIn(0.12f, 1f)
-                        val newH = (crop.height * scale).coerceIn(0.12f, 1f)
-                        val cx = (crop.left + crop.right) / 2f -
-                            pan.x / size.width * crop.width
-                        val cy = (crop.top + crop.bottom) / 2f -
-                            pan.y / size.height * crop.height
-                        onCropChange(
-                            clampCrop(
-                                NormalizedCrop(
-                                    cx - newW / 2f, cy - newH / 2f,
-                                    cx + newW / 2f, cy + newH / 2f,
-                                ),
-                            ),
-                        )
+                    awaitEachGesture {
+                        awaitFirstDown()
+                        var crop = currentCrop
+                        val initialCrop = crop
+                        var changed = false
+                        var canceled = false
+                        do {
+                            val event = awaitPointerEvent()
+                            if (event.changes.any { it.isConsumed }) {
+                                canceled = true
+                                break
+                            }
+                            val pan = event.calculatePan()
+                            val zoom = event.calculateZoom().takeIf { it > 0f } ?: 1f
+                            if ((pan != Offset.Zero || zoom != 1f) && size.width > 0 && size.height > 0) {
+                                val lower = max(0.04f / crop.width, 0.04f / crop.height).coerceAtMost(1f)
+                                val upper = min(1f / crop.width, 1f / crop.height).coerceAtLeast(lower)
+                                val scale = (1f / zoom).coerceIn(lower, upper)
+                                val newW = crop.width * scale
+                                val newH = crop.height * scale
+                                val px = pan.x / size.width
+                                val py = pan.y / size.height
+                                val (dx, dy) = when (currentRotation) {
+                                    1 -> py to -px
+                                    2 -> -px to -py
+                                    3 -> -py to px
+                                    else -> px to py
+                                }
+                                val cx = (crop.left + crop.right) / 2f -
+                                    dx * (if (currentFlip) -1f else 1f) * crop.width
+                                val cy = (crop.top + crop.bottom) / 2f - dy * crop.height
+                                crop = clampCrop(
+                                    NormalizedCrop(cx - newW / 2f, cy - newH / 2f, cx + newW / 2f, cy + newH / 2f),
+                                    minSize = 0.01f,
+                                )
+                                changed = changed || crop != initialCrop
+                                currentOnCropChange(crop)
+                                event.changes.forEach { it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                        if (changed && !canceled) currentOnCropCommit(crop)
+                        else if (changed) currentOnCropChange(initialCrop)
                     }
                 } else {
                     detectTapGestures(
                         onPress = {
-                            onCompare(true)
-                            tryAwaitRelease()
-                            onCompare(false)
+                            currentOnCompare(true)
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                currentOnCompare(false)
+                            }
                         },
                     )
                 }
@@ -435,7 +598,11 @@ private fun EditorPreview(
                 (state.crop.right * bitmap.width).roundToInt(),
                 (state.crop.bottom * bitmap.height).roundToInt(),
             )
-            val straightenScale = 1f + abs(sin(Math.toRadians(state.straightenDeg.toDouble()))).toFloat() * 0.6f
+            val straightenScale = editorStraightenCover(
+                src.width().coerceAtLeast(1).toFloat(),
+                src.height().coerceAtLeast(1).toFloat(),
+                state.straightenDeg,
+            )
             with(drawContext.canvas) {
                 save()
                 translate(size.width / 2f, size.height / 2f)
@@ -523,9 +690,6 @@ private fun EditorPreview(
             }
         }
     }
-    LaunchedEffect(cropMode) {
-        if (!cropMode) onCropCommit(state.crop)
-    }
 }
 
 @Composable
@@ -535,12 +699,16 @@ private fun AdjustSlider(
     range: ClosedFloatingPointRange<Float>,
     onPreview: (Float) -> Unit,
     onCommit: (Float) -> Unit,
+    valueText: (Float) -> String = { "${(it * 100).roundToInt()}%" },
 ) {
     var dragValue by remember { mutableFloatStateOf(value) }
     var dragging by remember { mutableStateOf(false) }
     LaunchedEffect(value) { if (!dragging) dragValue = value }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(0.82f), style = MaterialTheme.typography.bodyMedium)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(0.82f), style = MaterialTheme.typography.bodyMedium, color = EditInk)
         Slider(
             value = dragValue,
             onValueChange = {
@@ -553,13 +721,14 @@ private fun AdjustSlider(
                 onCommit(dragValue)
             },
             valueRange = range,
+            colors = SliderDefaults.colors(thumbColor = EditBlue, activeTrackColor = EditBlue, inactiveTrackColor = EditBorder),
             modifier = Modifier.weight(1f),
         )
         Text(
-            "${(dragValue * 100).roundToInt()}",
-            Modifier.width(36.dp),
+            valueText(dragValue),
+            Modifier.padding(start = 6.dp).width(44.dp),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = EditMuted,
         )
     }
 }
@@ -570,8 +739,6 @@ private fun AdjustPanel(
     onPreview: (EditAdjustments) -> Unit,
     onCommit: (EditAdjustments) -> Unit,
 ) {
-    // Satu alat aktif + satu slider besar (pola Snapseed/Lightroom),
-    // bukan dinding slider. Titik di chip = alat sudah diubah.
     val rows: List<Triple<String, Float, (EditAdjustments, Float) -> EditAdjustments>> =
         listOf(
             Triple(t("Brightness", "Kecerahan"), adj.brightness) { a, v -> a.copy(brightness = v) },
@@ -590,20 +757,17 @@ private fun AdjustPanel(
     val (label, value, update) = rows[active.coerceIn(0, rows.lastIndex)]
     val unitRange = label == "Vignette" || label == "Grain" ||
         label == t("Fade", "Pudar")
-    Row(
-        Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    LazyRow(
+        Modifier.fillMaxWidth().selectableGroup(),
+        contentPadding = PaddingValues(horizontal = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        rows.forEachIndexed { index, (name, v, _) ->
-            FilterChip(
-                selected = index == active,
-                onClick = { active = index },
-                label = { Text(if (v != 0f) "$name •" else name) },
-            )
+        items(rows.indices.toList()) { index ->
+            val (name, v) = rows[index]
+            ToolUnderline(name, selected = index == active, modified = v != 0f) { active = index }
         }
     }
-    Spacer(Modifier.height(14.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             label,
             Modifier.weight(1f),
@@ -613,12 +777,12 @@ private fun AdjustPanel(
         Text(
             "${(value * 100).roundToInt()}",
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
+            color = EditBlue,
         )
         TextButton(
             enabled = value != 0f,
             onClick = { onCommit(update(adj, 0f)) },
-        ) { Text(t("Reset", "Atur ulang")) }
+        ) { Text(t("Reset", "Reset"), color = if (value != 0f) EditBlue else EditMuted.copy(alpha = 0.48f)) }
     }
     var dragValue by remember(active) { mutableFloatStateOf(value) }
     var dragging by remember(active) { mutableStateOf(false) }
@@ -635,7 +799,8 @@ private fun AdjustPanel(
             onCommit(update(adj, dragValue))
         },
         valueRange = if (unitRange) 0f..1f else -1f..1f,
-        modifier = Modifier.fillMaxWidth().height(48.dp),
+        colors = SliderDefaults.colors(thumbColor = EditBlue, activeTrackColor = EditBlue, inactiveTrackColor = EditBorder),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(48.dp),
     )
 }
 
@@ -647,48 +812,91 @@ private fun FiltersPanel(
     onIntensityPreview: (Float) -> Unit,
     onIntensityCommit: (Float) -> Unit,
 ) {
-    var family by remember {
+    val defaultFamily = t("Curated", "Pilihan")
+    val legacyFamily = t("Archive", "Arsip")
+    val groups = remember(defaultFamily, legacyFamily) {
+        listOf(defaultFamily) + FilmFilters.editorFamilies + legacyFamily
+    }
+    val selectedFilter = FilmFilters.byId(adj.filterId)
+    var family by remember(groups) {
+        val selectedFamily = selectedFilter?.family
         mutableStateOf(
-            FilmFilters.byId(adj.filterId)?.family ?: FilmFilters.families.first(),
+            when {
+                selectedFamily == null -> defaultFamily
+                FilmFilters.isLegacyFamily(selectedFamily) -> legacyFamily
+                selectedFamily in groups -> selectedFamily
+                else -> defaultFamily
+            },
         )
     }
+    var familyMenu by remember { mutableStateOf(false) }
+    val activeIndex = groups.indexOf(family).coerceAtLeast(0)
+    val prints = remember(family, groups) {
+        when (family) {
+            defaultFamily -> FilmFilters.curatedIds.mapNotNull(FilmFilters::byId)
+            legacyFamily -> FilmFilters.all.filter { FilmFilters.isLegacyFamily(it.family) }
+            else -> FilmFilters.byFamily(family)
+        }
+    }
     Row(
-        Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilmFilters.families.forEach { fam ->
-            FilterChip(
-                selected = family == fam,
-                onClick = { family = fam },
-                label = { Text(fam) },
+        Box(Modifier.weight(1f)) {
+            TextButton(
+                onClick = { familyMenu = true },
+                colors = ButtonDefaults.textButtonColors(contentColor = EditBlue),
+            ) {
+                Text(family, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                RayaIcon(R.drawable.ic_keyboard_arrow_down, null, Modifier.size(18.dp), EditBlue)
+            }
+            DropdownMenu(expanded = familyMenu, onDismissRequest = { familyMenu = false }) {
+                groups.forEach { group ->
+                    DropdownMenuItem(
+                        text = { Text(group) },
+                        onClick = { family = group; familyMenu = false },
+                    )
+                }
+            }
+        }
+        Text(
+            "${activeIndex + 1} / ${groups.size}",
+            style = MaterialTheme.typography.labelMedium,
+            color = EditMuted,
+        )
+        IconButton(enabled = activeIndex > 0, onClick = { family = groups[activeIndex - 1] }) {
+            RayaIcon(
+                R.drawable.ic_arrow_back,
+                contentDescription = t("Previous looks group", "Grup filter sebelumnya"),
+                tint = if (activeIndex > 0) EditInk else EditMuted.copy(alpha = 0.48f),
+            )
+        }
+        IconButton(enabled = activeIndex < groups.lastIndex, onClick = { family = groups[activeIndex + 1] }) {
+            RayaIcon(
+                R.drawable.ic_arrow_back,
+                contentDescription = t("Next looks group", "Grup filter berikutnya"),
+                modifier = Modifier.graphicsLayer { rotationZ = 180f },
+                tint = if (activeIndex < groups.lastIndex) EditInk else EditMuted.copy(alpha = 0.48f),
             )
         }
     }
-    Spacer(Modifier.height(10.dp))
-    Row(
-        Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        FilterThumb(
-            bitmap = bitmap,
-            filter = null,
-            selected = adj.filterId == null,
-            label = t("Original", "Asli"),
-        ) { onSelect(null) }
-        FilmFilters.byFamily(family).forEach { filter ->
-            FilterThumb(
-                bitmap = bitmap,
-                filter = filter,
-                selected = adj.filterId == filter.id,
-                label = filter.name,
-            ) { onSelect(filter) }
+    androidx.compose.runtime.key(family) {
+        LazyRow(
+            Modifier.fillMaxWidth().selectableGroup(),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item(key = "original") {
+                FilterThumb(bitmap, null, adj.filterId == null, t("Original", "Asli")) { onSelect(null) }
+            }
+            items(prints, key = { it.id }) { filter ->
+                FilterThumb(bitmap, filter, adj.filterId == filter.id, filter.name) { onSelect(filter) }
+            }
         }
     }
-    val selected = FilmFilters.byId(adj.filterId)
-    if (selected != null) {
-        Spacer(Modifier.height(10.dp))
+    if (selectedFilter != null) {
         AdjustSlider(
-            label = t("Intensity", "Intensitas"),
+            label = t("Strength", "Intensitas"),
             value = adj.filterIntensity,
             range = 0f..1f,
             onPreview = onIntensityPreview,
@@ -705,22 +913,18 @@ private fun FilterThumb(
     label: String,
     onClick: () -> Unit,
 ) {
+    val corner = RoundedCornerShape(8.dp)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(76.dp),
+        modifier = Modifier.width(72.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
     ) {
         Box(
-            Modifier
-                .size(72.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .clickable(onClick = onClick),
+            Modifier.fillMaxWidth().height(68.dp).clip(corner).background(EditBorder),
         ) {
             if (bitmap != null) {
                 val matrix = remember(filter?.id) {
-                    colorMatrixFor(
-                        EditAdjustments(filterId = filter?.id, filterIntensity = 1f),
-                    )
+                    colorMatrixFor(EditAdjustments(filterId = filter?.id, filterIntensity = 1f))
                 }
                 Canvas(Modifier.fillMaxSize()) {
                     val side = min(bitmap.width, bitmap.height)
@@ -733,41 +937,28 @@ private fun FilterThumb(
                         dstSize = androidx.compose.ui.unit.IntSize(
                             size.width.roundToInt(), size.height.roundToInt(),
                         ),
-                        colorFilter = ColorFilter.colorMatrix(
-                            androidx.compose.ui.graphics.ColorMatrix(matrix),
-                        ),
+                        colorFilter = ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(matrix)),
                     )
                 }
             }
             if (selected) {
+                Box(Modifier.fillMaxSize().border(2.dp, EditBlue, corner))
                 Box(
-                    Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.Transparent)
-                        .padding(2.dp),
+                    Modifier.align(Alignment.BottomEnd).padding(4.dp).size(16.dp)
+                        .clip(RoundedCornerShape(50)).background(EditBlue),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        drawRoundRect(
-                            color = Color.White,
-                            style = Stroke(width = 3f),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(14f),
-                        )
-                    }
+                    RayaIcon(R.drawable.ic_check, null, Modifier.size(12.dp), EditBlueInk)
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
         Text(
             label,
-            fontSize = 11.sp,
-            maxLines = 2,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
+            modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = if (selected) EditBlue else EditMuted,
         )
     }
 }
@@ -779,279 +970,254 @@ private fun CropPanel(
     onCommit: (EditorState) -> Unit,
     onPreview: (EditorState) -> Unit,
 ) {
-    Text(
-        t(
-            "Drag the photo to move the crop, pinch to zoom it.",
-            "Seret foto untuk menggeser potongan, cubit untuk zoom.",
-        ),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Spacer(Modifier.height(10.dp))
-    Row(
-        Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    val options: List<Pair<String, Float?>> = listOf(
+        t("Free", "Bebas") to null,
+        "1:1" to 1f,
+        "4:5" to (4f / 5f),
+        "3:2" to (3f / 2f),
+        "16:9" to (16f / 9f),
+        t("Original", "Asli") to imageAspect,
+    ).distinctBy { it.second }
+    LazyRow(
+        Modifier.fillMaxWidth().selectableGroup(),
+        contentPadding = PaddingValues(horizontal = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        val options: List<Pair<String, Float?>> = listOf(
-            t("Free", "Bebas") to null,
-            "1:1" to 1f,
-            "4:5" to 4f / 5f,
-            "3:2" to 3f / 2f,
-            "16:9" to 16f / 9f,
-            t("Original", "Asli") to imageAspect,
-        )
-        options.forEach { (label, aspect) ->
-            FilterChip(
-                selected = state.aspect == aspect,
-                onClick = {
-                    onCommit(
-                        state.copy(
-                            aspect = aspect,
-                            crop = centeredCropForAspect(imageAspect, aspect),
-                        ),
-                    )
-                },
-                label = { Text(label) },
-            )
+        items(options) { (label, aspect) ->
+            ToolUnderline(label, selected = state.aspect == aspect) {
+                onCommit(state.copy(aspect = aspect, crop = centeredCropForAspect(imageAspect, aspect)))
+            }
         }
     }
-    Spacer(Modifier.height(12.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = {
-            onCommit(state.copy(rotationQuarters = (state.rotationQuarters + 1) % 4))
-        }) { Text(t("Rotate 90°", "Putar 90°")) }
-        Button(onClick = { onCommit(state.copy(flipped = !state.flipped)) }) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val textColors = ButtonDefaults.textButtonColors(contentColor = EditBlue)
+        TextButton(
+            colors = textColors,
+            onClick = { onCommit(state.copy(rotationQuarters = (state.rotationQuarters + 1) % 4)) },
+        ) { Text(t("Rotate 90°", "Putar 90°")) }
+        TextButton(colors = textColors, onClick = { onCommit(state.copy(flipped = !state.flipped)) }) {
             Text(t("Flip", "Balik"))
         }
-        TextButton(onClick = {
+        TextButton(colors = textColors, onClick = {
             onCommit(
                 state.copy(
                     crop = NormalizedCrop(0f, 0f, 1f, 1f),
                     aspect = null,
+                    rotationQuarters = 0,
+                    flipped = false,
                     straightenDeg = 0f,
                 ),
             )
-        }) { Text(t("Reset crop", "Atur ulang potongan")) }
+        }) { Text(t("Reset crop", "Reset potong")) }
     }
     AdjustSlider(
         label = t("Straighten", "Luruskan"),
         value = state.straightenDeg / 15f,
         range = -1f..1f,
+        valueText = { "${(it * 15f).roundToInt()}°" },
         onPreview = { onPreview(state.copy(straightenDeg = it * 15f)) },
         onCommit = { onCommit(state.copy(straightenDeg = it * 15f)) },
     )
 }
 
-/** Decode + terapkan orientasi EXIF, sisi terpanjang dibatasi [maxSide]. */
-private fun decodeOriented(context: Context, item: MediaItem, maxSide: Int): Bitmap? {
-    val resolver = context.contentResolver
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    resolver.openInputStream(item.uri)?.use {
-        BitmapFactory.decodeStream(it, null, bounds)
-    } ?: return null
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-    var sample = 1
-    while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) {
-        sample *= 2
-    }
-    val options = BitmapFactory.Options().apply { inSampleSize = sample }
-    val raw = resolver.openInputStream(item.uri)?.use {
-        BitmapFactory.decodeStream(it, null, options)
-    } ?: return null
-    val orientation = runCatching {
-        resolver.openInputStream(item.uri)?.use { input ->
-            ExifInterface(input).getAttributeInt(
-                ExifInterface.TAG_ORIENTATION,
-                ExifInterface.ORIENTATION_NORMAL,
-            )
-        }
-    }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
-    val matrix = Matrix()
-    when (orientation) {
-        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
-        ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
-        ExifInterface.ORIENTATION_TRANSPOSE -> {
-            matrix.postRotate(90f); matrix.postScale(-1f, 1f)
-        }
-        ExifInterface.ORIENTATION_TRANSVERSE -> {
-            matrix.postRotate(270f); matrix.postScale(-1f, 1f)
-        }
-        else -> return raw
-    }
-    val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
-    if (rotated !== raw) raw.recycle()
-    return rotated
+private sealed interface EditorPhotoLoad {
+    data object Loading : EditorPhotoLoad
+    data class Ready(val bitmap: Bitmap) : EditorPhotoLoad
+    data class Failed(val issue: PhotoLoadIssue?) : EditorPhotoLoad
 }
 
 private fun saveEdited(context: Context, item: MediaItem, state: EditorState): String {
-    val source = decodeOriented(context, item, 6000)
-        ?: error("cannot decode source")
+    val source = decodeEditorPhoto(
+        context, item.uri, editorExportLimit(Runtime.getRuntime().maxMemory()),
+    )
     val cropRect = Rect(
         (state.crop.left * source.width).roundToInt().coerceIn(0, source.width - 1),
         (state.crop.top * source.height).roundToInt().coerceIn(0, source.height - 1),
         (state.crop.right * source.width).roundToInt().coerceIn(1, source.width),
         (state.crop.bottom * source.height).roundToInt().coerceIn(1, source.height),
     )
-    val cropped = Bitmap.createBitmap(
-        source, cropRect.left, cropRect.top,
-        max(1, cropRect.width()), max(1, cropRect.height()),
-    )
-    // Transform geometri: rotate kuartal + flip + straighten.
-    val matrix = Matrix()
-    if (state.flipped) matrix.postScale(-1f, 1f)
-    matrix.postRotate(state.rotationQuarters * 90f + state.straightenDeg)
-    val transformed = if (matrix.isIdentity) {
-        cropped
-    } else {
-        Bitmap.createBitmap(cropped, 0, 0, cropped.width, cropped.height, matrix, true)
-    }
-    // Matriks warna + vignette + grain dalam satu pass canvas.
+    val width = cropRect.width().coerceAtLeast(1)
+    val height = cropRect.height().coerceAtLeast(1)
+    val rotated = state.rotationQuarters % 2 != 0
     val out = Bitmap.createBitmap(
-        transformed.width, transformed.height, Bitmap.Config.ARGB_8888,
+        if (rotated) height else width,
+        if (rotated) width else height,
+        Bitmap.Config.ARGB_8888,
     )
-    val canvas = AndroidCanvas(out)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        colorFilter = ColorMatrixColorFilter(ColorMatrix(colorMatrixFor(state.adj)))
-    }
-    canvas.drawBitmap(transformed, 0f, 0f, paint)
-    val filter = FilmFilters.byId(state.adj.filterId)
-    val vignette = max(
-        state.adj.vignette,
-        (filter?.vignette ?: 0f) * state.adj.filterIntensity,
-    )
-    if (vignette > 0.01f) {
-        val radius = max(out.width, out.height) * 0.72f
-        val gradient = android.graphics.RadialGradient(
-            out.width / 2f, out.height / 2f, radius,
-            intArrayOf(
-                android.graphics.Color.TRANSPARENT,
-                android.graphics.Color.argb(
-                    (140 * vignette).roundToInt(), 0, 0, 0,
+    try {
+        val canvas = AndroidCanvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(ColorMatrix(colorMatrixFor(state.adj)))
+        }
+        val zoom = editorStraightenCover(width.toFloat(), height.toFloat(), state.straightenDeg)
+        canvas.save()
+        try {
+            canvas.drawColor(android.graphics.Color.BLACK)
+            canvas.translate(out.width / 2f, out.height / 2f)
+            canvas.rotate(state.rotationQuarters * 90f + state.straightenDeg)
+            canvas.scale((if (state.flipped) -1f else 1f) * zoom, zoom)
+            canvas.drawBitmap(
+                source,
+                cropRect,
+                RectF(-width / 2f, -height / 2f, width / 2f, height / 2f),
+                paint,
+            )
+        } finally {
+            canvas.restore()
+            source.recycle()
+        }
+        val filter = FilmFilters.byId(state.adj.filterId)
+        val vignette = max(
+            state.adj.vignette,
+            (filter?.vignette ?: 0f) * state.adj.filterIntensity,
+        )
+        if (vignette > 0.01f) {
+            val radius = max(out.width, out.height) * 0.72f
+            val gradient = android.graphics.RadialGradient(
+                out.width / 2f, out.height / 2f, radius,
+                intArrayOf(
+                    android.graphics.Color.TRANSPARENT,
+                    android.graphics.Color.argb(
+                        (140 * vignette).roundToInt(), 0, 0, 0,
+                    ),
                 ),
-            ),
-            floatArrayOf(0.55f, 1f),
-            android.graphics.Shader.TileMode.CLAMP,
-        )
-        canvas.drawRect(
-            RectF(0f, 0f, out.width.toFloat(), out.height.toFloat()),
-            Paint().apply { shader = gradient },
-        )
-    }
-    val grain = max(
-        state.adj.grain,
-        (filter?.grain ?: 0f) * state.adj.filterIntensity,
-    )
-    if (grain > 0.01f) {
-        val random = Random(out.width * 31 + out.height)
-        val grainPaint = Paint().apply { style = Paint.Style.FILL }
-        val dots = (out.width.toLong() * out.height / 900).toInt().coerceIn(2000, 60000)
-        repeat(dots) {
-            val alpha = (42 * grain * random.nextFloat()).roundToInt()
-            grainPaint.color = if (random.nextBoolean()) {
-                android.graphics.Color.argb(alpha, 255, 255, 255)
-            } else {
-                android.graphics.Color.argb(alpha, 0, 0, 0)
-            }
-            canvas.drawCircle(
-                random.nextFloat() * out.width,
-                random.nextFloat() * out.height,
-                max(1f, out.width / 900f),
-                grainPaint,
+                floatArrayOf(0.55f, 1f),
+                android.graphics.Shader.TileMode.CLAMP,
+            )
+            canvas.drawRect(
+                RectF(0f, 0f, out.width.toFloat(), out.height.toFloat()),
+                Paint().apply { shader = gradient },
             )
         }
-    }
-    val sharpened = if (abs(state.adj.sharpness) > 0.01f) {
-        sharpen(out, state.adj.sharpness)
-    } else {
-        out
-    }
-
-    val name = "raya-edit-${System.currentTimeMillis()}.jpg"
-    val values = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, name)
-        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Raya")
-        put(MediaStore.Images.Media.IS_PENDING, 1)
-    }
-    val resolver = context.contentResolver
-    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-        ?: error("MediaStore insert failed")
-    try {
-        resolver.openOutputStream(uri)?.use { stream ->
-            if (!sharpened.compress(Bitmap.CompressFormat.JPEG, 95, stream)) {
-                error("JPEG encode failed")
-            }
-        } ?: error("cannot open output")
-        // Provenance jujur: tanpa GPS/EXIF kamera warisan; sumber AI
-        // dicatat di deskripsi supaya tidak terhapus diam-diam.
-        val aiName = runCatching {
-            resolver.openInputStream(item.uri)?.use { input ->
-                val header = ByteArray(256 * 1024)
-                var total = 0
-                while (total < header.size) {
-                    val read = input.read(header, total, header.size - total)
-                    if (read <= 0) break
-                    total += read
+        val grain = max(
+            state.adj.grain,
+            (filter?.grain ?: 0f) * state.adj.filterIntensity,
+        )
+        if (grain > 0.01f) {
+            val random = Random(out.width * 31 + out.height)
+            val grainPaint = Paint().apply { style = Paint.Style.FILL }
+            val dots = (out.width.toLong() * out.height / 900).toInt().coerceIn(2000, 60000)
+            repeat(dots) {
+                val alpha = (42 * grain * random.nextFloat()).roundToInt()
+                grainPaint.color = if (random.nextBoolean()) {
+                    android.graphics.Color.argb(alpha, 255, 255, 255)
+                } else {
+                    android.graphics.Color.argb(alpha, 0, 0, 0)
                 }
-                detectAiSource(header, total)?.displayName
-            }
-        }.getOrNull()
-        runCatching {
-            resolver.openFileDescriptor(uri, "rw")?.use { pfd ->
-                val exif = ExifInterface(pfd.fileDescriptor)
-                exif.setAttribute(
-                    ExifInterface.TAG_SOFTWARE, "Raya Gallery",
+                canvas.drawCircle(
+                    random.nextFloat() * out.width,
+                    random.nextFloat() * out.height,
+                    max(1f, out.width / 900f),
+                    grainPaint,
                 )
-                exif.setAttribute(
-                    ExifInterface.TAG_IMAGE_DESCRIPTION,
-                    if (aiName != null) {
-                        "Edited copy. Original was AI-generated ($aiName)."
-                    } else {
-                        "Edited copy made with Raya Gallery."
-                    },
-                )
-                exif.saveAttributes()
             }
         }
-        values.clear()
-        values.put(MediaStore.Images.Media.IS_PENDING, 0)
-        resolver.update(uri, values, null, null)
-    } catch (e: Exception) {
-        runCatching { resolver.delete(uri, null, null) }
-        throw e
+        if (abs(state.adj.sharpness) > 0.01f) sharpenInPlace(out, state.adj.sharpness)
+
+        val name = "raya-edit-${System.currentTimeMillis()}.jpg"
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Raya")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: error("MediaStore insert failed")
+        try {
+            resolver.openOutputStream(uri)?.use { stream ->
+                if (!out.compress(Bitmap.CompressFormat.JPEG, 95, stream)) {
+                    error("JPEG encode failed")
+                }
+            } ?: error("cannot open output")
+            // Provenance jujur: tanpa GPS/EXIF kamera warisan; sumber AI
+            // dicatat di deskripsi supaya tidak terhapus diam-diam.
+            val aiName = runCatching {
+                resolver.openInputStream(item.uri)?.use { input ->
+                    val header = ByteArray(256 * 1024)
+                    var total = 0
+                    while (total < header.size) {
+                        val read = input.read(header, total, header.size - total)
+                        if (read <= 0) break
+                        total += read
+                    }
+                    detectAiSource(header, total)?.displayName
+                }
+            }.getOrNull()
+            runCatching {
+                resolver.openFileDescriptor(uri, "rw")?.use { pfd ->
+                    val exif = ExifInterface(pfd.fileDescriptor)
+                    exif.setAttribute(
+                        ExifInterface.TAG_SOFTWARE, "Raya Gallery",
+                    )
+                    exif.setAttribute(
+                        ExifInterface.TAG_IMAGE_DESCRIPTION,
+                        if (aiName != null) {
+                            "Edited copy. Original was AI-generated ($aiName)."
+                        } else {
+                            "Edited copy made with Raya Gallery."
+                        },
+                    )
+                    exif.saveAttributes()
+                }
+            }
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } catch (e: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw e
+        }
+        return name
+    } finally {
+        if (!source.isRecycled) source.recycle()
+        out.recycle()
     }
-    return name
 }
 
-/** Sharpen/soften konvolusi 3x3; amount -1..1. */
-private fun sharpen(src: Bitmap, amount: Float): Bitmap {
+/** Keep just three original rows and one output row, regardless of photo height. */
+private fun sharpenInPlace(src: Bitmap, amount: Float) {
     val width = src.width
     val height = src.height
-    if (width < 3 || height < 3) return src
-    val pixels = IntArray(width * height)
-    src.getPixels(pixels, 0, width, 0, 0, width, height)
-    val out = pixels.copyOf()
-    val k = amount * 0.6f
+    if (width < 3 || height < 3) return
+    var previous = IntArray(width)
+    var current = IntArray(width)
+    var next = IntArray(width)
+    val result = IntArray(width)
+    src.getPixels(previous, 0, width, 0, 0, width, 1)
+    src.getPixels(current, 0, width, 0, 1, width, 1)
+    src.getPixels(next, 0, width, 0, 2, width, 1)
+    val k = amount * 1.2f
+    val shifts = intArrayOf(16, 8, 0)
     for (y in 1 until height - 1) {
+        result[0] = current[0]
+        result[width - 1] = current[width - 1]
         for (x in 1 until width - 1) {
-            val i = y * width + x
-            val center = pixels[i]
-            val neighbors = intArrayOf(
-                pixels[i - width], pixels[i + width],
-                pixels[i - 1], pixels[i + 1],
-            )
-            var result = center
-            for (shift in intArrayOf(16, 8, 0)) {
-                val c = (center shr shift) and 0xFF
-                val avg = neighbors.sumOf { (it shr shift) and 0xFF } / 4f
-                val value = (c + (c - avg) * k * 2f).roundToInt().coerceIn(0, 255)
-                result = (result and (0xFF shl shift).inv()) or (value shl shift)
+            val center = current[x]
+            var pixel = center and 0xFF000000.toInt()
+            for (shift in shifts) {
+                val redGreenOrBlue = (center ushr shift) and 0xFF
+                val mean = (
+                    ((previous[x] ushr shift) and 0xFF) +
+                    ((next[x] ushr shift) and 0xFF) +
+                    ((current[x - 1] ushr shift) and 0xFF) +
+                    ((current[x + 1] ushr shift) and 0xFF)
+                ) / 4f
+                val sharpened = (redGreenOrBlue + (redGreenOrBlue - mean) * k)
+                    .roundToInt().coerceIn(0, 255)
+                pixel = pixel or (sharpened shl shift)
             }
-            out[i] = result
+            result[x] = pixel
         }
+        src.setPixels(result, 0, width, 0, y, width, 1)
+        val spare = previous
+        previous = current
+        current = next
+        next = spare
+        if (y + 2 < height) src.getPixels(next, 0, width, 0, y + 2, width, 1)
     }
-    return Bitmap.createBitmap(out, width, height, Bitmap.Config.ARGB_8888)
 }
