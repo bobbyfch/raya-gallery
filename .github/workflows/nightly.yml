@@ -83,8 +83,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete nightly --yes --cleanup-tag || true
+          # Release notes = latest user-facing changelog section, so
+          # the Nightly page says what actually changed.
+          NOTES=$(awk '/^## /{if(found) exit; found=1; next} found' docs/CHANGELOG.md)
           gh release create nightly \
             --prerelease \
             --title "Nightly ${NIGHTLY_NAME##*-}" \
-            --notes "Automated daily build from the latest code. Great for trying the newest features, but it may contain bugs — use the latest Release for everyday use." \
+            --notes "Automated build from the latest code — great for trying the newest features, but it may contain bugs.
+
+          ${NOTES}" \
             "${NIGHTLY_NAME}.apk"

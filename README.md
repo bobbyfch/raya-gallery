@@ -102,8 +102,9 @@ support is on the roadmap.
 
 Honestly: no photo editor or video trimming yet, video metadata can't
 be stripped locally, and visual AI watermarks (as opposed to metadata
-labels) are not removed. Gesture polish and bilingual UI are the
-current focus.
+labels) are not removed. Bilingual UI (English/Indonesian) is the
+current focus; gestures and selection were reworked in the
+latest Nightly.
 
 Version history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md); the
 full feature map is in [docs/FEATURE-MATRIX.md](docs/FEATURE-MATRIX.md).

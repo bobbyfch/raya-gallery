@@ -1,0 +1,141 @@
+package com.limaraya.raya.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GestureLogicTest {
+
+    // --- Seleksi tap satu-satu ---
+
+    @Test
+    fun toggleAddsThenRemoves() {
+        var selected = emptySet<String>()
+        selected = toggleSelection(selected, "a")
+        selected = toggleSelection(selected, "b")
+        selected = toggleSelection(selected, "c")
+        assertEquals(setOf("a", "b", "c"), selected)
+        // Tap item terpilih membatalkan hanya item itu.
+        selected = toggleSelection(selected, "b")
+        assertEquals(setOf("a", "c"), selected)
+        // Membatalkan yang terakhir mengosongkan = keluar mode seleksi.
+        selected = toggleSelection(selected, "a")
+        selected = toggleSelection(selected, "c")
+        assertTrue(selected.isEmpty())
+    }
+
+    // --- Drag-select ---
+
+    @Test
+    fun dragSelectKeepsEarlierPicks() {
+        // Sudah menandai x dan y satu-satu, lalu menyapu a..c:
+        // pilihan lama tidak boleh hilang.
+        val result = dragSelection(
+            base = setOf("x", "y"),
+            rangeKeys = listOf("a", "b", "c"),
+            deselect = false,
+        )
+        assertEquals(setOf("x", "y", "a", "b", "c"), result)
+    }
+
+    @Test
+    fun dragSelectShrinkingRangeRestoresBase() {
+        val base = setOf("x")
+        val wide = dragSelection(base, listOf("a", "b", "c"), deselect = false)
+        val narrow = dragSelection(base, listOf("a"), deselect = false)
+        assertEquals(setOf("x", "a", "b", "c"), wide)
+        assertEquals(setOf("x", "a"), narrow)
+    }
+
+    @Test
+    fun dragFromSelectedItemDeselectsRange() {
+        val base = setOf("a", "b", "c", "x")
+        val result = dragSelection(base, listOf("a", "b"), deselect = true)
+        assertEquals(setOf("c", "x"), result)
+        // Menyapu balik (rentang mengecil) mengembalikan yang batal.
+        val back = dragSelection(base, listOf("a"), deselect = true)
+        assertEquals(setOf("b", "c", "x"), back)
+    }
+
+    // --- Pinch kolom ---
+
+    @Test
+    fun pinchOutReducesColumnsPinchInAdds() {
+        // Mulai 3 kolom: jari menjauh 1,5x -> 2 kolom.
+        assertEquals(2, pinchTargetColumns(3, 1.5f, 2, 6))
+        // Jari mendekat sampai 0,6x -> 5 kolom.
+        assertEquals(5, pinchTargetColumns(3, 0.6f, 2, 6))
+        // Gerakan kecil belum mengubah kolom.
+        assertEquals(3, pinchTargetColumns(3, 1.05f, 2, 6))
+        assertEquals(3, pinchTargetColumns(3, 0.95f, 2, 6))
+    }
+
+    @Test
+    fun pinchColumnsClampToBounds() {
+        // Grid media 2..6, grid album 1..5.
+        assertEquals(2, pinchTargetColumns(3, 4f, 2, 6))
+        assertEquals(6, pinchTargetColumns(3, 0.2f, 2, 6))
+        assertEquals(1, pinchTargetColumns(2, 3f, 1, 5))
+        assertEquals(5, pinchTargetColumns(2, 0.2f, 1, 5))
+        // Skala rusak tidak mengubah apa-apa.
+        assertEquals(3, pinchTargetColumns(3, 0f, 2, 6))
+        assertEquals(3, pinchTargetColumns(3, Float.NaN, 2, 6))
+    }
+
+    // --- Zoom viewer ---
+
+    @Test
+    fun doubleTapTogglesZoomInAndOut() {
+        assertEquals(2.6f, doubleTapZoomTarget(1f, 6f), 0.001f)
+        // Double-tap lagi saat zoom = kembali fit (bug v0.3.1).
+        assertEquals(1f, doubleTapZoomTarget(2.6f, 6f), 0.001f)
+        assertEquals(1f, doubleTapZoomTarget(1.2f, 6f), 0.001f)
+        // maxZoom kecil membatasi target masuk.
+        assertEquals(2f, doubleTapZoomTarget(1f, 2f), 0.001f)
+    }
+
+    @Test
+    fun zoomOffsetKeepsTapPointAndClamps() {
+        // Tap di tengah: tidak bergeser.
+        val (cx, cy) = zoomOffsetForTap(500f, 1000f, 1000f, 2000f, 2.6f)
+        assertEquals(0f, cx, 0.001f)
+        assertEquals(0f, cy, 0.001f)
+        // Tap di pojok kiri-atas: gambar digeser kanan-bawah, ter-clamp
+        // di batas pan (scale-1)*ukuran/2.
+        val (x, y) = zoomOffsetForTap(0f, 0f, 1000f, 2000f, 2.6f)
+        assertEquals(800f, x, 0.001f)
+        assertEquals(1600f, y, 0.001f)
+    }
+
+    @Test
+    fun pinchZoomKeepsPointUnderCentroid() {
+        // Tanpa gerak centroid, zoom 1x->2x di titik (750,1000) pada
+        // kontainer 1000x2000: offset harus -250,0 agar titik itu diam.
+        val (x, y) = pinchZoomOffset(
+            offsetX = 0f, offsetY = 0f,
+            oldScale = 1f, newScale = 2f,
+            oldCentroidX = 750f, oldCentroidY = 1000f,
+            newCentroidX = 750f, newCentroidY = 1000f,
+            containerWidth = 1000f, containerHeight = 2000f,
+        )
+        assertEquals(-250f, x, 0.001f)
+        assertEquals(0f, y, 0.001f)
+        // Kembali ke 1x: offset nol lagi.
+        val (x1, y1) = pinchZoomOffset(
+            offsetX = x, offsetY = y,
+            oldScale = 2f, newScale = 1f,
+            oldCentroidX = 750f, oldCentroidY = 1000f,
+            newCentroidX = 750f, newCentroidY = 1000f,
+            containerWidth = 1000f, containerHeight = 2000f,
+        )
+        assertEquals(0f, x1, 0.001f)
+        assertEquals(0f, y1, 0.001f)
+    }
+
+    @Test
+    fun clampPanAtFitIsZero() {
+        val (x, y) = clampPanOffset(300f, -300f, 1f, 1000f, 2000f)
+        assertEquals(0f, x, 0.001f)
+        assertEquals(0f, y, 0.001f)
+    }
+}

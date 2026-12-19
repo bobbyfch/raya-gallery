@@ -107,7 +107,13 @@ import com.limaraya.raya.data.MediaOps
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.fullDateLabel
+import com.limaraya.raya.data.ZOOMED_THRESHOLD
+import com.limaraya.raya.data.ZOOM_SNAP_BACK_THRESHOLD
+import com.limaraya.raya.data.clampPanOffset
+import com.limaraya.raya.data.doubleTapZoomTarget
+import com.limaraya.raya.data.pinchZoomOffset
 import com.limaraya.raya.data.readMediaInfo
+import com.limaraya.raya.data.zoomOffsetForTap
 import com.limaraya.raya.ui.components.GlassSurface
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
@@ -249,6 +255,8 @@ fun ViewerScreen(
                         item = item,
                         isCurrent = isCurrent,
                         maxZoom = prefs.settings.maxZoom,
+                        hapticsEnabled = prefs.settings.haptics,
+                        hapticIntensity = prefs.settings.hapticIntensity,
                         doubleTapFavorite =
                             prefs.settings.doubleTapAction == DoubleTapAction.Favorit,
                         onDoubleTapFavorite = { vm.toggleFavorite(item) },
@@ -664,11 +672,28 @@ private fun InfoRow(label: String, value: String) {
     }
 }
 
+/**
+ * Halaman foto: satu sistem gesture yang koheren.
+ *
+ * Root cause bug v0.3.1 (double-tap tidak bisa zoom out): detector
+ * pan/pinch lama meng-consume SETIAP gerakan satu jari saat zoom,
+ * termasuk jitter 1px di dalam tap, sehingga detector tap membatalkan
+ * tap kedua dan onDoubleTap tidak pernah terpanggil saat zoom.
+ * Sekarang pan/dismiss baru meng-consume sesudah jari melewati touch
+ * slop; tap dan double-tap di bawah slop selalu sampai.
+ *
+ * Semua callback/setting dibaca lewat rememberUpdatedState: dulu
+ * pointerInput(item.key) menangkap lambda lama (mis. onZoomChange
+ * dengan isCurrent=false dari saat halaman masih tetangga pager),
+ * sehingga kunci zoom pager bisa tidak pernah menyala.
+ */
 @Composable
 private fun PhotoPage(
     item: MediaItem,
     isCurrent: Boolean,
     maxZoom: Float = 6f,
+    hapticsEnabled: Boolean = true,
+    hapticIntensity: Int = 2,
     doubleTapFavorite: Boolean = false,
     onDoubleTapFavorite: () -> Unit = {},
     onTap: () -> Unit,
@@ -680,11 +705,23 @@ private fun PhotoPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     val scale = remember(item.key) { Animatable(1f) }
     val offset = remember(item.key) {
         Animatable(Offset.Zero, Offset.VectorConverter)
     }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
+
+    val currentMaxZoom by rememberUpdatedState(maxZoom)
+    val currentHapticsEnabled by rememberUpdatedState(hapticsEnabled)
+    val currentHapticIntensity by rememberUpdatedState(hapticIntensity)
+    val currentDoubleTapFavorite by rememberUpdatedState(doubleTapFavorite)
+    val currentOnDoubleTapFavorite by rememberUpdatedState(onDoubleTapFavorite)
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnZoomChange by rememberUpdatedState(onZoomChange)
+    val currentOnSwipeUp by rememberUpdatedState(onSwipeUp)
+    val currentOnDismissDrag by rememberUpdatedState(onDismissDrag)
+    val currentOnDismissRelease by rememberUpdatedState(onDismissRelease)
 
     LaunchedEffect(isCurrent) {
         if (!isCurrent) {
@@ -694,78 +731,105 @@ private fun PhotoPage(
     }
 
     fun clampOffset(value: Offset, atScale: Float): Offset {
-        if (atScale <= 1f) return Offset.Zero
-        val maxX = (atScale - 1f) * containerSize.width / 2f
-        val maxY = (atScale - 1f) * containerSize.height / 2f
-        return Offset(
-            value.x.coerceIn(-maxX, maxX),
-            value.y.coerceIn(-maxY, maxY),
+        val (x, y) = clampPanOffset(
+            x = value.x,
+            y = value.y,
+            scale = atScale,
+            containerWidth = containerSize.width.toFloat(),
+            containerHeight = containerSize.height.toFloat(),
         )
+        return Offset(x, y)
+    }
+
+    fun snapBackToFit() {
+        scope.launch {
+            launch { scale.animateTo(1f, spring()) }
+            offset.animateTo(Offset.Zero, spring())
+        }
+        currentOnZoomChange(false)
     }
 
     Box(
         Modifier
             .fillMaxSize()
             .onSizeChanged { containerSize = it }
-            .pointerInput(item.key, doubleTapFavorite) {
+            .pointerInput(item.key) {
                 detectTapGestures(
-                    onTap = { onTap() },
+                    onTap = { currentOnTap() },
                     onDoubleTap = { tap ->
-                        if (doubleTapFavorite && scale.value <= 1.05f) {
-                            onDoubleTapFavorite()
+                        if (currentDoubleTapFavorite &&
+                            scale.value <= ZOOMED_THRESHOLD
+                        ) {
+                            currentOnDoubleTapFavorite()
                             return@detectTapGestures
                         }
+                        val target = doubleTapZoomTarget(
+                            currentScale = scale.value,
+                            maxZoom = currentMaxZoom,
+                        )
+                        // Kunci/lepas pager sejak animasi mulai, bukan
+                        // sesudahnya, agar swipe tidak nyangkut di tengah.
+                        currentOnZoomChange(target > ZOOMED_THRESHOLD)
                         scope.launch {
-                            if (scale.value > 1.05f) {
+                            if (target <= 1f) {
                                 launch { scale.animateTo(1f, spring()) }
                                 offset.animateTo(Offset.Zero, spring())
-                                onZoomChange(false)
                             } else {
-                                val target = 2.6f
-                                // Zoom ke titik sentuh: geser agar titik itu
-                                // tetap di bawah jari.
-                                val center = Offset(
-                                    containerSize.width / 2f,
-                                    containerSize.height / 2f,
-                                )
-                                val targetOffset = clampOffset(
-                                    Offset(
-                                        (center.x - tap.x) * (target - 1f),
-                                        (center.y - tap.y) * (target - 1f),
-                                    ),
-                                    target,
+                                val (x, y) = zoomOffsetForTap(
+                                    tapX = tap.x,
+                                    tapY = tap.y,
+                                    containerWidth = size.width.toFloat(),
+                                    containerHeight = size.height.toFloat(),
+                                    targetScale = target,
                                 )
                                 launch { scale.animateTo(target, spring()) }
-                                offset.animateTo(targetOffset, spring())
-                                onZoomChange(true)
+                                offset.animateTo(Offset(x, y), spring())
                             }
                         }
                     },
                 )
             }
-            .pointerInput(item.key, maxZoom) {
-                // Gesture utama: pinch zoom, pan+fling saat zoom,
-                // swipe-down tutup / swipe-up info saat skala 1.
+            .pointerInput(item.key) {
+                // Gesture utama: pinch zoom ke centroid, pan+fling saat
+                // zoom, swipe-down tutup / swipe-up info saat skala 1.
+                // Satu jari baru di-consume sesudah touch slop (lihat
+                // catatan di atas), jadi tap/double-tap tidak berebut.
                 val velocityTracker = VelocityTracker()
                 awaitPointerEventScope {
                     var lastCentroid: Offset? = null
                     var lastDistance = 0f
+                    var pinching = false
+                    var panning = false
                     var dismissing = false
+                    var dismissStarted = false
                     var decidedVertical = false
+                    var downPos: Offset? = null
                     var totalDy = 0f
                     var totalDx = 0f
-                    var gestureJob: kotlinx.coroutines.Job? = null
+                    var hitZoomLimit = false
+                    // snapTo tidak boleh dipanggil langsung dari scope
+                    // pointer yang restricted; satu job diganti tiap
+                    // event agar tidak menumpuk/menyalip.
+                    var snapJob: kotlinx.coroutines.Job? = null
                     while (true) {
                         val event = awaitPointerEvent()
                         val pressed = event.changes.filter { it.pressed }
                         if (pressed.isEmpty()) {
                             if (dismissing) {
-                                val velocity = velocityTracker.calculateVelocity()
-                                onDismissRelease(velocity.y)
-                            } else if (scale.value > 1.05f) {
+                                val velocity =
+                                    velocityTracker.calculateVelocity()
+                                currentOnDismissRelease(velocity.y)
+                            } else if (scale.value > 1f &&
+                                scale.value < ZOOM_SNAP_BACK_THRESHOLD
+                            ) {
+                                snapBackToFit()
+                            } else if (panning &&
+                                scale.value > ZOOMED_THRESHOLD
+                            ) {
                                 // Fling pan: lanjutkan gerak lalu berhenti
                                 // di dalam batas.
-                                val velocity = velocityTracker.calculateVelocity()
+                                val velocity =
+                                    velocityTracker.calculateVelocity()
                                 if (hypot(velocity.x, velocity.y) > 240f) {
                                     scope.launch {
                                         val target = clampOffset(
@@ -781,10 +845,15 @@ private fun PhotoPage(
                             }
                             lastCentroid = null
                             lastDistance = 0f
+                            pinching = false
+                            panning = false
                             dismissing = false
+                            dismissStarted = false
                             decidedVertical = false
+                            downPos = null
                             totalDy = 0f
                             totalDx = 0f
+                            hitZoomLimit = false
                             velocityTracker.resetTracking()
                             continue
                         }
@@ -798,59 +867,133 @@ private fun PhotoPage(
                             velocityTracker.resetTracking()
                         }
                         if (pressed.size >= 2) {
+                            if (!pinching) {
+                                pinching = true
+                                hitZoomLimit = false
+                                panning = false
+                                decidedVertical = false
+                                totalDy = 0f
+                                totalDx = 0f
+                                if (dismissing) {
+                                    // Jari kedua membatalkan swipe-down.
+                                    dismissing = false
+                                    dismissStarted = false
+                                    currentOnDismissRelease(0f)
+                                }
+                            }
                             val centroid = pressed
                                 .map { it.position }
-                                .reduce { acc, p -> acc + p } / pressed.size.toFloat()
+                                .reduce { acc, pos -> acc + pos } /
+                                pressed.size.toFloat()
                             val distance = hypot(
                                 pressed[0].position.x - pressed[1].position.x,
                                 pressed[0].position.y - pressed[1].position.y,
                             )
                             val prevCentroid = lastCentroid
                             if (prevCentroid != null && lastDistance > 0f) {
-                                val zoomChange = distance / lastDistance
-                                val panChange = centroid - prevCentroid
-                                gestureJob?.cancel()
-                                gestureJob = scope.launch {
-                                    val newScale = (scale.value * zoomChange)
-                                        .coerceIn(1f, maxZoom.coerceAtLeast(1.5f))
-                                    scale.snapTo(newScale)
-                                    offset.snapTo(
-                                        clampOffset(
-                                            offset.value + panChange, newScale,
-                                        ),
+                                val maxScale =
+                                    currentMaxZoom.coerceAtLeast(1.5f)
+                                val rawScale =
+                                    scale.value * (distance / lastDistance)
+                                val newScale = rawScale.coerceIn(1f, maxScale)
+                                if ((rawScale > maxScale || rawScale < 1f) &&
+                                    !hitZoomLimit && currentHapticsEnabled
+                                ) {
+                                    hitZoomLimit = true
+                                    haptics.performHapticFeedback(
+                                        com.limaraya.raya.ui.components
+                                            .hapticType(
+                                                currentHapticIntensity,
+                                                longPress = false,
+                                            ),
                                     )
-                                    onZoomChange(newScale > 1.05f)
                                 }
+                                val (x, y) = pinchZoomOffset(
+                                    offsetX = offset.value.x,
+                                    offsetY = offset.value.y,
+                                    oldScale = scale.value,
+                                    newScale = newScale,
+                                    oldCentroidX = prevCentroid.x,
+                                    oldCentroidY = prevCentroid.y,
+                                    newCentroidX = centroid.x,
+                                    newCentroidY = centroid.y,
+                                    containerWidth = size.width.toFloat(),
+                                    containerHeight = size.height.toFloat(),
+                                )
+                                snapJob?.cancel()
+                                snapJob = scope.launch {
+                                    scale.snapTo(newScale)
+                                    offset.snapTo(Offset(x, y))
+                                }
+                                currentOnZoomChange(
+                                    newScale > ZOOMED_THRESHOLD,
+                                )
                             }
                             lastCentroid = centroid
                             lastDistance = distance
+                            downPos = null
                             pressed.forEach { it.consume() }
                         } else {
                             val change = pressed[0]
-                            val delta = change.positionChange()
-                            lastCentroid = null
-                            lastDistance = 0f
-                            if (scale.value > 1.05f) {
-                                gestureJob?.cancel()
-                                gestureJob = scope.launch {
-                                    offset.snapTo(
-                                        clampOffset(offset.value + delta, scale.value),
-                                    )
+                            if (pinching) {
+                                // Pinch berakhir, satu jari tersisa:
+                                // mulai ukur slop dari posisi jari ini,
+                                // dan zoom tipis langsung kembali fit.
+                                pinching = false
+                                lastCentroid = null
+                                lastDistance = 0f
+                                downPos = change.position
+                                totalDy = 0f
+                                totalDx = 0f
+                                velocityTracker.resetTracking()
+                                if (scale.value > 1f &&
+                                    scale.value < ZOOM_SNAP_BACK_THRESHOLD
+                                ) {
+                                    snapBackToFit()
                                 }
-                                change.consume()
+                            }
+                            if (downPos == null) downPos = change.position
+                            val delta = change.positionChange()
+                            val start = downPos ?: change.position
+                            val travelled =
+                                (change.position - start).getDistance()
+                            if (scale.value > ZOOMED_THRESHOLD) {
+                                if (!panning &&
+                                    travelled > viewConfiguration.touchSlop
+                                ) {
+                                    panning = true
+                                }
+                                if (panning) {
+                                    val target = clampOffset(
+                                        offset.value + delta, scale.value,
+                                    )
+                                    snapJob?.cancel()
+                                    snapJob = scope.launch {
+                                        offset.snapTo(target)
+                                    }
+                                    change.consume()
+                                }
+                                // Di bawah slop: jangan consume, ini bisa
+                                // jadi tap/double-tap zoom-out.
                             } else {
                                 totalDy += delta.y
                                 totalDx += delta.x
                                 if (!decidedVertical &&
-                                    abs(totalDy) > 26f &&
+                                    abs(totalDy) >
+                                    viewConfiguration.touchSlop &&
                                     abs(totalDy) > abs(totalDx) * 1.4f
                                 ) {
                                     decidedVertical = true
                                     dismissing = totalDy > 0
-                                    if (!dismissing) onSwipeUp()
+                                    if (!dismissing) currentOnSwipeUp()
                                 }
                                 if (dismissing) {
-                                    onDismissDrag(delta.y)
+                                    if (!dismissStarted) {
+                                        dismissStarted = true
+                                        currentOnDismissDrag(totalDy)
+                                    } else {
+                                        currentOnDismissDrag(delta.y)
+                                    }
                                     change.consume()
                                 }
                             }
@@ -907,6 +1050,10 @@ private fun VideoPage(
     val activity = context as? Activity
     val prefs by vm.prefs.collectAsState()
     val settings = prefs.settings
+    // pointerInput(item.key) tidak di-restart saat setting berubah;
+    // baca lewat updated-state agar langkah seek dan saklar gesture
+    // volume/kecerahan yang baru langsung berlaku.
+    val currentSettings by rememberUpdatedState(settings)
     var playing by remember(item.key) { mutableStateOf(false) }
     var positionMs by remember(item.key) { mutableLongStateOf(0L) }
     var durationMs by remember(item.key) { mutableLongStateOf(item.durationMs) }
@@ -1050,13 +1197,13 @@ private fun VideoPage(
                 detectTapGestures(
                     onTap = { onTap() },
                     onDoubleTap = { tap ->
-                        val stepMs = settings.seekStepSeconds * 1000L
+                        val stepMs = currentSettings.seekStepSeconds * 1000L
                         val delta = if (tap.x < size.width / 2) -stepMs else stepMs
                         player?.seekTo(
                             ((player?.currentPosition ?: 0L) + delta)
                                 .coerceIn(0, durationMs.coerceAtLeast(0)),
                         )
-                        indicator = if (delta < 0) "−${settings.seekStepSeconds} dtk" else "+${settings.seekStepSeconds} dtk"
+                        indicator = if (delta < 0) "−${currentSettings.seekStepSeconds} dtk" else "+${currentSettings.seekStepSeconds} dtk"
                     },
                 )
             }
@@ -1066,7 +1213,7 @@ private fun VideoPage(
                 detectVerticalDragGestures { change, dragAmount ->
                     change.consume()
                     if (change.position.x < size.width / 2) {
-                        if (!settings.gestureBrightness) return@detectVerticalDragGestures
+                        if (!currentSettings.gestureBrightness) return@detectVerticalDragGestures
                         val window = activity?.window
                         if (window != null) {
                             val attrs = window.attributes
@@ -1081,7 +1228,7 @@ private fun VideoPage(
                             window.attributes = attrs
                             indicator = "Kecerahan ${(next * 100).toInt()}%"
                         }
-                    } else if (audio != null && settings.gestureVolume) {
+                    } else if (audio != null && currentSettings.gestureVolume) {
                         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
                         val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
                         // Akumulasi: dragAmount per event kecil, dulu

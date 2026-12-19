@@ -19,7 +19,9 @@ import com.limaraya.raya.data.OrganizeStore
 import com.limaraya.raya.data.ItemMeta
 import com.limaraya.raya.data.SmartAlbum
 import com.limaraya.raya.data.SortMode
+import com.limaraya.raya.data.dragSelection
 import com.limaraya.raya.data.sortedByMode
+import com.limaraya.raya.data.toggleSelection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -248,7 +250,11 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
             val alive = if (_selected.value.isEmpty()) {
                 _selected.value
             } else {
+                // Item sampah juga bisa terpilih (layar Sampah); dulu
+                // hanya kunci timeline yang dianggap hidup sehingga
+                // seleksi di Sampah terhapus tiap reload.
                 val keys = mergedItems.mapTo(HashSet()) { it.key }
+                mergedTrashed.mapTo(keys) { it.key }
                 _selected.value.intersect(keys)
             }
             Triple(mergedItems, mergedTrashed, alive)
@@ -296,21 +302,46 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Seleksi ---
     fun toggleSelect(item: MediaItem) {
-        _selected.value =
-            if (item.key in _selected.value) _selected.value - item.key
-            else _selected.value + item.key
+        _selected.value = toggleSelection(_selected.value, item.key)
     }
 
     fun startSelection(item: MediaItem) {
         _selected.value = setOf(item.key)
     }
 
-    /** Drag-select: rentang anchor..current di daftar yang sedang tampil. */
-    fun dragSelect(list: List<MediaItem>, anchorIndex: Int, currentIndex: Int) {
+    // Snapshot pilihan saat satu sapuan drag-select dimulai. Tanpa ini
+    // dragSelect menimpa seluruh pilihan dengan rentang sapuan saja,
+    // sehingga tanda yang sudah diklik satu-satu hilang begitu jari
+    // menyapu (atau sekadar bergeser melewati touch slop saat tap).
+    private var dragBase: Set<String>? = null
+    private var dragDeselect = false
+
+    /**
+     * Drag-select: rentang anchor..current di daftar yang sedang tampil,
+     * ditambahkan ke pilihan sebelum sapuan dimulai ([isStart] pada
+     * event pertama sapuan). Sapuan yang dimulai dari item terpilih
+     * membatalkan rentangnya.
+     */
+    fun dragSelect(
+        list: List<MediaItem>,
+        anchorIndex: Int,
+        currentIndex: Int,
+        isStart: Boolean,
+    ) {
         if (list.isEmpty()) return
         val from = minOf(anchorIndex, currentIndex).coerceIn(0, list.size - 1)
         val to = maxOf(anchorIndex, currentIndex).coerceIn(0, list.size - 1)
-        _selected.value = list.subList(from, to + 1).mapTo(HashSet()) { it.key }
+        if (isStart || dragBase == null) {
+            dragBase = _selected.value
+            val anchorKey = list[anchorIndex.coerceIn(0, list.size - 1)].key
+            dragDeselect = anchorKey in _selected.value
+        }
+        val rangeKeys = list.subList(from, to + 1).map { it.key }
+        _selected.value = dragSelection(
+            base = dragBase ?: emptySet(),
+            rangeKeys = rangeKeys,
+            deselect = dragDeselect,
+        )
     }
 
     fun selectAll(list: List<MediaItem>) {
@@ -362,6 +393,12 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setColumns(columns: Int) {
         viewModelScope.launch { prefsStore.setColumns(columns) }
+    }
+
+    /** Pinch di daftar album: kolom album tersimpan di setting yang sama
+     *  dengan pilihan kolom album di Pengaturan. */
+    fun setAlbumColumns(columns: Int) {
+        updateSettings { it.copy(albumColumns = columns.coerceIn(1, 5)) }
     }
 
     fun setSortMode(mode: SortMode) {

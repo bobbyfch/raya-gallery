@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,9 +50,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -82,6 +86,7 @@ import com.limaraya.raya.data.dayLabel
 import com.limaraya.raya.ui.theme.LocalMotionMode
 import com.limaraya.raya.data.localDayBucket
 import com.limaraya.raya.data.monthLabel
+import com.limaraya.raya.data.pinchTargetColumns
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
@@ -106,7 +111,7 @@ fun MediaGrid(
     onOpen: (MediaItem) -> Unit,
     onToggleSelect: (MediaItem) -> Unit,
     onStartSelection: (MediaItem) -> Unit,
-    onDragSelect: (anchorFlatIndex: Int, currentFlatIndex: Int) -> Unit,
+    onDragSelect: (anchorFlatIndex: Int, currentFlatIndex: Int, isStart: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
@@ -217,17 +222,47 @@ fun MediaGrid(
             }
     }
 
+    // Satu lapisan gesture untuk grid: pinch kolom + drag-select.
+    // Dulu drag-select adalah overlay full-screen DI ATAS sel sehingga
+    // tap satu-satu dalam mode seleksi tidak pernah sampai ke sel
+    // (bug laporan Bobby), dan pinch berebut event dengan scroll.
+    val gestureModifier = rememberGridGestureModifier(
+        columns = columns,
+        minColumns = 2,
+        maxColumns = 6,
+        selectionMode = selectionMode,
+        onColumnsChange = onColumnsChange,
+        onPinchStep = {
+            if (settings.haptics) {
+                haptics.performHapticFeedback(
+                    hapticType(settings.hapticIntensity, longPress = false),
+                )
+            }
+        },
+        onDragSelect = onDragSelect,
+        flatIndexAt = { offset ->
+            val info = gridState.layoutInfo.visibleItemsInfo.firstOrNull { itemInfo ->
+                offset.x >= itemInfo.offset.x &&
+                    offset.x < itemInfo.offset.x + itemInfo.size.width &&
+                    offset.y >= itemInfo.offset.y &&
+                    offset.y < itemInfo.offset.y + itemInfo.size.height
+            }
+            info?.let {
+                (entries.getOrNull(it.index) as? GridEntry.Cell)?.flatIndex
+            }
+        },
+        onDragEdge = { delta ->
+            scope.launch { gridState.scrollBy(delta) }
+        },
+    )
+
     Box(modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
             state = gridState,
             modifier = Modifier
                 .fillMaxSize()
-                .pinchColumns(columns, onColumnsChange) {
-                    if (settings.haptics) {
-                        haptics.performHapticFeedback(hapticType(settings.hapticIntensity, longPress = false))
-                    }
-                },
+                .then(gestureModifier),
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(settings.thumbSpacingDp.dp),
             verticalArrangement = Arrangement.spacedBy(settings.thumbSpacingDp.dp),
@@ -277,14 +312,6 @@ fun MediaGrid(
             }
         }
 
-        if (selectionMode) {
-            DragSelectOverlay(
-                gridState = gridState,
-                entries = entries,
-                onDragSelect = onDragSelect,
-            )
-        }
-
         if (!selectionMode && entries.size > 60) {
             FastScrollHandle(
                 gridState = gridState,
@@ -292,6 +319,13 @@ fun MediaGrid(
                 items = items,
                 onScrub = { targetIndex ->
                     scope.launch { gridState.scrollToItem(targetIndex) }
+                },
+                onMonthChange = {
+                    if (settings.haptics) {
+                        haptics.performHapticFeedback(
+                            hapticType(settings.hapticIntensity, longPress = false),
+                        )
+                    }
                 },
             )
         }
@@ -351,8 +385,16 @@ private fun GridCell(
             }
             .combinedClickable(
                 onClick = {
-                    if (selectionMode) onToggleSelect(item)
-                    else onOpen(item)
+                    if (selectionMode) {
+                        if (settings.haptics) {
+                            haptics.performHapticFeedback(
+                                hapticType(settings.hapticIntensity, longPress = false),
+                            )
+                        }
+                        onToggleSelect(item)
+                    } else {
+                        onOpen(item)
+                    }
                 },
                 onLongClick = {
                     if (settings.haptics) {
@@ -473,80 +515,202 @@ private fun GridCell(
     }
 }
 
-/** Sapu jari saat mode seleksi: memilih rentang dari titik awal ke posisi jari. */
+/**
+ * Lapisan gesture grid (pinch kolom + drag-select) sebagai modifier pada
+ * grid itu sendiri, dibaca di [PointerEventPass.Initial]:
+ *
+ * - Dua jari: pinch mengubah kolom dan event di-consume sebelum scroll
+ *   atau sel sempat bereaksi, jadi pinch tidak ikut menggeser grid.
+ * - Satu jari dalam mode seleksi: drag-select baru mulai sesudah jari
+ *   melewati touch slop. Tap satu-satu di bawah slop tidak di-consume
+ *   sama sekali, jadi klik sel (toggle) selalu sampai. Long-press lalu
+ *   langsung menyapu tanpa angkat jari juga jalan: mode seleksi menyala
+ *   di tengah gesture yang sama, sapuan berikutnya jadi drag-select
+ *   dengan anchor sel yang di-long-press.
+ * - Satu jari di luar mode seleksi: tidak pernah di-consume, scroll,
+ *   tap, dan long-press sel berjalan seperti biasa.
+ *
+ * Semua nilai dibaca lewat rememberUpdatedState: pointerInput tidak
+ * di-restart saat kolom/mode seleksi/daftar item berubah di tengah
+ * gesture (restart di tengah pinch/sapuan adalah sumber lompatan).
+ */
 @Composable
-private fun DragSelectOverlay(
-    gridState: LazyGridState,
-    entries: List<GridEntry>,
-    onDragSelect: (anchorFlatIndex: Int, currentFlatIndex: Int) -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    var anchor by remember { mutableStateOf<Int?>(null) }
-    // Selalu pakai callback terbaru (daftar item bisa berganti saat reload);
-    // pointerInput tidak di-restart hanya karena lambda berubah.
+internal fun rememberGridGestureModifier(
+    columns: Int,
+    minColumns: Int,
+    maxColumns: Int,
+    selectionMode: Boolean,
+    onColumnsChange: (Int) -> Unit,
+    onPinchStep: () -> Unit,
+    onDragSelect: ((anchorFlatIndex: Int, currentFlatIndex: Int, isStart: Boolean) -> Unit)?,
+    flatIndexAt: ((Offset) -> Int?)?,
+    onDragEdge: ((Float) -> Unit)? = null,
+): Modifier {
+    val currentColumns by rememberUpdatedState(columns)
+    val currentSelectionMode by rememberUpdatedState(selectionMode)
+    val currentOnColumnsChange by rememberUpdatedState(onColumnsChange)
+    val currentOnPinchStep by rememberUpdatedState(onPinchStep)
     val currentOnDragSelect by rememberUpdatedState(onDragSelect)
-    Box(
-        Modifier
-            .fillMaxSize()
-            .pointerInput(entries) {
-                fun flatIndexAt(offset: Offset): Int? {
-                    val info = gridState.layoutInfo.visibleItemsInfo.firstOrNull { itemInfo ->
-                        offset.x >= itemInfo.offset.x &&
-                            offset.x < itemInfo.offset.x + itemInfo.size.width &&
-                            offset.y >= itemInfo.offset.y &&
-                            offset.y < itemInfo.offset.y + itemInfo.size.height
-                    } ?: return null
-                    return (entries.getOrNull(info.index) as? GridEntry.Cell)?.flatIndex
+    val currentFlatIndexAt by rememberUpdatedState(flatIndexAt)
+    val currentOnDragEdge by rememberUpdatedState(onDragEdge)
+    return Modifier.pointerInput(Unit) {
+        awaitPointerEventScope {
+            var downId: PointerId? = null
+            var downPos: Offset? = null
+            var dragAnchor: Int? = null
+            var dragSelecting = false
+            var pinching = false
+            var pinchStartDistance = 0f
+            var pinchStartColumns = currentColumns
+            var pinchLastSent = currentColumns
+            // Sesudah pinch, jari yang tersisa tidak boleh tiba-tiba
+            // memulai drag-select; tunggu semua jari terangkat.
+            var suppressDragUntilUp = false
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val pressed = event.changes.filter { it.pressed }
+                when {
+                    pressed.size >= 2 -> {
+                        val distance = hypot(
+                            pressed[0].position.x - pressed[1].position.x,
+                            pressed[0].position.y - pressed[1].position.y,
+                        )
+                        if (!pinching) {
+                            pinching = true
+                            pinchStartDistance = distance
+                            pinchStartColumns = currentColumns
+                            pinchLastSent = currentColumns
+                            dragSelecting = false
+                            dragAnchor = null
+                            suppressDragUntilUp = true
+                        } else if (pinchStartDistance > 0f) {
+                            val target = pinchTargetColumns(
+                                startColumns = pinchStartColumns,
+                                pinchScale = distance / pinchStartDistance,
+                                minColumns = minColumns,
+                                maxColumns = maxColumns,
+                            )
+                            if (target != pinchLastSent) {
+                                pinchLastSent = target
+                                currentOnColumnsChange(target)
+                                currentOnPinchStep()
+                            }
+                        }
+                        pressed.forEach { it.consume() }
+                    }
+                    pressed.size == 1 -> {
+                        val change = pressed[0]
+                        if (pinching) {
+                            pinching = false
+                            pinchStartDistance = 0f
+                        }
+                        if (downId != change.id) {
+                            downId = change.id
+                            downPos = change.position
+                            dragSelecting = false
+                            dragAnchor = null
+                        }
+                        val start = downPos
+                        val dragSelect = currentOnDragSelect
+                        val indexAt = currentFlatIndexAt
+                        if (!suppressDragUntilUp && currentSelectionMode &&
+                            dragSelect != null && indexAt != null && start != null
+                        ) {
+                            if (!dragSelecting &&
+                                (change.position - start).getDistance() >
+                                viewConfiguration.touchSlop
+                            ) {
+                                val anchor = indexAt(start)
+                                if (anchor != null) {
+                                    dragSelecting = true
+                                    dragAnchor = anchor
+                                    dragSelect(
+                                        anchor,
+                                        indexAt(change.position) ?: anchor,
+                                        true,
+                                    )
+                                }
+                            } else if (dragSelecting) {
+                                val anchor = dragAnchor
+                                if (anchor != null) {
+                                    indexAt(change.position)?.let { current ->
+                                        dragSelect(anchor, current, false)
+                                    }
+                                }
+                            }
+                            if (dragSelecting) {
+                                change.consume()
+                                // Auto-scroll di tepi atas/bawah grid.
+                                val edge = 90f
+                                when {
+                                    change.position.y < edge ->
+                                        currentOnDragEdge?.invoke(-28f)
+                                    change.position.y > size.height - edge ->
+                                        currentOnDragEdge?.invoke(28f)
+                                }
+                            }
+                        }
+                    }
+                    else -> {
+                        pinching = false
+                        pinchStartDistance = 0f
+                        downId = null
+                        downPos = null
+                        dragSelecting = false
+                        dragAnchor = null
+                        suppressDragUntilUp = false
+                    }
                 }
-                detectDragGestures(
-                    onDragStart = { offset ->
-                        anchor = flatIndexAt(offset)
-                        anchor?.let { currentOnDragSelect(it, it) }
-                    },
-                    onDragEnd = { anchor = null },
-                    onDragCancel = { anchor = null },
-                    onDrag = { change, _ ->
-                        change.consume()
-                        val a = anchor ?: return@detectDragGestures
-                        flatIndexAt(change.position)?.let { current ->
-                            currentOnDragSelect(a, current)
-                        }
-                        // Auto-scroll di tepi atas/bawah.
-                        val edge = 90f
-                        when {
-                            change.position.y < edge ->
-                                scope.launch { gridState.scrollByCompat(-28f) }
-                            change.position.y > size.height - edge ->
-                                scope.launch { gridState.scrollByCompat(28f) }
-                        }
-                    },
-                )
-            },
-    )
+            }
+        }
+    }
 }
 
-private suspend fun LazyGridState.scrollByCompat(delta: Float) {
-    // scrollBy dari foundation gesture; dibungkus agar impor jelas.
-    scrollBy(delta)
-}
-
+/**
+ * Scrubber fast-scroll di tepi kanan. Thumb mengikuti posisi scroll
+ * saat tidak diseret; label bulan mengikuti jari pada tinggi layar
+ * sebenarnya (dulu offset label tetap 600px, meleset di layar tinggi).
+ */
 @Composable
 private fun FastScrollHandle(
     gridState: LazyGridState,
     entries: List<GridEntry>,
     items: List<MediaItem>,
     onScrub: (entryIndex: Int) -> Unit,
+    onMonthChange: () -> Unit = {},
 ) {
     val density = LocalDensity.current
     var dragging by remember { mutableStateOf(false) }
-    var fraction by remember { mutableFloatStateOf(0f) }
+    var dragFraction by remember { mutableFloatStateOf(0f) }
+    var containerHeightPx by remember { mutableFloatStateOf(0f) }
     val scrolling by remember {
         derivedStateOf { gridState.isScrollInProgress }
     }
+    val scrollFraction by remember(entries.size) {
+        derivedStateOf {
+            if (entries.size <= 1) {
+                0f
+            } else {
+                (gridState.firstVisibleItemIndex.toFloat() /
+                    (entries.size - 1)).coerceIn(0f, 1f)
+            }
+        }
+    }
+    val fraction = if (dragging) dragFraction else scrollFraction
     val label = remember(fraction, items) {
         if (items.isEmpty()) ""
         else monthLabel(items[(fraction * (items.size - 1)).roundToInt()
             .coerceIn(0, items.size - 1)].sortTimeMs)
+    }
+    // Tick haptic halus tiap label bulan berganti saat scrub.
+    var lastLabel by remember { mutableStateOf("") }
+    LaunchedEffect(label, dragging) {
+        if (dragging && label.isNotEmpty() && lastLabel.isNotEmpty() &&
+            label != lastLabel
+        ) {
+            onMonthChange()
+        }
+        lastLabel = label
     }
     AnimatedVisibility(
         visible = dragging || scrolling,
@@ -554,7 +718,11 @@ private fun FastScrollHandle(
         exit = fadeOut(),
         modifier = Modifier.fillMaxSize(),
     ) {
-        Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .onSizeChanged { containerHeightPx = it.height.toFloat() },
+        ) {
             if (dragging && label.isNotEmpty()) {
                 Box(
                     Modifier
@@ -562,7 +730,10 @@ private fun FastScrollHandle(
                         .offset {
                             IntOffset(
                                 x = with(density) { (-44).dp.roundToPx() },
-                                y = (fraction * 600).roundToInt(),
+                                y = (fraction *
+                                    (containerHeightPx -
+                                        with(density) { 48.dp.toPx() }))
+                                    .roundToInt().coerceAtLeast(0),
                             )
                         }
                         .clip(RoundedCornerShape(14.dp))
@@ -585,70 +756,52 @@ private fun FastScrollHandle(
                         detectDragGestures(
                             onDragStart = { offset ->
                                 dragging = true
-                                fraction = (offset.y / size.height).coerceIn(0f, 1f)
-                                onScrub((fraction * (entries.size - 1)).roundToInt())
+                                dragFraction =
+                                    (offset.y / size.height).coerceIn(0f, 1f)
+                                onScrub(
+                                    (dragFraction * (entries.size - 1))
+                                        .roundToInt(),
+                                )
                             },
                             onDragEnd = { dragging = false },
                             onDragCancel = { dragging = false },
                             onDrag = { change, _ ->
                                 change.consume()
-                                fraction = (change.position.y / size.height)
-                                    .coerceIn(0f, 1f)
-                                onScrub((fraction * (entries.size - 1)).roundToInt())
+                                dragFraction =
+                                    (change.position.y / size.height)
+                                        .coerceIn(0f, 1f)
+                                onScrub(
+                                    (dragFraction * (entries.size - 1))
+                                        .roundToInt(),
+                                )
                             },
                         )
                     },
-                contentAlignment = Alignment.Center,
             ) {
+                // Thumb pendek yang posisinya mencerminkan fraction,
+                // bukan batang tetap setengah layar.
                 Box(
                     Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(end = 4.dp)
+                        .offset {
+                            val thumbPx = with(density) { 56.dp.toPx() }
+                            IntOffset(
+                                x = 0,
+                                y = (fraction *
+                                    (containerHeightPx - thumbPx))
+                                    .roundToInt().coerceAtLeast(0),
+                            )
+                        }
                         .width(5.dp)
-                        .fillMaxHeight(0.55f)
+                        .height(56.dp)
                         .clip(RoundedCornerShape(3.dp))
                         .background(
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f),
+                            MaterialTheme.colorScheme.onSurface.copy(
+                                alpha = if (dragging) 0.55f else 0.28f,
+                            ),
                         ),
                 )
-            }
-        }
-    }
-}
-
-/** Pinch dua jari mengubah kolom grid; scroll satu jari tidak terganggu. */
-private fun Modifier.pinchColumns(
-    columns: Int,
-    onColumnsChange: (Int) -> Unit,
-    onStep: () -> Unit,
-): Modifier = pointerInput(columns) {
-    var lastDistance = 0f
-    awaitPointerEventScope {
-        while (true) {
-            val event = awaitPointerEvent()
-            val pressed = event.changes.filter { it.pressed }
-            if (pressed.size >= 2) {
-                val a = pressed[0].position
-                val b = pressed[1].position
-                val distance = hypot(a.x - b.x, a.y - b.y)
-                if (lastDistance > 0f) {
-                    val ratio = distance / lastDistance
-                    when {
-                        ratio > 1.28f && columns > 2 -> {
-                            onColumnsChange(columns - 1)
-                            onStep()
-                            lastDistance = distance
-                        }
-                        ratio < 0.78f && columns < 6 -> {
-                            onColumnsChange(columns + 1)
-                            onStep()
-                            lastDistance = distance
-                        }
-                    }
-                } else {
-                    lastDistance = distance
-                }
-                pressed.forEach { it.consume() }
-            } else {
-                lastDistance = 0f
             }
         }
     }

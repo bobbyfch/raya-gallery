@@ -67,7 +67,7 @@ Status: ✅ sudah ada v0.1.0 · 🟢 ambil (inti) · 🟡 paket opsional/nanti �
 - 🟢 Long-press multi-select + drag-select menyapu grid
 - 🟢 Batch: share, hapus, favorit, pindah/salin album, rename massal
 - 🟢 Haptic halus: long-press, seleksi, mentok zoom, trash
-- 🟢 Gesture video: geser kiri/kanan seek, atas/bawah volume & brightness, double-tap ±10 dtk, PiP saat keluar
+- 🟢 Gesture video: atas/bawah volume & brightness, double-tap seek ±langkah setting, scrub slider, PiP saat keluar (geser horizontal seek sengaja tidak: berebut swipe antar-media)
 - 🟢 Pull-down di album untuk kembali, edge swipe predictive back di semua layar
 
 ### 4. Organisasi
@@ -226,6 +226,14 @@ dashboard.
   58 setting (`docs/SETTINGS-AUDIT.md`), performa load/refresh media
   (decode sebesar sel, diff inkremental, pull-to-refresh), 39 bug
   diperbaiki dari 51 temuan (`docs/BUG-AUDIT.md`). Belum tes fisik di perangkat uji; editor foto & trim/GIF tetap belum.
+- **Gesture & seleksi di Nightly** (19 Des 2026, basis 0.3.2,
+  belum milestone Release): tap seleksi satu-satu
+  diperbaiki di akar (overlay drag-select full-screen menutupi sel),
+  drag-select menambah/mengurangi dari pilihan sebelumnya +
+  long-press-langsung-sapu, pinch daftar album 1–5 kolom, double-tap
+  viewer bisa zoom out lagi (pan lama meng-consume tap), pinch zoom ke
+  centroid + snap-back, fast-scroll mengikuti posisi. Berikutnya:
+  dwibahasa EN/ID + rombak Pengaturan/menu + About.
 - **v0.4 — Pintar (opsional)**: paket AI unduhan terpisah (search semantik,
   wajah, kategori, OCR/QR), peta penuh, cast.
 - **v0.5 — Terhubung (opsional)**: sync WebDAV/SMB/Immich sebagai flavor

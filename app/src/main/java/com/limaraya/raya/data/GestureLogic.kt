@@ -1,0 +1,127 @@
+package com.limaraya.raya.data
+
+import kotlin.math.roundToInt
+
+/**
+ * Logika murni gesture & seleksi (gelombang Nightly basis 0.3.2). Dipisah dari Compose agar
+ * keputusan pentingnya bisa di-unit-test di JVM: toggle seleksi,
+ * drag-select yang menambah/mengurangi dari pilihan sebelumnya, target
+ * kolom dari pinch, dan target zoom double-tap/pinch.
+ */
+
+/** Tap satu item dalam mode seleksi: pilih bila belum, batalkan bila sudah. */
+fun toggleSelection(selected: Set<String>, key: String): Set<String> =
+    if (key in selected) selected - key else selected + key
+
+/**
+ * Hasil drag-select. [base] adalah pilihan saat drag dimulai, jadi
+ * menyapu grid TIDAK menghapus pilihan yang sudah ditandai satu-satu
+ * sebelumnya. Bila drag dimulai dari item yang sudah terpilih
+ * ([deselect] = true), rentang yang disapu justru dibatalkan
+ * (pola Google Photos/Aves), dan menyapu balik mengembalikannya.
+ */
+fun dragSelection(
+    base: Set<String>,
+    rangeKeys: Collection<String>,
+    deselect: Boolean,
+): Set<String> = if (deselect) base - rangeKeys.toSet() else base + rangeKeys
+
+/**
+ * Target jumlah kolom dari pinch yang sedang berjalan.
+ * [pinchScale] = jarak dua jari sekarang / jarak saat pinch mulai.
+ * Pinch-out (jari menjauh, scale > 1) memperbesar sel = kolom berkurang;
+ * pinch-in sebaliknya. Dihitung dari kolom awal pinch (bukan langkah
+ * per event) agar satu gerakan bisa melewati beberapa kolom dan tidak
+ * bergantung pada kecepatan event / keterlambatan simpan prefs.
+ */
+fun pinchTargetColumns(
+    startColumns: Int,
+    pinchScale: Float,
+    minColumns: Int,
+    maxColumns: Int,
+): Int {
+    if (pinchScale <= 0f || pinchScale.isNaN()) return startColumns
+    return (startColumns / pinchScale).roundToInt()
+        .coerceIn(minColumns, maxColumns)
+}
+
+/** Skala di atas ini dianggap "sedang zoom" (pager terkunci, pan aktif). */
+const val ZOOMED_THRESHOLD = 1.05f
+
+/** Di bawah ini pinch dilepas = kembali fit, bukan nyangkut zoom tipis. */
+const val ZOOM_SNAP_BACK_THRESHOLD = 1.12f
+
+/**
+ * Target zoom double-tap: sedang zoom -> kembali 1x (fit);
+ * fit -> zoom masuk ke titik sentuh, dibatasi [maxZoom].
+ */
+fun doubleTapZoomTarget(currentScale: Float, maxZoom: Float): Float =
+    if (currentScale > ZOOMED_THRESHOLD) {
+        1f
+    } else {
+        minOf(2.6f, maxZoom.coerceAtLeast(1.5f))
+    }
+
+/**
+ * Offset pan agar titik gambar di bawah [tap] tetap di bawah jari
+ * sesudah zoom ke [targetScale] (gambar digeser menjauhi titik sentuh
+ * relatif terhadap pusat kontainer), lalu dibatasi batas pan.
+ */
+fun zoomOffsetForTap(
+    tapX: Float,
+    tapY: Float,
+    containerWidth: Float,
+    containerHeight: Float,
+    targetScale: Float,
+): Pair<Float, Float> = clampPanOffset(
+    x = (containerWidth / 2f - tapX) * (targetScale - 1f),
+    y = (containerHeight / 2f - tapY) * (targetScale - 1f),
+    scale = targetScale,
+    containerWidth = containerWidth,
+    containerHeight = containerHeight,
+)
+
+/**
+ * Offset pan sesudah pinch: titik gambar yang tadinya di bawah centroid
+ * lama tetap di bawah centroid baru pada skala baru, jadi zoom terasa
+ * menempel di jari, bukan melompat ke tengah layar.
+ */
+fun pinchZoomOffset(
+    offsetX: Float,
+    offsetY: Float,
+    oldScale: Float,
+    newScale: Float,
+    oldCentroidX: Float,
+    oldCentroidY: Float,
+    newCentroidX: Float,
+    newCentroidY: Float,
+    containerWidth: Float,
+    containerHeight: Float,
+): Pair<Float, Float> {
+    val centerX = containerWidth / 2f
+    val centerY = containerHeight / 2f
+    // Titik gambar (koordinat tak-zoom, relatif pusat) di bawah centroid lama.
+    val pointX = (oldCentroidX - centerX - offsetX) / oldScale
+    val pointY = (oldCentroidY - centerY - offsetY) / oldScale
+    return clampPanOffset(
+        x = newCentroidX - centerX - pointX * newScale,
+        y = newCentroidY - centerY - pointY * newScale,
+        scale = newScale,
+        containerWidth = containerWidth,
+        containerHeight = containerHeight,
+    )
+}
+
+/** Batas pan: tepi gambar tidak boleh ditarik melewati tepi kontainer. */
+fun clampPanOffset(
+    x: Float,
+    y: Float,
+    scale: Float,
+    containerWidth: Float,
+    containerHeight: Float,
+): Pair<Float, Float> {
+    if (scale <= 1f) return 0f to 0f
+    val maxX = (scale - 1f) * containerWidth / 2f
+    val maxY = (scale - 1f) * containerHeight / 2f
+    return x.coerceIn(-maxX, maxX) to y.coerceIn(-maxY, maxY)
+}

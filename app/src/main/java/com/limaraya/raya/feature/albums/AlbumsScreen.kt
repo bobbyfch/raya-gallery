@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,8 @@ import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.scanPrivacy
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.MediaGrid
+import com.limaraya.raya.ui.components.hapticType
+import com.limaraya.raya.ui.components.rememberGridGestureModifier
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.SelectionBar
@@ -112,6 +115,26 @@ fun AlbumsScreen(
             albumColumns
         (ceil(cellDp * density.density / 64f) * 64).toInt().coerceIn(128, 1024)
     }
+    // Pinch daftar album mengubah kolom album (1-5), tersimpan di
+    // setting yang sama dengan pilihan kolom album di Pengaturan.
+    // Dulu daftar album satu-satunya grid tanpa pinch.
+    val haptics = LocalHapticFeedback.current
+    val albumPinchModifier = rememberGridGestureModifier(
+        columns = albumColumns,
+        minColumns = 1,
+        maxColumns = 5,
+        selectionMode = false,
+        onColumnsChange = vm::setAlbumColumns,
+        onPinchStep = {
+            if (prefs.settings.haptics) {
+                haptics.performHapticFeedback(
+                    hapticType(prefs.settings.hapticIntensity, longPress = false),
+                )
+            }
+        },
+        onDragSelect = null,
+        flatIndexAt = null,
+    )
     // Callback stabil agar AlbumCell yang tak berubah bisa di-skip.
     val onTogglePin = remember(vm) { { bucketId: Long -> vm.togglePinAlbum(bucketId) } }
     val onToggleHide = remember(vm) { { bucketId: Long -> vm.toggleHideAlbum(bucketId) } }
@@ -143,6 +166,9 @@ fun AlbumsScreen(
         ) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(albumColumns),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(albumPinchModifier),
             contentPadding = PaddingValues(
                 start = 16.dp, end = 16.dp, top = 10.dp, bottom = 110.dp,
             ),
@@ -716,7 +742,9 @@ fun AlbumDetailScreen(
                 onOpen = { item -> onOpenViewer(items, item) },
                 onToggleSelect = vm::toggleSelect,
                 onStartSelection = vm::startSelection,
-                onDragSelect = { anchor, current -> vm.dragSelect(items, anchor, current) },
+                onDragSelect = { anchor, current, isStart ->
+                    vm.dragSelect(items, anchor, current, isStart)
+                },
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
                 contentPadding = PaddingValues(
@@ -836,7 +864,9 @@ fun TrashScreen(
                 onOpen = { item -> onOpenViewer(trashed, item) },
                 onToggleSelect = vm::toggleSelect,
                 onStartSelection = vm::startSelection,
-                onDragSelect = { anchor, current -> vm.dragSelect(trashed, anchor, current) },
+                onDragSelect = { anchor, current, isStart ->
+                    vm.dragSelect(trashed, anchor, current, isStart)
+                },
                 contentPadding = PaddingValues(
                     start = 2.dp, end = 2.dp, top = 2.dp, bottom = 110.dp,
                 ),

@@ -190,8 +190,8 @@ fun TimelineScreen(
                     onOpen = { item -> onOpenViewer(items, item) },
                     onToggleSelect = vm::toggleSelect,
                     onStartSelection = vm::startSelection,
-                    onDragSelect = { anchor, current ->
-                        vm.dragSelect(items, anchor, current)
+                    onDragSelect = { anchor, current, isStart ->
+                        vm.dragSelect(items, anchor, current, isStart)
                     },
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,

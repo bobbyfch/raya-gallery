@@ -4,6 +4,28 @@ What changed in each version, written for users. GitHub release
 descriptions are taken automatically from the matching version section
 in this file.
 
+## Unreleased — gestures that behave
+
+In the latest Nightly; these changes become the next milestone
+Release (v0.3.2) only after they are tested on a real device.
+
+- Selecting photos one by one works again: tap to mark, tap again to
+  unmark, and the count always matches what you see.
+- Long-press and keep sweeping to select a whole range without lifting
+  your finger. Sweeping adds to the photos you already marked instead
+  of replacing them, and sweeping from a marked photo unmarks the range.
+- Pinch the album list to change how many album columns you see
+  (1–5), just like pinching the photo grid (2–6). Your choice is
+  remembered, and pinching no longer scrolls the grid at the same time.
+- Double-tap in the viewer now zooms back out, too. Pinch zoom stays
+  under your fingers, a slight zoom springs back to fit when you let
+  go, and panning still flings and stops at the photo's edge.
+- Fast-scroll handle follows your position, its month label tracks
+  your finger, and you feel a soft tick as the month changes.
+- Selection in Trash no longer disappears when the library refreshes,
+  and video gesture settings (seek step, volume/brightness swipes)
+  apply immediately instead of after reopening the video.
+
 ## v0.3.1 — faster, tidier
 
 - Live settings preview: every visual setting now shows its result in

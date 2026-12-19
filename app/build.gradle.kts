@@ -18,8 +18,8 @@ android {
         minSdk = 30
         targetSdk = 36
         // CI may override for nightly builds: -Praya.versionCode / -Praya.versionName
-        versionCode = (findProperty("raya.versionCode") as String?)?.toInt() ?: 301
-        versionName = (findProperty("raya.versionName") as String?) ?: "0.3.1"
+        versionCode = (findProperty("raya.versionCode") as String?)?.toInt() ?: 302
+        versionName = (findProperty("raya.versionName") as String?) ?: "0.3.2"
     }
 
     // Signing rilis resmi hanya aktif bila keystore lokal + password tersedia.
