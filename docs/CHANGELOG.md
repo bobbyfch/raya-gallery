@@ -1,5 +1,10 @@
 # Changelog
 
+## Nightly — Camera Lab brand shelves, 60 new looks
+- The photo editor grows from 41 to 101 curated looks. New brand-pure shelves: Canon-inspired (G7X Party Flash, IXUS Mirror Flash, Charmera Lo-Fi), Nikon-inspired (Dream, Morning, Pop, Sunday, Denim, Toy, Charcoal, Graphite), Sony-inspired (PT, VV, FL, FL2, FL3, IN, SH, BW), Panasonic-inspired (L.Classic, L.ClassicNeo, L.ClassicGold, L.Mono), OM-inspired (Pop Art, Pale Light, Grainy Film, Pin Hole, Dramatic), Pentax-inspired, Sigma-inspired, and App Camera (GRD Flash-style, OFM Outdoor-style, FXN Temp-style, CPM35-style, CCD R-style, Dark Sunset, Red Flash).
+- Grouping is brand-pure: one look, one home shelf; emulation targets stay tags in the name/description, never a second shelf. Existing codes, drafts, favorites and recipes are unchanged.
+- All 60 are original Raya recipes (no manufacturer LUT/profile or extracted app asset) and must pass a fingerprint-distance test so no two are near-twins.
+
 ## Nightly — matching previews, collection editing and analog filters
 - Appearance previews use the same grid geometry and badges as Moments and Albums.
 - In a collection, use **Edit** to unlink albums or remove selected photos and videos. The original files stay.

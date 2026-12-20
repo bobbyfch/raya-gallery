@@ -32,7 +32,7 @@ class FilmLookRecipesTest {
         assertEquals(10, FilmLookRecipes.families.size)
         assertTrue(FilmFilters.editorFamilies.none(FilmFilters::isLegacyFamily))
         assertTrue(FilmLookRecipes.families.keys.all { FilmFilters.byFamily(it).size >= 16 })
-        assertEquals(261 + 15 + 6, FilmFilters.all.size)
+        assertEquals(261 + 15 + 6 + 60, FilmFilters.all.size)
         assertEquals(FilmFilters.all.size, FilmFilters.all.map { it.id }.toSet().size)
         val originals = (originalLooks + cameraLooks).map(FilmFilter::id).toSet()
         assertTrue(FilmFilters.curatedIds.size in 8..29)
@@ -69,10 +69,12 @@ class FilmLookRecipesTest {
     @Test
     fun cameraPacksKeepTheirOriginalCodesAndLocalizedCues() {
         assertEquals(
-            listOf("iPhone-inspired", "Fuji-inspired", "Kodak-inspired", "Pocket CCD", "Instant & Flash", ROLL35_FAMILY),
+            listOf("iPhone-inspired", "Fuji-inspired", "Kodak-inspired", "Pocket CCD", "Instant & Flash",
+                "Canon-inspired", "Nikon-inspired", "Sony-inspired", "Panasonic-inspired",
+                "OM-inspired", "Pentax-inspired", "Sigma-inspired", "App Camera", ROLL35_FAMILY),
             FilmFilters.cameraFamilies,
         )
-        assertEquals(41 + 15, cameraLooks.size)
+        assertEquals(41 + 15 + 60, cameraLooks.size)
         val phone = FilmFilters.byFamily("iPhone-inspired")
         assertEquals((1..18).map { "IP" + it.toString().padStart(2, '0') },
             phone.map { FilmFilters.displayCode(it.id) })

@@ -2136,6 +2136,14 @@ private fun presetBrandColor(group: String): Color = when (group) {
     "Ilpord" -> Color(0xFFD1CFCC)
     "Sinestill" -> Color(0xFFF2A6C6)
     "Polaris" -> Color(0xFF97CBEA)
+    "Canon-inspired" -> Color(0xFFF2A0A0)
+    "Nikon-inspired" -> Color(0xFFF7E08B)
+    "Sony-inspired" -> Color(0xFFB9C4DE)
+    "Panasonic-inspired" -> Color(0xFF9FD8D2)
+    "OM-inspired" -> Color(0xFFA8D8B9)
+    "Pentax-inspired" -> Color(0xFFF4C6A5)
+    "Sigma-inspired" -> Color(0xFFCDBCE8)
+    "App Camera" -> Color(0xFFF6B8D0)
     PRESET_ALL -> EditBlue
     else -> Color(0xFFBEADE0)
 }
@@ -2153,6 +2161,14 @@ private fun compactPresetFamilyLabel(group: String): String = when (group) {
     "Pocket CCD" -> "CCD"
     "Instant & Flash" -> "Flash"
     "Limaraya Editions" -> "LMRY"
+    "Canon-inspired" -> "Canon"
+    "Nikon-inspired" -> "Nikon"
+    "Sony-inspired" -> "Sony"
+    "Panasonic-inspired" -> "Panasonic"
+    "OM-inspired" -> "OM"
+    "Pentax-inspired" -> "Pentax"
+    "Sigma-inspired" -> "Sigma"
+    "App Camera" -> "App"
     else -> presetFamilyLabel(group)
 }
 
@@ -2172,6 +2188,14 @@ private fun presetFamilyLabel(group: String): String = when (group) {
     "Polaris" -> t("Instant-film looks", "Gaya film instan")
     "Pocket CCD" -> t("Pocket CCD", "CCD Saku")
     "Instant & Flash" -> t("Instant & Flash", "Instan & Flash")
+    "Canon-inspired" -> t("Canon-inspired", "Terinspirasi Canon")
+    "Nikon-inspired" -> t("Nikon-inspired", "Terinspirasi Nikon")
+    "Sony-inspired" -> t("Sony-inspired", "Terinspirasi Sony")
+    "Panasonic-inspired" -> t("Panasonic-inspired", "Terinspirasi Panasonic")
+    "OM-inspired" -> t("OM-inspired", "Terinspirasi OM")
+    "Pentax-inspired" -> t("Pentax-inspired", "Terinspirasi Pentax")
+    "Sigma-inspired" -> t("Sigma-inspired", "Terinspirasi Sigma")
+    "App Camera" -> t("App Camera", "Kamera Aplikasi")
     else -> group
 }
 

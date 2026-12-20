@@ -459,11 +459,13 @@ object FilmFilters {
         )
     }
 
-    val cameraFamilies: List<String> = FilmLookRecipes.cameraFamilies.keys.toList() + ROLL35_FAMILY
+    val cameraFamilies: List<String> = FilmLookRecipes.cameraFamilies.keys.toList() +
+        CameraLabLooks.families.keys.toList() + ROLL35_FAMILY
     val editorFamilies: List<String> = FilmLookRecipes.families.keys.toList() + cameraFamilies
     val curatedIds: List<String> = FilmLookRecipes.cameraFeaturedIds + roll35FeaturedIds + FilmLookRecipes.curatedIds
     private val legacyByFamily = legacy.groupBy { it.family }
     private val byFamilyMap = FilmLookRecipes.families + FilmLookRecipes.cameraFamilies +
+        CameraLabLooks.families +
         (ROLL35_FAMILY to roll35Looks()) + legacyByFamily +
         ("Leica reference" to FilmLookRecipes.leicaReferences) + ("Ricoh GR reference" to FilmLookRecipes.ricohReferences)
 
@@ -478,7 +480,7 @@ object FilmFilters {
         "ss-2", "ss-3", "il-2", "ag-1", "ag-4",
         "if-milk", "po-2", "r35-neg-flash", "r35-mono-silver", "r35-cine-glass",
         "utara-es", "lembar-pagi", "kaca-siang",
-    )
+    ) + CameraLabLooks.ids
 
 
     val families: List<String> = byFamilyMap.keys.toList()
@@ -498,6 +500,9 @@ object FilmFilters {
         "Ilpord" to "IL", "Sinestill" to "SS", "Polaris" to "PO",
         "iPhone-inspired" to "IP", "Fuji-inspired" to "FC", "Kodak-inspired" to "KN",
         "Pocket CCD" to "CC", "Instant & Flash" to "IF", ROLL35_FAMILY to "R35", "Leica reference" to "LC", "Ricoh GR reference" to "GR",
+        "Canon-inspired" to "CA", "Nikon-inspired" to "NI", "Sony-inspired" to "SO",
+        "Panasonic-inspired" to "PA", "OM-inspired" to "OM", "Pentax-inspired" to "PE",
+        "Sigma-inspired" to "SI", "App Camera" to "AP",
     )
 
     // Family order is part of its public numbering: append new looks rather than renumbering.

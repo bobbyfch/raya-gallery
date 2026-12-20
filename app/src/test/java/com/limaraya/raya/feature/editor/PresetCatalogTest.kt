@@ -12,7 +12,7 @@ class PresetCatalogTest {
     fun browseAndSuggestionsUseTheSameCuratedAnalogSet() {
         val actual = filtersForShelf(PRESET_ALL, PresetShelf(), emptyList()).map { it.id }
         assertEquals(FilmFilters.activeAnalogIds, actual)
-        assertTrue(actual.size in 25..55)
+        assertTrue(actual.size in 95..115)
         assertEquals(actual.size, actual.toSet().size)
         assertFalse("Everyday" in presetBrowseFamilies)
         assertFalse("Available Light" in presetBrowseFamilies)
@@ -51,6 +51,37 @@ class PresetCatalogTest {
         assertEquals("LK01", FilmFilters.displayCode("leika-cinema"))
         assertEquals(listOf("GR01", "GR02"),
             filtersForShelf("Ricoh GR reference", shelf, emptyList()).map { FilmFilters.displayCode(it.id) })
+    }
+
+    @Test
+    fun cameraLabBrandShelvesArePureAndNotTwins() {
+        val expected = mapOf(
+            "Canon-inspired" to 8, "Nikon-inspired" to 8, "Sony-inspired" to 8,
+            "Panasonic-inspired" to 8, "OM-inspired" to 8, "Pentax-inspired" to 6,
+            "Sigma-inspired" to 6, "App Camera" to 8,
+        )
+        val wave = mutableListOf<com.limaraya.raya.data.FilmFilter>()
+        expected.forEach { (family, count) ->
+            val presets = filtersForShelf(family, PresetShelf(), emptyList())
+            assertEquals(family, count, presets.size)
+            assertTrue(presets.all { it.family == family })
+            wave += presets
+        }
+        assertEquals(60, wave.size)
+        // Fingerprint gate: no two wave looks may be near-twins across matrix,
+        // grain, vignette and fade.
+        for (i in wave.indices) for (j in i + 1 until wave.size) {
+            val a = wave[i]; val b = wave[j]
+            var distance = 0.0
+            for (k in a.matrix.indices) {
+                val d = (a.matrix[k] - b.matrix[k]).toDouble()
+                distance += d * d
+            }
+            distance += (a.grain - b.grain).toDouble().let { it * it }
+            distance += (a.vignette - b.vignette).toDouble().let { it * it }
+            distance += (a.fade - b.fade).toDouble().let { it * it }
+            assertTrue("${a.id} vs ${b.id} distance=$distance", distance > 0.004)
+        }
     }
 
     @Test
