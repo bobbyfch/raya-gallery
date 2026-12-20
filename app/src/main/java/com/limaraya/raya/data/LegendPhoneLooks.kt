@@ -70,6 +70,47 @@ internal object LegendPhoneLooks {
                         CurvePoint(192, 194), CurvePoint(255, 248))),
                 ),
             )),
+        // Pocket 5: simple contrast, soft detail, narrow dynamic range,
+        // natural indoor cast — camera-roll nostalgia, no film grain.
+        look("ip-legend-5", "Pocket 5", "Soft simple contrast, narrow range",
+            "Kontras sederhana lembut, rentang sempit",
+            93, 7, 250, 5, -2, 6, -2, recipe = LookRecipe(
+                exposure = 0.02f, contrast = 0.09f, saturation = 0.01f,
+                warmth = 0.15f, tint = 0.11f, highlights = -0.04f, shadows = -0.14f,
+                whites = 0.03f, blacks = -0.05f, fade = 0.09f, grain = 0.12f, vignette = 0.16f,
+                glow = 0.14f, sharpness = -0.10f,
+                grade = ColorGrade(
+                    bands = mapOf(
+                        GradeBand.Red to BandGrade(0f, -0.05f, 0.02f),
+                        GradeBand.Green to BandGrade(6f, -0.10f, 0f),
+                        GradeBand.Blue to BandGrade(0f, 0.04f, -0.03f),
+                    ),
+                    master = GradeCurve(listOf(
+                        CurvePoint(0, 1), CurvePoint(64, 56), CurvePoint(128, 128),
+                        CurvePoint(192, 202), CurvePoint(255, 254))),
+                ),
+            )),
+        // Pocket 6S: cleaner than the 6, detail held, understated
+        // mid-2010s colour.
+        look("ip-legend-6s", "Pocket 6S", "Cleaner detail, understated colour",
+            "Detail lebih bersih, warna kalem",
+            100, 2, 254, 2, 0, 3, 0, recipe = LookRecipe(
+                exposure = 0.03f, contrast = 0.09f, saturation = 0.02f,
+                warmth = 0.10f, tint = 0.02f, highlights = -0.10f, shadows = 0.04f,
+                whites = 0.02f, blacks = -0.07f, grain = 0.05f, vignette = 0.05f,
+                sharpness = 0.02f,
+                grade = ColorGrade(
+                    highlights = GradeWheel(44f, 0.03f),
+                    bands = mapOf(
+                        GradeBand.Red to BandGrade(0f, -0.06f, 0.02f),
+                        GradeBand.Green to BandGrade(7f, -0.12f, 0f),
+                        GradeBand.Blue to BandGrade(0f, -0.02f, -0.01f),
+                    ),
+                    master = GradeCurve(listOf(
+                        CurvePoint(0, 3), CurvePoint(64, 61), CurvePoint(128, 128),
+                        CurvePoint(192, 199), CurvePoint(255, 251))),
+                ),
+            )),
         // Pocket 7: wide-gamut vivid, deeper blacks, saturated reds and
         // greens, firmer contrast — the dual-camera era punch.
         look("ip-legend-7", "Pocket 7", "Wide-gamut vivid, deep blacks",

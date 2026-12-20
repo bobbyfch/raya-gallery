@@ -12,7 +12,7 @@ class PresetCatalogTest {
     fun browseAndSuggestionsUseTheSameCuratedAnalogSet() {
         val actual = filtersForShelf(PRESET_ALL, PresetShelf(), emptyList()).map { it.id }
         assertEquals(FilmFilters.activeAnalogIds, actual)
-        assertTrue(actual.size in 140..165)
+        assertTrue(actual.size in 155..185)
         assertEquals(actual.size, actual.toSet().size)
         assertTrue("Everyday" in presetBrowseFamilies)
         assertFalse("Available Light" in presetBrowseFamilies)
@@ -47,9 +47,9 @@ class PresetCatalogTest {
         assertFalse("Limaraya" in presetBrowseFamilies)
         assertEquals("Leika", normalizedPresetFamily("Leica reference"))
         val leica = filtersForShelf("Leika", shelf, emptyList())
-        assertEquals(listOf("LC01", "LC02", "LC03", "LC04"), leica.map { FilmFilters.displayCode(it.id) })
-        assertEquals("LK01", FilmFilters.displayCode("leika-cinema"))
-        assertEquals(listOf("GR01", "GR02"),
+        assertEquals(listOf("LC-CH", "LC-CL", "LC-CO", "LC-SE"), leica.map { FilmFilters.displayCode(it.id) })
+        assertEquals("LK-LC", FilmFilters.displayCode("leika-cinema"))
+        assertEquals(listOf("GR-PO", "GR-NE"),
             filtersForShelf("Ricoh GR reference", shelf, emptyList()).map { FilmFilters.displayCode(it.id) })
     }
 
@@ -58,7 +58,7 @@ class PresetCatalogTest {
         val expected = mapOf(
             "Canon-inspired" to 8, "Nikon-inspired" to 8, "Sony-inspired" to 8,
             "Panasonic-inspired" to 8, "OM-inspired" to 8, "Pentax-inspired" to 6,
-            "Sigma-inspired" to 6, "App Camera" to 8,
+            "Sigma-inspired" to 6, "App Camera" to 10,
         )
         val wave = mutableListOf<com.limaraya.raya.data.FilmFilter>()
         expected.forEach { (family, count) ->
@@ -67,7 +67,7 @@ class PresetCatalogTest {
             assertTrue(presets.all { it.family == family })
             wave += presets
         }
-        assertEquals(60, wave.size)
+        assertEquals(62, wave.size)
         // Fingerprint gate: no two wave looks may be near-twins across matrix,
         // grain, vignette and fade.
         for (i in wave.indices) for (j in i + 1 until wave.size) {

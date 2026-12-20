@@ -11,7 +11,8 @@ class LookRecipeTest {
     fun everyLookShipsARecipe() {
         assertTrue(FilmFilters.all.all { it.recipe != null })
         assertEquals(45, AtelierLooks.ids.size)
-        assertEquals(4, LegendPhoneLooks.ids.size)
+        assertEquals(6, LegendPhoneLooks.ids.size)
+        assertEquals(16, HypeLooks.ids.size)
         assertTrue(AtelierLooks.ids.all { it in FilmFilters.activeAnalogIds })
         assertTrue(LegendPhoneLooks.ids.all { it in FilmFilters.activeAnalogIds })
     }
@@ -51,7 +52,7 @@ class LookRecipeTest {
         val lab = FilmFilters.cameraFamilies
             .filter { it in setOf("Canon-inspired", "Nikon-inspired", "Sony-inspired", "Panasonic-inspired", "OM-inspired", "Pentax-inspired", "Sigma-inspired", "App Camera") }
             .flatMap(FilmFilters::byFamily)
-        assertEquals(60, lab.size)
+        assertEquals(62, lab.size)
         assertTrue(lab.all { it.recipe != null })
         assertTrue(lab.all { it.fade == 0f })
     }

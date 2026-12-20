@@ -1,5 +1,9 @@
 # Changelog
 
+## Nightly — meaningful look codes, 2026 hype wave
+- Look codes are no longer sequential numbers. Every code is the two-letter camera/family kind plus a one-or-two character mark from the look itself: IP-4, IP-5, IP-5S, IP-6, IP-6S, IP-7, CA-G7, SO-FL, SO-F2, EV-PB, 35-NP. Inserting a look never renumbers the others; search accepts codes with or without the dash.
+- 18 new looks from current film-like and everyday-natural character research: Clean Neutral, Airy Clean, Clean Beige, Quiet Muted, Bright Clean, Analog Everyday, Luminous Rose, Coquette Soft, Cocoa Glow, Quiet Editorial, Pale Ethereal, Cozy Warm, Flash Clean, Flash Party, Portra Mist, Chrome Street, plus Pocket 5 and Pocket 6S completing the legend pocket line. All are original recipes (highlight rolloff, muted shifted greens, protected skin, small dense grain) written into the editor tools.
+
 ## Nightly — Atelier looks, legend pocket tones, recipes everywhere
 - 45 new Atelier looks join the curated catalog (102 to 151 with the legend tones below), grouped into the existing family whose character they match: Everyday, Portrait, Editorial, Slide, Print & Negative, Documentary, Night and Monochrome. Each is a restrained core plus an authored recipe (tone curve, white balance, HSL bands, grading wheels, grain, vignette) written into the editor tools on selection, fingerprint-checked against every other look so none are near-twins, and verified on rendered contact sheets.
 - Legend pocket-phone tones Pocket 4, Pocket 5S, Pocket 6 and Pocket 7 join the iPhone-inspired shelf, each with its era character: contrasty clipped highlights, balanced warm daylight, soft cool pastel, and wide-gamut vivid.

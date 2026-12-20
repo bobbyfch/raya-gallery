@@ -469,10 +469,13 @@ object FilmFilters {
     val curatedIds: List<String> = FilmLookRecipes.cameraFeaturedIds + roll35FeaturedIds + FilmLookRecipes.curatedIds
     private val legacyByFamily = legacy.groupBy { it.family }
     private val byFamilyMap = (FilmLookRecipes.families.mapValues { (family, looks) ->
-        looks + AtelierLooks.byFamily[family].orEmpty()
+        looks + AtelierLooks.byFamily[family].orEmpty() + HypeLooks.byFamily[family].orEmpty()
     } + FilmLookRecipes.cameraFamilies.mapValues { (family, looks) ->
-        if (family == "iPhone-inspired") looks + LegendPhoneLooks.looks else looks
-    } + CameraLabLooks.families +
+        (if (family == "iPhone-inspired") looks + LegendPhoneLooks.looks else looks) +
+            HypeLooks.byFamily[family].orEmpty()
+    } + CameraLabLooks.families.mapValues { (family, looks) ->
+        looks + HypeLooks.byFamily[family].orEmpty()
+    } +
         (ROLL35_FAMILY to roll35Looks()) + legacyByFamily +
         ("Leica reference" to FilmLookRecipes.leicaReferences) +
         ("Ricoh GR reference" to FilmLookRecipes.ricohReferences))
@@ -489,7 +492,7 @@ object FilmFilters {
         "ss-2", "ss-3", "il-2", "ag-1", "ag-4",
         "if-milk", "po-2", "r35-neg-flash", "r35-mono-silver", "r35-cine-glass",
         "utara-es", "lembar-pagi", "kaca-siang",
-    ) + CameraLabLooks.ids + AtelierLooks.ids + LegendPhoneLooks.ids
+    ) + CameraLabLooks.ids + AtelierLooks.ids + LegendPhoneLooks.ids + HypeLooks.ids
 
 
     val families: List<String> = byFamilyMap.keys.toList()
@@ -508,20 +511,79 @@ object FilmFilters {
         "Kodok" to "KD", "Limaraya" to "LM", "Agpa" to "AG",
         "Ilpord" to "IL", "Sinestill" to "SS", "Polaris" to "PO",
         "iPhone-inspired" to "IP", "Fuji-inspired" to "FC", "Kodak-inspired" to "KN",
-        "Pocket CCD" to "CC", "Instant & Flash" to "IF", ROLL35_FAMILY to "R35", "Leica reference" to "LC", "Ricoh GR reference" to "GR",
+        "Pocket CCD" to "CC", "Instant & Flash" to "IF", ROLL35_FAMILY to "35", "Leica reference" to "LC", "Ricoh GR reference" to "GR",
         "Canon-inspired" to "CA", "Nikon-inspired" to "NI", "Sony-inspired" to "SO",
         "Panasonic-inspired" to "PA", "OM-inspired" to "OM", "Pentax-inspired" to "PE",
         "Sigma-inspired" to "SI", "App Camera" to "AP",
     )
 
-    // Family order is part of its public numbering: append new looks rather than renumbering.
-    private val displayCodes = byFamilyMap.flatMap { (family, looks) ->
-        val prefix = codePrefixes.getValue(family)
-        looks.mapIndexed { index, look -> look.id to prefix + (index + 1).toString().padStart(2, '0') }
-    }.toMap()
+    /**
+     * Display code = two-letter camera/family kind + one-or-two character
+     * look mark, e.g. IP-6S, IP-7, CA-G7, SO-FL, EV-PB. The mark comes from
+     * the look itself (model token or name initials), never from list order,
+     * so inserting a look never renumbers the others.
+     */
+    private val codeMarkOverrides = mapOf(
+        "ip-legend-4" to "4", "ip-legend-5s" to "5S",
+        "ip-legend-5" to "5", "ip-legend-6" to "6",
+        "ip-legend-6s" to "6S", "ip-legend-7" to "7",
+        "ca-g7x-flash" to "G7", "ca-ixus-mirror" to "IX",
+        "ca-ccd-school" to "CC", "ca-charmera" to "CH",
+        "so-pt" to "PT", "so-vv" to "VV", "so-fl" to "FL",
+        "so-fl2" to "F2", "so-fl3" to "F3", "so-in" to "IN",
+        "so-sh" to "SH", "so-bw" to "BW",
+        "pa-classic" to "LC", "pa-neo" to "LN", "pa-gold" to "LG",
+        "pa-mono" to "LM", "pa-mono-d" to "LD", "pa-cinelike" to "CL",
+        "ap-grd-flash" to "GR", "ap-ofm-outdoor" to "OF",
+        "ap-fxn-temp" to "FX", "ap-cpm35" to "35",
+        "ap-ccd-r" to "CC", "ap-disposable" to "DS",
+        "gr-positive" to "PO", "gr-negative" to "NE",
+        "lc-chrome" to "CH", "lc-classic" to "CL",
+        "lc-contemporary" to "CO", "lc-selenium" to "SE",
+    )
+
+    private fun codeMarkCandidates(look: FilmFilter): List<String> {
+        codeMarkOverrides[look.id]?.let { return listOf(it) }
+        val words = look.name.uppercase().split(Regex("[^A-Z0-9]+")).filter { it.isNotEmpty() }
+        val out = mutableListOf<String>()
+        // Model-like token with a digit wins: "Pocket 5S" style, "LM-4" style.
+        words.firstOrNull { w -> w.any(Char::isDigit) && w.length <= 2 }?.let(out::add)
+        if (words.size >= 2) out += "${words[0][0]}${words[1][0]}"
+        if (words.isNotEmpty() && words[0].length >= 2) out += words[0].take(2)
+        if (words.size >= 3) out += "${words[0][0]}${words[2][0]}"
+        if (words.size >= 2 && words[1].length >= 2) out += "${words[0][0]}${words[1][1]}"
+        if (words.isNotEmpty()) {
+            val consonants = words.joinToString("").filter { it !in "AEIOU" }
+            if (consonants.length >= 2) out += consonants.take(2)
+            out += words[0].take(1)
+        }
+        return out.distinct()
+    }
+
+    private val displayCodes: Map<String, String> = run {
+        val used = mutableSetOf<String>()
+        val codes = mutableMapOf<String, String>()
+        // Overrides claim their marks first so initials never steal a model code.
+        val ordered = byFamilyMap.values.flatten()
+            .sortedByDescending { it.id in codeMarkOverrides }
+        for (look in ordered) {
+            val prefix = codePrefixes.getValue(look.family)
+            val candidates = codeMarkCandidates(look)
+            var mark = candidates.firstOrNull { "$prefix-$it" !in used }
+            if (mark == null) {
+                val base = candidates.firstOrNull() ?: "X"
+                mark = ('A'..'Z').map { "${base[0]}$it" }
+                    .firstOrNull { "$prefix-$it" !in used } ?: base
+            }
+            val code = "$prefix-$mark"
+            used += code
+            codes[look.id] = code
+        }
+        codes
+    }
 
     /** Short UI label. Persist and look up the original filter ID, never the label. */
-    fun displayCode(id: String?): String = id?.let(displayCodes::get) ?: "00"
+    fun displayCode(id: String?): String = id?.let(displayCodes::get) ?: "--"
 
 
     /** Filter dengan [id] tersebut, atau null bila id null/tidak dikenal. */
