@@ -65,6 +65,14 @@ class StudioSmartLookTest {
         assertEquals("color", rerankStudioLooks(sample, listOf(mono, color)).first().filterId)
     }
 
+    @Test fun ambiguousLowKeyPhotoDoesNotDefaultToAWash() {
+        val photo = IntArray(24 * 24) { i -> gray(24 + i % 95) }
+        val sample = studioSample(photo, 24)
+        val washed = lift("wash").copy(liftsLowContrast = true)
+        assertTrue(rerankStudioLooks(sample, listOf(washed)).isEmpty())
+        assertEquals("restrained", rerankStudioLooks(sample, listOf(washed, lift("restrained"))).first().filterId)
+    }
+
     private fun lift(id: String) = StudioTransformCandidate(id) { factor ->
         { value -> gray(((value and 255) + (factor * 17).roundToInt()).coerceAtMost(255)) }
     }

@@ -40,7 +40,12 @@ internal fun recommendStudioLooks(
     }
     return rerankStudioLooks(
         sample, seeds.mapNotNull { FilmFilters.byId(it.filterId) }.take(SHORTLIST_LIMIT).map { filter ->
-            StudioTransformCandidate(filter.id, monochrome = (filter.recipe?.saturation ?: 0f) <= -.95f) { strength ->
+            val recipe = filter.recipe
+            StudioTransformCandidate(
+                filter.id,
+                monochrome = (recipe?.saturation ?: 0f) <= -.95f,
+                liftsLowContrast = recipe != null && recipe.contrast <= -.075f && recipe.shadows >= .09f,
+            ) { strength ->
                 val transform = EditorColorTransform(lookPreviewAdjustments(filter, strength))
                 transform::transformArgb
             }
@@ -51,6 +56,7 @@ internal fun recommendStudioLooks(
 internal data class StudioTransformCandidate(
     val id: String,
     val monochrome: Boolean = false,
+    val liftsLowContrast: Boolean = false,
     val transform: (Float) -> (Int) -> Int,
 )
 internal data class StudioSample(val rgb: Int, val zone: Int)
@@ -76,7 +82,11 @@ internal fun rerankStudioLooks(
     if (sample.size < 8 || limit < 1) return emptyList()
     val original = IntArray(sample.size) { sample[it].rgb }
     val source = StudioTone.of(original)
+    val lowKey = source.mid < 85 && source.low < 48
     val scored = candidates.distinctBy { it.id }.take(SHORTLIST_LIMIT).mapNotNull { candidate ->
+        // A daylight-style wash can score well by raising every shadow. Keep deliberate low-key
+        // scenes intact; this only gates suggestions, never availability in the preset browser.
+        if (lowKey && candidate.liftsLowContrast) return@mapNotNull null
         studioStrengths.asSequence().mapNotNull { strength ->
             checkCancelled()
             val transform = candidate.transform(strength)
