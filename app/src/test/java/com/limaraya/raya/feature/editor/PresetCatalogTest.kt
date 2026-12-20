@@ -12,9 +12,9 @@ class PresetCatalogTest {
     fun browseAndSuggestionsUseTheSameCuratedAnalogSet() {
         val actual = filtersForShelf(PRESET_ALL, PresetShelf(), emptyList()).map { it.id }
         assertEquals(FilmFilters.activeAnalogIds, actual)
-        assertTrue(actual.size in 95..115)
+        assertTrue(actual.size in 140..165)
         assertEquals(actual.size, actual.toSet().size)
-        assertFalse("Everyday" in presetBrowseFamilies)
+        assertTrue("Everyday" in presetBrowseFamilies)
         assertFalse("Available Light" in presetBrowseFamilies)
         assertTrue(actual.size < FilmFilters.all.size)
         assertEquals(actual, smartLookCandidates().map { it.filterId })
@@ -31,7 +31,7 @@ class PresetCatalogTest {
             filtersForShelf(PRESET_SUGGESTED, shelf, listOf(archived, active, active)).map { it.id })
         val exactCode = FilmFilters.displayCode(archived)
         assertEquals(listOf(archived), searchPresetCatalog(exactCode) { it }.map { it.id })
-        assertTrue(searchPresetCatalog("Everyday") { it }.isEmpty())
+        assertTrue(searchPresetCatalog("Available Light") { it }.isEmpty())
         assertEquals(PRESET_ALL, normalizedPresetFamily("archive"))
     }
 

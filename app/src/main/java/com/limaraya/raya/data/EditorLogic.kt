@@ -468,10 +468,15 @@ object FilmFilters {
     val editorFamilies: List<String> = FilmLookRecipes.families.keys.toList() + cameraFamilies
     val curatedIds: List<String> = FilmLookRecipes.cameraFeaturedIds + roll35FeaturedIds + FilmLookRecipes.curatedIds
     private val legacyByFamily = legacy.groupBy { it.family }
-    private val byFamilyMap = FilmLookRecipes.families + FilmLookRecipes.cameraFamilies +
-        CameraLabLooks.families +
+    private val byFamilyMap = (FilmLookRecipes.families.mapValues { (family, looks) ->
+        looks + AtelierLooks.byFamily[family].orEmpty()
+    } + FilmLookRecipes.cameraFamilies.mapValues { (family, looks) ->
+        if (family == "iPhone-inspired") looks + LegendPhoneLooks.looks else looks
+    } + CameraLabLooks.families +
         (ROLL35_FAMILY to roll35Looks()) + legacyByFamily +
-        ("Leica reference" to FilmLookRecipes.leicaReferences) + ("Ricoh GR reference" to FilmLookRecipes.ricohReferences)
+        ("Leica reference" to FilmLookRecipes.leicaReferences) +
+        ("Ricoh GR reference" to FilmLookRecipes.ricohReferences))
+        .mapValues { (_, looks) -> looks.map(AuthoredRecipes::withRecipe) }
 
     /** Browse, suggestion and collage share this editorial shortlist. Preserve historical recipes and IDs. */
     internal val activeAnalogIds = listOf(
@@ -484,7 +489,7 @@ object FilmFilters {
         "ss-2", "ss-3", "il-2", "ag-1", "ag-4",
         "if-milk", "po-2", "r35-neg-flash", "r35-mono-silver", "r35-cine-glass",
         "utara-es", "lembar-pagi", "kaca-siang",
-    ) + CameraLabLooks.ids
+    ) + CameraLabLooks.ids + AtelierLooks.ids + LegendPhoneLooks.ids
 
 
     val families: List<String> = byFamilyMap.keys.toList()

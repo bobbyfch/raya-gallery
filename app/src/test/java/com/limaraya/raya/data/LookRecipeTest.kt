@@ -8,6 +8,15 @@ import org.junit.Test
 
 class LookRecipeTest {
     @Test
+    fun everyLookShipsARecipe() {
+        assertTrue(FilmFilters.all.all { it.recipe != null })
+        assertEquals(45, AtelierLooks.ids.size)
+        assertEquals(4, LegendPhoneLooks.ids.size)
+        assertTrue(AtelierLooks.ids.all { it in FilmFilters.activeAnalogIds })
+        assertTrue(LegendPhoneLooks.ids.all { it in FilmFilters.activeAnalogIds })
+    }
+
+    @Test
     fun selectingCameraLabLookWritesRecipeIntoTools() {
         val filter = FilmFilters.byId("so-fl")!!
         val adj = applyLook(EditAdjustments(border = 0.5f, timestamp = true), filter, 1f)

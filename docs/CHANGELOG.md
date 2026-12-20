@@ -1,5 +1,10 @@
 # Changelog
 
+## Nightly — Atelier looks, legend pocket tones, recipes everywhere
+- 45 new Atelier looks join the curated catalog (102 to 151 with the legend tones below), grouped into the existing family whose character they match: Everyday, Portrait, Editorial, Slide, Print & Negative, Documentary, Night and Monochrome. Each is a restrained core plus an authored recipe (tone curve, white balance, HSL bands, grading wheels, grain, vignette) written into the editor tools on selection, fingerprint-checked against every other look so none are near-twins, and verified on rendered contact sheets.
+- Legend pocket-phone tones Pocket 4, Pocket 5S, Pocket 6 and Pocket 7 join the iPhone-inspired shelf, each with its era character: contrasty clipped highlights, balanced warm daylight, soft cool pastel, and wide-gamut vivid.
+- Every look in the app now ships a recipe. Older matrix-only looks gained a family-character recipe (curve, HSL bands, wheels, grain, glow, halation, sharpness), so selecting any look shows real, editable values in the tool panels instead of hiding everything inside the filter.
+
 ## Nightly — Camera Lab rebuilt as real recipes
 - The 60 Camera Lab looks were rebuilt from scratch after the first wave rendered garish. Each look is now a restrained simulation core plus an authored recipe — exposure, contrast, highlights/shadows, white-balance shift, curves, grading wheels, HSL bands (muted film greens, protected skin, deepened blues), grain, glow, halation and sharpness.
 - Selecting a look writes its recipe into the editor tools, exactly like a camera film-simulation recipe: Light, Color, Curves, HSL/Grading and Film panels show the values and stay editable. Intensity scales core and recipe together; choosing Original resets the tools. Thumbnails, collage and Smart Look render the same recipe.
