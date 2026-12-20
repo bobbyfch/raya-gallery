@@ -41,6 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -103,6 +105,7 @@ fun CompressPhotoDialog(
     ModalBottomSheet(
         onDismissRequest = { if (!running) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
         sheetGesturesEnabled = !running,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !running),
     ) {
@@ -112,7 +115,7 @@ fun CompressPhotoDialog(
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(t("Compress photo", "Kompres foto"), Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge)
+                    style = MaterialTheme.typography.headlineSmall)
                 IconButton(enabled = !running, onClick = onDismiss) {
                     RayaIcon(R.drawable.ic_close, t("Close", "Tutup"), Modifier.size(22.dp))
                 }
@@ -137,15 +140,16 @@ fun CompressPhotoDialog(
                     val original = before.size?.let(::formatSize)
                         ?: t("Size unavailable", "Ukuran tidak diketahui")
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp))
                             .background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-                            RayaIcon(R.drawable.ic_photo, null, Modifier.size(23.dp),
+                            RayaIcon(R.drawable.ic_photo, null, Modifier.size(21.dp),
                                 tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                            AsyncImage(model = uri, contentDescription = null, modifier = Modifier.matchParentSize(),
+                                contentScale = ContentScale.Crop)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(before.displayName, maxLines = 2, overflow = TextOverflow.Ellipsis,

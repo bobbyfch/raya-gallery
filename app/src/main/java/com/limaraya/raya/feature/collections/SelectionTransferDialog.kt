@@ -1,5 +1,9 @@
 package com.limaraya.raya.feature.collections
 
+import androidx.compose.ui.semantics.semantics
+
+import androidx.compose.ui.semantics.heading
+
 import android.app.Activity
 import android.app.PendingIntent
 import android.content.Context
@@ -240,16 +244,24 @@ fun SelectionTransferDialog(
     ModalBottomSheet(
         onDismissRequest = { if (!busy) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = confirmSheet),
+        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(.86f).imePadding().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(t("Choose a destination · ${sources.size} items", "Pilih tujuan · ${sources.size} item"),
-                style = MaterialTheme.typography.titleLarge)
             val result = report
+            Text(
+                when {
+                    result != null && result.stopped -> t("Transfer stopped", "Transfer dihentikan")
+                    result != null -> t("Transfer report", "Hasil transfer")
+                    busy -> t("Transferring files", "Memindahkan atau menyalin file")
+                    else -> t("Choose a destination", "Pilih tujuan")
+                },
+                Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall,
+            )
+            if (result == null) Text(t("${sources.size} selected", "${sources.size} terpilih"),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (result != null) {
                 val stats = result.progress
-                Text(if (result.stopped) t("Transfer stopped", "Transfer dihentikan")
-                    else t("Transfer report", "Hasil transfer"), style = MaterialTheme.typography.titleMedium)
                 Text(t("${stats.succeeded} completed · ${stats.failed} failed · ${stats.skipped} skipped",
                     "${stats.succeeded} selesai · ${stats.failed} gagal · ${stats.skipped} dilewati"))
                 if (stats.remaining > 0) Text(t("${stats.remaining} not attempted", "${stats.remaining} belum diproses"))

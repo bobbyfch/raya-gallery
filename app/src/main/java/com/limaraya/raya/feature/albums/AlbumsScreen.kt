@@ -16,6 +16,7 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -78,6 +79,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.Album
+import com.limaraya.raya.data.DeleteBehavior
 import com.limaraya.raya.data.selectionFolders
 import com.limaraya.raya.data.SelectionFolder
 import com.limaraya.raya.data.DeviceAlbumsStore
@@ -144,6 +146,11 @@ fun AlbumsScreen(
     }
     val visible = remember(sorted) { sorted.filterNot(Album::hidden) }
     val hidden = remember(sorted) { sorted.filter(Album::hidden) }
+    val reorderSections = remember(sorted) {
+        sorted.groupBy { it.hidden to it.pinned }.mapValues { (_, albums) -> albums.map(Album::bucketId) }
+    }
+    val visiblePinned = remember(visible) { visible.takeWhile(Album::pinned) }
+    val visibleRest = remember(visible) { visible.drop(visiblePinned.size) }
     val gridState = rememberLazyGridState()
     var dragPoint by remember { mutableStateOf<Offset?>(null) }
     var dropTarget by remember { mutableStateOf<Long?>(null) }
@@ -263,10 +270,25 @@ fun AlbumsScreen(
                             )
                         }
                     }
-                    items(visible, key = { it.bucketId }) { album ->
-                        val section = remember(visible, album.pinned) {
-                            visible.filter { it.pinned == album.pinned }.map(Album::bucketId)
+                    if (visiblePinned.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "pinned-header") {
+                            AlbumSectionTitle(t("Pinned", "Disematkan"))
                         }
+                        items(visiblePinned, key = { it.bucketId }) { album ->
+                            val section = reorderSections[false to true].orEmpty()
+                            AlbumCell(album, coverSizePx, onOpenAlbum, onTogglePin, onToggleHide, onAddAlbumToVault,
+                                if (orderedMode) AlbumReorder(
+                                    section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
+                                ) else null)
+                        }
+                    }
+                    if (visiblePinned.isNotEmpty() && (visibleRest.isNotEmpty() || emptyCreatedFolders.isNotEmpty())) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "other-header") {
+                            AlbumSectionTitle(t("Other albums", "Album lain"))
+                        }
+                    }
+                    items(visibleRest, key = { it.bucketId }) { album ->
+                        val section = reorderSections[false to false].orEmpty()
                         AlbumCell(album, coverSizePx, onOpenAlbum, onTogglePin, onToggleHide, onAddAlbumToVault,
                             if (orderedMode) AlbumReorder(
                                 section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
@@ -292,9 +314,7 @@ fun AlbumsScreen(
                             AlbumSectionTitle(t("Hidden from Moments", "Disembunyikan dari Momen"), Modifier.padding(top = 8.dp))
                         }
                         items(hidden, key = { "hidden-${it.bucketId}" }) { album ->
-                            val section = remember(hidden, album.pinned) {
-                                hidden.filter { it.pinned == album.pinned }.map(Album::bucketId)
-                            }
+                            val section = reorderSections[true to album.pinned].orEmpty()
                             AlbumCell(album, coverSizePx, onOpenAlbum, onTogglePin, onToggleHide, onAddAlbumToVault,
                                 if (orderedMode) AlbumReorder(
                                     section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
@@ -460,8 +480,14 @@ private fun AlbumCell(
                 onLongClick = { menu = true },
             ),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)) {
-            album.cover?.let { cover ->
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            val cover = album.cover
+            if (cover == null) {
+                RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(25.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
                 MediaThumb(
                     item = cover,
                     modifier = Modifier.fillMaxSize(),
@@ -742,30 +768,41 @@ fun TrashScreen(
         vm.reload()
     }, forcePermanent = true)
 
+    val chosen = remember(trashed, selected) { vm.selectedItems(trashed) }
+    var showActions by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 8.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                RayaIcon(R.drawable.ic_raya_arrow_left_regular, contentDescription = t("Back", "Kembali"))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(t("Trash", "Sampah"), style = MaterialTheme.typography.titleLarge)
-                Text(
-                    t("Android sets how long items stay here.", "Android menentukan berapa lama item disimpan."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (trashed.isNotEmpty()) {
-                TextButton(onClick = { deleteItems(trashed) }) {
-                    Text(t("Empty", "Kosongkan"))
+        CenteredGalleryBar(
+            highContrast = prefs.settings.highContrast,
+            start = {
+                IconButton(onClick = onBack) {
+                    RayaIcon(R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali"))
                 }
-            }
+            },
+            end = {
+                if (trashed.isNotEmpty() && chosen.isEmpty()) Box {
+                    IconButton(onClick = { showActions = true }) {
+                        RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Trash options", "Opsi Sampah"))
+                    }
+                    RayaDropdownMenu(expanded = showActions, onDismissRequest = { showActions = false }) {
+                        RayaDropdownMenuItem(
+                            text = { Text(t("Empty Trash", "Kosongkan Sampah"), color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = {
+                                RayaIcon(R.drawable.ic_delete_forever, null, tint = MaterialTheme.colorScheme.error)
+                            },
+                            onClick = { showActions = false; deleteItems(trashed) },
+                        )
+                    }
+                }
+            },
+        ) {
+            Text(t("Trash", "Sampah"), Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (trashed.isNotEmpty()) Text(
+            t("Android sets how long items stay here.", "Android menentukan berapa lama item disimpan."),
+            Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Box(Modifier.weight(1f)) {
             PullToRefreshBox(
                 isRefreshing = refreshing,
@@ -794,12 +831,15 @@ fun TrashScreen(
                 emptyContent = {
                     EmptyState(
                         title = t("Trash is empty", "Sampah kosong"),
-                        message = t("Items you delete stop here first.", "Item yang kamu hapus akan singgah di sini dulu."),
+                        message = if (prefs.settings.deleteBehavior == DeleteBehavior.AndroidTrash) {
+                            t("Items moved to Trash can be restored here before they expire.",
+                                "Item yang dipindah ke Sampah bisa dipulihkan sebelum masa simpannya habis.")
+                        } else t("New deletions are permanent. Items already in Trash would still appear here.",
+                            "Penghapusan baru bersifat permanen. Item lama yang masih tersimpan di Sampah tetap muncul di sini."),
                     )
                 },
             )
             }
-            val chosen = remember(trashed, selected) { vm.selectedItems(trashed) }
             val daysLeft = remember(chosen) {
                 chosen.minOfOrNull { it.trashExpiresSec }
                     ?.takeIf { it > 0 }

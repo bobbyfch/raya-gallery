@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -89,7 +93,17 @@ fun UpdateDialog(info: ReleaseInfo, required: Boolean = false, onDismiss: () -> 
                     "Konfirmasi pemasangan di Android. Coba lagi jika dibatalkan.")
                 else -> "$releaseLabel · $packageSize"
             }
-            Text(body, color = if (phase == "error") MaterialTheme.colorScheme.error
+            if (phase == "ask") {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 38.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(releaseLabel, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    if (info.apkSize > 0) Text(packageSize, style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else Text(body, color = if (phase == "error") MaterialTheme.colorScheme.error
                 else MaterialTheme.colorScheme.onSurfaceVariant)
             if (phase == "downloading") {
                 Spacer(Modifier.height(8.dp))

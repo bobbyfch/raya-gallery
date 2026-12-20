@@ -1,8 +1,6 @@
 package com.limaraya.raya.ui.components
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +18,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
+import com.limaraya.raya.ui.theme.Bloom
+import com.limaraya.raya.ui.theme.LocalBloomMotif
 
 @Composable
 fun EmptyState(
@@ -30,21 +29,15 @@ fun EmptyState(
     @DrawableRes icon: Int = R.drawable.ic_photo,
 ) {
     val colors = MaterialTheme.colorScheme
-    Box(modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxSize().padding(horizontal = Bloom.gutter, vertical = Bloom.step), contentAlignment = Alignment.Center) {
         Column(
             Modifier.widthIn(max = 360.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(Bloom.step),
         ) {
-            val frame = RoundedCornerShape(16.dp)
-            Box(
-                Modifier.padding(bottom = 5.dp).size(52.dp)
-                    .background(colors.primaryContainer, frame)
-                    .border(1.dp, colors.outlineVariant.copy(alpha = 0.5f), frame),
-                contentAlignment = Alignment.Center,
-            ) {
-                RayaIcon(icon, null, Modifier.size(24.dp), tint = colors.onPrimaryContainer)
-            }
+            if (icon == R.drawable.ic_photo && LocalBloomMotif.current) {
+                FlowerMotif(Modifier.size(31.dp))
+            } else RayaIcon(icon, null, Modifier.size(30.dp), tint = colors.primary)
             Text(title, modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             if (message.isNotBlank()) {

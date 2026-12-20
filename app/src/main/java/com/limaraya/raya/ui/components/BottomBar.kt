@@ -78,11 +78,19 @@ import com.limaraya.raya.data.bottomBarMode
 import com.limaraya.raya.data.selectionActionSlots
 import com.limaraya.raya.data.selectionActionLayout
 import com.limaraya.raya.ui.theme.LocalMotionMode
+import com.limaraya.raya.ui.theme.Bloom
+import androidx.compose.foundation.selection.selectableGroup
 
 /** Tinggi bar bawah ramping: dulu ±84dp (ikon 48 + label + padding
  *  bertumpuk), sekarang 62dp total dengan target sentuh penuh. */
 val BottomBarHeight: Dp = 62.dp
 val BottomBarHeightLarge: Dp = 70.dp
+
+internal fun bottomChromeHeight(largeTargets: Boolean, labels: Boolean, fontScale: Float): Dp {
+    val base = if (largeTargets) BottomBarHeightLarge else BottomBarHeight
+    return if (labels && fontScale > 1.3f) base + ((fontScale - 1.3f) * 12f).coerceAtMost(12f).dp else base
+}
+
 
 /** Satu aksi seleksi: id logika + tampilan + handler permukaan asal. */
 data class SelectionAction(
@@ -133,6 +141,7 @@ fun RayaBottomBar(
     hapticIntensity: Int,
     modifier: Modifier = Modifier,
     highContrast: Boolean = false,
+    showLabels: Boolean = true,
 ) {
     val motion = LocalMotionMode.current
     val mode = bottomBarMode(selection?.count ?: 0, selection != null)
@@ -150,7 +159,7 @@ fun RayaBottomBar(
     androidx.compose.runtime.LaunchedEffect(selection) {
         if (selection != null) lastSelection = selection
     }
-    val height = if (largeTargets) BottomBarHeightLarge else BottomBarHeight
+    val height = bottomChromeHeight(largeTargets, showLabels, androidx.compose.ui.platform.LocalDensity.current.fontScale)
     DockedActionBar(modifier = modifier, height = height, highContrast = highContrast) {
         AnimatedContent(
             targetState = mode,
@@ -170,6 +179,7 @@ fun RayaBottomBar(
                 BottomBarMode.Navigasi -> NavRow(
                     tab = tab,
                     highContrast = highContrast,
+                    showLabels = showLabels,
                     onTab = onTab,
                     order = order,
                     onEditOrder = { editingOrder = true },
@@ -197,6 +207,7 @@ fun RayaBottomBar(
 private fun NavRow(
     tab: RayaTab,
     highContrast: Boolean,
+    showLabels: Boolean,
     onTab: (RayaTab) -> Unit,
     order: List<RayaTab>,
     onEditOrder: () -> Unit,
@@ -221,13 +232,14 @@ private fun NavRow(
             motionSpec(motion), label = "tabIndicator",
         )
         Box(
-            Modifier.offset(x = indicatorOffset).width(itemWidth).fillMaxHeight()
-                .padding(horizontal = 3.dp, vertical = 1.dp)
-                .clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = if (highContrast) .22f else .12f)),
-        )
+            Modifier.offset(x = indicatorOffset).width(itemWidth).height(3.dp),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Box(Modifier.width(24.dp).height(2.dp).clip(RoundedCornerShape(50))
+                .background(if (highContrast) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary))
+        }
         Row(
-            Modifier.fillMaxSize().pointerInput(tabs, rtl) {
+            Modifier.fillMaxSize().selectableGroup().pointerInput(tabs, rtl) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
@@ -282,7 +294,7 @@ private fun NavRow(
                 )
                 Column(
                     Modifier.weight(1f).fillMaxHeight()
-                        .clip(RoundedCornerShape(50))
+                        .clip(RoundedCornerShape(Bloom.toolRadius))
                         .pressScale(interaction, pressedScale = .94f)
                         .clickable(interactionSource = interaction, indication = ripple(), role = Role.Tab) {
                             if (hapticsEnabled && !selectedTab) {
@@ -293,6 +305,7 @@ private fun NavRow(
                         .semantics {
                             role = Role.Tab
                             selected = selectedTab
+                            if (!showLabels) contentDescription = option.label
                             customActions = listOf(CustomAccessibilityAction(t("Reorder tabs", "Atur urutan tab")) {
                                 onEditOrder()
                                 true
@@ -303,10 +316,10 @@ private fun NavRow(
                 ) {
                     RayaIcon(
                         tabIcon(option, highlighted), contentDescription = null,
-                        modifier = Modifier.size(22.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                        modifier = Modifier.size(Bloom.icon).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
                         tint = tint,
                     )
-                    Text(
+                    if (showLabels) Text(
                         option.label, modifier = Modifier.padding(horizontal = 2.dp),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,

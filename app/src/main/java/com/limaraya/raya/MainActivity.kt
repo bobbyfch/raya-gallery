@@ -788,6 +788,7 @@ private fun RayaApp(
                             tab = tab, order = prefs.settings.bottomBarOrder, onTab = switchTab,
                             enabled = vmSelected.isEmpty(),
                             modifier = Modifier.align(Alignment.CenterStart),
+                            showLabels = prefs.settings.bottomBarLabels,
                         )
                         if (!hideTabNavigation && (!useRail || vmSelected.isNotEmpty())) RayaBottomBar(
                             tab = tab,
@@ -799,6 +800,7 @@ private fun RayaApp(
                             hapticsEnabled = prefs.settings.haptics,
                             hapticIntensity = prefs.settings.hapticIntensity,
                             highContrast = prefs.settings.highContrast,
+                            showLabels = prefs.settings.bottomBarLabels,
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     }
@@ -1075,18 +1077,14 @@ private fun PermissionScreen(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             RayaWelcomeHeader()
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = colors.surfaceContainer,
-                modifier = Modifier.fillMaxWidth(),
+            androidx.compose.material3.HorizontalDivider(color = colors.outlineVariant)
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Column(
-                    Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
                     PermissionReason(
                         t("Photos & videos", "Foto & video"),
                         if (Build.VERSION.SDK_INT >= 34) {
@@ -1103,7 +1101,6 @@ private fun PermissionScreen(
                         t("Read GPS saved in the photo, not your current location.",
                             "Baca GPS yang tersimpan di foto, bukan lokasi kamu sekarang."),
                     )
-                }
             }
             Button(onClick = onRequest, modifier = Modifier.fillMaxWidth()) {
                 Text(t("Allow photo & video access", "Izinkan akses foto & video"))

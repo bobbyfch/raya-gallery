@@ -149,6 +149,9 @@ import com.limaraya.raya.ui.components.RayaLauncherArtwork
 import com.limaraya.raya.ui.components.RayaLauncherIcon
 import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.BottomBarOrderDialog
+import com.limaraya.raya.ui.theme.Bloom
+import androidx.compose.ui.semantics.heading
 import com.limaraya.raya.ui.theme.RayaTheme
 import com.limaraya.raya.ui.theme.rememberRayaColorScheme
 import java.io.InputStream
@@ -274,6 +277,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     var query by rememberSaveable { mutableStateOf("") }
     // Pengaturan terpisah: daftar kategori -> submenu per kategori,
     // bukan satu scroll utuh. Pencarian tetap lintas kategori.
+    var reorderNavigation by rememberSaveable { mutableStateOf(false) }
     var openSectionId by rememberSaveable(startInAbout) { mutableStateOf(if (startInAbout) "tentang" else null) }
     var status by rememberSaveable { mutableStateOf<String?>(null) }
     var resetSectionId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -597,6 +601,20 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         },
                     )
                 },
+                switchRow(
+                    "label-navigasi", t("Tab names", "Nama tab"),
+                    "navigation labels bottom bar rail nama tab bilah navigasi",
+                    t("Show a name under each navigation icon.", "Tampilkan nama di bawah ikon navigasi."),
+                    s.bottomBarLabels,
+                ) { visible -> upd { it.copy(bottomBarLabels = visible) } },
+                actionRow(
+                    id = "urutan-navigasi",
+                    title = t("Tab order", "Urutan tab"),
+                    keywords = "reorder navigation urutan tab momen album kamu alat",
+                    desc = null,
+                    buttonLabel = t("Reorder", "Atur urutan"),
+                    onClick = { reorderNavigation = true },
+                ),
                 segmentedRow(
                     id = "kolom-timeline",
                     title = t("Moments columns", "Kolom Momen"),
@@ -685,7 +703,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 switchRow(
                     "motif-bunga", t("Limaraya flower motif", "Motif bunga Limaraya"),
                     "motif bunga limaraya dekorasi header kosong",
-                    t("Five-petal flower accent in headers and empty states.", "Aksen bunga lima kelopak di header dan keadaan kosong."), s.showMotif,
+                    t("Show the flower in empty galleries.", "Tampilkan bunga di galeri yang kosong."), s.showMotif,
                 ) { v -> upd { it.copy(showMotif = v) } },
             ),
         ),
@@ -1492,7 +1510,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     } else {
                         t("Settings", "Pengaturan")
                     },
-                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() },
+                    style = if (subpage) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1501,8 +1520,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 IconButton(onClick = { resetSectionId = openSection.id }) {
                     RayaIcon(R.drawable.ic_history, t("Reset this section", "Atur ulang bagian ini"))
                 }
-            } else if (!subpage && s.showMotif) {
-                FlowerMotif(Modifier.size(30.dp), alpha = 0.9f)
             }
         }
         if (!subpage) {
@@ -1520,7 +1537,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     }
                 } else null,
                 singleLine = true,
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(Bloom.toolRadius),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1561,7 +1578,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 14.dp, bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (!subpage && !searching) Bloom.fine else Bloom.step),
         ) {
             if (searching) {
                 item(key = "hasil-cari") {
@@ -1614,8 +1631,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     )
                 }
             } else if (openSection == null) {
-                // Menu utama: satu kartu per kategori.
-                items(sections.sortedBy { it.id != "tentang" }, key = { it.id }) { section ->
+                items(sections, key = { it.id }) { section ->
                     CategoryCard(section = section) { openSectionId = section.id }
                 }
             } else {
@@ -1654,6 +1670,12 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             }
         }
     }
+
+    if (reorderNavigation) BottomBarOrderDialog(
+        initialOrder = s.bottomBarOrder,
+        onDismiss = { reorderNavigation = false },
+        onSave = { order -> upd { it.copy(bottomBarOrder = order) }; reorderNavigation = false },
+    )
 
     // --- Dialog atur ulang per bagian ---
     val resetTarget = sections.firstOrNull { it.id == resetSectionId }
@@ -1795,91 +1817,41 @@ private fun settingGroups(section: SectionDef): List<Pair<String?, List<RowDef>>
 
 @Composable
 private fun SettingsGroupRows(rows: List<RowDef>) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Column {
-            rows.forEachIndexed { index, row ->
-                if (index != 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                key(row.id) { row.content() }
-            }
+    Column(Modifier.fillMaxWidth().padding(horizontal = Bloom.fine)) {
+        rows.forEachIndexed { index, row ->
+            if (index != 0) HorizontalDivider(Modifier.padding(horizontal = Bloom.gutter),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .56f))
+            key(row.id) { row.content() }
         }
     }
 }
 
-/** Kartu kategori di menu utama Pengaturan: tap masuk submenu. */
+/** Category index is one list, not nested cards. */
 @Composable
 private fun CategoryCard(section: SectionDef, onClick: () -> Unit) {
-    val interaction = remember(section.id) {
-        androidx.compose.foundation.interaction.MutableInteractionSource()
-    }
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .pressScale(interaction, pressedScale = 0.98f)
-            .clickable(
-                interactionSource = interaction,
-                indication = androidx.compose.material3.ripple(),
-                onClick = onClick,
-            ),
-        shape = RoundedCornerShape(24.dp),
-        color = if (section.id == "tentang") MaterialTheme.colorScheme.primaryContainer
-            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-    ) {
+    val interaction = remember(section.id) { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(horizontal = Bloom.compactGutter)) {
         Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 72.dp)
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().heightIn(min = 58.dp)
+                .clip(RoundedCornerShape(Bloom.toolRadius))
+                .pressScale(interaction, pressedScale = .985f)
+                .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick)
+                .padding(horizontal = Bloom.step, vertical = Bloom.step),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Bloom.gutter),
         ) {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                RayaIcon(
-                    section.icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(23.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
-            Spacer(Modifier.width(14.dp))
+            RayaIcon(section.icon, null, Modifier.size(Bloom.icon), colors.primary)
             Column(Modifier.weight(1f)) {
-                Text(
-                    section.title,
-                    color = if (section.id == "tentang") MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    section.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Text(section.title, color = colors.onSurface,
+                    style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(section.subtitle, style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            RayaIcon(
-                R.drawable.ic_keyboard_arrow_down,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(24.dp)
-                    .graphicsLayer { rotationZ = -90f },
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            RayaIcon(R.drawable.ic_keyboard_arrow_down, null,
+                Modifier.size(Bloom.smallIcon).graphicsLayer { rotationZ = -90f }, colors.onSurfaceVariant)
         }
+        HorizontalDivider(Modifier.padding(start = 46.dp), color = colors.outlineVariant.copy(alpha = .56f))
     }
 }
 

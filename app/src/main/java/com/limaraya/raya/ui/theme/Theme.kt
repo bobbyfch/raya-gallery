@@ -40,44 +40,45 @@ import androidx.compose.ui.graphics.luminance
 
 /** Mode gerak efektif untuk komponen yang menganimasikan sendiri. */
 val LocalMotionMode = staticCompositionLocalOf { MotionMode.Penuh }
+internal val LocalBloomMotif = staticCompositionLocalOf { true }
 
 private fun limarayaLight(): ColorScheme = lightColorScheme(
-    background = Color(0xFFF7F9FC), onBackground = Color(0xFF182230),
-    surface = Color(0xFFF7F9FC), onSurface = Color(0xFF182230),
-    surfaceVariant = Color(0xFFE1E8F2), onSurfaceVariant = Color(0xFF46536A),
-    surfaceDim = Color(0xFFDFE5EF), surfaceBright = Color(0xFFF7F9FC),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF2F5FA),
-    surfaceContainer = Color(0xFFECF0F7), surfaceContainerHigh = Color(0xFFE6EBF4),
-    surfaceContainerHighest = Color(0xFFE1E8F2),
-    outline = Color(0xFF636F82), outlineVariant = Color(0xFFB6C2D3),
-    inverseSurface = Color(0xFF303A49), inverseOnSurface = Color(0xFFF0F4FA),
+    background = Bloom.paper, onBackground = Bloom.ink,
+    surface = Bloom.paper, onSurface = Bloom.ink,
+    surfaceVariant = Color(0xFFE6E8F0), onSurfaceVariant = Color(0xFF4F5363),
+    surfaceDim = Color(0xFFE3E5ED), surfaceBright = Bloom.paper,
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF3F3F9),
+    surfaceContainer = Color(0xFFEEEDF5), surfaceContainerHigh = Color(0xFFEAEAF2),
+    surfaceContainerHighest = Color(0xFFE6E8F0),
+    outline = Color(0xFF676B7C), outlineVariant = Color(0xFFC0C4D2),
+    inverseSurface = Color(0xFF313542), inverseOnSurface = Color(0xFFF0F1FA),
     error = Color(0xFF9E2934), onError = Color.White,
     errorContainer = Color(0xFFFBDADD), onErrorContainer = Color(0xFF5E111C),
 )
 
 private fun limarayaDark(amoled: Boolean): ColorScheme = darkColorScheme(
-    background = if (amoled) Color.Black else Color(0xFF10141C),
-    onBackground = Color(0xFFE7EEFA),
-    surface = if (amoled) Color.Black else Color(0xFF10141C), onSurface = Color(0xFFE7EEFA),
-    surfaceVariant = if (amoled) Color(0xFF14181F) else Color(0xFF232B38),
-    onSurfaceVariant = Color(0xFFB9C4D6),
-    surfaceDim = if (amoled) Color.Black else Color(0xFF10141C),
-    surfaceBright = Color(0xFF374253),
-    surfaceContainerLowest = if (amoled) Color.Black else Color(0xFF0B1018),
-    surfaceContainerLow = Color(0xFF151C27), surfaceContainer = Color(0xFF1A2330),
-    surfaceContainerHigh = Color(0xFF232D3B), surfaceContainerHighest = Color(0xFF2C3747),
-    outline = Color(0xFF9DABBF), outlineVariant = Color(0xFF49556A),
-    inverseSurface = Color(0xFFE1E8F2), inverseOnSurface = Color(0xFF273342),
+    background = if (amoled) Color.Black else Color(0xFF111218),
+    onBackground = Color(0xFFECECF4),
+    surface = if (amoled) Color.Black else Color(0xFF111218), onSurface = Color(0xFFECECF4),
+    surfaceVariant = if (amoled) Color(0xFF17171E) else Color(0xFF252731),
+    onSurfaceVariant = Color(0xFFBCBFCE),
+    surfaceDim = if (amoled) Color.Black else Color(0xFF111218),
+    surfaceBright = Color(0xFF383C4B),
+    surfaceContainerLowest = if (amoled) Color.Black else Color(0xFF0D0D12),
+    surfaceContainerLow = Color(0xFF191A22), surfaceContainer = Color(0xFF1F202A),
+    surfaceContainerHigh = Color(0xFF272A35), surfaceContainerHighest = Color(0xFF303440),
+    outline = Color(0xFFA0A4B5), outlineVariant = Color(0xFF4A4E60),
+    inverseSurface = Color(0xFFE6E8F0), inverseOnSurface = Color(0xFF2F3542),
     error = Color(0xFFFFB3BA), onError = Color(0xFF5C1020),
     errorContainer = Color(0xFF781B2A), onErrorContainer = Color(0xFFFFDADD),
 )
 
 private val RayaShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(26.dp),
-    extraLarge = RoundedCornerShape(34.dp),
+    extraSmall = RoundedCornerShape(Bloom.fine),
+    small = RoundedCornerShape(Bloom.toolRadius),
+    medium = RoundedCornerShape(Bloom.panelRadius),
+    large = RoundedCornerShape(Bloom.sheetRadius),
+    extraLarge = RoundedCornerShape(Bloom.sheetRadius),
 )
 
 /**
@@ -118,7 +119,7 @@ private fun displayStyle(
     fontSize = size.sp,
     lineHeight = lineHeight.sp,
     fontWeight = weight,
-    letterSpacing = (-0.2).sp,
+    letterSpacing = (if (size >= 26) -0.55 else -0.20).sp,
 )
 
 private fun bodyStyle(
@@ -133,18 +134,18 @@ private fun bodyStyle(
 )
 
 private val RayaTypography = Typography(
-    displayLarge = displayStyle(56, 62, FontWeight.ExtraBold),
-    displayMedium = displayStyle(44, 50, FontWeight.ExtraBold),
-    displaySmall = displayStyle(36, 42, FontWeight.ExtraBold),
-    headlineLarge = displayStyle(32, 38),
-    headlineMedium = displayStyle(28, 34),
-    headlineSmall = displayStyle(24, 30),
-    titleLarge = displayStyle(21, 27),
+    displayLarge = displayStyle(44, 50),
+    displayMedium = displayStyle(36, 43),
+    displaySmall = displayStyle(32, 39),
+    headlineLarge = displayStyle(30, 37, FontWeight.SemiBold),
+    headlineMedium = displayStyle(27, 34, FontWeight.SemiBold),
+    headlineSmall = displayStyle(23, 30, FontWeight.SemiBold),
+    titleLarge = displayStyle(20, 26, FontWeight.SemiBold),
     titleMedium = displayStyle(16, 22, FontWeight.SemiBold),
-    titleSmall = bodyStyle(14, 20, FontWeight.Bold),
+    titleSmall = bodyStyle(14, 20, FontWeight.Medium),
     bodyLarge = bodyStyle(16, 24),
     bodyMedium = bodyStyle(14, 20),
-    bodySmall = bodyStyle(12, 17),
+    bodySmall = bodyStyle(12, 18),
     labelLarge = bodyStyle(14, 20, FontWeight.Medium),
     labelMedium = bodyStyle(12, 16, FontWeight.Medium),
     labelSmall = bodyStyle(11, 15, FontWeight.Medium),
@@ -344,8 +345,8 @@ fun RayaTheme(
         typography = scaledTypography,
     ) {
         CompositionLocalProvider(
-            LocalMotionMode provides
-                if (reducedMotion) MotionMode.Mati else settings.motion,
+            LocalMotionMode provides (if (reducedMotion) MotionMode.Mati else settings.motion),
+            LocalBloomMotif provides settings.showMotif,
             content = content,
         )
     }
@@ -355,4 +356,5 @@ private fun TextStyle.scaled(factor: Float, family: FontFamily?): TextStyle = co
     fontFamily = family ?: fontFamily,
     fontSize = if (fontSize.isSp) (fontSize.value * factor).sp else fontSize,
     lineHeight = if (lineHeight.isSp) (lineHeight.value * factor).sp else lineHeight,
+    letterSpacing = if (letterSpacing.isSp) (letterSpacing.value * factor).sp else letterSpacing,
 )

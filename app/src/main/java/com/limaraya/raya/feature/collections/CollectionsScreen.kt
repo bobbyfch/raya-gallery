@@ -6,11 +6,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
 import com.limaraya.raya.ui.components.CenteredGalleryBar
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import com.limaraya.raya.data.SmartAlbum
 import com.limaraya.raya.data.evalSmartAlbum
@@ -19,6 +16,7 @@ import com.limaraya.raya.ui.components.CollectionDeleteDialog
 import java.util.UUID
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -146,12 +144,6 @@ fun CollectionsScreen(
         }
     }
     val reviewItems = smartReview?.takeIf { it.revision === reviewRevision }?.items
-    val favoriteKeySet = prefs.favorites
-    val favoriteCover by produceState<MediaItem?>(null, visibleLibraryItems, favoriteKeySet) {
-        value = withContext(Dispatchers.Default) {
-            visibleLibraryItems.asSequence().filter { it.key in favoriteKeySet }.maxByOrNull { it.sortTimeMs }
-        }
-    }
     val smartCoverSamples = remember(visibleLibraryItems) { visibleLibraryItems.take(256) }
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
@@ -282,12 +274,21 @@ fun CollectionsScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "personal-shortcuts") {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                PersonalTile(t("Favorites", "Favorit"), R.drawable.ic_raya_heart_light,
-                                    onOpenFavorites, Modifier.weight(1f),
-                                    cover = favoriteCover?.takeIf { it.key in favoriteKeySet })
-                                PersonalTile("Vault", R.drawable.ic_raya_lock_key_light, onOpenVault,
-                                    Modifier.weight(1f), locked = true)
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                val stacked = maxWidth < 300.dp || LocalDensity.current.fontScale >= 1.45f
+                                if (stacked) {
+                                    Column {
+                                        PersonalShortcut(t("Favorites", "Favorit"), R.drawable.ic_raya_heart_light, onOpenFavorites)
+                                        PersonalShortcut(t("Vault", "Brankas"), R.drawable.ic_raya_lock_key_light, onOpenVault)
+                                    }
+                                } else {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                        PersonalShortcut(t("Favorites", "Favorit"), R.drawable.ic_raya_heart_light,
+                                            onOpenFavorites, Modifier.weight(1f))
+                                        PersonalShortcut(t("Vault", "Brankas"), R.drawable.ic_raya_lock_key_light,
+                                            onOpenVault, Modifier.weight(1f))
+                                    }
+                                }
                             }
                         }
                         item(span = { GridItemSpan(maxLineSpan) }, key = "collections-header") {
@@ -320,14 +321,20 @@ fun CollectionsScreen(
                         }
                         if (collections.isEmpty() && (smartAlbums.isEmpty() || !prefs.settings.showSmartAlbums)) {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "collections-empty") {
-                                Text(t("Use + to create a collection.", "Pakai + untuk bikin koleksi."),
-                                    Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium,
+                                Text(t("Keep photos and albums together without moving the originals.",
+                                    "Simpan foto dan album dalam satu koleksi tanpa memindahkan file asli."),
+                                    Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         items(cards, key = { "manual:${it.collection.id}" }) { card ->
                             CollectionTile(card.collection.name, t("${card.count} items", "${card.count} item"),
                                 card.cover?.takeIf { library.isNotEmpty() }) { selected = emptySet(); openId = card.collection.id }
+                        }
+                        if (prefs.settings.showSmartAlbums && smartAlbums.isNotEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "automatic-collections") {
+                                CollectionSection(t("Automatic", "Otomatis"), smartAlbums.size)
+                            }
                         }
                         if (prefs.settings.showSmartAlbums) items(smartAlbums, key = { "smart:${it.id}" }) { entry ->
                             val cover by produceState<MediaItem?>(null, entry, smartCoverSamples, itemMeta) {
@@ -714,31 +721,22 @@ private fun CollectionHeader(title: String, onBack: (() -> Unit)? = null, action
 }
 
 @Composable
-private fun PersonalTile(
-    title: String, icon: Int, onClick: () -> Unit, modifier: Modifier = Modifier,
-    cover: MediaItem? = null, locked: Boolean = false,
+private fun PersonalShortcut(
+    title: String,
+    icon: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val darkGlass = Color(0xFF172B49)
-    val foreground = if (locked || cover != null) Color.White else colors.onSurface
-    Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(17.dp),
-        color = if (locked) darkGlass else colors.surfaceVariant.copy(alpha = 0.36f),
-        border = BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.08f))) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
-            if (cover != null) {
-                MediaThumb(cover, Modifier.matchParentSize(), contentDescription = null,
-                    cornerRadius = 0, showDurationBadge = false, sizePx = 256, animateGif = false)
-                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-                    listOf(Color(0xE6152030), Color(0x80202B3B)))))
-            } else if (locked) {
-                Box(Modifier.matchParentSize().background(Brush.linearGradient(
-                    listOf(Color(0xFF294D79), darkGlass))))
-            }
-            Row(Modifier.align(Alignment.CenterStart).padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                RayaIcon(icon, null, Modifier.size(21.dp), tint = foreground)
-                Text(title, color = foreground, style = MaterialTheme.typography.labelLarge)
-            }
+    Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small,
+        color = colors.surface) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 6.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RayaIcon(icon, null, Modifier.size(22.dp), tint = colors.primary)
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
         }
     }
 }
@@ -754,27 +752,27 @@ private fun CollectionTile(
 ) {
     val shape = MaterialTheme.shapes.medium
     val colors = MaterialTheme.colorScheme
-    Surface(modifier = Modifier.clip(shape).combinedClickable(
-        role = Role.Button, onClick = onClick,
-        onLongClickLabel = if (onUnlink != null) t("Unlink album", "Lepas tautan album") else null,
-        onLongClick = onUnlink,
-    ), shape = shape, color = colors.surface,
-        border = BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.10f))) {
-        Column(Modifier.fillMaxWidth()) {
-            Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1.65f), contentAlignment = Alignment.Center) {
-                    if (cover != null) MediaThumb(
-                        cover, modifier = Modifier.fillMaxSize().clip(shape), contentDescription = null,
-                        cornerRadius = 0, showDurationBadge = false, animateGif = false,
-                    ) else RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(28.dp))
-                }
-            }
-            Text(name, Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
-                style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(
+        Modifier.clip(shape).combinedClickable(
+            role = Role.Button, onClick = onClick,
+            onLongClickLabel = if (onUnlink != null) t("Unlink album", "Lepas tautan album") else null,
+            onLongClick = onUnlink,
+        ),
+    ) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1.65f).clip(shape).background(colors.surfaceContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (cover != null) MediaThumb(
+                cover, modifier = Modifier.fillMaxSize(), contentDescription = null,
+                cornerRadius = 0, showDurationBadge = false, animateGif = false,
+            ) else RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(26.dp), tint = colors.onSurfaceVariant)
         }
+        Text(name, Modifier.padding(start = 2.dp, end = 2.dp, top = 6.dp),
+            style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(subtitle, Modifier.padding(start = 2.dp, end = 2.dp, bottom = 7.dp),
+            color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

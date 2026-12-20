@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +46,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.OrganizerMediaKey
 import com.limaraya.raya.data.MotionMode
@@ -117,13 +120,15 @@ internal fun SmartReorganizeSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Text(t("Organize suggestions", "Saran rapikan"), style = MaterialTheme.typography.headlineSmall)
-                Text(t("Group media without moving or deleting originals.",
-                    "Kelompokkan foto dan video tanpa memindahkan atau menghapus file asli."))
+                Text(t("Suggested collections", "Saran koleksi"), Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge)
+                Text(t("Groups photos and videos without moving or deleting originals.",
+                    "Kelompokkan foto dan video tanpa memindahkan atau menghapus file asli."),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (chosen == null && savedName.isEmpty()) item {
-                OutlinedButton(onClick = { onPhysicalOrganize(emptySet()) }) {
-                    Text(t("Choose files or folders", "Pilih file atau folder"))
+                TextButton(onClick = { onPhysicalOrganize(emptySet()) }) {
+                    Text(t("Move or copy files instead", "Pindahkan atau salin file"))
                 }
             }
             if (savedName.isNotEmpty()) {
@@ -186,14 +191,17 @@ internal fun SmartReorganizeSheet(
             } else {
                 items(scan.suggestions, key = { it.id }) { suggestion ->
                     val title = suggestion.suggestionTitle()
-                    OutlinedButton(
-                        modifier = Modifier.fillMaxWidth(),
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surface,
                         onClick = { chosenId = suggestion.id; name = title; error = false },
                     ) {
-                        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                            OrganizeFlow(suggestion, scan.items, thumb)
+                        Column(Modifier.fillMaxWidth().padding(vertical = 9.dp, horizontal = 5.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(title, style = MaterialTheme.typography.titleMedium)
-                            Text(suggestion.evidence(), style = MaterialTheme.typography.bodySmall)
+                            Text(suggestion.evidence(), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            OrganizeFlow(suggestion, scan.items, thumb)
                         }
                     }
                 }

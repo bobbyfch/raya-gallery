@@ -1,0 +1,38 @@
+# Raya Bloom
+
+Baseline: 248429e, [Android CI](https://github.com/bobbyfch/raya-gallery/actions/runs/50655481864), [signed Nightly](https://github.com/bobbyfch/raya-gallery/actions/runs/50655932346). Baseline APK: **7,321,662 bytes**, Android 11+, application ID com.limaraya.raya. Bloom is a UI revision, not a new storage model, renderer, or release channel.
+
+## Direction
+
+| Direction | Upside | Tradeoff |
+| --- | --- | --- |
+| Organic Editorial | A clear title, distinct groups, photos are the largest elements | A tall masthead wastes space on small phones |
+| Chromatic Minimalism | Memorable identity and active state | Strong colors bias photo evaluation and weaken hierarchy |
+| Native Precision | Better touch density, accessible states and rail | Default controls alone look generic |
+
+**Decision:** Editorial hierarchy, native density and interaction, chromatic accents only. The five-petal launcher does not become a layout motif. Different geometry for individual controls, panels and sheets. A card must carry meaning, e.g. identify the actual album being previewed. Neither chrome layer samples or blurs photos. Press, scroll and route motion respect Full, Reduced and Off.
+
+Median samples from the Raya Bloom references: petal **#2284FB**, backing **#FAFAFE**, orchid **#8F5CF5**, coral **#FE7587**, teal **#1EBFAD**, gold **#FEBC2F**, pink **#F95F97**, indigo **#857CF8**, slate **#627189**. These are reference colors, not literal text colors. Existing contrast correction, accent IDs, Wallpaper Material You, custom and monochrome remain. Media workspaces stay neutral. The adaptive launcher, monochrome layer and icon variants remain Android-owned.
+
+**Typography:** Keep the existing licensed Manrope headings and DM Sans controls, with DM Sans-only and System preferences. Inter and Geist would add another UI font asset without a demonstrated usability improvement. SF Pro is a visual benchmark, not an Android asset. Smaller display roles, medium-weight headings, system and app scaling, readable labels, and clear numeric metadata.
+
+## Benchmarks
+
+- [Apple Photos Collections](https://support.apple.com/en-asia/guide/iphone/iph4f36c4148/27/ios/27) and [Google Photos](https://support.google.com/photos/answer/18993146?hl=en-en): pinned and regular content should be distinct without a duplicate destination. Raya keeps its workspace under Kamu.
+- [Photomator](https://www.pixelmator.com/photomator/) and [Lightroom mobile](https://helpx.adobe.com/lightroom/mobile/get-started/workspace-overview.html): give the photo the larger stage and surface the next tool; do not borrow their account workflow.
+- [VSCO](https://support.vsco.co/en/articles/12698476-using-and-managing-presets) and [NOMO CAM](https://apps.apple.com/us/app/nomo-cam-point-and-shoot/id1362548649): choose a look first, tune it second. Analog camera apps inform discovery, not a fake camera shell or altered LUT output.
+- [ChatGPT](https://help.openai.com/en/articles/6825453-chatgpt-release-notes), [Gemini](https://blog.google/products-and-platforms/products/gemini/gemini-3-gemini-app/) and [Muse](https://muse.ai/): keep brand and entry points legible; no need to borrow promotional effects.
+- [Android adaptive layouts](https://developer.android.com/develop/ui/compose/layouts/adaptive), [adaptive icons](https://developer.android.com/develop/ui/compose/system/icon_design_adaptive), and [Compose accessibility](https://developer.android.com/codelabs/jetpack-compose-accessibility): predictable rail, native back, descriptions and usable touch targets.
+
+## Actual coverage and guardrails
+
+- **Home:** Momen title/filter and less chrome; date grouping, zoom, drag selection, thumbnail path and media return anchor retained.
+- **Album, Kamu, Search, Alat:** dedicated pinned shelf, lighter workspace hierarchy, search entry and tool groups; existing collection references, pickers and folder review stay intact.
+- **Viewer, Info and Video:** clearer media and subtitle controls, flat metadata hierarchy, strip motion follows user preferences. Platform HDR, Motion Photos and codec coverage remain unchanged.
+- **Photo editor and Collage:** neutral stage, Crop at top level, compare off the image, bounded inspector on wide windows and a scrollable export sheet. Layout, Style and Photo modes in Collage preserve per-photo tools. Same renderer and export math; no preset, draft or RAW behavior changes.
+- **Permissions, Privacy, Vault and Cleanup:** more readable gate/review status, adaptive Vault grid and clearer cleanup sections. Source file ownership, permissions, Void rules, confirmation, restore and uninstall signing are not changed by the redesign.
+- **Settings and About:** simple index, editable names/order for tabs, separate theme/accents/launcher options. Update preserves the installer and signer checks.
+
+## Device gate
+
+Use the same fixtures and record APK SHA, Android version, density and screen size. Check 320–390dp, phone landscape, wide tablet and foldable; 1× and large system font; TalkBack; light/dark/OLED and custom accents; reduce/off motion. Prioritize onboarding deny/limited/full, Momen fast scroll/drag-select, pinned/reorder, video/subtitles, editor round trip, Void unsupported media and cancel, Vault lock/restore, and Trash vs permanent. Only use synthetic files for destructive testing. Cold/warm startup, battery, 4K playback, HDR, realistic collection sizes, and 100k scrolling require device measurements; a successful build or synthetic emulator library is not that evidence.

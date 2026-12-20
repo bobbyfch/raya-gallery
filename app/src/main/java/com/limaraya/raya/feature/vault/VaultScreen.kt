@@ -26,9 +26,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,8 +39,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -79,7 +84,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -108,7 +117,6 @@ import com.limaraya.raya.data.VaultAvailabilityChange
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.fullDateLabel
-import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
 import kotlinx.coroutines.Dispatchers
@@ -674,22 +682,17 @@ fun VaultScreen(
                             t("Back", "Kembali").takeIf { selectedVault.isEmpty() } ?: t("Clear selection", "Hapus pilihan"),
                         )
                     }
-                    RayaIcon(
-                        R.drawable.ic_shield,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
                         Text(
                             if (selectedVault.isEmpty()) "Vault"
                             else t("${selectedVault.size} selected", "${selectedVault.size} dipilih"),
+                            modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            vaultItems?.let {
+                            if (selectedVault.isNotEmpty()) t("Select items to restore", "Pilih item untuk dikembalikan")
+                            else vaultItems?.let {
                                 I18n.count(
                                     it.size,
                                     "encrypted item",
@@ -765,9 +768,10 @@ fun VaultScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
                         Row(
                             Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -777,7 +781,7 @@ fun VaultScreen(
                                 message,
                                 Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             IconButton(onClick = { status = null }) {
                                 RayaIcon(
@@ -802,51 +806,54 @@ fun VaultScreen(
                     current.isEmpty() -> VaultEmptyState(
                         onAdd = { showPicker = true },
                     )
-                    else -> LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        grouped.forEach { (albumId, group) ->
-                            if (albumId != null) {
-                                val expanded = albumId in expandedVaultAlbums
-                                item(key = "vault-album-$albumId", span = { GridItemSpan(maxLineSpan) }) {
-                                    VaultAlbumRow(
-                                        title = group.first().albumLabel ?: t("Album copy", "Salinan album"),
-                                        count = group.size,
-                                        expanded = expanded,
-                                        onClick = {
-                                            if (busy == null) {
-                                                expandedVaultAlbums = if (expanded) expandedVaultAlbums - albumId
-                                                else expandedVaultAlbums + albumId
-                                            }
-                                        },
-                                        onRestore = if (busy == null && selectedVault.isEmpty()) {
-                                            { restoreCandidate = group.toList() }
-                                        } else null,
-                                    )
+                    else -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val count = (maxWidth.value / 108f).toInt().coerceIn(3, 7)
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(count),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            grouped.forEach { (albumId, group) ->
+                                if (albumId != null) {
+                                    val expanded = albumId in expandedVaultAlbums
+                                    item(key = "vault-album-$albumId", span = { GridItemSpan(maxLineSpan) }) {
+                                        VaultAlbumRow(
+                                            title = group.first().albumLabel ?: t("Album copy", "Salinan album"),
+                                            count = group.size,
+                                            expanded = expanded,
+                                            onClick = {
+                                                if (busy == null) {
+                                                    expandedVaultAlbums = if (expanded) expandedVaultAlbums - albumId
+                                                    else expandedVaultAlbums + albumId
+                                                }
+                                            },
+                                            onRestore = if (busy == null && selectedVault.isEmpty()) {
+                                                { restoreCandidate = group.toList() }
+                                            } else null,
+                                        )
+                                    }
+                                }
+                                if (albumId == null || albumId in expandedVaultAlbums) {
+                                    items(group, key = { it.id }) { item ->
+                                        VaultCell(
+                                            item = item,
+                                            cache = thumbCache,
+                                            failed = thumbFailed,
+                                            selectedNow = item.id in selectedVault,
+                                            enabled = busy == null,
+                                            onClick = {
+                                                if (selectedVault.isEmpty()) viewerItem = item else toggleVaultMark(item.id)
+                                            },
+                                            onMark = { toggleVaultMark(item.id) },
+                                        )
+                                    }
                                 }
                             }
-                            if (albumId == null || albumId in expandedVaultAlbums) {
-                                items(group, key = { it.id }) { item ->
-                                    VaultCell(
-                                        item = item,
-                                        cache = thumbCache,
-                                        failed = thumbFailed,
-                                        selectedNow = item.id in selectedVault,
-                                        enabled = busy == null,
-                                        onClick = {
-                                            if (selectedVault.isEmpty()) viewerItem = item else toggleVaultMark(item.id)
-                                        },
-                                        onMark = { toggleVaultMark(item.id) },
-                                    )
-                                }
-                            }
+                            item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(24.dp)) }
                         }
-                        item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(80.dp)) }
                     }
                 }
             }
@@ -1434,16 +1441,16 @@ private fun PinGate(
             }
             Spacer(Modifier.weight(1f))
         }
+        Spacer(Modifier.height(8.dp))
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                RayaIcon(R.drawable.ic_raya_lock_key_light, null, Modifier.size(27.dp), MaterialTheme.colorScheme.primary)
+            }
+        }
         Spacer(Modifier.height(12.dp))
-        FlowerMotif(Modifier.size(72.dp), alpha = 0.9f)
-        Spacer(Modifier.height(16.dp))
-        RayaIcon(
-            R.drawable.ic_shield,
-            contentDescription = null,
-            modifier = Modifier.size(30.dp),
-            tint = MaterialTheme.colorScheme.primary,
-        )
-        Spacer(Modifier.height(10.dp))
         Text(
             when {
                 setup && firstPin == null -> t(
@@ -1453,6 +1460,7 @@ private fun PinGate(
                 setup -> t("Repeat the Vault PIN", "Ulangi PIN Vault")
                 else -> t("Vault locked", "Vault terkunci")
             },
+            modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
@@ -1461,12 +1469,8 @@ private fun PinGate(
         Text(
             if (setup) {
                 t(
-                    "A 4–8 digit PIN opens the vault. Everything inside " +
-                        "is encrypted on this device and never leaves " +
-                        "your phone.",
-                    "PIN 4–8 angka untuk membuka vault. Isi vault " +
-                        "terenkripsi di perangkat ini dan tidak pernah " +
-                        "meninggalkan HP.",
+                    "Choose a 4–8 digit PIN. Items in the vault are encrypted on this device.",
+                    "Pilih PIN 4–8 angka. Isi Vault dienkripsi di perangkat ini.",
                 )
             } else {
                 t(
@@ -1478,14 +1482,14 @@ private fun PinGate(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(20.dp))
 
-        // Titik PIN
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Masked indicators only; do not expose PIN digits as semantics.
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             repeat(8) { index ->
                 Box(
                     Modifier
-                        .size(14.dp)
+                        .size(11.dp)
                         .clip(CircleShape)
                         .background(
                             if (index < pin.length) {
@@ -1503,7 +1507,11 @@ private fun PinGate(
             }
         }
         Spacer(Modifier.height(14.dp))
-        Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.widthIn(max = 360.dp).heightIn(min = 24.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            contentAlignment = Alignment.Center,
+        ) {
             when {
                 checking -> CircularProgressIndicator(
                     Modifier.size(18.dp),
@@ -1534,21 +1542,20 @@ private fun PinGate(
         // Papan angka
         val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫")
         keys.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 row.forEach { key ->
                     Box(
                         Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
+                            .size(66.dp)
+                            .clip(RoundedCornerShape(20.dp))
                             .background(
                                 if (key.isEmpty()) {
                                     Color.Transparent
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                        .copy(alpha = 0.55f)
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
                                 },
                             )
-                            .clickable(enabled = key.isNotEmpty() && !checking) {
+                            .clickable(enabled = key.isNotEmpty() && !checking, role = Role.Button) {
                                 error = null
                                 pin = when (key) {
                                     "⌫" -> pin.dropLast(1)
@@ -1577,8 +1584,9 @@ private fun PinGate(
             onClick = { submit() },
             enabled = pin.length >= 4 && !checking && (setup || lockoutMs <= 0),
             modifier = Modifier
+                .widthIn(max = 360.dp)
                 .fillMaxWidth()
-                .height(52.dp),
+                .heightIn(min = 52.dp),
         ) {
             Text(
                 when {
@@ -1613,8 +1621,9 @@ private fun PinGate(
                 },
                 enabled = !checking && lockoutMs <= 0,
                 modifier = Modifier
+                    .widthIn(max = 360.dp)
                     .fillMaxWidth()
-                    .height(52.dp),
+                    .heightIn(min = 52.dp),
             ) {
                 RayaIcon(
                     R.drawable.ic_verified_user,
@@ -1711,18 +1720,22 @@ private fun VaultEmptyState(onAdd: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        FlowerMotif(Modifier.size(96.dp), alpha = 0.85f)
-        Spacer(Modifier.height(18.dp))
+        RayaIcon(
+            R.drawable.ic_raya_lock_key_light, null, Modifier.size(38.dp),
+            MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
         Text(
-            t("The vault is still empty", "Vault masih kosong"),
+            t("Vault is empty", "Vault kosong"),
+            modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
         )
         Spacer(Modifier.height(8.dp))
         Text(
             t(
-                "Items are encrypted on this device. Use your PIN to open Vault.",
-                "Item dienkripsi di perangkat ini. Buka Vault dengan PIN.",
+                "Add photos or videos to keep an encrypted copy here.",
+                "Tambahkan foto atau video untuk menyimpan salinan terenkripsi di sini.",
             ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1737,7 +1750,7 @@ private fun VaultEmptyState(onAdd: () -> Unit) {
                 tint = MaterialTheme.colorScheme.onPrimary,
             )
             Spacer(Modifier.size(8.dp))
-            Text(t("Pick from library", "Pilih dari library"))
+            Text(t("Choose media", "Pilih media"))
         }
     }
 }
@@ -1873,11 +1886,18 @@ private fun VaultAlbumRow(
     onClick: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics {
+                if (expanded != null) stateDescription =
+                    if (expanded) t("Expanded", "Terbuka") else t("Collapsed", "Tertutup")
+            }
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        RayaIcon(R.drawable.ic_photo_album, null, tint = MaterialTheme.colorScheme.primary)
+        RayaIcon(R.drawable.ic_photo_album, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
@@ -1933,8 +1953,8 @@ private fun VaultPicker(
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (pickAlbums) t("Select an album", "Pilih album")
-                    else t("Choose for the Vault", "Pilih untuk Vault"),
+                    t("Add to Vault", "Tambah ke Vault"),
+                    modifier = Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -1943,8 +1963,8 @@ private fun VaultPicker(
                         t("Copy a whole album; keep originals", "Salin seluruh album; file asli tetap ada")
                     } else if (selected.isEmpty()) {
                         t(
-                            "Tap the photos/videos you want to hide",
-                            "Ketuk foto/video yang mau disembunyikan",
+                            "Choose photos or videos",
+                            "Pilih foto atau video",
                         )
                     } else {
                         t(
@@ -1956,13 +1976,30 @@ private fun VaultPicker(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(enabled = !busy, onClick = { pickAlbums = !pickAlbums }) {
-                RayaIcon(
-                    if (pickAlbums) R.drawable.ic_grid_view else R.drawable.ic_photo_album,
-                    if (pickAlbums) t("Choose individual items", "Pilih file satuan") else t("Choose a whole album", "Pilih seluruh album"),
-                )
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(false, true).forEach { albums ->
+                val isActive = albums == pickAlbums
+                val label = if (albums) t("Albums", "Album") else t("Photos & videos", "Foto & video")
+                Surface(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                        .selectable(selected = isActive, enabled = !busy, role = Role.Tab) { pickAlbums = albums },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isActive) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                    contentColor = if (isActive) MaterialTheme.colorScheme.onSecondaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                ) {
+                    Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center) {
+                        Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+                    }
+                }
             }
         }
+        Spacer(Modifier.height(6.dp))
 
         if (pickAlbums) {
             val localAlbums = remember(items) {
@@ -1994,61 +2031,59 @@ private fun VaultPicker(
                 )
             }
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                items(items, key = { it.key }) { media ->
-                    val isSelected = media.key in selected
-                    Box(
-                        Modifier
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(4.dp))
-                            .clickable {
-                                selected = if (isSelected) {
-                                    selected - media.key
-                                } else {
-                                    selected + media.key
-                                }
-                            },
-                    ) {
-                        MediaThumb(media, Modifier.fillMaxSize())
-                        if (isSelected) {
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        MaterialTheme.colorScheme.primary
-                                            .copy(alpha = 0.28f),
-                                    )
-                                    .border(
-                                        3.dp,
-                                        MaterialTheme.colorScheme.primary,
-                                        RoundedCornerShape(4.dp),
-                                    ),
-                            )
-                            Box(
-                                Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(6.dp)
-                                    .size(26.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                RayaIcon(
-                                    R.drawable.ic_check,
-                                    contentDescription = t(
-                                        "Selected",
-                                        "Terpilih",
-                                    ),
-                                    modifier = Modifier.size(17.dp),
-                                    tint = MaterialTheme.colorScheme.onPrimary,
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val count = (maxWidth.value / 108f).toInt().coerceIn(3, 7)
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(count),
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    items(items, key = { it.key }) { media ->
+                        val isSelected = media.key in selected
+                        Box(
+                            Modifier
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(4.dp))
+                                .toggleable(value = isSelected, enabled = !busy, role = Role.Checkbox) { checked ->
+                                    selected = if (!checked) {
+                                        selected - media.key
+                                    } else {
+                                        selected + media.key
+                                    }
+                                },
+                        ) {
+                            MediaThumb(media, Modifier.fillMaxSize())
+                            if (isSelected) {
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            MaterialTheme.colorScheme.primary
+                                                .copy(alpha = 0.28f),
+                                        )
+                                        .border(
+                                            3.dp,
+                                            MaterialTheme.colorScheme.primary,
+                                            RoundedCornerShape(4.dp),
+                                        ),
                                 )
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(6.dp)
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    RayaIcon(
+                                        R.drawable.ic_check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(17.dp),
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                }
                             }
                         }
                     }

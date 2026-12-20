@@ -84,7 +84,8 @@ internal fun BatchToneDialog(
                     if (photos.isEmpty()) {
                         Text(t("Choose up to $TONE_BATCH_LIMIT photos.", "Pilih hingga $TONE_BATCH_LIMIT foto."))
                     } else {
-                        Text(t("${photos.size} photos selected", "${photos.size} foto dipilih"))
+                        Text(t("${photos.size} photos selected", "${photos.size} foto dipilih"),
+                            style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
                         if (limitExceeded) {
                             Text(t("Only the first $TONE_BATCH_LIMIT will be used.", "Hanya $TONE_BATCH_LIMIT foto pertama yang dipakai."))
                         }
@@ -101,10 +102,10 @@ internal fun BatchToneDialog(
                         Text(t("${summary.processed} of ${summary.total} processed", "${summary.processed} dari ${summary.total} diproses"))
                         if (stopRequested) Text(t("Finishing the current photo…", "Menyelesaikan foto saat ini…"))
                     }
-                    Text(t(
-                        "${summary.saved} copies saved in Pictures/Raya",
-                        "${summary.saved} salinan tersimpan di Pictures/Raya",
-                    ))
+                    Text(t("${summary.saved} copies saved", "${summary.saved} salinan tersimpan"),
+                        style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                    if (summary.saved > 0) Text("Pictures/Raya",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                     if (summary.failedCount > 0) {
                         Text(t("${summary.failedCount} failed.", "${summary.failedCount} gagal."))
                         summary.failed.entries.forEach { (reason, count) ->

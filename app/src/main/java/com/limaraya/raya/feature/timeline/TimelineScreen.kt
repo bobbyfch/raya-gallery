@@ -47,6 +47,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.Role
+import com.limaraya.raya.ui.theme.Bloom
+import com.limaraya.raya.ui.components.bottomChromeHeight
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -297,13 +306,15 @@ fun TimelineScreen(
     )
 
     val header = rememberHeaderScrollState()
+    val bottomInset = bottomChromeHeight(prefs.settings.largeTouchTargets, prefs.settings.bottomBarLabels,
+        LocalDensity.current.fontScale) + 42.dp
     val refreshState = rememberPullToRefreshState()
     var topPx by remember { mutableStateOf(0) }
-    val topGap = if (topPx == 0) 116.dp else with(LocalDensity.current) { topPx.toDp() } + 6.dp
+    val topGap = if (topPx == 0) 108.dp else with(LocalDensity.current) { topPx.toDp() } + 6.dp
     Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(header)) {
         Box(Modifier.fillMaxSize()) {
             if ((loading || !sourceReady) && items.isEmpty()) {
-                GalleryLoading(Modifier.fillMaxSize().padding(top = topGap, bottom = 104.dp))
+                GalleryLoading(Modifier.fillMaxSize().padding(top = topGap, bottom = bottomInset))
             } else {
                 // Tarik ke bawah = refresh manual; refresh otomatis dari
                 // ContentObserver tidak memunculkan indikator ini.
@@ -344,7 +355,7 @@ fun TimelineScreen(
                     onReturnConsumed = { vm.pendingReturnKey = null },
                     stackCounts = collapsedCounts,
                     contentPadding = PaddingValues(
-                        start = 2.dp, end = 2.dp, top = topGap, bottom = 104.dp,
+                        start = 2.dp, end = 2.dp, top = topGap, bottom = bottomInset,
                     ),
                     emptyContent = {
                         EmptyState(
@@ -373,73 +384,54 @@ fun TimelineScreen(
                 Modifier.fillMaxWidth().onSizeChanged { topPx = it.height }
                     .galleryChrome(top = true, highContrast = prefs.settings.highContrast),
             ) {
-                CenteredGalleryBar(
-                    frosted = false,
-                    start = {
-                        IconButton(onClick = onOpenSearch) {
-                            RayaIcon(R.drawable.ic_raya_magnifying_glass_light, t("Search", "Cari"))
-                        }
-                    },
-                    end = {
-                        IconButton(onClick = { sortMenu = true }) {
-                            RayaIcon(R.drawable.ic_raya_sliders_horizontal_light, t("Moments options", "Tampilan Momen"))
-                        }
-                    },
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = Bloom.gutter, end = Bloom.fine),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Row(verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            if (prefs.settings.showMotif) FlowerMotif(Modifier.size(23.dp))
-                            Text(t("Moments", "Momen"), Modifier.semantics { heading() },
-                                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                    Column(Modifier.weight(1f).padding(vertical = Bloom.step)) {
+                        Text(t("Moments", "Momen"), Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.headlineSmall, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
                         momentTagline?.let { tagline ->
-                            Text(tagline, style = MaterialTheme.typography.labelSmall,
-                                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            Text(tagline, style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                    IconButton(onClick = onOpenSearch, modifier = Modifier.size(Bloom.target)) {
+                        RayaIcon(R.drawable.ic_raya_magnifying_glass_light, t("Search", "Cari"),
+                            modifier = Modifier.size(Bloom.icon))
+                    }
+                    IconButton(onClick = { sortMenu = true }, modifier = Modifier.size(Bloom.target)) {
+                        RayaIcon(R.drawable.ic_raya_sliders_horizontal_light, t("Moments options", "Tampilan Momen"),
+                            modifier = Modifier.size(Bloom.icon))
+                    }
                 }
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        MediaFilter.entries.filterNot { it == MediaFilter.Favorit }.forEach { option ->
-                            val chipInteraction = remember(option) {
-                                androidx.compose.foundation.interaction
-                                    .MutableInteractionSource()
-                            }
-                            FilterChip(
-                                selected = filter == option,
-                                onClick = {
-                                    if (filter != option) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
+                        .padding(horizontal = Bloom.compactGutter),
+                    horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
+                ) {
+                    MediaFilter.entries.filterNot { it == MediaFilter.Favorit }.forEach { option ->
+                        val active = filter == option
+                        Box(
+                            Modifier.widthIn(min = Bloom.target).heightIn(min = Bloom.target)
+                                .selectable(selected = active, role = Role.Tab, onClick = {
+                                    if (!active) {
                                         vm.clearSelection()
                                         vm.setFilter(option)
                                     }
-                                },
-                                interactionSource = chipInteraction,
-                                modifier = Modifier.pressScale(chipInteraction),
-                                label = { Text(option.label) },
-                                leadingIcon = {
-                                    RayaIcon(
-                                        when (option) {
-                                            MediaFilter.Semua -> R.drawable.ic_grid_view
-                                            MediaFilter.Foto -> R.drawable.ic_raya_image_regular
-                                            MediaFilter.Video -> R.drawable.ic_movie
-                                            MediaFilter.Favorit -> R.drawable.ic_raya_heart_fill
-                                            MediaFilter.Screenshot -> R.drawable.ic_screenshot_monitor
-                                        },
-                                        contentDescription = null,
-                                        modifier = Modifier.size(17.dp),
-                                    )
-                                },
-                            )
+                                }).padding(horizontal = Bloom.step),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(option.label, style = MaterialTheme.typography.labelLarge,
+                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1)
+                            if (active) Box(Modifier.align(Alignment.BottomCenter).width(18.dp)
+                                .height(2.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary))
                         }
                     }
+                }
 
             }
         }

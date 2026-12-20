@@ -25,6 +25,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,11 +40,13 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +83,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -87,6 +93,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -101,6 +109,7 @@ import com.limaraya.raya.data.swapCollageSlots
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.PhotoCompression
 import com.limaraya.raya.data.formatSize
+import com.limaraya.raya.feature.editor.editorWorkspace
 import com.limaraya.raya.feature.tools.openSavedMedia
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.MediaThumb
@@ -186,13 +195,16 @@ fun CollageScreen(
                     t("Collage", "Kolase"),
                     Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                 )
                 Text(
                     t("${selected.size}/$MAX_PHOTOS photos", "${selected.size}/$MAX_PHOTOS foto"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (layout != null) IconButton(onClick = { showingPhotos = true }, enabled = !saving) {
+                RayaIcon(R.drawable.ic_raya_images_light, t("Change photos", "Ubah foto"))
             }
             Button(
                 enabled = layout != null && !saving,
@@ -306,7 +318,7 @@ fun CollageScreen(
         } else {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val preview: @Composable (Modifier) -> Unit = { modifier ->
-                    Surface(modifier, color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Surface(modifier, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
                         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             val previewWidth = minOf(maxWidth, maxHeight * ratio.aspect)
                             if (previewWidth >= 16.dp) CollagePreview(
@@ -318,92 +330,88 @@ fun CollageScreen(
                     }
                 }
                 val controls: @Composable (Modifier) -> Unit = { modifier ->
-                    Column(modifier.padding(horizontal = 8.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            FilterChip(tab == CollageTab.Layout, { tab = CollageTab.Layout },
-                                label = { Text(t("Layout", "Tata letak")) }, enabled = !saving)
-                            FilterChip(tab == CollageTab.Style, { tab = CollageTab.Style },
-                                label = { Text(t("Style", "Gaya")) }, enabled = !saving)
-                            FilterChip(tab == CollageTab.Photo, { tab = CollageTab.Photo },
-                                label = { Text(t("Slot", "Slot")) }, enabled = !saving)
-                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                                TextButton(onClick = { showingPhotos = true }, enabled = !saving) {
-                                    Text(t("Photos (${selected.size})", "Foto (${selected.size})"), maxLines = 1)
-                                }
-                            }
-                        }
-                        when (tab) {
-                            CollageTab.Layout -> CollageLayoutsPanel(
-                                ratio, layout, templates, saving,
-                                onRatio = { ratio = it; status = null },
-                                onLayout = { layoutId = it.id; status = null },
-                            )
-                            CollageTab.Style -> CollageStylesPanel(
-                                gap, backgroundIndex, saving,
-                                onGap = { gap = it; status = null },
-                                onBackground = { backgroundIndex = it; status = null },
-                            )
-                            CollageTab.Photo -> {
-                                val key = selected.getOrNull(activePhoto)?.key
-                                if (key != null) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        FilterChip(key !in fitKeys, { fitKeys = ArrayList(fitKeys - key) },
-                                            label = { Text(t("Fill", "Isi")) }, enabled = !saving)
-                                        FilterChip(key in fitKeys, { fitKeys = ArrayList((fitKeys + key).distinct()) },
-                                            label = { Text(t("Fit", "Muat utuh")) }, enabled = !saving)
-                                    }
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        item {
-                                            FilterChip(key !in slotLooks, { slotLooks = HashMap(slotLooks - key) },
-                                                label = { Text("00", Modifier.semantics { contentDescription = t("Original", "Asli") }) }, enabled = !saving)
+                    Column(modifier.background(MaterialTheme.colorScheme.surface)) {
+                        CollageModeBar(tab, saving, onSelect = { tab = it })
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Column(
+                            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            when (tab) {
+                                CollageTab.Layout -> CollageLayoutsPanel(
+                                    ratio, layout, templates, saving,
+                                    onRatio = { ratio = it; status = null },
+                                    onLayout = { layoutId = it.id; status = null },
+                                )
+                                CollageTab.Style -> CollageStylesPanel(
+                                    gap, backgroundIndex, saving,
+                                    onGap = { gap = it; status = null },
+                                    onBackground = { backgroundIndex = it; status = null },
+                                )
+                                CollageTab.Photo -> {
+                                    val key = selected.getOrNull(activePhoto)?.key
+                                    if (key != null) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            FilterChip(key !in fitKeys, { fitKeys = ArrayList(fitKeys - key) },
+                                                label = { Text(t("Fill", "Isi")) }, enabled = !saving)
+                                            FilterChip(key in fitKeys, { fitKeys = ArrayList((fitKeys + key).distinct()) },
+                                                label = { Text(t("Fit", "Muat utuh")) }, enabled = !saving)
                                         }
-                                        FilmFilters.collageAnalogIds.forEach { id ->
-                                            item(key = id) {
-                                                FilterChip(slotLooks[key] == id, { slotLooks = HashMap(slotLooks + (key to id)) },
-                                                    label = { Text(FilmFilters.displayCode(id)) }, enabled = !saving)
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            item {
+                                                FilterChip(key !in slotLooks, { slotLooks = HashMap(slotLooks - key) },
+                                                    label = { Text("00", Modifier.semantics { contentDescription = t("Original", "Asli") }) }, enabled = !saving)
+                                            }
+                                            FilmFilters.collageAnalogIds.forEach { id ->
+                                                item(key = id) {
+                                                    FilterChip(slotLooks[key] == id, { slotLooks = HashMap(slotLooks + (key to id)) },
+                                                        label = { Text(FilmFilters.displayCode(id)) }, enabled = !saving)
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
-                        }
-                        if (tab == CollageTab.Photo) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(t("Photo", "Foto") + " ${activePhoto + 1}",
-                                Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                            TextButton(onClick = { swap(activePhoto, activePhoto - 1) }, enabled = !saving && activePhoto > 0) {
-                                Text(t("Earlier", "Majukan"))
-                            }
-                            TextButton(onClick = { swap(activePhoto, activePhoto + 1) }, enabled = !saving && activePhoto < selected.lastIndex) {
-                                Text(t("Later", "Mundurkan"))
-                            }
-                        }
-                        if (tab == CollageTab.Photo && previousOrder != null) {
-                            TextButton(onClick = {
-                                previousOrder?.let {
-                                    selectedKeys = ArrayList(it.keys)
-                                    activePhoto = it.active
-                                    previousOrder = null
-                                    status = null
+                            if (tab == CollageTab.Photo) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(t("Photo", "Foto") + " ${activePhoto + 1}",
+                                    Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                                TextButton(onClick = { swap(activePhoto, activePhoto - 1) }, enabled = !saving && activePhoto > 0) {
+                                    Text(t("Earlier", "Majukan"))
                                 }
-                            }, enabled = !saving) { Text(t("Undo reorder", "Urungkan urutan")) }
-                        }
-                        status?.let {
-                            Text(it, color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                TextButton(onClick = { swap(activePhoto, activePhoto + 1) }, enabled = !saving && activePhoto < selected.lastIndex) {
+                                    Text(t("Later", "Mundurkan"))
+                                }
+                            }
+                            if (tab == CollageTab.Photo && previousOrder != null) {
+                                TextButton(onClick = {
+                                    previousOrder?.let {
+                                        selectedKeys = ArrayList(it.keys)
+                                        activePhoto = it.active
+                                        previousOrder = null
+                                        status = null
+                                    }
+                                }, enabled = !saving) { Text(t("Undo reorder", "Urungkan urutan")) }
+                            }
+                            status?.let {
+                                Text(it, color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                            }
                         }
                     }
                 }
-                val controlHeightFraction = if (maxHeight < 460.dp) .57f else .42f
-                if (maxWidth >= 620.dp || (maxWidth >= 560.dp && maxWidth > maxHeight * 1.6f)) {
+                val layoutPolicy = editorWorkspace(maxWidth.value, maxHeight.value, LocalDensity.current.fontScale)
+                if (layoutPolicy.sideBySide) {
                     Row(Modifier.fillMaxSize()) {
                         preview(Modifier.weight(1f).fillMaxHeight())
-                        controls(Modifier.weight(0.9f).fillMaxHeight())
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
+                        controls(Modifier.width(layoutPolicy.inspectorWidth.dp).fillMaxHeight())
                     }
                 } else {
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         preview(Modifier.weight(1f).fillMaxWidth())
-                        controls(Modifier.fillMaxWidth().fillMaxHeight(controlHeightFraction))
+                        val controlsHeight = layoutPolicy.controlsHeight(if (tab == CollageTab.Photo) 285f else 235f)
+                        controls(Modifier.fillMaxWidth().height(controlsHeight.dp))
                     }
                 }
             }
@@ -422,6 +430,34 @@ fun CollageScreen(
             status = null
         },
     )
+}
+
+@Composable
+private fun CollageModeBar(tab: CollageTab, saving: Boolean, onSelect: (CollageTab) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 6.dp)) {
+        listOf(
+            Triple(CollageTab.Layout, R.drawable.ic_raya_grid_four_light, t("Layout", "Tata letak")),
+            Triple(CollageTab.Style, R.drawable.ic_raya_sliders_horizontal_regular, t("Style", "Gaya")),
+            Triple(CollageTab.Photo, R.drawable.ic_raya_image_regular, t("Photo", "Foto")),
+        ).forEach { (value, icon, label) ->
+            val active = value == tab
+            val ink = if (active) colors.primary else colors.onSurfaceVariant
+            Column(
+                Modifier.weight(1f).heightIn(min = 52.dp)
+                    .selectable(active, enabled = !saving, role = Role.Tab, onClick = { onSelect(value) })
+                    .padding(top = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                RayaIcon(icon, null, Modifier.size(20.dp), ink)
+                Text(label, style = MaterialTheme.typography.labelMedium, color = ink, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                Box(Modifier.padding(top = 4.dp).height(2.dp).width(16.dp)
+                    .background(if (active) colors.primary else Color.Transparent))
+            }
+        }
+    }
 }
 
 @Composable

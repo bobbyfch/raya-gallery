@@ -9,6 +9,8 @@ import android.graphics.Bitmap
 import android.util.Size
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -30,7 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -47,12 +50,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
@@ -64,7 +70,6 @@ import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.NativeIconAction
 import com.limaraya.raya.data.SelectionActionId
 import com.limaraya.raya.ui.components.RouteSelectionBar
-import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.SelectionAction
 import com.limaraya.raya.ui.components.SelectionBarState
 import com.limaraya.raya.ui.components.MediaThumb
@@ -311,20 +316,36 @@ fun CleanupScreen(
         }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 2.dp),
+                .padding(horizontal = 16.dp).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             CleanupTab.entries.forEach { entry ->
-                val interaction = remember(entry) { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                FilterChip(
-                    selected = tab == entry,
-                    onClick = { tab = entry },
-                    label = { Text(entry.label) },
-                    interactionSource = interaction,
-                    modifier = Modifier.pressScale(interaction),
-                )
+                val active = tab == entry
+                Column(
+                    Modifier.heightIn(min = 48.dp)
+                        .selectable(selected = active, role = Role.Tab, onClick = { tab = entry })
+                        .padding(horizontal = 10.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        entry.label,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Box(
+                        Modifier.width(18.dp).height(2.dp)
+                            .background(
+                                if (active) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+                                RoundedCornerShape(1.dp),
+                            ),
+                    )
+                }
             }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.56f))
         if (scanning) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -344,8 +365,9 @@ fun CleanupScreen(
         }
         scanMessage?.let { status ->
             Text(
-                status, Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                style = MaterialTheme.typography.bodySmall,
+                status, Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -408,7 +430,7 @@ fun CleanupScreen(
                         when {
                             similarHashes == null -> ScanIntro(
                                 title = t("Find similar photos", "Cari foto mirip"),
-                                message = t("Review matches yourself. They may be different photos.", "Tinjau sendiri hasilnya. Foto mirip belum tentu sama."),
+                                message = t("Similar photos can be different shots. Review them before marking any.", "Foto mirip belum tentu sama. Tinjau sebelum menandai."),
                                 buttonLabel = t("Scan photos", "Pindai foto"),
                                 enabled = !scanning && items.any { !it.isVideo && !it.trashed },
                                 showButton = !scanning,
@@ -553,27 +575,33 @@ private fun ScanIntro(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
+        RayaIcon(
+            R.drawable.ic_raya_broom_light,
+            contentDescription = null,
+            modifier = Modifier.size(40.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
         Text(
             title,
+            modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             message,
+            modifier = Modifier.widthIn(max = 320.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
         )
         if (showButton) {
-            Spacer(Modifier.height(16.dp))
-            Button(onClick = onScan, enabled = enabled) {
-            RayaIcon(
-                R.drawable.ic_search,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.onPrimary,
-            )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.height(14.dp))
+            Button(onClick = onScan, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                RayaIcon(R.drawable.ic_search, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(buttonLabel)
             }
         }
@@ -605,7 +633,10 @@ private fun GroupList(
                 Modifier.fillMaxWidth().padding(start = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(header, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    header, Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.titleSmall,
+                )
                 if (candidates.isNotEmpty()) {
                     NativeIconAction(
                         if (allMarked) R.drawable.ic_close else R.drawable.ic_done_all,
@@ -648,7 +679,7 @@ private fun CleanupMediaRow(
     onToggle: () -> Unit,
     onMakeKeeper: (() -> Unit)? = null,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(8.dp)
     val state = when {
         isKept -> t("Kept", "Disimpan")
         isMarked -> t("Marked for Trash", "Ditandai untuk Sampah")
@@ -658,13 +689,13 @@ private fun CleanupMediaRow(
         Modifier.fillMaxWidth().clip(shape)
             .background(
                 when {
-                    isKept -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                    isMarked -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
-                    else -> MaterialTheme.colorScheme.surfaceContainerLow
+                    isMarked -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.27f)
+                    else -> androidx.compose.ui.graphics.Color.Transparent
                 },
             )
             .then(if (isKept) Modifier else Modifier.toggleable(isMarked, role = Role.Checkbox) { onToggle() })
-            .semantics { contentDescription = item.name; stateDescription = state }
+            .semantics { stateDescription = state }
+            .heightIn(min = 64.dp)
             .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -797,8 +828,9 @@ private fun ReviewList(
                     Column(Modifier.weight(1f)) {
                         Text(
                             title,
+                            modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                         )
                         Text(
                             "$subtitle · " + I18n.count(

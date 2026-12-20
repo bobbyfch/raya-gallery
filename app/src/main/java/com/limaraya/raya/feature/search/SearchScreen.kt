@@ -6,6 +6,14 @@ import com.limaraya.raya.data.t
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.key
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,7 +76,6 @@ import com.limaraya.raya.data.SelectionActionId
 import com.limaraya.raya.ui.components.RegisterSelection
 import com.limaraya.raya.ui.components.SelectionAction
 import com.limaraya.raya.ui.components.SelectionBarState
-import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.ShareSheet
 import com.limaraya.raya.ui.components.rememberGalleryDeletion
 import kotlinx.coroutines.Dispatchers
@@ -269,6 +276,7 @@ fun SearchScreen(
         onSelectionChange = onSelectionChange,
     )
 
+    val keyboard = LocalSoftwareKeyboardController.current
     Column(Modifier.fillMaxSize().imePadding()) {
         CenteredGalleryBar(
             highContrast = prefs.settings.highContrast,
@@ -302,8 +310,11 @@ fun SearchScreen(
             value = query,
             onValueChange = ::changeQuery,
             modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .widthIn(max = 720.dp)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
+            label = { Text(t("Search your library", "Cari di galeri"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             placeholder = { Text(t("Photos, videos, or albums", "Foto, video, atau album"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
                 RayaIcon(R.drawable.ic_search, contentDescription = null)
@@ -325,74 +336,74 @@ fun SearchScreen(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(
                 onSearch = {
-                    if (query.isNotBlank()) vm.addSearchHistory(query.trim())
+                    if (query.isNotBlank()) {
+                        vm.addSearchHistory(query.trim())
+                        keyboard?.hide()
+                    }
                 },
             ),
         )
         Spacer(Modifier.size(10.dp))
 
-        Box(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             when {
                 query.isBlank() -> Column(
                     Modifier
+                        .widthIn(max = 720.dp)
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp),
+                        .padding(horizontal = 18.dp, vertical = 8.dp),
                 ) {
+                    if (visibleTemplates.isNotEmpty()) {
+                        Text(
+                            t("Quick searches", "Pencarian cepat"), Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Spacer(Modifier.size(7.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            visibleTemplates.forEach { (label, expression) ->
+                                key(expression) {
+                                    AssistChip(onClick = { changeQuery(expression); keyboard?.hide() }, label = { Text(label) })
+                                }
+                            }
+                        }
+                    }
                     if (prefs.searchHistory.isNotEmpty()) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RayaIcon(
-                                R.drawable.ic_history,
-                                contentDescription = null,
-                                modifier = Modifier.size(19.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.size(8.dp))
+                        if (visibleTemplates.isNotEmpty()) Spacer(Modifier.size(18.dp))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 t("Recent searches", "Terakhir dicari"),
+                                Modifier.weight(1f).semantics { heading() },
                                 style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.weight(1f),
                             )
                             NativeIconAction(
                                 R.drawable.ic_raya_trash_regular, t("Clear search history", "Hapus riwayat pencarian"),
                                 onClick = vm::clearSearchHistory,
                             )
                         }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            prefs.searchHistory.forEach { past ->
-                                val chipInteraction = remember(past) {
-                                    androidx.compose.foundation.interaction
-                                        .MutableInteractionSource()
+                        prefs.searchHistory.forEach { past ->
+                            key(past) {
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                        .clickable(role = Role.Button, onClick = { changeQuery(past); keyboard?.hide() })
+                                        .padding(horizontal = 2.dp, vertical = 7.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    RayaIcon(R.drawable.ic_history, null, Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(past, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis)
                                 }
-                                AssistChip(
-                                    onClick = { changeQuery(past) },
-                                    label = { Text(past) },
-                                    interactionSource = chipInteraction,
-                                    modifier = Modifier.pressScale(chipInteraction),
-                                )
                             }
                         }
-                        Spacer(Modifier.size(22.dp))
-                    }
-                    if (visibleTemplates.isNotEmpty()) {
-                        Text(t("Quick searches", "Pencarian cepat"), style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.size(8.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            visibleTemplates.forEach { (label, expression) ->
-                                AssistChip(onClick = { changeQuery(expression) }, label = { Text(label) })
-                            }
-                        }
-                    } else if (prefs.searchHistory.isEmpty()) {
-                        EmptyState(
-                            title = t("Find a moment", "Temukan momen"),
-                            message = t("Search by name or narrow by type and date.", "Cari nama, atau pilih jenis dan tanggal."),
-                        )
+                    } else if (visibleTemplates.isEmpty()) {
+                        Text(t("Find a moment", "Temukan momen"),
+                            Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.size(6.dp))
+                        Text(t("Try a file name, album, media type, or date.", "Coba nama file, album, jenis media, atau tanggal."),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 else -> {

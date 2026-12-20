@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.media3.common.C
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
@@ -62,6 +64,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -90,6 +94,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.TextButton
@@ -507,10 +512,12 @@ fun ViewerScreen(
                                 )
                                 }
                                 onBack()
+                            } else if (motion == MotionMode.Mati) {
+                                dismissOffset = 0f
                             } else {
                                 scope.launch {
                                     val anim = Animatable(dismissOffset)
-                                    anim.animateTo(0f, spring()) {
+                                    anim.animateTo(0f, motionSpec(motion)) {
                                         dismissOffset = value
                                     }
                                 }
@@ -561,20 +568,30 @@ fun ViewerScreen(
                     )
                 }
                 Column(Modifier.weight(1f)) {
+                    val hasDate = current.sortTimeMs > 0L
+                    val headline = if (hasDate && !current.isVideo) fullDateLabel(current.sortTimeMs) else current.name
                     Text(
-                        current.name,
+                        headline,
+                        modifier = Modifier.semantics { heading() },
                         color = chromeInk,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (!current.isVideo) Text(
-                        fullDateLabel(current.sortTimeMs),
+                    if (hasDate && !current.isVideo) Text(
+                        current.name,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = chromeInk.copy(alpha = 0.75f),
-                        fontSize = 12.sp,
-                    )
+                        overflow = TextOverflow.MiddleEllipsis,
+                        color = chromeInk.copy(alpha = .75f),
+                        style = MaterialTheme.typography.labelSmall,
+                    ) else if (current.isVideo && current.durationMs > 0L) {
+                        Text(
+                            formatDuration(current.durationMs),
+                            color = chromeInk.copy(alpha = .80f),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                        )
+                    }
                 }
                 if (motionAvailable) {
                     IconButton(onClick = { playMotion = !playMotion }) {
@@ -727,8 +744,11 @@ fun ViewerScreen(
                     .onSizeChanged { videoStripPx = it.height }
                     .navigationBarsPadding(),
             ) {
-                Filmstrip(items, pagerState.currentPage, browseStripState) { index ->
-                    scope.launch { pagerState.animateScrollToPage(index) }
+                Filmstrip(items, pagerState.currentPage, browseStripState, animate = motion == MotionMode.Penuh) { index ->
+                    scope.launch {
+                        if (motion == MotionMode.Penuh) pagerState.animateScrollToPage(index)
+                        else pagerState.scrollToPage(index)
+                    }
                 }
             }
         }
@@ -752,8 +772,12 @@ fun ViewerScreen(
                     items = items,
                     currentPage = pagerState.currentPage,
                     listState = browseStripState,
+                    animate = motion == MotionMode.Penuh,
                     onSelect = { index ->
-                        scope.launch { pagerState.animateScrollToPage(index) }
+                        scope.launch {
+                            if (motion == MotionMode.Penuh) pagerState.animateScrollToPage(index)
+                            else pagerState.scrollToPage(index)
+                        }
                     },
                 )
                 HorizontalDivider(color = chromeEdge)
@@ -876,7 +900,7 @@ private fun ViewerAction(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         RayaIcon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = tint)
-        Text(label, fontSize = 11.sp, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -885,20 +909,20 @@ private fun Filmstrip(
     items: List<MediaItem>,
     currentPage: Int,
     listState: androidx.compose.foundation.lazy.LazyListState,
+    animate: Boolean,
     onSelect: (Int) -> Unit,
 ) {
-    LaunchedEffect(currentPage) {
+    LaunchedEffect(currentPage, animate) {
         val visible = listState.layoutInfo.visibleItemsInfo
             .any { it.index == currentPage }
         if (!visible) {
-            listState.animateScrollToItem(
-                (currentPage - 3).coerceAtLeast(0),
-            )
+            val firstIndex = (currentPage - 3).coerceAtLeast(0)
+            if (animate) listState.animateScrollToItem(firstIndex) else listState.scrollToItem(firstIndex)
         }
     }
     LazyRow(
         state = listState,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
             horizontal = 16.dp,
@@ -909,25 +933,25 @@ private fun Filmstrip(
             Box(
                 Modifier
                     .size(width = 48.dp, height = 52.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(6.dp))
                     .then(
                         if (isCurrent) {
                             Modifier.border(
                                 2.dp,
                                 MaterialTheme.colorScheme.primary,
-                                RoundedCornerShape(10.dp),
+                                RoundedCornerShape(6.dp),
                             )
                         } else {
                             Modifier
                         },
                     )
-                    .clickable { onSelect(index) },
+                    .selectable(selected = isCurrent, role = Role.RadioButton) { onSelect(index) },
             ) {
                 MediaThumb(
                     item = item,
                     modifier = Modifier.fillMaxSize(),
                     contentDescription = item.name,
-                    cornerRadius = 10,
+                    cornerRadius = 6,
                     compactDuration = true,
                     animateGif = false,
                 )
@@ -1999,38 +2023,52 @@ private fun VideoPage(
             onDismissRequest = { subtitleMenu = false },
             title = { Text(t("Subtitles", "Subtitle")) },
             text = {
-                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                Column(
+                    Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     val embedded = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
                     val parameters = subtitlePlayer.trackSelectionParameters
                     val disabled = C.TRACK_TYPE_TEXT in parameters.disabledTrackTypes
                     val manual = parameters.overrides.values.any { it.type == C.TRACK_TYPE_TEXT }
                     activeSubtitle?.let {
-                        Text(t("File: ${it.displayName}", "File: ${it.displayName}"),
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            t("External subtitle", "Subtitle eksternal"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            it.displayName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        )
+                        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     }
-                    TextButton(onClick = {
-                        subtitlePlayer.trackSelectionParameters = subtitlePlayer.trackSelectionParameters.buildUpon()
-                            .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-                        subtitleMenu = false
-                    }) { Text(if (disabled) t("✓  Off", "✓  Mati") else t("Off", "Mati")) }
-                    TextButton(onClick = {
-                        subtitlePlayer.trackSelectionParameters = subtitlePlayer.trackSelectionParameters.buildUpon()
-                            .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
-                        subtitleMenu = false
-                    }) { Text(if (!disabled && !manual) t("✓  Automatic", "✓  Otomatis") else t("Automatic", "Otomatis")) }
-                    embedded.forEachIndexed { groupIndex, group ->
-                        for (index in 0 until group.length) {
-                            if (!group.isTrackSupported(index)) continue
-                            val format = group.getTrackFormat(index)
-                            val title = format.label ?: format.language?.takeUnless { it == "und" }
-                                ?.let { java.util.Locale.forLanguageTag(it).displayLanguage.takeIf(String::isNotBlank) }
-                                ?: t("Track ${groupIndex + 1}.${index + 1}", "Trek ${groupIndex + 1}.${index + 1}")
-                            TextButton(onClick = {
-                                subtitlePlayer.trackSelectionParameters = subtitlePlayer.trackSelectionParameters
-                                    .buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                                    .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, index)).build()
-                                subtitleMenu = false
-                            }) { Text(if (group.isTrackSelected(index)) "✓  $title" else title) }
+                    Column(Modifier.selectableGroup()) {
+                        SubtitleChoice(t("Off", "Mati"), selected = disabled) {
+                            subtitlePlayer.trackSelectionParameters = subtitlePlayer.trackSelectionParameters.buildUpon()
+                                .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                            subtitleMenu = false
+                        }
+                        SubtitleChoice(t("Automatic", "Otomatis"), selected = !disabled && !manual) {
+                            subtitlePlayer.trackSelectionParameters = subtitlePlayer.trackSelectionParameters.buildUpon()
+                                .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+                            subtitleMenu = false
+                        }
+                        embedded.forEachIndexed { groupIndex, group ->
+                            for (index in 0 until group.length) {
+                                if (!group.isTrackSupported(index)) continue
+                                val format = group.getTrackFormat(index)
+                                val title = format.label ?: format.language?.takeUnless { it == "und" }
+                                    ?.let { java.util.Locale.forLanguageTag(it).displayLanguage.takeIf(String::isNotBlank) }
+                                    ?: t("Track ${groupIndex + 1}.${index + 1}", "Trek ${groupIndex + 1}.${index + 1}")
+                                SubtitleChoice(title, selected = !disabled && manual && group.isTrackSelected(index)) {
+                                    subtitlePlayer.trackSelectionParameters = subtitlePlayer.trackSelectionParameters
+                                        .buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                        .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, index)).build()
+                                    subtitleMenu = false
+                                }
+                            }
                         }
                     }
                     if (activeSubtitle != null) {
@@ -2062,6 +2100,21 @@ private fun VideoPage(
 }
 
 @Composable
+private fun SubtitleChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
 private fun VideoControl(
     icon: Int,
     label: String,
@@ -2071,7 +2124,7 @@ private fun VideoControl(
 ) {
     IconButton(
         onClick = onClick, enabled = enabled,
-        modifier = Modifier.size(48.dp).clip(CircleShape).background(Color(0x3817181D)),
+        modifier = Modifier.size(48.dp),
     ) {
         RayaIcon(icon, label, Modifier.size(22.dp), tint = tint.copy(alpha = if (enabled) 1f else .45f))
     }

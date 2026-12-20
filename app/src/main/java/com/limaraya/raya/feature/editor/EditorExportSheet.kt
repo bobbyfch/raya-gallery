@@ -2,6 +2,9 @@ package com.limaraya.raya.feature.editor
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -10,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
@@ -30,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.limaraya.raya.data.t
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun EditorExportSheet(
     onExport: (EditorExportOptions) -> Unit,
@@ -49,17 +53,22 @@ internal fun EditorExportSheet(
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(t("Save a copy", "Simpan salinan"), style = MaterialTheme.typography.titleLarge)
-            Text(t("The original stays unchanged.", "Foto asli tetap utuh."), style = MaterialTheme.typography.bodyMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(t("Save a copy", "Simpan salinan"), style = MaterialTheme.typography.titleLarge)
+                Text(t("The original stays unchanged.", "Foto asli tetap utuh."),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text(t("Format", "Format"), style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 EditorExportFormat.entries.forEach {
                     FilterChip(selected = format == it, onClick = { formatName = it.name }, label = { Text(it.label) })
                 }
             }
             Text(t("Longest edge", "Sisi terpanjang"), style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(0, 2048, 1280).forEach {
                     FilterChip(selected = edge == it, onClick = { edge = it }, label = {
                         Text(if (it == 0) t("Full size", "Ukuran penuh") else "$it px")
@@ -77,14 +86,19 @@ internal fun EditorExportSheet(
                 steps = 11,
                 modifier = Modifier.semantics { contentDescription = qualityLabel },
             )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                val label = t("Keep camera date when available", "Simpan tanggal kamera jika ada")
-                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val label = t("Keep camera date", "Simpan tanggal kamera")
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(label, style = MaterialTheme.typography.bodyMedium)
+                    Text(t("If a date exists. Location and other camera metadata stay out.",
+                        "Jika tanggal tersedia. Lokasi dan metadata kamera lain tidak disalin."),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Switch(checked = keepDate, onCheckedChange = { keepDate = it },
                     modifier = Modifier.semantics { contentDescription = label })
             }
-            Text(t("Location and other camera metadata aren’t copied.", "Lokasi dan metadata kamera lain tidak disalin."),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(
                 onClick = { onExport(EditorExportOptions(format, edge, quality, keepDate)) },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),

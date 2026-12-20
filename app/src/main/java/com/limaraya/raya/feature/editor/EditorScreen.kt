@@ -78,6 +78,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -107,10 +108,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -167,11 +170,11 @@ import kotlinx.coroutines.CancellationException
 
 private enum class EditorTab { Preset, Adjust, Grade, Crop, Film }
 
-private val EditCanvas = Color(0xFF101012)
-private val EditPanel = Color(0xFF202023)
-private val EditBorder = Color(0xFF353539)
-private val EditInk = Color(0xFFF5F4F1)
-private val EditMuted = Color(0xFFACA9A5)
+private val EditCanvas = Color(0xFF111111)
+private val EditPanel = Color(0xFF1B1B1B)
+private val EditBorder = Color(0xFF333333)
+private val EditInk = Color(0xFFF5F5F5)
+private val EditMuted = Color(0xFFB2B2B2)
 private val EditBlue = Color(0xFFBACBFF)
 
 private sealed interface EditFocus {
@@ -485,16 +488,16 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
     val lookPreviews = remember(decodedBitmap) { EditorLookPreviews(decodedBitmap) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(EditCanvas).navigationBarsPadding()) {
-        val sideBySide = (maxWidth >= 520.dp && maxWidth > maxHeight) || maxWidth >= 840.dp
-        val shortViewport = maxHeight < 560.dp
-        val inlineHistory = maxWidth >= 404.dp
-        val controlsHeight = (if (focus != null) 190.dp else when (tab) {
-            EditorTab.Crop -> 308.dp
-            EditorTab.Film -> 288.dp
-            EditorTab.Adjust -> if (lightCurves) 412.dp else 288.dp
-            EditorTab.Grade -> 330.dp
-            EditorTab.Preset -> 250.dp
-        }).coerceAtMost((maxHeight * if (shortViewport) .62f else .55f).coerceAtLeast(148.dp))
+        val layout = editorWorkspace(maxWidth.value, maxHeight.value, LocalDensity.current.fontScale)
+        val controlsHeight = layout.controlsHeight(
+            if (focus != null) 166f else when (tab) {
+                EditorTab.Crop -> 308f
+                EditorTab.Film -> 280f
+                EditorTab.Adjust -> if (lightCurves) 402f else 260f
+                EditorTab.Grade -> if (richColor) 324f else 260f
+                EditorTab.Preset -> 236f
+            },
+        ).dp
         val previewPane: @Composable (Modifier) -> Unit = { pane ->
             Column(pane, horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
@@ -567,26 +570,13 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                     color = Color.White, modifier = Modifier.background(Color(0xC0000000)).padding(6.dp))
                             }
                         }
-                        if (bitmap != null) FilledTonalButton(
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 5.dp)
-                                .semantics {
-                                    contentDescription = if (comparing || holdingOriginal) t("Show edited photo", "Lihat hasil edit")
-                                    else t("Compare with original", "Bandingkan dengan foto asli")
-                                },
-                            onClick = { comparing = !comparing },
-                            contentPadding = PaddingValues(horizontal = 8.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = Color(0xDB17191F),
-                                contentColor = if (comparing || holdingOriginal) EditBlue else EditInk,
-                            ),
+                        if (comparing || holdingOriginal) Surface(
+                            Modifier.align(Alignment.TopStart).padding(12.dp),
+                            color = EditCanvas,
+                            shape = RoundedCornerShape(6.dp),
                         ) {
-                            val beforeShown = comparing || holdingOriginal
-                            val label = if (beforeShown) t("After", "Hasil") else t("Before", "Asli")
-                            CompareGlyph(
-                                tint = if (beforeShown) EditBlue else EditInk,
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(label, style = MaterialTheme.typography.labelSmall)
+                            Text(t("Original", "Asli"), Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall, color = EditInk)
                         }
                     }
                 }
@@ -607,10 +597,17 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
         val toolsPane: @Composable (Modifier) -> Unit = { pane ->
             val panelScroll = androidx.compose.runtime.key(tab, focus) { rememberScrollState() }
             Column(
-                pane.background(EditCanvas),
+                pane.background(EditPanel),
                 verticalArrangement = Arrangement.Bottom,
             ) {
-                HorizontalDivider(color = EditBorder)
+                if (!layout.sideBySide) HorizontalDivider(color = EditBorder)
+                if (focus == null) EditorDock(tab = tab, onSelect = {
+                    pickingWhiteBalance = false
+                    whiteBalanceHint = null
+                    comparing = false
+                    holdingOriginal = false
+                    tab = it
+                })
                 Column(
                     Modifier.fillMaxWidth().weight(1f)
                         .verticalScroll(panelScroll),
@@ -737,27 +734,25 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                         }
                     }
                 }
-                HorizontalDivider(color = EditBorder)
                 if (focus != null) {
+                    HorizontalDivider(color = EditBorder)
                     Row(
-                        Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         IconButton(onClick = { endFocus(keep = false) }) {
                             RayaIcon(R.drawable.ic_raya_x_regular, t("Cancel adjustment", "Batal setelan"), tint = EditInk)
                         }
-                        IconButton(onClick = { endFocus(keep = true) }) {
-                            RayaIcon(R.drawable.ic_raya_check_regular, t("Apply adjustment", "Terapkan setelan"), tint = EditBlue)
+                        TextButton(
+                            onClick = { endFocus(keep = true) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            colors = ButtonDefaults.textButtonColors(contentColor = EditBlue),
+                        ) {
+                            RayaIcon(R.drawable.ic_raya_check_regular, null, Modifier.size(18.dp), EditBlue)
+                            Spacer(Modifier.width(6.dp))
+                            Text(t("Apply", "Terapkan"))
                         }
                     }
-                } else {
-                    EditorDock(tab = tab, onSelect = {
-                        pickingWhiteBalance = false
-                        whiteBalanceHint = null
-                        comparing = false
-                        holdingOriginal = false
-                        tab = it
-                    })
                 }
             }
         }
@@ -772,13 +767,6 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                     IconButton(enabled = !saving && !closing, onClick = { requestBack() }) {
                         RayaIcon(R.drawable.ic_raya_x_regular, contentDescription = t("Close editor", "Tutup editor"), tint = EditInk)
                     }
-                    if (focus == null) IconButton(enabled = bitmap != null && !saving && !closing, onClick = {
-                        pickingWhiteBalance = false
-                        tab = if (tab == EditorTab.Crop) EditorTab.Preset else EditorTab.Crop
-                    }) {
-                        RayaIcon(R.drawable.ic_raya_crop_regular, t("Crop", "Potong"),
-                            tint = if (tab == EditorTab.Crop) EditBlue else EditInk)
-                    }
                     if (focus == null) IconButton(
                         enabled = bitmap != null && !saving && !closing,
                         onClick = ::startAutoEnhance,
@@ -786,8 +774,19 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                         RayaIcon(R.drawable.ic_raya_sparkle_regular, t("Auto Enhance", "Sempurnakan otomatis"),
                             tint = if (bitmap != null && !saving && !closing) EditBlue else EditMuted.copy(alpha = .45f))
                     }
+                    if (bitmap != null) IconButton(
+                        onClick = { comparing = !comparing },
+                        modifier = Modifier.semantics { selected = comparing },
+                    ) {
+                        Box(Modifier.fillMaxSize().semantics {
+                            contentDescription = if (comparing) t("Show edited photo", "Lihat hasil edit")
+                            else t("Compare with original", "Bandingkan dengan foto asli")
+                        }, contentAlignment = Alignment.Center) {
+                            CompareGlyph(if (comparing || holdingOriginal) EditBlue else EditInk)
+                        }
+                    }
                     Spacer(Modifier.weight(1f))
-                    if (inlineHistory && focus == null) {
+                    if (layout.inlineHistory && focus == null) {
                         IconButton(enabled = history.isNotEmpty() && !saving, onClick = ::undo) {
                             RayaIcon(
                                 R.drawable.ic_raya_arrow_u_up_left_regular, t("Undo", "Urungkan"),
@@ -806,7 +805,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                             RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, contentDescription = t("More", "Lainnya"), tint = EditInk)
                         }
                         RayaDropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
-                            if (!inlineHistory) {
+                            if (!layout.inlineHistory) {
                                 RayaDropdownMenuItem(
                                     text = { Text(t("Undo", "Urungkan")) },
                                     leadingIcon = { RayaIcon(R.drawable.ic_raya_arrow_u_up_left_regular, null) },
@@ -918,10 +917,11 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
 
             if (bitmap == null) {
                 previewPane(Modifier.weight(1f).fillMaxWidth())
-            } else if (sideBySide) {
+            } else if (layout.sideBySide) {
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     previewPane(Modifier.weight(1f).fillMaxHeight())
-                    toolsPane(Modifier.widthIn(max = 400.dp).weight(0.8f).fillMaxHeight().padding(bottom = 8.dp))
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(EditBorder))
+                    toolsPane(Modifier.width(layout.inspectorWidth.dp).fillMaxHeight())
                 }
             } else {
                 previewPane(Modifier.weight(1f).fillMaxWidth())
@@ -1013,22 +1013,22 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
 private fun EditorDock(tab: EditorTab, onSelect: (EditorTab) -> Unit) {
     Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 8.dp)) {
         listOf(
-            Triple(EditorTab.Preset, R.drawable.ic_raya_sparkle_light, "Filter"),
+            Triple(EditorTab.Preset, R.drawable.ic_raya_images_light, t("Presets", "Preset")),
             Triple(EditorTab.Adjust, R.drawable.ic_raya_sun_regular, t("Light", "Cahaya")),
             Triple(EditorTab.Grade, R.drawable.ic_raya_palette_light, t("Color", "Warna")),
             Triple(EditorTab.Film, R.drawable.ic_raya_image_regular, t("Effects", "Efek")),
+            Triple(EditorTab.Crop, R.drawable.ic_raya_crop_regular, t("Crop", "Potong")),
         ).forEach { (value, icon, label) ->
             val selected = value == tab
             Column(
-                Modifier.weight(1f).height(56.dp)
+                Modifier.weight(1f).heightIn(min = 52.dp).padding(top = 3.dp)
                     .semantics { contentDescription = label }
                     .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(value) }),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
                 Box(
-                    Modifier.size(width = 44.dp, height = 32.dp).clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) EditBlue.copy(alpha = .15f) else Color.Transparent),
+                    Modifier.size(width = 42.dp, height = 27.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     RayaIcon(icon, contentDescription = null, tint = if (selected) EditBlue else EditMuted,
@@ -1036,8 +1036,11 @@ private fun EditorDock(tab: EditorTab, onSelect: (EditorTab) -> Unit) {
                 }
                 Text(
                     label, style = MaterialTheme.typography.labelSmall, color = if (selected) EditBlue else EditMuted,
-                    modifier = Modifier.clearAndSetSemantics {}, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clearAndSetSemantics {}, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
+                Box(Modifier.padding(top = 4.dp).height(2.dp).width(16.dp)
+                    .background(if (selected) EditBlue else Color.Transparent))
             }
         }
     }
@@ -2118,7 +2121,8 @@ private fun FiltersPanel(
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelMedium,
             )
-            RayaIcon(R.drawable.ic_raya_caret_down_regular, null, Modifier.size(16.dp),
+            Spacer(Modifier.width(4.dp))
+            RayaIcon(R.drawable.ic_raya_magnifying_glass_light, null, Modifier.size(17.dp),
                 if (brandSelected) EditBlue else EditInk)
         }
     }
@@ -2262,8 +2266,8 @@ private fun PresetFamilySheet(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(t("Presets", "Preset"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold)
+            Text(t("Camera Lab", "Lab Kamera"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Medium)
             IconButton(onClick = onDismiss) {
                 RayaIcon(R.drawable.ic_raya_x_regular, t("Close presets", "Tutup preset"),
                     Modifier.size(20.dp), EditMuted)
@@ -2424,7 +2428,7 @@ private fun FilterThumb(
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(EditBlue.copy(alpha = .055f))) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(EditPanel)) {
             previewImage?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize()) }
             if (selected && gridTile) Box(
                 Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp)

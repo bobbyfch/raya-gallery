@@ -3,7 +3,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.platform.LocalConfiguration
 import com.limaraya.raya.ui.components.NativeIconAction
 import com.limaraya.raya.ui.components.RayaDropdownMenu
 import com.limaraya.raya.ui.components.RayaDropdownMenuItem
@@ -11,11 +10,10 @@ import com.limaraya.raya.ui.components.RayaDropdownMenuItem
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -51,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -65,6 +65,7 @@ import com.limaraya.raya.data.BatchToneClipboard
 import com.limaraya.raya.data.DeviceAlbumsStore
 import com.limaraya.raya.data.PrivacyReport
 import com.limaraya.raya.data.ToolEntry
+import com.limaraya.raya.data.ToolGroup
 import com.limaraya.raya.data.scanPrivacy
 import com.limaraya.raya.data.OrganizerMediaKey
 import com.limaraya.raya.data.t
@@ -137,7 +138,21 @@ fun ToolsScreen(
         }
         sorted.sortedByDescending { it.name in pinned }
     }
-    val widthDp = LocalConfiguration.current.screenWidthDp
+    val pinnedTools = remember(entries, pinned) { entries.takeWhile { it.name in pinned } }
+    val otherTools = remember(entries, pinnedTools) { entries.drop(pinnedTools.size) }
+    fun openTool(entry: ToolEntry) {
+        val count = ((useCounts[entry] ?: 0) + 1).coerceAtMost(100000)
+        useCounts = useCounts + (entry to count)
+        toolsPrefs.edit().putInt("use_${entry.name}", count).apply()
+        when (entry) {
+            ToolEntry.PrivacyScan -> showPrivacy = true
+            ToolEntry.Compress -> showCompress = true
+            ToolEntry.PasteTone -> showPaste = true
+            ToolEntry.Collage -> onOpenCollage()
+            ToolEntry.Cleanup -> onOpenCleanup()
+            ToolEntry.OrganizeFolders -> showSuggestions = true
+        }
+    }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         CenteredGalleryBar(
             highContrast = prefs.settings.highContrast,
@@ -160,29 +175,49 @@ fun ToolsScreen(
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(if (widthDp < 320 || prefs.settings.fontScale >= 1.6f) 1 else if (widthDp >= 840) 3 else 2),
-            modifier = Modifier.widthIn(max = 980.dp).fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 112.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            items(entries, key = { it.name }) { entry ->
+        BoxWithConstraints(Modifier.widthIn(max = 980.dp).weight(1f).fillMaxWidth()) {
+            val columns = when {
+                maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.45f -> 1
+                maxWidth >= 820.dp -> 3
+                else -> 2
+            }
+            val tileFor: @Composable (ToolEntry) -> Unit = { entry ->
                 ToolTile(
                     entry, prefs.settings.haptics, prefs.settings.hapticIntensity,
                     pinned = entry.name in pinned, onManage = { manage = entry },
-                ) {
-                    val count = ((useCounts[entry] ?: 0) + 1).coerceAtMost(100000)
-                    useCounts = useCounts + (entry to count)
-                    toolsPrefs.edit().putInt("use_${entry.name}", count).apply()
-                    when (entry) {
-                        ToolEntry.PrivacyScan -> showPrivacy = true
-                        ToolEntry.Compress -> showCompress = true
-                        ToolEntry.PasteTone -> showPaste = true
-                        ToolEntry.Collage -> onOpenCollage()
-                        ToolEntry.Cleanup -> onOpenCleanup()
-                        ToolEntry.OrganizeFolders -> showSuggestions = true
+                    onClick = { openTool(entry) },
+                )
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 112.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (pinnedTools.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "group:pinned") {
+                        ToolGroupHeading(t("Pinned", "Disematkan"))
                     }
+                    items(pinnedTools, key = { it.name }, itemContent = { tileFor(it) })
+                }
+                if (sort == ToolSort.Category) {
+                    ToolGroup.entries.forEach { group ->
+                        val tools = otherTools.filter { it.group == group }
+                        if (tools.isNotEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "group:${group.name}") {
+                                ToolGroupHeading(group.label)
+                            }
+                            items(tools, key = { it.name }, itemContent = { tileFor(it) })
+                        }
+                    }
+                } else {
+                    if (pinnedTools.isNotEmpty() && otherTools.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "group:other") {
+                            ToolGroupHeading(t("Other tools", "Alat lain"))
+                        }
+                    }
+                    items(otherTools, key = { it.name }, itemContent = { tileFor(it) })
                 }
             }
         }
@@ -248,6 +283,15 @@ fun ToolsScreen(
     }
 }
 
+@Composable
+private fun ToolGroupHeading(label: String) {
+    Text(
+        label, Modifier.padding(top = 12.dp, start = 2.dp).semantics { heading() },
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ToolTile(
@@ -263,11 +307,10 @@ private fun ToolTile(
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
 
-    Column(
-        Modifier.fillMaxWidth().heightIn(min = 112.dp)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 70.dp)
             .pressScale(interaction, pressedScale = 0.985f)
-            .clip(shape).background(colors.surfaceVariant.copy(alpha = 0.33f))
-            .border(1.dp, colors.onSurface.copy(alpha = 0.08f), shape)
+            .clip(shape)
             .combinedClickable(
                 interactionSource = interaction, indication = ripple(), role = Role.Button,
                 onLongClickLabel = t("Manage tool", "Atur alat"),
@@ -277,23 +320,22 @@ private fun ToolTile(
                     onClick()
                 },
             )
-            .padding(13.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 7.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Box(
-                Modifier.size(33.dp).clip(RoundedCornerShape(10.dp)).background(colors.primary.copy(alpha = 0.11f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                RayaIcon(toolIcon(entry), null, Modifier.size(20.dp), tint = colors.primary)
-            }
-            if (pinned) RayaIcon(R.drawable.ic_raya_push_pin_fill, t("Pinned", "Disematkan"), Modifier.size(17.dp), tint = colors.primary)
+        Box(
+            Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(colors.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            RayaIcon(toolIcon(entry), null, Modifier.size(21.dp), tint = colors.primary)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(entry.title, style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                fontWeight = FontWeight.Medium, color = colors.onSurface)
             Text(entry.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
+        if (pinned) RayaIcon(R.drawable.ic_raya_push_pin_fill, t("Pinned", "Disematkan"), Modifier.size(15.dp), tint = colors.primary)
     }
 }
 

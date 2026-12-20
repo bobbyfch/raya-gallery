@@ -18,10 +18,10 @@ internal fun RayaWelcomeHeader(modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         RayaLauncherArtwork(RayaLauncherIcon.Blue, Modifier.size(64.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Raya Gallery", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            Text(t("Your photos stay here.", "Fotomu tetap di sini."),
-                modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.SemiBold)
+            Text("Raya Gallery", modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
+            Text(t("Your photos stay on this device.", "Fotomu tetap di perangkat ini."),
+                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

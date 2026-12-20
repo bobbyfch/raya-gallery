@@ -7,8 +7,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +27,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.ui.theme.LocalMotionMode
+import com.limaraya.raya.ui.theme.Bloom
 import kotlin.math.sign
 
 internal class HeaderScrollState(threshold: Float) : NestedScrollConnection {
@@ -86,32 +85,26 @@ internal fun CenteredGalleryBar(
     Row(
         Modifier.fillMaxWidth()
             .then(if (frosted) Modifier.galleryChrome(top = true, highContrast = highContrast) else Modifier)
-            .heightIn(min = 56.dp).padding(horizontal = 4.dp),
+            .heightIn(min = 56.dp).padding(horizontal = Bloom.fine),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) { start() }
+        Box(Modifier.width(Bloom.target), contentAlignment = Alignment.Center) { start() }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { title() }
-        Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) { end() }
+        Box(Modifier.width(Bloom.target), contentAlignment = Alignment.Center) { end() }
     }
 }
 
-/** Translucent wash and one-pixel edge, without sampling or blurring the photo grid. */
+/** Edge-attached chrome without runtime blur; opaque for high contrast. */
 @Composable
 internal fun Modifier.galleryChrome(top: Boolean, highContrast: Boolean): Modifier {
     val palette = MaterialTheme.colorScheme
-    val base = palette.surface
-    val edge = palette.onSurface.copy(alpha = if (highContrast) 0.30f else 0.12f)
-    val colors = if (top) {
-        listOf(base.copy(alpha = 0.99f), base.copy(alpha = 0.88f))
-    } else {
-        listOf(lerp(base, palette.onSurface, 0.07f).copy(alpha = 0.90f),
-            lerp(base, palette.primary, 0.06f).copy(alpha = 0.99f))
-    }
+    val wash = if (highContrast) palette.surface else palette.surface.copy(alpha = if (top) .965f else .985f)
+    val edge = palette.onSurface.copy(alpha = if (highContrast) .28f else .10f)
     return drawWithCache {
-        val gradient = Brush.verticalGradient(colors, endY = size.height.coerceAtLeast(1f))
         onDrawBehind {
-            if (highContrast) drawRect(base) else drawRect(gradient)
-            if (size.height >= 1f) drawRect(
+            drawRect(wash)
+            // Top bars stay borderless unless the user asks for high contrast.
+            if (size.height >= 1f && (!top || highContrast)) drawRect(
                 edge,
                 topLeft = Offset(0f, if (top) size.height - 1f else 0f),
                 size = Size(size.width, 1f),

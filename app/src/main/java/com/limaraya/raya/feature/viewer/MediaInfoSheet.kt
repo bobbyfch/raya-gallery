@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import androidx.compose.material3.Button
@@ -31,7 +30,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -55,7 +53,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -165,11 +162,16 @@ internal fun InfoSheet(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        if (item.sortTimeMs > 0) fullDateLabel(item.sortTimeMs)
-                        else t("Unknown date", "Tanggal tidak diketahui"),
+                        item.name,
                         modifier = Modifier.semantics { heading() },
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.MiddleEllipsis,
+                    )
+                    if (item.sortTimeMs > 0L) Text(
+                        fullDateLabel(item.sortTimeMs),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     val technical = mediaInfoSummary(
                         item.sizeBytes.takeIf { it > 0 }?.let(::formatSize),
@@ -219,9 +221,6 @@ internal fun InfoSheet(
                 }
             }
 
-            Text(item.name, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-
             val exif = info
             if (exif == null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -231,23 +230,23 @@ internal fun InfoSheet(
             } else {
                 val provenance = exif.aiProvenance
                 if (provenance != null) {
-                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AiBrandMark()
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(mediaProvenanceTitle(provenance), style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer)
-                                provenance.model?.let { model ->
-                                    Text(model, style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer)
-                                }
-                                Text(mediaProvenanceEvidence(provenance), style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AiBrandMark()
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(mediaProvenanceTitle(provenance), style = MaterialTheme.typography.titleSmall)
+                            provenance.model?.let { model ->
+                                Text(model, style = MaterialTheme.typography.bodySmall)
                             }
+                            Text(
+                                mediaProvenanceEvidence(provenance),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -417,26 +416,25 @@ private fun InfoDisclosure(
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     val state = if (expanded) t("Expanded", "Terbuka") else t("Collapsed", "Tertutup")
-    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column {
-            Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = toggle)
-                    .semantics { stateDescription = state }.heightIn(min = 48.dp)
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RayaIcon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                RayaIcon(if (expanded) R.drawable.ic_native_expand_less else R.drawable.ic_keyboard_arrow_down,
-                    null, Modifier.size(20.dp))
-            }
-            if (expanded) Column(
-                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                content = content,
-            )
+    Column {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = toggle)
+                .semantics { stateDescription = state }.heightIn(min = 48.dp)
+                .padding(horizontal = 2.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RayaIcon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            RayaIcon(if (expanded) R.drawable.ic_native_expand_less else R.drawable.ic_keyboard_arrow_down,
+                null, Modifier.size(20.dp))
         }
+        if (expanded) Column(
+            Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            content = content,
+        )
     }
 }
 

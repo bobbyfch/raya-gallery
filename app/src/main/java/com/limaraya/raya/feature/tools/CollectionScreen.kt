@@ -8,9 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
@@ -24,7 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
@@ -32,6 +32,7 @@ import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.SelectionActionId
 import com.limaraya.raya.ui.components.EmptyState
+import com.limaraya.raya.ui.components.CenteredGalleryBar
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.RouteSelectionBar
@@ -70,27 +71,23 @@ fun CollectionScreen(
     val selectedItems = remember(items, selected) { vm.selectedItems(items) }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 16.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        CenteredGalleryBar(
+            highContrast = prefs.settings.highContrast,
+            start = {
+                IconButton(onClick = onBack) {
+                    RayaIcon(R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali"))
+                }
+            },
         ) {
-            IconButton(onClick = onBack) {
-                RayaIcon(R.drawable.ic_raya_arrow_left_regular, contentDescription = t("Back", "Kembali"))
-            }
-            Column {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    t("${items.size} items · $subtitle", "${items.size} item · $subtitle"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (items.isNotEmpty()) {
+            Text(
+                t("${items.size} items · $subtitle", "${items.size} item · $subtitle"),
+                Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Box(Modifier.weight(1f)) {
             PullToRefreshBox(

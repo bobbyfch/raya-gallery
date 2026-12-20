@@ -5,7 +5,8 @@ import android.app.PendingIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -41,6 +43,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.limaraya.raya.data.FolderOrganizationIssue
 import com.limaraya.raya.data.FolderOrganizationLayout
 import com.limaraya.raya.data.FolderOrganizationPlan
@@ -288,12 +293,21 @@ internal fun OrganizeFoldersSheet(
             Modifier.fillMaxHeight(0.88f).fillMaxWidth().padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(t("Organize folders", "Rapikan folder"), style = MaterialTheme.typography.headlineSmall)
+            Text(
+                when (step) {
+                    OrganizeStep.Sources -> t("Choose what to organize", "Pilih yang mau dirapikan")
+                    OrganizeStep.Destination -> t("Choose destination", "Pilih tujuan")
+                    OrganizeStep.Review -> t("Review file changes", "Tinjau perubahan file")
+                    OrganizeStep.Receipt -> t("Transfer details", "Rincian transfer")
+                },
+                Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge,
+            )
             if (step == OrganizeStep.Sources || step == OrganizeStep.Destination) {
                 OutlinedTextField(
                     value = query, onValueChange = { query = it }, singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(t("Search", "Cari")) },
+                    label = { Text(if (step == OrganizeStep.Destination || showingFolders) t("Find a folder", "Cari folder")
+                        else t("Find a file", "Cari file")) },
                 )
             }
             when (step) {
@@ -483,12 +497,16 @@ private fun folderId(folder: SelectionFolder) = "${folder.volume}:${folder.path}
 @Composable
 private fun OrganizerChoice(title: String, detail: String, selected: Boolean, single: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).then(
+            if (single) Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick)
+            else Modifier.toggleable(selected, role = Role.Checkbox, onValueChange = { onClick() }),
+        ).padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(detail, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (single) RadioButton(selected, onClick = null) else Checkbox(selected, onCheckedChange = null)
     }

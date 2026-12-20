@@ -1,5 +1,9 @@
 package com.limaraya.raya.feature.memories
 
+import androidx.compose.ui.semantics.semantics
+
+import androidx.compose.ui.semantics.heading
+
 import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.t
 
@@ -95,8 +99,8 @@ fun MemoriesScreen(
             Column(Modifier.weight(1f)) {
                 Text(
                     t("Memories", "Kenangan"),
+                    modifier = Modifier.semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
                 )
                 Text(
                     fullDateLabel(now.timeInMillis).substringBefore(","),
@@ -105,15 +109,9 @@ fun MemoriesScreen(
                 )
             }
             if (allItems.isNotEmpty()) {
-                Button(onClick = { onSlideshow(allItems) }) {
-                    RayaIcon(
-                        R.drawable.ic_play_arrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                    )
-                    Spacer(Modifier.size(6.dp))
-                    Text(t("Play all", "Putar semua"))
+                IconButton(onClick = { onSlideshow(allItems) }, modifier = Modifier.size(48.dp)) {
+                    RayaIcon(R.drawable.ic_play_arrow, t("Play all memories", "Putar semua kenangan"),
+                        modifier = Modifier.size(23.dp), tint = MaterialTheme.colorScheme.primary)
                 }
             }
         }
