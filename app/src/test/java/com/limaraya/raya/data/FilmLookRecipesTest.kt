@@ -46,7 +46,7 @@ class FilmLookRecipesTest {
         assertEquals(10, FilmLookRecipes.families.size)
         assertTrue(FilmFilters.editorFamilies.none(FilmFilters::isLegacyFamily))
         assertTrue(FilmLookRecipes.families.keys.all { FilmFilters.byFamily(it).size >= 16 })
-        assertEquals(261 + 15 + 6 + 60 + 45 + 6 + 16 + 100 + 12, FilmFilters.all.size)
+        assertEquals(261 + 15 + 6 + 60 + 45 + 6 + 16 + 100 + 12 + 27, FilmFilters.all.size)
         assertEquals(FilmFilters.all.size, FilmFilters.all.map { it.id }.toSet().size)
         val originals = (originalLooks + cameraLooks).map(FilmFilter::id).toSet()
         assertTrue(FilmFilters.curatedIds.size in 8..29)
@@ -185,7 +185,15 @@ class FilmLookRecipesTest {
         codes.values.forEach { page ->
             val labels = page.map { FilmFilters.displayCode(it.id) }
             assertEquals(labels.size, labels.toSet().size)
-            assertTrue(labels.all { it.matches(Regex("[A-Z0-9]{2}-[A-Z0-9]{1,3}")) })
+            page.zip(labels).forEach { (filter, label) ->
+                val format = when (StudioCinemaLooks.info(filter.id)?.series) {
+                    StudioPresetSeries.Cities -> "[A-Z]{3}-[0-9]{2}"
+                    StudioPresetSeries.Cinema -> "C[0-9]{2}"
+                    null -> "[A-Z0-9]{2}-[A-Z0-9]{1,3}"
+                }
+                assertTrue(label, label.matches(Regex(format)))
+                assertEquals(filter.id, FilmFilters.byId(filter.id)?.id)
+            }
         }
         assertTrue(FilmFilters.displayCode("r35-neg-paper").startsWith("35-"))
         assertTrue(FilmFilters.displayCode("r35-exp-broken").startsWith("35-"))
