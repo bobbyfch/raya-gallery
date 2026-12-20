@@ -1267,6 +1267,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             title = t("About", "Tentang"),
             subtitle = t("Version, release notes, and licenses", "Versi, catatan rilis, dan lisensi"),
             icon = R.drawable.ic_info,
+            resetNote = null,
+            onReset = null,
             rows = listOf(
                 RowDef(
                     "tentang-raya",
