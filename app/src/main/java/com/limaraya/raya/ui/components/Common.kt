@@ -148,6 +148,7 @@ fun GlassSurface(
     contentPadding: Dp = 6.dp,
     materialColor: Color? = null,
     solid: Boolean = false,
+    elevation: Dp = 14.dp,
     content: @Composable () -> Unit,
 ) {
     val surface = materialColor ?: MaterialTheme.colorScheme.surface
@@ -157,7 +158,7 @@ fun GlassSurface(
     Box(
         modifier
             .then(if (backdrop != null) Modifier.backdropBar(backdrop) else Modifier)
-            .shadow(14.dp, shape, clip = false)
+            .shadow(elevation, shape, clip = false)
             .clip(shape)
             .then(
                 if (useBlur) {

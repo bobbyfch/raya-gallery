@@ -68,6 +68,8 @@ enum class AccentMode {
     }
 }
 
+enum class DeleteBehavior { AndroidTrash, Permanent }
+
 enum class ShareMode {
     Asli, Aman, AmanPlus;
 
@@ -221,7 +223,9 @@ data class RayaSettings(
     val hideHiddenFromSearch: Boolean = true,
     val showSmartAlbums: Boolean = true,
     val trashShowDaysLeft: Boolean = true,
-    val confirmPermanentDelete: Boolean = true,
+    val confirmPermanentDelete: Boolean = true, // Legacy backup key; destructive actions always ask.
+    val confirmMoveToTrash: Boolean = true,
+    val deleteBehavior: DeleteBehavior = DeleteBehavior.AndroidTrash,
     val groupByMonthPinchOut: Boolean = true,
     val saveSearchHistory: Boolean = true,
     val fuzzySearch: Boolean = true,
@@ -284,6 +288,8 @@ data class RayaSettings(
         "showSmartAlbums" to showSmartAlbums.toString(),
         "trashShowDaysLeft" to trashShowDaysLeft.toString(),
         "confirmPermanentDelete" to confirmPermanentDelete.toString(),
+        "confirmMoveToTrash" to confirmMoveToTrash.toString(),
+        "deleteBehavior" to deleteBehavior.name,
         "groupByMonthPinchOut" to groupByMonthPinchOut.toString(),
         "saveSearchHistory" to saveSearchHistory.toString(),
         "fuzzySearch" to fuzzySearch.toString(),
@@ -383,6 +389,8 @@ data class RayaSettings(
                 showSmartAlbums = b("showSmartAlbums", d.showSmartAlbums),
                 trashShowDaysLeft = b("trashShowDaysLeft", d.trashShowDaysLeft),
                 confirmPermanentDelete = b("confirmPermanentDelete", d.confirmPermanentDelete),
+                confirmMoveToTrash = b("confirmMoveToTrash", d.confirmMoveToTrash),
+                deleteBehavior = e("deleteBehavior", d.deleteBehavior, DeleteBehavior.entries.toTypedArray()),
                 groupByMonthPinchOut = b("groupByMonthPinchOut", d.groupByMonthPinchOut),
                 saveSearchHistory = b("saveSearchHistory", d.saveSearchHistory),
                 fuzzySearch = b("fuzzySearch", d.fuzzySearch),
@@ -577,10 +585,11 @@ enum class SettingsSection(val keys: Set<String>) {
     ),
     Organisasi(
                 setOf(
-            "showSmartAlbums", "trashShowDaysLeft", "confirmPermanentDelete",
+            "showSmartAlbums",
             "groupByMonthPinchOut", "saveSearchHistory", "fuzzySearch",
         ),
     ),
+    Sampah(setOf("trashShowDaysLeft", "confirmPermanentDelete", "confirmMoveToTrash", "deleteBehavior")),
     Penyimpanan(setOf("thumbCacheLimitMb")),
     Pembaruan(setOf("updateChannel", "updateAutoCheck"));
 
@@ -591,6 +600,7 @@ enum class SettingsSection(val keys: Set<String>) {
             Viewer -> t("Viewer & video", "Viewer & video")
             Privasi -> t("Privacy & sharing", "Privasi & berbagi")
             Organisasi -> t("Organize & search", "Organisasi & pencarian")
+            Sampah -> t("Delete & Trash", "Hapus & Sampah")
             Penyimpanan -> t("Storage", "Penyimpanan")
             Pembaruan -> t("Updates", "Pembaruan")
         }

@@ -3,6 +3,16 @@ package com.limaraya.raya.feature.collections
 import com.limaraya.raya.ui.components.GalleryLoading
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import com.limaraya.raya.data.SmartAlbum
+import com.limaraya.raya.data.evalSmartAlbum
+import com.limaraya.raya.data.DeleteBehavior
+import com.limaraya.raya.ui.components.CollectionDeleteDialog
+import java.util.UUID
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,6 +90,11 @@ private data class CollectionContents(val members: List<MediaItem>, val candidat
 @Composable
 fun CollectionsScreen(
     vm: RayaViewModel,
+    visibleLibraryItems: List<MediaItem>,
+    partialMediaAccess: Boolean,
+    onOpenSlideshow: (List<MediaItem>) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenVault: () -> Unit,
     onOpenFavorites: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenArchive: () -> Unit,
@@ -96,6 +111,28 @@ fun CollectionsScreen(
     val libraryLoading by vm.loading.collectAsStateWithLifecycle()
     var openedUtility by rememberSaveable { mutableStateOf<String?>(null) }
     val prefs by vm.prefs.collectAsStateWithLifecycle()
+    val smartAlbums by vm.smartAlbums.collectAsStateWithLifecycle()
+    val itemMeta by vm.itemMeta.collectAsStateWithLifecycle()
+    var smartDraft by remember { mutableStateOf<SmartAlbum?>(null) }
+    var openSmartId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteSmartId by rememberSaveable { mutableStateOf<String?>(null) }
+    val smart = smartAlbums.firstOrNull { it.id == openSmartId }
+    val deletingSmart = smartAlbums.firstOrNull { it.id == deleteSmartId }
+    data class SmartResult(val revision: Any, val items: List<MediaItem>)
+    val reviewRevision = remember(deletingSmart, visibleLibraryItems, itemMeta) { Any() }
+    val smartReview by produceState<SmartResult?>(null, reviewRevision) {
+        value = deletingSmart?.let { entry ->
+            withContext(Dispatchers.Default) { SmartResult(reviewRevision, evalSmartAlbum(entry.query, visibleLibraryItems, itemMeta)) }
+        }
+    }
+    val reviewItems = smartReview?.takeIf { it.revision === reviewRevision }?.items
+    val favoriteKeySet = prefs.favorites
+    val favoriteCover by produceState<MediaItem?>(null, visibleLibraryItems, favoriteKeySet) {
+        value = withContext(Dispatchers.Default) {
+            visibleLibraryItems.asSequence().filter { it.key in favoriteKeySet }.maxByOrNull { it.sortTimeMs }
+        }
+    }
+    val smartCoverSamples = remember(visibleLibraryItems) { visibleLibraryItems.take(256) }
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -165,51 +202,98 @@ fun CollectionsScreen(
         Column(Modifier.fillMaxSize()) {
             when {
                 openId == null -> {
-                    CollectionHeader(t("Collections", "Koleksi"), action = {
-                        FilledTonalIconButton(onClick = { naming = true }) {
-                            RayaIcon(R.drawable.raya_smart_add, t("New collection", "Koleksi baru"))
+                    CollectionHeader(t("You", "Kamu"), action = {
+                        IconButton(onClick = onOpenSettings) {
+                            RayaIcon(R.drawable.ic_raya_gear_six_light, t("Settings", "Pengaturan"))
+                        }
+                        var utilities by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { utilities = true }) {
+                                RayaIcon(R.drawable.ic_raya_dots_three_light, t("More", "Lainnya"))
+                            }
+                            DropdownMenu(expanded = utilities, onDismissRequest = { utilities = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(t("Trash", "Sampah")) },
+                                    leadingIcon = { RayaIcon(R.drawable.ic_raya_trash_light, null) },
+                                    onClick = { utilities = false; onOpenTrash() },
+                                )
+                                DropdownMenuItem(text = { Text(t("Archive", "Arsip")) },
+                                    leadingIcon = { RayaIcon(R.drawable.ic_archive, null) },
+                                    onClick = { utilities = false; onOpenArchive() })
+                                DropdownMenuItem(text = { Text(t("Memories", "Kenangan")) },
+                                    leadingIcon = { RayaIcon(R.drawable.ic_memories, null) },
+                                    onClick = { utilities = false; onOpenMemories() })
+                                DropdownMenuItem(text = { Text(t("AI sources", "Sumber AI")) },
+                                    leadingIcon = { RayaIcon(R.drawable.ic_raya_ai_source, null) },
+                                    onClick = { utilities = false; openedUtility = "ai" })
+                                DropdownMenuItem(text = { Text(t("Inbox", "Kotak Masuk")) },
+                                    leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null) },
+                                    onClick = { utilities = false; openedUtility = "inbox" })
+                            }
                         }
                     })
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(152.dp),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+                        columns = GridCells.Adaptive(134.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 104.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        if (collections.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                            Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(t("No collections yet", "Belum ada koleksi"), style = MaterialTheme.typography.titleMedium)
-                                Text(t("Use + to group photos or whole albums.", "Pakai + buat kumpulin foto atau album utuh."),
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "personal-shortcuts") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                PersonalTile(t("Favorites", "Favorit"), R.drawable.ic_raya_heart_light,
+                                    onOpenFavorites, Modifier.weight(1f),
+                                    cover = favoriteCover?.takeIf { it.key in favoriteKeySet })
+                                PersonalTile("Vault", R.drawable.ic_raya_lock_key_light, onOpenVault,
+                                    Modifier.weight(1f), locked = true)
                             }
                         }
-                        items(cards, key = { it.collection.id }) { card ->
-                            CollectionTile(card) { selected = emptySet(); openId = card.collection.id }
-                        }
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    CollectionShortcut(t("Favorites", "Favorit"), R.drawable.ic_favorite, onOpenFavorites, Modifier.weight(1f))
-                                    CollectionShortcut(t("Archive", "Arsip"), R.drawable.ic_archive, onOpenArchive, Modifier.weight(1f))
-                                }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    CollectionShortcut(t("Memories", "Kenangan"), R.drawable.ic_memories, onOpenMemories, Modifier.weight(1f))
-                                    CollectionShortcut(t("Trash", "Sampah"), R.drawable.ic_delete, onOpenTrash, Modifier.weight(1f))
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "collections-header") {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(t("Collections", "Koleksi"), Modifier.weight(1f).semantics { heading() },
+                                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                var create by remember { mutableStateOf(false) }
+                                Box {
+                                    IconButton(onClick = {
+                                        if (prefs.settings.showSmartAlbums) create = true else naming = true
+                                    }) { RayaIcon(R.drawable.ic_raya_plus_light, t("New collection", "Koleksi baru")) }
+                                    DropdownMenu(expanded = create, onDismissRequest = { create = false }) {
+                                        DropdownMenuItem(text = { Text(t("Regular collection", "Koleksi biasa")) },
+                                            leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null) },
+                                            onClick = { create = false; naming = true })
+                                        DropdownMenuItem(text = { Text(t("Automatic collection", "Koleksi otomatis")) },
+                                            leadingIcon = { RayaIcon(R.drawable.raya_smart_album, null) },
+                                            onClick = { create = false; smartDraft = SmartAlbum(UUID.randomUUID().toString(), "", "") })
+                                        SmartAlbumTemplate.entries.forEach { template ->
+                                            DropdownMenuItem(text = { Text(template.title) },
+                                                leadingIcon = { RayaIcon(template.icon, null) },
+                                                onClick = {
+                                                    create = false
+                                                    smartDraft = SmartAlbum(UUID.randomUUID().toString(), template.title, template.query)
+                                                })
+                                        }
+                                    }
                                 }
                             }
                         }
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(t("Smart views", "Koleksi pintar"), style = MaterialTheme.typography.titleSmall)
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    CollectionShortcut(t("AI sources", "Sumber AI"), R.drawable.ic_raya_ai_source,
-                                        { openedUtility = "ai" }, Modifier.weight(1f))
-                                    CollectionShortcut(t("Inbox", "Kotak Masuk"), R.drawable.ic_photo_album,
-                                        { openedUtility = "inbox" }, Modifier.weight(1f))
-                                }
+                        if (collections.isEmpty() && (smartAlbums.isEmpty() || !prefs.settings.showSmartAlbums)) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "collections-empty") {
+                                Text(t("Use + to create a collection.", "Pakai + untuk bikin koleksi."),
+                                    Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-
+                        items(cards, key = { "manual:${it.collection.id}" }) { card ->
+                            CollectionTile(card.collection.name, t("${card.count} items", "${card.count} item"),
+                                card.cover?.takeIf { library.isNotEmpty() }) { selected = emptySet(); openId = card.collection.id }
+                        }
+                        if (prefs.settings.showSmartAlbums) items(smartAlbums, key = { "smart:${it.id}" }) { entry ->
+                            val cover by produceState<MediaItem?>(null, entry, smartCoverSamples, itemMeta) {
+                                value = withContext(Dispatchers.Default) {
+                                    evalSmartAlbum(entry.query, smartCoverSamples, itemMeta).firstOrNull()
+                                }
+                            }
+                            CollectionTile(entry.name, t("Automatic", "Otomatis"), cover) { openSmartId = entry.id }
+                        }
                     }
                 }
                 open == null -> {
@@ -250,7 +334,7 @@ fun CollectionsScreen(
                                 var more by remember { mutableStateOf(false) }
                                 Box {
                                     IconButton(onClick = { more = true }, enabled = !busy) {
-                                        RayaIcon(R.drawable.ic_more_vert, t("Selected media actions", "Aksi foto terpilih"))
+                                        RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Selected media actions", "Aksi foto terpilih"))
                                     }
                                     DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                                         DropdownMenuItem(
@@ -325,7 +409,7 @@ fun CollectionsScreen(
                                     title = if (picking) t("No media to add", "Tidak ada media untuk ditambah")
                                     else t("Collection is empty", "Koleksi masih kosong"),
                                     message = if (picking) "" else t("Use + to add photos or whole albums.", "Pakai + untuk tambah foto atau album utuh."),
-                                    icon = R.drawable.ic_photo_album,
+                                    icon = R.drawable.ic_raya_folder_light,
                                 )
                             }
                         },
@@ -349,6 +433,35 @@ fun CollectionsScreen(
         })
     }
 
+    smart?.let { entry ->
+        SmartAlbumContents(entry, visibleLibraryItems, itemMeta,
+            onDismiss = { openSmartId = null },
+            onEdit = { smartDraft = entry },
+            onDelete = { deleteSmartId = entry.id },
+            onOpen = { results, item -> openSmartId = null; onOpenViewer(results, item) },
+            onSlideshow = { results -> openSmartId = null; onOpenSlideshow(results) })
+    }
+    smartDraft?.let { draft ->
+        key(draft.id) {
+            SmartAlbumEditor(draft, smartAlbums.any { it.id == draft.id }, visibleLibraryItems, itemMeta,
+                onDismiss = { smartDraft = null }, onSave = { vm.saveSmartAlbum(it); smartDraft = null })
+        }
+    }
+    deletingSmart?.let { entry ->
+        CollectionDeleteDialog(
+            name = entry.name,
+            items = reviewItems.orEmpty(),
+            allowTrashContents = prefs.settings.deleteBehavior != DeleteBehavior.Permanent,
+            accessesEntireLibrary = !partialMediaAccess && !libraryLoading && reviewItems != null,
+            onDismiss = { deleteSmartId = null },
+            onDeleteCollection = {
+                if (openSmartId == entry.id) openSmartId = null
+                deleteSmartId = null
+                vm.deleteSmartAlbum(entry.id)
+            },
+            onMediaChanged = { vm.reload() },
+        )
+    }
     if (naming) CollectionNameDialog(
         collection = open,
         otherTitles = collections.filter { it.id != open?.id }.map { it.name },
@@ -367,17 +480,19 @@ fun CollectionsScreen(
             )
         },
     )
-    if (open != null && deleting) AlertDialog(
-        onDismissRequest = { if (!busy) deleting = false },
-        title = { Text(t("Delete collection?", "Hapus koleksi?")) },
-        text = { Text(t("Photos and videos stay on this device.", "Foto dan video tetap ada di perangkat.")) },
-        confirmButton = { TextButton(onClick = {
+    if (open != null && deleting) CollectionDeleteDialog(
+        name = open.name,
+        items = members,
+        allowTrashContents = prefs.settings.deleteBehavior != DeleteBehavior.Permanent,
+        accessesEntireLibrary = !partialMediaAccess && !libraryLoading && contents != null,
+        onDismiss = { if (!busy) deleting = false },
+        onDeleteCollection = {
             persist({ store.delete(open.id) }) {
                 deleting = false
                 openId = null
             }
-        }, enabled = !busy) { Text(t("Delete", "Hapus")) } },
-        dismissButton = { TextButton(onClick = { deleting = false }, enabled = !busy) { Text(t("Cancel", "Batal")) } },
+        },
+        onMediaChanged = { vm.reload() },
     )
     if (open != null && removing) AlertDialog(
         onDismissRequest = { if (!busy) removing = false },
@@ -403,7 +518,7 @@ private fun CollectionHeader(title: String, onBack: (() -> Unit)? = null, action
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack != null) IconButton(onClick = onBack) { RayaIcon(R.drawable.ic_arrow_back, t("Back", "Kembali")) }
+        if (onBack != null) IconButton(onClick = onBack) { RayaIcon(R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali")) }
         Text(title, modifier = Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         action()
@@ -411,35 +526,49 @@ private fun CollectionHeader(title: String, onBack: (() -> Unit)? = null, action
 }
 
 @Composable
-private fun CollectionShortcut(title: String, icon: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(onClick = onClick, modifier = modifier, shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RayaIcon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(title, style = MaterialTheme.typography.labelLarge)
+private fun PersonalTile(
+    title: String, icon: Int, onClick: () -> Unit, modifier: Modifier = Modifier,
+    cover: MediaItem? = null, locked: Boolean = false,
+) {
+    val darkGlass = Color(0xFF172B49)
+    val foreground = if (locked || cover != null) Color.White else MaterialTheme.colorScheme.onSecondaryContainer
+    Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(17.dp),
+        color = if (locked) darkGlass else MaterialTheme.colorScheme.secondaryContainer) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 78.dp)) {
+            if (cover != null) {
+                MediaThumb(cover, Modifier.matchParentSize(), contentDescription = null,
+                    cornerRadius = 0, showDurationBadge = false, sizePx = 256, animateGif = false)
+                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                    listOf(Color(0xE6152030), Color(0x80202B3B)))))
+            } else if (locked) {
+                Box(Modifier.matchParentSize().background(Brush.linearGradient(
+                    listOf(Color(0xFF294D79), darkGlass))))
+            }
+            Row(Modifier.align(Alignment.CenterStart).padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                RayaIcon(icon, null, Modifier.size(21.dp), tint = foreground)
+                Text(title, color = foreground, style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }
 
 @Composable
-private fun CollectionTile(card: CollectionCard, onClick: () -> Unit) {
+private fun CollectionTile(name: String, subtitle: String, cover: MediaItem?, onClick: () -> Unit) {
     val shape = MaterialTheme.shapes.medium
     Surface(onClick = onClick, shape = shape, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.fillMaxWidth()) {
             Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
                 Box(Modifier.fillMaxWidth().aspectRatio(1.65f), contentAlignment = Alignment.Center) {
-                    if (card.cover != null) MediaThumb(
-                        card.cover, modifier = Modifier.fillMaxSize().clip(shape), contentDescription = null,
+                    if (cover != null) MediaThumb(
+                        cover, modifier = Modifier.fillMaxSize().clip(shape), contentDescription = null,
                         cornerRadius = 0, showDurationBadge = false, animateGif = false,
-                    ) else RayaIcon(R.drawable.ic_photo_album, null, Modifier.size(28.dp))
+                    ) else RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(28.dp))
                 }
             }
-            Text(card.collection.name, Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
+            Text(name, Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
                 style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(t("${card.count} items", "${card.count} item"), Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+            Text(subtitle, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -453,13 +582,13 @@ private fun CollectionActions(onAddMedia: () -> Unit, onFolders: () -> Unit, onR
         FilledTonalIconButton(onClick = { adding = true }) { RayaIcon(R.drawable.raya_smart_add, t("Add to collection", "Tambah ke koleksi")) }
         DropdownMenu(expanded = adding, onDismissRequest = { adding = false }) {
             DropdownMenuItem(text = { Text(t("Photos and videos", "Foto dan video")) },
-                leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) }, onClick = { adding = false; onAddMedia() })
+                leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null) }, onClick = { adding = false; onAddMedia() })
             DropdownMenuItem(text = { Text(t("Entire albums", "Album utuh")) },
                 leadingIcon = { RayaIcon(R.drawable.raya_smart_album, null) }, onClick = { adding = false; onFolders() })
         }
     }
     Box {
-        IconButton(onClick = { more = true }) { RayaIcon(R.drawable.ic_more_vert, t("Collection options", "Opsi koleksi")) }
+        IconButton(onClick = { more = true }) { RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Collection options", "Opsi koleksi")) }
         DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
             DropdownMenuItem(text = { Text(t("Rename", "Ubah nama")) }, onClick = { more = false; onRename() })
             DropdownMenuItem(text = { Text(t("Delete collection", "Hapus koleksi")) }, onClick = { more = false; onDelete() })

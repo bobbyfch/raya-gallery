@@ -25,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,8 +39,7 @@ import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.SelectionAction
 import com.limaraya.raya.ui.components.SelectionBarState
 import com.limaraya.raya.ui.components.ShareSheet
-import com.limaraya.raya.ui.components.rememberMediaRequestLauncher
-import com.limaraya.raya.ui.components.trashRequest
+import com.limaraya.raya.ui.components.rememberGalleryDeletion
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,18 +59,15 @@ fun CollectionScreen(
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
-    val context = LocalContext.current
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     BackHandler(enabled = selected.isNotEmpty()) { vm.clearSelection() }
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     var shareItems by remember { mutableStateOf<List<MediaItem>?>(null) }
-    val launchRequest = rememberMediaRequestLauncher { ok ->
-        if (ok) {
-            vm.clearSelection()
-            vm.reload()
-        }
-    }
+    val deleteItems = rememberGalleryDeletion(prefs.settings, { complete ->
+        if (complete) vm.clearSelection()
+        vm.reload()
+    })
     val selectedItems = remember(items, selected) { vm.selectedItems(items) }
 
     Column(Modifier.fillMaxSize()) {
@@ -83,7 +78,7 @@ fun CollectionScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                RayaIcon(R.drawable.ic_arrow_back, contentDescription = t("Back", "Kembali"))
+                RayaIcon(R.drawable.ic_raya_arrow_left_regular, contentDescription = t("Back", "Kembali"))
             }
             Column {
                 Text(
@@ -129,7 +124,7 @@ fun CollectionScreen(
                         EmptyState(
                             title = emptyTitle,
                             message = emptyMessage,
-                            icon = collectionAction?.icon ?: R.drawable.ic_photo,
+                            icon = collectionAction?.icon ?: R.drawable.ic_raya_image_regular,
                         )
                     },
                 )
@@ -143,19 +138,15 @@ fun CollectionScreen(
                         onClose = vm::clearSelection,
                         actions = listOfNotNull(
                             SelectionAction(
-                                SelectionActionId.Bagikan, R.drawable.ic_share,
+                                SelectionActionId.Bagikan, R.drawable.ic_raya_share_network_regular,
                                 t("Share", "Bagikan"),
                             ) { shareItems = selectedItems },
                             collectionAction,
                             SelectionAction(
-                                SelectionActionId.Hapus, R.drawable.ic_delete,
-                                t("Move to Trash", "Ke Sampah"), destructive = true,
+                                SelectionActionId.Hapus, R.drawable.ic_raya_trash_regular,
+                                t("Delete", "Hapus"), destructive = true,
                             ) {
-                                launchRequest(
-                                    trashRequest(
-                                        context, selectedItems, trash = true,
-                                    ),
-                                )
+                                deleteItems(selectedItems)
                             },
                             SelectionAction(
                                 SelectionActionId.PilihSemua,

@@ -121,6 +121,7 @@ fun CleanupScreen(
     items: List<MediaItem>,
     onBack: () -> Unit,
     onChanged: () -> Unit,
+    allowTrash: Boolean = true,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -455,7 +456,14 @@ fun CleanupScreen(
                 subtitle = formatSize(selectedSize),
                 actions = listOf(
                     SelectionAction(SelectionActionId.Hapus, R.drawable.ic_check, t("Review", "Tinjau")) {
-                        reviewedKeys = cleanupTrashBatch(selectedItems.map { it.key }, selectedKeys, protectedKeys)
+                        if (allowTrash) {
+                            reviewedKeys = cleanupTrashBatch(selectedItems.map { it.key }, selectedKeys, protectedKeys)
+                        } else {
+                            scanMessage = t(
+                                "Turn on Android Trash to clean up without deleting permanently.",
+                                "Aktifkan Sampah Android untuk bersih-bersih tanpa hapus permanen.",
+                            )
+                        }
                     },
                 ),
             ),
@@ -499,7 +507,7 @@ fun CleanupScreen(
             },
             confirmButton = {
                 TextButton(
-                    enabled = reviewed.isNotEmpty() && sentToTrash.isEmpty(),
+                    enabled = allowTrash && reviewed.isNotEmpty() && sentToTrash.isEmpty(),
                     onClick = {
                         try {
                             val request = trashRequest(context, reviewed, trash = true)

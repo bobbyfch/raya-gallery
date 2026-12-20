@@ -7,18 +7,19 @@ import com.limaraya.raya.ui.components.backdropSource
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.limaraya.raya.ui.components.ScrollAwayHeader
+import com.limaraya.raya.ui.components.rememberHeaderScrollState
 import com.limaraya.raya.data.t
 
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,8 +31,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,18 +40,15 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
@@ -81,8 +77,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
@@ -94,9 +88,6 @@ import com.limaraya.raya.data.AlbumSort
 import com.limaraya.raya.data.AlbumOrderEntry
 import com.limaraya.raya.data.sortedAlbumIds
 import com.limaraya.raya.data.MediaItem
-import com.limaraya.raya.data.ItemMeta
-import com.limaraya.raya.data.SmartAlbum
-import com.limaraya.raya.data.evalSmartAlbum
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.hapticType
@@ -109,26 +100,20 @@ import com.limaraya.raya.ui.components.SelectionAction
 import com.limaraya.raya.ui.components.SelectionBarState
 import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.ShareSheet
-import com.limaraya.raya.ui.components.deleteRequest
+import com.limaraya.raya.ui.components.rememberGalleryDeletion
 import com.limaraya.raya.ui.components.rememberMediaRequestLauncher
 import com.limaraya.raya.ui.components.trashRequest
-import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AlbumsScreen(
     vm: RayaViewModel,
-    visibleLibraryItems: List<MediaItem>,
     onOpenAlbum: (Long) -> Unit,
-    onOpenVault: () -> Unit,
     onAddAlbumToVault: ((Album) -> Unit)? = null,
-    onOpenViewer: (List<MediaItem>, MediaItem) -> Unit = { _, _ -> },
-    onSlideshow: (List<MediaItem>) -> Unit = {},
 ) {
     val albums by vm.albums.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
@@ -145,16 +130,6 @@ fun AlbumsScreen(
     var creatingDeviceAlbum by rememberSaveable { mutableStateOf(false) }
     var organizingFolders by rememberSaveable { mutableStateOf(false) }
     var organizerTarget by remember { mutableStateOf<SelectionFolder?>(null) }
-    val smartAlbums by vm.smartAlbums.collectAsStateWithLifecycle()
-    val itemMeta by vm.itemMeta.collectAsStateWithLifecycle()
-    var editedSmart by remember { mutableStateOf<SmartAlbum?>(null) }
-    var openSmartId by rememberSaveable { mutableStateOf<String?>(null) }
-    var deleteSmartId by rememberSaveable { mutableStateOf<String?>(null) }
-    val startSmart: (SmartAlbumTemplate?) -> Unit = { template ->
-        editedSmart = SmartAlbum(
-            UUID.randomUUID().toString(), template?.title.orEmpty(), template?.query.orEmpty(),
-        )
-    }
     val sorted = remember(albums, prefs.albumSort, prefs.albumOrder) {
         val byId = albums.associateBy(Album::bucketId)
         val entries = albums.map { album ->
@@ -209,7 +184,6 @@ fun AlbumsScreen(
         val onTogglePin = remember(vm) { { bucketId: Long -> vm.togglePinAlbum(bucketId) } }
         val onToggleHide = remember(vm) { { bucketId: Long -> vm.toggleHideAlbum(bucketId) } }
 
-        val smartColumns = if (albumWidth >= 600 && density.fontScale <= 1.3f) 2 else 1
         val orderedMode = prefs.albumSort == AlbumSort.Custom
         fun keyId(key: Any): Long? = when (key) {
             is Long -> key
@@ -244,10 +218,11 @@ fun AlbumsScreen(
         }
 
         val topBackdrop = rememberBackdropState()
+        val header = rememberHeaderScrollState()
         val refreshState = rememberPullToRefreshState()
         var topPx by remember { mutableStateOf(0) }
-        val topGap = if (topPx == 0) 74.dp else with(density) { topPx.toDp() } + 16.dp
-        Box(Modifier.fillMaxSize()) {
+        val topGap = if (topPx == 0) 74.dp else with(density) { topPx.toDp() } + 6.dp
+        Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(header)) {
             val coldLoading = loading && albums.isEmpty() && emptyCreatedFolders.isEmpty()
             if (coldLoading) {
                 GalleryLoading(Modifier.fillMaxSize().padding(top = topGap, bottom = 104.dp),
@@ -301,36 +276,11 @@ fun AlbumsScreen(
                             color = MaterialTheme.colorScheme.surfaceContainer,
                         ) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                RayaIcon(R.drawable.ic_photo_album, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                                RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                                 Text(folder.label, style = MaterialTheme.typography.titleSmall,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(t("Empty folder", "Folder kosong"), style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                    if (prefs.settings.showSmartAlbums && smartAlbums.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "smart-header") {
-                            AlbumSectionTitle(t("Smart albums", "Album pintar"))
-                        }
-                        items(
-                            smartAlbums.chunked(smartColumns),
-                            key = { batch -> "smart-${batch.first().id}" },
-                            span = { GridItemSpan(maxLineSpan) },
-                        ) { batch ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                batch.forEach { smart ->
-                                    androidx.compose.runtime.key(smart.id) {
-                                        SmartAlbumTile(
-                                            smart = smart,
-                                            modifier = Modifier.weight(1f),
-                                            onOpen = { openSmartId = smart.id },
-                                            onEdit = { editedSmart = smart },
-                                            onDelete = { deleteSmartId = smart.id },
-                                        )
-                                    }
-                                }
-                                repeat(smartColumns - batch.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
                     }
@@ -350,37 +300,37 @@ fun AlbumsScreen(
                     }
                 }
             }
-            GlassSurface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
-                    .onSizeChanged { topPx = it.height },
-                cornerRadius = 27.dp, contentPadding = 4.dp,
-                backdrop = topBackdrop.takeUnless { prefs.settings.highContrast },
-                solid = prefs.settings.highContrast,
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            ScrollAwayHeader(header, forceVisible = coldLoading || dragPoint != null) {
+                GlassSurface(
+                    modifier = Modifier.fillMaxWidth().onSizeChanged { topPx = it.height },
+                    cornerRadius = 0.dp, contentPadding = 4.dp, elevation = 0.dp,
+                    backdrop = topBackdrop.takeUnless { prefs.settings.highContrast },
+                    solid = prefs.settings.highContrast,
                 ) {
-                    Text(
-                        t("Albums", "Album"),
-                        Modifier.weight(1f).semantics { heading() },
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    IconButton(onClick = onOpenVault) {
-                        RayaIcon(R.drawable.ic_shield, t("Vault", "Brankas"))
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            t("Albums", "Album"),
+                            Modifier.weight(1f).semantics { heading() },
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        AlbumSortMenu(
+                            selected = prefs.albumSort,
+                            onSelect = { sort -> vm.updatePrefs { it.setAlbumSort(sort) } },
+                            onOrganize = { organizerTarget = null; organizingFolders = true },
+                        )
+                        IconButton(onClick = { creatingDeviceAlbum = true }) {
+                            RayaIcon(R.drawable.ic_raya_plus_light, t("New album", "Album baru"))
+                        }
                     }
-                    AlbumSortMenu(
-                        selected = prefs.albumSort,
-                        onSelect = { sort -> vm.updatePrefs { it.setAlbumSort(sort) } },
-                        onOrganize = { organizerTarget = null; organizingFolders = true },
-                    )
-                    AlbumCreateMenu(prefs.settings.showSmartAlbums, { creatingDeviceAlbum = true }, startSmart)
                 }
+
             }
         }
     }
-
     if (creatingDeviceAlbum) CreateDeviceAlbumSheet(
         onDismiss = { creatingDeviceAlbum = false },
         onCreated = { folder ->
@@ -396,77 +346,7 @@ fun AlbumsScreen(
         onChanged = { vm.reload() },
         initialTarget = organizerTarget,
     )
-    val currentSmart = smartAlbums.firstOrNull { it.id == openSmartId }
-    currentSmart?.let { smart ->
-        SmartAlbumContents(
-            smart = smart,
-            allItems = visibleLibraryItems,
-            itemMeta = itemMeta,
-            onDismiss = { openSmartId = null },
-            onEdit = { editedSmart = smart },
-            onDelete = { deleteSmartId = smart.id },
-            onOpen = { results, item ->
-                openSmartId = null
-                onOpenViewer(results, item)
-            },
-            onSlideshow = { results ->
-                openSmartId = null
-                onSlideshow(results)
-            },
-        )
-    }
-    editedSmart?.let { draft ->
-        androidx.compose.runtime.key(draft.id) {
-            SmartAlbumEditor(
-                draft = draft,
-                editing = smartAlbums.any { it.id == draft.id },
-                allItems = visibleLibraryItems,
-                itemMeta = itemMeta,
-                onDismiss = { editedSmart = null },
-                onSave = {
-                    vm.saveSmartAlbum(it)
-                    editedSmart = null
-                },
-            )
-        }
-    }
-    smartAlbums.firstOrNull { it.id == deleteSmartId }?.let { smart ->
-        AlertDialog(
-            onDismissRequest = { deleteSmartId = null },
-            title = { Text(t("Delete smart album?", "Hapus album pintar?")) },
-            text = { Text(t("Photos and videos stay on your device.", "Foto dan video tetap ada di perangkat.")) },
-            dismissButton = { TextButton(onClick = { deleteSmartId = null }) { Text(t("Cancel", "Batal")) } },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (openSmartId == smart.id) openSmartId = null
-                    deleteSmartId = null
-                    vm.deleteSmartAlbum(smart.id)
-                }) { Text(t("Delete", "Hapus"), color = MaterialTheme.colorScheme.error) }
-            },
-        )
-    }
 }
-
-private enum class SmartAlbumTemplate(val query: String) {
-    RecentVideos("video minggu ini"), Screenshots("screenshot"), LargeFiles(">50mb");
-
-    val title: String
-        get() = when (this) {
-            RecentVideos -> t("Last 7 days · Videos", "7 hari terakhir · Video")
-            Screenshots -> t("Screenshots", "Tangkapan layar")
-            LargeFiles -> t("50 MB or more", "Minimal 50 MB")
-        }
-
-    val icon: Int
-        get() = when (this) {
-            RecentVideos -> R.drawable.ic_movie
-            Screenshots -> R.drawable.ic_screenshot_monitor
-            LargeFiles -> R.drawable.ic_photo_album
-        }
-}
-
-private fun displaySmartRule(query: String): String =
-    SmartAlbumTemplate.entries.firstOrNull { query.equals(it.query, ignoreCase = true) }?.title ?: query
 
 @Composable
 private fun AlbumSectionTitle(title: String, modifier: Modifier = Modifier) {
@@ -486,7 +366,7 @@ private fun AlbumSortMenu(selected: AlbumSort, onSelect: (AlbumSort) -> Unit, on
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }, modifier = Modifier.size(48.dp)) {
-            RayaIcon(R.drawable.ic_sort, t("Album options", "Opsi album"))
+            RayaIcon(R.drawable.ic_raya_sort_ascending_light, t("Album options", "Opsi album"))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
@@ -501,267 +381,10 @@ private fun AlbumSortMenu(selected: AlbumSort, onSelect: (AlbumSort) -> Unit, on
                 DropdownMenuItem(
                     text = { Text(sort.label) },
                     trailingIcon = if (sort == selected) {
-                        { RayaIcon(R.drawable.ic_check, t("Selected", "Terpilih")) }
+                        { RayaIcon(R.drawable.ic_raya_check_regular, t("Selected", "Terpilih")) }
                     } else null,
                     onClick = { expanded = false; onSelect(sort) },
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AlbumCreateMenu(showSmart: Boolean, onCreateFolder: () -> Unit, onCreate: (SmartAlbumTemplate?) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        FilledTonalIconButton(
-            onClick = { expanded = true },
-            modifier = Modifier.size(48.dp),
-        ) {
-            RayaIcon(R.drawable.raya_smart_add, t("New album", "Album baru"),
-                tint = MaterialTheme.colorScheme.onSecondaryContainer)
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(t("New device folder", "Folder baru di perangkat")) },
-                leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
-                onClick = { expanded = false; onCreateFolder() },
-            )
-            if (showSmart) {
-                HorizontalDivider()
-                DropdownMenuItem(
-                    text = { Text(t("New smart album", "Album pintar baru")) },
-                    leadingIcon = { RayaIcon(R.drawable.raya_smart_album, null) },
-                    onClick = { expanded = false; onCreate(null) },
-                )
-                androidx.compose.material3.HorizontalDivider()
-                SmartAlbumTemplate.entries.forEach { template ->
-                    DropdownMenuItem(
-                        text = { Text(template.title) },
-                        leadingIcon = { RayaIcon(template.icon, null) },
-                        onClick = { expanded = false; onCreate(template) },
-                    )
-                }
-            }
-
-        }
-    }
-}
-
-@Composable
-private fun SmartAlbumTile(
-    smart: SmartAlbum,
-    modifier: Modifier,
-    onOpen: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    var menu by remember { mutableStateOf(false) }
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                Modifier.weight(1f).heightIn(min = 68.dp).semantics {
-                    customActions = listOf(
-                        CustomAccessibilityAction(t("Edit album", "Edit album")) { onEdit(); true },
-                        CustomAccessibilityAction(t("Delete album", "Hapus album")) { onDelete(); true },
-                    )
-                }.combinedClickable(
-                    role = Role.Button,
-                    onLongClickLabel = t("Album options", "Opsi album"),
-                    onLongClick = { menu = true },
-                    onClick = onOpen,
-                ).padding(vertical = 10.dp, horizontal = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RayaIcon(R.drawable.raya_smart_album, null, Modifier.size(24.dp),
-                    tint = MaterialTheme.colorScheme.primary)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(smart.name, style = MaterialTheme.typography.titleSmall,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(displaySmartRule(smart.query), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            Box { SmartAlbumMenu(menu, { menu = false }, onEdit, onDelete) }
-        }
-    }
-}
-
-@Composable
-private fun SmartAlbumMenu(
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    onSlideshow: (() -> Unit)? = null,
-) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(
-            text = { Text(t("Edit album", "Edit album")) },
-            leadingIcon = { RayaIcon(R.drawable.ic_tune, null) },
-            onClick = { onDismiss(); onEdit() },
-        )
-        if (onSlideshow != null) {
-            DropdownMenuItem(
-                text = { Text(t("Slideshow", "Tayangan foto")) },
-                leadingIcon = { RayaIcon(R.drawable.ic_slideshow, null) },
-                onClick = { onDismiss(); onSlideshow() },
-            )
-        }
-        DropdownMenuItem(
-            text = { Text(t("Delete album", "Hapus album")) },
-            leadingIcon = { RayaIcon(R.drawable.ic_delete, null) },
-            onClick = { onDismiss(); onDelete() },
-        )
-    }
-}
-
-@Composable
-private fun SmartAlbumEditor(
-    draft: SmartAlbum,
-    editing: Boolean,
-    allItems: List<MediaItem>,
-    itemMeta: Map<String, ItemMeta>,
-    onDismiss: () -> Unit,
-    onSave: (SmartAlbum) -> Unit,
-) {
-    var name by rememberSaveable { mutableStateOf(draft.name) }
-    var query by rememberSaveable { mutableStateOf(draft.query) }
-    val rule = query.trim()
-    val count by produceState<Int?>(null, rule, allItems, itemMeta) {
-        value = null
-        if (rule.isNotBlank()) {
-            delay(250)
-            value = withContext(Dispatchers.Default) { evalSmartAlbum(rule, allItems, itemMeta).size }
-        }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (editing) t("Edit album", "Edit album") else t("New smart album", "Album pintar baru")) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = name, onValueChange = { name = it.take(100) },
-                    label = { Text(t("Name", "Nama")) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it.take(250) },
-                    label = { Text(t("Search rule", "Filter pencarian")) }, singleLine = true,
-                    placeholder = { Text(t("e.g. screenshot or >50mb", "Mis. screenshot atau >50mb")) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    count?.let { t("$it matching items", "$it item cocok") }
-                        ?: if (rule.isNotBlank()) t("Checking…", "Memeriksa…")
-                        else t("Matches update automatically.", "Hasil diperbarui otomatis."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = rule.isNotBlank() && name.isNotBlank(),
-                onClick = { onSave(draft.copy(name = name.trim(), query = rule)) },
-            ) { Text(t("Save", "Simpan")) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) } },
-    )
-}
-
-@Composable
-private fun SmartAlbumContents(
-    smart: SmartAlbum,
-    allItems: List<MediaItem>,
-    itemMeta: Map<String, ItemMeta>,
-    onDismiss: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    onOpen: (List<MediaItem>, MediaItem) -> Unit,
-    onSlideshow: (List<MediaItem>) -> Unit,
-) {
-    var menu by remember { mutableStateOf(false) }
-    val revision = remember(smart.query, allItems, itemMeta) { Any() }
-    val latest by produceState<Pair<Any, List<MediaItem>>?>(null, revision) {
-        value = withContext(Dispatchers.Default) { revision to evalSmartAlbum(smart.query, allItems, itemMeta) }
-    }
-    val output = latest?.takeIf { it.first === revision }?.second
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
-    ) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onDismiss) {
-                        RayaIcon(R.drawable.ic_arrow_back, t("Back", "Kembali"))
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(smart.name, Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(displaySmartRule(smart.query),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    Box {
-                        IconButton(onClick = { menu = true }) {
-                            RayaIcon(R.drawable.ic_tune, t("Album options", "Opsi album"))
-                        }
-                        SmartAlbumMenu(
-                            menu, { menu = false }, onEdit, onDelete,
-                            onSlideshow = output?.takeIf { it.isNotEmpty() }?.let { items ->
-                                { onSlideshow(items) }
-                            },
-                        )
-                    }
-                }
-                val results = output
-                if (results == null) {
-                    GalleryLoading(Modifier.weight(1f).fillMaxWidth(), t("Finding album contents", "Memuat isi album"))
-                } else if (results.isEmpty()) {
-                    EmptyState(
-                        title = t("No matches yet", "Belum ada yang cocok"),
-                        message = t("Edit the search rule to include more.", "Edit filter untuk menampilkan lebih banyak."),
-                        icon = R.drawable.raya_smart_album,
-                    )
-                } else {
-                    val thumbnailPx = with(LocalDensity.current) { 128.dp.roundToPx() }
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                        LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = 104.dp),
-                            modifier = Modifier.widthIn(max = 1080.dp).fillMaxSize(),
-                            contentPadding = PaddingValues(8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            items(results, key = { it.key }) { item ->
-                                MediaThumb(
-                                    item = item,
-                                    modifier = Modifier.fillMaxWidth().aspectRatio(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(role = Role.Button) { onOpen(results, item) },
-                                    contentDescription = item.name,
-                                    cornerRadius = 8,
-                                    sizePx = thumbnailPx,
-                                )
-                            }
-                        }
-                    }
-                }
             }
         }
     }
@@ -884,7 +507,7 @@ private fun AlbumCell(
                 ) {
                     Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
                         RayaIcon(
-                            if (pin) R.drawable.ic_push_pin else R.drawable.ic_visibility_off,
+                            if (pin) R.drawable.ic_raya_push_pin_fill else R.drawable.ic_visibility_off,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                             tint = if (pin) MaterialTheme.colorScheme.onPrimaryContainer
@@ -897,7 +520,7 @@ private fun AlbumCell(
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
                         text = { Text(togglePinLabel) },
-                        leadingIcon = { RayaIcon(R.drawable.ic_push_pin, null) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_raya_push_pin_fill, null) },
                         onClick = { onTogglePin(id); menu = false },
                     )
                     DropdownMenuItem(
@@ -943,7 +566,6 @@ fun AlbumDetailScreen(
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
-    val context = LocalContext.current
     val albums by vm.albums.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
@@ -956,12 +578,10 @@ fun AlbumDetailScreen(
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     var showAlbumActions by remember { mutableStateOf(false) }
     var shareItems by remember { mutableStateOf<List<MediaItem>?>(null) }
-    val launchRequest = rememberMediaRequestLauncher { ok ->
-        if (ok) {
-            vm.clearSelection()
-            vm.reload()
-        }
-    }
+    val deleteItems = rememberGalleryDeletion(prefs.settings, { complete ->
+        if (complete) vm.clearSelection()
+        vm.reload()
+    })
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -971,7 +591,7 @@ fun AlbumDetailScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                RayaIcon(R.drawable.ic_arrow_back, contentDescription = t("Back", "Kembali"))
+                RayaIcon(R.drawable.ic_raya_arrow_left_regular, contentDescription = t("Back", "Kembali"))
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -989,7 +609,7 @@ fun AlbumDetailScreen(
             if (selected.isEmpty() && items.isNotEmpty()) {
                 Box {
                     IconButton(onClick = { showAlbumActions = true }) {
-                        RayaIcon(R.drawable.ic_more_vert, t("Album actions", "Aksi album"))
+                        RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Album actions", "Aksi album"))
                     }
                     DropdownMenu(expanded = showAlbumActions, onDismissRequest = { showAlbumActions = false }) {
                         DropdownMenuItem(
@@ -1057,12 +677,12 @@ fun AlbumDetailScreen(
                         onClose = vm::clearSelection,
                         actions = listOf(
                             SelectionAction(
-                                SelectionActionId.Bagikan, R.drawable.ic_share,
+                                SelectionActionId.Bagikan, R.drawable.ic_raya_share_network_regular,
                                 t("Share", "Bagikan"),
                             ) { shareItems = selectedItems },
                             SelectionAction(
                                 SelectionActionId.Favorit,
-                                R.drawable.ic_favorite, t("Favorites", "Favorit"),
+                                R.drawable.ic_raya_heart_fill, t("Favorites", "Favorit"),
                             ) {
                                 vm.setFavoritesFor(selectedItems, favorite = true)
                                 vm.clearSelection()
@@ -1075,15 +695,9 @@ fun AlbumDetailScreen(
                                 vm.clearSelection()
                             },
                             SelectionAction(
-                                SelectionActionId.Hapus, R.drawable.ic_delete,
-                                t("Move to Trash", "Ke Sampah"), destructive = true,
-                            ) {
-                                launchRequest(
-                                    trashRequest(
-                                        context, selectedItems, trash = true,
-                                    ),
-                                )
-                            },
+                                SelectionActionId.Hapus, R.drawable.ic_raya_trash_regular,
+                                t("Delete", "Hapus"), destructive = true,
+                            ) { deleteItems(selectedItems) },
                             SelectionAction(
                                 SelectionActionId.PilihSemua,
                                 R.drawable.ic_done_all, t("Select all", "Pilih semua"),
@@ -1143,13 +757,17 @@ fun TrashScreen(
     val selected by vm.selected.collectAsStateWithLifecycle()
     BackHandler(enabled = selected.isNotEmpty()) { vm.clearSelection() }
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
-    var confirmEmpty by remember { mutableStateOf(false) }
     val launchRequest = rememberMediaRequestLauncher { ok ->
         if (ok) {
             vm.clearSelection()
             vm.reload()
         }
     }
+
+    val deleteItems = rememberGalleryDeletion(prefs.settings, { complete ->
+        if (complete) vm.clearSelection()
+        vm.reload()
+    }, forcePermanent = true)
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -1159,24 +777,18 @@ fun TrashScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                RayaIcon(R.drawable.ic_arrow_back, contentDescription = t("Back", "Kembali"))
+                RayaIcon(R.drawable.ic_raya_arrow_left_regular, contentDescription = t("Back", "Kembali"))
             }
             Column(Modifier.weight(1f)) {
                 Text(t("Trash", "Sampah"), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    t("Android permanently deletes items automatically (±30 days)", "Item dihapus permanen otomatis oleh Android (±30 hari)"),
+                    t("Android sets how long items stay here.", "Android menentukan berapa lama item disimpan."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (trashed.isNotEmpty()) {
-                TextButton(onClick = {
-                    if (prefs.settings.confirmPermanentDelete) {
-                        confirmEmpty = true
-                    } else if (trashed.isNotEmpty()) {
-                        launchRequest(deleteRequest(context, trashed))
-                    }
-                }) {
+                TextButton(onClick = { deleteItems(trashed) }) {
                     Text(t("Empty", "Kosongkan"))
                 }
             }
@@ -1241,7 +853,7 @@ fun TrashScreen(
                         actions = listOf(
                             SelectionAction(
                                 SelectionActionId.Pulihkan,
-                                R.drawable.ic_restore_from_trash, t("Restore", "Pulihkan"),
+                                R.drawable.ic_raya_arrow_counter_clockwise_regular, t("Restore", "Pulihkan"),
                             ) {
                                 launchRequest(
                                     trashRequest(context, chosen, trash = false),
@@ -1252,7 +864,7 @@ fun TrashScreen(
                                 R.drawable.ic_delete_forever, t("Delete forever", "Hapus permanen"),
                                 destructive = true,
                             ) {
-                                launchRequest(deleteRequest(context, chosen))
+                                deleteItems(chosen)
                             },
                             SelectionAction(
                                 SelectionActionId.PilihSemua,
@@ -1269,35 +881,5 @@ fun TrashScreen(
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             )
         }
-    }
-
-    if (confirmEmpty) {
-        AlertDialog(
-            onDismissRequest = { confirmEmpty = false },
-            title = { Text(t("Empty trash?", "Kosongkan sampah?")) },
-            text = {
-                Text(
-                    t(
-                        "${trashed.size} items will be deleted permanently " +
-                            "and cannot be undone.",
-                        "${trashed.size} item akan dihapus permanen dan " +
-                            "tidak bisa dikembalikan.",
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmEmpty = false
-                        if (trashed.isNotEmpty()) {
-                            launchRequest(deleteRequest(context, trashed))
-                        }
-                    },
-                ) { Text(t("Delete permanently", "Hapus permanen")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmEmpty = false }) { Text(t("Cancel", "Batal")) }
-            },
-        )
     }
 }

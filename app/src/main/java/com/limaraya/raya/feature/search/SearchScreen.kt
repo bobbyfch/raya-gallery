@@ -57,8 +57,7 @@ import com.limaraya.raya.ui.components.SelectionAction
 import com.limaraya.raya.ui.components.SelectionBarState
 import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.ShareSheet
-import com.limaraya.raya.ui.components.rememberMediaRequestLauncher
-import com.limaraya.raya.ui.components.trashRequest
+import com.limaraya.raya.ui.components.rememberGalleryDeletion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -151,27 +150,25 @@ fun SearchScreen(
     val selectedInResults = remember(ready, results, selected) {
         if (ready && selected.isNotEmpty()) results.filter { it.key in selected } else emptyList()
     }
-    val launchRequest = rememberMediaRequestLauncher { ok ->
-        if (ok) {
-            vm.clearSelection()
-            vm.reload()
-        }
-    }
+    val deleteItems = rememberGalleryDeletion(prefs.settings, { complete ->
+        if (complete) vm.clearSelection()
+        vm.reload()
+    })
 
     // Seleksi hasil cari bermorph di bar bawah tunggal Home.
     val latestOnSlideshow by rememberUpdatedState(onSlideshow)
     val latestOnCollage by rememberUpdatedState(onCollage)
-    val selectionActions = remember(vm, context, launchRequest, generation) {
+    val selectionActions = remember(vm, context, deleteItems, generation) {
         listOf(
             SelectionAction(
-                SelectionActionId.Bagikan, R.drawable.ic_share, t("Share", "Bagikan"),
+                SelectionActionId.Bagikan, R.drawable.ic_raya_share_network_regular, t("Share", "Bagikan"),
             ) {
                 currentResults()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
                     shareItems = PresentationSnapshot(generation, it)
                 }
             },
             SelectionAction(
-                SelectionActionId.Favorit, R.drawable.ic_favorite, t("Favorites", "Favorit"),
+                SelectionActionId.Favorit, R.drawable.ic_raya_heart_fill, t("Favorites", "Favorit"),
             ) {
                 currentResults()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
                     vm.setFavoritesFor(it, favorite = true)
@@ -187,11 +184,11 @@ fun SearchScreen(
                 }
             },
             SelectionAction(
-                SelectionActionId.Hapus, R.drawable.ic_delete, t("Delete", "Hapus"),
+                SelectionActionId.Hapus, R.drawable.ic_raya_trash_regular, t("Delete", "Hapus"),
                 destructive = true,
             ) {
                 currentResults()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
-                    launchRequest(trashRequest(context, it, trash = true))
+                    deleteItems(it)
                 }
             },
             SelectionAction(
@@ -242,7 +239,7 @@ fun SearchScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             NativeIconAction(
-                R.drawable.ic_arrow_back, t("Back", "Kembali"),
+                R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali"),
                 onClick = ::handleBack,
             )
             Text(
@@ -265,7 +262,7 @@ fun SearchScreen(
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { changeQuery("") }) {
-                        RayaIcon(R.drawable.ic_close, contentDescription = t("Clear", "Bersihkan"))
+                        RayaIcon(R.drawable.ic_raya_x_regular, contentDescription = t("Clear", "Bersihkan"))
                     }
                 }
             },
@@ -305,7 +302,7 @@ fun SearchScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             NativeIconAction(
-                                R.drawable.ic_delete, t("Clear search history", "Hapus riwayat pencarian"),
+                                R.drawable.ic_raya_trash_regular, t("Clear search history", "Hapus riwayat pencarian"),
                                 onClick = vm::clearSearchHistory,
                             )
                         }

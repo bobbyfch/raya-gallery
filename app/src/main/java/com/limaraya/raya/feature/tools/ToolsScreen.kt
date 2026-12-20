@@ -67,12 +67,12 @@ import com.limaraya.raya.ui.components.pressScale
 
 @DrawableRes
 private fun toolIcon(tool: ToolEntry): Int = when (tool) {
-    ToolEntry.Collage -> R.drawable.ic_dashboard
-    ToolEntry.Compress -> R.drawable.ic_raya_compress
-    ToolEntry.PasteTone -> R.drawable.ic_native_copy
-    ToolEntry.Cleanup -> R.drawable.ic_cleaning
-    ToolEntry.OrganizeFolders -> R.drawable.ic_native_move
-    ToolEntry.PrivacyScan -> R.drawable.ic_verified_user
+    ToolEntry.Collage -> R.drawable.ic_raya_layout_light
+    ToolEntry.Compress -> R.drawable.ic_raya_arrows_in_light
+    ToolEntry.PasteTone -> R.drawable.ic_raya_copy_light
+    ToolEntry.Cleanup -> R.drawable.ic_raya_broom_light
+    ToolEntry.OrganizeFolders -> R.drawable.ic_raya_folder_simple_plus_light
+    ToolEntry.PrivacyScan -> R.drawable.ic_raya_shield_check_light
 }
 
 @Composable
@@ -217,7 +217,7 @@ fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
             ) {
                 Text(t("Privacy scan", "Cek privasi"), Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.titleLarge)
-                IconButton(onClick = onDismiss) { RayaIcon(R.drawable.ic_close, close, Modifier.size(22.dp)) }
+                IconButton(onClick = onDismiss) { RayaIcon(R.drawable.ic_raya_x_regular, close, Modifier.size(22.dp)) }
             }
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),

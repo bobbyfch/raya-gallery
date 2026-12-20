@@ -93,6 +93,7 @@ import com.limaraya.raya.data.PrefsStore
 import com.limaraya.raya.data.ReleaseInfo
 import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.t
+import com.limaraya.raya.data.DeleteBehavior
 import com.limaraya.raya.data.MediaAccess
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.visibleLibrary
@@ -149,7 +150,6 @@ private sealed interface Route : NavKey {
     data object Archive : Route
     data object Viewer : Route
     data object Editor : Route
-    data object About : Route
     data object Settings : Route
     data object Vault : Route
     data object Cleanup : Route
@@ -615,10 +615,6 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                     RayaTab.Timeline -> TimelineScreen(
                                         vm = vm,
                                         onOpenViewer = ::openViewer,
-                                        onOpenSettings = {
-                                            backStack.add(Route.Settings)
-                                        },
-                                        onOpenAbout = { backStack.add(Route.About) },
                                         onOpenSearch = {
                                             vm.clearSelection()
                                             backStack.add(Route.Search)
@@ -646,13 +642,6 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                                 backStack.add(Route.Vault)
                                             }
                                         },
-                                        onOpenVault = {
-                                            vm.clearSelection()
-                                            backStack.add(Route.Vault)
-                                        },
-                                        onOpenViewer = ::openViewer,
-                                        onSlideshow = ::openSlideshow,
-                                        visibleLibraryItems = visibleItems,
                                     )
                                     RayaTab.Tools -> ToolsScreen(
                                         vm = vm,
@@ -668,6 +657,14 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                     )
                                     RayaTab.Collections -> CollectionsScreen(
                                         vm = vm,
+                                        visibleLibraryItems = visibleItems,
+                                        partialMediaAccess = access != MediaAccess.Full,
+                                        onOpenSlideshow = ::openSlideshow,
+                                        onOpenSettings = { backStack.add(Route.Settings) },
+                                        onOpenVault = {
+                                            vm.clearSelection()
+                                            backStack.add(Route.Vault)
+                                        },
                                         onOpenFavorites = {
                                             vm.clearSelection()
                                             backStack.add(Route.Favorites)
@@ -704,7 +701,6 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             order = prefs.settings.bottomBarOrder,
                             onOrderChange = { order -> vm.updateSettings { it.copy(bottomBarOrder = order) } },
                             selection = if (vmSelected.isEmpty()) null else selectionActions(selectionState, vmSelected),
-                            showLabels = prefs.settings.bottomBarLabels,
                             largeTargets = prefs.settings.largeTouchTargets,
                             hapticsEnabled = prefs.settings.haptics,
                             hapticIntensity = prefs.settings.hapticIntensity,
@@ -906,6 +902,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                     ) {
                         CleanupScreen(
                             items = visibleItems,
+                            allowTrash = prefs.settings.deleteBehavior == DeleteBehavior.AndroidTrash,
                             onBack = { pop() },
                             onChanged = { vm.reload() },
                         )
@@ -944,11 +941,6 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             onBack = { pop() },
                             onSaved = { vm.reload() },
                         )
-                    }
-                }
-                entry<Route.About> {
-                    Box(Modifier.fillMaxSize().statusBarsPadding()) {
-                        SettingsScreen(vm = vm, onBack = { pop() }, startInAbout = true)
                     }
                 }
                 entry<Route.Settings> {

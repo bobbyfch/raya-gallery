@@ -8,12 +8,12 @@ enum class RayaTab(val storageId: String) {
         get() = when (this) {
             Timeline -> "Timeline"
             Album -> t("Albums", "Album")
-            Collections -> t("Collections", "Koleksi")
+            Collections -> t("You", "Kamu")
             Tools -> t("Tools", "Alat")
         }
 }
 
-val DEFAULT_TAB_ORDER: List<RayaTab> = RayaTab.entries.toList()
+val DEFAULT_TAB_ORDER = listOf(RayaTab.Timeline, RayaTab.Album, RayaTab.Tools, RayaTab.Collections)
 
 internal fun normalizeTabOrder(order: List<RayaTab>): List<RayaTab> = (order + DEFAULT_TAB_ORDER).distinct()
 

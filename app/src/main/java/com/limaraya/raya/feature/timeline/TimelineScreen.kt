@@ -1,8 +1,6 @@
 package com.limaraya.raya.feature.timeline
 
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenu
 import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.GlassSurface
 import com.limaraya.raya.ui.components.rememberBackdropState
@@ -11,6 +9,10 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.limaraya.raya.ui.components.ScrollAwayHeader
+import com.limaraya.raya.ui.components.rememberHeaderScrollState
 import com.limaraya.raya.data.t
 
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -57,7 +59,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -84,8 +85,7 @@ import com.limaraya.raya.ui.components.RegisterSelection
 import com.limaraya.raya.ui.components.SelectionAction
 import com.limaraya.raya.ui.components.SelectionBarState
 import com.limaraya.raya.ui.components.ShareSheet
-import com.limaraya.raya.ui.components.rememberMediaRequestLauncher
-import com.limaraya.raya.ui.components.trashRequest
+import com.limaraya.raya.ui.components.rememberGalleryDeletion
 import java.time.ZoneId
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
@@ -97,8 +97,6 @@ import kotlinx.coroutines.withContext
 fun TimelineScreen(
     vm: RayaViewModel,
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenAbout: () -> Unit,
     onOpenSearch: () -> Unit,
     onSelectionChange: (SelectionBarState?) -> Unit = {},
     onSlideshow: (List<MediaItem>) -> Unit = {},
@@ -106,7 +104,6 @@ fun TimelineScreen(
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
-    val context = LocalContext.current
     val snapshot by vm.timelineSnapshot.collectAsStateWithLifecycle()
     val sourceItems by vm.items.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
@@ -120,7 +117,6 @@ fun TimelineScreen(
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
     var sortMenu by remember { mutableStateOf(false) }
-    var appMenu by remember { mutableStateOf(false) }
     var openStack by remember { mutableStateOf<PresentationSnapshot<String>?>(null) }
 
     val dateSorted = prefs.sortMode == SortMode.TanggalBaru || prefs.sortMode == SortMode.TanggalLama
@@ -191,12 +187,10 @@ fun TimelineScreen(
     val returnKey = vm.pendingReturnKey?.takeIf { interactionsReady }
         ?.let { key -> coverForHidden[key]?.takeUnless { it in exposed } ?: key }
 
-    val launchRequest = rememberMediaRequestLauncher { ok ->
-        if (ok) {
-            vm.clearSelection()
-            vm.reload()
-        }
-    }
+    val deleteItems = rememberGalleryDeletion(prefs.settings, { complete ->
+        if (complete) vm.clearSelection()
+        vm.reload()
+    })
 
     // Seleksi didaftarkan ke bar bawah tunggal di Home: bar yang sama
     // bermorph jadi selection bar, tidak ada bar kedua menumpuk.
@@ -218,17 +212,17 @@ fun TimelineScreen(
         .rememberUpdatedState(onSlideshow)
     val latestOnCollage by androidx.compose.runtime
         .rememberUpdatedState(onCollage)
-    val selectionActions = remember(vm, context, launchRequest, presentation) {
+    val selectionActions = remember(vm, deleteItems, presentation) {
         listOf(
             SelectionAction(
-                SelectionActionId.Bagikan, R.drawable.ic_share, t("Share", "Bagikan"),
+                SelectionActionId.Bagikan, R.drawable.ic_raya_share_network_regular, t("Share", "Bagikan"),
             ) {
                 currentItems()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
                     shareItems = PresentationSnapshot(presentation, it)
                 }
             },
             SelectionAction(
-                SelectionActionId.Favorit, R.drawable.ic_favorite, t("Favorites", "Favorit"),
+                SelectionActionId.Favorit, R.drawable.ic_raya_heart_fill, t("Favorites", "Favorit"),
             ) {
                 currentItems()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
                     vm.setFavoritesFor(it, favorite = true)
@@ -244,11 +238,11 @@ fun TimelineScreen(
                 }
             },
             SelectionAction(
-                SelectionActionId.Hapus, R.drawable.ic_delete, t("Delete", "Hapus"),
+                SelectionActionId.Hapus, R.drawable.ic_raya_trash_regular, t("Delete", "Hapus"),
                 destructive = true,
             ) {
                 currentItems()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
-                    launchRequest(trashRequest(context, it, trash = true))
+                    deleteItems(it)
                 }
             },
             SelectionAction(
@@ -294,10 +288,11 @@ fun TimelineScreen(
     )
 
     val topBackdrop = rememberBackdropState()
+    val header = rememberHeaderScrollState()
     val refreshState = rememberPullToRefreshState()
     var topPx by remember { mutableStateOf(0) }
-    val topGap = if (topPx == 0) 116.dp else with(LocalDensity.current) { topPx.toDp() } + 16.dp
-    Box(Modifier.fillMaxSize()) {
+    val topGap = if (topPx == 0) 116.dp else with(LocalDensity.current) { topPx.toDp() } + 6.dp
+    Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(header)) {
         Box(Modifier.fillMaxSize().backdropSource(topBackdrop)) {
             if ((loading || !sourceReady) && items.isEmpty()) {
                 GalleryLoading(Modifier.fillMaxSize().padding(top = topGap, bottom = 104.dp))
@@ -365,103 +360,87 @@ fun TimelineScreen(
                 }
             }
         }
-        GlassSurface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
-                .onSizeChanged { topPx = it.height },
-            cornerRadius = 27.dp, contentPadding = 4.dp,
-            backdrop = topBackdrop.takeUnless { prefs.settings.highContrast },
+        ScrollAwayHeader(header, forceVisible = selectedCount > 0 || (loading && items.isEmpty())) {
+            GlassSurface(
+                modifier = Modifier.fillMaxWidth().onSizeChanged { topPx = it.height },
+                cornerRadius = 0.dp, contentPadding = 4.dp, elevation = 0.dp,
+                backdrop = topBackdrop.takeUnless { prefs.settings.highContrast },
                 solid = prefs.settings.highContrast,
-        ) {
-            Column {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 2.dp, top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (prefs.settings.showMotif) {
-                        FlowerMotif(Modifier.size(30.dp))
-                        Spacer(Modifier.size(10.dp))
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Raya",
-                            style = MaterialTheme.typography.headlineMedium,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            if (sourceReady) t("${items.size} items", "${items.size} item")
-                            else t("Updating…", "Memperbarui…"),
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(onClick = onOpenSearch) {
-                        RayaIcon(R.drawable.ic_search, contentDescription = t("Search", "Cari"))
-                    }
-                    IconButton(onClick = { sortMenu = true }) {
-                        RayaIcon(R.drawable.ic_tune, contentDescription = t("Timeline options", "Tampilan Timeline"))
-                    }
-                    Box {
-                        IconButton(onClick = { appMenu = true }) {
-                            RayaIcon(R.drawable.ic_app_menu, contentDescription = t("App menu", "Menu aplikasi"))
+            ) {
+                Column {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 2.dp, top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (prefs.settings.showMotif) {
+                            FlowerMotif(Modifier.size(30.dp))
+                            Spacer(Modifier.size(10.dp))
                         }
-                        DropdownMenu(expanded = appMenu, onDismissRequest = { appMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text(t("Settings", "Pengaturan")) },
-                                leadingIcon = { RayaIcon(R.drawable.ic_settings, null) },
-                                onClick = { appMenu = false; onOpenSettings() },
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Raya",
+                                style = MaterialTheme.typography.headlineMedium,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                fontWeight = FontWeight.Bold,
                             )
-                            DropdownMenuItem(
-                                text = { Text(t("About Raya", "Tentang Raya")) },
-                                leadingIcon = { RayaIcon(R.drawable.ic_info, null) },
-                                onClick = { appMenu = false; onOpenAbout() },
+                            Text(
+                                if (sourceReady) t("${items.size} items", "${items.size} item")
+                                else t("Updating…", "Memperbarui…"),
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                    }
-                }
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    MediaFilter.entries.filterNot { it == MediaFilter.Favorit }.forEach { option ->
-                        val chipInteraction = remember(option) {
-                            androidx.compose.foundation.interaction
-                                .MutableInteractionSource()
+                        IconButton(onClick = onOpenSearch) {
+                            RayaIcon(R.drawable.ic_raya_magnifying_glass_light, contentDescription = t("Search", "Cari"))
                         }
-                        FilterChip(
-                            selected = filter == option,
-                            onClick = {
-                                if (filter != option) {
-                                    vm.clearSelection()
-                                    vm.setFilter(option)
-                                }
-                            },
-                            interactionSource = chipInteraction,
-                            modifier = Modifier.pressScale(chipInteraction),
-                            label = { Text(option.label) },
-                            leadingIcon = {
-                                RayaIcon(
-                                    when (option) {
-                                        MediaFilter.Semua -> R.drawable.ic_grid_view
-                                        MediaFilter.Foto -> R.drawable.ic_photo
-                                        MediaFilter.Video -> R.drawable.ic_movie
-                                        MediaFilter.Favorit -> R.drawable.ic_favorite
-                                        MediaFilter.Screenshot -> R.drawable.ic_screenshot_monitor
-                                    },
-                                    contentDescription = null,
-                                    modifier = Modifier.size(17.dp),
-                                )
-                            },
-                        )
+                        IconButton(onClick = { sortMenu = true }) {
+                            RayaIcon(R.drawable.ic_raya_sliders_horizontal_light, contentDescription = t("Timeline options", "Tampilan Timeline"))
+                        }
                     }
-                }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MediaFilter.entries.filterNot { it == MediaFilter.Favorit }.forEach { option ->
+                            val chipInteraction = remember(option) {
+                                androidx.compose.foundation.interaction
+                                    .MutableInteractionSource()
+                            }
+                            FilterChip(
+                                selected = filter == option,
+                                onClick = {
+                                    if (filter != option) {
+                                        vm.clearSelection()
+                                        vm.setFilter(option)
+                                    }
+                                },
+                                interactionSource = chipInteraction,
+                                modifier = Modifier.pressScale(chipInteraction),
+                                label = { Text(option.label) },
+                                leadingIcon = {
+                                    RayaIcon(
+                                        when (option) {
+                                            MediaFilter.Semua -> R.drawable.ic_grid_view
+                                            MediaFilter.Foto -> R.drawable.ic_raya_image_regular
+                                            MediaFilter.Video -> R.drawable.ic_movie
+                                            MediaFilter.Favorit -> R.drawable.ic_raya_heart_fill
+                                            MediaFilter.Screenshot -> R.drawable.ic_screenshot_monitor
+                                        },
+                                        contentDescription = null,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                },
+                            )
+                        }
+                    }
 
+                }
             }
         }
         if (sortMenu) {

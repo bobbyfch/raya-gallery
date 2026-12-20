@@ -89,7 +89,7 @@ internal fun EditorRecipeDialog(current: EditAdjustments, onApply: (EditAdjustme
                                 Text(recipe.name, modifier = Modifier.fillMaxWidth())
                             }
                             IconButton(onClick = { save(recipes.filterNot { it.name == recipe.name }) }, enabled = !saving) {
-                                RayaIcon(R.drawable.ic_delete, t("Remove recipe ${recipe.name}", "Hapus resep ${recipe.name}"))
+                                RayaIcon(R.drawable.ic_raya_trash_regular, t("Remove recipe ${recipe.name}", "Hapus resep ${recipe.name}"))
                             }
                         }
                     }

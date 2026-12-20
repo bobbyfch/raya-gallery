@@ -122,7 +122,8 @@ import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.ShareSheet
-import com.limaraya.raya.ui.components.deleteRequest
+import com.limaraya.raya.ui.components.rememberGalleryDeletion
+import com.limaraya.raya.data.DeleteBehavior
 import com.limaraya.raya.ui.components.openWith
 import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.rememberMediaRequestLauncher
@@ -256,6 +257,12 @@ fun ViewerScreen(
             onBack()
         }
     }
+
+    val deleteItem = rememberGalleryDeletion(prefs.settings, { complete ->
+        vm.reload()
+        if (complete) onBack()
+    }, forcePermanent = current.trashed)
+    val deletePermanently = prefs.settings.deleteBehavior == DeleteBehavior.Permanent
 
     val bgAlpha = (1f - (dismissOffset / 700f)).coerceIn(0.25f, 1f)
     val contentScale = (1f - (dismissOffset / 2400f)).coerceIn(0.82f, 1f)
@@ -404,7 +411,7 @@ fun ViewerScreen(
             ) {
                 IconButton(onClick = onBack) {
                     RayaIcon(
-                        R.drawable.ic_arrow_back,
+                        R.drawable.ic_raya_arrow_left_regular,
                         contentDescription = t("Back", "Kembali"),
                         tint = Color.White,
                     )
@@ -434,7 +441,7 @@ fun ViewerScreen(
                         vm.toggleFavorite(current)
                     }) {
                         RayaIcon(
-                            if (favorite) R.drawable.ic_favorite else R.drawable.ic_favorite_outline,
+                            if (favorite) R.drawable.ic_raya_heart_fill else R.drawable.ic_raya_heart_light,
                             contentDescription = if (favorite) {
                                 t("Remove from favorites", "Lepas favorit")
                             } else {
@@ -447,7 +454,7 @@ fun ViewerScreen(
                 Box {
                     IconButton(onClick = { showMenu = true }) {
                         RayaIcon(
-                            R.drawable.ic_more_vert,
+                            R.drawable.ic_raya_dots_three_vertical_light,
                             contentDescription = t("More options", "Opsi lain"),
                             tint = Color.White,
                         )
@@ -461,7 +468,7 @@ fun ViewerScreen(
                                 text = { Text(t("Edit photo", "Edit foto")) },
                                 leadingIcon = {
                                     RayaIcon(
-                                        R.drawable.ic_tune,
+                                        R.drawable.ic_raya_sliders_horizontal_regular,
                                         contentDescription = null,
                                         modifier = Modifier.size(19.dp),
                                     )
@@ -478,7 +485,7 @@ fun ViewerScreen(
                                 text = { Text(t("Set as wallpaper", "Jadikan wallpaper")) },
                                 leadingIcon = {
                                     RayaIcon(
-                                        R.drawable.ic_wallpaper,
+                                        R.drawable.ic_raya_device_mobile_light,
                                         contentDescription = null,
                                         modifier = Modifier.size(19.dp),
                                     )
@@ -492,7 +499,7 @@ fun ViewerScreen(
                         if (!current.isVideo && !current.trashed) {
                             DropdownMenuItem(
                                 text = { Text(t("Compress photo", "Kompres foto")) },
-                                leadingIcon = { RayaIcon(R.drawable.ic_raya_compress, null, Modifier.size(20.dp)) },
+                                leadingIcon = { RayaIcon(R.drawable.ic_raya_arrows_in_light, null, Modifier.size(20.dp)) },
                                 onClick = { showMenu = false; showCompress = current },
                             )
                         }
@@ -500,7 +507,7 @@ fun ViewerScreen(
                             text = { Text(t("Open with another app", "Buka dengan aplikasi lain")) },
                             leadingIcon = {
                                 RayaIcon(
-                                    R.drawable.ic_open_in_new,
+                                    R.drawable.ic_raya_arrow_square_out_regular,
                                     contentDescription = null,
                                     modifier = Modifier.size(19.dp),
                                 )
@@ -514,7 +521,7 @@ fun ViewerScreen(
                             text = { Text(t("Info & privacy traces", "Info & jejak privasi")) },
                             leadingIcon = {
                                 RayaIcon(
-                                    R.drawable.ic_info,
+                                    R.drawable.ic_raya_info_regular,
                                     contentDescription = null,
                                     modifier = Modifier.size(19.dp),
                                 )
@@ -564,12 +571,12 @@ fun ViewerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (current.trashed) {
-                            ViewerAction(R.drawable.ic_restore_from_trash, t("Restore", "Pulihkan"), Modifier.weight(1f)) {
+                            ViewerAction(R.drawable.ic_raya_arrow_counter_clockwise_regular, t("Restore", "Pulihkan"), Modifier.weight(1f)) {
                                 launchRequest(
                                     trashRequest(context, listOf(current), trash = false),
                                 )
                             }
-                            ViewerAction(R.drawable.ic_info, t("Info", "Info"), Modifier.weight(1f)) { showInfo = true }
+                            ViewerAction(R.drawable.ic_raya_info_regular, t("Info", "Info"), Modifier.weight(1f)) { showInfo = true }
                             ViewerAction(
                                 R.drawable.ic_delete_forever,
                                 t("Delete", "Hapus"),
@@ -577,13 +584,13 @@ fun ViewerScreen(
                                 actionLabel = t("Delete forever", "Hapus permanen"),
                                 tint = MaterialTheme.colorScheme.error,
                             ) {
-                                launchRequest(deleteRequest(context, listOf(current)))
+                                deleteItem(listOf(current))
                             }
                         } else {
-                            ViewerAction(R.drawable.ic_share, t("Share", "Bagikan"), Modifier.weight(1f)) {
+                            ViewerAction(R.drawable.ic_raya_share_network_regular, t("Share", "Bagikan"), Modifier.weight(1f)) {
                                 showShare = true
                             }
-                            ViewerAction(R.drawable.ic_tune, t("Edit", "Edit"), Modifier.weight(1f)) {
+                            ViewerAction(R.drawable.ic_raya_sliders_horizontal_regular, t("Edit", "Edit"), Modifier.weight(1f)) {
                                 if (current.isVideo) {
                                     showVideoEditor = current
                                 } else {
@@ -591,13 +598,13 @@ fun ViewerScreen(
                                     onOpenEditor()
                                 }
                             }
-                            ViewerAction(R.drawable.ic_info, t("Info", "Info"), Modifier.weight(1f)) { showInfo = true }
-                            ViewerAction(R.drawable.ic_delete, t("Trash", "Sampah"), Modifier.weight(1f),
-                                actionLabel = t("Move to Trash", "Pindahkan ke Sampah")) {
-                                launchRequest(
-                                    trashRequest(context, listOf(current), trash = true),
-                                )
-                            }
+                            ViewerAction(R.drawable.ic_raya_info_regular, t("Info", "Info"), Modifier.weight(1f)) { showInfo = true }
+                            ViewerAction(
+                                if (deletePermanently) R.drawable.ic_delete_forever else R.drawable.ic_raya_trash_regular,
+                                if (deletePermanently) t("Delete", "Hapus") else t("Trash", "Sampah"),
+                                Modifier.weight(1f),
+                                actionLabel = if (deletePermanently) t("Delete permanently", "Hapus permanen") else t("Move to Trash", "Pindahkan ke Sampah"),
+                            ) { deleteItem(listOf(current)) }
                         }
                     }
                 }
@@ -641,7 +648,7 @@ fun ViewerScreen(
             onToggleArchive = { vm.toggleArchived(current) },
             onDelete = {
                 showInfo = false
-                launchRequest(trashRequest(context, listOf(current), trash = true))
+                deleteItem(listOf(current))
             },
         )
     }
@@ -1466,7 +1473,7 @@ private fun VideoPage(
                         }
                     }) {
                         RayaIcon(
-                            if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow,
+                            if (playing) R.drawable.ic_raya_pause_regular else R.drawable.ic_raya_play_regular,
                             contentDescription = if (playing) t("Pause", "Jeda") else t("Play", "Putar"),
                             modifier = Modifier.size(34.dp),
                             tint = Color.White,
@@ -1504,7 +1511,7 @@ private fun VideoPage(
                         }
                     }) {
                         RayaIcon(
-                            R.drawable.ic_picture_in_picture_alt,
+                            R.drawable.ic_raya_picture_in_picture_regular,
                             contentDescription = t("Picture in picture", "Gambar dalam gambar"),
                             tint = Color.White,
                         )

@@ -201,6 +201,19 @@ class RayaSettingsTest {
     }
 
     @Test
+    fun `trash policy defaults safely and survives backup round trip`() {
+        val legacy = RayaSettings.fromMap(mapOf("confirmPermanentDelete" to "false"))
+        assertEquals(DeleteBehavior.AndroidTrash, legacy.deleteBehavior)
+        assertTrue(legacy.confirmMoveToTrash)
+        val updated = legacy.copy(deleteBehavior = DeleteBehavior.Permanent, confirmMoveToTrash = false)
+        assertEquals(updated, RayaSettings.fromMap(updated.toMap()))
+        assertEquals(DeleteBehavior.AndroidTrash, RayaSettings.fromMap(mapOf("deleteBehavior" to "LegacyUnknown")).deleteBehavior)
+        val reset = updated.resetSection(SettingsSection.Sampah)
+        assertTrue(reset.confirmMoveToTrash)
+        assertEquals(DeleteBehavior.AndroidTrash, reset.deleteBehavior)
+    }
+
+    @Test
     fun `semua field tercakup tepat satu bagian reset`() {
         val allKeys = RayaSettings().toMap().keys
         val sectionKeys = SettingsSection.entries.flatMap { it.keys }

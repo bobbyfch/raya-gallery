@@ -1951,7 +1951,7 @@ private fun VaultViewer(
                     Text(t("Restore", "Keluarkan"))
                 }
                 OutlinedButton(
-                    onClick = { if (confirmPermanentDelete) confirmDelete = true else onDelete() },
+                    onClick = { confirmDelete = true },
                     enabled = !busy,
                     modifier = Modifier.weight(1f),
                 ) {

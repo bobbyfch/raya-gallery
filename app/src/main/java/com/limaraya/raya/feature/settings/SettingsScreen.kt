@@ -103,6 +103,7 @@ import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaSettings
 import com.limaraya.raya.data.recommendedSettings
 import com.limaraya.raya.data.DeviceProfile
+import com.limaraya.raya.data.DeleteBehavior
 import com.limaraya.raya.data.SettingsSection
 import com.limaraya.raya.data.ShareFormat
 import com.limaraya.raya.data.ShareMode
@@ -201,9 +202,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         "ulang-video" to recommended.loopVideo,
         "haptic" to recommended.haptics,
         "filmstrip" to recommended.showFilmstrip,
-        "label-bilah-bawah" to recommended.bottomBarLabels,
         "motif-bunga" to recommended.showMotif,
-        "konfirmasi-hapus" to recommended.confirmPermanentDelete,
         "simpan-riwayat" to recommended.saveSearchHistory,
         "pencarian-lentur" to recommended.fuzzySearch,
     )
@@ -620,11 +619,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     null, s.badgeFormat,
                 ) { v -> upd { it.copy(badgeFormat = v) } },
                 switchRow(
-                    "label-bilah-bawah", t("Bottom bar labels", "Label bilah bawah"),
-                    "label bilah bawah bottom bar navigasi teks menu",
-                    t("Text under the main navigation icons.", "Teks di bawah ikon navigasi utama."), s.bottomBarLabels,
-                ) { v -> upd { it.copy(bottomBarLabels = v) } },
-                switchRow(
                     "motif-bunga", t("Limaraya flower motif", "Motif bunga Limaraya"),
                     "motif bunga limaraya dekorasi header kosong",
                     t("Five-petal flower accent in headers and empty states.", "Aksen bunga lima kelopak di header dan keadaan kosong."), s.showMotif,
@@ -933,28 +927,18 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         SectionDef(
             id = "organisasi",
             title = t("Organize & search", "Organisasi & pencarian"),
-            subtitle = t("Albums, trash, and history", "Album, sampah, dan riwayat"),
+            subtitle = t("Collections and history", "Koleksi dan riwayat"),
             icon = R.drawable.ic_photo_album,
             resetNote = t("Organize and search settings return to defaults. ", "Pengaturan organisasi dan pencarian kembali ke bawaan. ") +
                 t("Search history is not deleted.", "Riwayat pencarian tidak ikut dihapus."),
             onReset = { upd { it.resetSection(SettingsSection.Organisasi) } },
             rows = listOf(
                 switchRow(
-                    "album-pintar", t("Smart albums", "Album pintar"),
+                    "album-pintar", t("Automatic collections", "Koleksi otomatis"),
                     "album pintar smart favorit screenshot video otomatis",
-                    t("Automatic albums like Favorites, Videos, and Screenshots.", "Album otomatis seperti Favorit, Video, dan Screenshot."),
+                    t("Show rule-based collections in You.", "Tampilkan koleksi berbasis aturan di You."),
                     s.showSmartAlbums,
                 ) { v -> upd { it.copy(showSmartAlbums = v) } },
-                switchRow(
-                    "sisa-hari-sampah", t("Days left in trash", "Sisa hari di sampah"),
-                    "sisa hari sampah trash hapus permanen hitung mundur",
-                    null, s.trashShowDaysLeft,
-                ) { v -> upd { it.copy(trashShowDaysLeft = v) } },
-                switchRow(
-                    "konfirmasi-hapus", t("Confirm permanent delete", "Konfirmasi hapus permanen"),
-                    "konfirmasi hapus permanen delete dialog",
-                    null, s.confirmPermanentDelete,
-                ) { v -> upd { it.copy(confirmPermanentDelete = v) } },
                 switchRow(
                     "pinch-bulan", t("Pinch-out groups by month", "Pinch-out mengelompokkan per bulan"),
                     "pinch out cubit bulan kelompok zoom grid",
@@ -989,6 +973,45 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         status = t("Search history cleared.", "Riwayat pencarian dihapus.")
                     },
                 ),
+            ),
+        ),
+        SectionDef(
+            id = "hapus-sampah",
+            title = t("Delete & Trash", "Hapus & Sampah"),
+            subtitle = t("Trash mode and confirmation", "Mode sampah dan konfirmasi"),
+            icon = R.drawable.ic_delete,
+            resetNote = t("This does not empty Trash.", "Ini tidak mengosongkan Sampah."),
+            onReset = { upd { it.resetSection(SettingsSection.Sampah) } },
+            rows = listOf(
+                choiceRow(
+                    id = "mode-sampah",
+                    title = t("When deleting", "Saat menghapus"),
+                    keywords = "trash sampah hapus permanen android galeri",
+                    desc = t(
+                        "Changing this does not empty existing Trash.",
+                        "Mengganti mode tidak mengosongkan Sampah yang sudah ada.",
+                    ),
+                    options = listOf(
+                        DeleteBehavior.AndroidTrash to t("Android Trash", "Sampah Android"),
+                        DeleteBehavior.Permanent to t("No Trash", "Tanpa Sampah"),
+                    ),
+                    selected = s.deleteBehavior,
+                ) { v -> upd { it.copy(deleteBehavior = v) } },
+                switchRow(
+                    "konfirmasi-hapus", t("Ask before moving to Trash", "Tanya sebelum masuk Sampah"),
+                    "konfirmasi hapus sampah delete dialog",
+                    t(
+                        "Android may still ask. Permanent deletion always asks.",
+                        "Android mungkin tetap bertanya. Hapus permanen selalu dikonfirmasi.",
+                    ),
+                    s.confirmMoveToTrash,
+                    enabled = s.deleteBehavior == DeleteBehavior.AndroidTrash,
+                ) { v -> upd { it.copy(confirmMoveToTrash = v) } },
+                switchRow(
+                    "sisa-hari-sampah", t("Days left in trash", "Sisa hari di sampah"),
+                    "sisa hari sampah trash hapus permanen hitung mundur",
+                    null, s.trashShowDaysLeft,
+                ) { v -> upd { it.copy(trashShowDaysLeft = v) } },
             ),
         ),
         // ------------------------------------------------------ Penyimpanan
@@ -2688,10 +2711,10 @@ private fun LivePreview(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
                         listOf(
-                            R.drawable.ic_grid_view to "Timeline",
-                            R.drawable.ic_photo_album to "Album",
-                            R.drawable.ic_build to "Tools",
-                            R.drawable.ic_search to t("Search", "Cari"),
+                            R.drawable.ic_raya_grid_four_fill to "Timeline",
+                            R.drawable.ic_raya_folder_light to "Album",
+                            R.drawable.ic_raya_wrench_light to "Tools",
+                            R.drawable.ic_raya_user_circle_light to t("You", "Kamu"),
                         ).forEachIndexed { index, (icon, label) ->
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 RayaIcon(
@@ -2704,18 +2727,6 @@ private fun LivePreview(
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
                                 )
-                                if (s.bottomBarLabels) {
-                                    Text(
-                                        label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (index == 0) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        maxLines = 1,
-                                    )
-                                }
                             }
                         }
                     }

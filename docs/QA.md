@@ -77,7 +77,7 @@ Check Nightly with an older officially signed build and with the current build. 
 - Create a collection, follow five folders, and add the same file directly. Counts, covers, and grids deduplicate a 10k synthetic library. New folder contents appear; unrelated folders with identical names on different volumes stay separate.
 - Remove a folder-derived file, re-add it, unfollow a folder, rename and delete a collection. No collection action rewrites, renames, trashes, or deletes any physical file.
 - With partial permission or an SD card ejected, see only available items. Restore access and verify existing references resolve again. Vault items never appear in these lists or global search.
-- Search from Timeline, open a result, back to preserved query and scroll; check Favorites/Trash from Collections. Reorder the bottom bar by drag and by accessibility buttons, then restart and Reset.
+- Search from Timeline, open a result, back to preserved query and scroll; check Favorites/Trash from You. Reorder the bottom bar by drag and by accessibility buttons, then restart and Reset.
 - Compare exactly two distinct still photos; compare action is disabled for video, animated or trashed items. Toggle favorites independently and test narrow portrait, landscape, and tablet.
 
 ### Vault album copy
@@ -143,3 +143,9 @@ Check Nightly with an older officially signed build and with the current build. 
 - Timeline Search opens search; the sliders button has sort, group and burst stack only; the hamburger has app Settings and About only. Check no duplicate shortcuts in the local options sheet and Back returns to Timeline.
 - Open Settings → Appearance at 320 dp with font scaling. Swipe all three rows (theme, accent, app icon); choose a tile and verify the selected state and launcher changes persist. Ensure only one Raya entry remains and that all seven variants look correct under the launcher mask.
 - Hold and drag each bottom tab left and right, then relaunch and verify the order persists and selection remains on its current tab. Cancel the gesture and check it rolls back. Repeat in RTL and with accessibility reorder actions. In reduced motion, ensure route and zoom transitions avoid extra scaling and thumbnails don't fade in continuously while scrolling.
+
+### You, scroll-away header and deletion
+- 320/360/390dp and tablet, light/dark/high contrast: both personal shortcuts and the first collection covers are visible without scrolling at standard font scale. TalkBack announces each icon-only tab, selection and reorder actions. The Vault shortcut never displays cover art or counts.
+- Timeline and Albums: long list, short list, diagonal swipe, pull to refresh, pinch, fast fling and reverse scroll. Header leaves on scrolling down and reappears on reverse without shifting the current tile. Selection actions stay available. Recheck with reduced motion and RTL.
+- Use disposable local photos and videos, never personal fixtures: Android 11/12 (legacy read), 13 (split permissions), 14–17 (full/selected/revoked), and POCO/HyperOS for system Gallery interoperability. Confirm system Trash, restore, decline, and permanent delete; old Trash remains available after switching modes. No app-only trash is offered.
+- Both collection types: delete membership only, review contents before trashing, cancel, modify the gallery while review is open, verify partial batches or unavailable URIs retain the collection, and retry. Verify permissions change mid-session and open collection contains no hidden, archived or Vault items outside the reviewed scope. Confirm switching modes does not delete existing files.

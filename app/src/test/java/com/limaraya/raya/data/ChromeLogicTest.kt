@@ -17,7 +17,7 @@ class ChromeLogicTest {
     @Test
     fun `menu utama tepat empat dengan urutan resmi`() {
         assertEquals(
-            listOf("timeline", "albums", "collections", "tools"),
+            listOf("timeline", "albums", "tools", "collections"),
             DEFAULT_TAB_ORDER.map { it.storageId },
         )
     }

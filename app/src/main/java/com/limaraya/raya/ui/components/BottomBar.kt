@@ -1,7 +1,5 @@
 package com.limaraya.raya.ui.components
 
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.foundation.border
 import com.limaraya.raya.data.t
 
 import androidx.annotation.DrawableRes
@@ -14,7 +12,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -112,16 +109,15 @@ data class SelectionBarState(
 
 /** Ikon menu utama. */
 @DrawableRes
-fun tabIcon(tab: RayaTab): Int = when (tab) {
-    RayaTab.Timeline -> R.drawable.ic_grid_view
-    RayaTab.Album -> R.drawable.ic_photo_album
-    RayaTab.Tools -> R.drawable.ic_build
-    RayaTab.Collections -> R.drawable.ic_dashboard
+fun tabIcon(tab: RayaTab, selected: Boolean = false): Int = when (tab) {
+    RayaTab.Timeline -> if (selected) R.drawable.ic_raya_grid_four_fill else R.drawable.ic_raya_grid_four_light
+    RayaTab.Album -> if (selected) R.drawable.ic_raya_folder_fill else R.drawable.ic_raya_folder_light
+    RayaTab.Tools -> if (selected) R.drawable.ic_raya_wrench_fill else R.drawable.ic_raya_wrench_light
+    RayaTab.Collections -> if (selected) R.drawable.ic_raya_user_circle_fill else R.drawable.ic_raya_user_circle_light
 }
 
 /**
- * Bar bawah tunggal liquid glass. Mode navigasi: 4 menu dengan pill
- * indikator bergeser spring. Mode seleksi: wadah yang SAMA bermorph
+ * Bar bawah tunggal liquid glass. Mode navigasi: 4 ikon dengan fill untuk tab aktif. Mode seleksi: wadah yang SAMA bermorph
  * jadi selection bar (menu hilang sementara) — tidak pernah ada dua
  * bar bertumpuk menutupi aksi seperti bug laporan Bobby.
  */
@@ -132,7 +128,6 @@ fun RayaBottomBar(
     order: List<RayaTab>,
     onOrderChange: (List<RayaTab>) -> Unit,
     selection: SelectionBarState?,
-    showLabels: Boolean,
     largeTargets: Boolean,
     hapticsEnabled: Boolean,
     hapticIntensity: Int,
@@ -188,7 +183,6 @@ fun RayaBottomBar(
                     order = order,
                     onEditOrder = { editingOrder = true },
                     onOrderChange = onOrderChange,
-                    showLabels = showLabels,
                     hapticsEnabled = hapticsEnabled,
                     hapticIntensity = hapticIntensity,
                 )
@@ -217,7 +211,6 @@ private fun NavRow(
     order: List<RayaTab>,
     onEditOrder: () -> Unit,
     onOrderChange: (List<RayaTab>) -> Unit,
-    showLabels: Boolean,
     hapticsEnabled: Boolean,
     hapticIntensity: Int,
 ) {
@@ -234,31 +227,6 @@ private fun NavRow(
     val logicalSign = if (rtl) -1f else 1f
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val itemWidth = maxWidth / tabs.size
-        val pillWidth = (itemWidth - 10.dp).coerceAtLeast(48.dp)
-        val pillOffset by animateDpAsState(
-            targetValue = itemWidth * preview.indexOf(tab).coerceAtLeast(0) + (itemWidth - pillWidth) / 2,
-            animationSpec = motionSpec(motion),
-            label = "navPill",
-        )
-        val pillCorner by animateDpAsState(
-            if (dragged == null) 28.dp else 19.dp, animationSpec = motionSpec(motion), label = "navPillCorner",
-        )
-        val pillShape = RoundedCornerShape(pillCorner)
-        // Pill indikator aktif bergeser spring antar menu.
-        Box(
-            Modifier
-                .offset(x = pillOffset)
-                .align(Alignment.CenterStart)
-                .width(pillWidth)
-                .fillMaxHeight()
-                .padding(vertical = 3.dp)
-                .clip(pillShape)
-                .background(Brush.verticalGradient(listOf(
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (highContrast) 1f else .64f),
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (highContrast) 1f else .40f),
-                )))
-                .border(1.dp, MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = .24f), pillShape),
-        )
         Row(
             Modifier.fillMaxSize().pointerInput(tabs, rtl) {
                 var start = 0
@@ -321,7 +289,7 @@ private fun NavRow(
                 )
                 val tint by animateColorAsState(
                     targetValue = if (selectedTab) {
-                        if (highContrast) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                        if (highContrast) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
@@ -364,7 +332,7 @@ private fun NavRow(
                         androidx.compose.foundation.layout.Arrangement.Center,
                 ) {
                     RayaIcon(
-                        tabIcon(option),
+                        tabIcon(option, selectedTab),
                         contentDescription = null,
                         modifier = Modifier
                             .size(23.dp)
@@ -374,21 +342,6 @@ private fun NavRow(
                             },
                         tint = tint,
                     )
-                    if (showLabels) {
-                        Text(
-                            option.label,
-                            fontSize = 10.5.sp,
-                            lineHeight = 13.sp,
-                            fontWeight = if (selectedTab) {
-                                FontWeight.SemiBold
-                            } else {
-                                FontWeight.Medium
-                            },
-                            color = tint,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                 }
             } }
         }
@@ -430,7 +383,7 @@ fun SelectionBarContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BarIconButton(
-                icon = R.drawable.ic_close,
+                icon = R.drawable.ic_raya_x_regular,
                 label = t("Close selection", "Tutup seleksi"),
                 showLabel = false,
                 width = 46.dp,
@@ -481,7 +434,7 @@ fun SelectionBarContent(
                 var menuOpen by remember { mutableStateOf(false) }
                 Box {
                     BarIconButton(
-                        icon = R.drawable.ic_more_vert,
+                        icon = R.drawable.ic_raya_dots_three_vertical_light,
                         label = t("More", "Lainnya"),
                         showLabel = true,
                         width = 52.dp,

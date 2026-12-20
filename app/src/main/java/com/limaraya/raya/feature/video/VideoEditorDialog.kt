@@ -187,7 +187,7 @@ fun VideoEditorDialog(item: MediaItem, onDismiss: () -> Unit, onSaved: () -> Uni
                             enabled = !savingFrame,
                             onClick = { if (exporting) job?.cancel() else onDismiss() },
                         ) {
-                            RayaIcon(R.drawable.ic_close, if (exporting) t("Cancel export", "Batalkan ekspor") else t("Close", "Tutup"))
+                            RayaIcon(R.drawable.ic_raya_x_regular, if (exporting) t("Cancel export", "Batalkan ekspor") else t("Close", "Tutup"))
                         }
                     }
                     Box(
@@ -219,7 +219,7 @@ fun VideoEditorDialog(item: MediaItem, onDismiss: () -> Unit, onSaved: () -> Uni
                                 }
                             }) {
                                 RayaIcon(
-                                    if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow,
+                                    if (playing) R.drawable.ic_raya_pause_regular else R.drawable.ic_raya_play_regular,
                                     if (playing) t("Pause", "Jeda") else t("Play", "Putar"),
                                 )
                             }

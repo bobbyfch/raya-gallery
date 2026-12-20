@@ -384,7 +384,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                                         contentColor = EditBlue,
                                     ),
                                 ) {
-                                    RayaIcon(R.drawable.ic_editor_retry, null, Modifier.size(17.dp), EditBlue)
+                                    RayaIcon(R.drawable.ic_raya_arrow_counter_clockwise_regular, null, Modifier.size(17.dp), EditBlue)
                                     Spacer(Modifier.width(7.dp))
                                     Text(t("Retry", "Coba lagi"))
                                 }
@@ -558,10 +558,10 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         IconButton(onClick = { endFocus(keep = false) }) {
-                            RayaIcon(R.drawable.ic_close, t("Cancel adjustment", "Batal setelan"), tint = EditInk)
+                            RayaIcon(R.drawable.ic_raya_x_regular, t("Cancel adjustment", "Batal setelan"), tint = EditInk)
                         }
                         IconButton(onClick = { endFocus(keep = true) }) {
-                            RayaIcon(R.drawable.ic_check, t("Apply adjustment", "Terapkan setelan"), tint = EditBlue)
+                            RayaIcon(R.drawable.ic_raya_check_regular, t("Apply adjustment", "Terapkan setelan"), tint = EditBlue)
                         }
                     }
                 } else {
@@ -588,51 +588,51 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(enabled = !saving && !closing, onClick = { requestBack() }) {
-                        RayaIcon(R.drawable.ic_close, contentDescription = t("Close editor", "Tutup editor"), tint = EditInk)
+                        RayaIcon(R.drawable.ic_raya_x_regular, contentDescription = t("Close editor", "Tutup editor"), tint = EditInk)
                     }
                     Spacer(Modifier.weight(1f))
                     if (inlineHistory && focus == null) {
                         IconButton(enabled = history.isNotEmpty() && !saving, onClick = ::undo) {
                             RayaIcon(
-                                R.drawable.ic_undo, t("Undo", "Urungkan"),
+                                R.drawable.ic_raya_arrow_u_up_left_regular, t("Undo", "Urungkan"),
                                 tint = if (history.isNotEmpty() && !saving) EditInk else EditMuted.copy(alpha = 0.45f),
                             )
                         }
                         IconButton(enabled = redoStack.isNotEmpty() && !saving, onClick = ::redo) {
                             RayaIcon(
-                                R.drawable.ic_redo, t("Redo", "Ulangi"),
+                                R.drawable.ic_raya_arrow_u_up_right_regular, t("Redo", "Ulangi"),
                                 tint = if (redoStack.isNotEmpty() && !saving) EditInk else EditMuted.copy(alpha = 0.45f),
                             )
                         }
                     }
                     if (focus == null) Box {
                         IconButton(enabled = !saving, onClick = { showMore = true }) {
-                            RayaIcon(R.drawable.ic_more_vert, contentDescription = t("More", "Lainnya"), tint = EditInk)
+                            RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, contentDescription = t("More", "Lainnya"), tint = EditInk)
                         }
                         DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
                             if (!inlineHistory) {
                                 DropdownMenuItem(
                                     text = { Text(t("Undo", "Urungkan")) },
-                                    leadingIcon = { RayaIcon(R.drawable.ic_undo, null) },
+                                    leadingIcon = { RayaIcon(R.drawable.ic_raya_arrow_u_up_left_regular, null) },
                                     enabled = history.isNotEmpty(),
                                     onClick = { showMore = false; undo() },
                                 )
                                 DropdownMenuItem(
                                     text = { Text(t("Redo", "Ulangi")) },
-                                    leadingIcon = { RayaIcon(R.drawable.ic_redo, null) },
+                                    leadingIcon = { RayaIcon(R.drawable.ic_raya_arrow_u_up_right_regular, null) },
                                     enabled = redoStack.isNotEmpty(),
                                     onClick = { showMore = false; redo() },
                                 )
                             }
                             DropdownMenuItem(
                                 text = { Text(t("Saved recipes", "Resep tersimpan")) },
-                                leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
+                                leadingIcon = { RayaIcon(R.drawable.ic_raya_notebook_light, null) },
                                 enabled = bitmap != null,
                                 onClick = { showMore = false; showRecipes = true },
                             )
                             DropdownMenuItem(
                                 text = { Text(t("Copy tone for batch", "Salin tone untuk foto lain")) },
-                                leadingIcon = { RayaIcon(R.drawable.ic_native_copy, null) },
+                                leadingIcon = { RayaIcon(R.drawable.ic_raya_copy_light, null) },
                                 enabled = bitmap != null && state.adj != EditAdjustments(),
                                 onClick = {
                                     showMore = false
@@ -643,7 +643,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                             )
                             DropdownMenuItem(
                                 text = { Text(t("Paste tone", "Tempel tone")) },
-                                leadingIcon = { RayaIcon(R.drawable.ic_tune, null) },
+                                leadingIcon = { RayaIcon(R.drawable.ic_raya_sliders_horizontal_regular, null) },
                                 enabled = bitmap != null && copiedTone != null,
                                 onClick = {
                                     showMore = false
@@ -658,7 +658,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                             )
                             DropdownMenuItem(
                                 text = { Text(t("Reset all edits", "Atur ulang semua editan")) },
-                                leadingIcon = { RayaIcon(R.drawable.ic_editor_retry, null) },
+                                leadingIcon = { RayaIcon(R.drawable.ic_raya_arrow_counter_clockwise_regular, null) },
                                 enabled = dirty,
                                 onClick = { showMore = false; commit(EditorState()) },
                             )
@@ -680,7 +680,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                             CircularProgressIndicator(Modifier.size(14.dp), color = EditBlue, strokeWidth = 2.dp)
                         } else {
                             RayaIcon(
-                                R.drawable.ic_native_copy,
+                                R.drawable.ic_raya_copy_light,
                                 null,
                                 modifier = Modifier.size(16.dp),
                                 tint = if (canSave) EditBlue else EditMuted.copy(alpha = 0.45f),
@@ -830,11 +830,11 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
 private fun EditorDock(tab: EditorTab, onSelect: (EditorTab) -> Unit) {
     Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 8.dp)) {
         listOf(
-            Triple(EditorTab.Preset, R.drawable.ic_sparkles_editor, "Filter"),
-            Triple(EditorTab.Adjust, R.drawable.ic_tune, t("Adjust", "Setel")),
-            Triple(EditorTab.Grade, R.drawable.ic_color_editor, "Grading"),
-            Triple(EditorTab.Crop, R.drawable.ic_crop_editor, t("Crop", "Potong")),
-            Triple(EditorTab.Film, R.drawable.ic_photo, "Film"),
+            Triple(EditorTab.Preset, R.drawable.ic_raya_sparkle_light, "Filter"),
+            Triple(EditorTab.Adjust, R.drawable.ic_raya_sliders_horizontal_regular, t("Adjust", "Setel")),
+            Triple(EditorTab.Grade, R.drawable.ic_raya_palette_light, "Grading"),
+            Triple(EditorTab.Crop, R.drawable.ic_raya_crop_regular, t("Crop", "Potong")),
+            Triple(EditorTab.Film, R.drawable.ic_raya_image_regular, "Film"),
         ).forEach { (value, icon, label) ->
             val selected = value == tab
             Column(
@@ -1083,7 +1083,7 @@ private fun AdjustSlider(
                 enabled = dragValue != neutral,
                 onClick = { dragging = false; dragValue = neutral; onCommit(neutral) },
             ) {
-                RayaIcon(R.drawable.ic_editor_retry, t("Reset $label", "Atur ulang $label"),
+                RayaIcon(R.drawable.ic_raya_arrow_counter_clockwise_regular, t("Reset $label", "Atur ulang $label"),
                     Modifier.size(18.dp), if (dragValue != neutral) EditBlue else EditMuted.copy(alpha = .45f))
             }
         }
@@ -1320,12 +1320,12 @@ private fun FilmStampRow(state: EditAdjustments, onCommit: (EditAdjustments) -> 
             modifier = Modifier.weight(1f),
             colors = ButtonDefaults.filledTonalButtonColors(containerColor = EditPanel, contentColor = EditInk),
         ) {
-            RayaIcon(R.drawable.ic_native_calendar, null, Modifier.size(16.dp), EditBlue)
+            RayaIcon(R.drawable.ic_raya_calendar_blank_regular, null, Modifier.size(16.dp), EditBlue)
             Spacer(Modifier.width(8.dp))
             Text(applied ?: t("Add a date", "Tambahkan tanggal"), maxLines = 1)
         }
         if (applied != null) IconButton(onClick = { onCommit(state.copy(timestamp = false, timestampText = null)) }) {
-            RayaIcon(R.drawable.ic_close, t("Remove date stamp", "Hapus cap tanggal"), tint = EditInk)
+            RayaIcon(R.drawable.ic_raya_x_regular, t("Remove date stamp", "Hapus cap tanggal"), tint = EditInk)
         }
     }
     if (editing) {
@@ -1448,7 +1448,7 @@ private fun AdjustPanel(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                RayaIcon(R.drawable.ic_auto_awesome, null, Modifier.size(19.dp),
+                RayaIcon(R.drawable.ic_raya_sparkle_regular, null, Modifier.size(19.dp),
                     if (onAutoTune != null) EditBlue else EditMuted)
                 Spacer(Modifier.height(3.dp))
                 Text(t("Auto", "Otomatis"), style = MaterialTheme.typography.labelSmall, color = EditInk)
@@ -1462,7 +1462,7 @@ private fun AdjustPanel(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                RayaIcon(R.drawable.ic_editor_warmth, null, Modifier.size(19.dp), EditBlue)
+                RayaIcon(R.drawable.ic_raya_sun_regular, null, Modifier.size(19.dp), EditBlue)
                 Spacer(Modifier.height(3.dp))
                 Text(t("WB picker", "Pipet WB"), style = MaterialTheme.typography.labelSmall, color = EditInk)
             }
@@ -1796,7 +1796,7 @@ private fun FiltersPanel(
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelMedium,
             )
-            RayaIcon(R.drawable.ic_keyboard_arrow_down, null, Modifier.size(16.dp),
+            RayaIcon(R.drawable.ic_raya_caret_down_regular, null, Modifier.size(16.dp),
                 if (brandSelected) EditBlue else EditInk)
         }
     }
@@ -1874,7 +1874,7 @@ private fun FiltersPanel(
         val favorite = selected.id in shelf.favorites
         IconButton(onClick = { onToggleFavorite(selected.id) }) {
             RayaIcon(
-                if (favorite) R.drawable.ic_favorite else R.drawable.ic_favorite_outline,
+                if (favorite) R.drawable.ic_raya_heart_fill else R.drawable.ic_raya_heart_light,
                 if (favorite) t("Unfavorite preset", "Hapus dari favorit") else t("Favorite preset", "Favoritkan preset"),
                 Modifier.size(20.dp), if (favorite) EditBlue else EditInk,
             )
@@ -1990,7 +1990,7 @@ private fun PresetFamilySheet(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (selected) RayaIcon(R.drawable.ic_check, null, Modifier.size(18.dp), EditBlue)
+                        if (selected) RayaIcon(R.drawable.ic_raya_check_regular, null, Modifier.size(18.dp), EditBlue)
                     }
                 }
             }
@@ -2135,11 +2135,11 @@ private fun CropPanel(
                 ),
             )
         }) {
-            RayaIcon(R.drawable.ic_editor_rotate, t("Rotate 90°", "Putar 90°"), tint = EditInk)
+            RayaIcon(R.drawable.ic_raya_arrow_clockwise_regular, t("Rotate 90°", "Putar 90°"), tint = EditInk)
         }
         IconButton(onClick = { onCommit(state.copy(flipped = !state.flipped)) }) {
             RayaIcon(
-                R.drawable.ic_editor_flip,
+                R.drawable.ic_raya_flip_horizontal_regular,
                 if (state.flipped) t("Undo horizontal flip", "Batalkan balik horizontal") else t("Flip horizontally", "Balik horizontal"),
                 tint = if (state.flipped) EditBlue else EditInk,
             )
@@ -2156,7 +2156,7 @@ private fun CropPanel(
                     }),
                 contentAlignment = Alignment.Center,
             ) {
-                RayaIcon(R.drawable.ic_photo, null, tint = if (fit) EditBlue else EditInk)
+                RayaIcon(R.drawable.ic_raya_image_regular, null, tint = if (fit) EditBlue else EditInk)
             }
         }
         val adjusted = state.aspect != EditorCropAspect.Free || state.rotationQuarters != 0 || state.flipped ||
@@ -2172,7 +2172,7 @@ private fun CropPanel(
                 ),
             )
         }) {
-            RayaIcon(R.drawable.ic_editor_retry, t("Reset crop", "Atur ulang potongan"), tint = if (adjusted) EditInk else EditMuted.copy(alpha = 0.45f))
+            RayaIcon(R.drawable.ic_raya_arrow_counter_clockwise_regular, t("Reset crop", "Atur ulang potongan"), tint = if (adjusted) EditInk else EditMuted.copy(alpha = 0.45f))
         }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).selectableGroup()) {
