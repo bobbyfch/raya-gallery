@@ -1190,6 +1190,13 @@ private fun PhotoPage(
     }
 }
 
+// Media3 marks only the shutter-color setter as unstable; keep the opt-in local.
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun PlayerView.applyMediaCanvasColor(argb: Int) {
+    setBackgroundColor(argb)
+    setShutterBackgroundColor(argb)
+}
+
 @Composable
 private fun VideoPage(
     vm: RayaViewModel,
@@ -1429,8 +1436,7 @@ private fun VideoPage(
                     }
                 },
                 update = { view ->
-                    view.setBackgroundColor(stageColor.toArgb())
-                    view.setShutterBackgroundColor(stageColor.toArgb())
+                    view.applyMediaCanvasColor(stageColor.toArgb())
                     view.player = player
                 },
                 onRelease = { view -> view.player = null },
