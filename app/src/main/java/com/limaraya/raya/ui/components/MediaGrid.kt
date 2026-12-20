@@ -284,7 +284,7 @@ fun MediaGrid(
             val loader = SingletonImageLoader.get(context)
             val queue = window.mapNotNull { i ->
                 val cell = entries.getOrNull(i) as? GridEntry.Cell
-                if (cell == null || cell.item.isVideo || cell.item.isAnimated || cell.item.needsExternalDecoder ||
+                if (cell == null || cell.item.isVideo || cell.item.isAnimated || cell.item.needsExternalDecoder || cell.item.rawFormat != null ||
                     i in prefetched
                 ) null else i to cell.item
             }

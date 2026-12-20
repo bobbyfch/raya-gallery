@@ -13,6 +13,7 @@ internal data class SmartLookCandidate(
     val family: String,
     val matrix: FloatArray,
     val strength: Float = 0.72f,
+    val grade: CompiledColorGrade? = null,
 )
 
 internal data class SmartLookRecommendation(
@@ -25,19 +26,10 @@ private const val SMART_SAMPLE_LIMIT = 1024
 private const val SAFE_LOOK_STRENGTH = 0.72f
 private val defaultSmartLooks by lazy {
     FilmFilters.activeAnalogIds.mapNotNull(FilmFilters::byId).map { filter ->
-        val distinctFamily = if (filter.id.startsWith("r35-")) {
-            "Roll 35:" + filter.id.removePrefix("r35-").substringBefore('-')
-        } else when (filter.family) {
-            "Fujiyama" -> "Fuji-inspired"
-            "Kodok" -> "Kodak-inspired"
-            "Leica reference" -> "Leika"
-            "Polaris" -> "Instant & Flash"
-            else -> filter.family
-        }
+        val adj = lookPreviewAdjustments(filter, SAFE_LOOK_STRENGTH)
         SmartLookCandidate(
-            filter.id, distinctFamily,
-            colorMatrixFor(lookPreviewAdjustments(filter, SAFE_LOOK_STRENGTH)),
-            SAFE_LOOK_STRENGTH,
+            filter.id, filter.family, colorMatrixFor(adj),
+            SAFE_LOOK_STRENGTH, compileColorGrade(adj.colorGrade),
         )
     }
 }
@@ -136,16 +128,23 @@ private fun assessLook(candidate: SmartLookCandidate, input: IntArray, before: S
         val r = (pixel ushr 16) and 255
         val g = (pixel ushr 8) and 255
         val b = pixel and 255
-        fun output(row: Int, original: Int): Int {
+        fun output(row: Int): Int {
             val estimate = matrix[row] * r + matrix[row + 1] * g + matrix[row + 2] * b +
                 matrix[row + 3] * 255f + matrix[row + 4]
-            if (estimate <= 2f && original > 7) newBlack++
-            if (estimate >= 253f && original < 248) newWhite++
             return estimate.coerceIn(0f, 255f).roundToInt()
         }
-        val outR = output(0, r)
-        val outG = output(5, g)
-        val outB = output(10, b)
+        val packed = (255 shl 24) or (output(0) shl 16) or (output(5) shl 8) or output(10)
+        val graded = candidate.grade?.applyArgb(packed) ?: packed
+        val outR = graded ushr 16 and 255
+        val outG = graded ushr 8 and 255
+        val outB = graded and 255
+        fun countClipping(rendered: Int, original: Int) {
+            if (rendered <= 2 && original > 7) newBlack++
+            if (rendered >= 253 && original < 248) newWhite++
+        }
+        countClipping(outR, r)
+        countClipping(outG, g)
+        countClipping(outB, b)
         val inChroma = maxOf(r, g, b) - minOf(r, g, b)
         if (inChroma <= 15) {
             val outChroma = maxOf(outR, outG, outB) - minOf(outR, outG, outB)

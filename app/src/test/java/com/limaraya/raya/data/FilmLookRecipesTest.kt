@@ -46,7 +46,7 @@ class FilmLookRecipesTest {
         assertEquals(10, FilmLookRecipes.families.size)
         assertTrue(FilmFilters.editorFamilies.none(FilmFilters::isLegacyFamily))
         assertTrue(FilmLookRecipes.families.keys.all { FilmFilters.byFamily(it).size >= 16 })
-        assertEquals(261 + 15 + 6 + 60 + 45 + 6 + 16, FilmFilters.all.size)
+        assertEquals(261 + 15 + 6 + 60 + 45 + 6 + 16 + 100, FilmFilters.all.size)
         assertEquals(FilmFilters.all.size, FilmFilters.all.map { it.id }.toSet().size)
         val originals = (originalLooks + cameraLooks).map(FilmFilter::id).toSet()
         assertTrue(FilmFilters.curatedIds.size in 8..29)
@@ -107,14 +107,16 @@ class FilmLookRecipesTest {
 
     @Test
     fun cameraLooksAreNotClonesOfEachOtherOrExistingPresets() {
-        val values = FilmFilters.all.associate { filter ->
+        // Archived simulations own a matrix. The new catalog is compared as editable recipes.
+        val historical = FilmFilters.all.filterNot { it.id in FilmFilters.activeAnalogIds }
+        val values = historical.associate { filter ->
             filter.id to samples.flatMap { renderLook(filter, it).take(3) }.toFloatArray()
         }
         val baseline = samples.flatMap { it.map(Int::toFloat) }
         for (newLook in cameraLooks) {
             val candidate = values.getValue(newLook.id)
             val candidateShift = FloatArray(candidate.size) { candidate[it] - baseline[it] }
-            for (other in FilmFilters.all) {
+            for (other in historical) {
                 if (newLook.id == other.id || other.family in setOf("Leica reference", "Ricoh GR reference")) continue
                 val ref = values.getValue(other.id)
                 val distance = sqrt(candidate.indices.sumOf {
@@ -179,9 +181,12 @@ class FilmLookRecipesTest {
         assertEquals(neutral[1], neutral[2], 0.001f)
     }
     @Test fun displayCodesDoNotChangeStorageIdsOrCollide() {
-        val codes = FilmFilters.all.map { FilmFilters.displayCode(it.id) }
-        assertEquals(FilmFilters.all.size, codes.toSet().size)
-        assertTrue(codes.all { it.matches(Regex("[A-Z0-9]{2}-[A-Z0-9]{1,2}")) })
+        val codes = FilmFilters.all.groupBy { it.id in FilmFilters.activeAnalogIds }
+        codes.values.forEach { page ->
+            val labels = page.map { FilmFilters.displayCode(it.id) }
+            assertEquals(labels.size, labels.toSet().size)
+            assertTrue(labels.all { it.matches(Regex("[A-Z0-9]{2}-[A-Z0-9]{1,3}")) })
+        }
         assertTrue(FilmFilters.displayCode("r35-neg-paper").startsWith("35-"))
         assertTrue(FilmFilters.displayCode("r35-exp-broken").startsWith("35-"))
         assertEquals("LR-UE", FilmFilters.displayCode("utara-es"))

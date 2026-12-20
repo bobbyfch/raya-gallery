@@ -63,10 +63,11 @@ class SmartLookTest {
         assertTrue(recommendSmartLooks(sample, candidates, limit = 0).isEmpty())
     }
 
-    @Test fun catalogCandidatesKeepExistingIdsAndIncludeRoll35() {
+    @Test fun catalogCandidatesUseOnlyTheCurrentHundredRecipes() {
         val candidates = smartLookCandidates()
-        assertEquals(candidates.size, candidates.map { it.filterId }.distinct().size)
-        assertTrue(candidates.any { it.filterId.startsWith("r35-") })
+        assertEquals(RayaCameraCatalog.ids, candidates.map { it.filterId })
+        assertEquals(100, candidates.map { it.filterId }.distinct().size)
+        assertTrue(candidates.all { it.grade != null })
         val sample = IntArray(128) { i -> rgb(75 + i, 64 + i, 42 + i) }
         val suggestions = recommendSmartLooks(sample)
         assertEquals(3, suggestions.size)

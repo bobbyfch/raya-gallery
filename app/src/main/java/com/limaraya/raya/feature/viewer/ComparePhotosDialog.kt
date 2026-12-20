@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import com.limaraya.raya.data.galleryImageModel
+import com.limaraya.raya.data.rawCacheSuffix
 import coil3.request.ImageRequest
 import coil3.size.Precision
 import coil3.size.Scale
@@ -197,9 +199,9 @@ private fun ComparePhotoPane(
             val w = with(density) { maxWidth.roundToPx() }.coerceIn(1, COMPARE_PREVIEW_MAX_EDGE)
             val h = with(density) { maxHeight.roundToPx() }.coerceIn(1, COMPARE_PREVIEW_MAX_EDGE)
             val tier = (maxOf(w, h) * 2).coerceAtMost(COMPARE_PREVIEW_MAX_EDGE)
-            val request = remember(item.key, tier) {
+            val request = remember(item.key, tier, item.rawCacheSuffix()) {
                 ImageRequest.Builder(context)
-                    .data(item.uri)
+                    .data(item.galleryImageModel(tier))
                     .size(tier, tier)
                     .scale(Scale.FIT)
                     .precision(Precision.EXACT)

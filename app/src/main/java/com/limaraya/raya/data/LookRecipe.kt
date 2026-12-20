@@ -110,3 +110,54 @@ fun applyLook(adj: EditAdjustments, filter: FilmFilter?, strength: Float): EditA
 /** Standalone adjustments that render [filter] exactly as selecting it would. */
 fun lookPreviewAdjustments(filter: FilmFilter?, strength: Float = 1f): EditAdjustments =
     applyLook(EditAdjustments(), filter, strength)
+
+/** Change the recipe contribution without wiping manual tweaks made after selection. */
+internal fun retuneLook(adj: EditAdjustments, strength: Float): EditAdjustments {
+    val filter = FilmFilters.byId(adj.filterId) ?: return adj
+    val before = lookPreviewAdjustments(filter, adj.filterIntensity)
+    val next = lookPreviewAdjustments(filter, strength)
+    fun remap(now: Float, old: Float, new: Float, minimum: Float = -1f) =
+        if (now == old) new else (now + new - old).coerceIn(minimum, 1f)
+    fun <T> untouched(now: T, old: T, new: T) = if (now == old) new else now
+    val cur = adj.colorGrade
+    val old = before.colorGrade
+    val new = next.colorGrade
+    val bands = if (cur.bands == old.bands) new.bands else GradeBand.entries.mapNotNull { band ->
+        val replacement = untouched(cur.bands[band], old.bands[band], new.bands[band])
+        replacement?.let { band to it }
+    }.toMap()
+    return adj.copy(
+        filterIntensity = next.filterIntensity,
+        exposure = remap(adj.exposure, before.exposure, next.exposure),
+        contrast = remap(adj.contrast, before.contrast, next.contrast),
+        saturation = remap(adj.saturation, before.saturation, next.saturation),
+        warmth = remap(adj.warmth, before.warmth, next.warmth),
+        tint = remap(adj.tint, before.tint, next.tint),
+        highlights = remap(adj.highlights, before.highlights, next.highlights),
+        shadows = remap(adj.shadows, before.shadows, next.shadows),
+        whites = remap(adj.whites, before.whites, next.whites),
+        blacks = remap(adj.blacks, before.blacks, next.blacks),
+        redBalance = remap(adj.redBalance, before.redBalance, next.redBalance),
+        greenBalance = remap(adj.greenBalance, before.greenBalance, next.greenBalance),
+        blueBalance = remap(adj.blueBalance, before.blueBalance, next.blueBalance),
+        sharpness = remap(adj.sharpness, before.sharpness, next.sharpness),
+        vignette = remap(adj.vignette, before.vignette, next.vignette, 0f),
+        grain = remap(adj.grain, before.grain, next.grain, 0f),
+        grainOverride = if (adj.grainOverride == before.grainOverride) next.grainOverride else adj.grainOverride,
+        grainSize = remap(adj.grainSize, before.grainSize, next.grainSize, 0f),
+        grainRoughness = remap(adj.grainRoughness, before.grainRoughness, next.grainRoughness, 0f),
+        fade = remap(adj.fade, before.fade, next.fade, 0f),
+        glow = remap(adj.glow, before.glow, next.glow, 0f),
+        halation = remap(adj.halation, before.halation, next.halation, 0f),
+        colorGrade = ColorGrade(
+            shadows = untouched(cur.shadows, old.shadows, new.shadows),
+            midtones = untouched(cur.midtones, old.midtones, new.midtones),
+            highlights = untouched(cur.highlights, old.highlights, new.highlights),
+            bands = bands,
+            master = untouched(cur.master, old.master, new.master),
+            red = untouched(cur.red, old.red, new.red),
+            green = untouched(cur.green, old.green, new.green),
+            blue = untouched(cur.blue, old.blue, new.blue),
+        ),
+    )
+}

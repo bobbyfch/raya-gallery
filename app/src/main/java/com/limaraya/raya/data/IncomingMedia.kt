@@ -67,7 +67,8 @@ internal suspend fun IncomingMedia.resolve(context: Context): List<MediaItem> = 
             val byExt = MimeTypeMap.getSingleton().getMimeTypeFromExtension(
                 name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT),
             )
-            val mime = listOfNotNull(detectedType, byExt, declaredType)
+            val rawMime = rawImageExtension(name, detectedType)?.let(rawImageMimeByExtension::get)
+            val mime = listOfNotNull(rawMime, detectedType, byExt, declaredType)
                 .firstOrNull { it.startsWith("image/") || it.startsWith("video/") }
                 ?: return@runCatching null
             MediaItem(

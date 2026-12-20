@@ -13,6 +13,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +27,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.limaraya.raya.data.galleryImageModel
+import com.limaraya.raya.data.rawCacheSuffix
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Precision
@@ -70,9 +75,9 @@ fun MediaThumb(
 ) {
     val context = LocalContext.current
     val fadeMs = if (LocalMotionMode.current == MotionMode.Penuh) 100 else 0
-    val request = remember(item.uri, sizePx, animateGif, fadeMs) {
+    val request = remember(item.uri, item.rawCacheSuffix(), sizePx, animateGif, fadeMs) {
         ImageRequest.Builder(context)
-            .data(item.uri)
+            .data(item.galleryImageModel(sizePx.takeIf { it > 0 } ?: 320))
             // Singkat saja: crossfade panjang terasa seperti lag saat
             // scroll cepat; dari cache memori Coil melewatinya sendiri.
             .apply { if (fadeMs > 0) crossfade(fadeMs) else crossfade(false) }
@@ -92,7 +97,7 @@ fun MediaThumb(
                     // INEXACT mengizinkan downsample inSampleSize: decode
                     // thumbnail jauh lebih murah daripada presisi piksel.
                     precision(Precision.INEXACT)
-                    memoryCacheKey(thumbMemoryCacheKey(item.uri, sizePx))
+                    memoryCacheKey(thumbMemoryCacheKey(item.uri, sizePx) + item.rawCacheSuffix())
                 }
             }
             .build()
@@ -102,8 +107,9 @@ fun MediaThumb(
             .clip(RoundedCornerShape(cornerRadius.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant),
     ) {
+        var rawLoadError by remember(request) { mutableStateOf(false) }
         if (item.needsExternalDecoder) {
-            // Format yang decoder bawaan tidak bisa buka (JXL/TIFF/RAW/SVG):
+            // Format yang decoder bawaan tidak bisa buka (JXL/TIFF/SVG):
             // tile jujur berisi ekstensi, bukan kotak kosong/crash.
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
@@ -119,12 +125,18 @@ fun MediaThumb(
                 contentDescription = contentDescription,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
+                onError = { if (item.rawFormat != null) rawLoadError = true },
+                onSuccess = { rawLoadError = false },
             )
+        }
+        if (rawLoadError) {
+            Text(item.rawFormat ?: "RAW", Modifier.align(Alignment.Center),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         }
         val duration = if (item.isVideo && showDurationBadge) {
             remember(item.durationMs) { formatDuration(item.durationMs) }
         } else null
-        val ext = if (showFormatBadge) remember(item.name) {
+        val ext = if (item.rawFormat != null) "RAW".takeUnless { rawLoadError } else if (showFormatBadge) remember(item.name) {
             item.name.substringAfterLast('.', "").uppercase()
         } else null
         ThumbnailFileBadges(duration, item.isGif && showDurationBadge && !item.isVideo, ext,

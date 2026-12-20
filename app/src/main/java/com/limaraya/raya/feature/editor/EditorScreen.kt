@@ -52,6 +52,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -121,6 +122,7 @@ import com.limaraya.raya.data.applyHighlightFinishInPlace
 import com.limaraya.raya.data.sharpenInPlace
 import com.limaraya.raya.data.effectiveFilmGrain
 import com.limaraya.raya.data.applyLook
+import com.limaraya.raya.data.retuneLook
 import com.limaraya.raya.data.lookPreviewAdjustments
 import com.limaraya.raya.data.recommendSmartLooks
 import com.limaraya.raya.data.SmartLookRecommendation
@@ -379,7 +381,9 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                 Text(
                                     when (load.issue) {
                                         PhotoLoadIssue.Access -> t("Photo access lost", "Akses foto terputus")
-                                        PhotoLoadIssue.Unsupported -> t("Can’t open this photo", "Foto ini tidak bisa dibuka")
+                                        PhotoLoadIssue.Unsupported -> if (item.rawFormat != null) {
+                                            t("Can’t edit this RAW file", "Berkas RAW ini belum bisa diedit")
+                                        } else t("Can’t open this photo", "Foto ini tidak bisa dibuka")
                                         null -> t("Photo took too long to open", "Foto terlalu lama dibuka")
                                     },
                                     style = MaterialTheme.typography.titleMedium,
@@ -486,7 +490,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                 cue = null,
                                 value = state.adj.filterIntensity,
                                 range = 0f..1f,
-                                onChange = { preview(state.copy(adj = applyLook(state.adj, FilmFilters.byId(state.adj.filterId), it))) },
+                                onChange = { preview(state.copy(adj = retuneLook(committed.adj, it))) },
                                 valueText = { "${(it * 100).roundToInt()}%" },
                             )
                         }
@@ -2009,7 +2013,9 @@ private fun PresetFamilySheet(
     val store = remember(context) { BrandPinStore(context) }
     var pins by remember(store) { mutableStateOf(store.load()) }
     var browsing by rememberSaveable(family) {
-        mutableStateOf(family.takeIf { it in presetBrowseFamilies } ?: PRESET_ALL)
+        mutableStateOf(normalizedPresetFamily(family).takeUnless {
+            it in listOf(PRESET_SUGGESTED, PRESET_FAVORITES, PRESET_RECENT)
+        } ?: PRESET_ALL)
     }
     var query by rememberSaveable { mutableStateOf("") }
     val needle = query.trim()
@@ -2047,6 +2053,18 @@ private fun PresetFamilySheet(
             contentPadding = PaddingValues(bottom = 16.dp),
         ) {
             if (needle.isEmpty()) {
+                item("camera-categories") {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth().selectableGroup(),
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(presetCategories, key = { it }) { group ->
+                            FilterChip(selected = browsing == group, onClick = { browsing = group },
+                                label = { Text(presetFamilyLabel(group)) })
+                        }
+                    }
+                }
                 item("brand-tiles") {
                     LazyRow(
                         modifier = Modifier.fillMaxWidth().selectableGroup(),
@@ -2095,7 +2113,7 @@ private fun PresetFamilySheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(presetFamilyLabel(browsing), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                        if (browsing != PRESET_ALL) {
+                        if (browsing in presetBrowseFamilies) {
                             val pinned = browsing in pins
                             androidx.compose.material3.IconButton(
                                 onClick = { pins = store.toggle(browsing) },
@@ -2129,22 +2147,29 @@ private fun PresetFamilySheet(
 }
 
 private fun presetBrandColor(group: String): Color = when (group) {
-    "Fuji-inspired" -> Color(0xFF81C9A0)
-    "Kodak-inspired" -> Color(0xFFF6CA64)
-    "iPhone-inspired" -> Color(0xFFC7D1E2)
-    "Leika" -> Color(0xFFE77980)
+    "Fujifilm" -> Color(0xFF81C9A0)
+    "Kodak" -> Color(0xFFF6CA64)
+    "iPhone" -> Color(0xFFC7D1E2)
+    "Leica" -> Color(0xFFE77980)
+    "Xiaomi" -> Color(0xFFF4B07A)
+    "Samsung" -> Color(0xFF9DAFE1)
+    "Google Pixel" -> Color(0xFFACD5E8)
+    "vivo" -> Color(0xFFAAA9EA)
+    "OPPO" -> Color(0xFF9BCBAF)
+    "Huawei" -> Color(0xFFE79BA1)
+    "Studio" -> Color(0xFFA8C9EE)
     "Ricoh GR reference" -> Color(0xFF91B7C8)
     "Agpa" -> Color(0xFFEEAF8B)
     "Ilpord" -> Color(0xFFD1CFCC)
     "Sinestill" -> Color(0xFFF2A6C6)
     "Polaris" -> Color(0xFF97CBEA)
-    "Canon-inspired" -> Color(0xFFF2A0A0)
-    "Nikon-inspired" -> Color(0xFFF7E08B)
-    "Sony-inspired" -> Color(0xFFB9C4DE)
-    "Panasonic-inspired" -> Color(0xFF9FD8D2)
-    "OM-inspired" -> Color(0xFFA8D8B9)
-    "Pentax-inspired" -> Color(0xFFF4C6A5)
-    "Sigma-inspired" -> Color(0xFFCDBCE8)
+    "Canon" -> Color(0xFFF2A0A0)
+    "Nikon" -> Color(0xFFF7E08B)
+    "Sony" -> Color(0xFFB9C4DE)
+    "Lumix" -> Color(0xFF9FD8D2)
+    "Olympus" -> Color(0xFFA8D8B9)
+    "Pentax" -> Color(0xFFF4C6A5)
+    "Sigma" -> Color(0xFFCDBCE8)
     "App Camera" -> Color(0xFFF6B8D0)
     PRESET_ALL -> EditBlue
     else -> Color(0xFFBEADE0)
@@ -2179,6 +2204,10 @@ private fun presetFamilyLabel(group: String): String = when (group) {
     PRESET_FAVORITES -> t("Favorites", "Favorit")
     PRESET_RECENT -> t("Recent", "Terakhir")
     PRESET_ALL -> t("All filters", "Semua filter")
+    "shelf:Film" -> "Film"
+    "shelf:RetroDigital" -> t("Retro Digital", "Digital Retro")
+    "shelf:Flagship" -> "Flagship"
+    "shelf:Studio" -> "Studio"
     "iPhone-inspired" -> t("iPhone-inspired", "Terinspirasi iPhone")
     "Fuji-inspired" -> "Fujifilm"
     "Kodak-inspired" -> "Kodak"
@@ -2215,7 +2244,7 @@ private fun FilterThumb(
         t("00, original", "00, asli")
     } else {
         val cue = t(filter.descriptionEn, filter.descriptionId)
-        val label = "$code, ${filter.name}, $cue"
+        val label = listOf(code, filter.name, cue).filter(String::isNotBlank).joinToString(", ")
         if (selected) t("$label, tap again for strength", "$label, ketuk lagi untuk intensitas") else label
     }
     Column(
@@ -2227,23 +2256,24 @@ private fun FilterThumb(
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).background(EditPanel)) {
             if (bitmap != null) {
-                val matrix = remember(filter?.id, strength) {
-                    colorMatrixFor(lookPreviewAdjustments(filter, strength))
-                }
-                val image = remember(bitmap) { bitmap.asImageBitmap() }
-                Canvas(Modifier.fillMaxSize()) {
-                    val side = min(bitmap.width, bitmap.height)
-                    drawImage(
-                        image = image,
-                        srcOffset = androidx.compose.ui.unit.IntOffset(
-                            (bitmap.width - side) / 2, (bitmap.height - side) / 2,
-                        ),
-                        srcSize = androidx.compose.ui.unit.IntSize(side, side),
-                        dstSize = androidx.compose.ui.unit.IntSize(
-                            size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1),
-                        ),
-                        colorFilter = ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(matrix)),
-                    )
+                val frame = produceState<Bitmap?>(null, bitmap, filter?.id, strength) {
+                    value = null
+                    val cropSide = min(bitmap.width, bitmap.height)
+                    val left = (bitmap.width - cropSide) / 2
+                    val top = (bitmap.height - cropSide) / 2
+                    val adj = lookPreviewAdjustments(filter, strength)
+                    value = try {
+                        withContext(Dispatchers.Default) {
+                            renderLookTile(bitmap, Rect(left, top, left + cropSide, top + cropSide), 128, 128, adj)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                }.value
+                frame?.let { ready ->
+                    androidx.compose.foundation.Image(ready.asImageBitmap(), null, Modifier.fillMaxSize())
                 }
             }
         }

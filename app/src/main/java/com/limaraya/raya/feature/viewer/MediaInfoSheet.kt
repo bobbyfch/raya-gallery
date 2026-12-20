@@ -345,7 +345,9 @@ internal fun InfoSheet(
                     detailsOpen, { detailsOpen = !detailsOpen }) {
                     if (item.bucketName.isNotBlank()) InfoField(t("Album", "Album"), item.bucketName)
                     if (item.relativePath.isNotBlank()) InfoField(t("File location", "Lokasi berkas"), item.relativePath)
-                    if (item.mimeType.isNotBlank()) InfoField(t("File type", "Jenis berkas"), item.mimeType)
+                    if (item.rawFormat != null) {
+                        InfoField(t("File type", "Jenis berkas"), "${item.rawFormat} · RAW")
+                    } else if (item.mimeType.isNotBlank()) InfoField(t("File type", "Jenis berkas"), item.mimeType)
                     exif?.let { metadata ->
                         metadata.camera?.let { InfoField(t("Camera", "Kamera"), it) }
                         metadata.lens?.let { InfoField(t("Lens", "Lensa"), it) }

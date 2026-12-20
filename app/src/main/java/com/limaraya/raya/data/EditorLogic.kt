@@ -481,27 +481,20 @@ object FilmFilters {
         ("Ricoh GR reference" to FilmLookRecipes.ricohReferences))
         .mapValues { (_, looks) -> looks.map(AuthoredRecipes::withRecipe) }
 
-    /** Browse, suggestion and collage share this editorial shortlist. Preserve historical recipes and IDs. */
-    internal val activeAnalogIds = listOf(
-        "if-direct", "fc-chrome", "kn-portrait", "lc-chrome", "ccd-party", "ss-1", "ip-roll-05", "il-1",
-        "fc-neg", "fj-6", "fj-9", "fj-10",
-        "kn-sunprint", "kd-4", "kd-5", "kd-6", "kd-8",
-        "lc-classic", "lc-contemporary", "lc-selenium", "gr-positive", "gr-negative",
-        "ccd-school", "ccd-blue-hour", "ccd-web",
-        "ip-roll-03", "ip-roll-08", "ip-roll-13", "ip-roll-18",
-        "ss-2", "ss-3", "il-2", "ag-1", "ag-4",
-        "if-milk", "po-2", "r35-neg-flash", "r35-mono-silver", "r35-cine-glass",
-        "utara-es", "lembar-pagi", "kaca-siang",
-    ) + CameraLabLooks.ids + AtelierLooks.ids + LegendPhoneLooks.ids + HypeLooks.ids
-
-
+    /** Old IDs remain readable for existing edits, favorites and recipe imports. */
+    internal val activeAnalogIds: List<String> get() = RayaCameraCatalog.ids
+    internal val collageAnalogIds = listOf(
+        "if-direct", "fc-chrome", "kn-portrait", "lc-chrome", "ccd-party", "ss-1",
+        "ip-roll-05", "il-1", "fc-neg", "fj-6", "fj-9", "fj-10",
+    )
     val families: List<String> = byFamilyMap.keys.toList()
-    val all: List<FilmFilter> = byFamilyMap.values.flatten()
+    private val archived = byFamilyMap.values.flatten()
+    val all: List<FilmFilter> get() = RayaCameraCatalog.all + archived
 
     fun isLegacyFamily(family: String): Boolean = family in legacyByFamily
     fun byFamily(family: String): List<FilmFilter> = byFamilyMap[family].orEmpty()
 
-    private val byIdMap: Map<String, FilmFilter> = all.associateBy { it.id }
+    private val byIdMap: Map<String, FilmFilter> = archived.associateBy { it.id }
 
     private val codePrefixes = mapOf(
         "Limaraya Editions" to "LR", "Everyday" to "EV", "Portrait" to "PT",
@@ -583,11 +576,11 @@ object FilmFilters {
     }
 
     /** Short UI label. Persist and look up the original filter ID, never the label. */
-    fun displayCode(id: String?): String = id?.let(displayCodes::get) ?: "--"
+    fun displayCode(id: String?): String = id?.let { RayaCameraCatalog.displayCode(it) ?: displayCodes[it] } ?: "--"
 
 
     /** Filter dengan [id] tersebut, atau null bila id null/tidak dikenal. */
-    fun byId(id: String?): FilmFilter? = id?.let { byIdMap[it] }
+    fun byId(id: String?): FilmFilter? = id?.let { RayaCameraCatalog.byId(it) ?: byIdMap[it] }
 }
 
 /** Null override means preset/legacy behavior; explicit zero disables grain. */

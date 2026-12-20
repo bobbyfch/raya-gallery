@@ -358,7 +358,7 @@ fun CollageScreen(
                                             FilterChip(key !in slotLooks, { slotLooks = HashMap(slotLooks - key) },
                                                 label = { Text("00", Modifier.semantics { contentDescription = t("Original", "Asli") }) }, enabled = !saving)
                                         }
-                                        FilmFilters.activeAnalogIds.take(12).forEach { id ->
+                                        FilmFilters.collageAnalogIds.forEach { id ->
                                             item(key = id) {
                                                 FilterChip(slotLooks[key] == id, { slotLooks = HashMap(slotLooks + (key to id)) },
                                                     label = { Text(FilmFilters.displayCode(id)) }, enabled = !saving)

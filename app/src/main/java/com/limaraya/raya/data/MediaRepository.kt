@@ -41,13 +41,12 @@ object MediaRepository {
     // dengan MEDIA_TYPE_NONE/DOCUMENT, jadi ikut diambil lewat MIME agar
     // tidak hilang diam-diam dari timeline. Yang tidak bisa didecode
     // perangkat ditampilkan jujur sebagai tile format + buka eksternal.
-    private const val EXTRA_MIMES =
-        "'image/jxl','image/tiff','image/svg+xml','image/x-adobe-dng'," +
-            "'image/x-canon-cr2','image/x-nikon-nef','image/x-sony-arw'," +
-            "'video/x-matroska','video/webm','video/quicktime'"
-    private const val selection =
+    private val extraMimes = (setOf("image/jxl", "image/tiff", "image/svg+xml",
+        "video/x-matroska", "video/webm", "video/quicktime") + rawImageMimes)
+        .joinToString(",") { "'$it'" }
+    private val selection =
         "(${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?) OR " +
-            "${MediaStore.Files.FileColumns.MIME_TYPE} IN (" + EXTRA_MIMES + "))"
+            "${MediaStore.Files.FileColumns.MIME_TYPE} IN ($extraMimes))"
 
     private val selectionArgs = arrayOf(
         MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),

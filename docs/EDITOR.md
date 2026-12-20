@@ -32,3 +32,26 @@ Use **More → Copy tone**, then **Tools → Paste tone** to batch export indepe
 Story (9:16) and other fixed aspect ratios keep their shape when you rotate. The crop tries to keep the same subject in view when you switch ratios.
 
 From a video in Viewer, choose **Edit**. Trim the range, mute the copy if needed, or save a still from the playhead. The video export is a separate MP4 and the still is a JPEG. Export stays on the device; Raya does not download video links.
+
+### RAW
+
+Raya lists RAW files exposed by Android MediaStore, including DNG, CR2/CR3, NEF/NRW,
+ARW, ORF, RW2, RAF, PEF, and SRW. Device/provider support varies. The gallery can
+show an Android-rendered bitmap or an embedded JPEG preview; a file without either
+shows its format and can be opened with another app. The thumbnail is **not** used
+to export edits. The editor requires a platform-decodable source and currently
+renders it as sRGB to a new image. Raya does not edit the sensor data or overwrite
+the RAW original. A visible thumbnail does not guarantee the file is editable.
+
+## Camera Lab 100
+
+[Cek katalog](CAMERA-LAB-CATALOG.md): Film 36, Digital Retro 42, Flagship 14, Studio 8.
+Kode preset tetap; merek dan kategori hanya untuk navigasi. Resep mengisi kontrol
+editor, termasuk tone, white balance, HSL, kurva, grain, glow, dan halation.
+Crop dan dekorasi tidak ikut berubah. Setelan manual tidak di-reset saat
+intensitas digeser. ID preset lama tetap dibaca untuk favorit, draft dan resep
+tersimpan. Pilihan kolase lama belum dimigrasikan ke resep editor ini.
+
+Resep Raya bukan profil sensor atau LUT dari produsen. Uji lintas kamera
+mengecek kondisi input yang berbeda; kalibrasi 1:1 perlu JPEG acuan dari setiap
+mode kamera, atau scan film dengan stok, eksposur, proses, dan scanner yang diketahui.

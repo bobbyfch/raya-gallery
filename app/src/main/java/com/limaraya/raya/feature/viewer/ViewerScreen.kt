@@ -140,6 +140,8 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
+import com.limaraya.raya.data.galleryImageModel
+import com.limaraya.raya.data.rawCacheSuffix
 import coil3.gif.repeatCount
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -275,7 +277,7 @@ fun ViewerScreen(
         val loader = coil3.SingletonImageLoader.get(preloadContext)
         for (index in listOf(pagerState.settledPage - 1, pagerState.settledPage + 1)) {
             val neighbor = items.getOrNull(index) ?: continue
-            if (neighbor.isVideo) continue
+            if (neighbor.isVideo || neighbor.rawFormat != null) continue
             loader.enqueue(
                 ImageRequest.Builder(preloadContext)
                     .data(neighbor.uri)
@@ -1270,19 +1272,19 @@ private fun PhotoPage(
             },
         contentAlignment = Alignment.Center,
     ) {
-        val request = remember(item.uri, animateGif) {
+        val request = remember(item.uri, item.rawCacheSuffix(), animateGif) {
             ImageRequest.Builder(context)
-                .data(item.uri)
+                .data(item.galleryImageModel(2560))
                 .crossfade(160)
                 .apply { if (item.isAnimated && animateGif) repeatCount(-1) }
                 // Decode dibatasi 2560px sisi terpanjang: di layar POCO
                 // (1220px) itu >2x lebar layar sehingga zoom tetap
                 // crisp, tapi foto 50MP tidak lagi menelan ratusan MB.
                 .size(2560, 2560)
-                .memoryCacheKey("full-${item.uri}")
+                .memoryCacheKey("full-${item.uri}" + item.rawCacheSuffix())
                 .build()
         }
-        var loadError by remember(item.key) { mutableStateOf(false) }
+        var loadError by remember(request) { mutableStateOf(false) }
         val imageModifier = modifier.fillMaxSize().graphicsLayer {
             scaleX = scale.value
             scaleY = scale.value
@@ -1304,14 +1306,19 @@ private fun PhotoPage(
                 modifier = Modifier.padding(32.dp),
             ) {
                 Text(
-                    item.formatExt.ifEmpty { "FILE" },
+                    item.rawFormat ?: item.formatExt.ifEmpty { "FILE" },
                     color = chromeInk,
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    if (item.needsExternalDecoder) {
+                    if (item.rawFormat != null) {
+                        t(
+                            "No RAW preview available. Open this file with another app.",
+                            "Pratinjau RAW tidak tersedia. Buka berkas ini dengan aplikasi lain.",
+                        )
+                    } else if (item.needsExternalDecoder) {
                         t(
                             "Raya cannot decode this format on this device yet. " +
                                 "Open it with another app, or use Share to send the original file.",

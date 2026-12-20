@@ -13,8 +13,8 @@ class LookRecipeTest {
         assertEquals(45, AtelierLooks.ids.size)
         assertEquals(6, LegendPhoneLooks.ids.size)
         assertEquals(16, HypeLooks.ids.size)
-        assertTrue(AtelierLooks.ids.all { it in FilmFilters.activeAnalogIds })
-        assertTrue(LegendPhoneLooks.ids.all { it in FilmFilters.activeAnalogIds })
+        assertTrue(AtelierLooks.ids.all { FilmFilters.byId(it) != null && it !in FilmFilters.activeAnalogIds })
+        assertTrue(LegendPhoneLooks.ids.all { FilmFilters.byId(it) != null && it !in FilmFilters.activeAnalogIds })
     }
 
     @Test

@@ -49,9 +49,10 @@ data class MediaItem(
     val isAnimated: Boolean =
         isGif || mimeType.equals("image/webp", ignoreCase = true) ||
             formatExt == "GIF" || formatExt == "WEBP"
-    /** Format yang decoder Android/Coil bawaan umumnya tidak bisa buka. */
+    internal val rawFormat: String? = if (isVideo) null else rawImageExtension(name, mimeType)
+    /** Formats for which Raya does not attempt a gallery decode. */
     val needsExternalDecoder: Boolean =
-        formatExt in setOf("JXL", "TIFF", "TIF", "SVG", "DNG", "CR2", "CR3", "NEF", "ARW", "ORF", "RW2", "RAF")
+        formatExt in setOf("JXL", "TIFF", "TIF", "SVG")
 }
 
 @Immutable

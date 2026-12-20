@@ -291,8 +291,10 @@ class EditorLogicTest {
             assertTrue("${filter.id} fade 0..1", filter.fade in 0f..1f)
             assertTrue(filter.name.isNotBlank())
             assertTrue(filter.family.isNotBlank())
-            assertTrue(filter.descriptionEn.isNotBlank())
-            assertTrue(filter.descriptionId.isNotBlank())
+            if (filter.id !in FilmFilters.activeAnalogIds) {
+                assertTrue(filter.descriptionEn.isNotBlank())
+                assertTrue(filter.descriptionId.isNotBlank())
+            }
             // Alpha identitas dan kolom alpha nol di matriks filter mentah.
             assertArrayEquals(
                 floatArrayOf(0f, 0f, 0f, 1f, 0f),

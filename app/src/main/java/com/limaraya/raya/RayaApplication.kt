@@ -12,6 +12,8 @@ import coil3.video.VideoFrameDecoder
 import coil3.gif.AnimatedImageDecoder
 import okio.Path.Companion.toOkioPath
 import com.limaraya.raya.data.pruneTemporaryGalleryCache
+import com.limaraya.raya.data.RawPreviewFetcher
+import com.limaraya.raya.data.RawPreviewKeyer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -37,6 +39,8 @@ class RayaApplication : Application(), SingletonImageLoader.Factory {
         return ImageLoader.Builder(context)
             .components {
                 add(VideoFrameDecoder.Factory())
+                add(RawPreviewFetcher.Factory())
+                add(RawPreviewKeyer())
                 // GIF/WebP animated autoplay+loop (API 28+ ImageDecoder).
                 add(AnimatedImageDecoder.Factory())
             }
