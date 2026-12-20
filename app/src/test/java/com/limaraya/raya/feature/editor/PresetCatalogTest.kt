@@ -12,7 +12,7 @@ class PresetCatalogTest {
     fun browseAndSuggestionsUseTheSameCuratedAnalogSet() {
         val actual = filtersForShelf(PRESET_ALL, PresetShelf(), emptyList()).map { it.id }
         assertEquals(FilmFilters.activeAnalogIds, actual)
-        assertEquals(133, actual.size)
+        assertEquals(135, actual.size)
         assertEquals(actual.size, actual.toSet().size)
         assertTrue("Fujifilm" in presetBrowseFamilies)
         assertFalse("Available Light" in presetBrowseFamilies)
@@ -51,7 +51,7 @@ class PresetCatalogTest {
     fun visibleCategoriesPartitionTheCatalogAndKeepSavedRoutes() {
         val shelf = PresetShelf()
         val grouped = presetBrowserCategories.associateWith { filtersForShelf(it, shelf, emptyList()) }
-        assertEquals(listOf(41, 56, 17, 10, 9), grouped.values.map { it.size })
+        assertEquals(listOf(41, 56, 17, 10, 11), grouped.values.map { it.size })
         val all = grouped.values.flatten()
         assertEquals(FilmFilters.activeAnalogIds.size, all.size)
         assertEquals(FilmFilters.activeAnalogIds.toSet(), all.map { it.id }.toSet())
@@ -64,6 +64,17 @@ class PresetCatalogTest {
         assertEquals(PRESET_FILM, presetCategoryForSelection("camera100-fl-01"))
         assertTrue(searchPresetCatalog("Fujifilm") { it }.isNotEmpty())
         assertEquals(all.size, all.map { FilmFilters.displayCode(it.id) }.toSet().size)
+    }
+
+    @Test
+    fun originalColorCollectionUsesTheExistingStudioRoute() {
+        val studio = filtersForShelf(PRESET_STUDIO, PresetShelf(), emptyList())
+        for (code in listOf("ST-03", "ST-04")) {
+            val filter = searchPresetCatalog(code) { it }.single()
+            assertTrue(filter in studio)
+            assertEquals(PRESET_STUDIO, presetCategoryForSelection(filter.id))
+            assertEquals(null, presetReferenceLabel(filter))
+        }
     }
 
     @Test
@@ -99,9 +110,9 @@ class PresetCatalogTest {
     @Test
     fun categoriesPartitionTheNewCatalogWithoutDuplicates() {
         val shelves = presetCategories.map { filtersForShelf(it, PresetShelf(), emptyList()) }
-        assertEquals(listOf(6, 36, 42, 14, 35), shelves.map { it.size })
-        assertEquals(133, shelves.flatten().distinctBy { it.id }.size)
-        assertEquals(133, shelves.flatten().map { it.recipe }.toSet().size)
+        assertEquals(listOf(6, 36, 42, 14, 37), shelves.map { it.size })
+        assertEquals(135, shelves.flatten().distinctBy { it.id }.size)
+        assertEquals(135, shelves.flatten().map { it.recipe }.toSet().size)
     }
 
     @Test

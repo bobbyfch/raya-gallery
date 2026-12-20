@@ -25,3 +25,10 @@
 The film references describe visual direction. Raya authors the grades from editable control values: no third-party LUT, film frames, or new model is bundled.
 
 **For This Photo** grades a small RGB sample at several intensities with the editor's shared color transform. It considers highlight and shadow clipping, local casts and duplicate-looking output, and may show fewer than three suggestions or keep the original. It never applies a look automatically. This isn't scene recognition, a calibrated camera profile, or a promise about how users will judge aesthetics.
+
+## Raya Studio collection
+
+- **ST-03:** olive shadows and quieter blue, for stylized editorial photos.
+- **ST-04:** plum shadows and restrained warm lamps, for mixed indoor or night light.
+
+Both are original editable grades; neither is a copied web LUT. They live in the existing Studio group.

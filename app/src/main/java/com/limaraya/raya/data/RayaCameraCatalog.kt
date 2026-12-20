@@ -14,7 +14,7 @@ internal object RayaCameraCatalog {
         CameraShelf.Film to film(),
         CameraShelf.RetroDigital to digital(),
         CameraShelf.Flagship to flagship(),
-        CameraShelf.Studio to studio(),
+        CameraShelf.Studio to (studio() + studioCollection()),
         CameraShelf.Originals to filmStockLooks(),
     )
     val all: List<FilmFilter> = shelves.filterKeys { it != CameraShelf.Originals }.values.flatten()
@@ -242,6 +242,46 @@ internal object RayaCameraCatalog {
         look("ST-DB", "Dua Warna Lampu", "Studio", 0, 11, -7, -2, 0, -18, 1, -4, -1, 3, 16, -2, 4, 3, 5, Curve.D, Chroma.CINE),
         look("ST-IC", "Ink Contact", "Studio", 0, 19, -100, 0, 0, -10, -2, -3, 5, 0, 20, 8, 0, 0, 4, Curve.F, Chroma.ORTHO),
         look("ST-SK", "Cahaya Balik Kaca", "Studio", 5, -2, -10, 1, 4, -22, 8, 0, -6, 4, 10, -5, 13, 2, 4, Curve.P, Chroma.BLUE),
+    )
+
+    // These are the two original color trials that passed the Raya catalog comparison.
+    // Keep the editable grade as source, rather than shipping a duplicate binary .cube asset.
+    private fun studioCollection() = listOf(
+        studioEdition("ST-03", LookRecipe(
+            contrast = .06f, saturation = -.22f, highlights = -.17f, shadows = .10f,
+            grade = editionGrade(
+                GradeWheel(145f, .24f), GradeWheel(124f, .12f), GradeWheel(58f, .06f),
+                GradeBand.Green to BandGrade(-27f, .12f, .04f),
+                GradeBand.Yellow to BandGrade(23f, -.03f, .02f),
+                GradeBand.Blue to BandGrade(-33f, -.23f, .03f),
+                GradeBand.Red to BandGrade(12f, .16f, .01f),
+            ),
+        )),
+        studioEdition("ST-04", LookRecipe(
+            contrast = .11f, exposure = .018f, saturation = -.16f, highlights = -.19f, shadows = .07f,
+            grade = editionGrade(
+                GradeWheel(274f, .23f), GradeWheel(345f, .07f), GradeWheel(216f, .085f),
+                GradeBand.Red to BandGrade(-15f, .22f, .006f),
+                GradeBand.Magenta to BandGrade(-17f, .11f, .018f),
+                GradeBand.Blue to BandGrade(6f, .23f, .025f),
+                GradeBand.Green to BandGrade(16f, -.32f, -.02f),
+            ),
+        )),
+    )
+
+    private fun studioEdition(code: String, recipe: LookRecipe) = FilmFilter(
+        stableId(code), code, "Studio", "", "",
+        floatArrayOf(1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f),
+        recipe.grain, recipe.vignette, recipe.fade, recipe,
+    )
+
+    private fun editionGrade(
+        shadow: GradeWheel, middle: GradeWheel, highlight: GradeWheel,
+        vararg bands: Pair<GradeBand, BandGrade>,
+    ) = ColorGrade(
+        shadows = shadow, midtones = middle, highlights = highlight,
+        master = GradeCurve(listOf(CurvePoint(17, 18), CurvePoint(197, 201), CurvePoint(251, 246))),
+        bands = bands.toMap(),
     )
 
     // Raya Originals: six working light recipes, not camera-model claims.
