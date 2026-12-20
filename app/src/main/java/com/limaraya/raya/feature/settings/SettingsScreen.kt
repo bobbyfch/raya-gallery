@@ -123,7 +123,7 @@ import com.limaraya.raya.data.mosaicAspectRatio
 import com.limaraya.raya.data.resetSection
 import com.limaraya.raya.data.StorageAlbumUsage
 import com.limaraya.raya.data.largestStorageAlbums
-import com.limaraya.raya.data.rayaBuildInfo
+import com.limaraya.raya.data.rayaAboutBuildLabel
 import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.RayaLauncherArtwork
 import com.limaraya.raya.ui.components.RayaLauncherIcon
@@ -1267,124 +1267,88 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             title = t("About", "Tentang"),
             subtitle = t("Version, release notes, and licenses", "Versi, catatan rilis, dan lisensi"),
             icon = R.drawable.ic_info,
-            resetNote = t(
-                "Only the update channel preference is reset.",
-                "Hanya preferensi kanal pembaruan yang diatur ulang.",
-            ),
-            onReset = { upd { it.resetSection(SettingsSection.Pembaruan) } },
             rows = listOf(
                 RowDef(
                     "tentang-raya",
                     t("About Raya Gallery", "Tentang Raya Gallery"),
                     "tentang about raya versi version limaraya bobby update pembaruan",
                 ) {
-                    val tag = t("en", "id")
-                    val build = remember(context, tag) {
-                        rayaBuildInfo(
-                            Updater.installedVersionName(context).ifBlank { "?" },
-                            Locale.forLanguageTag(tag),
-                        )
+                    val locale = I18n.locale
+                    val label = remember(context, locale) {
+                        rayaAboutBuildLabel(Updater.installedVersionName(context), locale)
                     }
-                    Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RayaLauncherArtwork(RayaLauncherIcon.Blue, Modifier.size(48.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("Raya Gallery", style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    t("Version ${build.version}", "Versi ${build.version}"),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                if (build.nightlyDate != null) {
-                                    Text(
-                                        "Nightly · ${build.nightlyDate}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                build.revision?.let { revision ->
-                                    Text(
-                                        t("Commit $revision", "Commit $revision"),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RayaLauncherArtwork(RayaLauncherIcon.Blue, Modifier.size(48.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Raya Gallery", style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold)
+                            Text(label ?: t("Unknown build", "Build tidak diketahui"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Spacer(Modifier.height(10.dp))
-                        RayaAboutLinks()
-                        Spacer(Modifier.height(10.dp))
-                        Button(
-                            enabled = !checkingUpdate,
-                            onClick = {
-                                checkingUpdate = true
-                                scope.launch {
-                                    try {
-                                        when (val result = Updater.checkStatus(context, s.updateChannel)) {
-                                            is UpdateCheck.Available -> updateInfo = result.release
-                                            UpdateCheck.UpToDate -> {
-                                                status = t("No newer ${s.updateChannel.name} build.", "Belum ada build ${s.updateChannel.name} yang lebih baru.")
-                                            }
-                                            UpdateCheck.NoRelease -> {
-                                                status = t("No ${s.updateChannel.name} release yet.", "Belum ada rilis ${s.updateChannel.name}.")
-                                            }
-                                            UpdateCheck.NoApk -> {
-                                                status = t("No installable APK on this release.", "Rilis ini belum punya APK yang bisa dipasang.")
-                                            }
-                                            UpdateCheck.Unreachable -> {
-                                                status = t("Couldn't reach GitHub. Check your connection.", "GitHub tidak terjangkau. Cek koneksimu.")
-                                            }
-                                            UpdateCheck.RateLimited -> {
-                                                status = t("GitHub's limit was reached. Try again later.", "Batas GitHub tercapai. Coba lagi nanti.")
-                                            }
-                                            is UpdateCheck.ServerError -> {
-                                                status = t("GitHub returned error ${result.status}.", "GitHub mengembalikan error ${result.status}.")
-                                            }
-                                        }
-                                    } finally {
-                                        checkingUpdate = false
-                                    }
-                                }
-                            },
-                        ) {
-                            Text(
-                                if (checkingUpdate) {
-                                    t("Checking…", "Mengecek…")
-                                } else {
-                                    t("Check for updates", "Cek pembaruan")
-                                },
-                            )
-                        }
-
                     }
                 },
+                RowDef(
+                    "kredit-raya",
+                    t("Creator and project links", "Tautan kreator dan proyek"),
+                    "bobby limaraya instagram github threads tiktok youtube akun sosial",
+                ) { RayaAboutLinks(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) },
                 choiceRow(
                     id = "kanal-update",
                     title = t("Update channel", "Kanal pembaruan"),
                     keywords = "update pembaruan kanal nightly release versi baru",
-                    desc = t(
-                        "Nightly is a prerelease.",
-                        "Nightly adalah versi prarilis.",
-                    ),
+                    desc = null,
                     options = listOf(
                         UpdateChannel.Nightly to "Nightly",
-                        UpdateChannel.Release to "Release",
+                        UpdateChannel.Release to "Stable",
                     ),
                     selected = s.updateChannel,
                     onSelect = { v -> upd { it.copy(updateChannel = v) } },
                 ),
                 RowDef(
-                    "cek-update-otomatis",
-                    t("Launch update check", "Cek saat dibuka"),
-                    "nightly pembaruan required update wajib",
+                    "cek-update",
+                    t("Check for updates", "Cek pembaruan"),
+                    "nightly stable release update pembaruan periksa check",
                 ) {
-                    Text(
-                        t("Raya checks the selected channel when it opens. Verified updates are required; unconfirmed offline checks never block the gallery.",
-                            "Raya mengecek kanal terpilih saat dibuka. Pembaruan terverifikasi wajib dipasang; cek yang belum terkonfirmasi saat offline tidak mengunci galeri."),
-                        Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ActionRow(
+                        t("Check for updates", "Cek pembaruan"),
+                        null,
+                        if (checkingUpdate) t("Checking…", "Mengecek…") else t("Check", "Cek"),
+                        !checkingUpdate, false, rowMinHeight,
+                        onClick = {
+                            checkingUpdate = true
+                            scope.launch {
+                                try {
+                                    when (val result = Updater.checkStatus(context, s.updateChannel)) {
+                                        is UpdateCheck.Available -> updateInfo = result.release
+                                        UpdateCheck.UpToDate -> {
+                                            status = t("No newer ${s.updateChannel.name} build.", "Belum ada build ${s.updateChannel.name} yang lebih baru.")
+                                        }
+                                        UpdateCheck.NoRelease -> {
+                                            status = t("No ${s.updateChannel.name} release yet.", "Belum ada rilis ${s.updateChannel.name}.")
+                                        }
+                                        UpdateCheck.NoApk -> {
+                                            status = t("No installable APK on this release.", "Rilis ini belum punya APK yang bisa dipasang.")
+                                        }
+                                        UpdateCheck.Unreachable -> {
+                                            status = t("Couldn't reach GitHub. Check your connection.", "GitHub tidak terjangkau. Cek koneksimu.")
+                                        }
+                                        UpdateCheck.RateLimited -> {
+                                            status = t("GitHub's limit was reached. Try again later.", "Batas GitHub tercapai. Coba lagi nanti.")
+                                        }
+                                        is UpdateCheck.ServerError -> {
+                                            status = t("GitHub returned error ${result.status}.", "GitHub mengembalikan error ${result.status}.")
+                                        }
+                                    }
+                                } finally {
+                                    checkingUpdate = false
+                                }
+                            }
+                        },
                     )
                 },
                 actionRow(
@@ -1714,6 +1678,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         "AndroidX Media3 (ExoPlayer)" to "Apache License 2.0",
                         "Coil (thumbnail & video)" to "Apache License 2.0",
                         t("Material Symbols (icons)", "Material Symbols (ikon)") to "Apache License 2.0",
+                        "Simple Icons" to "CC0 1.0",
                     ).forEach { (name, license) ->
                         Row(Modifier.padding(vertical = 3.dp)) {
                             Text(
@@ -1776,8 +1741,8 @@ private fun settingGroups(section: SectionDef): List<Pair<String?, List<RowDef>>
                 else -> t("Settings backup", "Cadangan pengaturan")
             }
             "tentang" -> when (row.id) {
-                "kanal-update", "cek-update-otomatis" -> t("Updates", "Pembaruan")
-                "tentang-raya" -> null
+                "kanal-update", "cek-update", "catatan-rilis" -> t("Updates", "Pembaruan")
+                "tentang-raya", "kredit-raya" -> null
                 else -> t("Project", "Proyek")
             }
             else -> null

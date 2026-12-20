@@ -24,6 +24,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items as rowItems
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -46,6 +50,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -53,10 +58,12 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -74,7 +81,10 @@ import com.limaraya.raya.data.RayaCollection
 import com.limaraya.raya.data.RayaCollectionsStore
 import com.limaraya.raya.data.collectionFolderKey
 import com.limaraya.raya.data.normalizedCollectionName
-import com.limaraya.raya.data.resolveCollectionItems
+import com.limaraya.raya.data.CollectionSelection
+import com.limaraya.raya.data.CollectionWorkspace
+import com.limaraya.raya.data.collectionMediaRef
+import com.limaraya.raya.data.collectionWorkspace
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.visibleLibrary
 import com.limaraya.raya.ui.components.EmptyState
@@ -87,7 +97,12 @@ import kotlinx.coroutines.withContext
 
 private enum class Picker { Media, Folders }
 private data class CollectionCard(val collection: RayaCollection, val count: Int, val cover: MediaItem?)
-private data class CollectionContents(val members: List<MediaItem>, val candidates: List<MediaItem>)
+private data class CollectionContents(
+    val workspace: CollectionWorkspace<MediaItem>,
+    val albums: List<CollectionAlbumTile>,
+    val directKeys: Set<String> = workspace.direct.mapTo(HashSet()) { it.key },
+    val linkedKeys: Set<String> = workspace.byAlbum.values.asSequence().flatten().map { it.key }.toSet(),
+)
 
 @Composable
 fun CollectionsScreen(
@@ -105,6 +120,7 @@ fun CollectionsScreen(
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
     onTransfer: (List<MediaItem>, String) -> Unit = { _, _ -> },
     onMetadataCopies: (List<MediaItem>) -> Unit = {},
+    onPickerVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val store = remember(context) { RayaCollectionsStore(context.applicationContext) }
@@ -139,6 +155,20 @@ fun CollectionsScreen(
     val snack = remember { SnackbarHostState() }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var picker by rememberSaveable { mutableStateOf<Picker?>(null) }
+    val draft by vm.collectionSelection.collectAsStateWithLifecycle()
+    fun setDraft(next: CollectionSelection) { vm.setCollectionSelection(next) }
+    var discardDraft by rememberSaveable { mutableStateOf(false) }
+    var merged by rememberSaveable(openId) { mutableStateOf(false) }
+    var folderVolume by rememberSaveable(openId) { mutableStateOf<String?>(null) }
+    var folderPath by rememberSaveable(openId) { mutableStateOf<String?>(null) }
+    var detachAlbum by rememberSaveable(openId) { mutableStateOf(false) }
+    val openedFolder = folderVolume?.let { volume -> folderPath?.let { CollectionFolderKey(volume, it) } }
+    val picking = picker != null
+    val pickerScroll = rememberSaveableStateHolder()
+    DisposableEffect(picking) {
+        onPickerVisibilityChanged(picking)
+        onDispose { onPickerVisibilityChanged(false) }
+    }
     var naming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
@@ -158,28 +188,23 @@ fun CollectionsScreen(
             collections.map { CollectionCard(it, index.count(it), index.cover(it)) }
         }
     }
-    // Key the result to the selected collection and library. Never show media from
-    // the previous collection/picker while the background index is being rebuilt.
-    val contentRevision = remember(open, library, picker) { Any() }
+    val contentRevision = remember(open, library) { Any() }
     val contents = produceState<Pair<Any, CollectionContents>?>(null, contentRevision) {
         value = if (open == null) null else withContext(Dispatchers.Default) {
-                val members = resolveCollectionItems(open, library)
-                val candidates = if (picker == Picker.Media) {
-                    val memberKeys = members.mapTo(HashSet(members.size)) { it.key }
-                    library.filterNot { it.key in memberKeys }
-                } else emptyList()
-                contentRevision to CollectionContents(members, candidates)
+            val workspace = collectionWorkspace(open, library, ::collectionMediaRef)
+            val albums = albumTiles(library, open.folderKeys)
+            contentRevision to CollectionContents(workspace, albums)
         }
     }.value?.takeIf { it.first === contentRevision }?.second
-    val members = contents?.members.orEmpty()
+    val members = contents?.workspace?.all.orEmpty()
     fun feedback(message: String) { scope.launch { snack.showSnackbar(message) } }
-    fun persist(action: suspend () -> Boolean, onSuccess: () -> Unit) {
+    fun persist(action: suspend () -> Boolean, onFailure: (() -> Unit)? = null, onSuccess: () -> Unit) {
         if (busy) return
         busy = true
         scope.launch {
             try {
                 if (action()) onSuccess()
-                else feedback(t("No changes saved.", "Tidak ada perubahan tersimpan."))
+                else if (onFailure != null) onFailure() else feedback(t("No changes saved.", "Tidak ada perubahan tersimpan."))
             } catch (e: java.io.IOException) {
                 feedback(t("Couldn’t save changes.", "Perubahan gagal disimpan."))
             } finally {
@@ -188,13 +213,16 @@ fun CollectionsScreen(
         }
     }
     fun beginPick(value: Picker) {
+        Picker.entries.forEach { pickerScroll.removeState(it.name) }
         selected = emptySet()
+        setDraft(CollectionSelection())
         picker = value
     }
     fun goBack() {
         when {
-            picker != null -> { picker = null; selected = emptySet() }
+            picker != null -> if (vm.collectionSelection.value.isNotEmpty) discardDraft = true else picker = null
             selected.isNotEmpty() -> selected = emptySet()
+            openedFolder != null -> { folderVolume = null; folderPath = null }
             else -> openId = null
         }
     }
@@ -311,36 +339,117 @@ fun CollectionsScreen(
                     CollectionHeader(t("Collections", "Koleksi"), onBack = ::goBack)
                     GalleryLoading(Modifier.fillMaxSize(), t("Loading collection", "Memuat koleksi"))
                 }
-                picker == Picker.Folders -> {
-                    CollectionHeader(t("Add to collection", "Tambah ke koleksi"), onBack = ::goBack)
-                    CollectionPickerTabs(Picker.Folders, busy, ::beginPick)
-                    CollectionFolderPicker(library, open.folderKeys, busy) { folder, adding ->
-                        persist(
-                            action = { if (adding) store.addFolders(setOf(open.id), setOf(folder)) else store.removeFolders(open.id, setOf(folder)) },
-                            onSuccess = {},
-                        )
+                picker != null -> {
+                    CollectionHeader(t("Add to collection", "Tambah ke koleksi"), onBack = { if (!busy) goBack() })
+                    CollectionPickerTabs(picker ?: Picker.Media, busy) { picker = it }
+                    if (picker == Picker.Media && contents?.let { it.directKeys.isNotEmpty() || it.linkedKeys.isNotEmpty() } == true) {
+                        Text(t("A folder means this item is included through an album.",
+                            "Ikon folder berarti item ini ikut lewat album."),
+                            Modifier.padding(horizontal = 16.dp, vertical = 5.dp), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        pickerScroll.SaveableStateProvider((picker ?: Picker.Media).name) {
+                        if (contents == null || libraryLoading) {
+                            GalleryLoading(Modifier.fillMaxSize(), t("Loading library", "Memuat galeri"))
+                        } else when (picker) {
+                            Picker.Folders -> CollectionFolderPicker(
+                                contents.albums, open.folderKeys, draft.albums, busy,
+                            ) { album -> setDraft(vm.collectionSelection.value.toggleAlbum(album)) }
+                            else -> {
+                                val alreadyAdded = contents.directKeys
+                                val fromAlbum = contents.linkedKeys
+                                val gridItems = library
+                                var dragBase by remember { mutableStateOf(setOf<String>()) }
+                                var dragAdd by remember { mutableStateOf(true) }
+                                fun toggleItem(item: MediaItem) {
+                                    if (!busy && item.key !in alreadyAdded) setDraft(vm.collectionSelection.value.toggleMedia(item.key))
+                                }
+                                MediaGrid(
+                                    items = gridItems,
+                                    columns = prefs.columns,
+                                    grouped = false,
+                                    onColumnsChange = vm::setColumns,
+                                    favorites = prefs.favorites,
+                                    settings = prefs.settings,
+                                    selected = draft.media,
+                                    selectionMode = true,
+                                    collectionAdded = alreadyAdded,
+                                    collectionLinked = fromAlbum,
+                                    onOpen = ::toggleItem,
+                                    onToggleSelect = ::toggleItem,
+                                    onStartSelection = { if (it.key !in alreadyAdded && it.key !in draft.media) toggleItem(it) },
+                                    onDragSelect = { anchor, current, start, forceAdd ->
+                                        if (!busy && anchor in gridItems.indices && current in gridItems.indices) {
+                                            if (start) {
+                                                dragBase = vm.collectionSelection.value.media
+                                                dragAdd = forceAdd || gridItems[anchor].key !in dragBase
+                                            }
+                                            val range = gridItems.subList(minOf(anchor, current), maxOf(anchor, current) + 1)
+                                                .asSequence().map { it.key }.filterNot { it in alreadyAdded }.toSet()
+                                            setDraft(vm.collectionSelection.value.copy(media = if (dragAdd) dragBase + range else dragBase - range))
+                                        }
+                                    },
+                                    interactionEnabled = !busy,
+                                    modifier = Modifier.fillMaxSize(),
+                                    emptyContent = { EmptyState(t("No media to add", "Tidak ada media untuk ditambah"), "") },
+                                )
+                            }
+                        }
+                        }
+                    }
+                    Surface(tonalElevation = 2.dp) {
+                        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(collectionSelectionCount(draft), Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Button(
+                                enabled = draft.isNotEmpty && contents != null && !libraryLoading && !busy,
+                                onClick = {
+                                    val selection = vm.collectionSelection.value
+                                    var rejected = false
+                                    persist(action = {
+                                        val batch = withContext(Dispatchers.Default) { library.filter { it.key in selection.media } }
+                                        val visibleAlbums = contents?.albums.orEmpty().mapTo(HashSet()) { it.key }
+                                        if (batch.size != selection.media.size || !visibleAlbums.containsAll(selection.albums)) {
+                                            setDraft(CollectionSelection(
+                                                batch.mapTo(HashSet()) { it.key }, selection.albums.intersect(visibleAlbums),
+                                            ))
+                                            rejected = true
+                                            return@persist false
+                                        }
+                                        store.addReferences(open.id, batch, selection.albums)
+                                    }, onFailure = {
+                                        feedback(if (rejected)
+                                            t("Some selections disappeared. Review what’s left.", "Sebagian pilihan tidak tersedia. Periksa sisanya.")
+                                        else t("No changes saved.", "Tidak ada perubahan tersimpan."))
+                                    }) {
+                                        picker = null
+                                        setDraft(CollectionSelection())
+                                        feedback(t("Added to collection.", "Ditambahkan ke koleksi."))
+                                    }
+                                },
+                            ) {
+                                RayaIcon(R.drawable.ic_raya_check_regular, null, Modifier.size(18.dp))
+                                Text(t("Add", "Tambahkan"), Modifier.padding(start = 6.dp))
+                            }
+                        }
                     }
                 }
                 else -> {
-                    val picking = picker == Picker.Media
-                    val gridItems = if (picking) contents?.candidates.orEmpty() else members
+                    val workspace = contents?.workspace
+                    val gridItems = when {
+                        openedFolder != null -> workspace?.byAlbum?.get(openedFolder).orEmpty()
+                        merged -> members
+                        else -> workspace?.direct.orEmpty()
+                    }
                     val title = when {
                         selected.isNotEmpty() -> t("${selected.size} selected", "${selected.size} dipilih")
-                        picking -> t("Add photos and videos", "Tambah foto dan video")
+                        openedFolder != null -> openedFolder.relativePath.substringAfterLast('/')
                         else -> open.name
                     }
                     CollectionHeader(title, onBack = ::goBack, action = {
                         when {
-                            picking -> TextButton(
-                                onClick = {
-                                    val batch = gridItems.filter { it.key in selected }
-                                    persist({ store.addItems(setOf(open.id), batch) }) {
-                                        picker = null
-                                        selected = emptySet()
-                                    }
-                                },
-                                enabled = selected.isNotEmpty() && !busy,
-                            ) { Text(t("Add", "Tambah")) }
                             selected.isNotEmpty() -> {
                                 var more by remember { mutableStateOf(false) }
                                 Box {
@@ -373,23 +482,34 @@ fun CollectionsScreen(
                                     }
                                 }
                             }
+                            openedFolder != null -> IconButton(onClick = { detachAlbum = true }, enabled = !busy) {
+                                RayaIcon(R.drawable.ic_raya_x_regular, t("Unlink album", "Lepas tautan album"))
+                            }
                             else -> CollectionActions(
                                 onAddMedia = { beginPick(Picker.Media) },
-                                onFolders = { beginPick(Picker.Folders) },
                                 onRename = { naming = true },
                                 onDelete = { deleting = true },
                             )
                         }
                     })
-                    if (picking) CollectionPickerTabs(Picker.Media, busy, ::beginPick)
-                    if (!picking && selected.isEmpty()) {
-                        CollectionRelinkAction(collection = open, library = library, fullLibrary = items,
+                    if (openedFolder == null) {
+                        CollectionViewTabs(merged) { merged = it; selected = emptySet() }
+                        if (selected.isEmpty()) CollectionRelinkAction(collection = open, library = library, fullLibrary = items,
                             loading = libraryLoading, modifier = Modifier.padding(horizontal = 16.dp))
+                        if (!merged && workspace != null) {
+                            LinkedAlbumShelf(workspace.byAlbum) { folder ->
+                                selected = emptySet()
+                                folderVolume = folder.volume
+                                folderPath = folder.relativePath
+                            }
+                            if (gridItems.isNotEmpty()) CollectionSection(
+                                t("Selected photos & videos", "Foto & video pilihan"), gridItems.size)
+                        }
                     }
-                    var dragBase by remember(picker) { mutableStateOf(setOf<String>()) }
-                    var dragAdd by remember(picker) { mutableStateOf(true) }
+                    var dragBase by remember(merged, openedFolder) { mutableStateOf(setOf<String>()) }
+                    var dragAdd by remember(merged, openedFolder) { mutableStateOf(true) }
                     if (contents == null) GalleryLoading(Modifier.weight(1f).fillMaxWidth(),
-                        t("Loading photos", "Memuat foto")) else key(picker) { MediaGrid(
+                        t("Loading photos", "Memuat foto")) else key(merged, openedFolder) { MediaGrid(
                         items = gridItems,
                         columns = prefs.columns,
                         grouped = false,
@@ -397,8 +517,8 @@ fun CollectionsScreen(
                         favorites = prefs.favorites,
                         settings = prefs.settings,
                         selected = selected,
-                        selectionMode = picking || selected.isNotEmpty(),
-                        onOpen = { if (picking) selected = selected.toggle(it.key) else onOpenViewer(gridItems, it) },
+                        selectionMode = selected.isNotEmpty(),
+                        onOpen = { onOpenViewer(gridItems, it) },
                         onToggleSelect = { selected = selected.toggle(it.key) },
                         onStartSelection = { selected = setOf(it.key) },
                         onDragSelect = { anchor, current, start, forceAdd ->
@@ -412,14 +532,19 @@ fun CollectionsScreen(
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        returnKey = if (picking) null else vm.pendingReturnKey,
+                        contentPadding = PaddingValues(start = 3.dp, end = 3.dp, bottom = 88.dp),
+                        returnKey = vm.pendingReturnKey,
                         onReturnConsumed = { vm.pendingReturnKey = null },
                         emptyContent = {
                             Box(Modifier.weight(1f).fillMaxWidth()) {
                                 EmptyState(
-                                    title = if (picking) t("No media to add", "Tidak ada media untuk ditambah")
-                                    else t("Collection is empty", "Koleksi masih kosong"),
-                                    message = if (picking) "" else t("Use + to add photos or whole albums.", "Pakai + untuk tambah foto atau album utuh."),
+                                    title = when {
+                                        openedFolder != null -> t("No visible media in this album", "Tidak ada media yang terlihat di album ini")
+                                        members.isNotEmpty() -> t("No individually added photos or videos", "Belum ada foto atau video pilihan")
+                                        else -> t("Collection is empty", "Koleksi masih kosong")
+                                    },
+                                    message = if (members.isEmpty() && openedFolder == null)
+                                        t("Use + to add photos or whole albums.", "Pakai + untuk tambah foto atau album utuh.") else "",
                                     icon = R.drawable.ic_raya_folder_light,
                                 )
                             }
@@ -505,19 +630,50 @@ fun CollectionsScreen(
         },
         onMediaChanged = { vm.reload() },
     )
+    val removingOnlyDirect = openedFolder == null && !merged
     if (open != null && removing) AlertDialog(
         onDismissRequest = { if (!busy) removing = false },
         title = { Text(t("Remove from collection?", "Keluarkan dari koleksi?")) },
-        text = { Text(t("The files stay on this device.", "File tetap ada di perangkat.")) },
+        text = { Text(if (removingOnlyDirect)
+            t("Removes the individual picks. Media from linked albums stays visible under Albums.",
+                "Hanya pilihan satuan yang dilepas. Media dari album tertaut tetap terlihat di bagian Album.")
+        else t("The files stay on this device.", "File tetap ada di perangkat.")) },
         confirmButton = { TextButton(onClick = {
             val batch = members.filter { it.key in selected }
-            persist({ store.removeItems(open.id, batch) }) {
+            persist({
+                if (removingOnlyDirect) store.removeDirectItems(open.id, batch) else store.removeItems(open.id, batch)
+            }) {
                 removing = false
                 selected = emptySet()
             }
         }, enabled = !busy) { Text(t("Remove", "Keluarkan")) } },
         dismissButton = { TextButton(onClick = { removing = false }, enabled = !busy) { Text(t("Cancel", "Batal")) } },
     )
+    if (discardDraft) AlertDialog(
+        onDismissRequest = { discardDraft = false },
+        title = { Text(t("Discard this selection?", "Buang pilihan ini?")) },
+        confirmButton = { TextButton(onClick = {
+            discardDraft = false
+            setDraft(CollectionSelection())
+            picker = null
+        }) { Text(t("Discard", "Buang")) } },
+        dismissButton = { TextButton(onClick = { discardDraft = false }) { Text(t("Keep choosing", "Lanjut pilih")) } },
+    )
+    if (detachAlbum && open != null && openedFolder != null) AlertDialog(
+        onDismissRequest = { if (!busy) detachAlbum = false },
+        title = { Text(t("Unlink this album?", "Lepas tautan album ini?")) },
+        text = { Text(t("The original album and any individually added media stay.", "Album asli dan foto atau video yang ditambahkan satuan tetap ada.")) },
+        confirmButton = { TextButton(enabled = !busy, onClick = {
+            persist({ store.removeFolders(open.id, setOf(openedFolder)) }) {
+                detachAlbum = false
+                folderVolume = null
+                folderPath = null
+                selected = emptySet()
+            }
+        }) { Text(t("Unlink", "Lepas tautan")) } },
+        dismissButton = { TextButton(enabled = !busy, onClick = { detachAlbum = false }) { Text(t("Cancel", "Batal")) } },
+    )
+
 }
 
 private fun Set<String>.toggle(key: String): Set<String> = if (key in this) this - key else this + key
@@ -584,29 +740,82 @@ private fun CollectionTile(name: String, subtitle: String, cover: MediaItem?, on
             Text(name, Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
                 style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
-private fun CollectionActions(onAddMedia: () -> Unit, onFolders: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
-    var adding by remember { mutableStateOf(false) }
+private fun CollectionActions(onAddMedia: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
     var more by remember { mutableStateOf(false) }
-    Box {
-        FilledTonalIconButton(onClick = { adding = true }) { RayaIcon(R.drawable.raya_smart_add, t("Add to collection", "Tambah ke koleksi")) }
-        RayaDropdownMenu(expanded = adding, onDismissRequest = { adding = false }) {
-            RayaDropdownMenuItem(text = { Text(t("Photos and videos", "Foto dan video")) },
-                leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null) }, onClick = { adding = false; onAddMedia() })
-            RayaDropdownMenuItem(text = { Text(t("Entire albums", "Album utuh")) },
-                leadingIcon = { RayaIcon(R.drawable.raya_smart_album, null) }, onClick = { adding = false; onFolders() })
-        }
+    FilledTonalIconButton(onClick = onAddMedia) {
+        RayaIcon(R.drawable.raya_smart_add, t("Add to collection", "Tambah ke koleksi"))
     }
     Box {
         IconButton(onClick = { more = true }) { RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Collection options", "Opsi koleksi")) }
         RayaDropdownMenu(expanded = more, onDismissRequest = { more = false }) {
             RayaDropdownMenuItem(text = { Text(t("Rename", "Ubah nama")) }, onClick = { more = false; onRename() })
             RayaDropdownMenuItem(text = { Text(t("Delete collection", "Hapus koleksi")) }, onClick = { more = false; onDelete() })
+        }
+    }
+}
+
+@Composable
+private fun collectionSelectionCount(selection: CollectionSelection): String = buildList {
+    if (selection.albums.isNotEmpty()) add(
+        if (selection.albums.size == 1) t("1 album", "1 album") else t("${selection.albums.size} albums", "${selection.albums.size} album"),
+    )
+    if (selection.media.isNotEmpty()) add(
+        if (selection.media.size == 1) t("1 photo or video", "1 foto atau video")
+        else t("${selection.media.size} photos & videos", "${selection.media.size} foto & video"),
+    )
+}.joinToString(" · ").ifEmpty { t("Nothing selected", "Belum ada pilihan") }
+
+@Composable
+private fun CollectionViewTabs(merged: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(!merged, { onChange(false) }, { Text(t("By section", "Per bagian")) })
+        FilterChip(merged, { onChange(true) }, { Text(t("All media", "Semua media")) })
+    }
+}
+
+@Composable
+private fun CollectionSection(title: String, count: Int) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, Modifier.weight(1f).semantics { heading() },
+            style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(count.toString(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun LinkedAlbumShelf(
+    albums: Map<CollectionFolderKey, List<MediaItem>>,
+    onOpen: (CollectionFolderKey) -> Unit,
+) {
+    if (albums.isEmpty()) return
+    val rows = remember(albums) { albums.entries.toList() }
+    val duplicateNames = remember(rows) { rows.groupingBy { it.key.relativePath.substringAfterLast('/').lowercase() }.eachCount() }
+    val shortWindow = LocalConfiguration.current.screenHeightDp < 420
+    if (!shortWindow) CollectionSection(t("Albums", "Album"), rows.size)
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        rowItems(rows, key = { "${it.key.volume.length}:${it.key.volume}${it.key.relativePath}" }) { (folder, media) ->
+            val name = folder.relativePath.substringAfterLast('/')
+            if (shortWindow) {
+                FilterChip(false, { onOpen(folder) }, { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.width(136.dp), leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(16.dp)) })
+            } else Box(Modifier.width(140.dp)) {
+                CollectionTile(name, when {
+                    (duplicateNames[name.lowercase()] ?: 0) > 1 -> "${folder.relativePath} · ${folder.volume}"
+                    media.size == 1 -> t("1 item", "1 item")
+                    else -> t("${media.size} items", "${media.size} item")
+                }, media.firstOrNull()) { onOpen(folder) }
+            }
         }
     }
 }
@@ -619,38 +828,33 @@ private fun CollectionPickerTabs(current: Picker, busy: Boolean, onPick: (Picker
     }
 }
 
-@Composable
-private fun CollectionFolderPicker(
-    library: List<MediaItem>,
-    followed: Set<CollectionFolderKey>,
-    busy: Boolean,
-    onToggle: (CollectionFolderKey, Boolean) -> Unit,
-) {
-    val revision = remember(library, followed) { Any() }
-    val result by produceState<Pair<Any, List<CollectionAlbumTile>>?>(null, revision) {
-        value = withContext(Dispatchers.Default) {
-            val counts = HashMap<CollectionFolderKey, Int>()
-            val covers = HashMap<CollectionFolderKey, MediaItem>()
-            followed.forEach { counts[it] = 0 }
-            library.forEach { item ->
-                collectionFolderKey(item)?.let { key ->
-                    counts[key] = (counts[key] ?: 0) + 1
-                    covers.putIfAbsent(key, item)
-                }
-            }
-            revision to counts.map { (key, count) -> CollectionAlbumTile(key, count, covers[key]) }
-                .sortedWith(compareBy<CollectionAlbumTile>({ it.key !in followed }, { it.name.lowercase() }, { it.key.volume }))
+private fun albumTiles(library: List<MediaItem>, followed: Set<CollectionFolderKey>): List<CollectionAlbumTile> {
+    val counts = HashMap<CollectionFolderKey, Int>()
+    val covers = HashMap<CollectionFolderKey, MediaItem>()
+    followed.forEach { counts[it] = 0 }
+    library.forEach { item ->
+        collectionFolderKey(item)?.let { key ->
+            counts[key] = (counts[key] ?: 0) + 1
+            covers.putIfAbsent(key, item)
         }
     }
-    val current = result?.takeIf { it.first === revision }
-    val folders = current?.second.orEmpty()
+    return counts.map { (key, count) -> CollectionAlbumTile(key, count, covers[key]) }
+        .sortedWith(compareBy<CollectionAlbumTile>({ it.key !in followed }, { it.name.lowercase() }, { it.key.volume }, { it.key.relativePath }))
+}
+
+@Composable
+private fun CollectionFolderPicker(
+    folders: List<CollectionAlbumTile>,
+    followed: Set<CollectionFolderKey>,
+    draft: Set<CollectionFolderKey>,
+    busy: Boolean,
+    onToggle: (CollectionFolderKey) -> Unit,
+) {
     val duplicateNames = remember(folders) {
         folders.groupingBy { it.name.lowercase() }.eachCount().filterValues { it > 1 }.keys
     }
     val thumbnailPx = with(LocalDensity.current) { 160.dp.roundToPx() }
-    if (current == null) {
-        GalleryLoading(Modifier.fillMaxSize(), t("Loading collection", "Memuat koleksi"))
-    } else if (folders.isEmpty()) {
+    if (folders.isEmpty()) {
         EmptyState(t("No albums", "Belum ada album"), "")
     } else LazyVerticalGrid(
         columns = GridCells.Adaptive(132.dp),
@@ -665,19 +869,20 @@ private fun CollectionFolderPicker(
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         items(folders, key = { "${it.key.volume}:${it.key.relativePath}" }) { entry ->
-            val marked = entry.key in followed
+            val added = entry.key in followed
+            val marked = entry.key in draft
             val detail = if (entry.name.lowercase() in duplicateNames)
                 "${entry.key.relativePath} · ${entry.key.volume}"
-            else t("${entry.count} items", "${entry.count} item")
+            else if (entry.count == 1) t("1 item", "1 item") else t("${entry.count} items", "${entry.count} item")
             TransferDestinationTile(
                 name = entry.name,
-                subtitle = detail,
+                subtitle = if (added) t("Already added · $detail", "Sudah ditambahkan · $detail") else detail,
                 cover = entry.cover,
                 thumbnailPx = thumbnailPx,
                 selected = marked,
-                indicator = { Checkbox(marked, onCheckedChange = null, enabled = !busy) },
-                modifier = Modifier.toggleable(value = marked, enabled = !busy, role = Role.Checkbox) {
-                    onToggle(entry.key, it)
+                indicator = { Checkbox(marked || added, onCheckedChange = null, enabled = !busy && !added) },
+                modifier = Modifier.toggleable(value = marked || added, enabled = !busy && !added, role = Role.Checkbox) {
+                    onToggle(entry.key)
                 },
             )
         }

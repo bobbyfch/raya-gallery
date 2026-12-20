@@ -144,6 +144,8 @@ fun MediaGrid(
     interactionEnabled: Boolean = true,
     // Distinguishes different scopes even if they contain the same ordered media.
     interactionScope: Any? = null,
+    collectionAdded: Set<String> = emptySet(),
+    collectionLinked: Set<String> = emptySet(),
     emptyContent: @Composable () -> Unit,
 ) {
     if (items.isEmpty()) {
@@ -412,7 +414,9 @@ fun MediaGrid(
                         isFavorite = settings.badgeFavorite &&
                             entry.item.key in favorites,
                         selectionMode = selectionMode,
-                        interactionEnabled = readyGeneration != null,
+                        interactionEnabled = readyGeneration != null && entry.item.key !in collectionAdded,
+                        alreadyInCollection = entry.item.key in collectionAdded,
+                        fromLinkedAlbum = entry.item.key in collectionLinked,
                         settings = settings,
                         cellSizePx = cellSizePx,
                         sharedTransitionScope = sharedTransitionScope,
@@ -461,6 +465,8 @@ private fun GridCell(
     isFavorite: Boolean,
     selectionMode: Boolean,
     interactionEnabled: Boolean,
+    alreadyInCollection: Boolean,
+    fromLinkedAlbum: Boolean,
     settings: RayaSettings,
     cellSizePx: Int,
     sharedTransitionScope: SharedTransitionScope?,
@@ -499,7 +505,12 @@ private fun GridCell(
                 contentDescription = item.name +
                     (if (stackCount > 1 && !selectionMode) {
                         t(", $stackCount burst photos", ", $stackCount foto beruntun")
-                    } else "") + (if (isSelected) t(", selected", ", terpilih") else "")
+                    } else "") + when {
+                        isSelected -> t(", selected", ", terpilih")
+                        alreadyInCollection -> t(", already added", ", sudah ditambahkan")
+                        fromLinkedAlbum -> t(", included through an album", ", masuk lewat album")
+                        else -> ""
+                    }
             }
             .combinedClickable(
                 enabled = interactionEnabled,
@@ -663,12 +674,16 @@ private fun GridCell(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                if (isSelected) {
+                if (isSelected || alreadyInCollection || fromLinkedAlbum) {
                     RayaIcon(
-                        R.drawable.ic_check,
+                        when {
+                            isSelected -> R.drawable.ic_check
+                            alreadyInCollection -> R.drawable.ic_check
+                            else -> R.drawable.ic_raya_folder_light
+                        },
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(15.dp),
+                        tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else Color.White,
                     )
                 }
             }

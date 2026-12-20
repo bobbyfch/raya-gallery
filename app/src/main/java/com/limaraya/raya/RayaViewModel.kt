@@ -162,6 +162,13 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
      */
     var viewerCurrentKey: String? = null
 
+    /** Pending collection picks survive a configuration change, without entering the saved-instance bundle. */
+    private val _collectionSelection = MutableStateFlow(com.limaraya.raya.data.CollectionSelection())
+    internal val collectionSelection = _collectionSelection.asStateFlow()
+    internal fun setCollectionSelection(selection: com.limaraya.raya.data.CollectionSelection) {
+        _collectionSelection.value = selection
+    }
+
     /** Kunci item yang grid asal harus tuju saat viewer ditutup. */
     var pendingReturnKey: String? = null
 

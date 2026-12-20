@@ -68,6 +68,12 @@ internal class RayaCollectionsStore(context: Context) {
     suspend fun addFolders(collectionIds: Set<String>, folders: Set<CollectionFolderKey>): Boolean =
         updateCollections(collectionIds) { it.copy(folderKeys = it.folderKeys + folders) }
 
+    suspend fun addReferences(id: String, items: List<MediaItem>, albums: Set<CollectionFolderKey>): Boolean =
+        updateCollections(setOf(id)) { addCollectionReferences(it, items.map(::collectionMediaRef), albums) }
+
+    suspend fun removeDirectItems(id: String, items: List<MediaItem>): Boolean =
+        updateCollections(setOf(id)) { removeDirectCollectionItems(it, items.map(::collectionMediaRef)) }
+
     suspend fun removeItems(id: String, items: List<MediaItem>): Boolean {
         val refs = items.map(::collectionMediaRef)
         return updateCollections(setOf(id)) { excludeCollectionItems(it, refs) }

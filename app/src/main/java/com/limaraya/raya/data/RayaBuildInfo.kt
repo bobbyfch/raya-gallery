@@ -16,6 +16,19 @@ fun rayaBuildInfo(raw: String, locale: Locale = Locale.getDefault()): RayaBuildI
     return RayaBuildInfo(version, day.format(DateTimeFormatter.ofPattern("d MMM yyyy", locale)), revision)
 }
 
+private val stableVersion = Regex("""^\d+\.\d+\.\d+$""")
+
+/** Keep the Nightly base version out of app-facing build identity. */
+fun rayaAboutBuildLabel(raw: String, locale: Locale = Locale.getDefault()): String? {
+    val versionName = raw.trim()
+    val build = rayaBuildInfo(versionName, locale)
+    if (build.nightlyDate != null && build.revision != null) {
+        return "Nightly · ${build.nightlyDate} · ${build.revision.take(7)}"
+    }
+    if ("-nightly." in versionName) return "Nightly"
+    return if (stableVersion.matches(versionName)) "Stable · v$versionName" else null
+}
+
 data class StorageAlbumUsage(val id: Long, val name: String, val itemCount: Int, val bytes: Long)
 
 fun largestStorageAlbums(albums: Iterable<StorageAlbumUsage>, limit: Int = 3): List<StorageAlbumUsage> =

@@ -669,6 +669,8 @@ private fun RayaApp(
                         }
                     }
                     val tabState = rememberSaveableStateHolder()
+                    var collectionPickerVisible by remember { mutableStateOf(false) }
+                    val hideTabNavigation = tab == RayaTab.Collections && collectionPickerVisible
                     var previousTab by remember { mutableStateOf(tab) }
                     val tabAlpha = remember { Animatable(1f) }
                     val tabOffset = remember { Animatable(0f) }
@@ -691,7 +693,7 @@ private fun RayaApp(
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .padding(start = if (useRail) 84.dp else 0.dp)
+                                .padding(start = if (useRail && !hideTabNavigation) 84.dp else 0.dp)
                                 .graphicsLayer {
                                     alpha = tabAlpha.value
                                     translationX = tabOffset.value
@@ -776,17 +778,18 @@ private fun RayaApp(
                                         onTransfer = { selection, origin -> openTransfer(selection, origin) },
                                         onMetadataCopies = ::openMetadataCopies,
                                         onInboxOrganize = { batch -> openTransfer(batch, fromInbox = true) },
+                                        onPickerVisibilityChanged = { collectionPickerVisible = it },
                                     )
                                 }
                                 }
                             }
                         }
-                        if (useRail) RayaNavigationRail(
+                        if (useRail && !hideTabNavigation) RayaNavigationRail(
                             tab = tab, order = prefs.settings.bottomBarOrder, onTab = switchTab,
                             enabled = vmSelected.isEmpty(),
                             modifier = Modifier.align(Alignment.CenterStart),
                         )
-                        if (!useRail || vmSelected.isNotEmpty()) RayaBottomBar(
+                        if (!hideTabNavigation && (!useRail || vmSelected.isNotEmpty())) RayaBottomBar(
                             tab = tab,
                             onTab = switchTab,
                             order = prefs.settings.bottomBarOrder,

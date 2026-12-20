@@ -9,3 +9,9 @@ Use generated fixtures, not a personal library. Record app commit, device, OS, w
 - Grid: 2–9 photos, fit/fill, different profile presets per photo, reorder then undo, portrait/landscape, JPEG export equals preview.
 - Vault: test wrong PIN, cancel, disabled and re-enabled empty vault, no disable on nonempty/corrupt storage, album/single/batch restores to Raya and Camera, failure preserves Vault originals.
 - Update: trusted fresh digest and only selected channel; offline first run, late response while editing, recently cached confirmed update, cancellation during Android installation, candidate changed, and installed version checked on next opening.
+
+### Manual collection workspace
+- In You, open a manual collection. Default view must show linked Albums and individually selected Photos & videos separately. Switch to All media: the same file appears only once, and videos still open from the grid.
+- Choose two albums and a photo/video across the picker tabs. Return to each tab: both checks and positions remain; the same Add button is always above system navigation, even at 320 dp, landscape and large text. Go back, keep choosing, and save once; reopen and verify existing references are distinct from pending additions.
+- Add a linked album and an individual photo from that album in one action. Unlink the album: the individual photo remains. Re-link, remove only the individual pick: the photo remains accessible in the album. Cancel a draft, rotate with both tabs marked, and test device storage/limited media access changes before saving. No file may be copied, moved or removed by these actions.
+- On About, confirm Nightly date and short commit, correct logo destinations for Bobby and Limaraya, and one Updates section with channel, check and release notes.

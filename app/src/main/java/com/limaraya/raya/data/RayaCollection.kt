@@ -175,3 +175,48 @@ internal class CollectionLibraryIndex(items: Iterable<MediaItem>) {
     fun count(collection: RayaCollection): Int = refs.count(collection)
     fun cover(collection: RayaCollection): MediaItem? = refs.coverKey(collection)?.let(itemsByKey::get)
 }
+
+/** A direct pick and an album link are independent references. */
+internal fun removeDirectCollectionItems(collection: RayaCollection, items: Iterable<CollectionMediaRef>): RayaCollection =
+    collection.copy(mediaKeys = collection.mediaKeys - items.map { it.key }.toSet())
+
+internal fun addCollectionReferences(
+    collection: RayaCollection,
+    items: Iterable<CollectionMediaRef>,
+    folders: Set<CollectionFolderKey>,
+): RayaCollection = insertCollectionItems(collection.copy(folderKeys = collection.folderKeys + folders), items)
+
+internal data class CollectionWorkspace<T>(
+    val byAlbum: Map<CollectionFolderKey, List<T>>,
+    val direct: List<T>,
+    val all: List<T>,
+)
+
+internal fun <T> collectionWorkspace(
+    collection: RayaCollection,
+    items: Iterable<T>,
+    refOf: (T) -> CollectionMediaRef,
+): CollectionWorkspace<T> {
+    val albums = collection.folderKeys.associateWith { ArrayList<T>() }
+    val direct = ArrayList<T>()
+    val all = ArrayList<T>()
+    val seen = HashSet<String>()
+    for (item in items) {
+        val ref = refOf(item)
+        if (!collection.includes(ref) || !seen.add(ref.key)) continue
+        ref.folder?.let { albums[it]?.add(item) }
+        if (ref.key in collection.mediaKeys) direct.add(item)
+        all.add(item)
+    }
+    return CollectionWorkspace(albums, direct, all)
+}
+
+/** Both tabs share one in-memory selection until it is confirmed or discarded. */
+internal data class CollectionSelection(
+    val media: Set<String> = emptySet(),
+    val albums: Set<CollectionFolderKey> = emptySet(),
+) {
+    val isNotEmpty: Boolean get() = media.isNotEmpty() || albums.isNotEmpty()
+    fun toggleMedia(key: String) = copy(media = if (key in media) media - key else media + key)
+    fun toggleAlbum(key: CollectionFolderKey) = copy(albums = if (key in albums) albums - key else albums + key)
+}
