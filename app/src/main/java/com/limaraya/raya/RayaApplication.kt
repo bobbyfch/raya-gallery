@@ -14,6 +14,7 @@ import okio.Path.Companion.toOkioPath
 import com.limaraya.raya.data.pruneTemporaryGalleryCache
 import com.limaraya.raya.data.RawPreviewFetcher
 import com.limaraya.raya.data.RawPreviewKeyer
+import com.limaraya.raya.data.FilmStockLuts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -25,6 +26,7 @@ import kotlinx.coroutines.launch
 class RayaApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
+        FilmStockLuts.install { path -> assets.open(path).use { it.readBytes() } }
         // Drop only the app-private copy from the withdrawn Nightly. Never touch Downloads.
         val legacyDetector = filesDir.resolve("sensitive-v3-320n.onnx")
         if (legacyDetector.isFile) legacyDetector.delete()

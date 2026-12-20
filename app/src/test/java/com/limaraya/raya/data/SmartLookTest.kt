@@ -67,7 +67,7 @@ class SmartLookTest {
         val candidates = smartLookCandidates()
         assertEquals(RayaCameraCatalog.editorIds, candidates.map { it.filterId })
         assertEquals(106, candidates.map { it.filterId }.distinct().size)
-        assertTrue(candidates.all { it.grade != null })
+        assertTrue(candidates.all { it.grade != null || FilmStockLuts.has(it.filterId) })
         val sample = IntArray(128) { i -> rgb(75 + i, 64 + i, 42 + i) }
         val suggestions = recommendSmartLooks(sample)
         assertEquals(3, suggestions.size)
@@ -81,7 +81,7 @@ class SmartLookTest {
             SmartLookCandidate("b-mono", "Mono", matrix, monochrome = true),
             SmartLookCandidate("c-mono", "Mono", matrix, monochrome = true),
             SmartLookCandidate("d-color", "Color 1", matrix),
-            SmartLookCandidate("e-color", "Color 2", matrix, naturalOriginal = true),
+            SmartLookCandidate("e-color", "Color 2", matrix, stock = identityFilmStockTestLut(), naturalOriginal = true),
         )
         val chosen = recommendSmartLooks(sample, candidates)
         assertEquals(3, chosen.size)

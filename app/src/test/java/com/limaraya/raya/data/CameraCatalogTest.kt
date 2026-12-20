@@ -8,7 +8,7 @@ class CameraCatalogTest {
         val colors = listOf(16f, 84f, 161f, 227f)
         for (look in RayaCameraCatalog.editorLooks) {
             val adj = lookPreviewAdjustments(look)
-            assertFalse(look.id, adj.colorGrade.isIdentity)
+            assertTrue(look.id, !adj.colorGrade.isIdentity || FilmStockLuts.has(look.id))
             assertTrue(look.id, adj.contrast != 0f || adj.saturation != 0f || adj.exposure != 0f)
             assertTrue((adj.grainOverride ?: -1f) in 0f..1f)
             val neutral = lookPreviewAdjustments(look, 0f)

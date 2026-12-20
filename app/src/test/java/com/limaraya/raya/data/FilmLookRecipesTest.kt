@@ -46,7 +46,7 @@ class FilmLookRecipesTest {
         assertEquals(10, FilmLookRecipes.families.size)
         assertTrue(FilmFilters.editorFamilies.none(FilmFilters::isLegacyFamily))
         assertTrue(FilmLookRecipes.families.keys.all { FilmFilters.byFamily(it).size >= 16 })
-        assertEquals(261 + 15 + 6 + 60 + 45 + 6 + 16 + 100 + 6, FilmFilters.all.size)
+        assertEquals(261 + 15 + 6 + 60 + 45 + 6 + 16 + 100 + 12, FilmFilters.all.size)
         assertEquals(FilmFilters.all.size, FilmFilters.all.map { it.id }.toSet().size)
         val originals = (originalLooks + cameraLooks).map(FilmFilter::id).toSet()
         assertTrue(FilmFilters.curatedIds.size in 8..29)
@@ -108,7 +108,7 @@ class FilmLookRecipesTest {
     @Test
     fun cameraLooksAreNotClonesOfEachOtherOrExistingPresets() {
         // Archived simulations own a matrix. The new catalog is compared as editable recipes.
-        val historical = FilmFilters.all.filterNot { it.id in FilmFilters.activeAnalogIds }
+        val historical = FilmFilters.all.filter { RayaCameraCatalog.byId(it.id) == null }
         val values = historical.associate { filter ->
             filter.id to samples.flatMap { renderLook(filter, it).take(3) }.toFloatArray()
         }

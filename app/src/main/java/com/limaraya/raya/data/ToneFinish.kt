@@ -26,7 +26,7 @@ internal fun applyToneFinish(
     checkCancelled: () -> Unit = {},
 ) {
     checkCancelled()
-    applyColorGradeInPlace(out, adj.colorGrade, checkCancelled)
+    applyEditorColorInPlace(out, adj, checkCancelled)
     if (abs(adj.sharpness) > 0.01f) sharpenInPlace(out, adj.sharpness, checkCancelled)
     checkCancelled()
     applyHighlightFinishInPlace(out, adj, checkCancelled)
@@ -34,18 +34,21 @@ internal fun applyToneFinish(
 }
 
 /** Optional nonlinear grade: one scanline, no additional photo-sized allocation. */
-internal fun applyColorGradeInPlace(
+internal fun applyEditorColorInPlace(
     bitmap: Bitmap,
-    grade: ColorGrade,
+    adj: EditAdjustments,
     checkCancelled: () -> Unit = {},
 ) {
-    val pipeline = compileColorGrade(grade) ?: return
+    val pipeline = compileColorGrade(adj.colorGrade)
+    val stock = if (adj.filterIntensity > 0f) FilmStockLuts.forId(adj.filterId) else null
+    if (pipeline == null && stock == null) return
     val width = bitmap.width
     val row = IntArray(width)
     for (y in 0 until bitmap.height) {
         if (y % 16 == 0) checkCancelled()
         bitmap.getPixels(row, 0, width, 0, y, width, 1)
-        pipeline.applyRow(row, width)
+        stock?.applyRow(row, width, adj.filterIntensity)
+        pipeline?.applyRow(row, width)
         bitmap.setPixels(row, 0, width, 0, y, width, 1)
     }
 }

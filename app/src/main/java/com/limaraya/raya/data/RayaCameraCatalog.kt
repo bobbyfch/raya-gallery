@@ -15,13 +15,14 @@ internal object RayaCameraCatalog {
         CameraShelf.RetroDigital to digital(),
         CameraShelf.Flagship to flagship(),
         CameraShelf.Studio to studio(),
-        CameraShelf.Originals to originals(),
+        CameraShelf.Originals to filmStockLooks(),
     )
     val all: List<FilmFilter> = shelves.filterKeys { it != CameraShelf.Originals }.values.flatten()
     val originalLooks = shelves.getValue(CameraShelf.Originals)
     val editorLooks = originalLooks + all
     val editorIds = editorLooks.map { it.id }
-    private val byId = editorLooks.associateBy { it.id }
+    val retiredOriginalLooks = originals()
+    private val byId = (editorLooks + retiredOriginalLooks).associateBy { it.id }
     private val shelfById = shelves.flatMap { (shelf, looks) -> looks.map { it.id to shelf } }.toMap()
 
     fun byId(id: String) = byId[id]
@@ -251,5 +252,30 @@ internal object RayaCameraCatalog {
         look("RY-JB", "Jam Biru", "Raya", 7, 3, -3, 5, 2, -13, 14, 0, -2, 3, 6, 2, 2, 0, 1, Curve.D, Chroma.TWILIGHT),
         look("RY-LM", "Lampu", "Raya", 6, 6, -4, -4, 3, -18, 10, 0, -3, 4, 10, -3, 6, 8, 2, Curve.D, Chroma.SIGNS),
     )
+
+
+    private fun filmStockLooks() = listOf(
+        stock("FL-01", "Kodak", .025f, -.01f, .17f, .02f, 0f, .04f),
+        stock("FL-02", "Fujifilm", .020f, -.025f, .23f, .025f, 0f, .08f),
+        stock("FL-03", "Fujifilm", .005f, -.005f, .08f, .010f, 0f, .02f),
+        stock("FL-04", "Polaroid", .050f, -.035f, .20f, .085f, .02f, .09f),
+        stock("FL-05", "Fujifilm", .075f, -.045f, .26f, .040f, .02f, .05f),
+        stock("FL-06", "Film Lab", .080f, -.055f, .15f, .045f, .08f, .07f),
+    )
+
+    private fun stock(
+        code: String, brand: String, ev: Float, warmth: Float,
+        grain: Float, glow: Float, halation: Float, vignette: Float,
+    ): FilmFilter {
+        val recipe = LookRecipe(
+            exposure = ev, warmth = warmth, grain = grain, grainSize = .28f + grain / 2f,
+            grainRoughness = .44f + grain / 2f, glow = glow, halation = halation, vignette = vignette,
+        )
+        return FilmFilter(
+            stableId(code), code, brand, "", "",
+            floatArrayOf(1f,0f,0f,0f,0f, 0f,1f,0f,0f,0f, 0f,0f,1f,0f,0f, 0f,0f,0f,1f,0f),
+            grain, vignette, 0f, recipe,
+        )
+    }
 
 }

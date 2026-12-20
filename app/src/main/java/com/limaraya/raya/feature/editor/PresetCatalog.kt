@@ -29,7 +29,7 @@ private val familyAliases = mapOf(
 
 internal fun canonicalPresetFamily(family: String): String = familyAliases[family] ?: family
 
-internal val presetBrowseFamilies = featuredCatalog.map { canonicalPresetFamily(it.family) }.distinct().filterNot { it == "Raya" }
+internal val presetBrowseFamilies = featuredCatalog.map { canonicalPresetFamily(it.family) }.distinct().filterNot { it == "Film Lab" }
 
 internal fun normalizedPresetFamily(id: String): String = when (id) {
     PRESET_ALL, PRESET_SUGGESTED, PRESET_FAVORITES, PRESET_RECENT -> id

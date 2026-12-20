@@ -14,6 +14,7 @@ internal data class SmartLookCandidate(
     val matrix: FloatArray,
     val strength: Float = 0.72f,
     val grade: CompiledColorGrade? = null,
+    val stock: FilmStockLut? = null,
     val monochrome: Boolean = false,
     val lowLight: Boolean = false,
     val naturalOriginal: Boolean = false,
@@ -30,14 +31,14 @@ private const val SAFE_LOOK_STRENGTH = 0.72f
 private val lowLightLooks = setOf(
     "camera100-kd-p8", "camera100-cv-20", "camera100-cv-50t", "camera100-cs-80",
     "camera100-jc-s9", "camera100-jf-f3", "camera100-st-db", "camera100-st-gs",
-    "camera100-ry-kp", "camera100-ry-jb", "camera100-ry-lm",
+    "camera100-fl-05", "camera100-fl-06",
 )
 private val defaultSmartLooks by lazy {
     FilmFilters.activeAnalogIds.mapNotNull(FilmFilters::byId).map { filter ->
         val adj = lookPreviewAdjustments(filter, SAFE_LOOK_STRENGTH)
         SmartLookCandidate(
             filter.id, filter.family, colorMatrixFor(adj),
-            SAFE_LOOK_STRENGTH, compileColorGrade(adj.colorGrade),
+            SAFE_LOOK_STRENGTH, compileColorGrade(adj.colorGrade), FilmStockLuts.forId(filter.id),
             monochrome = (filter.recipe?.saturation ?: 0f) <= -.95f,
             lowLight = filter.id in lowLightLooks,
             naturalOriginal = RayaCameraCatalog.shelf(filter.id) == CameraShelf.Originals,
@@ -76,7 +77,7 @@ internal fun recommendSmartLooks(
         if (available.isEmpty()) break
         val contextual = if (chosen.isEmpty()) {
             val best = available.maxOf { it.score }
-            available.filter { it.candidate.naturalOriginal &&
+            available.filter { it.candidate.naturalOriginal && it.candidate.stock != null &&
                 it.candidate.lowLight == before.suggestsLowLight && it.score >= best - .55f }
                 .maxByOrNull { it.score }
         } else null
@@ -158,7 +159,8 @@ private fun assessLook(candidate: SmartLookCandidate, input: IntArray, before: S
             return estimate.coerceIn(0f, 255f).roundToInt()
         }
         val packed = (255 shl 24) or (output(0) shl 16) or (output(5) shl 8) or output(10)
-        val graded = candidate.grade?.applyArgb(packed) ?: packed
+        val film = candidate.stock?.applyArgb(packed, candidate.strength) ?: packed
+        val graded = candidate.grade?.applyArgb(film) ?: film
         val outR = graded ushr 16 and 255
         val outG = graded ushr 8 and 255
         val outB = graded and 255

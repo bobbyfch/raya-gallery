@@ -489,7 +489,7 @@ object FilmFilters {
     )
     val families: List<String> = byFamilyMap.keys.toList()
     private val archived = byFamilyMap.values.flatten()
-    val all: List<FilmFilter> get() = RayaCameraCatalog.editorLooks + archived
+    val all: List<FilmFilter> get() = RayaCameraCatalog.editorLooks + archived + RayaCameraCatalog.retiredOriginalLooks
 
     fun isLegacyFamily(family: String): Boolean = family in legacyByFamily
     fun byFamily(family: String): List<FilmFilter> = byFamilyMap[family].orEmpty()

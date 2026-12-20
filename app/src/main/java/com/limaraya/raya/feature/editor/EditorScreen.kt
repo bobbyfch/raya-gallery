@@ -117,7 +117,8 @@ import com.limaraya.raya.data.drawToneDecorations
 import com.limaraya.raya.data.ColorGrade
 import com.limaraya.raya.data.colorGradeCurveLut
 import com.limaraya.raya.data.GradeBand
-import com.limaraya.raya.data.applyColorGradeInPlace
+import com.limaraya.raya.data.applyEditorColorInPlace
+import com.limaraya.raya.data.FilmStockLuts
 import com.limaraya.raya.data.applyHighlightFinishInPlace
 import com.limaraya.raya.data.sharpenInPlace
 import com.limaraya.raya.data.effectiveFilmGrain
@@ -921,10 +922,10 @@ private fun EditorPreview(
     }
     val displayAspect = frame.width.toFloat() / frame.height
     val matrix = remember(state.adj) { colorMatrixFor(state.adj) }
-    val hasAdvanced = !state.adj.colorGrade.isIdentity || state.adj.glow > 0f || state.adj.halation > 0f || abs(state.adj.sharpness) > 0.01f
+    val hasAdvanced = (state.adj.filterIntensity > 0f && FilmStockLuts.has(state.adj.filterId)) || !state.adj.colorGrade.isIdentity || state.adj.glow > 0f || state.adj.halation > 0f || abs(state.adj.sharpness) > 0.01f
     val previewGeometry = listOf(state.crop, state.aspect, state.rotationQuarters, state.flipped, state.straightenDeg, state.fitRatio, state.horizontalPerspective, state.verticalPerspective)
     val advanced = androidx.compose.runtime.key(bitmap, previewGeometry) {
-        produceState<Bitmap?>(null, matrix.toList(), state.adj.colorGrade, state.adj.glow, state.adj.halation, state.adj.sharpness) {
+        produceState<Bitmap?>(null, matrix.toList(), state.adj.filterId, state.adj.filterIntensity, state.adj.colorGrade, state.adj.glow, state.adj.halation, state.adj.sharpness) {
             if (!hasAdvanced) {
                 value = null
                 return@produceState
@@ -1188,7 +1189,7 @@ private suspend fun renderAdvancedPreview(
         canvas.drawColor(if (frame.padded || state.perspective) EDITOR_CANVAS_NEUTRAL else android.graphics.Color.BLACK)
         drawEditorFramedBitmap(canvas, source, rect, frame, state.rotationQuarters, state.flipped,
             state.straightenDeg, state.horizontalPerspective, state.verticalPerspective, paint)
-        applyColorGradeInPlace(bitmap, state.adj.colorGrade) { coroutine.ensureActive() }
+        applyEditorColorInPlace(bitmap, state.adj) { coroutine.ensureActive() }
         if (abs(state.adj.sharpness) > 0.01f) sharpenInPlace(bitmap, state.adj.sharpness) { coroutine.ensureActive() }
         applyHighlightFinishInPlace(bitmap, state.adj) { coroutine.ensureActive() }
         coroutine.ensureActive()
@@ -1975,7 +1976,7 @@ private fun FiltersPanel(
         Text(
             FilmFilters.displayCode(selected.id),
             modifier = Modifier.weight(1f).clearAndSetSemantics {
-                contentDescription = "${FilmFilters.displayCode(selected.id)}, ${selected.name}"
+                contentDescription = FilmFilters.displayCode(selected.id)
             },
             color = EditInk, maxLines = 1, style = MaterialTheme.typography.labelMedium,
         )
@@ -2041,7 +2042,7 @@ private fun PresetFamilySheet(
             onValueChange = { query = it.take(60) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
             singleLine = true,
-            label = { Text(t("Code, name, or brand", "Kode, nama, atau merek")) },
+            label = { Text(t("Code or brand", "Kode atau merek")) },
             colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                 focusedTextColor = EditInk, unfocusedTextColor = EditInk,
                 focusedBorderColor = EditBlue, unfocusedBorderColor = EditMuted,
@@ -2208,7 +2209,7 @@ private fun presetFamilyLabel(group: String): String = when (group) {
     "shelf:RetroDigital" -> t("Retro Digital", "Digital Retro")
     "shelf:Flagship" -> "Flagship"
     "shelf:Studio" -> "Studio"
-    "shelf:Originals" -> "Raya Originals"
+    "shelf:Originals" -> "Film Lab"
     "iPhone-inspired" -> t("iPhone-inspired", "Terinspirasi iPhone")
     "Fuji-inspired" -> "Fujifilm"
     "Kodak-inspired" -> "Kodak"
@@ -2244,8 +2245,7 @@ private fun FilterThumb(
     val description = if (filter == null) {
         t("00, original", "00, asli")
     } else {
-        val cue = t(filter.descriptionEn, filter.descriptionId)
-        val label = listOf(code, filter.name, cue).filter(String::isNotBlank).joinToString(", ")
+        val label = code
         if (selected) t("$label, tap again for strength", "$label, ketuk lagi untuk intensitas") else label
     }
     Column(

@@ -217,25 +217,19 @@
 - **Profil modern:** [Xiaomi](https://www.mi.com/uk/support/faq/details/KA-743537/) · [Apple](https://support.apple.com/en-in/guide/iphone/iph629d2cd37/27/ios/27) · [vivo](https://www.vivo.com/in/products/x500-pro-max) · [OPPO](https://www.oppo.com/en/smartphones/series-find-x/find-x10/) · [Google](https://store.google.com/us/product/pixel_11_pro_specs) · [Samsung](https://www.samsung.com/id/smartphones/galaxy-s26-ultra/) · [Huawei](https://consumer.huawei.com/en/support/content/en-us15921347/).
 - **Riset pasar & format:** [BCN Jepang](https://www.bcnretail.com/ranking/weekly/contents_type=163) · [Minna no Camera](https://www.minnacamera.com/mags/2249) · [AMF](https://prtimes.jp/main/html/rd/p/000000035.000017469.html) · [four-cut Korea](https://english.visitkorea.or.kr/svc/sp/HallyuNew/contentsView.do?dataSetId=70&vcontsId=228864) · [SEGA purikura](https://www.sega.jp/arcade/detail/cherrit/) · [VSCO](https://support.vsco.co/en/articles/12698471-preset-guide).
 
-## Raya Originals · 6
+## Film Lab · 6
 
-Terpisah dari katalog 100. Resep orisinal, bukan emulasi merek.
+Profil warna 3D dari koleksi komunitas RawTherapee. Kode saja di editor.
+Kurva warna film dan kontrol editor memakai jalur yang sama di thumbnail, preview,
+dan ekspor. Resep RY lama tetap terbaca di draft tersimpan.
 
-| Kode | Look | Paling cocok |
-|---|---|---|
-| `RY-UD` | Udara | Lanskap, hijau basah, cahaya datar |
-| `RY-JL` | Jalan | Kota, langit terang, warna primer |
-| `RY-TR` | Teras | Halaman dan bangunan di tempat teduh |
-| `RY-KP` | Kopi | Meja kayu, makanan, cahaya tungsten |
-| `RY-JB` | Jam Biru | Refleksi air dan langit setelah matahari turun |
-| `RY-LM` | Lampu | Papan warna, lampu campur, banyak sorot kecil |
+| Kode | Acuan |
+|---|---|
+| `FL-01` | Portra 400 |
+| `FL-02` | Superia 400 |
+| `FL-03` | Velvia 50 |
+| `FL-04` | PX-70 |
+| `FL-05` | Superia X-Tra 800 |
+| `FL-06` | FoggyNight |
 
-Acuan pengembangan: [VSCO tentang color film](https://vsco.co/vsco/journal/color-film),
-[VSCO Pro tentang warna lintas cahaya](https://www.vsco.co/features/photo-filters/pro-presets),
-[Fujifilm REALA ACE](https://www.fujifilm-x.com/id-id/products/film-simulation/reala-ace/)
-[contoh JPEG Ricoh GR IV](https://www.ricoh-imaging.co.jp/english/products/gr-4/ex/),
-[Dazz Cam](https://apps.apple.com/us/app/dazz-cam-vintage-camera/id1422471180),
-dan [OldRoll](https://apps.apple.com/us/app/oldroll-vintage-film-camera/id1570093460).
-Arah: pilih satu karakter dalam satu tap, lalu atur intensitas dan kontrolnya bila perlu.
-Tekstur seperlunya; warna, sorot, dan bayangan yang menentukan karakter.
-Tidak memakai LUT atau aset produsen. Foto uji pribadi tidak ada di repo.
+[Lihat sumber dan lisensi tabel](../app/src/main/assets/film-stock/NOTICE.md).

@@ -291,7 +291,7 @@ class EditorLogicTest {
             assertTrue("${filter.id} fade 0..1", filter.fade in 0f..1f)
             assertTrue(filter.name.isNotBlank())
             assertTrue(filter.family.isNotBlank())
-            if (filter.id !in FilmFilters.activeAnalogIds) {
+            if (RayaCameraCatalog.byId(filter.id) == null) {
                 assertTrue(filter.descriptionEn.isNotBlank())
                 assertTrue(filter.descriptionId.isNotBlank())
             }

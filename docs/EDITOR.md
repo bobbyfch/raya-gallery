@@ -51,6 +51,8 @@ editor, termasuk tone, white balance, HSL, kurva, grain, glow, dan halation.
 Crop dan dekorasi tidak ikut berubah. Setelan manual tidak di-reset saat
 intensitas digeser. ID preset lama tetap dibaca untuk favorit, draft dan resep
 tersimpan. Pilihan kolase lama belum dimigrasikan ke resep editor ini.
+Film Lab menawarkan enam tabel warna 3D tambahan: warna stok, bukan sekadar
+slider global. Intensitas, grain, dan penyesuaian tetap bisa diubah.
 
 Resep Raya bukan profil sensor atau LUT dari produsen. Uji lintas kamera
 mengecek kondisi input yang berbeda; kalibrasi 1:1 perlu JPEG acuan dari setiap
