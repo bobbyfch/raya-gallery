@@ -75,6 +75,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
@@ -579,6 +580,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                     val backdrop = rememberBackdropState()
                     // Transisi antar menu: fade-through + geser shared-axis
                     // searah urutan tab, tanpa mengkomposisi dua grid.
+                    val tabState = rememberSaveableStateHolder()
                     var previousTab by remember { mutableStateOf(tab) }
                     val tabAlpha = remember { Animatable(1f) }
                     val tabOffset = remember { Animatable(0f) }
@@ -587,8 +589,8 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             val direction = tabTransitionDirection(previousTab, tab, prefs.settings.bottomBarOrder)
                             previousTab = tab
                             if (motion != MotionMode.Mati) {
-                                tabAlpha.snapTo(0.35f)
-                                tabOffset.snapTo(direction * 42f)
+                                tabAlpha.snapTo(if (motion == MotionMode.Penuh) 0.72f else 0.86f)
+                                tabOffset.snapTo(direction * if (motion == MotionMode.Penuh) 24f else 8f)
                                 launchTabAnimation(tabAlpha, tabOffset, motion)
                             }
                         }
@@ -611,6 +613,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                 access == MediaAccess.Limited && vmSelected.isEmpty() && tab != RayaTab.Tools,
                                 manageMediaAccess,
                             ) {
+                                tabState.SaveableStateProvider(tab.storageId) {
                                 when (tab) {
                                     RayaTab.Timeline -> TimelineScreen(
                                         vm = vm,
@@ -686,6 +689,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                                         onMetadataCopies = ::openMetadataCopies,
                                         onInboxOrganize = { batch -> openTransfer(batch, fromInbox = true) },
                                     )
+                                }
                                 }
                             }
                         }

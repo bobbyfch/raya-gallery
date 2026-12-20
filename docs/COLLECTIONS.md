@@ -7,7 +7,7 @@ A device album is a physical folder. A collection is a local list of references 
 - Unfollow a folder or delete a collection without deleting any gallery file. Requires Android media access; revoked or unavailable items are not shown.
 - Favorites, Archive, Memories, and Trash are separate shortcuts, not normal collection members. Vault stays under Albums and is never indexed here.
 
-The default navigation is **Timeline · Albums · Collections · Tools**. Search opens from Timeline. Hold a tab to reorder it; move controls and Reset are available in the reorder dialog. Select two supported still photos in the gallery and use **Compare photos** from the selection menu.
+The default navigation is **Timeline · Albums · Tools · You**. Search opens from Timeline. Hold a tab still and release to reorder; hold and sweep across the bar to navigate without changing the order. The reorder popup supports move controls and Reset. Select two supported still photos in the gallery and use **Compare photos** from the selection menu.
 
 ## Move or save from a selection
 

@@ -5,9 +5,9 @@ Edit a photo in the gallery and tap **Save copy**. Raya leaves the source untouc
 ## Four editing shelves
 
 - **Crop:** frame, rotate and flip. Maintain the full image on a neutral canvas instead of trimming it, or correct horizontal and vertical perspective. Story (9:16) and the other ratios keep their shape when rotating.
-- **Film:** grain amount, size and roughness; light leak amount, color and side; glow and halation; date stamp; border. Zero grain overrides grain from a look. A stamp uses the shot date when it can be read or a date entered explicitly; no default to today's date.
-- **Adjust:** Light separates exposure in EV from brightness and white/black endpoints. Color provides basic controls, a neutral white balance sampler, tonal grading, six hue bands, and master/RGB curves. Detail has sharpening, fade, and vignette. The panel shows the selected control and its reset, not every slider at once.
-- **Preset:** top shelves for this photo, Favorites and Recent. Browse groups by family and brand inspiration, and search by look name or code. Suggestions inspect a small local color sample and never apply themselves. **Original (00)** removes the preset, not your manual edits.
+- **Effects → Film:** grain amount, size and roughness; light leak amount, color and side; glow and halation; date stamp; border. Zero grain overrides grain from a look. A stamp uses the shot date when it can be read or a date entered explicitly; no default to today's date.
+- **Light:** Basic exposure controls and RGB point curves. Tap the graph to add a point, drag to adjust it, and remove/reset from the controls below the graph. **Color:** white balance and its neutral picker, HSL and split tone. **Effects → Detail:** sharpening, fade and vignette. Crop stays in the editor header.
+- **Preset:** top shelves for this photo, Favorites and Recent. Browse shows a brand carousel with pins and previews from the current photo. Search by name, code, or brand. Suggestions inspect a small local color sample and never apply themselves. **Original (00)** removes the preset, not your manual edits.
 
 **Saved recipes** stores your look and adjustments only on this device. Crop, file identity and per-photo date are not saved to a recipe. **Save copy** offers JPEG or WebP, quality and a device-bounded size, with optional original camera date and no copied GPS. The source is untouched. Details → Versions links the resulting photo back to its source.
 

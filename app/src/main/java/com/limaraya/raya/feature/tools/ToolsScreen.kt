@@ -57,6 +57,7 @@ import com.limaraya.raya.data.DeviceAlbumsStore
 import com.limaraya.raya.data.PrivacyReport
 import com.limaraya.raya.data.ToolEntry
 import com.limaraya.raya.data.scanPrivacy
+import com.limaraya.raya.data.OrganizerMediaKey
 import com.limaraya.raya.data.t
 import com.limaraya.raya.feature.albums.OrganizeFoldersSheet
 import kotlinx.coroutines.CancellationException
@@ -86,7 +87,8 @@ fun ToolsScreen(
     val copiedTone by BatchToneClipboard.tone.collectAsStateWithLifecycle()
     var showPrivacy by remember { mutableStateOf(false) }
     var showCompress by remember { mutableStateOf(false) }
-    var showOrganizer by remember { mutableStateOf(false) }
+    var showSuggestions by remember { mutableStateOf(false) }
+    var organizerSeed by remember { mutableStateOf<Set<OrganizerMediaKey>?>(null) }
     var showPaste by remember { mutableStateOf(false) }
     val hasCopiedTone = copiedTone != null
     LaunchedEffect(hasCopiedTone) {
@@ -122,7 +124,7 @@ fun ToolsScreen(
                         ToolEntry.PasteTone -> showPaste = true
                         ToolEntry.Collage -> onOpenCollage()
                         ToolEntry.Cleanup -> onOpenCleanup()
-                        ToolEntry.OrganizeFolders -> showOrganizer = true
+                        ToolEntry.OrganizeFolders -> showSuggestions = true
                     }
                 }
             }
@@ -134,14 +136,23 @@ fun ToolsScreen(
     }
     if (showCompress) CompressPhotoDialog(item = null, onDismiss = { showCompress = false }, onSaved = { vm.reload() })
     if (showPrivacy) PrivacyDashboardDialog(items = visibleItems, onDismiss = { showPrivacy = false })
-    if (showOrganizer) {
+    if (showSuggestions) SmartReorganizeSheet(
+        libraryItems = visibleItems,
+        onDismiss = { showSuggestions = false },
+        onPhysicalOrganize = { seed ->
+            showSuggestions = false
+            organizerSeed = seed
+        },
+    )
+    organizerSeed?.let { seed ->
         val appContext = LocalContext.current.applicationContext
         val folderStore = remember(appContext) { DeviceAlbumsStore(appContext) }
         val savedFolders by folderStore.folders.collectAsStateWithLifecycle(initialValue = emptyList())
         OrganizeFoldersSheet(
             libraryItems = visibleItems,
             savedFolders = savedFolders,
-            onDismiss = { showOrganizer = false },
+            onDismiss = { organizerSeed = null },
+            initialMedia = seed,
             onChanged = vm::reload,
         )
     }

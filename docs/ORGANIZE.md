@@ -1,5 +1,8 @@
 # Organize in Raya
 
+Open **Tools → Organize library** for on-device suggestions across visible albums. Raya explains matching album names, photo dates, screenshots, or videos. Creating a collection only stores references. To copy or move those files instead, choose a device folder to review exact sources, destination and conflicts first.
+
+
 - **Albums** are real folders. Use **+ → New device folder**, choose a writable parent in Android’s folder picker, then name it. Raya supports folders inside Pictures or DCIM on internal storage and mounted SD cards, not cloud providers or storage roots.
 - **Tools → Merge and organize folders** builds a plan from visible folders and individual items. Choose a destination, then merge sources into one folder or keep their subfolders. Review the paths and conflicts before applying. The Album options menu opens the same organizer.
 - **Copy** keeps originals. **Move** stays on the same volume and asks Android before moving other apps’ files. A declined request or interrupted session can leave part of a plan applied: check the item counts and results. Raya does not overwrite an existing file or remove source folders on this screen.

@@ -9,7 +9,6 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,6 +48,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -225,7 +225,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     LaunchedEffect(prefs.shareMode) {
         if (prefs.shareMode == shareOverride) shareOverride = null
     }
-    var previewExpanded by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     var query by rememberSaveable { mutableStateOf("") }
@@ -586,13 +585,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     onPreview = { v -> updPreview { it.copy(thumbSpacingDp = v.roundToInt()) } },
                     onCommit = { v -> upd { it.copy(thumbSpacingDp = v.roundToInt()) } },
                 ),
-                RowDef(
-                    "pratinjau-grid",
-                    t("Grid preview", "Pratinjau grid"),
-                    "pratinjau preview grid contoh thumbnail sudut jarak tema aksen badge",
-                ) {
-                    LivePreview(s, effColumns, effTheme, effAccent)
-                },
                 switchRow(
                     "badge-durasi", t("Video duration badge", "Badge durasi video"),
                     "badge durasi video lama waktu",
@@ -1465,6 +1457,11 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 } else null,
                 singleLine = true,
                 shape = RoundedCornerShape(22.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             )
         }
@@ -1497,7 +1494,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             }
         }
 
-        val previewSections = setOf("tampilan", "gerak", "viewer", "aksesibilitas")
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 14.dp, bottom = 40.dp),
@@ -1559,33 +1555,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     CategoryCard(section = section) { openSectionId = section.id }
                 }
             } else {
-                if (openSection.id in previewSections) {
-                    item(key = "visual-preview") {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                        ) {
-                            Column(Modifier.animateContentSize()) {
-                                Row(
-                                    Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                                        previewExpanded = !previewExpanded
-                                    }.heightIn(min = 48.dp).padding(horizontal = 16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(t("Preview", "Pratinjau"), Modifier.weight(1f),
-                                        style = MaterialTheme.typography.titleSmall)
-                                    RayaIcon(
-                                        if (previewExpanded) R.drawable.ic_native_expand_less
-                                        else R.drawable.ic_keyboard_arrow_down,
-                                        if (previewExpanded) t("Collapse", "Ciutkan") else t("Expand", "Luaskan"),
-                                    )
-                                }
-                                if (previewExpanded) LivePreview(s, effColumns, effTheme, effAccent)
-                            }
-                        }
-                    }
-                }
                 settingGroups(openSection).forEachIndexed { index, group ->
                     if (group.first != null && group.second.isNotEmpty()) {
                         item(key = "group-title-${openSection.id}-$index") {
@@ -1594,6 +1563,18 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                    }
+                    if (openSection.id == "tampilan") {
+                        val albumGrid = group.second.any { it.id == "kolom-album" }
+                        val timelineGrid = group.second.any { it.id == "kolom-timeline" }
+                        if (albumGrid || timelineGrid) {
+                            item(key = if (albumGrid) "album-grid-preview" else "timeline-grid-preview") {
+                                SettingsGridPreview(
+                                    s = s, columns = if (albumGrid) s.albumColumns else effColumns,
+                                    themeMode = effTheme, accentMode = effAccent, album = albumGrid,
+                                )
+                            }
                         }
                     }
                     if (group.second.isNotEmpty()) {
@@ -1711,12 +1692,12 @@ private data class SectionDef(
 private fun settingGroups(section: SectionDef): List<Pair<String?, List<RowDef>>> {
     val groups: LinkedHashMap<String?, MutableList<RowDef>> = linkedMapOf()
     for (row in section.rows) {
-        if (row.id == "pratinjau-grid") continue
         val group = when (section.id) {
             "tampilan" -> when (row.id) {
                 "bahasa", "tema", "aksen", "ikon-aplikasi" -> t("Style", "Gaya")
-                "kolom-timeline", "kolom-album", "layout-grid", "kepala-tanggal",
-                "sudut-thumbnail", "jarak-thumbnail" -> t("Grid", "Kisi")
+                "kolom-album" -> t("Album grid", "Grid album")
+                "kolom-timeline", "layout-grid", "kepala-tanggal",
+                "sudut-thumbnail", "jarak-thumbnail" -> t("Timeline grid", "Grid timeline")
                 else -> t("Labels and navigation", "Label dan navigasi")
             }
             "penyimpanan" -> when (row.id) {
@@ -2515,220 +2496,36 @@ private fun hexOf(argb: Long): String =
 // Pratinjau grid, statistik, catatan rilis
 // ---------------------------------------------------------------------------
 
-/**
- * Pratinjau hidup: miniatur app yang membaca state optimistis yang sama
- * dengan kontrolnya, dibungkus [RayaTheme] dengan tema/aksen/ukuran huruf/
- * kontras efektif. Semua setting visual terlihat di sini: tema, aksen
- * (+kustom), kolom timeline, kolom album, radius, jarak, mosaic, badge
- * durasi/GPS/AI/favorit/format, skala font, corak bunga, label bilah
- * bawah, dan kepala tanggal.
- */
+/** A single row from the matching grid, with no imitation app chrome. */
 @Composable
-private fun LivePreview(
+private fun SettingsGridPreview(
     s: RayaSettings,
     columns: Int,
     themeMode: ThemeMode,
     accentMode: AccentMode,
+    album: Boolean,
 ) {
     RayaTheme(themeMode = themeMode, accentMode = accentMode, settings = s) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.background,
-            border = androidx.compose.foundation.BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant,
-            ),
+        val colors = MaterialTheme.colorScheme
+        val tiles = listOf(colors.primaryContainer, colors.secondaryContainer, colors.tertiaryContainer)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).heightIn(max = 106.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (album) 10.dp else s.thumbSpacingDp.dp),
         ) {
-            Column(Modifier.padding(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (s.showMotif) {
-                        FlowerMotif(Modifier.size(30.dp), alpha = 0.95f)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Timeline",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-
-                    }
-                    Text(
-                        t("$columns columns", "$columns kolom"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                    )
-                }
-                when (s.dateHeader) {
-                    DateHeaderStyle.Lengkap -> Text(
-                        t("Saturday, December 19, 2026", "Sabtu, 19 Desember 2026"),
-                        Modifier.padding(top = 8.dp, bottom = 6.dp),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                    )
-                    DateHeaderStyle.Ringkas -> Text(
-                        t("December 2026", "Desember 2026"),
-                        Modifier.padding(top = 8.dp, bottom = 6.dp),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                    )
-                    DateHeaderStyle.Sembunyi -> Spacer(Modifier.height(6.dp))
-                }
-                val colors = listOf(
-                    MaterialTheme.colorScheme.primaryContainer,
-                    MaterialTheme.colorScheme.secondaryContainer,
-                    MaterialTheme.colorScheme.tertiaryContainer,
-                    MaterialTheme.colorScheme.surfaceVariant,
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(s.thumbSpacingDp.dp)) {
-                    repeat(1) { rowIndex ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement =
-                                Arrangement.spacedBy(s.thumbSpacingDp.dp),
-                        ) {
-                            repeat(columns.coerceIn(2, 6)) { colIndex ->
-                                val index = rowIndex * columns + colIndex
-                                // Sel pratinjau 1:1 persis seperti grid
-                                // asli (mosaic mengikuti rasionya), tidak
-                                // lagi tinggi tetap yang gepeng.
-                                Box(
-                                    Modifier
-                                        .weight(1f)
-                                        .aspectRatio(
-                                            if (s.gridLayout == GridLayoutMode.Mosaic) {
-                                                mosaicAspectRatio(index)
-                                            } else {
-                                                1f
-                                            },
-                                        )
-                                        .clip(RoundedCornerShape(s.thumbCornerDp.dp))
-                                        .background(colors[index % colors.size]),
-                                ) {
-                                    if (index == 0 && s.badgeGps) {
-                                        RayaIcon(
-                                            R.drawable.ic_location_on,
-                                            contentDescription = t("GPS badge", "Badge GPS"),
-                                            modifier = Modifier
-                                                .align(Alignment.TopStart)
-                                                .padding(3.dp)
-                                                .size(14.dp),
-                                            tint = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                    if (index == 0 && s.badgeFormat) {
-                                        PreviewBadge(
-                                            "JPG",
-                                            Modifier.align(Alignment.BottomStart),
-                                        )
-                                    }
-                                    if (index == 0 && s.badgeDuration) {
-                                        PreviewBadge(
-                                            "0:42",
-                                            Modifier.align(Alignment.BottomEnd),
-                                        )
-                                    }
-                                    if (index == 1 && s.badgeAi) {
-                                        PreviewBadge(
-                                            "AI",
-                                            Modifier.align(Alignment.TopEnd),
-                                        )
-                                    }
-                                    if (index == 1 && s.badgeFavorite) {
-                                        RayaIcon(
-                                            R.drawable.ic_favorite,
-                                            contentDescription = t("Favorite badge", "Badge favorit"),
-                                            modifier = Modifier
-                                                .align(Alignment.BottomEnd)
-                                                .padding(3.dp)
-                                                .size(14.dp),
-                                            tint = MaterialTheme.colorScheme.secondary,
-                                        )
-                                    }
-                                    if (index == 2 && s.showMotif) {
-                                        FlowerMotif(
-                                            Modifier
-                                                .align(Alignment.Center)
-                                                .size(22.dp),
-                                            alpha = 0.8f,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Album",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Row(
-                        Modifier.weight(1f),
-                        horizontalArrangement =
-                            Arrangement.spacedBy(s.thumbSpacingDp.dp),
-                    ) {
-                        repeat(s.albumColumns.coerceIn(1, 5)) { index ->
-                            Box(
-                                Modifier
-                                    .weight(1f)
-                                    .aspectRatio(4f / 3f)
-                                    .clip(RoundedCornerShape(s.thumbCornerDp.dp))
-                                    .background(colors[(index + 1) % colors.size]),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        t("${s.albumColumns} columns", "${s.albumColumns} kolom"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+            repeat(columns.coerceIn(if (album) 1 else 2, if (album) 5 else 6)) { index ->
+                Box(
+                    Modifier.weight(1f)
+                        .aspectRatio(if (!album && s.gridLayout == GridLayoutMode.Mosaic) mosaicAspectRatio(index) else 1f)
+                        .clip(RoundedCornerShape(if (album) 18.dp else s.thumbCornerDp.dp))
+                        .background(tiles[index % tiles.size]),
                 ) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 5.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                    ) {
-                        listOf(
-                            R.drawable.ic_raya_grid_four_fill to "Timeline",
-                            R.drawable.ic_raya_folder_light to "Album",
-                            R.drawable.ic_raya_wrench_light to "Tools",
-                            R.drawable.ic_raya_user_circle_light to t("You", "Kamu"),
-                        ).forEachIndexed { index, (icon, label) ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                RayaIcon(
-                                    icon,
-                                    contentDescription = label,
-                                    modifier = Modifier.size(20.dp),
-                                    tint = if (index == 0) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                )
-                            }
-                        }
+                    if (album) {
+                        RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.align(Alignment.Center).size(24.dp),
+                            tint = colors.onPrimaryContainer)
+                    } else if (index == 0 && s.badgeDuration) {
+                        PreviewBadge("0:42", Modifier.align(Alignment.BottomEnd))
+                    } else if (index == 1 && s.badgeAi) {
+                        PreviewBadge("AI", Modifier.align(Alignment.TopEnd))
                     }
                 }
             }

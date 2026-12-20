@@ -60,7 +60,7 @@ enum class ToolEntry(val group: ToolGroup) {
             Compress -> t("Compress photo", "Kompres foto")
             PasteTone -> t("Paste tone", "Tempel tone")
             Cleanup -> t("Clean up", "Bersih-bersih")
-            OrganizeFolders -> t("Merge and organize folders", "Gabung dan rapikan folder")
+            OrganizeFolders -> t("Organize library", "Rapikan galeri")
             PrivacyScan -> t("Privacy scan", "Cek privasi")
         }
 
@@ -70,7 +70,7 @@ enum class ToolEntry(val group: ToolGroup) {
             Compress -> t("Save a smaller copy", "Simpan salinan lebih kecil")
             PasteTone -> t("Apply copied edits to photos", "Terapkan edit yang disalin ke foto")
             Cleanup -> t("Find duplicates and large files", "Cari duplikat dan file besar")
-            OrganizeFolders -> t("Merge into one folder or keep subfolders", "Gabung jadi satu folder atau pertahankan subfolder")
+            OrganizeFolders -> t("See suggested groups or merge folders", "Lihat saran kelompok atau gabung folder")
             PrivacyScan -> t("Check GPS and AI labels", "Cek GPS dan label AI")
         }
 }
@@ -182,3 +182,11 @@ fun viewerSharedElementEnabled(
  */
 fun videoPosterSharedElementEnabled(isSettledPage: Boolean): Boolean =
     isSettledPage
+
+
+// Only the popup changes the persisted order. Scrubbing resolves a destination in the current order.
+internal fun tabAtBarPosition(order: List<RayaTab>, x: Float, barWidth: Int, rtl: Boolean): RayaTab? {
+    if (barWidth <= 0 || order.isEmpty() || !x.isFinite()) return null
+    val physicalIndex = ((x / barWidth) * order.size).toInt().coerceIn(order.indices)
+    return order[if (rtl) order.lastIndex - physicalIndex else physicalIndex]
+}

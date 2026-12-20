@@ -19,8 +19,8 @@ Nightly ditandatangani dan masih prarilis. Belum ada Stable.
 - **Timeline & Album.** Cari foto dan video, pin album, atau salin dan pindahkan item lewat pemilih album bersampul.
 - **Kamu.** Favorit dan Vault, lalu koleksi biasa atau otomatis. Gabungkan foto, video, dan album utuh tanpa menggandakan file. Sampah dan Arsip ada di menu lainnya.
 - **Editor foto.** Preset, Auto, kurva RGB, HSL, crop dan perspektif, grain, light leaks, dan cap tanggal. Ekspor sebagai salinan. [Panduan editor](docs/EDITOR.md)
-- **Tampilan.** Ubah tema, aksen, dan ikon di Pengaturan → Tampilan. Tahan dan geser tab bawah untuk mengatur urutan.
-- **Alat.** Buat kolase, kompres foto, tempel tone, cek jejak privasi, dan gabungkan folder. [Panduan pengelolaan](docs/ORGANIZE.md)
+- **Tampilan.** Ubah tema, aksen, dan ikon di Pengaturan → Tampilan. Tahan lalu lepas tab untuk mengatur urutan, atau tahan dan geser untuk memilih tab lain.
+- **Alat.** Buat kolase, kompres foto, tempel tone, cek jejak privasi, atau buka Rapikan galeri untuk melihat saran koleksi dan menggabungkan folder. [Panduan pengelolaan](docs/ORGANIZE.md)
 - **Info & Vault.** Lihat [sumber AI](docs/AI-LABELS.md) jika tercantum di metadata, atau simpan foto, video, dan album di Vault lokal.
 
 ## Sebelum berbagi

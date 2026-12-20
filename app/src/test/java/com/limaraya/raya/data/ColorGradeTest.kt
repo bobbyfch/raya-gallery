@@ -8,6 +8,26 @@ import org.junit.Test
 
 class ColorGradeTest {
     @Test
+    fun draggingClampsBetweenNeighborsAndKeepsEndpointInputFixed() {
+        val base = GradeCurve().withPoint(40, 44).withPoint(80, 93).withPoint(120, 145)
+        val moved = base.movePoint(80, 255, 170)
+        assertEquals(listOf(0, 40, 119, 120, 255), moved.canonicalPoints().map { it.input })
+        assertEquals(170, colorGradeCurveLut(moved)[119])
+        assertEquals(20, colorGradeCurveLut(moved.movePoint(0, 90, 20))[0])
+        assertEquals(255, colorGradeCurveLut(moved.movePoint(255, 90, 20).removePoint(255))[255])
+    }
+
+    @Test
+    fun removingPointAndResettingOneChannelPreservesOtherChannels() {
+        val red = GradeCurve().withPoint(72, 120)
+        val blue = GradeCurve().withPoint(180, 140)
+        val grade = ColorGrade(red = red, blue = blue)
+        assertEquals(GradeCurve(), red.removePoint(72))
+        assertEquals(blue, grade.copy(red = GradeCurve()).blue)
+        assertEquals(72, colorGradeCurveLut(red.removePoint(72))[72])
+    }
+
+    @Test
     fun neutralDefaultsAndIrrelevantHueAreFastPaths() {
         assertTrue(ColorGrade().isIdentity)
         assertNull(compileColorGrade(ColorGrade()))

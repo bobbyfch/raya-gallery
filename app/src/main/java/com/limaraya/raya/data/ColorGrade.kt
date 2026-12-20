@@ -57,13 +57,26 @@ private fun normalizedHue(hue: Float): Float {
     return if (wrapped < 0f) wrapped + 360f else wrapped
 }
 
-private fun GradeCurve.canonicalPoints(): List<CurvePoint> {
+internal fun GradeCurve.canonicalPoints(): List<CurvePoint> {
     val byInput = sortedMapOf(0 to 0, 255 to 255)
     points.forEach { point ->
         byInput[point.input.coerceIn(0, 255)] = point.output.coerceIn(0, 255)
     }
     return byInput.map { (input, output) -> CurvePoint(input, output) }
 }
+
+/** Move an existing point without crossing its neighbors. Endpoints retain their input. */
+internal fun GradeCurve.movePoint(oldInput: Int, input: Int, output: Int): GradeCurve {
+    val ordered = canonicalPoints()
+    val index = ordered.indexOfFirst { it.input == oldInput }
+    if (index < 0) return this
+    val next = if (index == 0 || index == ordered.lastIndex) oldInput
+        else input.coerceIn(ordered[index - 1].input + 1, ordered[index + 1].input - 1)
+    return GradeCurve(points.filterNot { it.input == oldInput }).withPoint(next, output)
+}
+
+internal fun GradeCurve.removePoint(input: Int): GradeCurve =
+    GradeCurve(points.filterNot { it.input == input })
 
 /** Shape-preserving cubic interpolation sampled once; no overshoot between control points. */
 internal fun colorGradeCurveLut(curve: GradeCurve): IntArray {

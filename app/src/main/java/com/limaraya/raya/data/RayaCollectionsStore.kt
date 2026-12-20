@@ -37,6 +37,19 @@ internal class RayaCollectionsStore(context: Context) {
         }) id else null
     }
 
+    /** Save selected references in one transaction; never leaves behind an empty collection. */
+    suspend fun createWithItems(name: String, items: List<MediaItem>): String? {
+        val title = normalizedCollectionName(name) ?: return null
+        val id = UUID.randomUUID().toString()
+        return if (mutate { current ->
+            if (current.any { it.name.equals(title, ignoreCase = true) }) current
+            else {
+                val collection = insertCollectionItems(RayaCollection(id, title), items.map(::collectionMediaRef))
+                if (collection.mediaKeys.isEmpty()) current else current + collection
+            }
+        }) id else null
+    }
+
     suspend fun rename(id: String, name: String): Boolean {
         val title = normalizedCollectionName(name) ?: return false
         return mutate { current ->

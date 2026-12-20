@@ -13,7 +13,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,8 +52,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.zIndex
-import kotlin.math.roundToInt
+import kotlin.math.abs
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -66,7 +69,7 @@ import androidx.compose.ui.unit.sp
 import com.limaraya.raya.R
 import com.limaraya.raya.data.BottomBarMode
 import com.limaraya.raya.data.normalizeTabOrder
-import com.limaraya.raya.data.moveTab
+import com.limaraya.raya.data.tabAtBarPosition
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaTab
 import com.limaraya.raya.data.SelectionActionId
@@ -182,7 +185,6 @@ fun RayaBottomBar(
                     onTab = onTab,
                     order = order,
                     onEditOrder = { editingOrder = true },
-                    onOrderChange = onOrderChange,
                     hapticsEnabled = hapticsEnabled,
                     hapticIntensity = hapticIntensity,
                 )
@@ -210,137 +212,117 @@ private fun NavRow(
     onTab: (RayaTab) -> Unit,
     order: List<RayaTab>,
     onEditOrder: () -> Unit,
-    onOrderChange: (List<RayaTab>) -> Unit,
     hapticsEnabled: Boolean,
     hapticIntensity: Int,
 ) {
     val motion = LocalMotionMode.current
     val haptics = LocalHapticFeedback.current
     val tabs = remember(order) { normalizeTabOrder(order) }
-    val commitOrder by rememberUpdatedState(onOrderChange)
+    val activeTab by rememberUpdatedState(tab)
+    val navigate by rememberUpdatedState(onTab)
+    val editOrder by rememberUpdatedState(onEditOrder)
     val hapticOn by rememberUpdatedState(hapticsEnabled)
     val hapticPower by rememberUpdatedState(hapticIntensity)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    var preview by remember(tabs) { mutableStateOf(tabs) }
-    var dragged by remember(tabs) { mutableStateOf<RayaTab?>(null) }
-    var draggedPx by remember(tabs) { mutableStateOf(0f) }
-    val logicalSign = if (rtl) -1f else 1f
+    var hovered by remember(tabs) { mutableStateOf<RayaTab?>(null) }
+    val shownTab = hovered ?: tab
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val itemWidth = maxWidth / tabs.size
+        val indicatorOffset by animateDpAsState(
+            itemWidth * tabs.indexOf(shownTab).coerceAtLeast(0),
+            motionSpec(motion), label = "tabIndicator",
+        )
+        Box(
+            Modifier.offset(x = indicatorOffset).width(itemWidth).fillMaxHeight()
+                .padding(horizontal = 3.dp, vertical = 1.dp)
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = if (highContrast) .22f else .12f)),
+        )
         Row(
             Modifier.fillMaxSize().pointerInput(tabs, rtl) {
-                var start = 0
-                var rawDx = 0f
-                var target = 0
-                var gestureOrder = tabs
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { touch ->
-                        // Start from the currently visible arrangement.
-                        val width = size.width / tabs.size.toFloat()
-                        if (width <= 0f) return@detectDragGesturesAfterLongPress
-                        val physical = (touch.x / width).toInt().coerceIn(tabs.indices)
-                        start = if (rtl) tabs.lastIndex - physical else physical
-                        target = start
-                        gestureOrder = preview
-                        dragged = gestureOrder[start]
-                        rawDx = 0f
-                        draggedPx = 0f
-                    },
-                    onDragCancel = {
-                        preview = gestureOrder
-                        dragged = null
-                        draggedPx = 0f
-                    },
-                    onDragEnd = {
-                        if (dragged != null && preview != gestureOrder) commitOrder(preview)
-                        dragged = null
-                        draggedPx = 0f
-                    },
-                    onDrag = { change, delta ->
-                        change.consume()
-                        val moving = dragged ?: return@detectDragGesturesAfterLongPress
-                        val width = size.width / tabs.size.toFloat()
-                        if (width <= 0f) return@detectDragGesturesAfterLongPress
-                        rawDx += delta.x
-                        val center = (start + rawDx * logicalSign / width).coerceIn(0f, tabs.lastIndex.toFloat())
-                        draggedPx = (center - tabs.indexOf(moving)) * width * logicalSign
-                        val destination = center.roundToInt()
-                        if (destination != target) {
-                            target = destination
-                            preview = moveTab(gestureOrder, moving, destination)
-                            if (hapticOn) haptics.performHapticFeedback(hapticType(hapticPower, longPress = false))
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                    val slop = viewConfiguration.touchSlop
+                    val anchor = held.position
+                    var scrubbed = false
+                    var cancelled = false
+                    var released = false
+                    if (hapticOn) haptics.performHapticFeedback(hapticType(hapticPower, longPress = true))
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == held.id } ?: break
+                            if (event.changes.any { it.id != held.id && it.pressed }) cancelled = true
+                            val delta = change.position - anchor
+                            if (!scrubbed && abs(delta.y) > slop && abs(delta.y) > abs(delta.x)) cancelled = true
+                            if (abs(delta.x) > slop || scrubbed) {
+                                scrubbed = true
+                                val target = tabAtBarPosition(tabs, change.position.x, size.width, rtl)
+                                if (!cancelled && target != hovered) {
+                                    hovered = target
+                                    if (hapticOn) haptics.performHapticFeedback(hapticType(hapticPower, longPress = false))
+                                }
+                            }
+                            if (change.position.y < -slop || change.position.y > size.height + slop) cancelled = true
+                            change.consume()
+                            if (!change.pressed) { released = true; break }
                         }
-                    },
-                )
+                        if (released && !cancelled) {
+                            if (scrubbed) hovered?.takeIf { it != activeTab }?.let(navigate)
+                            else editOrder()
+                        }
+                    } finally {
+                        hovered = null
+                    }
+                }
             },
         ) {
-            tabs.forEach { option -> key(tabs, option) {
+            tabs.forEach { option -> key(option) {
                 val selectedTab = tab == option
-                val lifted = option == dragged
-                val offset by animateDpAsState(
-                    itemWidth * (preview.indexOf(option) - tabs.indexOf(option)),
-                    animationSpec = motionSpec(motion), label = "navReorder",
-                )
+                val highlighted = shownTab == option
                 val interaction = remember(option) { MutableInteractionSource() }
                 val iconScale by animateFloatAsState(
-                    targetValue = if (motion == MotionMode.Penuh && lifted) 1.18f else if (selectedTab) 1.10f else 1f,
-                    animationSpec = motionSpec(motion),
-                    label = "navIconScale",
+                    if (highlighted && motion == MotionMode.Penuh) 1.08f else 1f,
+                    motionSpec(motion), label = "navIconScale",
                 )
                 val tint by animateColorAsState(
-                    targetValue = if (selectedTab) {
+                    if (highlighted) {
                         if (highContrast) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    animationSpec = motionSpec(motion),
-                    label = "navTint",
+                    } else MaterialTheme.colorScheme.onSurfaceVariant,
+                    motionSpec(motion), label = "navTint",
                 )
                 Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .zIndex(if (lifted) 1f else 0f)
-                        .graphicsLayer { translationX = if (lifted) draggedPx else offset.toPx() * logicalSign }
+                    Modifier.weight(1f).fillMaxHeight()
                         .clip(RoundedCornerShape(50))
-                        .pressScale(interaction, pressedScale = 0.92f)
-                        .clickable(
-                            interactionSource = interaction,
-                            indication = ripple(),
-                            role = Role.Tab,
-                            onClick = {
-                                if (dragged != null) return@clickable
-                                if (hapticsEnabled && !selectedTab) {
-                                    haptics.performHapticFeedback(
-                                        hapticType(hapticIntensity, longPress = false),
-                                    )
-                                }
-                                onTab(option)
-                            },
-                        )
+                        .pressScale(interaction, pressedScale = .94f)
+                        .clickable(interactionSource = interaction, indication = ripple(), role = Role.Tab) {
+                            if (hapticsEnabled && !selectedTab) {
+                                haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = false))
+                            }
+                            onTab(option)
+                        }
                         .semantics {
                             role = Role.Tab
                             selected = selectedTab
-                            contentDescription = option.label
                             customActions = listOf(CustomAccessibilityAction(t("Reorder tabs", "Atur urutan tab")) {
                                 onEditOrder()
                                 true
                             })
                         },
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement =
-                        androidx.compose.foundation.layout.Arrangement.Center,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                 ) {
                     RayaIcon(
-                        tabIcon(option, selectedTab),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(23.dp)
-                            .graphicsLayer {
-                                scaleX = iconScale
-                                scaleY = iconScale
-                            },
+                        tabIcon(option, highlighted), contentDescription = null,
+                        modifier = Modifier.size(22.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
                         tint = tint,
+                    )
+                    Text(
+                        option.label, modifier = Modifier.padding(horizontal = 2.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
+                        color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
             } }

@@ -7,6 +7,15 @@ import org.junit.Test
 
 class ChromeLogicTest {
 
+    @Test fun scrubUsesCurrentOrderAndLayoutDirectionWithoutReordering() {
+        val order = listOf(RayaTab.Album, RayaTab.Tools, RayaTab.Timeline, RayaTab.Collections)
+        assertEquals(RayaTab.Album, tabAtBarPosition(order, -10f, 360, false))
+        assertEquals(RayaTab.Tools, tabAtBarPosition(order, 90f, 360, false))
+        assertEquals(RayaTab.Collections, tabAtBarPosition(order, 396f, 360, false))
+        assertEquals(RayaTab.Timeline, tabAtBarPosition(order, 90f, 360, true))
+        assertEquals(null, tabAtBarPosition(order, 90f, 0, false))
+    }
+
     @Test fun transferActionAlwaysStaysInOverflow() {
         assertEquals(
             listOf(SelectionActionId.Bagikan) to listOf(SelectionActionId.PindahSalin),

@@ -28,8 +28,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -149,6 +152,8 @@ fun GlassSurface(
     materialColor: Color? = null,
     solid: Boolean = false,
     elevation: Dp = 14.dp,
+    softEdge: Boolean = false,
+    showOutline: Boolean = !softEdge,
     content: @Composable () -> Unit,
 ) {
     val surface = materialColor ?: MaterialTheme.colorScheme.surface
@@ -163,6 +168,9 @@ fun GlassSurface(
             .then(
                 if (useBlur) {
                     Modifier.drawBehind {
+                        // Only the material fades, never the icons or text.
+                        val canvas = drawContext.canvas
+                        if (softEdge) canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint())
                         // Baca frame di fase draw: bar menggambar ulang
                         // mengikuti konten yang scroll di belakangnya.
                         @Suppress("UNUSED_EXPRESSION")
@@ -196,7 +204,23 @@ fun GlassSurface(
                             ),
                             size = Size(size.width, size.height * 0.45f),
                         )
+                        if (softEdge) {
+                            drawRect(
+                                Brush.verticalGradient(
+                                    0f to Color.White, .86f to Color.White, 1f to Color.Transparent,
+                                    endY = size.height,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                            canvas.restore()
+                        }
                     }
+                } else if (softEdge && !solid) {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            0f to surface, .85f to surface.copy(alpha = .96f), 1f to Color.Transparent,
+                        ),
+                    )
                 } else {
                     Modifier.background(
                         Brush.verticalGradient(listOf(
@@ -206,13 +230,14 @@ fun GlassSurface(
                     )
                 },
             )
-            .border(
+            .then(if (!showOutline) Modifier else Modifier.border(
                 1.dp,
                 if (dark) Color.White.copy(alpha = 0.16f)
                 else Color.White.copy(alpha = 0.70f),
                 shape,
-            )
-            .padding(contentPadding),
+            ))
+            .padding(contentPadding)
+            .padding(bottom = if (softEdge && !solid) 8.dp else 0.dp),
     ) {
         content()
     }

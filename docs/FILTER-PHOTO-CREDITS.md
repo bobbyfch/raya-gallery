@@ -1,4 +1,5 @@
 # Filter catalog photography
+Historical credits for artwork used before the initial-tile browser. Current builds no longer bundle these photos.
 
 Photographs are representative reference devices or film stock, not a claim of official optical/film calibration or endorsement. The app is independently developed. Individual photo licenses apply to the images only. Raya resized and re-encoded these images as WebP, with orientation normalized and metadata omitted.
 

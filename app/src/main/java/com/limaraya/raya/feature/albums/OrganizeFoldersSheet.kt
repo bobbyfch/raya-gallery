@@ -80,14 +80,15 @@ internal fun OrganizeFoldersSheet(
     onDismiss: () -> Unit,
     onChanged: () -> Unit,
     initialTarget: SelectionFolder? = null,
+    initialMedia: Set<OrganizerMediaKey> = emptySet(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var step by remember { mutableStateOf(OrganizeStep.Sources) }
-    var showingFolders by remember { mutableStateOf(true) }
+    var step by remember { mutableStateOf(if (initialMedia.isEmpty()) OrganizeStep.Sources else OrganizeStep.Destination) }
+    var showingFolders by remember { mutableStateOf(initialMedia.isEmpty()) }
     var query by remember { mutableStateOf("") }
     var sourceFolders by remember { mutableStateOf(emptySet<SelectionFolder>()) }
-    var sourceItems by remember { mutableStateOf(emptySet<OrganizerMediaKey>()) }
+    var sourceItems by remember { mutableStateOf(initialMedia) }
     var target by remember(initialTarget) { mutableStateOf(initialTarget) }
     var layout by remember { mutableStateOf(FolderOrganizationLayout.Flatten) }
     var method by remember { mutableStateOf(SelectionTransferMode.Copy) }

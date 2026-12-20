@@ -363,7 +363,7 @@ fun TimelineScreen(
         ScrollAwayHeader(header, forceVisible = selectedCount > 0 || (loading && items.isEmpty())) {
             GlassSurface(
                 modifier = Modifier.fillMaxWidth().onSizeChanged { topPx = it.height },
-                cornerRadius = 0.dp, contentPadding = 4.dp, elevation = 0.dp,
+                cornerRadius = 0.dp, contentPadding = 4.dp, elevation = 0.dp, softEdge = true,
                 backdrop = topBackdrop.takeUnless { prefs.settings.highContrast },
                 solid = prefs.settings.highContrast,
             ) {

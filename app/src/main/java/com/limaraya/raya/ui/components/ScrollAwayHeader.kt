@@ -1,6 +1,8 @@
 package com.limaraya.raya.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
@@ -54,7 +56,7 @@ internal fun ScrollAwayHeader(
     AnimatedVisibility(
         visible = forceVisible || state.shown,
         modifier = modifier,
-        enter = slideInVertically(motionSpec(motion)) { -it },
-        exit = slideOutVertically(motionSpec(motion)) { -it },
+        enter = slideInVertically(motionSpec(motion)) { -it / 2 } + fadeIn(motionSpec(motion)),
+        exit = slideOutVertically(motionSpec(motion)) { -it / 2 } + fadeOut(motionSpec(motion)),
     ) { content() }
 }

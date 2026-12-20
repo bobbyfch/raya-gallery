@@ -1,8 +1,9 @@
 package com.limaraya.raya.feature.editor
 
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.Image
+import com.limaraya.raya.data.removePoint
+import com.limaraya.raya.data.movePoint
+import com.limaraya.raya.data.canonicalPoints
+import com.limaraya.raya.data.GradeCurve
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -194,6 +195,9 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
     val copiedTone by BatchToneClipboard.tone.collectAsState()
     val editorPrefs by vm.prefs.collectAsState()
     var tab by rememberSaveable(item.key) { mutableStateOf(EditorTab.Preset) }
+    var lightCurves by rememberSaveable(item.key) { mutableStateOf(false) }
+    var richColor by rememberSaveable(item.key) { mutableStateOf(false) }
+    var filmEffects by rememberSaveable(item.key) { mutableStateOf(true) }
     var focus by remember(item.key) { mutableStateOf<EditFocus?>(null) }
     var baseline by remember(item.key) { mutableStateOf<EditorState?>(null) }
     var comparing by remember(item.key) { mutableStateOf(false) }
@@ -347,8 +351,9 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
         val inlineHistory = maxWidth >= 360.dp
         val controlsHeight = when (tab) {
             EditorTab.Crop -> 308.dp
-            EditorTab.Film, EditorTab.Adjust -> 266.dp
-            EditorTab.Grade -> 366.dp
+            EditorTab.Film -> 288.dp
+            EditorTab.Adjust -> if (lightCurves) 412.dp else 288.dp
+            EditorTab.Grade -> 330.dp
             EditorTab.Preset -> if (focus != null) 190.dp else 250.dp
         }.coerceAtMost((maxHeight * if (shortViewport) .62f else .55f).coerceAtLeast(148.dp))
         val previewPane: @Composable (Modifier) -> Unit = { pane ->
@@ -484,14 +489,31 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                         }
                         null -> when (tab) {
                             EditorTab.Film -> panelState.SaveableStateProvider("film") {
-                                FilmPanel(
+                                EditorPanelSwitch(t("Film", "Film"), t("Detail", "Detail"), !filmEffects) {
+                                    filmEffects = !it
+                                }
+                                if (filmEffects) FilmPanel(
                                     state = state.adj,
                                     onPreview = { preview(state.copy(adj = it)) },
                                     onCommit = { commit(state.copy(adj = it)) },
+                                ) else AdjustPanel(
+                                    adj = state.adj, group = AdjustmentGroup.Detail,
+                                    onPreview = { preview(state.copy(adj = it)) },
+                                    onCommit = { commit(state.copy(adj = it)) },
+                                    onPickNeutral = {}, onAutoTune = null,
                                 )
                             }
                             EditorTab.Adjust -> panelState.SaveableStateProvider("adjust") {
-                                AdjustPanel(
+                                EditorPanelSwitch(t("Light", "Cahaya"), t("Curves", "Kurva"), lightCurves) {
+                                    lightCurves = it
+                                }
+                                if (lightCurves) GradePanel(
+                                    grade = state.adj.colorGrade,
+                                    curvesOnly = true,
+                                    onPreview = { preview(state.copy(adj = state.adj.copy(colorGrade = it))) },
+                                    onCommit = { commit(state.copy(adj = state.adj.copy(colorGrade = it))) },
+                                ) else AdjustPanel(
+                                    group = AdjustmentGroup.Tone,
                                     onAutoTune = bitmap?.takeIf { !saving && !closing }?.let { source ->
                                         {
                                             val tiny = Bitmap.createScaledBitmap(source, 32, 32, true)
@@ -515,7 +537,21 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                                 )
                             }
                             EditorTab.Grade -> panelState.SaveableStateProvider("grade") {
-                                GradePanel(
+                                EditorPanelSwitch(t("Balance", "Keseimbangan"), "HSL / Grading", richColor) {
+                                    pickingWhiteBalance = false
+                                    richColor = it
+                                }
+                                if (!richColor) AdjustPanel(
+                                    adj = state.adj, group = AdjustmentGroup.Color,
+                                    onPreview = { preview(state.copy(adj = it)) },
+                                    onCommit = { commit(state.copy(adj = it)) },
+                                    onPickNeutral = {
+                                        comparing = false
+                                        pickingWhiteBalance = true
+                                        whiteBalanceHint = null
+                                    },
+                                    onAutoTune = null,
+                                ) else GradePanel(
                                     grade = state.adj.colorGrade,
                                     onPreview = { preview(state.copy(adj = state.adj.copy(colorGrade = it))) },
                                     onCommit = { commit(state.copy(adj = state.adj.copy(colorGrade = it))) },
@@ -582,6 +618,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                 contentPadding = 2.dp,
                 materialColor = EditPanel,
                 solid = editorPrefs.settings.highContrast,
+                showOutline = false,
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 2.dp),
@@ -589,6 +626,13 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                 ) {
                     IconButton(enabled = !saving && !closing, onClick = { requestBack() }) {
                         RayaIcon(R.drawable.ic_raya_x_regular, contentDescription = t("Close editor", "Tutup editor"), tint = EditInk)
+                    }
+                    if (focus == null) IconButton(enabled = bitmap != null && !saving && !closing, onClick = {
+                        pickingWhiteBalance = false
+                        tab = if (tab == EditorTab.Crop) EditorTab.Preset else EditorTab.Crop
+                    }) {
+                        RayaIcon(R.drawable.ic_raya_crop_regular, t("Crop", "Potong"),
+                            tint = if (tab == EditorTab.Crop) EditBlue else EditInk)
                     }
                     Spacer(Modifier.weight(1f))
                     if (inlineHistory && focus == null) {
@@ -831,10 +875,9 @@ private fun EditorDock(tab: EditorTab, onSelect: (EditorTab) -> Unit) {
     Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 8.dp)) {
         listOf(
             Triple(EditorTab.Preset, R.drawable.ic_raya_sparkle_light, "Filter"),
-            Triple(EditorTab.Adjust, R.drawable.ic_raya_sliders_horizontal_regular, t("Adjust", "Setel")),
-            Triple(EditorTab.Grade, R.drawable.ic_raya_palette_light, "Grading"),
-            Triple(EditorTab.Crop, R.drawable.ic_raya_crop_regular, t("Crop", "Potong")),
-            Triple(EditorTab.Film, R.drawable.ic_raya_image_regular, "Film"),
+            Triple(EditorTab.Adjust, R.drawable.ic_raya_sun_regular, t("Light", "Cahaya")),
+            Triple(EditorTab.Grade, R.drawable.ic_raya_palette_light, t("Color", "Warna")),
+            Triple(EditorTab.Film, R.drawable.ic_raya_image_regular, t("Effects", "Efek")),
         ).forEach { (value, icon, label) ->
             val selected = value == tab
             Column(
@@ -852,8 +895,8 @@ private fun EditorDock(tab: EditorTab, onSelect: (EditorTab) -> Unit) {
                     RayaIcon(icon, contentDescription = null, tint = if (selected) EditBlue else EditMuted,
                         modifier = Modifier.size(22.dp))
                 }
-                if (selected) Text(
-                    label, style = MaterialTheme.typography.labelSmall, color = EditBlue,
+                Text(
+                    label, style = MaterialTheme.typography.labelSmall, color = if (selected) EditBlue else EditMuted,
                     modifier = Modifier.clearAndSetSemantics {}, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -1404,36 +1447,28 @@ private enum class AdjustmentGroup(val tools: List<AdjustmentTool>) {
         AdjustmentTool.Green, AdjustmentTool.Blue)),
     Detail(listOf(AdjustmentTool.Sharpen, AdjustmentTool.Fade, AdjustmentTool.Vignette));
 
-    fun label(): String = when (this) {
-        Tone -> t("Light", "Cahaya")
-        Color -> t("Color", "Warna")
-        Detail -> "Detail"
+}
+
+@Composable
+private fun EditorPanelSwitch(first: String, second: String, secondSelected: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.Center) {
+        ToolUnderline(first, !secondSelected) { onChange(false) }
+        ToolUnderline(second, secondSelected) { onChange(true) }
     }
 }
 
 @Composable
 private fun AdjustPanel(
     adj: EditAdjustments,
+    group: AdjustmentGroup,
     onPreview: (EditAdjustments) -> Unit,
     onCommit: (EditAdjustments) -> Unit,
     onPickNeutral: () -> Unit,
     onAutoTune: (() -> Unit)?,
 ) {
-    var groupName by rememberSaveable { mutableStateOf(AdjustmentGroup.Tone.name) }
-    var toolName by rememberSaveable { mutableStateOf(AdjustmentTool.Exposure.name) }
-    val group = AdjustmentGroup.entries.firstOrNull { it.name == groupName } ?: AdjustmentGroup.Tone
+    var toolName by rememberSaveable(group) { mutableStateOf(group.tools.first().name) }
     val active = group.tools.firstOrNull { it.name == toolName } ?: group.tools.first()
-    Row(
-        Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-    ) {
-        AdjustmentGroup.entries.forEach { category ->
-            ToolUnderline(category.label(), selected = category == group) {
-                groupName = category.name
-                toolName = category.tools.firstOrNull()?.name.orEmpty()
-            }
-        }
-    }
     LazyRow(
         Modifier.fillMaxWidth().selectableGroup(),
         contentPadding = PaddingValues(horizontal = 8.dp),
@@ -1511,14 +1546,14 @@ private enum class GradeMode { Split, Hsl, Curves }
 @Composable
 private fun GradePanel(
     grade: ColorGrade,
+    curvesOnly: Boolean = false,
     onPreview: (ColorGrade) -> Unit,
     onCommit: (ColorGrade) -> Unit,
 ) {
     var modeIndex by rememberSaveable { mutableStateOf(0) }
-    val mode = GradeMode.entries[modeIndex.coerceIn(0, 2)]
+    val mode = if (curvesOnly) GradeMode.Curves else GradeMode.entries[modeIndex.coerceIn(0, 1)]
     var targetIndex by rememberSaveable(mode) { mutableStateOf(0) }
     var field by rememberSaveable(mode) { mutableStateOf(0) }
-    var point by rememberSaveable { mutableStateOf(128) }
     val targetLabels = when (mode) {
         GradeMode.Split -> listOf(t("Shadows", "Bayangan"), t("Midtones", "Tengah"), t("Highlights", "Sorotan"))
         GradeMode.Hsl -> listOf(t("Red", "Merah"), t("Yellow", "Kuning"), t("Green", "Hijau"),
@@ -1531,11 +1566,11 @@ private fun GradePanel(
         GradeMode.Hsl -> listOf(t("Hue", "Rona"), t("Saturation", "Saturasi"), t("Lightness", "Terang"))
         GradeMode.Curves -> listOf("0", "64", "128", "192", "255")
     }
-    LazyRow(
+    if (!curvesOnly) LazyRow(
         Modifier.fillMaxWidth().selectableGroup(),
         contentPadding = PaddingValues(horizontal = 12.dp),
     ) {
-        items(listOf("Split tone", "HSL", t("Curves", "Kurva")), key = { it }) { label ->
+        items(listOf("Split tone", "HSL"), key = { it }) { label ->
             val index = when (label) { "Split tone" -> 0; "HSL" -> 1; else -> 2 }
             ToolUnderline(label, selected = modeIndex == index) { modeIndex = index }
         }
@@ -1549,64 +1584,42 @@ private fun GradePanel(
             ToolUnderline(label, selected = index == target) { targetIndex = index }
         }
     }
+    if (mode == GradeMode.Curves) {
+        val curve = when (target) { 0 -> grade.master; 1 -> grade.red; 2 -> grade.green; else -> grade.blue }
+        fun update(value: GradeCurve) = when (target) {
+            0 -> grade.copy(master = value)
+            1 -> grade.copy(red = value)
+            2 -> grade.copy(green = value)
+            else -> grade.copy(blue = value)
+        }
+        androidx.compose.runtime.key(target) {
+            PointCurvePanel(curve, target, { onPreview(update(it)) }, { onCommit(update(it)) })
+        }
+        return
+    }
     LazyRow(
         Modifier.fillMaxWidth().selectableGroup(),
         contentPadding = PaddingValues(horizontal = 12.dp),
     ) {
         items(fields, key = { it }) { label ->
             val index = fields.indexOf(label)
-            ToolUnderline(label, selected = if (mode == GradeMode.Curves) label.toInt() == point else index == field) {
-                if (mode == GradeMode.Curves) point = label.toInt() else field = index
+            ToolUnderline(label, selected = index == field) {
+                field = index
             }
         }
     }
     val wheel = when (target) { 0 -> grade.shadows; 1 -> grade.midtones; else -> grade.highlights }
     val band = GradeBand.entries[target.coerceIn(0, GradeBand.entries.lastIndex)]
     val bandGrade = grade.band(band)
-    val curve = when (target) { 0 -> grade.master; 1 -> grade.red; 2 -> grade.green; else -> grade.blue }
-    val curveLut = remember(curve) { colorGradeCurveLut(curve) }
-    if (mode == GradeMode.Curves) {
-        val line = when (target) {
-            1 -> Color(0xFFFF9898)
-            2 -> Color(0xFF9FDDAD)
-            3 -> Color(0xFF99BCFF)
-            else -> EditBlue
-        }
-        Canvas(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(58.dp)
-            .background(EditPanel, RoundedCornerShape(6.dp))) {
-            val inset = 7.dp.toPx()
-            val w = (size.width - 2f * inset).coerceAtLeast(0f)
-            val h = (size.height - 2f * inset).coerceAtLeast(0f)
-            fun at(x: Int, y: Int) = Offset(inset + w * x / 255f, inset + h * (255 - y) / 255f)
-            for (step in 0..4) {
-                val tick = (step * 255 / 4f).roundToInt()
-                drawLine(EditBorder, at(tick, 0), at(tick, 255), 1.dp.toPx())
-                drawLine(EditBorder, at(0, tick), at(255, tick), 1.dp.toPx())
-            }
-            drawLine(EditMuted.copy(alpha = .45f), at(0, 0), at(255, 255), 1.dp.toPx())
-            val path = Path().apply {
-                moveTo(at(0, curveLut[0]).x, at(0, curveLut[0]).y)
-                for (x in 1..255) {
-                    val v = at(x, curveLut[x])
-                    lineTo(v.x, v.y)
-                }
-            }
-            drawPath(path, color = line, style = Stroke(1.75.dp.toPx()))
-            for (input in listOf(0, 64, 128, 192, 255)) {
-                drawCircle(if (input == point) line else EditInk,
-                    (if (input == point) 3.5.dp else 2.dp).toPx(), at(input, curveLut[input]))
-            }
-        }
-    }
     val value = when (mode) {
         GradeMode.Split -> if (field == 0) wheel.amount else wheel.hue
         GradeMode.Hsl -> when (field) { 0 -> bandGrade.hueShift; 1 -> bandGrade.saturation; else -> bandGrade.lightness }
-        GradeMode.Curves -> curveLut[point].toFloat()
+        GradeMode.Curves -> 0f
     }
     val range = when (mode) {
         GradeMode.Split -> if (field == 0) 0f..1f else 0f..359f
         GradeMode.Hsl -> if (field == 0) -180f..180f else -1f..1f
-        GradeMode.Curves -> 0f..255f
+        GradeMode.Curves -> 0f..1f
     }
     fun update(value: Float): ColorGrade = when (mode) {
         GradeMode.Split -> {
@@ -1622,31 +1635,152 @@ private fun GradePanel(
             1 -> bandGrade.copy(saturation = value)
             else -> bandGrade.copy(lightness = value)
         })
-        GradeMode.Curves -> {
-            val updated = curve.withPoint(point, value.roundToInt())
-            when (target) {
-                0 -> grade.copy(master = updated)
-                1 -> grade.copy(red = updated)
-                2 -> grade.copy(green = updated)
-                else -> grade.copy(blue = updated)
-            }
-        }
+        GradeMode.Curves -> grade
     }
-    androidx.compose.runtime.key(mode, target, field, point) {
+    androidx.compose.runtime.key(mode, target, field) {
         AdjustSlider(
-            label = if (mode == GradeMode.Curves) t("Output for $point", "Keluaran untuk $point") else fields[field],
+            label = fields[field],
             value = value,
             range = range,
             valueText = {
                 when {
-                    mode == GradeMode.Curves -> it.roundToInt().toString()
                     mode == GradeMode.Split && field == 1 || mode == GradeMode.Hsl && field == 0 -> "${it.roundToInt()}°"
                     else -> "${(it * 100).roundToInt()}%"
                 }
             },
-            neutral = if (mode == GradeMode.Curves) point.toFloat() else 0f,
+            neutral = 0f,
             onPreview = { onPreview(update(it)) },
             onCommit = { onCommit(update(it)) },
+        )
+    }
+}
+
+@Composable
+private fun PointCurvePanel(
+    curve: GradeCurve,
+    channel: Int,
+    onPreview: (GradeCurve) -> Unit,
+    onCommit: (GradeCurve) -> Unit,
+) {
+    var selected by rememberSaveable { mutableStateOf(0) }
+    val latestCurve by rememberUpdatedState(curve)
+    val preview by rememberUpdatedState(onPreview)
+    val commit by rememberUpdatedState(onCommit)
+    val points = remember(curve) { curve.canonicalPoints() }
+    val lut = remember(curve) { colorGradeCurveLut(curve) }
+    val ink = when (channel) {
+        1 -> Color(0xFFFF9898)
+        2 -> Color(0xFF9FDDAD)
+        3 -> Color(0xFF99BCFF)
+        else -> EditBlue
+    }
+    val point = points.firstOrNull { it.input == selected } ?: points.first()
+    Canvas(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(126.dp)
+        .background(EditPanel, RoundedCornerShape(8.dp))
+        .semantics { contentDescription = t("Tone curve; use point controls below", "Kurva nada; kontrol titik ada di bawah") }
+        .pointerInput(channel) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val original = latestCurve
+                val controls = original.canonicalPoints()
+                val inset = 12.dp.toPx()
+                val w = (size.width - 2f * inset).coerceAtLeast(1f)
+                val h = (size.height - 2f * inset).coerceAtLeast(1f)
+                fun at(x: Int, y: Int) = Offset(inset + w * x / 255f, inset + h * (255 - y) / 255f)
+                fun input(pos: Offset) = ((pos.x - inset) * 255f / w).roundToInt().coerceIn(0, 255)
+                fun output(pos: Offset) = (255f - (pos.y - inset) * 255f / h).roundToInt().coerceIn(0, 255)
+                val hit = controls.minByOrNull { (at(it.input, it.output) - down.position).getDistance() }
+                    ?.takeIf { (at(it.input, it.output) - down.position).getDistance() <= 23.dp.toPx() }
+                val x = hit?.input ?: input(down.position).coerceIn(1, 254)
+                if (hit == null && controls.size >= 18) return@awaitEachGesture
+                val start = if (hit != null) original else original.withPoint(x, output(down.position))
+                var changed = start
+                selected = x
+                if (start != original) preview(start)
+                down.consume()
+                var completed = false
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (pointer.isConsumed) break
+                        if (!pointer.pressed) {
+                            if (changed != original) commit(changed)
+                            completed = true
+                            break
+                        }
+                        if (pointer.position != down.position || changed != start) {
+                            val normalized = start.canonicalPoints()
+                            val index = normalized.indexOfFirst { it.input == x }
+                            val nextX = if (index <= 0 || index == normalized.lastIndex) x else
+                                input(pointer.position).coerceIn(normalized[index - 1].input + 1, normalized[index + 1].input - 1)
+                            changed = start.movePoint(x, nextX, output(pointer.position))
+                            selected = nextX
+                            preview(changed)
+                        }
+                        pointer.consume()
+                    }
+                } finally {
+                    // If the gesture was cancelled, never save a partial edit.
+                    if (!completed && changed != original) {
+                        selected = x
+                        preview(original)
+                    }
+                }
+            }
+        }) {
+        val inset = 12.dp.toPx()
+        val w = (size.width - 2f * inset).coerceAtLeast(1f)
+        val h = (size.height - 2f * inset).coerceAtLeast(1f)
+        fun at(x: Int, y: Int) = Offset(inset + w * x / 255f, inset + h * (255 - y) / 255f)
+        for (step in 0..4) {
+            val tick = (step * 255 / 4f).roundToInt()
+            drawLine(EditBorder, at(tick, 0), at(tick, 255), 1.dp.toPx())
+            drawLine(EditBorder, at(0, tick), at(255, tick), 1.dp.toPx())
+        }
+        drawLine(EditMuted, at(0, 0), at(255, 255), 1.dp.toPx())
+        val line = Path().apply {
+            val start = at(0, lut[0])
+            moveTo(start.x, start.y)
+            for (x in 1..255) at(x, lut[x]).let { lineTo(it.x, it.y) }
+        }
+        drawPath(line, ink, style = Stroke(2.dp.toPx()))
+        points.forEach {
+            drawCircle(EditCanvas, 6.dp.toPx(), at(it.input, it.output))
+            drawCircle(if (it == point) ink else EditInk, 4.dp.toPx(), at(it.input, it.output))
+        }
+    }
+    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp)) {
+        items(points, key = { it.input }) { node ->
+            ToolUnderline("${node.input}:${node.output}", selected = node == point) { selected = node.input }
+        }
+        item("add") {
+            TextButton(enabled = points.size < 18, onClick = {
+                val (left, right) = points.zipWithNext().maxBy { (a, b) -> b.input - a.input }
+                val x = (left.input + right.input) / 2
+                selected = x
+                onCommit(curve.withPoint(x, lut[x]))
+            }) { Text(t("Add", "Tambah"), color = EditBlue) }
+        }
+        item("delete") {
+            TextButton(enabled = curve.points.any { it.input == point.input }, onClick = {
+                onCommit(curve.removePoint(point.input))
+            }) { Text(t("Remove point", "Hapus titik"), color = EditBlue) }
+        }
+        item("reset") {
+            TextButton(enabled = curve.points.isNotEmpty(), onClick = {
+                selected = 0
+                onCommit(GradeCurve())
+            }) { Text(t("Reset channel", "Reset kanal"), color = EditBlue) }
+        }
+    }
+    androidx.compose.runtime.key(point.input) {
+        AdjustSlider(
+            label = t("Point output", "Keluaran titik"),
+            value = point.output.toFloat(), range = 0f..255f,
+            valueText = { it.roundToInt().toString() }, neutral = point.input.toFloat(),
+            onPreview = { onPreview(curve.withPoint(point.input, it.roundToInt())) },
+            onCommit = { onCommit(curve.withPoint(point.input, it.roundToInt())) },
         )
     }
 }
@@ -1747,8 +1881,6 @@ private fun FiltersPanel(
     onSelect: (FilmFilter?, Float) -> Unit,
 ) {
     val primary = remember { listOf(PRESET_SUGGESTED, PRESET_FAVORITES, PRESET_RECENT) }
-    val cameraGroups = presetDeviceFamilies
-    val styleGroups = remember { presetBrowseFamilies.filterNot { it in cameraGroups } }
     var savedFamily by rememberSaveable { mutableStateOf(PRESET_ALL) }
     val family = normalizedPresetFamily(savedFamily)
     var familyMenu by remember { mutableStateOf(false) }
@@ -1803,9 +1935,9 @@ private fun FiltersPanel(
     if (familyMenu) {
         PresetFamilySheet(
             family = family,
-            quickGroups = listOf(PRESET_ALL),
-            cameraGroups = cameraGroups,
-            moodGroups = styleGroups,
+            bitmap = bitmap,
+            currentFilterId = adj.filterId,
+            currentStrength = adj.filterIntensity,
             onSelect = { targetPreset = null; savedFamily = it; familyMenu = false },
             onFilter = { filter ->
                 targetPreset = filter.id
@@ -1894,22 +2026,27 @@ private fun FiltersPanel(
 @Composable
 private fun PresetFamilySheet(
     family: String,
-    quickGroups: List<String>,
-    cameraGroups: List<String>,
-    moodGroups: List<String>,
+    bitmap: Bitmap?,
+    currentFilterId: String?,
+    currentStrength: Float,
     onSelect: (String) -> Unit,
     onFilter: (FilmFilter) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val store = remember(context) { BrandPinStore(context) }
+    var pins by remember(store) { mutableStateOf(store.load()) }
+    var browsing by rememberSaveable(family) {
+        mutableStateOf(family.takeIf { it in presetBrowseFamilies } ?: PRESET_ALL)
+    }
     var query by rememberSaveable { mutableStateOf("") }
     val needle = query.trim()
-    val matches = remember(needle) { searchPresetCatalog(needle, ::presetFamilyLabel) }
-    val listHeight = (LocalConfiguration.current.screenHeightDp * .50f).coerceIn(120f, 400f).dp
-    val sections = listOf(
-        t("Catalog", "Katalog") to quickGroups,
-        t("Camera & film", "Kamera & film") to cameraGroups,
-        t("Styles & collections", "Gaya & koleksi") to moodGroups,
-    )
+    val groups = listOf(PRESET_ALL) + orderBrandTiles(presetBrowseFamilies, pins, ::presetFamilyLabel)
+    val results = remember(needle, browsing) {
+        if (needle.isNotEmpty()) searchPresetCatalog(needle, ::presetFamilyLabel)
+        else filtersForShelf(browsing, PresetShelf(), emptyList())
+    }
+    val listHeight = (LocalConfiguration.current.screenHeightDp * .55f).coerceIn(130f, 440f).dp
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1934,63 +2071,86 @@ private fun PresetFamilySheet(
             ),
         )
         LazyColumn(
-            modifier = Modifier.fillMaxWidth().heightIn(max = listHeight).selectableGroup(),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(max = listHeight),
+            contentPadding = PaddingValues(bottom = 16.dp),
         ) {
-            if (needle.isNotEmpty()) {
-                if (matches.isEmpty()) item("no-results") {
-                    Text(t("No matching presets", "Preset tidak ditemukan"), modifier = Modifier.padding(12.dp))
+            if (needle.isEmpty()) {
+                item("brand-tiles") {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth().selectableGroup(),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        items(groups, key = { it }) { group ->
+                            val label = presetFamilyLabel(group)
+                            val selected = browsing == group
+                            val pinned = group in pins
+                            val tint = presetBrandColor(group)
+                            val shape = RoundedCornerShape(12.dp)
+                            Column(
+                                modifier = Modifier.width(76.dp)
+                                    .clip(shape)
+                                    .selectable(selected, role = Role.RadioButton, onClick = { browsing = group }),
+                            ) {
+                                Box(
+                                    Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
+                                        .background(tint)
+                                        .border(if (selected) 3.dp else 1.dp, if (selected) EditInk else tint, shape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        if (group == PRESET_ALL) "✦" else label.removePrefix("Terinspirasi ").firstOrNull()?.uppercase().orEmpty(),
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        color = EditCanvas,
+                                        modifier = Modifier.clearAndSetSemantics { },
+                                    )
+                                    if (pinned) RayaIcon(
+                                        R.drawable.ic_raya_push_pin_fill, null,
+                                        Modifier.align(Alignment.TopEnd).padding(7.dp).size(13.dp), EditCanvas,
+                                    )
+                                }
+                                Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 5.dp, start = 2.dp, end = 2.dp))
+                            }
+                        }
+                    }
                 }
-                items(matches, key = { it.id }) { filter ->
-                    DropdownMenuItem(
-                        text = { Text("${FilmFilters.displayCode(filter.id)} · ${filter.name}", color = EditInk) },
-                        onClick = { onFilter(filter) },
-                    )
-                }
-            } else sections.forEachIndexed { index, (title, families) ->
-                item(key = "section-$index") {
-                    Text(
-                        title,
-                        modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = EditMuted,
-                    )
-                }
-                items(families, key = { it }) { group ->
-                    val selected = group == family
-                    val shape = RoundedCornerShape(12.dp)
+                item("brand-actions") {
                     Row(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = if (index == 0) 48.dp else 62.dp).clip(shape)
-                            .background(if (selected) EditBlue.copy(alpha = .14f) else Color.Transparent)
-                            .selectable(selected = selected, role = Role.RadioButton, onClick = { onSelect(group) })
-                            .padding(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val cover = presetFamilyPhoto(group)
-                        if (cover != null) {
-                            Image(
-                                painter = painterResource(cover.drawable),
-                                contentDescription = null,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(width = 72.dp, height = 54.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(EditInk.copy(alpha = .08f)),
-                            )
+                        Text(presetFamilyLabel(browsing), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        if (browsing != PRESET_ALL) {
+                            val pinned = browsing in pins
+                            androidx.compose.material3.IconButton(
+                                onClick = { pins = store.toggle(browsing) },
+                            ) {
+                                RayaIcon(if (pinned) R.drawable.ic_raya_push_pin_fill else R.drawable.ic_push_pin,
+                                    if (pinned) t("Unpin brand", "Lepas sematan merek") else t("Pin brand", "Sematkan merek"),
+                                    Modifier.size(20.dp), if (pinned) EditBlue else EditMuted)
+                            }
                         }
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                presetFamilyLabel(group),
-                                color = if (selected) EditBlue else EditInk,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            if (cover != null) Text(
-                                cover.model, color = EditMuted,
-                                style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        TextButton(onClick = { onSelect(browsing) }) {
+                            Text(t("Open", "Buka"), color = EditBlue)
                         }
-                        if (selected) RayaIcon(R.drawable.ic_raya_check_regular, null, Modifier.size(18.dp), EditBlue)
+                    }
+                }
+            }
+            if (results.isEmpty()) item("no-results") {
+                Text(t("No matching presets", "Preset tidak ditemukan"), modifier = Modifier.padding(20.dp))
+            } else item("photo-previews") {
+                androidx.compose.runtime.key(needle, browsing) {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(results, key = { it.id }) { filter ->
+                            val selected = filter.id == currentFilterId
+                            Column(Modifier.width(65.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                FilterThumb(bitmap, filter, selected, FilmFilters.displayCode(filter.id),
+                                    strength = if (selected) currentStrength else 1f) { onFilter(filter) }
+                                Text(filter.name, style = MaterialTheme.typography.labelSmall, maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis, color = EditMuted)
+                            }
+                        }
                     }
                 }
             }
@@ -1998,13 +2158,17 @@ private fun PresetFamilySheet(
     }
 }
 
-private data class PresetFamilyPhoto(val drawable: Int, val model: String)
-
-private fun presetFamilyPhoto(group: String): PresetFamilyPhoto? = when (canonicalPresetFamily(group)) {
-    "iPhone-inspired" -> PresetFamilyPhoto(R.drawable.filter_iphone15, "iPhone 15")
-    "Fuji-inspired" -> PresetFamilyPhoto(R.drawable.filter_fujifilm_x100, "Fujifilm X100")
-    "Kodak-inspired" -> PresetFamilyPhoto(R.drawable.filter_kodak_brownie, "Kodak Brownie (110 film)")
-    else -> null
+private fun presetBrandColor(group: String): Color = when (group) {
+    "Fuji-inspired" -> Color(0xFF81C9A0)
+    "Kodak-inspired" -> Color(0xFFF6CA64)
+    "iPhone-inspired" -> Color(0xFFC7D1E2)
+    "Leika" -> Color(0xFFE77980)
+    "Agpa" -> Color(0xFFEEAF8B)
+    "Ilpord" -> Color(0xFFD1CFCC)
+    "Sinestill" -> Color(0xFFF2A6C6)
+    "Polaris" -> Color(0xFF97CBEA)
+    PRESET_ALL -> EditBlue
+    else -> Color(0xFFBEADE0)
 }
 
 private fun presetFamilyLabel(group: String): String = when (group) {
