@@ -72,3 +72,5 @@ Thumbnail memakai tabel 17³ untuk menjaga strip tetap ringan. Preview dan
 ekspor foto memakai tabel 33³ yang sama ketika sebuah preset dipilih.
 
 Exported Film Lab tables include the RawTherapee source and CC BY-SA 4.0 attribution in portable .cube comments. Raya preserves its Film Lab provenance when reimporting these tables.
+
+The preset browser shows a code and a film or camera reference when helpful. Film Lab attribution is in **About → Licenses and credits** and stays inside derived `.cube` files. Preset tiles use a bounded, per-photo memory cache (2 MiB), up to two rendering workers, and no disk cache. Photo recommendations are computed on demand when opening Suggested, not when opening the editor. Preview and full-resolution export behavior is otherwise unchanged.

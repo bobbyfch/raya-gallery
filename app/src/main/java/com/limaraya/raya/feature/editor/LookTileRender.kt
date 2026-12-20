@@ -20,7 +20,7 @@ internal suspend fun renderLookTile(
     try {
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(editorInputColorMatrix(adjustments))
+            if (adjustments.filterId == null) colorFilter = ColorMatrixColorFilter(editorInputColorMatrix(adjustments))
         }
         canvas.drawBitmap(source, crop, Rect(0, 0, width, height), paint)
         applyToneFinish(bitmap, canvas, adjustments, lutSize = 17) { job.ensureActive() }

@@ -21,6 +21,17 @@ class PresetCatalogTest {
     }
 
     @Test
+    fun libraryCreditIsNotUsedAsAPresetName() {
+        val fl06 = checkNotNull(FilmFilters.byId("camera100-fl-06"))
+        assertEquals(null, presetReferenceLabel(fl06))
+        assertEquals(listOf(fl06), searchPresetCatalog("FL-06") { it })
+        assertTrue(searchPresetCatalog("RawTherapee") { it }.isEmpty())
+        val velvia = checkNotNull(FilmFilters.byId("camera100-fl-03"))
+        assertEquals("Fujifilm Velvia 50", presetReferenceLabel(velvia))
+        assertTrue(velvia in searchPresetCatalog("fuji velvia 50") { it })
+    }
+
+    @Test
     fun olderFavoritesAndRecentRemainAvailableButAreNotSuggested() {
         val archived = "siang-jujur"
         val active = FilmFilters.activeAnalogIds.first()

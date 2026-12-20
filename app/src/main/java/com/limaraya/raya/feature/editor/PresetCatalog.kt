@@ -23,13 +23,14 @@ private val stockReferences = mapOf(
     "FL-03" to "Fujifilm Velvia 50",
     "FL-04" to "Polaroid PX-70",
     "FL-05" to "Fujifilm Superia X-Tra 800",
-    "FL-06" to "RawTherapee",
 )
 
 /** User-facing source label, not a decorative preset name. */
-internal fun presetReferenceLabel(filter: FilmFilter): String {
+internal fun presetReferenceLabel(filter: FilmFilter): String? {
     if (ImportedLuts.byId(filter.id) != null) return "3D LUT"
-    stockReferences[FilmFilters.displayCode(filter.id)]?.let { return it }
+    val code = FilmFilters.displayCode(filter.id)
+    if (code == "FL-06") return null
+    stockReferences[code]?.let { return it }
     if (RayaCameraCatalog.shelf(filter.id) == CameraShelf.Studio) return "Studio Raya"
     if (filter.id.startsWith("camera100-ry-")) return "Raya"
     if (RayaCameraCatalog.shelf(filter.id) != null) return filter.name
@@ -85,7 +86,7 @@ internal fun searchPresetCatalog(query: String, familyLabel: (String) -> String)
     return (featuredCatalog + ImportedLuts.filters.value).mapNotNull { filter ->
         val code = FilmFilters.displayCode(filter.id)
         val category = catalogCategory(filter.id)?.let(familyLabel).orEmpty()
-        val searchText = listOf(code, filter.name, filter.family,
+        val searchText = listOfNotNull(code, filter.name, filter.family,
             familyLabel(canonicalPresetFamily(filter.family)), presetReferenceLabel(filter), category).joinToString(" ")
         val rank = when {
             codeNeedle.isNotEmpty() && compact(code).equals(codeNeedle, ignoreCase = true) -> 0

@@ -1384,9 +1384,9 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 ),
                 actionRow(
                     id = "lisensi",
-                    title = t("Open source licenses", "Lisensi open source"),
-                    keywords = "lisensi open source apache library pustaka kredit",
-                    desc = t("Libraries Raya uses and their licenses.", "Library yang dipakai Raya dan lisensinya."),
+                    title = t("Licenses and credits", "Lisensi dan kredit"),
+                    keywords = "lisensi open source apache library pustaka kredit rawtherapee film lab creative commons",
+                    desc = null,
                     buttonLabel = t("View", "Lihat"),
                     onClick = { showLicenses = true },
                 ),
@@ -1691,9 +1691,21 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     if (showLicenses) {
         AlertDialog(
             onDismissRequest = { showLicenses = false },
-            title = { Text(t("Open source licenses", "Lisensi open source")) },
+            title = { Text(t("Licenses and credits", "Lisensi dan kredit")) },
             text = {
                 Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    Text("Film Lab", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(t("Six LUTs adapted from the RawTherapee Film Simulation Collection.",
+                        "Enam LUT diadaptasi dari RawTherapee Film Simulation Collection."),
+                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+                    Text("Pat David, Pavlov Dmitry, Michael Ezra · CC BY-SA 4.0",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = {
+                        val url = "https://github.com/bobbyfch/raya-gallery/blob/main/app/src/main/assets/film-stock/NOTICE.md"
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                            .onFailure { status = t("No browser is available.", "Tidak ada browser yang tersedia.") }
+                    }) { Text(t("Source and license", "Sumber dan lisensi")) }
+                    HorizontalDivider(Modifier.padding(bottom = 10.dp))
                     listOf(
                         "Kotlin & kotlinx.coroutines" to "Apache License 2.0",
                         "AndroidX Compose & Material 3" to "Apache License 2.0",

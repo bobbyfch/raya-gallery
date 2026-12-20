@@ -62,6 +62,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -132,8 +135,6 @@ import com.limaraya.raya.data.sharpenInPlace
 import com.limaraya.raya.data.effectiveFilmGrain
 import com.limaraya.raya.data.applyLook
 import com.limaraya.raya.data.retuneLook
-import com.limaraya.raya.data.lookPreviewAdjustments
-import com.limaraya.raya.data.recommendSmartLooks
 import com.limaraya.raya.data.SmartLookRecommendation
 import com.limaraya.raya.data.FilmFilter
 import com.limaraya.raya.data.FilmFilters
@@ -447,6 +448,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
     // A slow metadata lookup shouldn't delay decoding the image.
     val decodedBitmap = (photo as? EditorPhotoLoad.Ready)?.bitmap
     val bitmap = decodedBitmap.takeIf { draftReady && draftCandidate == null }
+    val lookPreviews = remember(decodedBitmap) { EditorLookPreviews(decodedBitmap) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(EditCanvas).navigationBarsPadding()) {
         val sideBySide = (maxWidth >= 520.dp && maxWidth > maxHeight) || maxWidth >= 840.dp
@@ -666,6 +668,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                             EditorTab.Preset -> panelState.SaveableStateProvider("presets") {
                                 FiltersPanel(
                                     bitmap = bitmap,
+                                    lookPreviews = lookPreviews,
                                     smartEditorSuggestions = smartEditorSuggestions,
                                     adj = state.adj,
                                     shelf = shelf,
@@ -1046,10 +1049,11 @@ private fun EditorPreview(
     }
     val displayAspect = frame.width.toFloat() / frame.height
     val matrix = remember(state.adj) { colorMatrixFor(state.adj) }
+    val matrixKey = remember(matrix) { matrix.toList() }
     val hasAdvanced = (state.adj.filterId != null) || !state.adj.colorGrade.isIdentity || state.adj.glow > 0f || state.adj.halation > 0f || abs(state.adj.sharpness) > 0.01f
     val previewGeometry = listOf(state.crop, state.aspect, state.rotationQuarters, state.flipped, state.straightenDeg, state.fitRatio, state.horizontalPerspective, state.verticalPerspective)
     val advanced = androidx.compose.runtime.key(bitmap, previewGeometry) {
-        produceState<Bitmap?>(null, matrix.toList(), state.adj.filterId, state.adj.filterIntensity, state.adj.colorGrade, state.adj.glow, state.adj.halation, state.adj.sharpness) {
+        produceState<Bitmap?>(null, matrixKey, state.adj.filterId, state.adj.filterIntensity, state.adj.colorGrade, state.adj.glow, state.adj.halation, state.adj.sharpness) {
             if (!hasAdvanced) {
                 value = null
                 return@produceState
@@ -1968,6 +1972,7 @@ private fun AdjustmentGlyph(tool: AdjustmentTool, tint: Color) {
 @Composable
 private fun FiltersPanel(
     bitmap: Bitmap?,
+    lookPreviews: EditorLookPreviews,
     smartEditorSuggestions: Boolean,
     adj: EditAdjustments,
     shelf: PresetShelf,
@@ -1988,19 +1993,11 @@ private fun FiltersPanel(
         .takeUnless { !smartEditorSuggestions && it == PRESET_SUGGESTED } ?: PRESET_ALL
     var familyMenu by remember { mutableStateOf(false) }
     var targetPreset by rememberSaveable { mutableStateOf<String?>(null) }
-    val suggested by produceState<List<SmartLookRecommendation>?>(null, bitmap, smartEditorSuggestions) {
-        value = null
-        if (!smartEditorSuggestions) return@produceState
-        val source = bitmap ?: return@produceState
-        value = withContext(Dispatchers.Default) {
-            val tiny = Bitmap.createScaledBitmap(source, 24, 24, true)
-            try {
-                val pixels = IntArray(tiny.width * tiny.height)
-                tiny.getPixels(pixels, 0, tiny.width, 0, 0, tiny.width, tiny.height)
-                recommendSmartLooks(pixels, limit = 4)
-            } finally {
-                if (tiny !== source) tiny.recycle()
-            }
+    val suggested by produceState<List<SmartLookRecommendation>?>(
+        lookPreviews.savedSuggestions, lookPreviews, bitmap, smartEditorSuggestions, family,
+    ) {
+        if (smartEditorSuggestions && family == PRESET_SUGGESTED && bitmap != null) {
+            value = lookPreviews.suggestions()
         }
     }
     val recommendation = remember(suggested) { suggested.orEmpty().associateBy(SmartLookRecommendation::filterId) }
@@ -2040,6 +2037,7 @@ private fun FiltersPanel(
         PresetFamilySheet(
             family = family,
             bitmap = bitmap,
+            lookPreviews = lookPreviews,
             currentFilterId = adj.filterId,
             currentStrength = adj.filterIntensity,
             onFilter = { filter ->
@@ -2065,7 +2063,7 @@ private fun FiltersPanel(
             Modifier.fillMaxWidth().selectableGroup().padding(start = 12.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            FilterThumb(bitmap, null, adj.filterId == null, "00") { onSelect(null, 1f) }
+            FilterThumb(bitmap, lookPreviews, null, adj.filterId == null, "00") { onSelect(null, 1f) }
             if (prints.isEmpty()) {
                 Text(
                     when (family) {
@@ -2090,7 +2088,7 @@ private fun FiltersPanel(
                     items(prints, key = { it.id }) { filter ->
                         val selected = adj.filterId == filter.id
                         val strength = if (family == PRESET_SUGGESTED) recommendation[filter.id]?.strength ?: 1f else 1f
-                        FilterThumb(bitmap, filter, selected, FilmFilters.displayCode(filter.id),
+                        FilterThumb(bitmap, lookPreviews, filter, selected, FilmFilters.displayCode(filter.id),
                             if (selected) adj.filterIntensity else strength) { onSelect(filter, strength) }
                     }
                 }
@@ -2103,7 +2101,7 @@ private fun FiltersPanel(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "${FilmFilters.displayCode(selected.id)} · ${presetReferenceLabel(selected)}",
+            listOfNotNull(FilmFilters.displayCode(selected.id), presetReferenceLabel(selected)).joinToString(" · "),
             modifier = Modifier.weight(1f),
             color = EditInk, maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelMedium,
@@ -2132,6 +2130,7 @@ private fun FiltersPanel(
 private fun PresetFamilySheet(
     family: String,
     bitmap: Bitmap?,
+    lookPreviews: EditorLookPreviews,
     currentFilterId: String?,
     currentStrength: Float,
     onFilter: (FilmFilter) -> Unit,
@@ -2153,47 +2152,71 @@ private fun PresetFamilySheet(
         if (needle.isNotEmpty()) searchPresetCatalog(needle, ::presetFamilyLabel)
         else filtersForShelf(browsing, PresetShelf(), emptyList())
     }
-    val listHeight = (LocalConfiguration.current.screenHeightDp * .46f).coerceIn(135f, 500f).dp
+    val listHeight = (LocalConfiguration.current.screenHeightDp * .53f).coerceIn(145f, 560f).dp
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = EditPanel,
         contentColor = EditInk,
     ) {
-        Text(t("Presets", "Preset"), Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(t("Presets", "Preset"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold)
+            IconButton(onClick = onDismiss) {
+                RayaIcon(R.drawable.ic_raya_x_regular, t("Close presets", "Tutup preset"),
+                    Modifier.size(20.dp), EditMuted)
+            }
+        }
+        TextField(
             value = query,
             onValueChange = { query = it.take(60) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             singleLine = true,
-            placeholder = { Text(t("Search code, brand or model", "Cari kode, merek, atau model")) },
-            trailingIcon = matchedBrand?.let { brand ->
+            shape = RoundedCornerShape(16.dp),
+            leadingIcon = {
+                RayaIcon(R.drawable.ic_raya_magnifying_glass_light, null, Modifier.size(19.dp), EditMuted)
+            },
+            placeholder = { Text(t("Code, brand, or model", "Kode, merek, atau model"), maxLines = 1) },
+            trailingIcon = if (query.isNotEmpty()) {
                 {
-                    val pinned = brand in pins
-                    IconButton(onClick = { pins = store.toggle(brand) }) {
-                        RayaIcon(
-                            if (pinned) R.drawable.ic_raya_push_pin_fill else R.drawable.ic_push_pin,
-                            if (pinned) t("Unpin brand", "Lepas sematan merek") else t("Pin brand", "Sematkan merek"),
-                            Modifier.size(18.dp), if (pinned) EditBlue else EditMuted,
-                        )
+                    if (matchedBrand != null) {
+                        val pinned = matchedBrand in pins
+                        IconButton(onClick = { pins = store.toggle(matchedBrand) }) {
+                            RayaIcon(if (pinned) R.drawable.ic_raya_push_pin_fill else R.drawable.ic_push_pin,
+                                if (pinned) t("Unpin brand", "Lepas sematan merek") else t("Pin brand", "Sematkan merek"),
+                                Modifier.size(18.dp), if (pinned) EditBlue else EditMuted)
+                        }
+                    } else IconButton(onClick = { query = "" }) {
+                        RayaIcon(R.drawable.ic_raya_x_regular, t("Clear search", "Hapus pencarian"),
+                            Modifier.size(18.dp), EditMuted)
                     }
                 }
-            },
-            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+            } else null,
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = EditCanvas, unfocusedContainerColor = EditCanvas,
                 focusedTextColor = EditInk, unfocusedTextColor = EditInk,
-                focusedBorderColor = EditBlue, unfocusedBorderColor = EditBorder,
+                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                 focusedPlaceholderColor = EditMuted, unfocusedPlaceholderColor = EditMuted,
             ),
         )
         if (needle.isEmpty()) LazyRow(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             items(groups, key = { it }) { group ->
                 FilterChip(
                     selected = browsing == group,
                     onClick = { browsing = group },
+                    border = null,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = EditCanvas, labelColor = EditMuted,
+                        selectedContainerColor = EditBlue.copy(alpha = .19f), selectedLabelColor = EditInk,
+                    ),
                     label = { Text(if (group == PRESET_ALL) t("All", "Semua") else presetFamilyLabel(group)) },
                 )
             }
@@ -2204,15 +2227,15 @@ private fun PresetFamilySheet(
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(88.dp),
                 modifier = Modifier.fillMaxWidth().heightIn(max = listHeight),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 18.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 gridItems(results, key = { it.id }) { filter ->
                     val selected = filter.id == currentFilterId
-                    FilterThumb(bitmap, filter, selected, FilmFilters.displayCode(filter.id),
+                    FilterThumb(bitmap, lookPreviews, filter, selected, FilmFilters.displayCode(filter.id),
                         strength = if (selected) currentStrength else 1f,
-                        referenceLabel = presetReferenceLabel(filter)) { onFilter(filter) }
+                        referenceLabel = presetReferenceLabel(filter), gridTile = true) { onFilter(filter) }
                 }
             }
         }
@@ -2255,64 +2278,66 @@ private fun presetFamilyLabel(group: String): String = when (group) {
 @Composable
 private fun FilterThumb(
     bitmap: Bitmap?,
+    lookPreviews: EditorLookPreviews,
     filter: FilmFilter?,
     selected: Boolean,
     code: String,
     strength: Float = 1f,
     referenceLabel: String? = null,
+    gridTile: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val edge = RoundedCornerShape(3.dp)
-    val description = if (filter == null) {
-        t("00, original", "00, asli")
-    } else {
+    val edge = RoundedCornerShape(if (gridTile) 13.dp else 6.dp)
+    val description = if (filter == null) t("00, original", "00, asli") else {
         val label = listOfNotNull(code, referenceLabel).joinToString(", ")
-        if (selected && referenceLabel == null) t("$label, tap again for strength", "$label, ketuk lagi untuk intensitas") else label
+        if (selected && !gridTile) t("$label, tap again for strength", "$label, ketuk lagi untuk intensitas") else label
     }
+    val size = if (gridTile) 128 else 80
+    val frame = androidx.compose.runtime.key(lookPreviews, bitmap, filter?.id, strength, size) {
+        val cached = remember { lookPreviews.cachedTile(filter, strength, size) }
+        produceState(cached) {
+            if (bitmap != null && cached == null) value = try {
+                lookPreviews.tile(filter, strength, size)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }.value
+    }
+    val previewImage = remember(frame) { frame?.asImageBitmap() }
     Column(
-        modifier = (if (referenceLabel == null) Modifier.width(50.dp) else Modifier.fillMaxWidth()).clip(edge)
-            .border(1.dp, if (selected) EditBlue else EditBorder, edge)
+        modifier = (if (gridTile) Modifier.fillMaxWidth() else Modifier.width(50.dp)).clip(edge)
+            .background(EditCanvas)
+            .then(if (selected) Modifier.border(1.dp, EditBlue, edge) else Modifier)
             .semantics { contentDescription = description }
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(EditPanel)) {
-            if (bitmap != null) {
-                val frame = produceState<Bitmap?>(null, bitmap, filter?.id, strength) {
-                    value = null
-                    val cropSide = min(bitmap.width, bitmap.height)
-                    val left = (bitmap.width - cropSide) / 2
-                    val top = (bitmap.height - cropSide) / 2
-                    val adj = lookPreviewAdjustments(filter, strength)
-                    value = try {
-                        withContext(Dispatchers.Default) {
-                            renderLookTile(bitmap, Rect(left, top, left + cropSide, top + cropSide), 128, 128, adj)
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
-                    }
-                }.value
-                frame?.let { ready ->
-                    androidx.compose.foundation.Image(ready.asImageBitmap(), null, Modifier.fillMaxSize())
-                }
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(EditBlue.copy(alpha = .055f))) {
+            previewImage?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize()) }
+            if (selected && gridTile) Box(
+                Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp)
+                    .background(EditCanvas.copy(alpha = .86f), RoundedCornerShape(100)),
+                contentAlignment = Alignment.Center,
+            ) {
+                RayaIcon(R.drawable.ic_raya_check_regular, null, Modifier.size(14.dp), EditBlue)
             }
         }
         Column(
-            Modifier.fillMaxWidth().heightIn(min = if (referenceLabel == null) 24.dp else 46.dp)
-                .background(if (selected) EditBlue else EditPanel).padding(horizontal = 4.dp, vertical = 3.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = if (gridTile) 6.dp else 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Text(code, modifier = Modifier.clearAndSetSemantics { },
                 style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
-                color = if (selected) EditCanvas else EditInk, maxLines = 1)
-            if (referenceLabel != null) Text(referenceLabel,
+                color = if (selected) EditBlue else EditInk, maxLines = 1)
+            // Reserve the same scalable two-line caption slot even when a tile has only a code.
+            if (gridTile) Text(referenceLabel.orEmpty(),
                 modifier = Modifier.clearAndSetSemantics { },
                 style = MaterialTheme.typography.labelSmall,
-                color = if (selected) EditCanvas else EditMuted,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                color = EditMuted, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
     }
