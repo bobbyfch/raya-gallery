@@ -133,6 +133,8 @@ import com.limaraya.raya.data.colorMatrixFor
 import com.limaraya.raya.data.detectAiSource
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.RayaAlertDialog
+import com.limaraya.raya.ui.components.RayaEditorExitDialog
 import com.limaraya.raya.feature.tools.openSavedMedia
 import kotlin.math.abs
 import kotlin.math.max
@@ -479,7 +481,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                             val code = state.adj.filterId?.let(FilmFilters::displayCode).orEmpty()
                             EditorDial(
                                 label = "$code · ${t("Strength", "Intensitas")}",
-                                cue = FilmFilters.byId(state.adj.filterId)?.let { t(it.descriptionEn, it.descriptionId) },
+                                cue = null,
                                 value = state.adj.filterIntensity,
                                 range = 0f..1f,
                                 onChange = { preview(state.copy(adj = state.adj.copy(filterIntensity = it))) },
@@ -787,7 +789,8 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
         onDismiss = { showRecipes = false },
     )
     draftCandidate?.takeIf { decodedBitmap != null }?.let { draft ->
-        androidx.compose.material3.AlertDialog(
+        RayaAlertDialog(
+            editor = true,
             onDismissRequest = { if (!closing) onBack() },
             title = { Text(t("Resume your edit?", "Lanjut editan?")) },
             text = { Text(t("Your unsaved edit is still here.", "Editan yang belum disimpan masih ada.")) },
@@ -817,51 +820,13 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
         )
     }
     if (showDiscard) {
-        val canKeepDraft = draftSession != null
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { if (!closing) showDiscard = false },
-            title = {
-                Text(if (canKeepDraft) t("Leave editor?", "Keluar dari editor?")
-                else t("Discard edits?", "Buang editan?"))
-            },
-            text = {
-                Text(
-                    when {
-                        draftWriteFailed -> t(
-                            "Can’t save this draft. Your edits are still open.",
-                            "Draf gagal disimpan. Editanmu masih terbuka.",
-                        )
-                        canKeepDraft -> t(
-                            "Keep a draft on this device, or discard your edits.",
-                            "Simpan draf di perangkat ini, atau buang editan.",
-                        )
-                        else -> t("Your original stays unchanged.", "Foto asli tetap utuh.")
-                    },
-                )
-            },
-            confirmButton = {
-                if (canKeepDraft) {
-                    TextButton(enabled = !closing, onClick = { saveDraftAndExit() }) {
-                        Text(t("Keep draft", "Simpan draf"))
-                    }
-                } else {
-                    TextButton(enabled = !closing, onClick = { showDiscard = false; exitEditor() }) {
-                        Text(t("Discard", "Buang"))
-                    }
-                }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(enabled = !closing, onClick = { showDiscard = false }) {
-                        Text(t("Keep editing", "Lanjut edit"))
-                    }
-                    if (canKeepDraft) {
-                        TextButton(enabled = !closing, onClick = { showDiscard = false; exitEditor() }) {
-                            Text(t("Discard", "Buang"))
-                        }
-                    }
-                }
-            },
+        RayaEditorExitDialog(
+            canKeepDraft = draftSession != null,
+            saving = closing,
+            draftWriteFailed = draftWriteFailed,
+            onKeepEditing = { showDiscard = false },
+            onKeepDraft = { saveDraftAndExit() },
+            onDiscard = { showDiscard = false; exitEditor() },
         )
     }
 }
@@ -1369,7 +1334,8 @@ private fun FilmStampRow(state: EditAdjustments, onCommit: (EditAdjustments) -> 
     }
     if (editing) {
         val exact = editorFilmDate(draft)
-        androidx.compose.material3.AlertDialog(
+        RayaAlertDialog(
+            editor = true,
             onDismissRequest = { editing = false },
             title = { Text(t("Date stamp", "Cap tanggal")) },
             text = {
@@ -2000,12 +1966,13 @@ private fun FiltersPanel(
         Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(selected.name, color = EditInk, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
-            Text(t(selected.descriptionEn, selected.descriptionId), color = EditMuted, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
-        }
+        Text(
+            FilmFilters.displayCode(selected.id),
+            modifier = Modifier.weight(1f).clearAndSetSemantics {
+                contentDescription = "${FilmFilters.displayCode(selected.id)}, ${selected.name}"
+            },
+            color = EditInk, maxLines = 1, style = MaterialTheme.typography.labelMedium,
+        )
         val favorite = selected.id in shelf.favorites
         IconButton(onClick = { onToggleFavorite(selected.id) }) {
             RayaIcon(
@@ -2085,35 +2052,37 @@ private fun PresetFamilySheet(
                         horizontalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
                         items(groups, key = { it }) { group ->
-                            val label = presetFamilyLabel(group)
+                            val label = compactPresetFamilyLabel(group)
                             val selected = browsing == group
                             val pinned = group in pins
                             val tint = presetBrandColor(group)
                             val shape = RoundedCornerShape(12.dp)
                             Column(
-                                modifier = Modifier.width(76.dp)
+                                modifier = Modifier.width(54.dp)
                                     .clip(shape)
+                                    .semantics { contentDescription = presetFamilyLabel(group) }
                                     .selectable(selected, role = Role.RadioButton, onClick = { browsing = group }),
+                                horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Box(
-                                    Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
+                                    Modifier.size(46.dp).clip(shape)
                                         .background(tint)
                                         .border(if (selected) 3.dp else 1.dp, if (selected) EditInk else tint, shape),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         if (group == PRESET_ALL) "✦" else label.removePrefix("Terinspirasi ").firstOrNull()?.uppercase().orEmpty(),
-                                        style = MaterialTheme.typography.headlineMedium,
+                                        style = MaterialTheme.typography.titleMedium,
                                         color = EditCanvas,
                                         modifier = Modifier.clearAndSetSemantics { },
                                     )
                                     if (pinned) RayaIcon(
                                         R.drawable.ic_raya_push_pin_fill, null,
-                                        Modifier.align(Alignment.TopEnd).padding(7.dp).size(13.dp), EditCanvas,
+                                        Modifier.align(Alignment.TopEnd).padding(3.dp).size(10.dp), EditCanvas,
                                     )
                                 }
-                                Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 5.dp, start = 2.dp, end = 2.dp))
+                                Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 4.dp, start = 1.dp, end = 1.dp).clearAndSetSemantics { })
                             }
                         }
                     }
@@ -2147,12 +2116,8 @@ private fun PresetFamilySheet(
                     LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(results, key = { it.id }) { filter ->
                             val selected = filter.id == currentFilterId
-                            Column(Modifier.width(65.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                FilterThumb(bitmap, filter, selected, FilmFilters.displayCode(filter.id),
-                                    strength = if (selected) currentStrength else 1f) { onFilter(filter) }
-                                Text(filter.name, style = MaterialTheme.typography.labelSmall, maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis, color = EditMuted)
-                            }
+                            FilterThumb(bitmap, filter, selected, FilmFilters.displayCode(filter.id),
+                                strength = if (selected) currentStrength else 1f) { onFilter(filter) }
                         }
                     }
                 }
@@ -2166,12 +2131,29 @@ private fun presetBrandColor(group: String): Color = when (group) {
     "Kodak-inspired" -> Color(0xFFF6CA64)
     "iPhone-inspired" -> Color(0xFFC7D1E2)
     "Leika" -> Color(0xFFE77980)
+    "Ricoh GR reference" -> Color(0xFF91B7C8)
     "Agpa" -> Color(0xFFEEAF8B)
     "Ilpord" -> Color(0xFFD1CFCC)
     "Sinestill" -> Color(0xFFF2A6C6)
     "Polaris" -> Color(0xFF97CBEA)
     PRESET_ALL -> EditBlue
     else -> Color(0xFFBEADE0)
+}
+
+private fun compactPresetFamilyLabel(group: String): String = when (group) {
+    PRESET_ALL -> t("All", "Semua")
+    "iPhone-inspired" -> "iPhone"
+    "Fuji-inspired" -> "Fuji"
+    "Leika" -> "Leica"
+    "Ricoh GR reference" -> "Ricoh GR"
+    "Agpa" -> "Agfa"
+    "Ilpord" -> "Ilford"
+    "Sinestill" -> "CineStill"
+    "Polaris" -> t("Instant", "Instan")
+    "Pocket CCD" -> "CCD"
+    "Instant & Flash" -> "Flash"
+    "Limaraya Editions" -> "LMRY"
+    else -> presetFamilyLabel(group)
 }
 
 private fun presetFamilyLabel(group: String): String = when (group) {
@@ -2183,6 +2165,7 @@ private fun presetFamilyLabel(group: String): String = when (group) {
     "Fuji-inspired" -> "Fujifilm"
     "Kodak-inspired" -> "Kodak"
     "Leika" -> t("Leica-inspired", "Terinspirasi Leica")
+    "Ricoh GR reference" -> t("Ricoh GR-inspired", "Terinspirasi Ricoh GR")
     "Agpa" -> t("Agfa-inspired", "Terinspirasi Agfa")
     "Ilpord" -> t("Ilford-inspired", "Terinspirasi Ilford")
     "Sinestill" -> t("CineStill-inspired", "Terinspirasi CineStill")
@@ -2210,13 +2193,13 @@ private fun FilterThumb(
         if (selected) t("$label, tap again for strength", "$label, ketuk lagi untuk intensitas") else label
     }
     Column(
-        modifier = Modifier.width(61.dp).clip(edge)
+        modifier = Modifier.width(50.dp).clip(edge)
             .border(1.dp, if (selected) EditBlue else EditBorder, edge)
             .semantics { contentDescription = description }
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().height(54.dp).background(EditPanel)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(EditPanel)) {
             if (bitmap != null) {
                 val matrix = remember(filter?.id, strength) {
                     colorMatrixFor(EditAdjustments(filterId = filter?.id, filterIntensity = strength))
@@ -2239,14 +2222,15 @@ private fun FilterThumb(
             }
         }
         Row(
-            Modifier.fillMaxWidth().height(28.dp)
+            Modifier.fillMaxWidth().heightIn(min = 24.dp)
                 .background(if (selected) EditBlue else EditPanel),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                if (filter == null) t("Original", "Asli") else code,
-                style = MaterialTheme.typography.labelMedium,
+                code,
+                modifier = Modifier.clearAndSetSemantics { },
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = if (selected) EditCanvas else EditInk,
                 maxLines = 1,

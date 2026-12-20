@@ -1,7 +1,7 @@
 package com.limaraya.raya.feature.tools
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.material3.AlertDialog
+import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.LocalConfiguration
 import com.limaraya.raya.ui.components.NativeIconAction

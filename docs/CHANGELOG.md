@@ -1,5 +1,11 @@
 # Changelog
 
+## Nightly — matching previews, collection editing and analog filters
+- Appearance previews use the same grid geometry and badges as Moments and Albums.
+- In a collection, use **Edit** to unlink albums or remove selected photos and videos. The original files stay.
+- The photo editor shows compact brands, code-only cards, and a curated analog catalog with original Leica- and Ricoh-inspired profiles. Existing drafts and favorites retain their recipes. See [preset notes](ANALOG-PRESETS.md).
+- Clearer editor exit, update and confirmation dialogs without changes to permissions or APK verification.
+
 ## Nightly — adaptive gallery workspace
 - Canonical Samudra and shared preview colors across Light, Dark and OLED. Wide windows use a navigation rail and keep the same tab order.
 - Search has fast templates, filters and automatic-collection rules. Tools supports pinning, manual order and sorting.

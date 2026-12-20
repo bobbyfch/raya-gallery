@@ -355,9 +355,9 @@ fun CollageScreen(
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         item {
                                             FilterChip(key !in slotLooks, { slotLooks = HashMap(slotLooks - key) },
-                                                label = { Text(t("Original", "Asli")) }, enabled = !saving)
+                                                label = { Text("00", Modifier.semantics { contentDescription = t("Original", "Asli") }) }, enabled = !saving)
                                         }
-                                        FilmFilters.curatedIds.distinct().take(10).forEach { id ->
+                                        FilmFilters.activeAnalogIds.take(12).forEach { id ->
                                             item(key = id) {
                                                 FilterChip(slotLooks[key] == id, { slotLooks = HashMap(slotLooks + (key to id)) },
                                                     label = { Text(FilmFilters.displayCode(id)) }, enabled = !saving)

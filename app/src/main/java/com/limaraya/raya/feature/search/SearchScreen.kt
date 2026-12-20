@@ -23,7 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.AlertDialog
+import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.text.style.TextOverflow

@@ -24,11 +24,15 @@ internal data class SmartLookRecommendation(
 private const val SMART_SAMPLE_LIMIT = 1024
 private const val SAFE_LOOK_STRENGTH = 0.72f
 private val defaultSmartLooks by lazy {
-    FilmFilters.all.map { filter ->
+    FilmFilters.activeAnalogIds.mapNotNull(FilmFilters::byId).map { filter ->
         val distinctFamily = if (filter.id.startsWith("r35-")) {
             "Roll 35:" + filter.id.removePrefix("r35-").substringBefore('-')
-        } else {
-            filter.family
+        } else when (filter.family) {
+            "Fujiyama" -> "Fuji-inspired"
+            "Kodok" -> "Kodak-inspired"
+            "Leica reference" -> "Leika"
+            "Polaris" -> "Instant & Flash"
+            else -> filter.family
         }
         SmartLookCandidate(
             filter.id, distinctFamily,

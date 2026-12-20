@@ -20,3 +20,7 @@ Use generated fixtures, not a personal library. Record app commit, device, OS, w
 - In Settings → Appearance, compare Moments and Albums against the same window: 320 dp, 390 dp, landscape, a rail-width tablet, and large text. Confirm effective columns, mosaic shape, spacing, corners and album pins.
 - Toggle each badge independently and together. On preview and gallery, AI and GPS are top-start, favorite top-end, format/burst bottom-start and duration/GIF bottom-end. Format and burst must not overlap; selecting media must keep its selection affordance readable.
 - Compare Moments with date sort and non-date sort, explicit day/month/year/no grouping, hidden headers, and pinch-to-month. Flip modes and settings back-to-back; reopen to compare the persisted result. Preview must not load device photos or scan their metadata.
+
+### Editor presets and popups
+- Confirm Browse shows compact brand tiles and code-only preset cards, using the same codes on the editor rail, search, and collage. Search a brand, an active code and an older exact code; check archived Favorites and existing drafts remain usable.
+- For each contrast and font setting, open, dismiss and reopen Editor exit. Keep draft, keep editing and discard must be distinct, with the original file untouched. Check resume, date stamp, collection unlink, app update available/required, and Android installation permission and retry on compact/landscape windows.

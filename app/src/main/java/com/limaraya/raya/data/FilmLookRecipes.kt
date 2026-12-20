@@ -38,6 +38,26 @@ internal object FilmLookRecipes {
     val cameraFeaturedIds = listOf("ip-roll-03", "ip-roll-08", "ip-roll-13", "ip-roll-18",
         "fc-chrome", "kn-sunprint", "ccd-blue-hour", "if-direct")
 
+    // Independent RGB starting points, not Leica camera profiles or LUTs.
+    val leicaReferences = looks("Leica reference") { listOf(
+        look("lc-chrome", "Chrome reference", "Quiet colour, defined shadows", "Warna tenang, bayangan tegas",
+            76, -11, 254, -7, -3, 12, 2, -8, 3, 7, 6, 3, 0),
+        look("lc-classic", "Classic reference", "Warm highlights with clear blacks", "Cahaya hangat, hitam tegas",
+            73, -14, 251, -2, 1, 25, 5, 7, -5, -7, 9, 5, 1),
+        look("lc-contemporary", "Contemporary reference", "Open shadows, neutral whites, subtle red", "Bayangan terbuka, putih netral, merah tipis",
+            97, 11, 252, 5, -6, 7, 0, 5, 2, -1, 4, 3, 1),
+    ) } + monos("Leica reference") { listOf(
+        mono("lc-selenium", "Selenium reference", "Cool silver-grey, soft contrast", "Kelabu perak dingin, kontras lembut",
+            24, 65, 11, 12, 248, -7, -2, 9, 4),
+    ) }
+
+    val ricohReferences = looks("Ricoh GR reference") { listOf(
+        look("gr-positive", "GR positive reference", "Dense shadows, clean distinct blues", "Bayangan padat, biru jernih",
+            112, -11, 253, -12, 3, 4, -1, -11, 7, 9, 5, 4, 0),
+        look("gr-negative", "GR negative reference", "Restrained greens and open midtones", "Hijau tertahan, midtone terbuka",
+            83, 10, 249, -2, 5, 12, -1, -6, -12, -5, 7, 3, 2),
+    ) }
+
     private fun phoneArchive() = looks("iPhone-inspired") { listOf(
         look("ip-roll-01", "First Pocket", "Moss shadows · pale sun", "Bayang lumut · matahari pucat",
             76, 16, 237, -8, 25, -5, -2, 2, -2, 8, 13, 6, 10),

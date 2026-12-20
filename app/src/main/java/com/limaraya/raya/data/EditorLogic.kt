@@ -463,7 +463,23 @@ object FilmFilters {
     val editorFamilies: List<String> = FilmLookRecipes.families.keys.toList() + cameraFamilies
     val curatedIds: List<String> = FilmLookRecipes.cameraFeaturedIds + roll35FeaturedIds + FilmLookRecipes.curatedIds
     private val legacyByFamily = legacy.groupBy { it.family }
-    private val byFamilyMap = FilmLookRecipes.families + FilmLookRecipes.cameraFamilies + (ROLL35_FAMILY to roll35Looks()) + legacyByFamily
+    private val byFamilyMap = FilmLookRecipes.families + FilmLookRecipes.cameraFamilies +
+        (ROLL35_FAMILY to roll35Looks()) + legacyByFamily +
+        ("Leica reference" to FilmLookRecipes.leicaReferences) + ("Ricoh GR reference" to FilmLookRecipes.ricohReferences)
+
+    /** Browse, suggestion and collage share this editorial shortlist. Preserve historical recipes and IDs. */
+    internal val activeAnalogIds = listOf(
+        "if-direct", "fc-chrome", "kn-portrait", "lc-chrome", "ccd-party", "ss-1", "ip-roll-05", "il-1",
+        "fc-neg", "fj-6", "fj-9", "fj-10",
+        "kn-sunprint", "kd-4", "kd-5", "kd-6", "kd-8",
+        "lc-classic", "lc-contemporary", "lc-selenium", "gr-positive", "gr-negative",
+        "ccd-school", "ccd-blue-hour", "ccd-web",
+        "ip-roll-03", "ip-roll-08", "ip-roll-13", "ip-roll-18",
+        "ss-2", "ss-3", "il-2", "ag-1", "ag-4",
+        "if-milk", "po-2", "r35-neg-flash", "r35-mono-silver", "r35-cine-glass",
+        "utara-es", "lembar-pagi", "kaca-siang",
+    )
+
 
     val families: List<String> = byFamilyMap.keys.toList()
     val all: List<FilmFilter> = byFamilyMap.values.flatten()
@@ -481,7 +497,7 @@ object FilmFilters {
         "Kodok" to "KD", "Limaraya" to "LM", "Agpa" to "AG",
         "Ilpord" to "IL", "Sinestill" to "SS", "Polaris" to "PO",
         "iPhone-inspired" to "IP", "Fuji-inspired" to "FC", "Kodak-inspired" to "KN",
-        "Pocket CCD" to "CC", "Instant & Flash" to "IF", ROLL35_FAMILY to "R35",
+        "Pocket CCD" to "CC", "Instant & Flash" to "IF", ROLL35_FAMILY to "R35", "Leica reference" to "LC", "Ricoh GR reference" to "GR",
     )
 
     // Family order is part of its public numbering: append new looks rather than renumbering.

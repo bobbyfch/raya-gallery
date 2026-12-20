@@ -9,8 +9,7 @@ internal const val PRESET_FAVORITES = "favorites"
 internal const val PRESET_RECENT = "recent"
 
 private val featuredCatalog by lazy {
-    // Lead with a varied shelf, but keep every preset accessible in a single scroll.
-    (FilmFilters.curatedIds.mapNotNull(FilmFilters::byId) + FilmFilters.all).distinctBy { it.id }
+    FilmFilters.activeAnalogIds.mapNotNull(FilmFilters::byId)
 }
 
 // These are display shelves only. Source families and preset codes keep their stable identity.
@@ -18,15 +17,13 @@ private val familyAliases = mapOf(
     "Fujiyama" to "Fuji-inspired",
     "Kodok" to "Kodak-inspired",
     "Limaraya" to "Limaraya Editions",
+    "Leica reference" to "Leika",
+    "Polaris" to "Instant & Flash",
 )
 
 internal fun canonicalPresetFamily(family: String): String = familyAliases[family] ?: family
 
-internal val presetBrowseFamilies = FilmFilters.families.map(::canonicalPresetFamily).distinct()
-
-internal val presetDeviceFamilies = FilmFilters.cameraFamilies + listOf(
-    "Leika", "Agpa", "Ilpord", "Sinestill", "Polaris",
-)
+internal val presetBrowseFamilies = featuredCatalog.map { canonicalPresetFamily(it.family) }.distinct()
 
 internal fun normalizedPresetFamily(id: String): String = when (id) {
     PRESET_ALL, PRESET_SUGGESTED, PRESET_FAVORITES, PRESET_RECENT -> id
@@ -39,13 +36,10 @@ internal fun filtersForShelf(
     suggestedIds: List<String>,
 ): List<FilmFilter> = when (val current = normalizedPresetFamily(family)) {
     PRESET_ALL -> featuredCatalog
-    PRESET_SUGGESTED -> suggestedIds.distinct().mapNotNull(FilmFilters::byId)
+    PRESET_SUGGESTED -> suggestedIds.distinct().filter { it in FilmFilters.activeAnalogIds }.mapNotNull(FilmFilters::byId)
     PRESET_FAVORITES -> shelf.favorites.mapNotNull(FilmFilters::byId)
     PRESET_RECENT -> shelf.recent.mapNotNull(FilmFilters::byId)
-    else -> buildList {
-        addAll(FilmFilters.byFamily(current))
-        familyAliases.entries.filter { it.value == current }.forEach { addAll(FilmFilters.byFamily(it.key)) }
-    }.distinctBy { it.id }
+    else -> featuredCatalog.filter { canonicalPresetFamily(it.family) == current }
 }
 
 internal fun searchPresetCatalog(query: String, familyLabel: (String) -> String): List<FilmFilter> {
@@ -53,7 +47,13 @@ internal fun searchPresetCatalog(query: String, familyLabel: (String) -> String)
     if (needle.isEmpty()) return emptyList()
     fun compact(text: String) = text.filter(Char::isLetterOrDigit)
     val codeNeedle = compact(needle)
-    return FilmFilters.all.mapNotNull { filter ->
+    // Exact historical codes still reopen older favorites/drafts, but never flood general search.
+    if (codeNeedle.isNotEmpty()) {
+        FilmFilters.all.firstOrNull {
+            compact(FilmFilters.displayCode(it.id)).equals(codeNeedle, ignoreCase = true)
+        }?.let { return listOf(it) }
+    }
+    return featuredCatalog.mapNotNull { filter ->
         val code = FilmFilters.displayCode(filter.id)
         val rank = when {
             codeNeedle.isNotEmpty() && compact(code).equals(codeNeedle, ignoreCase = true) -> 0

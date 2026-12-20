@@ -2,16 +2,12 @@ package com.limaraya.raya.ui.components
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -67,37 +63,45 @@ fun UpdateDialog(info: ReleaseInfo, required: Boolean = false, onDismiss: () -> 
         }
     }
 
-    AlertDialog(
+    val releaseLabel = remember(info.title, info.tag) {
+        info.title.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(80) ?: info.tag
+    }
+    val locale = com.limaraya.raya.data.I18n.locale
+    val packageSize = remember(info.apkSize, locale) {
+        java.text.NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 1 }
+            .format(info.apkSize / 1_000_000.0) + " MB"
+    }
+    RayaDialog(
+        contextLabel = "Raya Gallery",
         onDismissRequest = { if (!required && phase != "downloading") onDismiss() },
         properties = DialogProperties(dismissOnBackPress = !required, dismissOnClickOutside = !required),
-        title = { Text(if (required) t("Update required", "Pembaruan diperlukan") else t("Update available", "Pembaruan tersedia")) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                when (phase) {
-                    "permission" -> Text(
-                        t(
-                            "Allow Raya to install apps from this source. Then come back and tap Update.",
-                            "Izinkan Raya memasang aplikasi dari sumber ini. Setelah kembali, ketuk Perbarui.",
-                        ),
-                    )
-                    "downloading" -> {
-                        Text(t("Downloading update…", "Mengunduh pembaruan…"))
-                        Spacer(Modifier.height(10.dp))
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    "error" -> Text(error ?: "")
-                    "awaitInstall" -> Text(t("Confirm installation in Android. If you cancelled, you can retry.",
-                        "Konfirmasi pemasangan di Android. Kalau tadi dibatalkan, kamu bisa coba lagi."))
-                    else -> Text(info.title)
-                }
+        title = if (required) t("Update required", "Pembaruan diperlukan") else t("Update available", "Pembaruan tersedia"),
+        message = {
+            val body = when (phase) {
+                "permission" -> t(
+                    "Allow installs from Raya, then come back and update.",
+                    "Izinkan pemasangan dari Raya, lalu kembali dan ketuk Perbarui.",
+                )
+                "downloading" -> t("Downloading update…", "Mengunduh pembaruan…")
+                "installing" -> t("Opening Android installer…", "Membuka pemasang Android…")
+                "error" -> error.orEmpty()
+                "awaitInstall" -> t("Confirm the install in Android. You can retry if cancelled.",
+                    "Konfirmasi pemasangan di Android. Coba lagi jika dibatalkan.")
+                else -> "$releaseLabel · $packageSize"
+            }
+            Text(body, color = if (phase == "error") MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant)
+            if (phase == "downloading") {
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         },
-        confirmButton = {
+        actions = {
             when (phase) {
-                "permission" -> TextButton(onClick = {
+                "permission" -> RayaDialogPrimary(t("Open install settings", "Buka pengaturan izin"), onClick = {
                     if (Updater.requestInstallPermission(context)) {
                         phase = "ask"
                     } else {
@@ -107,32 +111,34 @@ fun UpdateDialog(info: ReleaseInfo, required: Boolean = false, onDismiss: () -> 
                         )
                         phase = "error"
                     }
-                }) { Text(t("Open permission settings", "Buka pengaturan izin")) }
-                "downloading", "installing" -> {}
-                "error" -> if (required) TextButton(onClick = { phase = "ask"; error = null }) {
-                    Text(t("Retry", "Coba lagi"))
-                } else TextButton(onClick = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_PAGE)),
-                        )
-                    }
-                    onDismiss()
-                }) { Text(t("Open GitHub Releases", "Buka GitHub Releases")) }
-                else -> TextButton(onClick = {
-                    if (!Updater.canInstall(context)) {
-                        phase = "permission"
-                    } else {
-                        startDownload()
-                    }
-                }) { Text(t("Update", "Perbarui")) }
-            }
-        },
-        dismissButton = {
-            if (phase != "downloading") {
-                TextButton(onClick = onDismiss) {
-                    Text(if (required) t("Exit", "Keluar") else t("Later", "Nanti"))
+                })
+                "downloading", "installing" -> Unit
+                "error" -> if (required) {
+                    RayaDialogPrimary(t("Retry", "Coba lagi"), onClick = { phase = "ask"; error = null })
+                } else {
+                    RayaDialogPrimary(t("Open releases", "Buka catatan rilis"), onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_PAGE)),
+                            )
+                        }
+                        onDismiss()
+                    })
                 }
+                else -> RayaDialogPrimary(
+                    if (phase == "awaitInstall") t("Retry install", "Coba pasang lagi") else t("Update", "Perbarui"),
+                    onClick = {
+                        if (!Updater.canInstall(context)) {
+                            phase = "permission"
+                        } else {
+                            startDownload()
+                        }
+                    },
+                )
+            }
+            if (phase != "downloading") {
+                RayaDialogSecondary(if (required) t("Exit Raya", "Keluar dari Raya") else t("Later", "Nanti"),
+                    onClick = onDismiss)
             }
         },
     )

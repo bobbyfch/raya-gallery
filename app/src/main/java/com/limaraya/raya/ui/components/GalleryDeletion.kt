@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -135,7 +134,7 @@ internal fun rememberGalleryDeletion(
         }
     }
     pending?.let { (items, permanent) ->
-        AlertDialog(
+        RayaAlertDialog(
             onDismissRequest = { pending = null },
             title = { Text(if (permanent) t("Delete permanently?", "Hapus permanen?") else t("Move to Trash?", "Pindahkan ke Sampah?")) },
             text = {
@@ -202,7 +201,7 @@ internal fun CollectionDeleteDialog(
             reviewed = null
         }
     }
-    AlertDialog(
+    RayaAlertDialog(
         onDismissRequest = { if (!running) onDismiss() },
         title = {
             Text(if (review) t("Review items for Trash", "Tinjau isi untuk Sampah") else t("Delete collection?", "Hapus koleksi?"))

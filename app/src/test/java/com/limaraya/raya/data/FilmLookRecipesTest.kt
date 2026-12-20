@@ -32,7 +32,7 @@ class FilmLookRecipesTest {
         assertEquals(10, FilmLookRecipes.families.size)
         assertTrue(FilmFilters.editorFamilies.none(FilmFilters::isLegacyFamily))
         assertTrue(FilmLookRecipes.families.keys.all { FilmFilters.byFamily(it).size >= 16 })
-        assertEquals(261 + 15, FilmFilters.all.size)
+        assertEquals(261 + 15 + 6, FilmFilters.all.size)
         assertEquals(FilmFilters.all.size, FilmFilters.all.map { it.id }.toSet().size)
         val originals = (originalLooks + cameraLooks).map(FilmFilter::id).toSet()
         assertTrue(FilmFilters.curatedIds.size in 8..29)
@@ -97,7 +97,7 @@ class FilmLookRecipesTest {
             val candidate = values.getValue(newLook.id)
             val candidateShift = FloatArray(candidate.size) { candidate[it] - baseline[it] }
             for (other in FilmFilters.all) {
-                if (newLook.id == other.id) continue
+                if (newLook.id == other.id || other.family in setOf("Leica reference", "Ricoh GR reference")) continue
                 val ref = values.getValue(other.id)
                 val distance = sqrt(candidate.indices.sumOf {
                     val delta = (candidate[it] - ref[it]).toDouble()

@@ -3,7 +3,6 @@ package com.limaraya.raya.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -41,7 +40,7 @@ internal fun MetadataCopiesDialog(
     var result by remember { mutableStateOf<VoidBatchResult?>(null) }
     val total = items.size
     val final = result
-    AlertDialog(
+    RayaAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(t("Remove metadata", "Bersihkan metadata")) },
         text = {
