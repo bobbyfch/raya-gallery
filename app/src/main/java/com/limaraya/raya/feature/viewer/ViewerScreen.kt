@@ -222,6 +222,18 @@ fun ViewerScreen(
             ?: liveTrashed.firstOrNull { it.key == snapshotCurrent.key }
             ?: snapshotCurrent
     }
+    val motionUri = current.uri.takeIf {
+        !current.isVideo && current.mimeType.equals("image/jpeg", ignoreCase = true) &&
+            pagerState.currentPage == pagerState.settledPage
+    }
+    val confirmedMotion by produceState<android.net.Uri?>(null, motionUri) {
+        value = null
+        val uri = motionUri ?: return@produceState
+        if (hasJpegMotionPhoto(context, uri)) value = uri
+    }
+    var playMotion by remember(current.key) { mutableStateOf(false) }
+    val motionAvailable = confirmedMotion != null && confirmedMotion == motionUri
+    BackHandler(enabled = playMotion) { playMotion = false }
     val darkTheme = when (prefs.themeMode) {
         ThemeMode.Sistem -> isSystemInDarkTheme()
         ThemeMode.Terang -> false
@@ -246,6 +258,8 @@ fun ViewerScreen(
     val appearanceLightBars = !darkTheme && !blackStage && !current.isVideo
     var topChromePx by remember { mutableIntStateOf(0) }
     var bottomChromePx by remember { mutableIntStateOf(0) }
+    val browseStripState = rememberLazyListState()
+    var videoStripPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val fittedTop = with(density) { topChromePx.toDp() }
     val fittedBottom = with(density) { bottomChromePx.toDp() }
@@ -390,7 +404,7 @@ fun ViewerScreen(
                     if (chromeVisible && !current.isVideo) Modifier.padding(top = fittedTop, bottom = fittedBottom)
                     else Modifier,
                 ),
-                userScrollEnabled = !zoomed && !videoCinema,
+                userScrollEnabled = !zoomed && !videoCinema && !playMotion,
                 key = { items[it].key },
                 beyondViewportPageCount = 1,
             ) { page ->
@@ -446,6 +460,7 @@ fun ViewerScreen(
                         isCurrent = isCurrent && showVideoEditor == null,
                         chromeVisible = chromeVisible,
                         presentationFullscreen = videoCinema,
+                        browseInset = if (prefs.settings.showFilmstrip && !videoCinema) with(density) { videoStripPx.toDp() } else 0.dp,
                         overlayOpen = overlayOpen,
                         stageColor = stageColor,
                         onTap = { chromeVisible = !chromeVisible },
@@ -505,6 +520,10 @@ fun ViewerScreen(
             }
         }
 
+        if (playMotion && motionAvailable) {
+            MotionPhotoPlayer(current.uri, onStop = { playMotion = false })
+        }
+
         // Chrome atas
         AnimatedVisibility(
             visible = chromeVisible,
@@ -554,6 +573,15 @@ fun ViewerScreen(
                         color = chromeInk.copy(alpha = 0.75f),
                         fontSize = 12.sp,
                     )
+                }
+                if (motionAvailable) {
+                    IconButton(onClick = { playMotion = !playMotion }) {
+                        RayaIcon(
+                            if (playMotion) R.drawable.ic_raya_pause_regular else R.drawable.ic_raya_play_regular,
+                            if (playMotion) t("Stop motion photo", "Hentikan foto gerak") else t("Play motion photo", "Putar foto gerak"),
+                            tint = chromeInk,
+                        )
+                    }
                 }
                 if (!current.trashed) {
                     val favorite = current.key in prefs.favorites
@@ -690,6 +718,18 @@ fun ViewerScreen(
             }
         }
 
+        if (current.isVideo && chromeVisible && prefs.settings.showFilmstrip && !videoCinema && !overlayOpen) {
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(Color(0xF012151C))
+                    .onSizeChanged { videoStripPx = it.height }
+                    .navigationBarsPadding(),
+            ) {
+                Filmstrip(items, pagerState.currentPage, browseStripState) { index ->
+                    scope.launch { pagerState.animateScrollToPage(index) }
+                }
+            }
+        }
         // Chrome bawah: filmstrip + aksi
         AnimatedVisibility(
             visible = chromeVisible && !current.isVideo,
@@ -709,6 +749,7 @@ fun ViewerScreen(
                 if (prefs.settings.showFilmstrip) Filmstrip(
                     items = items,
                     currentPage = pagerState.currentPage,
+                    listState = browseStripState,
                     onSelect = { index ->
                         scope.launch { pagerState.animateScrollToPage(index) }
                     },
@@ -841,9 +882,9 @@ private fun ViewerAction(
 private fun Filmstrip(
     items: List<MediaItem>,
     currentPage: Int,
+    listState: androidx.compose.foundation.lazy.LazyListState,
     onSelect: (Int) -> Unit,
 ) {
-    val listState = rememberLazyListState()
     LaunchedEffect(currentPage) {
         val visible = listState.layoutInfo.visibleItemsInfo
             .any { it.index == currentPage }
@@ -865,7 +906,7 @@ private fun Filmstrip(
             val isCurrent = index == currentPage
             Box(
                 Modifier
-                    .size(width = if (isCurrent) 52.dp else 44.dp, height = 52.dp)
+                    .size(width = 48.dp, height = 52.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .then(
                         if (isCurrent) {
@@ -1328,6 +1369,42 @@ private fun decodeUltraHdrPhoto(context: android.content.Context, uri: android.n
     }
 }
 
+@Composable
+private fun MotionPhotoPlayer(uri: android.net.Uri, onStop: () -> Unit) {
+    val context = LocalContext.current
+    val stop by rememberUpdatedState(onStop)
+    val player = remember(uri) { ExoPlayer.Builder(context).build() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(player, lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) stop() }
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED) stop()
+            }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) = stop()
+            override fun onTracksChanged(tracks: Tracks) {
+                if (!tracks.isEmpty && !tracks.containsType(C.TRACK_TYPE_VIDEO)) stop()
+            }
+        }
+        lifecycle.addObserver(observer)
+        player.addListener(listener)
+        player.volume = 0f
+        player.setMediaItem(ExoMediaItem.fromUri(uri))
+        player.prepare()
+        player.play()
+        onDispose {
+            lifecycle.removeObserver(observer)
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+    AndroidView(factory = { ctx -> PlayerView(ctx).apply {
+        useController = false
+        this.player = player
+    } }, update = { it.player = player }, onRelease = { it.player = null },
+        modifier = Modifier.fillMaxSize().background(Color.Black).clickable(onClickLabel = t("Stop", "Hentikan"), onClick = onStop))
+}
+
 // Media3 marks only the shutter-color setter as unstable; keep the opt-in local.
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 private fun PlayerView.applyVideoPresentation(argb: Int, captionInset: Float) {
@@ -1343,6 +1420,7 @@ private fun VideoPage(
     isCurrent: Boolean,
     chromeVisible: Boolean,
     presentationFullscreen: Boolean,
+    browseInset: androidx.compose.ui.unit.Dp,
     overlayOpen: Boolean,
     stageColor: Color,
     onTap: () -> Unit,
@@ -1372,7 +1450,8 @@ private fun VideoPage(
     var speedMenu by remember(item.key) { mutableStateOf(false) }
     var preferredSpeed by remember(item.key) { mutableFloatStateOf(1f) }
     var volumeOff by remember(item.key) { mutableStateOf(settings.muteVideoStart) }
-    var buffering by remember(item.key) { mutableStateOf(true) }
+    var buffering by remember(item.key) { mutableStateOf(false) }
+    var started by remember(item.key) { mutableStateOf(false) }
     val accessibilityManager = remember(context) { context.getSystemService(android.view.accessibility.AccessibilityManager::class.java) }
     val actionScope = rememberCoroutineScope()
     val requestOpenControls by rememberUpdatedState(onShowControls)
@@ -1445,8 +1524,8 @@ private fun VideoPage(
             }
         }
     }
-    LaunchedEffect(isCurrent) {
-        if (isCurrent && player == null) {
+    LaunchedEffect(isCurrent, started) {
+        if (isCurrent && started && player == null) {
             val exo = ExoPlayer.Builder(context).build()
             exo.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -1493,33 +1572,39 @@ private fun VideoPage(
                     )
                 }
             })
-            exo.setMediaItem(ExoMediaItem.fromUri(item.uri))
+            exo.setMediaItem(ExoMediaItem.Builder().setUri(item.uri).apply {
+                activeSubtitle?.let { setSubtitleConfigurations(listOf(it.configuration())) }
+            }.build(), positionMs.takeUnless { durationMs > 0 && it >= durationMs } ?: 0)
+            exo.setPlaybackSpeed(preferredSpeed)
             exo.repeatMode = if (settings.loopVideo) {
                 Player.REPEAT_MODE_ONE
             } else {
                 Player.REPEAT_MODE_OFF
             }
-            exo.volume = if (settings.muteVideoStart) 0f else 1f
-            exo.prepare()
+            exo.volume = if (volumeOff) 0f else 1f
+            buffering = true
             player = exo
-        }
-    }
-    DisposableEffect(item.key) {
-        onDispose {
-            player?.release()
-            player = null
-            if (vm.pipVideo?.key == item.key) vm.pipVideo = null
-        }
-    }
-    LaunchedEffect(player, isCurrent, settings.autoplayVideo) {
-        val exo = player ?: return@LaunchedEffect
-        if (isCurrent && settings.autoplayVideo) {
+            exo.prepare()
             exo.play()
-        } else if (!isCurrent) {
-            exo.pause()
         }
     }
-    LaunchedEffect(player, settings.muteVideoStart) {
+    DisposableEffect(item.key, isCurrent) {
+        onDispose {
+            if (isCurrent) {
+                val leaving = player
+                player = null
+                if (leaving != null) {
+                    positionMs = leaving.currentPosition
+                    leaving.release()
+                }
+                started = false
+                buffering = false
+                playing = false
+                if (vm.pipVideo?.key == item.key) vm.pipVideo = null
+            }
+        }
+    }
+    LaunchedEffect(settings.muteVideoStart) {
         volumeOff = settings.muteVideoStart
         player?.volume = if (volumeOff) 0f else 1f
     }
@@ -1683,7 +1768,7 @@ private fun VideoPage(
             cornerRadius = 0,
             sizePx = 720,
         )
-        if (isCurrent) {
+        if (isCurrent && player != null) {
             AndroidView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
@@ -1735,7 +1820,7 @@ private fun VideoPage(
                 controllerInteraction++
             }
             fun togglePlay() {
-                val active = exo ?: return
+                val active = exo ?: run { started = true; controllerInteraction++; return }
                 if (active.playWhenReady && active.playbackState != Player.STATE_ENDED) {
                     active.pause()
                 } else {
@@ -1759,7 +1844,7 @@ private fun VideoPage(
                 )
                 IconButton(
                     onClick = ::togglePlay,
-                    enabled = exo != null,
+                    enabled = !started || exo != null,
                     modifier = Modifier.size(playSize).clip(CircleShape).background(Color(0xEEFCFCFF)),
                 ) {
                     RayaIcon(
@@ -1778,7 +1863,7 @@ private fun VideoPage(
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000), Color(0xEF000000))))
-                    .windowInsetsPadding(navInsets)
+                    .then(if (browseInset > 0.dp) Modifier.padding(bottom = browseInset) else Modifier.windowInsetsPadding(navInsets))
                     .padding(horizontal = if (shortViewport) 18.dp else 12.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -1909,19 +1994,23 @@ private fun VideoPage(
             text = {
                 Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                     val embedded = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
-                    if (activeSubtitle != null) {
-                        Text(activeSubtitle?.displayName.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val parameters = subtitlePlayer.trackSelectionParameters
+                    val disabled = C.TRACK_TYPE_TEXT in parameters.disabledTrackTypes
+                    val manual = parameters.overrides.values.any { it.type == C.TRACK_TYPE_TEXT }
+                    activeSubtitle?.let {
+                        Text(t("File: ${it.displayName}", "File: ${it.displayName}"),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     TextButton(onClick = {
                         subtitlePlayer.trackSelectionParameters = subtitlePlayer.trackSelectionParameters.buildUpon()
                             .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
                         subtitleMenu = false
-                    }) { Text(t("Off", "Mati")) }
+                    }) { Text(if (disabled) t("✓  Off", "✓  Mati") else t("Off", "Mati")) }
                     TextButton(onClick = {
                         subtitlePlayer.trackSelectionParameters = subtitlePlayer.trackSelectionParameters.buildUpon()
                             .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
                         subtitleMenu = false
-                    }) { Text(t("Automatic", "Otomatis")) }
+                    }) { Text(if (!disabled && !manual) t("✓  Automatic", "✓  Otomatis") else t("Automatic", "Otomatis")) }
                     embedded.forEachIndexed { groupIndex, group ->
                         for (index in 0 until group.length) {
                             if (!group.isTrackSupported(index)) continue
@@ -1948,7 +2037,7 @@ private fun VideoPage(
                 TextButton(onClick = {
                     subtitleMenu = false
                     openSubtitle.launch(arrayOf("*/*"))
-                }) { Text(t("Add file", "Tambah file")) }
+                }) { Text(if (activeSubtitle == null) t("Add file", "Tambah file") else t("Replace file", "Ganti file")) }
             },
             dismissButton = {
                 TextButton(onClick = { subtitleMenu = false }) { Text(t("Close", "Tutup")) }

@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.data.RELEASES_PAGE
@@ -33,7 +34,7 @@ import kotlinx.coroutines.launch
  * unduh -> verifikasi -> install sistem.
  */
 @Composable
-fun UpdateDialog(info: ReleaseInfo, onDismiss: () -> Unit) {
+fun UpdateDialog(info: ReleaseInfo, required: Boolean = false, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var phase by remember(info.apkName) { mutableStateOf("ask") }
@@ -56,7 +57,7 @@ fun UpdateDialog(info: ReleaseInfo, onDismiss: () -> Unit) {
                             )
                             phase = "error"
                         }
-                        .onSuccess { onDismiss() }
+                        .onSuccess { if (required) phase = "awaitInstall" else onDismiss() }
                 }
                 is Updater.Result.Failed -> {
                     error = t(result.reasonEn, result.reasonId)
@@ -67,8 +68,9 @@ fun UpdateDialog(info: ReleaseInfo, onDismiss: () -> Unit) {
     }
 
     AlertDialog(
-        onDismissRequest = { if (phase != "downloading") onDismiss() },
-        title = { Text(t("Update available", "Pembaruan tersedia")) },
+        onDismissRequest = { if (!required && phase != "downloading") onDismiss() },
+        properties = DialogProperties(dismissOnBackPress = !required, dismissOnClickOutside = !required),
+        title = { Text(if (required) t("Update required", "Pembaruan diperlukan") else t("Update available", "Pembaruan tersedia")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 when (phase) {
@@ -87,6 +89,8 @@ fun UpdateDialog(info: ReleaseInfo, onDismiss: () -> Unit) {
                         )
                     }
                     "error" -> Text(error ?: "")
+                    "awaitInstall" -> Text(t("Confirm installation in Android. If you cancelled, you can retry.",
+                        "Konfirmasi pemasangan di Android. Kalau tadi dibatalkan, kamu bisa coba lagi."))
                     else -> Text(info.title)
                 }
             }
@@ -105,7 +109,9 @@ fun UpdateDialog(info: ReleaseInfo, onDismiss: () -> Unit) {
                     }
                 }) { Text(t("Open permission settings", "Buka pengaturan izin")) }
                 "downloading", "installing" -> {}
-                "error" -> TextButton(onClick = {
+                "error" -> if (required) TextButton(onClick = { phase = "ask"; error = null }) {
+                    Text(t("Retry", "Coba lagi"))
+                } else TextButton(onClick = {
                     runCatching {
                         context.startActivity(
                             Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_PAGE)),
@@ -125,7 +131,7 @@ fun UpdateDialog(info: ReleaseInfo, onDismiss: () -> Unit) {
         dismissButton = {
             if (phase != "downloading") {
                 TextButton(onClick = onDismiss) {
-                    Text(t("Later", "Nanti"))
+                    Text(if (required) t("Exit", "Keluar") else t("Later", "Nanti"))
                 }
             }
         },

@@ -25,6 +25,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,6 +81,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -101,6 +103,8 @@ import com.limaraya.raya.data.cleanVaultAlbumLabel
 import com.limaraya.raya.data.visibleVaultAlbumMedia
 import com.limaraya.raya.data.VaultStore
 import com.limaraya.raya.data.VaultRestoreResult
+import com.limaraya.raya.data.VaultRestoreDestination
+import com.limaraya.raya.data.VaultAvailabilityChange
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.fullDateLabel
@@ -173,6 +177,11 @@ fun VaultScreen(
     }
 
     var unlocked by remember { mutableStateOf(false) }
+    var vaultDisabled by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(context) {
+        vaultDisabled = withContext(Dispatchers.IO) { VaultStore.isDisabled(context) }
+    }
+    var showAvailabilityDialog by remember { mutableStateOf(false) }
     var hasPin by remember { mutableStateOf(AppLock.hasPin(context)) }
     var allowBiometrics by remember { mutableStateOf(AppLock.vaultBiometricsEnabled(context)) }
     val pinRecoveryBlocked by produceState<Boolean?>(initialValue = null, key1 = hasPin) {
@@ -217,6 +226,17 @@ fun VaultScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                scope.launch {
+                    val disabled = withContext(Dispatchers.IO) { VaultStore.isDisabled(context) }
+                    vaultDisabled = disabled
+                    if (disabled) {
+                        unlocked = false
+                        vaultItems = null
+                        viewerItem = null
+                    }
+                }
+            }
             if (event == Lifecycle.Event.ON_STOP &&
                 unlockedNow && !expectingNow
             ) {
@@ -226,6 +246,7 @@ fun VaultScreen(
                 showPicker = false
                 albumCandidate = null
                 showAccessSettings = false
+                showAvailabilityDialog = false
                 showChangePinDialog = false
                 showExportDialog = false
                 pendingImportUri = null
@@ -266,8 +287,8 @@ fun VaultScreen(
         selectedVault = if (id in selectedVault) selectedVault - id else selectedVault + id
     }
 
-    fun restoreItems(source: List<VaultItem>) {
-        if (!unlocked || busy != null || restoreJob?.isCompleted == false) return
+    fun restoreItems(source: List<VaultItem>, destination: VaultRestoreDestination) {
+        if (vaultDisabled != false || !unlocked || busy != null || restoreJob?.isCompleted == false) return
         val snapshot = source.distinctBy(VaultItem::id)
         if (snapshot.isEmpty()) return
         restoreCandidate = emptyList()
@@ -288,7 +309,7 @@ fun VaultScreen(
                         "Restoring ${processed + 1} of ${snapshot.size}…",
                         "Mengeluarkan ${processed + 1} dari ${snapshot.size}…",
                     )
-                    val result = withContext(Dispatchers.IO) { VaultStore.restore(context, item) }
+                    val result = withContext(Dispatchers.IO) { VaultStore.restore(context, item, destination) }
                     processed++
                     when (result) {
                         VaultRestoreResult.Moved -> moved += item.id
@@ -339,7 +360,7 @@ fun VaultScreen(
 
     LaunchedEffect(unlocked, incomingAlbum, busy) {
         // Do not read or show counts and labels until the existing gate opens.
-        if (unlocked && incomingAlbum != null && busy == null && albumProgressState.value == null) {
+        if (vaultDisabled == false && unlocked && incomingAlbum != null && busy == null && albumProgressState.value == null) {
             prepareAlbum(incomingAlbum)
             onIncomingAlbumHandled()
         }
@@ -499,6 +520,31 @@ fun VaultScreen(
 
     Box(Modifier.fillMaxSize()) {
         when {
+            vaultDisabled == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+
+            vaultDisabled == true -> Column(
+                Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(t("Vault is off", "Vault nonaktif"), style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (hasPin) t("Your Vault PIN is still saved on this device.", "PIN Vault tetap tersimpan di perangkat ini.")
+                    else t("The original Vault PIN is unavailable. No files were changed.", "PIN asli Vault tidak tersedia. Tidak ada file yang diubah."),
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(14.dp))
+                Button(enabled = hasPin, onClick = { showAvailabilityDialog = true }) {
+                    Text(t("Enable Vault", "Aktifkan Vault"))
+                }
+                TextButton(onClick = { if (incomingAlbum != null) onIncomingAlbumHandled(); onBack() }) {
+                    Text(t("Back", "Kembali"))
+                }
+            }
+
             !unlocked && !hasPin && pinRecoveryBlocked == null -> Box(
                 Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
             ) { CircularProgressIndicator() }
@@ -808,15 +854,10 @@ fun VaultScreen(
 
         if (unlocked && restoreCandidate.isNotEmpty()) {
             val snapshot = restoreCandidate
-            AlertDialog(
-                onDismissRequest = { restoreCandidate = emptyList() },
-                title = { Text(t("Restore ${snapshot.size} items?", "Keluarkan ${snapshot.size} item?")) },
-                text = { Text(t(
-                    "Files will appear in Pictures/Raya or Movies/Raya. Failed items stay in Vault.",
-                    "File akan muncul di Pictures/Raya atau Movies/Raya. Item yang gagal tetap di Vault.",
-                )) },
-                confirmButton = { Button(onClick = { restoreItems(snapshot) }) { Text(t("Restore", "Keluarkan")) } },
-                dismissButton = { TextButton(onClick = { restoreCandidate = emptyList() }) { Text(t("Cancel", "Batal")) } },
+            VaultRestoreDialog(
+                count = snapshot.size,
+                onDismiss = { restoreCandidate = emptyList() },
+                onRestore = { destination -> restoreItems(snapshot, destination) },
             )
         }
 
@@ -871,7 +912,7 @@ fun VaultScreen(
                 item = item,
                 busy = busy != null,
                 onClose = { viewerItem = null },
-                onRestore = { restoreItems(listOf(item)) },
+                onRestore = { viewerItem = null; restoreCandidate = listOf(item) },
                 onDelete = {
                     busy = t("Deleting from the vault…", "Menghapus dari vault…")
                     scope.launch {
@@ -992,6 +1033,28 @@ fun VaultScreen(
                 onDismiss = { showAccessSettings = false },
                 onBiometricsChanged = { allowBiometrics = it },
                 onChangePin = { showAccessSettings = false; showChangePinDialog = true },
+                canDisable = vaultItems?.isEmpty() == true && busy == null && albumProgress == null,
+                onDisable = { showAccessSettings = false; showAvailabilityDialog = true },
+            )
+        }
+
+        if (showAvailabilityDialog && (unlocked || vaultDisabled == true)) {
+            VaultAvailabilityDialog(
+                enable = vaultDisabled == true,
+                onDismiss = { showAvailabilityDialog = false },
+                onChanged = { enabled ->
+                    showAvailabilityDialog = false
+                    showAccessSettings = false
+                    vaultDisabled = !enabled
+                    unlocked = false
+                    vaultItems = null
+                    viewerItem = null
+                    status = null
+                    selectedVault = emptySet()
+                    restoreCandidate = emptyList()
+                    thumbCache.clear()
+                    thumbFailed.clear()
+                },
             )
         }
 
@@ -1043,11 +1106,116 @@ fun VaultScreen(
 // ---------------------------------------------------------------------------
 
 @Composable
+private fun VaultAvailabilityDialog(
+    enable: Boolean,
+    onDismiss: () -> Unit,
+    onChanged: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pin by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(if (enable) t("Enable Vault", "Aktifkan Vault") else t("Disable Vault", "Nonaktifkan Vault")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(if (enable) t("Confirm your existing PIN.", "Konfirmasi PIN Vault yang sudah ada.")
+                    else t("Vault can only be disabled when empty. No files or credentials will be deleted.",
+                        "Vault hanya bisa dinonaktifkan saat kosong. File dan PIN tidak dihapus."))
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { pin = it.filter { ch -> ch in '0'..'9' }.take(8); message = null },
+                    label = { Text(t("Vault PIN", "PIN Vault")) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    enabled = !busy,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                )
+                message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && pin.length >= 4, onClick = {
+                val submitted = pin
+                pin = ""
+                busy = true
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching { VaultStore.changeAvailability(context, submitted, enable) }
+                            .getOrDefault(VaultAvailabilityChange.Unverified)
+                    }
+                    busy = false
+                    when (result) {
+                        VaultAvailabilityChange.Changed -> onChanged(enable)
+                        VaultAvailabilityChange.IncorrectPin ->
+                            message = t("PIN not verified. Check it or wait if attempts are limited.",
+                                "PIN belum terverifikasi. Cek PIN atau tunggu bila percobaan dibatasi.")
+                        VaultAvailabilityChange.NotEmpty ->
+                            message = t("Vault still contains data. Nothing was deleted.",
+                                "Vault masih berisi data. Tidak ada yang dihapus.")
+                        VaultAvailabilityChange.Unverified ->
+                            message = t("Vault's safe state could not be verified. The request was not completed.",
+                                "Kondisi aman Vault tidak bisa diverifikasi. Permintaan tidak diselesaikan.")
+                    }
+                }
+            }) { Text(if (enable) t("Enable", "Aktifkan") else t("Disable", "Nonaktifkan")) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(t("Cancel", "Batal")) } },
+    )
+}
+
+@Composable
+private fun VaultRestoreDialog(
+    count: Int,
+    onDismiss: () -> Unit,
+    onRestore: (VaultRestoreDestination) -> Unit,
+) {
+    var destination by remember { mutableStateOf(VaultRestoreDestination.Raya) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(t("Restore $count items?", "Keluarkan $count item?")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(t("Restored files are visible in your gallery. Failed items stay in Vault.",
+                    "File yang berhasil dikeluarkan akan terlihat di galeri. Item yang gagal tetap di Vault."))
+                VaultRestoreDestination.entries.forEach { option ->
+                    val isSelected = option == destination
+                    Row(
+                        Modifier.fillMaxWidth().selectable(
+                            selected = isSelected, role = Role.RadioButton, onClick = { destination = option },
+                        ).padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        RayaIcon(if (isSelected) R.drawable.ic_check else R.drawable.ic_photo_album, null)
+                        Column {
+                            Text(if (option == VaultRestoreDestination.Raya) "Raya" else t("Camera", "Kamera"))
+                            Text(
+                                if (option == VaultRestoreDestination.Raya) "Pictures/Raya · Movies/Raya" else "DCIM/Camera",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { Button(onClick = { onRestore(destination) }) { Text(t("Restore", "Keluarkan")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) } },
+    )
+}
+
+@Composable
 private fun VaultAccessDialog(
     allowBiometrics: Boolean,
     onDismiss: () -> Unit,
     onBiometricsChanged: (Boolean) -> Unit,
     onChangePin: () -> Unit,
+    canDisable: Boolean,
+    onDisable: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1094,6 +1262,14 @@ private fun VaultAccessDialog(
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 TextButton(enabled = !busy, onClick = onChangePin) { Text(t("Change PIN", "Ganti PIN")) }
+                TextButton(
+                    enabled = !busy && canDisable,
+                    onClick = onDisable,
+                ) { Text(t("Disable Vault", "Nonaktifkan Vault")) }
+                if (!canDisable) {
+                    Text(t("Vault must be empty to turn it off.", "Vault harus kosong sebelum dinonaktifkan."),
+                        style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
         confirmButton = {
@@ -1974,7 +2150,6 @@ private fun VaultViewer(
     onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
-    var confirmRestore by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var moreActions by remember { mutableStateOf(false) }
     var videoTemp by remember(item.id) { mutableStateOf<File?>(null) }
@@ -2162,7 +2337,7 @@ private fun VaultViewer(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
-                    onClick = { confirmRestore = true },
+                    onClick = onRestore,
                     enabled = !busy,
                     modifier = Modifier.weight(1f),
                 ) {
@@ -2188,42 +2363,6 @@ private fun VaultViewer(
                 }
             }
         }
-    }
-
-    if (confirmRestore) {
-        AlertDialog(
-            onDismissRequest = { confirmRestore = false },
-            title = { Text(t("Restore from Vault?", "Keluarkan dari Vault?")) },
-            text = {
-                Text(
-                    t(
-                        "The item is decrypted and saved to ",
-                        "Item didekripsi dan disimpan ke ",
-                    ) + (if (item.isVideo) {
-                        "Movies/Raya"
-                    } else {
-                        "Pictures/Raya"
-                    }) + t(
-                        ", then the encrypted copy is removed from the " +
-                            "vault. Once out, the file shows in the " +
-                            "library again.",
-                        ", lalu salinan terenkripsinya dihapus dari vault. " +
-                            "Sesudah keluar, file terlihat lagi di library.",
-                    ),
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        confirmRestore = false
-                        onRestore()
-                    },
-                ) { Text(t("Restore", "Keluarkan")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmRestore = false }) { Text(t("Cancel", "Batal")) }
-            },
-        )
     }
 
     if (confirmDelete) {

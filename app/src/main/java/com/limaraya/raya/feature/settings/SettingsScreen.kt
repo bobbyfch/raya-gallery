@@ -98,7 +98,6 @@ import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.AccentMode
 import com.limaraya.raya.data.FontMode
-import com.limaraya.raya.data.accentSeedArgb
 import com.limaraya.raya.data.DateHeaderStyle
 import com.limaraya.raya.data.DoubleTapAction
 import com.limaraya.raya.data.GridLayoutMode
@@ -131,6 +130,7 @@ import com.limaraya.raya.ui.components.RayaLauncherIcon
 import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.theme.RayaTheme
+import com.limaraya.raya.ui.theme.rememberRayaColorScheme
 import java.io.InputStream
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -227,7 +227,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         "pinch-bulan" to recommended.groupByMonthPinchOut,
         "konfirmasi-hapus" to recommended.confirmMoveToTrash,
         "sisa-hari-sampah" to recommended.trashShowDaysLeft,
-        "cek-update-otomatis" to recommended.updateAutoCheck,
         "simpan-riwayat" to recommended.saveSearchHistory,
         "pencarian-lentur" to recommended.fuzzySearch,
     )
@@ -551,7 +550,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     LauncherIconSetting()
                 },
                 RowDef("tema", t("Theme", "Tema"), "tema gelap terang sistem amoled dark light oled") {
-                    ThemePreviewCarousel(effTheme, onSelect = { setTheme(it) })
+                    ThemePreviewCarousel(effTheme, effAccent, s, onSelect = { setTheme(it) })
                 },
                 choiceRow(
                     id = "jenis-huruf",
@@ -569,6 +568,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 ) {
                     AccentRow(
                         selected = effAccent,
+                        themeMode = effTheme,
+                        highContrast = s.highContrast,
                         customArgb = s.customAccentArgb,
                         onSelectMode = { mode -> setAccent(mode) },
                         onCustomColor = { argb -> upd { it.copy(customAccentArgb = argb) } },
@@ -1267,8 +1268,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             subtitle = t("Version, release notes, and licenses", "Versi, catatan rilis, dan lisensi"),
             icon = R.drawable.ic_info,
             resetNote = t(
-                "Only the update channel and automatic update checks are reset.",
-                "Hanya kanal pembaruan dan pengecekan pembaruan otomatis yang diatur ulang.",
+                "Only the update channel preference is reset.",
+                "Hanya preferensi kanal pembaruan yang diatur ulang.",
             ),
             onReset = { upd { it.resetSection(SettingsSection.Pembaruan) } },
             rows = listOf(
@@ -1311,6 +1312,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                                 }
                             }
                         }
+                        Spacer(Modifier.height(10.dp))
+                        RayaAboutLinks()
                         Spacer(Modifier.height(10.dp))
                         Button(
                             enabled = !checkingUpdate,
@@ -1371,12 +1374,19 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     selected = s.updateChannel,
                     onSelect = { v -> upd { it.copy(updateChannel = v) } },
                 ),
-                switchRow(
-                    "cek-update-otomatis", t("Check for updates automatically", "Cek pembaruan otomatis"),
-                    "update pembaruan otomatis popup versi baru",
-                    t("Checks daily when Raya opens.", "Cek harian saat Raya dibuka."),
-                    s.updateAutoCheck,
-                ) { v -> upd { it.copy(updateAutoCheck = v) } },
+                RowDef(
+                    "cek-update-otomatis",
+                    t("Launch update check", "Cek saat dibuka"),
+                    "nightly pembaruan required update wajib",
+                ) {
+                    Text(
+                        t("Raya checks the selected channel when it opens. Verified updates are required; unconfirmed offline checks never block the gallery.",
+                            "Raya mengecek kanal terpilih saat dibuka. Pembaruan terverifikasi wajib dipasang; cek yang belum terkonfirmasi saat offline tidak mengunci galeri."),
+                        Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
                 actionRow(
                     id = "catatan-rilis",
                     title = t("Release notes", "Catatan rilis"),
@@ -2323,6 +2333,8 @@ private fun ActionRow(
 @Composable
 private fun AccentRow(
     selected: AccentMode,
+    themeMode: ThemeMode,
+    highContrast: Boolean,
     customArgb: Long,
     onSelectMode: (AccentMode) -> Unit,
     onCustomColor: (Long) -> Unit,
@@ -2343,9 +2355,7 @@ private fun AccentRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             AccentMode.entries.forEach { mode ->
-                val color = accentSeedArgb(mode, customArgb)
-                    ?.let { Color(it) }
-                    ?: MaterialTheme.colorScheme.primary
+                val palette = rememberRayaColorScheme(themeMode, mode, customArgb, highContrast)
                 Column(
                     Modifier
                         .width(68.dp)
@@ -2363,7 +2373,7 @@ private fun AccentRow(
                         Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(color)
+                            .background(palette.primary)
                             .then(
                                 if (mode == selected) {
                                     Modifier.border(
@@ -2386,7 +2396,7 @@ private fun AccentRow(
                                 R.drawable.ic_check,
                                 contentDescription = null,
                                 modifier = Modifier.size(22.dp),
-                                tint = Color.White,
+                                tint = palette.onPrimary,
                             )
                         }
                     }
@@ -2723,7 +2733,9 @@ private fun LauncherIconSetting() {
 }
 
 @Composable
-private fun ThemePreviewCarousel(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
+private fun ThemePreviewCarousel(
+    selected: ThemeMode, accentMode: AccentMode, settings: RayaSettings, onSelect: (ThemeMode) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2731,28 +2743,18 @@ private fun ThemePreviewCarousel(selected: ThemeMode, onSelect: (ThemeMode) -> U
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ThemeMode.entries.forEach { mode ->
-                val background = when (mode) {
-                    ThemeMode.Terang -> Color(0xFFF0F4FF)
-                    ThemeMode.Gelap -> Color(0xFF222737)
-                    ThemeMode.Amoled -> Color.Black
-                    ThemeMode.Sistem -> colors.surface
-                }
-                val ink = when (mode) {
-                    ThemeMode.Sistem -> colors.onSurface
-                    ThemeMode.Terang -> Color(0xFF223D66)
-                    else -> Color(0xFFCFDEFE)
-                }
+                val preview = rememberRayaColorScheme(mode, accentMode, settings.customAccentArgb, settings.highContrast)
                 val shape = RoundedCornerShape(14.dp)
                 val current = mode == selected
                 Column(Modifier.width(104.dp).clip(shape)
                     .selectable(selected = current, role = Role.RadioButton, onClick = { onSelect(mode) })
                     .padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Column(Modifier.fillMaxWidth().height(56.dp).clip(shape).background(background)
-                        .border(2.dp, if (current) colors.primary else colors.outlineVariant, shape)
+                    Column(Modifier.fillMaxWidth().height(56.dp).clip(shape).background(preview.surface)
+                        .border(2.dp, if (current) preview.primary else preview.outlineVariant, shape)
                         .padding(9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.width(30.dp).height(4.dp).background(ink, CircleShape))
-                        Box(Modifier.fillMaxWidth().height(22.dp).background(ink.copy(alpha = .22f), RoundedCornerShape(5.dp)))
+                        Box(Modifier.width(30.dp).height(4.dp).background(preview.primary, CircleShape))
+                        Box(Modifier.fillMaxWidth().height(22.dp).background(preview.primaryContainer, RoundedCornerShape(5.dp)))
                     }
                     Text(mode.label, style = MaterialTheme.typography.labelMedium, maxLines = 2,
                         overflow = TextOverflow.Ellipsis,

@@ -1,6 +1,12 @@
 package com.limaraya.raya.feature.tools
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,9 +25,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -29,13 +37,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.OrganizerMediaKey
-import com.limaraya.raya.data.organizerKey
+import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.OrganizeInput
 import com.limaraya.raya.data.OrganizeReason
 import com.limaraya.raya.data.OrganizeSuggestion
@@ -44,7 +56,10 @@ import com.limaraya.raya.data.collectionFolderKey
 import com.limaraya.raya.data.normalizedCollectionName
 import com.limaraya.raya.data.suggestOrganization
 import com.limaraya.raya.data.t
+import com.limaraya.raya.R
 import com.limaraya.raya.ui.components.MediaThumb
+import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.theme.LocalMotionMode
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
@@ -84,11 +99,12 @@ internal fun SmartReorganizeSheet(
         }
     }
     val scan = result?.takeIf { it.revision === revision }
-    var chosenId by remember { mutableStateOf<String?>(null) }
+    var chosenId by remember(revision) { mutableStateOf<String?>(null) }
     val chosen = scan?.suggestions?.firstOrNull { it.id == chosenId }
     var name by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf(false) }
+    var error by remember(revision) { mutableStateOf(false) }
     var savedName by remember { mutableStateOf("") }
+    var savedSuggestion by remember(revision) { mutableStateOf<OrganizeSuggestion?>(null) }
     var busy by remember { mutableStateOf(false) }
     val currentBusy by rememberUpdatedState(busy)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true,
@@ -112,7 +128,11 @@ internal fun SmartReorganizeSheet(
             }
             if (savedName.isNotEmpty()) {
                 item {
-                    Text(t("Collection created: $savedName", "Koleksi dibuat: $savedName"))
+                    savedSuggestion?.let {
+                        OrganizeFlow(it, scan?.items.orEmpty(), thumb, completed = true)
+                    }
+                    Text(t("Collection created: $savedName", "Koleksi dibuat: $savedName"),
+                        style = MaterialTheme.typography.titleMedium)
                     Button(onClick = onDismiss) { Text(t("Done", "Selesai")) }
                 }
             } else if (scan == null) {
@@ -121,6 +141,7 @@ internal fun SmartReorganizeSheet(
                 item {
                     Text(chosen.suggestionTitle(), style = MaterialTheme.typography.titleLarge)
                     Text(chosen.evidence())
+                    OrganizeFlow(chosen, scan.items, thumb, showSourceLabels = true)
                     val previews = chosen.keys.take(6).mapNotNull(scan.items::get)
                     for (row in previews.chunked(3)) Row(
                         Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -146,17 +167,16 @@ internal fun SmartReorganizeSheet(
                                 try {
                                     val media = withContext(Dispatchers.Default) { chosen.keys.mapNotNull(scan.items::get) }
                                     if (store.createWithItems(title, media) == null) error = true
-                                    else savedName = title
+                                    else {
+                                        savedSuggestion = chosen
+                                        savedName = title
+                                    }
                                 } finally {
                                     busy = false
                                 }
                             }
                         },
                     ) { Text(t("Create collection", "Buat koleksi")) }
-                    OutlinedButton(enabled = !busy, onClick = {
-                        val seed = chosen.keys.mapNotNull { scan.items[it]?.organizerKey() }.toSet()
-                        if (seed.isNotEmpty()) onPhysicalOrganize(seed)
-                    }) { Text(t("Choose a device folder", "Pilih folder perangkat")) }
                     OutlinedButton(enabled = !busy, onClick = { chosenId = null; error = false }) {
                         Text(t("Back to suggestions", "Kembali ke saran"))
                     }
@@ -171,10 +191,65 @@ internal fun SmartReorganizeSheet(
                         onClick = { chosenId = suggestion.id; name = title; error = false },
                     ) {
                         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                            OrganizeFlow(suggestion, scan.items, thumb)
                             Text(title, style = MaterialTheme.typography.titleMedium)
                             Text(suggestion.evidence(), style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrganizeFlow(
+    suggestion: OrganizeSuggestion,
+    items: Map<String, MediaItem>,
+    thumb: Int,
+    completed: Boolean = false,
+    showSourceLabels: Boolean = false,
+) {
+    val animation = completed && LocalMotionMode.current == MotionMode.Penuh
+    var ready by remember(animation) { mutableStateOf(!animation) }
+    LaunchedEffect(animation) { ready = true }
+    val progress by animateFloatAsState(
+        if (ready) 1f else 0f,
+        animationSpec = tween(if (animation) 240 else 0),
+        label = "organize-result",
+    )
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        suggestion.sources.forEach { source ->
+            Column(Modifier.weight(1f)) {
+                val image = items[source.coverKey]
+                if (image == null) {
+                    Surface(Modifier.fillMaxWidth().aspectRatio(1.2f), shape = shape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh) {}
+                } else {
+                    MediaThumb(image, Modifier.fillMaxWidth().aspectRatio(1.2f).clip(shape),
+                        contentDescription = null, sizePx = thumb, animateGif = false, showDurationBadge = false)
+                }
+                if (showSourceLabels) Text(source.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 3.dp))
+            }
+        }
+        Text("→", style = MaterialTheme.typography.titleMedium)
+        val resultScale = if (animation) .92f + .08f * progress else 1f
+        Surface(
+            Modifier.weight(1.1f).heightIn(min = 48.dp).aspectRatio(1.2f)
+                .graphicsLayer { scaleX = resultScale; scaleY = resultScale; alpha = .68f + .32f * progress },
+            shape = shape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    RayaIcon(R.drawable.ic_photo_album, null, Modifier.size(18.dp))
+                    Text(suggestion.keys.size.toString(), style = MaterialTheme.typography.labelMedium)
                 }
             }
         }

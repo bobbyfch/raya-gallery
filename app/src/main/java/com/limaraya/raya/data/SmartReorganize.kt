@@ -13,21 +13,27 @@ internal data class OrganizeInput(
 
 internal enum class OrganizeReason { SameAlbumName, SameCaptureDay, Screenshots, Videos }
 
+internal data class OrganizeSource(val name: String, val coverKey: String)
+
 internal data class OrganizeSuggestion(
     val id: String,
     val albumName: String?,
     val reason: OrganizeReason,
     val albumCount: Int,
     val keys: List<String>,
+    val sources: List<OrganizeSource>,
 )
 
 internal fun suggestOrganization(items: List<OrganizeInput>): List<OrganizeSuggestion> {
     data class Group(val label: String?, val reason: OrganizeReason) {
         val keys = LinkedHashSet<String>()
         val albums = HashSet<String>()
+        val sourceCovers = ArrayList<OrganizeSource>(2)
         fun add(item: OrganizeInput) {
-            keys += item.key
-            albums += item.albumId
+            if (!keys.add(item.key)) return
+            if (albums.add(item.albumId) && sourceCovers.size < 2) {
+                sourceCovers += OrganizeSource(item.albumName, item.key)
+            }
         }
     }
     val groups = HashMap<String, Group>()
@@ -52,6 +58,6 @@ internal fun suggestOrganization(items: List<OrganizeInput>): List<OrganizeSugge
         .filter { (_, group) -> group.albums.size >= 2 && group.keys.size >= (if (group.reason == OrganizeReason.SameCaptureDay) 6 else 2) }
         .sortedWith(compareBy({ it.value.reason.ordinal }, { -it.value.keys.size }, { it.key }))
         .take(12)
-        .map { (id, group) -> OrganizeSuggestion(id, group.label, group.reason, group.albums.size, group.keys.toList()) }
+        .map { (id, group) -> OrganizeSuggestion(id, group.label, group.reason, group.albums.size, group.keys.toList(), group.sourceCovers.toList()) }
         .toList()
 }

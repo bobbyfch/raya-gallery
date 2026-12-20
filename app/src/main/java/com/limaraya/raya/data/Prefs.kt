@@ -157,7 +157,7 @@ fun isDarkTheme(mode: ThemeMode, systemDark: Boolean): Boolean = when (mode) {
  */
 fun accentSeedArgb(mode: AccentMode, customArgb: Long): Long? = when (mode) {
     AccentMode.MaterialYou -> null
-    AccentMode.Samudra -> 0xFF3D6FB4
+    AccentMode.Samudra -> 0xFF214A8E
     AccentMode.Rimba -> 0xFF4E7A3A
     AccentMode.Senja -> 0xFFC25E1E
     AccentMode.Anggrek -> 0xFF7A4FA3
@@ -683,7 +683,7 @@ class PrefsStore(private val context: Context) {
             hiddenBuckets = (p[Keys.hidden] ?: emptySet()).mapNotNull { it.toLongOrNull() }.toSet(),
             themeMode = ThemeMode.entries.firstOrNull { it.name == p[Keys.theme] }
                 ?: ThemeMode.Sistem,
-            accentMode = AccentMode.entries.firstOrNull { it.name == p[Keys.accent] }
+            accentMode = AccentMode.fromStored(p[Keys.accent])
                 ?: AccentMode.MaterialYou,
             columns = (p[Keys.columns] ?: 3).coerceIn(2, 6),
             shareMode = ShareMode.entries.firstOrNull { it.name == p[Keys.shareMode] }

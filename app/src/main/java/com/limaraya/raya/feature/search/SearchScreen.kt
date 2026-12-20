@@ -20,6 +20,17 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.text.style.TextOverflow
+import com.limaraya.raya.data.SmartAlbum
+import com.limaraya.raya.ui.components.CenteredGalleryBar
+import com.limaraya.raya.ui.components.RayaDropdownMenu
+import com.limaraya.raya.ui.components.RayaDropdownMenuItem
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
@@ -46,6 +57,8 @@ import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.searchMedia
+import com.limaraya.raya.data.matchesSearchFilters
+import com.limaraya.raya.data.parseQuery
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.NativeIconAction
 import com.limaraya.raya.ui.components.MediaGrid
@@ -82,6 +95,8 @@ fun SearchScreen(
     onSelectionChange: (SelectionBarState?) -> Unit = {},
     onSlideshow: (List<MediaItem>) -> Unit = {},
     onCollage: (List<MediaItem>) -> Unit = {},
+    limitedAccess: Boolean = false,
+    onManageAccess: () -> Unit = {},
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -92,11 +107,32 @@ fun SearchScreen(
     var query by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf("")
     }
+    var showFilters by remember { mutableStateOf(false) }
+    var saveQuery by remember { mutableStateOf<String?>(null) }
+    var collectionName by remember { mutableStateOf("") }
+    var savedLabel by remember { mutableStateOf(false) }
+    val templates = listOf(
+        t("Recent screenshots", "Screenshot terbaru") to t("screenshot last 7 days", "screenshot 7 hari terakhir"),
+        t("Large videos", "Video besar") to "video >50mb",
+        t("4K videos", "Video 4K") to "res:4k",
+        "GIF" to "gif",
+    )
+    val visibleTemplates by produceState<List<Pair<String, String>>>(emptyList(), items, prefs.archived, prefs.hiddenBuckets, prefs.settings.language) {
+        value = emptyList()
+        withContext(Dispatchers.Default) {
+            val visible = items.filter { !it.trashed && it.key !in prefs.archived && it.bucketId !in prefs.hiddenBuckets }
+            templates.filter { (_, expression) ->
+                val filters = parseQuery(expression)
+                visible.any { matchesSearchFilters(it, filters) }
+            }
+        }.let { value = it }
+    }
     var queryRevision by remember { mutableLongStateOf(0L) }
     var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
     fun changeQuery(value: String) {
         if (value == query) return
         query = value
+        savedLabel = false
         queryRevision++
         shareItems = null
         vm.clearSelection()
@@ -134,7 +170,7 @@ fun SearchScreen(
         delay(120)
         val matches = withContext(Dispatchers.Default) {
             val pool = requestItems.filter { item ->
-                item.key !in visibility.archived &&
+                !item.trashed && item.key !in visibility.archived &&
                     (!visibility.hideHidden || item.bucketId !in visibility.hiddenBuckets)
             }
             searchMedia(pool, requestQuery, fuzzy = fuzzy)
@@ -234,20 +270,33 @@ fun SearchScreen(
     )
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        CenteredGalleryBar(
+            highContrast = prefs.settings.highContrast,
+            start = { NativeIconAction(R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali"), onClick = ::handleBack) },
+            end = {
+                Box {
+                    NativeIconAction(R.drawable.ic_raya_sliders_horizontal_regular, t("Filters", "Filter"), onClick = { showFilters = true })
+                    RayaDropdownMenu(expanded = showFilters, onDismissRequest = { showFilters = false }) {
+                        listOf(
+                            t("Photos", "Foto") to t("photo", "foto"),
+                            t("Videos", "Video") to "video",
+                            t("Screenshots", "Tangkapan layar") to "screenshot",
+                            t("Last 7 days", "7 hari terakhir") to t("last 7 days", "7 hari terakhir"),
+                            t("Over 50 MB", "Di atas 50 MB") to ">50mb",
+                            t("4K video", "Video 4K") to "res:4k",
+                            "PNG" to "format:png",
+                        ).forEach { (label, term) ->
+                            RayaDropdownMenuItem(text = { Text(label) }, onClick = {
+                                showFilters = false
+                                if (!query.contains(term, ignoreCase = true)) changeQuery((query.trim() + " " + term).trim())
+                            })
+                        }
+                    }
+                }
+            },
         ) {
-            NativeIconAction(
-                R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali"),
-                onClick = ::handleBack,
-            )
-            Text(
-                t("Search", "Cari"),
-                Modifier.padding(start = 6.dp),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
+            Text(t("Search", "Cari"), style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         OutlinedTextField(
             value = query,
@@ -255,7 +304,7 @@ fun SearchScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            placeholder = { Text(t("Try: video last week, >50mb, screenshot yesterday", "Coba: video minggu lalu, >50mb, screenshot kemarin")) },
+            placeholder = { Text(t("Photos, videos, or albums", "Foto, video, atau album"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
                 RayaIcon(R.drawable.ic_search, contentDescription = null)
             },
@@ -267,7 +316,12 @@ fun SearchScreen(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(
                 onSearch = {
@@ -282,6 +336,7 @@ fun SearchScreen(
                 query.isBlank() -> Column(
                     Modifier
                         .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 18.dp),
                 ) {
                     if (prefs.searchHistory.isNotEmpty()) {
@@ -325,52 +380,38 @@ fun SearchScreen(
                         }
                         Spacer(Modifier.size(22.dp))
                     }
-                    Text(
-                        t("Smart local search", "Pencarian pintar lokal"),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Spacer(Modifier.size(6.dp))
-                    Text(
-                        "Gabungkan jenis, waktu, dan ukuran: \"video minggu lalu\", " +
-                            "\"screenshot kemarin\", \"foto >50mb\", \"2024\". " +
-                            t("File and album names are searched fuzzily. All on-device, ", "Nama file dan album dicari fuzzy. Semua di perangkat, ") +
-                            t("no cloud AI.", "tanpa AI cloud."),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.size(14.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        listOf(
-                            "video minggu lalu",
-                            "screenshot kemarin",
-                            ">50mb",
-                            "foto bulan ini",
-                        ).forEach { example ->
-                            val chipInteraction = remember(example) {
-                                androidx.compose.foundation.interaction
-                                    .MutableInteractionSource()
+                    if (visibleTemplates.isNotEmpty()) {
+                        Text(t("Quick searches", "Pencarian cepat"), style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.size(8.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            visibleTemplates.forEach { (label, expression) ->
+                                AssistChip(onClick = { changeQuery(expression) }, label = { Text(label) })
                             }
-                            AssistChip(
-                                onClick = { changeQuery(example) },
-                                label = { Text(example) },
-                                interactionSource = chipInteraction,
-                                modifier = Modifier.pressScale(chipInteraction),
-                            )
                         }
+                    } else if (prefs.searchHistory.isEmpty()) {
+                        EmptyState(
+                            title = t("Find a moment", "Temukan momen"),
+                            message = t("Search by name or narrow by type and date.", "Cari nama, atau pilih jenis dan tanggal."),
+                        )
                     }
                 }
                 else -> {
                     Column(Modifier.fillMaxSize()) {
-                        Text(
-                            if (ready) t("${results.size} results", "${results.size} hasil")
-                            else t("Searching…", "Mencari…"),
-                            Modifier.padding(start = 18.dp, bottom = 6.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                if (ready) t("${results.size} results", "${results.size} hasil") else t("Searching…", "Mencari…"),
+                                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (ready && results.isNotEmpty() && selectedInResults.isEmpty()) {
+                                TextButton(enabled = !savedLabel, onClick = {
+                                    if (currentResults() != null) { saveQuery = requestQuery.trim(); collectionName = requestQuery.trim().take(50) }
+                                }) { Text(if (savedLabel) t("Saved", "Tersimpan") else t("Save rule", "Simpan aturan")) }
+                            }
+                        }
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             if (!ready && results.isEmpty()) GalleryLoading(Modifier.fillMaxSize(), t("Searching", "Mencari"))
                             else MediaGrid(
@@ -404,11 +445,19 @@ fun SearchScreen(
                                     bottom = if (selectedInResults.isEmpty()) 28.dp else 104.dp,
                                 ),
                                 emptyContent = {
-                                    if (ready) EmptyState(
-                                        title = t("No results", "Tidak ada hasil"),
-                                        message = t("No media matches ", "Tidak ada media yang cocok ") +
-                                            "dengan \"$query\".",
-                                    )
+                                    if (ready) Column(
+                                        Modifier.fillMaxWidth().padding(16.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        EmptyState(
+                                            title = t("Nothing matched", "Belum ketemu"),
+                                            message = t("Try a shorter name or remove a filter.", "Coba nama yang lebih pendek atau lepas satu filter."),
+                                        )
+                                        TextButton(onClick = { changeQuery("") }) { Text(t("Clear search", "Bersihkan pencarian")) }
+                                        if (limitedAccess) TextButton(onClick = onManageAccess) {
+                                            Text(t("Manage photo access", "Kelola akses foto"))
+                                        }
+                                    }
                                 },
                             )
                         }
@@ -416,6 +465,29 @@ fun SearchScreen(
                 }
             }
         }
+    }
+
+    saveQuery?.let { rule ->
+        AlertDialog(
+            onDismissRequest = { saveQuery = null },
+            title = { Text(t("Save as an automatic collection", "Simpan sebagai koleksi otomatis")) },
+            text = {
+                OutlinedTextField(
+                    value = collectionName, onValueChange = { collectionName = it.take(60) },
+                    label = { Text(t("Collection name", "Nama koleksi")) }, singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = collectionName.isNotBlank(), onClick = {
+                    if (rule == requestQuery.trim() && currentResults() != null) {
+                        vm.saveSmartAlbum(SmartAlbum(java.util.UUID.randomUUID().toString(), collectionName.trim(), rule))
+                        savedLabel = true
+                    }
+                    saveQuery = null
+                }) { Text(t("Save", "Simpan")) }
+            },
+            dismissButton = { TextButton(onClick = { saveQuery = null }) { Text(t("Cancel", "Batal")) } },
+        )
     }
 
     shareItems?.currentFor(generation)?.let { chosen ->

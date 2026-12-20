@@ -66,6 +66,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import com.limaraya.raya.data.EditAdjustments
+import com.limaraya.raya.data.FilmFilters
+import com.limaraya.raya.data.colorMatrixFor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -117,7 +124,8 @@ private val collageBackgrounds = listOf(
 )
 
 private const val MAX_PHOTOS = 9
-private enum class CollageTab { Layout, Style }
+private enum class CollageTab { Layout, Style, Photo }
+private data class CollageOrder(val keys: ArrayList<String>, val active: Int)
 private data class CollageReceipt(val uri: Uri, val size: Long?)
 
 @Composable
@@ -137,6 +145,9 @@ fun CollageScreen(
     }
     val photosByKey = remember(photos) { photos.associateBy { it.key } }
     var selectedKeys by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var fitKeys by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var slotLooks by rememberSaveable { mutableStateOf(hashMapOf<String, String>()) }
+    var previousOrder by remember { mutableStateOf<CollageOrder?>(null) }
     val selected = remember(selectedKeys, photosByKey) { selectedKeys.mapNotNull(photosByKey::get) }
     var ratio by rememberSaveable { mutableStateOf(CollageRatio.Square) }
     var layoutId by rememberSaveable(selected.size) { mutableStateOf<String?>(null) }
@@ -155,6 +166,7 @@ fun CollageScreen(
 
     fun swap(from: Int, to: Int) {
         if (saving || from !in selected.indices || to !in selected.indices || from == to) return
+        previousOrder = CollageOrder(ArrayList(selectedKeys), activePhoto)
         selectedKeys = ArrayList(swapCollageSlots(selected.map { it.key }, from, to))
         activePhoto = to
         status = null
@@ -189,13 +201,15 @@ fun CollageScreen(
                     saving = true
                     status = null
                     val export = selected
+                    val exportedFit = fitKeys.toSet()
+                    val exportedLooks = slotLooks.toMap()
                     val format = ratio
                     val border = gap
                     val color = background
                     scope.launch {
                         try {
                             val uri = withContext(Dispatchers.IO) {
-                                renderAndSaveCollage(context, export, template, format, border, color)
+                                renderAndSaveCollage(context, export, template, format, border, color, exportedFit, exportedLooks)
                             }
                             receipt = CollageReceipt(uri, PhotoCompression.describe(context, uri).size)
                             onSaved()
@@ -228,6 +242,7 @@ fun CollageScreen(
                 onClick = {
                     if (includeArchive) {
                         val archivedKeys = availableArchive.mapTo(hashSetOf(), MediaItem::key)
+                        previousOrder = null
                         selectedKeys = ArrayList(selectedKeys.filterNot { it in archivedKeys })
                     }
                     includeArchive = !includeArchive
@@ -288,13 +303,13 @@ fun CollageScreen(
                 }
             }
         } else {
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val preview: @Composable (Modifier) -> Unit = { modifier ->
-                    Surface(modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-                        BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
-                            val previewWidth = minOf(maxWidth, maxHeight * ratio.aspect, 460.dp)
+                    Surface(modifier, color = MaterialTheme.colorScheme.surfaceContainer) {
+                        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            val previewWidth = minOf(maxWidth, maxHeight * ratio.aspect)
                             if (previewWidth >= 16.dp) CollagePreview(
-                                selected, layout, ratio, gap, background, activePhoto, saving, previewWidth,
+                                selected, layout, ratio, gap, background, activePhoto, saving, previewWidth, fitKeys, slotLooks,
                                 onSelect = { activePhoto = it },
                                 onSwap = ::swap,
                             )
@@ -302,13 +317,15 @@ fun CollageScreen(
                     }
                 }
                 val controls: @Composable (Modifier) -> Unit = { modifier ->
-                    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(modifier.padding(horizontal = 8.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             FilterChip(tab == CollageTab.Layout, { tab = CollageTab.Layout },
                                 label = { Text(t("Layout", "Tata letak")) }, enabled = !saving)
                             FilterChip(tab == CollageTab.Style, { tab = CollageTab.Style },
                                 label = { Text(t("Style", "Gaya")) }, enabled = !saving)
+                            FilterChip(tab == CollageTab.Photo, { tab = CollageTab.Photo },
+                                label = { Text(t("Slot", "Slot")) }, enabled = !saving)
                             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                                 TextButton(onClick = { showingPhotos = true }, enabled = !saving) {
                                     Text(t("Photos (${selected.size})", "Foto (${selected.size})"), maxLines = 1)
@@ -326,8 +343,31 @@ fun CollageScreen(
                                 onGap = { gap = it; status = null },
                                 onBackground = { backgroundIndex = it; status = null },
                             )
+                            CollageTab.Photo -> {
+                                val key = selected.getOrNull(activePhoto)?.key
+                                if (key != null) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        FilterChip(key !in fitKeys, { fitKeys = ArrayList(fitKeys - key) },
+                                            label = { Text(t("Fill", "Isi")) }, enabled = !saving)
+                                        FilterChip(key in fitKeys, { fitKeys = ArrayList((fitKeys + key).distinct()) },
+                                            label = { Text(t("Fit", "Muat utuh")) }, enabled = !saving)
+                                    }
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        item {
+                                            FilterChip(key !in slotLooks, { slotLooks = HashMap(slotLooks - key) },
+                                                label = { Text(t("Original", "Asli")) }, enabled = !saving)
+                                        }
+                                        FilmFilters.curatedIds.distinct().take(10).forEach { id ->
+                                            item(key = id) {
+                                                FilterChip(slotLooks[key] == id, { slotLooks = HashMap(slotLooks + (key to id)) },
+                                                    label = { Text(FilmFilters.displayCode(id)) }, enabled = !saving)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (tab == CollageTab.Photo) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(t("Photo", "Foto") + " ${activePhoto + 1}",
                                 Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                             TextButton(onClick = { swap(activePhoto, activePhoto - 1) }, enabled = !saving && activePhoto > 0) {
@@ -337,6 +377,16 @@ fun CollageScreen(
                                 Text(t("Later", "Mundurkan"))
                             }
                         }
+                        if (tab == CollageTab.Photo && previousOrder != null) {
+                            TextButton(onClick = {
+                                previousOrder?.let {
+                                    selectedKeys = ArrayList(it.keys)
+                                    activePhoto = it.active
+                                    previousOrder = null
+                                    status = null
+                                }
+                            }, enabled = !saving) { Text(t("Undo reorder", "Urungkan urutan")) }
+                        }
                         status?.let {
                             Text(it, color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -344,8 +394,8 @@ fun CollageScreen(
                     }
                 }
                 val controlHeightFraction = if (maxHeight < 460.dp) .57f else .42f
-                if (maxWidth >= 620.dp) {
-                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (maxWidth >= 620.dp || (maxWidth >= 560.dp && maxWidth > maxHeight * 1.6f)) {
+                    Row(Modifier.fillMaxSize()) {
                         preview(Modifier.weight(1f).fillMaxHeight())
                         controls(Modifier.weight(0.9f).fillMaxHeight())
                     }
@@ -364,6 +414,9 @@ fun CollageScreen(
         onDismiss = { showingPhotos = false },
         onApply = { chosen ->
             selectedKeys = ArrayList(chosen)
+            fitKeys = ArrayList(fitKeys.filter { it in chosen })
+            slotLooks = HashMap(slotLooks.filterKeys { it in chosen })
+            previousOrder = null
             showingPhotos = false
             status = null
         },
@@ -546,6 +599,7 @@ private fun CollageSlots(
 private fun CollagePreview(
     photos: List<MediaItem>, layout: CollageLayout, ratio: CollageRatio,
     gap: Float, background: Color, active: Int, saving: Boolean, maxWidth: Dp,
+    fitKeys: List<String>, slotLooks: Map<String, String>,
     onSelect: (Int) -> Unit, onSwap: (Int, Int) -> Unit,
 ) {
     var dragFrom by remember(layout.id) { mutableIntStateOf(-1) }
@@ -597,7 +651,17 @@ private fun CollagePreview(
                         }
                     },
             ) {
-                MediaThumb(item, Modifier.fillMaxSize(), contentDescription = null, cornerRadius = 0, animateGif = false)
+                val id = slotLooks[item.key]
+                val filter = remember(id) { id?.let { ColorFilter.colorMatrix(ColorMatrix(collageLookMatrix(it))) } }
+                if (item.needsExternalDecoder || (item.key !in fitKeys && filter == null)) {
+                    MediaThumb(item, Modifier.fillMaxSize(), contentDescription = null, cornerRadius = 0, animateGif = false)
+                } else AsyncImage(
+                    model = item.uri,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = if (item.key in fitKeys) ContentScale.Fit else ContentScale.Crop,
+                    colorFilter = filter,
+                )
                 if (isActive) Box(Modifier.fillMaxSize().border(2.dp, MaterialTheme.colorScheme.primary))
                 NumberBadge(index + 1, Modifier.align(Alignment.BottomEnd).padding(5.dp))
             }
@@ -613,6 +677,8 @@ private suspend fun renderAndSaveCollage(
     ratio: CollageRatio,
     gap: Float,
     background: Color,
+    fitKeys: Set<String>,
+    slotLooks: Map<String, String>,
 ): Uri {
     check(layout.cells.size == photos.size)
     val (width, height) = ratio.outputSize()
@@ -630,8 +696,17 @@ private suspend fun renderAndSaveCollage(
             val image = decodeOriented(context, item.uri, cellWidth, cellHeight)
                 ?: error("Couldn't read photo")
             try {
-                val source = centerCropRect(image.width, image.height, cellWidth, cellHeight)
-                val destination = RectF(region.left.toFloat(), region.top.toFloat(), region.right.toFloat(), region.bottom.toFloat())
+                val fit = item.key in fitKeys
+                val source = if (fit) null else centerCropRect(image.width, image.height, cellWidth, cellHeight)
+                val destination = if (fit) {
+                    val scale = minOf(cellWidth.toFloat() / image.width, cellHeight.toFloat() / image.height)
+                    val width = image.width * scale
+                    val height = image.height * scale
+                    val left = region.left + (cellWidth - width) / 2f
+                    val top = region.top + (cellHeight - height) / 2f
+                    RectF(left, top, left + width, top + height)
+                } else RectF(region.left.toFloat(), region.top.toFloat(), region.right.toFloat(), region.bottom.toFloat())
+                paint.colorFilter = slotLooks[item.key]?.let { android.graphics.ColorMatrixColorFilter(collageLookMatrix(it)) }
                 canvas.drawBitmap(image, source, destination, paint)
             } finally {
                 image.recycle()
@@ -643,6 +718,8 @@ private suspend fun renderAndSaveCollage(
         bitmap.recycle()
     }
 }
+
+private fun collageLookMatrix(id: String): FloatArray = colorMatrixFor(EditAdjustments(filterId = id))
 
 private fun centerCropRect(srcW: Int, srcH: Int, destW: Int, destH: Int): Rect {
     val srcRatio = srcW.toFloat() / srcH

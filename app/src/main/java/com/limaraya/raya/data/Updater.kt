@@ -38,6 +38,7 @@ data class ReleaseInfo(
     val apkName: String,
     val apkSize: Long,
     val digestSha256: String?,
+    val uploadedAtMs: Long? = null,
 )
 
 const val UPDATER_REPO = "bobbyfch/raya-gallery"
@@ -87,6 +88,7 @@ fun parseReleaseJson(json: String, channel: UpdateChannel? = null): ReleaseInfo?
             apkName = name,
             apkSize = size,
             digestSha256 = digest,
+            uploadedAtMs = runCatching { java.time.Instant.parse(asset.optString("created_at")).toEpochMilli() }.getOrNull(),
         )
     }
     return null
@@ -166,6 +168,50 @@ fun shouldAutoCheck(lastCheckMs: Long, nowMs: Long): Boolean =
 object Updater {
     private fun prefs(context: Context) =
         context.getSharedPreferences("raya_updater", Context.MODE_PRIVATE)
+
+    // Only a newer, remotely identified APK can put an offline launch into the
+    // update screen. Never persist dismissal or mark an install as complete early.
+    private fun canRequire(context: Context, info: ReleaseInfo): Boolean {
+        val installed = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
+            ?: return false
+        val published = info.uploadedAtMs ?: return false
+        return info.digestSha256?.matches(Regex("[0-9a-f]{64}")) == true &&
+            info.apkSize in 1L..(64L * 1024L * 1024L) &&
+            isTrustedApkUrl(info.apkUrl) && info.apkUrl.endsWith("/${info.apkName}") &&
+            published > installed.lastUpdateTime && isUpdateNewer(installed.versionName.orEmpty(), info)
+    }
+
+    fun rememberRequired(context: Context, channel: UpdateChannel, info: ReleaseInfo): Boolean {
+        if (!canRequire(context, info)) return false
+        val payload = JSONObject().apply {
+            put("channel", channel.name)
+            put("tag", info.tag)
+            put("title", info.title)
+            put("url", info.apkUrl)
+            put("name", info.apkName)
+            put("size", info.apkSize)
+            put("digest", info.digestSha256)
+            put("uploaded", info.uploadedAtMs)
+            put("checked", System.currentTimeMillis())
+        }
+        prefs(context).edit().putString("required_release", payload.toString()).apply()
+        return true
+    }
+
+    fun requiredRelease(context: Context, channel: UpdateChannel): ReleaseInfo? = runCatching {
+        val stored = prefs(context).getString("required_release", null) ?: return null
+        val payload = JSONObject(stored)
+        val age = System.currentTimeMillis() - payload.getLong("checked")
+        // Cached requirements survive re-open but not an indefinite stale lockout.
+        if (payload.getString("channel") != channel.name || age !in 0..(24 * 60 * 60_000L)) return null
+        ReleaseInfo(payload.getString("tag"), payload.getString("title"), "",
+            payload.getString("url"), payload.getString("name"), payload.getLong("size"),
+            payload.getString("digest"), payload.getLong("uploaded")).takeIf { canRequire(context, it) }
+    }.getOrNull()
+
+    fun clearRequired(context: Context) {
+        prefs(context).edit().remove("required_release").apply()
+    }
 
     fun lastCheckMs(context: Context): Long =
         prefs(context).getLong("last_check", 0L)

@@ -257,14 +257,7 @@ fun evalSmartAlbum(
                 // Kecocokan caption/tag tetap wajib memenuhi constraint
                 // jenis/waktu/ukuran dari query yang sama.
                 item.key !in seen &&
-                    (!parsed.onlyVideo || item.isVideo) &&
-                    (!parsed.onlyPhoto || !item.isVideo) &&
-                    (!parsed.onlyScreenshot || item.isScreenshot) &&
-                    (!parsed.onlyGif || item.isGif) &&
-                    (parsed.fromMs == null || item.sortTimeMs >= parsed.fromMs) &&
-                    (parsed.toMs == null || item.sortTimeMs <= parsed.toMs) &&
-                    (parsed.minSize == null || item.sizeBytes >= parsed.minSize) &&
-                    (parsed.maxSize == null || item.sizeBytes <= parsed.maxSize) &&
+                    matchesSearchFilters(item, parsed) &&
                     meta[item.key]?.let { m ->
                     terms.all { term ->
                         fuzzyScore(term, m.caption) >= 0 ||

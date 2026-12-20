@@ -67,6 +67,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -135,6 +136,7 @@ import com.limaraya.raya.feature.viewer.canComparePhotos
 import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.MetadataCopiesDialog
 import com.limaraya.raya.ui.components.RayaBottomBar
+import com.limaraya.raya.ui.components.RayaNavigationRail
 import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.SelectionAction
 import com.limaraya.raya.ui.components.SelectionBarState
@@ -293,7 +295,7 @@ private fun RayaApp(
     var access by remember { mutableStateOf(mediaAccess(context)) }
     var refreshTick by remember { mutableStateOf(0) }
     var askedOnce by rememberSaveable { mutableStateOf(false) }
-    var tab by remember { mutableStateOf(RayaTab.Timeline) }
+    var tab by rememberSaveable { mutableStateOf(RayaTab.Timeline) }
     val backStack = remember { mutableStateListOf<Route>(Route.Home) }
     var pendingVaultAlbum by remember { mutableStateOf<VaultAlbumImport?>(null) }
 
@@ -327,18 +329,26 @@ private fun RayaApp(
     val storedPrefs by remember(context) { PrefsStore(context.applicationContext).prefs }
         .collectAsState(initial = null)
     val lockSettings = storedPrefs?.settings
-    var updateInfo by remember { mutableStateOf<ReleaseInfo?>(null) }
-    LaunchedEffect(prefs.settings.updateAutoCheck, prefs.settings.updateChannel) {
-        val savedUpdate = PrefsStore(context.applicationContext).prefs.first().settings
-        if (savedUpdate.updateAutoCheck &&
-            savedUpdate.updateChannel == prefs.settings.updateChannel &&
-            shouldAutoCheck(Updater.lastCheckMs(context), System.currentTimeMillis())
-        ) {
-            val info = Updater.check(context, savedUpdate.updateChannel)
-            if (info != null && Updater.shouldPopup(context, info.apkName)) {
-                Updater.markPopupShown(context, info.apkName)
-                updateInfo = info
+    val launchChannel = lockSettings?.updateChannel
+    var updateInfo by remember(launchChannel) { mutableStateOf<ReleaseInfo?>(null) }
+    LaunchedEffect(launchChannel) {
+        val channel = launchChannel ?: return@LaunchedEffect
+        updateInfo = Updater.requiredRelease(context, channel)
+        // Cold-launch check only. No mid-edit interrupt after returning from the picker or installer.
+        when (val result = Updater.checkStatus(context, channel)) {
+            is com.limaraya.raya.data.UpdateCheck.Available -> {
+                if (Updater.rememberRequired(context, channel, result.release)) updateInfo = result.release
+                else if (updateInfo?.apkName != result.release.apkName) {
+                    Updater.clearRequired(context)
+                    updateInfo = null
+                }
             }
+            com.limaraya.raya.data.UpdateCheck.UpToDate, com.limaraya.raya.data.UpdateCheck.NoRelease,
+            com.limaraya.raya.data.UpdateCheck.NoApk -> {
+                Updater.clearRequired(context)
+                updateInfo = null
+            }
+            else -> Unit // A fresh offline launch is never blocked.
         }
     }
     var unlocked by remember { mutableStateOf(false) }
@@ -390,8 +400,13 @@ private fun RayaApp(
         return
     }
 
-    updateInfo?.let { info ->
-        UpdateDialog(info) { updateInfo = null }
+    val requiredUpdate = updateInfo
+    if (requiredUpdate != null && backStack.lastOrNull() == Route.Home && incoming == null) {
+        UpdateDialog(
+            requiredUpdate, required = true,
+            onDismiss = { activity.finish() },
+        )
+        return
     }
 
     fun openViewer(list: List<MediaItem>, item: MediaItem) {
@@ -644,6 +659,15 @@ private fun RayaApp(
                     }
                     // Transisi antar menu: fade-through + geser shared-axis
                     // searah urutan tab, tanpa mengkomposisi dua grid.
+                    val window = LocalConfiguration.current
+                    val useRail = window.screenWidthDp >= 840 && window.screenHeightDp >= 400
+                    val switchTab: (RayaTab) -> Unit = { next ->
+                        if (next != tab) {
+                            vm.clearSelection()
+                            selectionState = null
+                            tab = next
+                        }
+                    }
                     val tabState = rememberSaveableStateHolder()
                     var previousTab by remember { mutableStateOf(tab) }
                     val tabAlpha = remember { Animatable(1f) }
@@ -667,6 +691,7 @@ private fun RayaApp(
                         Box(
                             Modifier
                                 .fillMaxSize()
+                                .padding(start = if (useRail) 84.dp else 0.dp)
                                 .graphicsLayer {
                                     alpha = tabAlpha.value
                                     translationX = tabOffset.value
@@ -756,15 +781,14 @@ private fun RayaApp(
                                 }
                             }
                         }
-                        RayaBottomBar(
+                        if (useRail) RayaNavigationRail(
+                            tab = tab, order = prefs.settings.bottomBarOrder, onTab = switchTab,
+                            enabled = vmSelected.isEmpty(),
+                            modifier = Modifier.align(Alignment.CenterStart),
+                        )
+                        if (!useRail || vmSelected.isNotEmpty()) RayaBottomBar(
                             tab = tab,
-                            onTab = { next ->
-                                if (next != tab) {
-                                    vm.clearSelection()
-                                    selectionState = null
-                                    tab = next
-                                }
-                            },
+                            onTab = switchTab,
                             order = prefs.settings.bottomBarOrder,
                             onOrderChange = { order -> vm.updateSettings { it.copy(bottomBarOrder = order) } },
                             selection = if (vmSelected.isEmpty()) null else selectionActions(selectionState, vmSelected),
@@ -785,6 +809,8 @@ private fun RayaApp(
                             MediaScopeContent(access == MediaAccess.Limited && selection.isEmpty(), manageMediaAccess) {
                                 SearchScreen(
                                     vm = vm,
+                                    limitedAccess = access == MediaAccess.Limited,
+                                    onManageAccess = manageMediaAccess,
                                     onBack = { pop() },
                                     onOpenViewer = ::openViewer,
                                     onSelectionChange = { next ->

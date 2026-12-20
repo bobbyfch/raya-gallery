@@ -5,10 +5,8 @@ old "no internet permission" positioning.
 
 - Permissions: `INTERNET` (check/download from GitHub Releases of
   `bobbyfch/raya-gallery` only) and `REQUEST_INSTALL_PACKAGES`.
-- No analytics/tracking; photos never uploaded. Auto-check can be
-  disabled in Settings → About; channel Nightly (default) or Release.
-- Auto-check at most once/day on open; popup at most once per
-  version per day; manual check in Settings → About.
+- No analytics/tracking; photos never uploaded. Channel Nightly (default) or Release.
+- Cold launch checks the selected channel. An asset with trusted link, digest, plausible size, and publication newer than the installed version can require installation at Home. An offline launch without a recent confirmed candidate is not blocked. Once a new APK is identified, dismissing the dialog or cancelling Android's installer does not count as updating.
 - Flow: popup → Update → install permission first (system settings
   if needed, nothing downloaded before) → download to private cache
   → verify trusted GitHub URL for this repo, size, SHA-256 digest

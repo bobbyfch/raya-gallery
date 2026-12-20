@@ -1,5 +1,13 @@
 # Changelog
 
+## Nightly — adaptive gallery workspace
+- Canonical Samudra and shared preview colors across Light, Dark and OLED. Wide windows use a navigation rail and keep the same tab order.
+- Search has fast templates, filters and automatic-collection rules. Tools supports pinning, manual order and sorting.
+- One browse strip for photo and video; video starts on Play. Updated subtitle choices and local JPEG Motion Photo preview.
+- Edge-to-edge collage with per-photo fit/fill and filter presets. Organize previews show source covers and the resulting collection.
+- Vault restore destinations, safe empty-Vault disable, official About links and simpler adaptive app icon.
+- Required update prompt for a verifiably newer GitHub asset; Android still confirms installation. See [adaptive QA](ADAPTIVE-QA.md).
+
 ## Nightly — dedicated video player
 - Video uses a dedicated player instead of the photo filmstrip/footer: central playback, a slim scrubber with frame preview, and minimal chrome in portrait and landscape.
 - Captions: use **CC → Add file** for SRT, VTT, ASS, SSA, TTML or DFXP (up to 4 MiB). Choose supported embedded text tracks or turn captions off. External caption files are session-only; the source video is unchanged.

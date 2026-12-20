@@ -18,6 +18,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -35,43 +36,40 @@ import com.limaraya.raya.data.RayaSettings
 import com.limaraya.raya.data.ThemeMode
 import com.limaraya.raya.data.accentSeedArgb
 import com.limaraya.raya.data.isDarkTheme
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 
 /** Mode gerak efektif untuk komponen yang menganimasikan sendiri. */
 val LocalMotionMode = staticCompositionLocalOf { MotionMode.Penuh }
 
-// Biru lembut Limaraya sebagai aksen bawaan alternatif Material You.
-private val LimarayaBlue = Color(0xFF8FBCE8)
-private val LimarayaPink = Color(0xFFE8B4C8)
-
 private fun limarayaLight(): ColorScheme = lightColorScheme(
-    primary = Color(0xFF3D6FB4),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFD6E6F8),
-    onPrimaryContainer = Color(0xFF12365E),
-    secondary = Color(0xFF8A5A72),
-    secondaryContainer = Color(0xFFF6DFE9),
-    onSecondaryContainer = Color(0xFF3D1F2C),
-    tertiary = Color(0xFF4E7A6B),
-    background = Color(0xFFF7F9FC),
-    surface = Color(0xFFF7F9FC),
-    surfaceVariant = Color(0xFFE1E8F2),
-    onSurfaceVariant = Color(0xFF46536A),
+    background = Color(0xFFF7F9FC), onBackground = Color(0xFF182230),
+    surface = Color(0xFFF7F9FC), onSurface = Color(0xFF182230),
+    surfaceVariant = Color(0xFFE1E8F2), onSurfaceVariant = Color(0xFF46536A),
+    surfaceDim = Color(0xFFDFE5EF), surfaceBright = Color(0xFFF7F9FC),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF2F5FA),
+    surfaceContainer = Color(0xFFECF0F7), surfaceContainerHigh = Color(0xFFE6EBF4),
+    surfaceContainerHighest = Color(0xFFE1E8F2),
+    outline = Color(0xFF636F82), outlineVariant = Color(0xFFB6C2D3),
+    inverseSurface = Color(0xFF303A49), inverseOnSurface = Color(0xFFF0F4FA),
+    error = Color(0xFF9E2934), onError = Color.White,
+    errorContainer = Color(0xFFFBDADD), onErrorContainer = Color(0xFF5E111C),
 )
 
 private fun limarayaDark(amoled: Boolean): ColorScheme = darkColorScheme(
-    primary = LimarayaBlue,
-    onPrimary = Color(0xFF0B2A4A),
-    primaryContainer = Color(0xFF24466E),
-    onPrimaryContainer = Color(0xFFD6E6F8),
-    secondary = LimarayaPink,
-    secondaryContainer = Color(0xFF5A3547),
-    onSecondaryContainer = Color(0xFFF6DFE9),
-    tertiary = Color(0xFF9CC9B8),
     background = if (amoled) Color.Black else Color(0xFF10141C),
-    surface = if (amoled) Color.Black else Color(0xFF10141C),
+    onBackground = Color(0xFFE7EEFA),
+    surface = if (amoled) Color.Black else Color(0xFF10141C), onSurface = Color(0xFFE7EEFA),
     surfaceVariant = if (amoled) Color(0xFF14181F) else Color(0xFF232B38),
     onSurfaceVariant = Color(0xFFB9C4D6),
+    surfaceDim = if (amoled) Color.Black else Color(0xFF10141C),
+    surfaceBright = Color(0xFF374253),
+    surfaceContainerLowest = if (amoled) Color.Black else Color(0xFF0B1018),
+    surfaceContainerLow = Color(0xFF151C27), surfaceContainer = Color(0xFF1A2330),
+    surfaceContainerHigh = Color(0xFF232D3B), surfaceContainerHighest = Color(0xFF2C3747),
+    outline = Color(0xFF9DABBF), outlineVariant = Color(0xFF49556A),
+    inverseSurface = Color(0xFFE1E8F2), inverseOnSurface = Color(0xFF273342),
+    error = Color(0xFFFFB3BA), onError = Color(0xFF5C1020),
+    errorContainer = Color(0xFF781B2A), onErrorContainer = Color(0xFFFFDADD),
 )
 
 private val RayaShapes = Shapes(
@@ -167,41 +165,55 @@ fun rememberReducedMotion(): Boolean {
     }
 }
 
+private fun blend(from: Color, toward: Color, amount: Float): Color = Color(
+    from.red + (toward.red - from.red) * amount,
+    from.green + (toward.green - from.green) * amount,
+    from.blue + (toward.blue - from.blue) * amount,
+)
+
+internal fun contrastRatio(first: Color, second: Color): Float {
+    val a = first.luminance()
+    val b = second.luminance()
+    return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
+}
+
+private fun ensureContrast(color: Color, against: Color, toward: Color, minimum: Float): Color {
+    if (contrastRatio(color, against) >= minimum) return color
+    // Mix in sRGB (opaque), so luminance moves monotonically toward black/white.
+    var low = 0f
+    var high = 1f
+    repeat(12) {
+        val middle = (low + high) / 2
+        if (contrastRatio(blend(color, toward, middle), against) >= minimum) high = middle
+        else low = middle
+    }
+    return blend(color, toward, high)
+}
+
 private fun accentScheme(seed: Color, dark: Boolean, amoled: Boolean): ColorScheme {
     val base = if (dark) limarayaDark(amoled) else limarayaLight()
-    // Semua token turunan aksen diturunkan dari seed yang sama. Versi
-    // lama hanya mengganti primary: secondaryContainer tetap pink,
-    // surfaceVariant tetap biru-abu, jadi switch/chip/bar terlihat
-    // tidak konsisten saat aksen diganti (laporan Bobby).
-    // Primary disesuaikan luminansinya agar kontras di kedua tema:
-    // di gelap dicerahkan, di terang digelapkan secukupnya.
-    val primary = if (dark) {
-        lerp(seed, Color.White, 0.35f)
-    } else {
-        lerp(seed, Color.Black, 0.12f)
-    }
-    val onContainer = if (dark) {
-        lerp(seed, Color.White, 0.72f)
-    } else {
-        lerp(seed, Color.Black, 0.38f)
-    }
+    val toward = if (dark) Color.White else Color.Black
+    val onAccent = if (dark) Color.Black else Color.White
+    // The brightest dark surface / dimmest light surface is the toughest
+    // background for accent-colored text. It also guarantees the fill/on-fill pair.
+    val toughest = if (dark) base.surfaceBright else base.surfaceDim
+    fun accent(color: Color) = ensureContrast(color, toughest, toward, 4.5f)
+    val primary = accent(seed)
+    val secondary = accent(blend(seed, base.onSurface, 0.25f))
+    val tertiary = accent(blend(seed, base.onSurfaceVariant, 0.44f))
+    fun container(weight: Float) = blend(base.surface, seed, weight)
+    fun containerInk(color: Color) = ensureContrast(blend(seed, toward, 0.50f), color, toward, 4.5f)
+    val primaryContainer = container(if (dark) 0.32f else 0.17f)
+    val secondaryContainer = container(if (dark) 0.23f else 0.11f)
+    val tertiaryContainer = container(if (dark) 0.16f else 0.07f)
     return base.copy(
-        primary = primary,
-        onPrimary = if (dark) Color(0xFF10141C) else Color.White,
-        primaryContainer = lerp(base.background, seed, if (dark) 0.42f else 0.22f),
-        onPrimaryContainer = onContainer,
-        secondary = lerp(primary, base.onSurface, 0.30f),
-        onSecondary = if (dark) Color(0xFF10141C) else Color.White,
-        secondaryContainer = lerp(base.background, seed, if (dark) 0.30f else 0.14f),
-        onSecondaryContainer = onContainer,
-        tertiary = lerp(primary, base.background, 0.35f),
-        onTertiary = if (dark) Color(0xFF10141C) else Color.White,
-        tertiaryContainer = lerp(base.background, seed, if (dark) 0.24f else 0.10f),
-        onTertiaryContainer = onContainer,
-        surfaceVariant = lerp(base.surfaceVariant, seed, if (dark) 0.16f else 0.10f),
-        outline = lerp(base.outline, seed, 0.35f),
-        outlineVariant = lerp(base.outlineVariant, seed, 0.22f),
-        inversePrimary = lerp(seed, Color.White, if (dark) 0.15f else 0.45f),
+        primary = primary, onPrimary = onAccent,
+        primaryContainer = primaryContainer, onPrimaryContainer = containerInk(primaryContainer),
+        secondary = secondary, onSecondary = onAccent,
+        secondaryContainer = secondaryContainer, onSecondaryContainer = containerInk(secondaryContainer),
+        tertiary = tertiary, onTertiary = onAccent,
+        tertiaryContainer = tertiaryContainer, onTertiaryContainer = containerInk(tertiaryContainer),
+        inversePrimary = ensureContrast(seed, base.inverseSurface, onAccent, 4.5f),
         surfaceTint = primary,
     )
 }
@@ -229,8 +241,8 @@ private fun monochromeScheme(dark: Boolean, amoled: Boolean): ColorScheme {
         background = surface, onBackground = onSurface,
         surface = surface, onSurface = onSurface,
         surfaceVariant = gray(233, 44), onSurfaceVariant = gray(68, 202),
-        surfaceDim = gray(218, 17), surfaceBright = gray(250, 55),
-        surfaceContainerLowest = gray(255, 10), surfaceContainerLow = gray(245, 22),
+        surfaceDim = if (amoled) Color.Black else gray(218, 17), surfaceBright = gray(250, 55),
+        surfaceContainerLowest = if (amoled) Color.Black else gray(255, 10), surfaceContainerLow = gray(245, 22),
         surfaceContainer = gray(239, 31), surfaceContainerHigh = gray(233, 41),
         surfaceContainerHighest = gray(226, 53),
         outline = gray(115, 157), outlineVariant = gray(187, 82),
@@ -239,8 +251,48 @@ private fun monochromeScheme(dark: Boolean, amoled: Boolean): ColorScheme {
     )
 }
 
-private fun presetSeed(mode: AccentMode, customArgb: Long): Color? =
-    accentSeedArgb(mode, customArgb)?.let { Color(it) }
+internal fun rayaPresetColors(
+    accentMode: AccentMode, customArgb: Long, dark: Boolean, amoled: Boolean,
+): ColorScheme = if (accentMode == AccentMode.Monokrom) {
+    monochromeScheme(dark, amoled)
+} else {
+    val seed = accentSeedArgb(accentMode, customArgb) ?: requireNotNull(accentSeedArgb(AccentMode.Samudra, 0L))
+    accentScheme(Color(seed), dark, amoled)
+}
+
+@Composable
+internal fun rememberRayaColorScheme(
+    themeMode: ThemeMode,
+    accentMode: AccentMode,
+    customArgb: Long,
+    highContrast: Boolean,
+): ColorScheme {
+    val context = LocalContext.current
+    val systemDark = isSystemInDarkTheme()
+    val dark = isDarkTheme(themeMode, systemDark)
+    val amoled = themeMode == ThemeMode.Amoled
+    val configuration = LocalConfiguration.current
+    return remember(context, configuration, dark, amoled, accentMode, customArgb, highContrast) {
+        val colors = if (accentMode == AccentMode.MaterialYou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val dynamic = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (amoled) dynamic.copy(
+                background = Color.Black,
+                surface = Color.Black,
+                surfaceDim = Color.Black,
+                surfaceContainerLowest = Color.Black,
+            )
+            else dynamic
+        } else {
+            rayaPresetColors(accentMode, customArgb, dark, amoled)
+        }
+        if (highContrast) colors.copy(
+            onBackground = if (dark) Color.White else Color.Black,
+            onSurface = if (dark) Color.White else Color.Black,
+            onSurfaceVariant = if (dark) Color(0xFFE8E8E8) else Color(0xFF222222),
+            outline = if (dark) Color(0xFFBBBBBB) else Color(0xFF444444),
+        ) else colors
+    }
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -250,41 +302,7 @@ fun RayaTheme(
     settings: RayaSettings = RayaSettings(),
     content: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
-    val systemDark = isSystemInDarkTheme()
-    val dark = isDarkTheme(themeMode, systemDark)
-    val amoled = themeMode == ThemeMode.Amoled
-    val colors = when {
-        accentMode == AccentMode.Monokrom -> monochromeScheme(dark, amoled)
-        accentMode == AccentMode.MaterialYou &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val dynamic = if (dark) dynamicDarkColorScheme(context)
-            else dynamicLightColorScheme(context)
-            if (amoled) {
-                dynamic.copy(
-                    background = Color.Black,
-                    surface = Color.Black,
-                    surfaceVariant = Color(0xFF14181F),
-                )
-            } else {
-                dynamic
-            }
-        }
-        presetSeed(accentMode, settings.customAccentArgb) != null ->
-            accentScheme(presetSeed(accentMode, settings.customAccentArgb)!!, dark, amoled)
-        dark -> limarayaDark(amoled)
-        else -> limarayaLight()
-    }
-    val finalColors = if (settings.highContrast) {
-        colors.copy(
-            onBackground = if (dark) Color.White else Color.Black,
-            onSurface = if (dark) Color.White else Color.Black,
-            onSurfaceVariant = if (dark) Color(0xFFE8E8E8) else Color(0xFF222222),
-            outline = if (dark) Color(0xFFBBBBBB) else Color(0xFF444444),
-        )
-    } else {
-        colors
-    }
+    val finalColors = rememberRayaColorScheme(themeMode, accentMode, settings.customAccentArgb, settings.highContrast)
     val family = when (settings.fontMode) {
         FontMode.Limaraya -> null
         FontMode.DmSans -> DmSansFamily

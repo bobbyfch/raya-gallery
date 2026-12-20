@@ -240,7 +240,7 @@ object VaultStore {
     private fun vaultDir(context: Context): File =
         File(context.filesDir, "vault").apply { mkdirs() }
 
-    private fun metaFile(context: Context): File = File(vaultDir(context), "meta.rayav")
+    private fun metaFile(context: Context): File = File(vaultDir(context), VAULT_METADATA_NAME)
 
     private fun itemFile(context: Context, id: String): File =
         File(vaultDir(context), "$id.rayav")
@@ -250,6 +250,68 @@ object VaultStore {
         val directory = File(context.filesDir, "vault")
         if (!directory.exists()) false else directory.listFiles()?.any { it.name.endsWith(".rayav") } != false
     }
+
+    private const val DISABLED_MARKER = "vault_disabled_v1"
+
+    private fun disabledFlag(context: Context) =
+        android.util.AtomicFile(File(context.noBackupFilesDir, DISABLED_MARKER))
+
+    internal fun isDisabled(context: Context): Boolean = runCatching {
+        val files = context.noBackupFilesDir.list() ?: return@runCatching true
+        DISABLED_MARKER in files || "$DISABLED_MARKER.bak" in files
+    }.getOrDefault(true)
+
+    /** Stored marker only. Never remove credentials, keys, or an index to disable the UI. */
+    internal fun changeAvailability(context: Context, pin: String, enable: Boolean): VaultAvailabilityChange =
+        synchronized(lock) {
+            if (!runCatching { AppLock.verifyPin(context, pin) }.getOrDefault(false)) {
+                return VaultAvailabilityChange.IncorrectPin
+            }
+            if (!enable) {
+                val rootEntries = context.filesDir.list() ?: return VaultAvailabilityChange.Unverified
+                val directory = File(context.filesDir, "vault")
+                val exists = "vault" in rootEntries
+                val status = exactVaultInventory(exists, if (exists) directory.list()?.toList() else null) {
+                    val key = runCatching {
+                        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                        (store.getEntry(VAULT_KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+                    }.getOrNull() ?: return@exactVaultInventory null
+                    runCatching {
+                        val meta = File(directory, VAULT_METADATA_NAME)
+                        if (!meta.isFile || meta.length() !in 1L..16384L) return@runCatching null
+                        val output = ByteArrayOutputStream()
+                        FileInputStream(meta).use { decryptStream(it, output, key) }
+                        val index = JSONObject(output.toString(Charsets.UTF_8.name()))
+                        val version = index.opt("version") as? Number ?: return@runCatching null
+                        if (version.toDouble() != 1.0) return@runCatching null
+                        index.optJSONArray("items")?.let { it.length() == 0 }
+                    }.getOrNull()
+                }
+                when (status) {
+                    VaultInventoryStatus.NotEmpty -> return VaultAvailabilityChange.NotEmpty
+                    VaultInventoryStatus.Unverified -> return VaultAvailabilityChange.Unverified
+                    VaultInventoryStatus.Empty -> Unit
+                }
+            }
+            val saved = runCatching {
+                val flag = disabledFlag(context)
+                if (enable) flag.delete() else {
+                    val stream = flag.startWrite()
+                    try {
+                        stream.write(1)
+                        flag.finishWrite(stream)
+                    } catch (error: Exception) {
+                        flag.failWrite(stream)
+                        throw error
+                    }
+                }
+                // Fail closed rather than presenting an unreadable flag as disabled successfully.
+                val entries = context.noBackupFilesDir.list() ?: return@runCatching false
+                val disabled = DISABLED_MARKER in entries || "$DISABLED_MARKER.bak" in entries
+                disabled != enable
+            }.getOrDefault(false)
+            if (saved) VaultAvailabilityChange.Changed else VaultAvailabilityChange.Unverified
+        }
 
     /** Folder temp plaintext sesaat (viewer video); privat aplikasi. */
     fun tempDir(context: Context): File =
@@ -504,6 +566,7 @@ object VaultStore {
      * Android deletion request only after this verified copy is committed.
      */
     fun add(context: Context, item: MediaItem): VaultItem? = synchronized(lock) {
+        if (isDisabled(context)) return null
         val key = runCatching { vaultKey() }.getOrNull() ?: return null
         val existing = runCatching { list(context) }.getOrNull() ?: return null
         val verified = stageVerifiedCopy(context, item, key) ?: return null
@@ -529,7 +592,7 @@ object VaultStore {
         onProgress: (VaultAlbumCopyProgress) -> Unit,
     ): VaultAlbumCopyProgress = synchronized(lock) {
         val input = visibleVaultAlbumMedia(items)
-        if (input.isEmpty() || stopRequested()) return VaultAlbumCopyProgress(total = input.size)
+        if (input.isEmpty() || stopRequested() || isDisabled(context)) return VaultAlbumCopyProgress(total = input.size)
         val safeLabel = cleanVaultAlbumLabel(label).ifEmpty { t("Album copy", "Salinan album") }
         val group = VaultAlbumGroup(UUID.randomUUID().toString(), safeLabel)
         val key = vaultKey()
@@ -558,6 +621,7 @@ object VaultStore {
     fun setOriginalRemaining(context: Context, ids: Set<String>, remaining: Boolean) {
         if (ids.isEmpty()) return
         synchronized(lock) {
+            if (isDisabled(context)) return
             val items = list(context).map {
                 if (it.id in ids) it.copy(originalRemaining = remaining) else it
             }
@@ -567,6 +631,7 @@ object VaultStore {
 
     /** Hapus permanen dari vault (berkas + metadata). */
     fun delete(context: Context, item: VaultItem): Boolean = synchronized(lock) {
+        if (isDisabled(context)) return false
         runCatching {
             // Metadata dulu: bila saveMeta gagal, item masih utuh dan
             // bisa dicoba lagi. Berkas yatim sesudahnya tidak berbahaya.
@@ -676,9 +741,14 @@ object VaultStore {
      * vault sesudah salinan publik utuh. Jika metadata gagal, laporkan
      * salinan publik terbit tetapi item tetap ada di vault.
      */
-    internal fun restore(context: Context, item: VaultItem): VaultRestoreResult = synchronized(lock) {
+    internal fun restore(
+        context: Context,
+        requested: VaultItem,
+        destination: VaultRestoreDestination,
+    ): VaultRestoreResult = synchronized(lock) {
+        if (isDisabled(context)) return VaultRestoreResult.Failed
         val currentItems = runCatching { list(context) }.getOrElse { return VaultRestoreResult.Failed }
-        if (currentItems.none { it.id == item.id }) return VaultRestoreResult.Failed
+        val item = currentItems.singleOrNull { it.id == requested.id } ?: return VaultRestoreResult.Failed
         val resolver = context.contentResolver
         val collection = if (item.isVideo) {
             MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -698,7 +768,7 @@ object VaultStore {
             )
             put(
                 MediaStore.MediaColumns.RELATIVE_PATH,
-                if (item.isVideo) "Movies/Raya" else "Pictures/Raya",
+                destination.relativePath(item.isVideo),
             )
             if (item.dateMs > 0) {
                 put(MediaStore.MediaColumns.DATE_TAKEN, item.dateMs)
@@ -706,7 +776,18 @@ object VaultStore {
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = runCatching { resolver.insert(collection, values) }.getOrNull() ?: return VaultRestoreResult.Failed
+        fun confirmedLocation(pending: Int): Boolean = resolver.query(
+            uri,
+            arrayOf(MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.IS_PENDING),
+            null, null, null,
+        )?.use { data ->
+            data.moveToFirst() && !data.isNull(1) &&
+                destination.acceptsPath(data.getString(0), item.isVideo) && data.getInt(1) == pending
+        } == true
         try {
+            if (!confirmedLocation(pending = 1)) {
+                throw IOException("MediaStore restore destination unverified")
+            }
             val out = resolver.openOutputStream(uri)
                 ?: throw IOException("Tidak bisa menulis ke MediaStore")
             out.use { stream ->
@@ -716,7 +797,7 @@ object VaultStore {
             }
             values.clear()
             values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-            if (resolver.update(uri, values, null, null) <= 0) {
+            if (resolver.update(uri, values, null, null) <= 0 || !confirmedLocation(pending = 0)) {
                 throw IOException("MediaStore menolak menerbitkan salinan")
             }
         } catch (_: Exception) {
@@ -828,6 +909,7 @@ object VaultStore {
         password: String,
         input: InputStream,
     ): Pair<Int, Int>? = synchronized(lock) {
+        if (isDisabled(context)) return null
         // ZipInputStream hanya bisa maju; tampung entri item terenkripsi ke
         // berkas sementara di cache privat agar manifest/meta bisa
         // diverifikasi sebelum ada yang masuk vault.

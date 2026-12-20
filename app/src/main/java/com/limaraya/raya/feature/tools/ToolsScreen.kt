@@ -1,4 +1,13 @@
 package com.limaraya.raya.feature.tools
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalConfiguration
+import com.limaraya.raya.ui.components.NativeIconAction
+import com.limaraya.raya.ui.components.RayaDropdownMenu
+import com.limaraya.raya.ui.components.RayaDropdownMenuItem
+
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
@@ -77,6 +86,16 @@ private fun toolIcon(tool: ToolEntry): Int = when (tool) {
     ToolEntry.PrivacyScan -> R.drawable.ic_raya_shield_check_light
 }
 
+private enum class ToolSort {
+    Category, Name, Frequent, Manual;
+    val label: String get() = when (this) {
+        Category -> t("Category", "Kategori")
+        Name -> t("A–Z", "A–Z")
+        Frequent -> t("Most used", "Sering dipakai")
+        Manual -> t("Manual", "Manual")
+    }
+}
+
 @Composable
 fun ToolsScreen(
     vm: RayaViewModel,
@@ -96,26 +115,66 @@ fun ToolsScreen(
         if (!hasCopiedTone) showPaste = false
     }
 
-    val entries = remember(hasCopiedTone) {
-        listOf(ToolEntry.Collage, ToolEntry.Compress, ToolEntry.Cleanup,
-            ToolEntry.OrganizeFolders, ToolEntry.PrivacyScan) +
-            listOfNotNull(ToolEntry.PasteTone.takeIf { hasCopiedTone })
+    val context = LocalContext.current.applicationContext
+    val toolsPrefs = remember(context) { context.getSharedPreferences("raya_tools_layout", 0) }
+    var pinned by remember { mutableStateOf(toolsPrefs.getStringSet("pins", emptySet()).orEmpty().toSet()) }
+    var customOrder by remember {
+        mutableStateOf((toolsPrefs.getString("order", "").orEmpty().split(',').mapNotNull { key ->
+            ToolEntry.entries.firstOrNull { it.name == key }
+        } + ToolEntry.entries).distinct())
     }
+    var sort by remember { mutableStateOf(ToolSort.entries.firstOrNull { it.name == toolsPrefs.getString("sort", null) } ?: ToolSort.Category) }
+    var sortMenu by remember { mutableStateOf(false) }
+    var manage by remember { mutableStateOf<ToolEntry?>(null) }
+    var useCounts by remember { mutableStateOf(ToolEntry.entries.associateWith { toolsPrefs.getInt("use_${it.name}", 0) }) }
+    val entries = remember(hasCopiedTone, pinned, customOrder, sort, useCounts, prefs.settings.language) {
+        val visible = customOrder.filter { it != ToolEntry.PasteTone || hasCopiedTone }
+        val sorted = when (sort) {
+            ToolSort.Category -> visible.sortedWith(compareBy({ it.group.ordinal }, { it.ordinal }))
+            ToolSort.Name -> visible.sortedBy { it.title.lowercase() }
+            ToolSort.Frequent -> visible.sortedWith(compareByDescending<ToolEntry> { useCounts[it] ?: 0 }.thenBy { it.ordinal })
+            ToolSort.Manual -> visible
+        }
+        sorted.sortedByDescending { it.name in pinned }
+    }
+    val widthDp = LocalConfiguration.current.screenWidthDp
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        CenteredGalleryBar(highContrast = prefs.settings.highContrast) {
+        CenteredGalleryBar(
+            highContrast = prefs.settings.highContrast,
+            start = {
+                Box {
+                    NativeIconAction(R.drawable.ic_raya_sort_ascending_light, t("Sort tools", "Urutkan alat"), onClick = { sortMenu = true })
+                    RayaDropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        ToolSort.entries.forEach { option ->
+                            RayaDropdownMenuItem(text = { Text(if (option == sort) "✓  ${option.label}" else option.label) },
+                                onClick = {
+                                    sort = option; sortMenu = false
+                                    toolsPrefs.edit().putString("sort", option.name).apply()
+                                })
+                        }
+                    }
+                }
+            },
+        ) {
             Text(t("Tools", "Alat"), Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
+            columns = GridCells.Fixed(if (widthDp < 320 || prefs.settings.fontScale >= 1.6f) 1 else if (widthDp >= 840) 3 else 2),
+            modifier = Modifier.widthIn(max = 980.dp).fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 112.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(entries, key = { it.name }) { entry ->
-                ToolTile(entry, prefs.settings.haptics, prefs.settings.hapticIntensity) {
+                ToolTile(
+                    entry, prefs.settings.haptics, prefs.settings.hapticIntensity,
+                    pinned = entry.name in pinned, onManage = { manage = entry },
+                ) {
+                    val count = ((useCounts[entry] ?: 0) + 1).coerceAtMost(100000)
+                    useCounts = useCounts + (entry to count)
+                    toolsPrefs.edit().putInt("use_${entry.name}", count).apply()
                     when (entry) {
                         ToolEntry.PrivacyScan -> showPrivacy = true
                         ToolEntry.Compress -> showCompress = true
@@ -127,6 +186,39 @@ fun ToolsScreen(
                 }
             }
         }
+    }
+
+    manage?.let { entry ->
+        val peerGroup = customOrder.filter { (it.name in pinned) == (entry.name in pinned) && (it != ToolEntry.PasteTone || hasCopiedTone) }
+        val place = peerGroup.indexOf(entry)
+        fun move(offset: Int) {
+            val target = peerGroup.getOrNull(place + offset) ?: return
+            customOrder = customOrder.toMutableList().also { list ->
+                val old = list.indexOf(entry)
+                val other = list.indexOf(target)
+                list[old] = target
+                list[other] = entry
+            }
+            sort = ToolSort.Manual
+            toolsPrefs.edit().putString("sort", sort.name)
+                .putString("order", customOrder.joinToString(",") { tool -> tool.name }).apply()
+        }
+        AlertDialog(
+            onDismissRequest = { manage = null },
+            title = { Text(entry.title) },
+            text = {
+                Column {
+                    TextButton(onClick = {
+                        pinned = if (entry.name in pinned) pinned - entry.name else pinned + entry.name
+                        toolsPrefs.edit().putStringSet("pins", pinned).apply()
+                        manage = null
+                    }) { Text(if (entry.name in pinned) t("Unpin", "Lepas pin") else t("Pin to top", "Sematkan di atas")) }
+                    TextButton(enabled = place > 0, onClick = { move(-1) }) { Text(t("Move earlier", "Majukan")) }
+                    TextButton(enabled = place >= 0 && place < peerGroup.lastIndex, onClick = { move(1) }) { Text(t("Move later", "Mundurkan")) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { manage = null }) { Text(t("Done", "Selesai")) } },
+        )
     }
 
     if (showPaste && hasCopiedTone) {
@@ -156,11 +248,14 @@ fun ToolsScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ToolTile(
     entry: ToolEntry,
     hapticsEnabled: Boolean,
     hapticIntensity: Int,
+    pinned: Boolean,
+    onManage: () -> Unit,
     onClick: () -> Unit,
 ) {
     val interaction = remember(entry) { MutableInteractionSource() }
@@ -173,18 +268,26 @@ private fun ToolTile(
             .pressScale(interaction, pressedScale = 0.985f)
             .clip(shape).background(colors.surfaceVariant.copy(alpha = 0.33f))
             .border(1.dp, colors.onSurface.copy(alpha = 0.08f), shape)
-            .clickable(interactionSource = interaction, indication = ripple(), role = Role.Button) {
-                if (hapticsEnabled) haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = false))
-                onClick()
-            }
+            .combinedClickable(
+                interactionSource = interaction, indication = ripple(), role = Role.Button,
+                onLongClickLabel = t("Manage tool", "Atur alat"),
+                onLongClick = onManage,
+                onClick = {
+                    if (hapticsEnabled) haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = false))
+                    onClick()
+                },
+            )
             .padding(13.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            Modifier.size(33.dp).clip(RoundedCornerShape(10.dp)).background(colors.primary.copy(alpha = 0.11f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            RayaIcon(toolIcon(entry), null, Modifier.size(20.dp), tint = colors.primary)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Box(
+                Modifier.size(33.dp).clip(RoundedCornerShape(10.dp)).background(colors.primary.copy(alpha = 0.11f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                RayaIcon(toolIcon(entry), null, Modifier.size(20.dp), tint = colors.primary)
+            }
+            if (pinned) RayaIcon(R.drawable.ic_raya_push_pin_fill, t("Pinned", "Disematkan"), Modifier.size(17.dp), tint = colors.primary)
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(entry.title, style = MaterialTheme.typography.titleSmall,

@@ -12,6 +12,7 @@ class SmartReorganizeTest {
         assertEquals(OrganizeReason.SameAlbumName, only.reason)
         assertEquals(2, only.albumCount)
         assertEquals(listOf("a", "b"), only.keys)
+        assertEquals(listOf(OrganizeSource("Limaraya", "a"), OrganizeSource("limaraya", "b")), only.sources)
     }
 
     @Test fun sameFolderDoesNotCreateRedundantGroup() {
@@ -28,6 +29,8 @@ class SmartReorganizeTest {
         assertEquals(5_000, suggestions[0].keys.size)
         assertEquals(5_000, suggestions[1].keys.size)
         assertEquals(11, suggestions[1].albumCount)
+        assertEquals(listOf("0", "2"), suggestions[1].sources.map { it.coverKey })
+        assertEquals(listOf("1", "3"), suggestions[0].sources.map { it.coverKey })
     }
 
     @Test fun captureDatesGroupOnlyEnoughPicturesAcrossAlbums() {

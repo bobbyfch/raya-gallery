@@ -78,4 +78,16 @@ class SearchQueryTest {
         assertEquals(-1, fuzzyScore("xyz", "pantai.jpg"))
         assertEquals(0, fuzzyScore("", "pantai.jpg"))
     }
+
+    @Test
+    fun bilingualMediaTemplatesAndExplicitMetadataTokens() {
+        val english = parseQuery("screenshots last 7 days", now)
+        val indonesia = parseQuery("tangkapan layar 7 hari terakhir", now)
+        assertEquals(english, indonesia)
+        assertTrue(english.onlyScreenshot)
+        val mixed = parseQuery("video res:4k format:mp4 band", now)
+        assertTrue(mixed.only4k)
+        assertEquals(setOf("mp4"), mixed.extensions)
+        assertEquals(listOf("band"), mixed.terms)
+    }
 }

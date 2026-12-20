@@ -1,0 +1,52 @@
+package com.limaraya.raya.ui.theme
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.limaraya.raya.data.AccentMode
+import com.limaraya.raya.data.accentSeedArgb
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RayaPaletteTest {
+    @Test fun samudraKeepsTheBrandHueInLightModeAndReadsLegacyAlias() {
+        assertEquals(0xFF214A8EL, accentSeedArgb(AccentMode.Samudra, 0))
+        assertEquals(AccentMode.Samudra, AccentMode.fromStored("Limaraya"))
+        assertEquals(AccentMode.Rimba, AccentMode.fromStored("Olive"))
+        assertEquals(AccentMode.Delima, AccentMode.fromStored("Burgundy"))
+        assertEquals(0xFF214A8E.toInt(), rayaPresetColors(AccentMode.Samudra, 0, false, false).primary.toArgb())
+    }
+
+    @Test fun foregroundTokensReachAaAcrossPresetsAndExtremeCustomColors() {
+        val options = AccentMode.entries.flatMap { mode ->
+            if (mode == AccentMode.Kustom) {
+                listOf(0xFF000000L, 0xFFFFFFFFL, 0xFFFFFF00L, 0xFF0000FFL).map { mode to it }
+            } else listOf(mode to 0L)
+        }
+        for ((mode, argb) in options) {
+            for ((dark, oled) in listOf(false to false, true to false, true to true)) {
+                val scheme = rayaPresetColors(mode, argb, dark, oled)
+                if (oled) assertEquals(Color.Black, scheme.surface)
+                val pairs = listOf(
+                    scheme.onPrimary to scheme.primary,
+                    scheme.onSecondary to scheme.secondary,
+                    scheme.onTertiary to scheme.tertiary,
+                    scheme.onPrimaryContainer to scheme.primaryContainer,
+                    scheme.onSecondaryContainer to scheme.secondaryContainer,
+                    scheme.onTertiaryContainer to scheme.tertiaryContainer,
+                    scheme.onSurface to scheme.surfaceContainerHighest,
+                    scheme.onBackground to scheme.background,
+                    scheme.onSurfaceVariant to scheme.surfaceVariant,
+                    scheme.primary to scheme.surface,
+                    scheme.inversePrimary to scheme.inverseSurface,
+                    scheme.onError to scheme.error,
+                    scheme.onErrorContainer to scheme.errorContainer,
+                )
+                pairs.forEachIndexed { index, (foreground, background) ->
+                    val contrast = contrastRatio(foreground, background)
+                    assertTrue("$mode/$argb dark=$dark oled=$oled, pair $index: $contrast", contrast >= 4.5f)
+                }
+            }
+        }
+    }
+}

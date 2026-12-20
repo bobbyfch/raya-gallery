@@ -16,6 +16,8 @@ data class ParsedQuery(
     val toMs: Long? = null,
     val minSize: Long? = null,
     val maxSize: Long? = null,
+    val extensions: Set<String> = emptySet(),
+    val only4k: Boolean = false,
 )
 
 private val sizeRegex =
@@ -35,6 +37,13 @@ fun parseQuery(raw: String, nowMs: Long = System.currentTimeMillis()): ParsedQue
         cal.add(Calendar.DAY_OF_YEAR, offsetDays)
         return cal.timeInMillis
     }
+
+    // Explicit tokens do not match random filenames or silently change a free-text query.
+    val format = Regex("""(?i)\bformat:([a-z0-9]{2,8})\b""")
+    val extensions = format.findAll(q).map { it.groupValues[1] }.toSet()
+    if (extensions.isNotEmpty()) { result = result.copy(extensions = extensions); q = format.replace(q, " ") }
+    val fourK = Regex("""(?i)\bres:4k\b""")
+    if (fourK.containsMatchIn(q)) { result = result.copy(only4k = true); q = fourK.replace(q, " ") }
 
     // Ukuran: >50mb, <10 mb, lebih besar 50mb, di atas 1gb, 50mb (dianggap >)
     sizeRegex.find(q)?.let { m ->
@@ -56,6 +65,12 @@ fun parseQuery(raw: String, nowMs: Long = System.currentTimeMillis()): ParsedQue
 
     // Frasa tanggal (yang lebih spesifik dulu).
     val datePhrases: List<Pair<String, Pair<Long, Long>>> = listOf(
+        "last 7 days" to (nowMs - 7 * day to nowMs),
+        "7 hari terakhir" to (nowMs - 7 * day to nowMs),
+        "last week" to (nowMs - 14 * day to nowMs - 7 * day - 1),
+        "this week" to (nowMs - 7 * day to nowMs),
+        "yesterday" to (startOfDay(-1) to startOfDay(0) - 1),
+        "today" to (startOfDay(0) to nowMs),
         "hari ini" to (startOfDay(0) to nowMs),
         "kemarin" to (startOfDay(-1) to startOfDay(0) - 1),
         "minggu ini" to (nowMs - 7 * day to nowMs),
@@ -112,6 +127,9 @@ fun parseQuery(raw: String, nowMs: Long = System.currentTimeMillis()): ParsedQue
         }
     }
 
+    q = q.replace(Regex("""\b(?:photos?|pictures?)\b"""), "foto")
+        .replace(Regex("""\bvideos\b"""), "video")
+        .replace(Regex("""\b(?:screenshots|tangkapan layar)\b"""), "screenshot")
     // Jenis media.
     if (" screenshot " in q || " ss " in q) {
         result = result.copy(onlyScreenshot = true)
@@ -161,19 +179,23 @@ fun fuzzyScore(term: String, target: String): Int {
     return if (ti == t.length) score else -1
 }
 
+internal fun matchesSearchFilters(item: MediaItem, parsed: ParsedQuery): Boolean =
+    (!parsed.onlyVideo || item.isVideo) &&
+        (!parsed.onlyPhoto || !item.isVideo) &&
+        (!parsed.onlyScreenshot || item.isScreenshot) &&
+        (!parsed.onlyGif || item.isGif) &&
+        (parsed.extensions.isEmpty() || item.formatExt.lowercase() in parsed.extensions) &&
+        (!parsed.only4k || item.isVideo &&
+            maxOf(item.width, item.height) >= 3840 && minOf(item.width, item.height) >= 2160) &&
+        (parsed.fromMs == null || item.sortTimeMs >= parsed.fromMs) &&
+        (parsed.toMs == null || item.sortTimeMs <= parsed.toMs) &&
+        (parsed.minSize == null || item.sizeBytes >= parsed.minSize) &&
+        (parsed.maxSize == null || item.sizeBytes <= parsed.maxSize)
+
 fun searchMedia(items: List<MediaItem>, raw: String, fuzzy: Boolean = true): List<MediaItem> {
     if (raw.isBlank()) return emptyList()
     val parsed = parseQuery(raw)
-    val filtered = items.filter { item ->
-        (!parsed.onlyVideo || item.isVideo) &&
-            (!parsed.onlyPhoto || !item.isVideo) &&
-            (!parsed.onlyScreenshot || item.isScreenshot) &&
-            (!parsed.onlyGif || item.isGif) &&
-            (parsed.fromMs == null || item.sortTimeMs >= parsed.fromMs) &&
-            (parsed.toMs == null || item.sortTimeMs <= parsed.toMs) &&
-            (parsed.minSize == null || item.sizeBytes >= parsed.minSize) &&
-            (parsed.maxSize == null || item.sizeBytes <= parsed.maxSize)
-    }
+    val filtered = items.filter { matchesSearchFilters(it, parsed) }
     if (parsed.terms.isEmpty()) {
         return filtered.sortedByDescending { it.sortTimeMs }
     }
