@@ -22,8 +22,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.limaraya.raya.ui.components.RayaDropdownMenu
+import com.limaraya.raya.ui.components.RayaDropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -89,20 +89,20 @@ private fun SmartAlbumMenu(
     onDelete: () -> Unit,
     onSlideshow: (() -> Unit)? = null,
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(
+    RayaDropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        RayaDropdownMenuItem(
             text = { Text(t("Edit automatic collection", "Edit koleksi otomatis")) },
             leadingIcon = { RayaIcon(R.drawable.ic_raya_dots_three_light, null) },
             onClick = { onDismiss(); onEdit() },
         )
         if (onSlideshow != null) {
-            DropdownMenuItem(
+            RayaDropdownMenuItem(
                 text = { Text(t("Slideshow", "Tayangan foto")) },
                 leadingIcon = { RayaIcon(R.drawable.ic_slideshow, null) },
                 onClick = { onDismiss(); onSlideshow() },
             )
         }
-        DropdownMenuItem(
+        RayaDropdownMenuItem(
             text = { Text(t("Delete collection", "Hapus koleksi")) },
             leadingIcon = { RayaIcon(R.drawable.ic_raya_trash_regular, null) },
             onClick = { onDismiss(); onDelete() },

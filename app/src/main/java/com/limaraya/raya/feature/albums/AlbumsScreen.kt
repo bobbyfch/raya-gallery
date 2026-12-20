@@ -1,9 +1,7 @@
 package com.limaraya.raya.feature.albums
 
 import com.limaraya.raya.ui.components.GalleryLoading
-import com.limaraya.raya.ui.components.GlassSurface
-import com.limaraya.raya.ui.components.rememberBackdropState
-import com.limaraya.raya.ui.components.backdropSource
+import com.limaraya.raya.ui.components.CenteredGalleryBar
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.ui.layout.onSizeChanged
@@ -31,7 +29,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -42,8 +39,8 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.limaraya.raya.ui.components.RayaDropdownMenu
+import com.limaraya.raya.ui.components.RayaDropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -217,7 +214,6 @@ fun AlbumsScreen(
             if (commit && target != null) move(id, target, section)
         }
 
-        val topBackdrop = rememberBackdropState()
         val header = rememberHeaderScrollState()
         val refreshState = rememberPullToRefreshState()
         var topPx by remember { mutableStateOf(0) }
@@ -228,7 +224,7 @@ fun AlbumsScreen(
                 GalleryLoading(Modifier.fillMaxSize().padding(top = topGap, bottom = 104.dp),
                     t("Loading albums", "Memuat album"))
             } else PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh,
-                modifier = Modifier.fillMaxSize().backdropSource(topBackdrop), state = refreshState,
+                modifier = Modifier.fillMaxSize(), state = refreshState,
                 indicator = { PullToRefreshDefaults.Indicator(refreshState, refreshing,
                     Modifier.align(Alignment.TopCenter).padding(top = topGap)) },
             ) {
@@ -301,33 +297,26 @@ fun AlbumsScreen(
                 }
             }
             ScrollAwayHeader(header, forceVisible = coldLoading || dragPoint != null) {
-                GlassSurface(
-                    modifier = Modifier.fillMaxWidth().onSizeChanged { topPx = it.height },
-                    cornerRadius = 0.dp, contentPadding = 4.dp, elevation = 0.dp, softEdge = true,
-                    backdrop = topBackdrop.takeUnless { prefs.settings.highContrast },
-                    solid = prefs.settings.highContrast,
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                Box(Modifier.fillMaxWidth().onSizeChanged { topPx = it.height }) {
+                    CenteredGalleryBar(
+                        start = {
+                            AlbumSortMenu(
+                                selected = prefs.albumSort,
+                                onSelect = { sort -> vm.updatePrefs { it.setAlbumSort(sort) } },
+                                onOrganize = { organizerTarget = null; organizingFolders = true },
+                            )
+                        },
+                        end = {
+                            IconButton(onClick = { creatingDeviceAlbum = true }) {
+                                RayaIcon(R.drawable.ic_raya_plus_light, t("New album", "Album baru"))
+                            }
+                        },
                     ) {
-                        Text(
-                            t("Albums", "Album"),
-                            Modifier.weight(1f).semantics { heading() },
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        AlbumSortMenu(
-                            selected = prefs.albumSort,
-                            onSelect = { sort -> vm.updatePrefs { it.setAlbumSort(sort) } },
-                            onOrganize = { organizerTarget = null; organizingFolders = true },
-                        )
-                        IconButton(onClick = { creatingDeviceAlbum = true }) {
-                            RayaIcon(R.drawable.ic_raya_plus_light, t("New album", "Album baru"))
-                        }
+                        Text(t("Albums", "Album"), Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-
             }
         }
     }
@@ -368,8 +357,8 @@ private fun AlbumSortMenu(selected: AlbumSort, onSelect: (AlbumSort) -> Unit, on
         IconButton(onClick = { expanded = true }, modifier = Modifier.size(48.dp)) {
             RayaIcon(R.drawable.ic_raya_sort_ascending_light, t("Album options", "Opsi album"))
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
+        RayaDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            RayaDropdownMenuItem(
                 text = { Text(t("Organize folders", "Rapikan folder")) },
                 leadingIcon = { RayaIcon(R.drawable.ic_native_move, null) },
                 onClick = { expanded = false; onOrganize() },
@@ -378,7 +367,7 @@ private fun AlbumSortMenu(selected: AlbumSort, onSelect: (AlbumSort) -> Unit, on
             Text(t("Sort folders", "Urutkan folder"), Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.labelMedium)
             AlbumSort.entries.forEach { sort ->
-                DropdownMenuItem(
+                RayaDropdownMenuItem(
                     text = { Text(sort.label) },
                     trailingIcon = if (sort == selected) {
                         { RayaIcon(R.drawable.ic_raya_check_regular, t("Selected", "Terpilih")) }
@@ -517,30 +506,30 @@ private fun AlbumCell(
                 }
             }
             Box(Modifier.align(Alignment.TopStart)) {
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
+                RayaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    RayaDropdownMenuItem(
                         text = { Text(togglePinLabel) },
                         leadingIcon = { RayaIcon(R.drawable.ic_raya_push_pin_fill, null) },
                         onClick = { onTogglePin(id); menu = false },
                     )
-                    DropdownMenuItem(
+                    RayaDropdownMenuItem(
                         text = { Text(toggleHideLabel) },
                         leadingIcon = { RayaIcon(R.drawable.ic_visibility_off, null) },
                         onClick = { onToggleHide(id); menu = false },
                     )
                     if (onAddAlbumToVault != null && album.items.isNotEmpty()) {
-                        DropdownMenuItem(
+                        RayaDropdownMenuItem(
                             text = { Text(vaultLabel) },
                             leadingIcon = { RayaIcon(R.drawable.ic_shield, null) },
                             onClick = { menu = false; onAddAlbumToVault(album) },
                         )
                     }
                     if (reorder != null && earlier != null) {
-                        DropdownMenuItem(text = { Text(earlierLabel) },
+                        RayaDropdownMenuItem(text = { Text(earlierLabel) },
                             onClick = { reorder.move(id, earlier, reorder.ids); menu = false })
                     }
                     if (reorder != null && later != null) {
-                        DropdownMenuItem(text = { Text(laterLabel) },
+                        RayaDropdownMenuItem(text = { Text(laterLabel) },
                             onClick = { reorder.move(id, later, reorder.ids); menu = false })
                     }
                 }
@@ -611,14 +600,14 @@ fun AlbumDetailScreen(
                     IconButton(onClick = { showAlbumActions = true }) {
                         RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Album actions", "Aksi album"))
                     }
-                    DropdownMenu(expanded = showAlbumActions, onDismissRequest = { showAlbumActions = false }) {
-                        DropdownMenuItem(
+                    RayaDropdownMenu(expanded = showAlbumActions, onDismissRequest = { showAlbumActions = false }) {
+                        RayaDropdownMenuItem(
                             text = { Text(t("Play slideshow", "Putar tayangan")) },
                             leadingIcon = { RayaIcon(R.drawable.ic_slideshow, null) },
                             onClick = { showAlbumActions = false; onSlideshow(items) },
                         )
                         if (photos.size >= 2) {
-                            DropdownMenuItem(
+                            RayaDropdownMenuItem(
                                 text = { Text(t("Make collage", "Buat kolase")) },
                                 leadingIcon = { RayaIcon(R.drawable.ic_dashboard, null) },
                                 onClick = { showAlbumActions = false; onCollage(photos) },
@@ -726,10 +715,7 @@ fun AlbumDetailScreen(
                 },
                 hapticsEnabled = prefs.settings.haptics,
                 hapticIntensity = prefs.settings.hapticIntensity,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
     }
@@ -875,10 +861,7 @@ fun TrashScreen(
                 },
                 hapticsEnabled = prefs.settings.haptics,
                 hapticIntensity = prefs.settings.hapticIntensity,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
     }

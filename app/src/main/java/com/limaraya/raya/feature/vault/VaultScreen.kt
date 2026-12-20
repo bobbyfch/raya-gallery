@@ -47,8 +47,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.limaraya.raya.ui.components.RayaDropdownMenu
+import com.limaraya.raya.ui.components.RayaDropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -552,19 +552,19 @@ fun VaultScreen(
                                 t("Vault menu", "Menu vault"),
                             )
                         }
-                        DropdownMenu(
+                        RayaDropdownMenu(
                             expanded = menuOpen,
                             onDismissRequest = { menuOpen = false },
                         ) {
-                            DropdownMenuItem(
+                            RayaDropdownMenuItem(
                                 text = { Text(t("Add from library", "Tambah dari library")) },
                                 onClick = { menuOpen = false; showPicker = true },
                             )
-                            DropdownMenuItem(
+                            RayaDropdownMenuItem(
                                 text = { Text(t("Export vault (.rayavault)", "Ekspor vault (.rayavault)")) },
                                 onClick = { menuOpen = false; showExportDialog = true },
                             )
-                            DropdownMenuItem(
+                            RayaDropdownMenuItem(
                                 text = { Text(t("Import vault", "Impor vault")) },
                                 onClick = {
                                     menuOpen = false
@@ -572,11 +572,11 @@ fun VaultScreen(
                                     importLauncher.launch(arrayOf("*/*"))
                                 },
                             )
-                            DropdownMenuItem(
+                            RayaDropdownMenuItem(
                                 text = { Text(t("Change PIN", "Ganti PIN")) },
                                 onClick = { menuOpen = false; showChangePinDialog = true },
                             )
-                            DropdownMenuItem(
+                            RayaDropdownMenuItem(
                                 text = { Text(t("Lock now", "Kunci sekarang")) },
                                 onClick = {
                                     menuOpen = false

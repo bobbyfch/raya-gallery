@@ -1,5 +1,11 @@
 # Changelog
 
+## Nightly · Solid chrome and adaptive photo canvas
+
+- Raya and Albums use centered titles and solid, scroll-away headers. Search or sort is on the left; view options or New Album is on the right. Navigation and selection are docked, without background capture or blur.
+- The viewer docks controls at the edges. Light mode uses white around fitted media. Immersive mode and photo zoom use black; pinch back to fit restores the theme.
+- Selection, Albums, editor, viewer, You, and Vault share a compact rounded menu.
+
 ## Nightly · Photo editor workspace
 
 - Filter opens the full catalog. Recommendations are optional; brand browsing and code search are direct actions.

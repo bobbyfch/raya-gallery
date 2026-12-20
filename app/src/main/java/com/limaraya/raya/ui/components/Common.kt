@@ -1,6 +1,5 @@
 package com.limaraya.raya.ui.components
 
-import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
@@ -9,53 +8,25 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.ui.theme.LocalMotionMode
 import kotlin.math.cos
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Ikon Material Symbols subset (vector drawable lokal, tanpa library ikon). */
@@ -72,175 +43,6 @@ fun RayaIcon(
         modifier = modifier,
         tint = tint,
     )
-}
-
-/**
- * State backdrop-blur untuk bar melayang (liquid glass / frosted acrylic).
- *
- * Cara kerja jujur tanpa library: konten di belakang bar direkam ke
- * [GraphicsLayer] HANYA pada strip sebesar bar (sepertiga resolusi),
- * lalu bar menggambar layer itu dengan RenderEffect blur (API 31+)
- * di bawah tint translusen. Rekaman strip + resolusi rendah menjaga
- * scroll grid 4.800 item tetap ringan: yang diraster hanya area bar,
- * bukan seluruh layar, dan blur hanya di bar, bukan per sel.
- * Di bawah API 31 tidak ada RenderEffect: fallback tint translusen
- * lebih pekat (minSdk 30).
- */
-class BackdropState internal constructor(val layer: GraphicsLayer) {
-    /** Posisi sumber (konten) di jendela, px. */
-    var sourcePos: Offset = Offset.Zero
-
-    /** Posisi + ukuran bar di jendela, px. */
-    var barPos: Offset = Offset.Zero
-    var barSize: IntSize = IntSize.Zero
-
-    /** Naik tiap konten sumber digambar ulang; bar membaca ini di fase
-     *  draw agar ikut menggambar ulang saat grid scroll di belakangnya. */
-    var frame by mutableIntStateOf(0)
-        internal set
-
-    val blurSupported: Boolean get() = Build.VERSION.SDK_INT >= 31
-}
-
-@Composable
-fun rememberBackdropState(): BackdropState {
-    val layer = rememberGraphicsLayer()
-    return remember(layer) { BackdropState(layer) }
-}
-
-/** Tandai konten yang jadi sumber blur bar di atasnya. */
-fun Modifier.backdropSource(state: BackdropState): Modifier = this
-    .onGloballyPositioned { state.sourcePos = it.positionInWindow() }
-    .drawWithContent {
-        if (state.blurSupported && state.barSize.width > 0) {
-            val rel = state.barPos - state.sourcePos
-            val scale = 1f / 3f
-            val w = (state.barSize.width * scale).roundToInt().coerceAtLeast(1)
-            val h = (state.barSize.height * scale).roundToInt().coerceAtLeast(1)
-            state.layer.record(IntSize(w, h)) {
-                withTransform({
-                    scale(scale, scale, pivot = Offset.Zero)
-                    translate(-rel.x, -rel.y)
-                }) {
-                    this@drawWithContent.drawContent()
-                }
-            }
-            state.frame++
-        }
-        drawContent()
-    }
-
-/** Laporkan geometri bar ke [BackdropState] (dipakai GlassSurface). */
-private fun Modifier.backdropBar(state: BackdropState): Modifier =
-    onGloballyPositioned {
-        state.barPos = it.positionInWindow()
-        state.barSize = it.size
-    }
-
-/**
- * Material navigasi Android; backdrop
- * blur bila [backdrop] diberikan dan API mendukung, tint
- * translusen, highlight tepi atas tipis, border terang, bayangan
- * lembut. Tanpa backdrop: translucency rapi seperti sebelumnya.
- */
-@Composable
-fun GlassSurface(
-    modifier: Modifier = Modifier,
-    cornerRadius: Dp = 28.dp,
-    backdrop: BackdropState? = null,
-    contentPadding: Dp = 6.dp,
-    materialColor: Color? = null,
-    solid: Boolean = false,
-    elevation: Dp = 14.dp,
-    softEdge: Boolean = false,
-    showOutline: Boolean = !softEdge,
-    content: @Composable () -> Unit,
-) {
-    val surface = materialColor ?: MaterialTheme.colorScheme.surface
-    val dark = surface.luminance() < 0.5f
-    val shape = RoundedCornerShape(cornerRadius)
-    val useBlur = !solid && backdrop != null && backdrop.blurSupported
-    Box(
-        modifier
-            .then(if (backdrop != null) Modifier.backdropBar(backdrop) else Modifier)
-            .shadow(elevation, shape, clip = false)
-            .clip(shape)
-            .then(
-                if (useBlur) {
-                    Modifier.drawBehind {
-                        // Only the material fades, never the icons or text.
-                        val canvas = drawContext.canvas
-                        if (softEdge) canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint())
-                        // Baca frame di fase draw: bar menggambar ulang
-                        // mengikuti konten yang scroll di belakangnya.
-                        @Suppress("UNUSED_EXPRESSION")
-                        backdrop.frame
-                        val layer = backdrop.layer
-                        if (layer.size.width > 0) {
-                            layer.renderEffect = BlurEffect(
-                                radiusX = 28f, radiusY = 28f,
-                                edgeTreatment = TileMode.Clamp,
-                            )
-                            withTransform({
-                                scale(3f, 3f, pivot = Offset.Zero)
-                            }) {
-                                drawLayer(layer)
-                            }
-                        }
-                        drawRect(
-                            surface.copy(alpha = if (dark) 0.52f else 0.58f),
-                        )
-                        // Highlight tepi atas: gradasi putih tipis.
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(
-                                        alpha = if (dark) 0.10f else 0.35f,
-                                    ),
-                                    Color.Transparent,
-                                ),
-                                startY = 0f,
-                                endY = size.height * 0.45f,
-                            ),
-                            size = Size(size.width, size.height * 0.45f),
-                        )
-                        if (softEdge) {
-                            drawRect(
-                                Brush.verticalGradient(
-                                    0f to Color.White, .86f to Color.White, 1f to Color.Transparent,
-                                    endY = size.height,
-                                ),
-                                blendMode = BlendMode.DstIn,
-                            )
-                            canvas.restore()
-                        }
-                    }
-                } else if (softEdge && !solid) {
-                    Modifier.background(
-                        Brush.verticalGradient(
-                            0f to surface, .85f to surface.copy(alpha = .96f), 1f to Color.Transparent,
-                        ),
-                    )
-                } else {
-                    Modifier.background(
-                        Brush.verticalGradient(listOf(
-                            surface.copy(alpha = if (solid) 1f else .96f),
-                            surface.copy(alpha = if (solid) 1f else .84f),
-                        )),
-                    )
-                },
-            )
-            .then(if (!showOutline) Modifier else Modifier.border(
-                1.dp,
-                if (dark) Color.White.copy(alpha = 0.16f)
-                else Color.White.copy(alpha = 0.70f),
-                shape,
-            ))
-            .padding(contentPadding)
-            .padding(bottom = if (softEdge && !solid) 8.dp else 0.dp),
-    ) {
-        content()
-    }
 }
 
 /** Spesifikasi gerak mengikuti mode gerak pengguna + reduce-motion sistem
@@ -276,9 +78,6 @@ fun Modifier.pressScale(
         scaleY = scale
     }
 }
-
-private fun Color.luminance(): Float =
-    0.2126f * red + 0.7152f * green + 0.0722f * blue
 
 /** A quiet, theme-tinted version of the five-petal launcher silhouette. */
 @Composable

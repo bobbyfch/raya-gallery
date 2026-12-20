@@ -26,7 +26,7 @@ Gallery lain terbelah tiga kubu, masing-masing mengorbankan sesuatu:
 **Jalan tengah Raya:** rasa Google Photos (motion, gesture, search yang pintar),
 privasi Fossify (pemrosesan lokal, tanpa akun), kelengkapan ReFra/Aves
 (editor, vault, metadata), dalam ukuran Iris ke bawah (target ≤6 MB), dengan
-identitas visual Limaraya (bunga lima kelopak, corak ASEAN, liquid glass).
+identitas visual Limaraya (bunga lima kelopak dan aksen biru). Bar navigasi dan aksi memakai permukaan solid.
 AI dan sync adalah **paket opsional terpisah**, bukan beban APK inti.
 
 Prinsip penapis setiap fitur:
@@ -50,12 +50,13 @@ Adaptasi orisinal saja — tidak menyalin kode/aset siapa pun.
 
 Pola platform yang diadopsi: Google Photos (selection mode
 menggantikan chrome bawah, detail sheet geser naik, motion
-shared-element) dan iOS Photos/liquid glass (bar melayang frosted,
-indikator pill bergeser). Benang merah Raya: 4 menu jelas, selection
+shared-element) dan navigasi berlabel dengan indikator aktif yang bergeser. Benang merah Raya: 4 menu jelas, selection
 morph satu bar, detail berkelompok, editor non-destruktif, motion
 spring halus. Ditolak tetap: cloud/server dan akun; jaringan dipakai updater GitHub.
 
 ## Arsip keputusan pengembangan 0.4.0
+
+Catatan: bar blur pada gelombang lama di bawah sudah diganti bar solid pada Nightly 20 Des 2026.
 
 Keputusan 19 Des 2026: basis versi naik ke **0.4.0 / versionCode
 400** mulai gelombang 1; rencana lama "v0.4 Pintar (AI opsional)"

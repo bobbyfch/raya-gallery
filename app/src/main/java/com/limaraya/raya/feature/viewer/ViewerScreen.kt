@@ -1,5 +1,10 @@
 package com.limaraya.raya.feature.viewer
 
+import androidx.compose.material3.HorizontalDivider
+import com.limaraya.raya.data.ThemeMode
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.graphics.toArgb
 import com.limaraya.raya.ui.theme.LocalMotionMode
 import com.limaraya.raya.ui.components.motionSpec
 import com.limaraya.raya.data.t
@@ -44,8 +49,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.limaraya.raya.ui.components.RayaDropdownMenu
+import com.limaraya.raya.ui.components.RayaDropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -115,7 +120,6 @@ import com.limaraya.raya.data.pinchZoomOffset
 import com.limaraya.raya.data.videoPosterSharedElementEnabled
 import com.limaraya.raya.data.viewerSharedElementEnabled
 import com.limaraya.raya.data.zoomOffsetForTap
-import com.limaraya.raya.ui.components.GlassSurface
 import com.limaraya.raya.feature.tools.CompressPhotoDialog
 import com.limaraya.raya.feature.video.VideoEditorDialog
 import com.limaraya.raya.data.MotionMode
@@ -181,6 +185,25 @@ fun ViewerScreen(
             ?: liveTrashed.firstOrNull { it.key == snapshotCurrent.key }
             ?: snapshotCurrent
     }
+    val darkTheme = when (prefs.themeMode) {
+        ThemeMode.Sistem -> isSystemInDarkTheme()
+        ThemeMode.Terang -> false
+        ThemeMode.Gelap, ThemeMode.Amoled -> true
+    }
+    val blackStage = !chromeVisible || zoomed
+    val stageColor = when {
+        blackStage -> Color.Black
+        darkTheme -> MaterialTheme.colorScheme.background
+        else -> Color.White
+    }
+    val chromeInk = if (blackStage) Color.White else MaterialTheme.colorScheme.onSurface
+    val chromeEdge = if (blackStage) Color.White.copy(alpha = 0.16f) else MaterialTheme.colorScheme.outlineVariant
+    val appearanceLightBars = !darkTheme && !blackStage
+    var topChromePx by remember { mutableIntStateOf(0) }
+    var bottomChromePx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val fittedTop = with(density) { topChromePx.toDp() }
+    val fittedBottom = with(density) { bottomChromePx.toDp() }
     // Pindah halaman (filmstrip/geser) selalu melepas kunci zoom;
     // dulu zoomed bisa nyangkut true dan pager tidak bisa digeser.
     LaunchedEffect(pagerState.currentPage) { zoomed = false }
@@ -213,9 +236,11 @@ fun ViewerScreen(
 
     // Sembunyikan system bar saat chrome disembunyikan.
     val activity = context as? Activity
-    LaunchedEffect(chromeVisible) {
+    LaunchedEffect(chromeVisible, appearanceLightBars) {
         val window = activity?.window ?: return@LaunchedEffect
         val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = appearanceLightBars
+        controller.isAppearanceLightNavigationBars = appearanceLightBars
         if (chromeVisible) {
             controller.show(WindowInsetsCompat.Type.systemBars())
         } else {
@@ -224,11 +249,15 @@ fun ViewerScreen(
             controller.hide(WindowInsetsCompat.Type.systemBars())
         }
     }
-    DisposableEffect(Unit) {
+    DisposableEffect(activity) {
+        val window = activity?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        val previousStatusAppearance = controller?.isAppearanceLightStatusBars
+        val previousNavAppearance = controller?.isAppearanceLightNavigationBars
         onDispose {
-            val window = activity?.window ?: return@onDispose
-            WindowCompat.getInsetsController(window, window.decorView)
-                .show(WindowInsetsCompat.Type.systemBars())
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+            if (previousStatusAppearance != null) controller?.isAppearanceLightStatusBars = previousStatusAppearance
+            if (previousNavAppearance != null) controller?.isAppearanceLightNavigationBars = previousNavAppearance
             vm.pipVideo = null
         }
     }
@@ -270,7 +299,7 @@ fun ViewerScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = bgAlpha)),
+            .background(stageColor.copy(alpha = bgAlpha)),
     ) {
         Box(
             Modifier
@@ -287,7 +316,10 @@ fun ViewerScreen(
         ) {
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(
+                    if (chromeVisible && !current.isVideo) Modifier.padding(top = fittedTop, bottom = fittedBottom)
+                    else Modifier,
+                ),
                 userScrollEnabled = !zoomed,
                 key = { items[it].key },
                 beyondViewportPageCount = 1,
@@ -343,6 +375,9 @@ fun ViewerScreen(
                         item = item,
                         isCurrent = isCurrent && showVideoEditor == null,
                         chromeVisible = chromeVisible,
+                        controlsInset = fittedBottom,
+                        stageColor = stageColor,
+                        chromeInk = chromeInk,
                         onTap = { chromeVisible = !chromeVisible },
                         modifier = sharedModifier,
                     )
@@ -404,7 +439,8 @@ fun ViewerScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.86f))
+                    .background(stageColor)
+                    .onSizeChanged { topChromePx = it.height }
                     .statusBarsPadding()
                     .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -413,13 +449,13 @@ fun ViewerScreen(
                     RayaIcon(
                         R.drawable.ic_raya_arrow_left_regular,
                         contentDescription = t("Back", "Kembali"),
-                        tint = Color.White,
+                        tint = chromeInk,
                     )
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
                         current.name,
-                        color = Color.White,
+                        color = chromeInk,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -428,7 +464,7 @@ fun ViewerScreen(
                         fullDateLabel(current.sortTimeMs),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        color = Color.White.copy(alpha = 0.75f),
+                        color = chromeInk.copy(alpha = 0.75f),
                         fontSize = 12.sp,
                     )
                 }
@@ -447,7 +483,7 @@ fun ViewerScreen(
                             } else {
                                 t("Add to favorites", "Tambah ke favorit")
                             },
-                            tint = if (favorite) Color(0xFFFF91B9) else Color.White,
+                            tint = if (favorite) if (appearanceLightBars) Color(0xFFA92555) else Color(0xFFFF91B9) else chromeInk,
                         )
                     }
                 }
@@ -456,15 +492,15 @@ fun ViewerScreen(
                         RayaIcon(
                             R.drawable.ic_raya_dots_three_vertical_light,
                             contentDescription = t("More options", "Opsi lain"),
-                            tint = Color.White,
+                            tint = chromeInk,
                         )
                     }
-                    DropdownMenu(
+                    RayaDropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
                     ) {
                         if (!current.isVideo && !current.trashed) {
-                            DropdownMenuItem(
+                            RayaDropdownMenuItem(
                                 text = { Text(t("Edit photo", "Edit foto")) },
                                 leadingIcon = {
                                     RayaIcon(
@@ -481,7 +517,7 @@ fun ViewerScreen(
                             )
                         }
                         if (!current.isVideo) {
-                            DropdownMenuItem(
+                            RayaDropdownMenuItem(
                                 text = { Text(t("Set as wallpaper", "Jadikan wallpaper")) },
                                 leadingIcon = {
                                     RayaIcon(
@@ -497,13 +533,13 @@ fun ViewerScreen(
                             )
                         }
                         if (!current.isVideo && !current.trashed) {
-                            DropdownMenuItem(
+                            RayaDropdownMenuItem(
                                 text = { Text(t("Compress photo", "Kompres foto")) },
                                 leadingIcon = { RayaIcon(R.drawable.ic_raya_arrows_in_light, null, Modifier.size(20.dp)) },
                                 onClick = { showMenu = false; showCompress = current },
                             )
                         }
-                        DropdownMenuItem(
+                        RayaDropdownMenuItem(
                             text = { Text(t("Open with another app", "Buka dengan aplikasi lain")) },
                             leadingIcon = {
                                 RayaIcon(
@@ -517,7 +553,7 @@ fun ViewerScreen(
                                 openWith(context, current)
                             },
                         )
-                        DropdownMenuItem(
+                        RayaDropdownMenuItem(
                             text = { Text(t("Info & privacy traces", "Info & jejak privasi")) },
                             leadingIcon = {
                                 RayaIcon(
@@ -548,8 +584,9 @@ fun ViewerScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(bottom = 10.dp),
+                    .background(stageColor)
+                    .onSizeChanged { bottomChromePx = it.height }
+                    .navigationBarsPadding(),
             ) {
                 if (prefs.settings.showFilmstrip) Filmstrip(
                     items = items,
@@ -558,12 +595,9 @@ fun ViewerScreen(
                         scope.launch { pagerState.animateScrollToPage(index) }
                     },
                 )
-                Spacer(Modifier.height(10.dp))
-                GlassSurface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    cornerRadius = 30.dp,
+                HorizontalDivider(color = chromeEdge)
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalContentColor provides chromeInk,
                 ) {
                     Row(
                         Modifier.fillMaxWidth(),
@@ -660,7 +694,7 @@ private fun ViewerAction(
     label: String,
     modifier: Modifier,
     actionLabel: String = label,
-    tint: Color = MaterialTheme.colorScheme.onSurface,
+    tint: Color = androidx.compose.material3.LocalContentColor.current,
     onClick: () -> Unit,
 ) {
     val interaction = remember(label) {
@@ -1162,6 +1196,9 @@ private fun VideoPage(
     item: MediaItem,
     isCurrent: Boolean,
     chromeVisible: Boolean,
+    controlsInset: androidx.compose.ui.unit.Dp,
+    stageColor: Color,
+    chromeInk: Color,
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1389,17 +1426,20 @@ private fun VideoPage(
                     PlayerView(ctx).apply {
                         this.player = player
                         useController = false
-                        setBackgroundColor(android.graphics.Color.BLACK)
                     }
                 },
-                update = { view -> view.player = player },
+                update = { view ->
+                    view.setBackgroundColor(stageColor.toArgb())
+                    view.setShutterBackgroundColor(stageColor.toArgb())
+                    view.player = player
+                },
                 onRelease = { view -> view.player = null },
                 modifier = Modifier.fillMaxSize(),
             )
             playerError?.let { message ->
                 Text(
                     message,
-                    color = Color.White,
+                    color = chromeInk,
                     modifier = Modifier.padding(32.dp),
                 )
             }
@@ -1421,10 +1461,9 @@ private fun VideoPage(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp)
-                    .padding(bottom = 168.dp)
-                    .background(Color.Black.copy(alpha = 0.84f), RoundedCornerShape(20.dp))
-                    .padding(horizontal = 8.dp),
+                    .padding(bottom = controlsInset)
+                    .background(stageColor)
+                    .padding(horizontal = 14.dp),
             ) {
                 Slider(
                     value = if (durationMs > 0) {
@@ -1447,7 +1486,7 @@ private fun VideoPage(
                 ) {
                     Text(
                         "${formatDuration(positionMs)} / ${formatDuration(durationMs)}",
-                        color = Color.White,
+                        color = chromeInk,
                         fontSize = 12.sp,
                         modifier = Modifier.weight(1f),
                     )
@@ -1459,7 +1498,7 @@ private fun VideoPage(
                         RayaIcon(
                             R.drawable.ic_replay_10,
                             contentDescription = t("Back ${settings.seekStepSeconds} seconds", "Mundur ${settings.seekStepSeconds} detik"),
-                            tint = Color.White,
+                            tint = chromeInk,
                         )
                     }
                     IconButton(onClick = {
@@ -1476,7 +1515,7 @@ private fun VideoPage(
                             if (playing) R.drawable.ic_raya_pause_regular else R.drawable.ic_raya_play_regular,
                             contentDescription = if (playing) t("Pause", "Jeda") else t("Play", "Putar"),
                             modifier = Modifier.size(34.dp),
-                            tint = Color.White,
+                            tint = chromeInk,
                         )
                     }
                     IconButton(onClick = {
@@ -1488,7 +1527,7 @@ private fun VideoPage(
                         RayaIcon(
                             R.drawable.ic_forward_10,
                             contentDescription = t("Forward ${settings.seekStepSeconds} seconds", "Maju ${settings.seekStepSeconds} detik"),
-                            tint = Color.White,
+                            tint = chromeInk,
                         )
                     }
                     IconButton(onClick = {
@@ -1513,7 +1552,7 @@ private fun VideoPage(
                         RayaIcon(
                             R.drawable.ic_raya_picture_in_picture_regular,
                             contentDescription = t("Picture in picture", "Gambar dalam gambar"),
-                            tint = Color.White,
+                            tint = chromeInk,
                         )
                     }
                 }

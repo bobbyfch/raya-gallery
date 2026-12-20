@@ -31,8 +31,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.limaraya.raya.ui.components.RayaDropdownMenu
+import com.limaraya.raya.ui.components.RayaDropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
@@ -211,22 +211,22 @@ fun CollectionsScreen(
                             IconButton(onClick = { utilities = true }) {
                                 RayaIcon(R.drawable.ic_raya_dots_three_light, t("More", "Lainnya"))
                             }
-                            DropdownMenu(expanded = utilities, onDismissRequest = { utilities = false }) {
-                                DropdownMenuItem(
+                            RayaDropdownMenu(expanded = utilities, onDismissRequest = { utilities = false }) {
+                                RayaDropdownMenuItem(
                                     text = { Text(t("Trash", "Sampah")) },
                                     leadingIcon = { RayaIcon(R.drawable.ic_raya_trash_light, null) },
                                     onClick = { utilities = false; onOpenTrash() },
                                 )
-                                DropdownMenuItem(text = { Text(t("Archive", "Arsip")) },
+                                RayaDropdownMenuItem(text = { Text(t("Archive", "Arsip")) },
                                     leadingIcon = { RayaIcon(R.drawable.ic_archive, null) },
                                     onClick = { utilities = false; onOpenArchive() })
-                                DropdownMenuItem(text = { Text(t("Memories", "Kenangan")) },
+                                RayaDropdownMenuItem(text = { Text(t("Memories", "Kenangan")) },
                                     leadingIcon = { RayaIcon(R.drawable.ic_memories, null) },
                                     onClick = { utilities = false; onOpenMemories() })
-                                DropdownMenuItem(text = { Text(t("AI sources", "Sumber AI")) },
+                                RayaDropdownMenuItem(text = { Text(t("AI sources", "Sumber AI")) },
                                     leadingIcon = { RayaIcon(R.drawable.ic_raya_ai_source, null) },
                                     onClick = { utilities = false; openedUtility = "ai" })
-                                DropdownMenuItem(text = { Text(t("Inbox", "Kotak Masuk")) },
+                                RayaDropdownMenuItem(text = { Text(t("Inbox", "Kotak Masuk")) },
                                     leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null) },
                                     onClick = { utilities = false; openedUtility = "inbox" })
                             }
@@ -256,15 +256,15 @@ fun CollectionsScreen(
                                     IconButton(onClick = {
                                         if (prefs.settings.showSmartAlbums) create = true else naming = true
                                     }) { RayaIcon(R.drawable.ic_raya_plus_light, t("New collection", "Koleksi baru")) }
-                                    DropdownMenu(expanded = create, onDismissRequest = { create = false }) {
-                                        DropdownMenuItem(text = { Text(t("Regular collection", "Koleksi biasa")) },
+                                    RayaDropdownMenu(expanded = create, onDismissRequest = { create = false }) {
+                                        RayaDropdownMenuItem(text = { Text(t("Regular collection", "Koleksi biasa")) },
                                             leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null) },
                                             onClick = { create = false; naming = true })
-                                        DropdownMenuItem(text = { Text(t("Automatic collection", "Koleksi otomatis")) },
+                                        RayaDropdownMenuItem(text = { Text(t("Automatic collection", "Koleksi otomatis")) },
                                             leadingIcon = { RayaIcon(R.drawable.raya_smart_album, null) },
                                             onClick = { create = false; smartDraft = SmartAlbum(UUID.randomUUID().toString(), "", "") })
                                         SmartAlbumTemplate.entries.forEach { template ->
-                                            DropdownMenuItem(text = { Text(template.title) },
+                                            RayaDropdownMenuItem(text = { Text(template.title) },
                                                 leadingIcon = { RayaIcon(template.icon, null) },
                                                 onClick = {
                                                     create = false
@@ -336,8 +336,8 @@ fun CollectionsScreen(
                                     IconButton(onClick = { more = true }, enabled = !busy) {
                                         RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Selected media actions", "Aksi foto terpilih"))
                                     }
-                                    DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
-                                        DropdownMenuItem(
+                                    RayaDropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                                        RayaDropdownMenuItem(
                                             text = { Text(t("Move or save", "Pindah atau simpan")) },
                                             leadingIcon = { RayaIcon(R.drawable.ic_native_move, null) },
                                             onClick = {
@@ -346,7 +346,7 @@ fun CollectionsScreen(
                                             },
                                         )
                                         if (gridItems.any { it.key in selected && !it.isVideo && !it.isGif }) {
-                                            DropdownMenuItem(
+                                            RayaDropdownMenuItem(
                                                 text = { Text(t("Remove metadata", "Bersihkan metadata")) },
                                                 leadingIcon = { RayaIcon(R.drawable.ic_shield, null) },
                                                 onClick = {
@@ -355,7 +355,7 @@ fun CollectionsScreen(
                                                 },
                                             )
                                         }
-                                        DropdownMenuItem(
+                                        RayaDropdownMenuItem(
                                             text = { Text(t("Remove from this collection", "Keluarkan dari koleksi")) },
                                             onClick = { more = false; removing = true },
                                         )
@@ -580,18 +580,18 @@ private fun CollectionActions(onAddMedia: () -> Unit, onFolders: () -> Unit, onR
     var more by remember { mutableStateOf(false) }
     Box {
         FilledTonalIconButton(onClick = { adding = true }) { RayaIcon(R.drawable.raya_smart_add, t("Add to collection", "Tambah ke koleksi")) }
-        DropdownMenu(expanded = adding, onDismissRequest = { adding = false }) {
-            DropdownMenuItem(text = { Text(t("Photos and videos", "Foto dan video")) },
+        RayaDropdownMenu(expanded = adding, onDismissRequest = { adding = false }) {
+            RayaDropdownMenuItem(text = { Text(t("Photos and videos", "Foto dan video")) },
                 leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null) }, onClick = { adding = false; onAddMedia() })
-            DropdownMenuItem(text = { Text(t("Entire albums", "Album utuh")) },
+            RayaDropdownMenuItem(text = { Text(t("Entire albums", "Album utuh")) },
                 leadingIcon = { RayaIcon(R.drawable.raya_smart_album, null) }, onClick = { adding = false; onFolders() })
         }
     }
     Box {
         IconButton(onClick = { more = true }) { RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Collection options", "Opsi koleksi")) }
-        DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
-            DropdownMenuItem(text = { Text(t("Rename", "Ubah nama")) }, onClick = { more = false; onRename() })
-            DropdownMenuItem(text = { Text(t("Delete collection", "Hapus koleksi")) }, onClick = { more = false; onDelete() })
+        RayaDropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+            RayaDropdownMenuItem(text = { Text(t("Rename", "Ubah nama")) }, onClick = { more = false; onRename() })
+            RayaDropdownMenuItem(text = { Text(t("Delete collection", "Hapus koleksi")) }, onClick = { more = false; onDelete() })
         }
     }
 }

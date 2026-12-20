@@ -21,8 +21,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.limaraya.raya.ui.components.RayaDropdownMenu
+import com.limaraya.raya.ui.components.RayaDropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -188,7 +188,7 @@ internal fun InfoSheet(
                     IconButton(onClick = { actionsOpen = true }, enabled = !saving) {
                         RayaIcon(R.drawable.ic_more_vert, t("File actions", "Tindakan berkas"))
                     }
-                    DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
+                    RayaDropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
                         FileMenuItem(R.drawable.ic_share, t("Share", "Bagikan")) {
                             actionsOpen = false; leave(onShare)
                         }
@@ -399,7 +399,7 @@ private fun MediaInfo.hasDetails(): Boolean = listOf(camera, lens, aperture, shu
 
 @Composable
 private fun FileMenuItem(icon: Int, title: String, destructive: Boolean = false, onClick: () -> Unit) {
-    DropdownMenuItem(
+    RayaDropdownMenuItem(
         text = { Text(title, color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) },
         leadingIcon = { RayaIcon(icon, null) },
         onClick = onClick,

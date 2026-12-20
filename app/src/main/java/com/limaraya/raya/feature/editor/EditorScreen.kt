@@ -57,8 +57,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.limaraya.raya.ui.components.RayaDropdownMenu
+import com.limaraya.raya.ui.components.RayaDropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.IconButton
@@ -132,7 +132,6 @@ import com.limaraya.raya.data.clampCrop
 import com.limaraya.raya.data.colorMatrixFor
 import com.limaraya.raya.data.detectAiSource
 import com.limaraya.raya.data.t
-import com.limaraya.raya.ui.components.GlassSurface
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.feature.tools.openSavedMedia
 import kotlin.math.abs
@@ -612,13 +611,8 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
             }
         }
         Column(Modifier.fillMaxSize()) {
-            GlassSurface(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                cornerRadius = 26.dp,
-                contentPadding = 2.dp,
-                materialColor = EditPanel,
-                solid = editorPrefs.settings.highContrast,
-                showOutline = false,
+            Box(
+                Modifier.fillMaxWidth().background(EditCanvas).padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 2.dp),
@@ -653,28 +647,28 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                         IconButton(enabled = !saving, onClick = { showMore = true }) {
                             RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, contentDescription = t("More", "Lainnya"), tint = EditInk)
                         }
-                        DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
+                        RayaDropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
                             if (!inlineHistory) {
-                                DropdownMenuItem(
+                                RayaDropdownMenuItem(
                                     text = { Text(t("Undo", "Urungkan")) },
                                     leadingIcon = { RayaIcon(R.drawable.ic_raya_arrow_u_up_left_regular, null) },
                                     enabled = history.isNotEmpty(),
                                     onClick = { showMore = false; undo() },
                                 )
-                                DropdownMenuItem(
+                                RayaDropdownMenuItem(
                                     text = { Text(t("Redo", "Ulangi")) },
                                     leadingIcon = { RayaIcon(R.drawable.ic_raya_arrow_u_up_right_regular, null) },
                                     enabled = redoStack.isNotEmpty(),
                                     onClick = { showMore = false; redo() },
                                 )
                             }
-                            DropdownMenuItem(
+                            RayaDropdownMenuItem(
                                 text = { Text(t("Saved recipes", "Resep tersimpan")) },
                                 leadingIcon = { RayaIcon(R.drawable.ic_raya_notebook_light, null) },
                                 enabled = bitmap != null,
                                 onClick = { showMore = false; showRecipes = true },
                             )
-                            DropdownMenuItem(
+                            RayaDropdownMenuItem(
                                 text = { Text(t("Copy tone for batch", "Salin tone untuk foto lain")) },
                                 leadingIcon = { RayaIcon(R.drawable.ic_raya_copy_light, null) },
                                 enabled = bitmap != null && state.adj != EditAdjustments(),
@@ -685,7 +679,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                                     status = t("Tone copied", "Tone disalin")
                                 },
                             )
-                            DropdownMenuItem(
+                            RayaDropdownMenuItem(
                                 text = { Text(t("Paste tone", "Tempel tone")) },
                                 leadingIcon = { RayaIcon(R.drawable.ic_raya_sliders_horizontal_regular, null) },
                                 enabled = bitmap != null && copiedTone != null,
@@ -700,7 +694,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                                     }
                                 },
                             )
-                            DropdownMenuItem(
+                            RayaDropdownMenuItem(
                                 text = { Text(t("Reset all edits", "Atur ulang semua editan")) },
                                 leadingIcon = { RayaIcon(R.drawable.ic_raya_arrow_counter_clockwise_regular, null) },
                                 enabled = dirty,

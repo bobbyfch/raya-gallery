@@ -2,9 +2,10 @@ package com.limaraya.raya.feature.timeline
 
 import androidx.compose.ui.text.style.TextOverflow
 import com.limaraya.raya.ui.components.GalleryLoading
-import com.limaraya.raya.ui.components.GlassSurface
-import com.limaraya.raya.ui.components.rememberBackdropState
-import com.limaraya.raya.ui.components.backdropSource
+import com.limaraya.raya.ui.components.CenteredGalleryBar
+import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.ui.platform.LocalDensity
@@ -287,13 +288,12 @@ fun TimelineScreen(
         onSelectionChange = onSelectionChange,
     )
 
-    val topBackdrop = rememberBackdropState()
     val header = rememberHeaderScrollState()
     val refreshState = rememberPullToRefreshState()
     var topPx by remember { mutableStateOf(0) }
     val topGap = if (topPx == 0) 116.dp else with(LocalDensity.current) { topPx.toDp() } + 6.dp
     Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(header)) {
-        Box(Modifier.fillMaxSize().backdropSource(topBackdrop)) {
+        Box(Modifier.fillMaxSize()) {
             if ((loading || !sourceReady) && items.isEmpty()) {
                 GalleryLoading(Modifier.fillMaxSize().padding(top = topGap, bottom = 104.dp))
             } else {
@@ -361,45 +361,39 @@ fun TimelineScreen(
             }
         }
         ScrollAwayHeader(header, forceVisible = selectedCount > 0 || (loading && items.isEmpty())) {
-            GlassSurface(
-                modifier = Modifier.fillMaxWidth().onSizeChanged { topPx = it.height },
-                cornerRadius = 0.dp, contentPadding = 4.dp, elevation = 0.dp, softEdge = true,
-                backdrop = topBackdrop.takeUnless { prefs.settings.highContrast },
-                solid = prefs.settings.highContrast,
+            Column(
+                Modifier.fillMaxWidth().onSizeChanged { topPx = it.height }
+                    .background(MaterialTheme.colorScheme.background),
             ) {
-                Column {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = 12.dp, end = 2.dp, top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (prefs.settings.showMotif) {
-                            FlowerMotif(Modifier.size(30.dp))
-                            Spacer(Modifier.size(10.dp))
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Raya",
-                                style = MaterialTheme.typography.headlineMedium,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                if (sourceReady) t("${items.size} items", "${items.size} item")
-                                else t("Updating…", "Memperbarui…"),
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                CenteredGalleryBar(
+                    start = {
                         IconButton(onClick = onOpenSearch) {
-                            RayaIcon(R.drawable.ic_raya_magnifying_glass_light, contentDescription = t("Search", "Cari"))
+                            RayaIcon(R.drawable.ic_raya_magnifying_glass_light, t("Search", "Cari"))
                         }
+                    },
+                    end = {
                         IconButton(onClick = { sortMenu = true }) {
-                            RayaIcon(R.drawable.ic_raya_sliders_horizontal_light, contentDescription = t("Timeline options", "Tampilan Timeline"))
+                            RayaIcon(R.drawable.ic_raya_sliders_horizontal_light, t("Timeline options", "Tampilan Timeline"))
                         }
+                    },
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            if (prefs.settings.showMotif) FlowerMotif(Modifier.size(23.dp))
+                            Text("Raya", Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(
+                            if (sourceReady) t("${items.size} items", "${items.size} item")
+                            else t("Updating…", "Memperbarui…"),
+                            style = MaterialTheme.typography.labelSmall,
+                            textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
+                }
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -440,7 +434,6 @@ fun TimelineScreen(
                         }
                     }
 
-                }
             }
         }
         if (sortMenu) {

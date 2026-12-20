@@ -129,10 +129,8 @@ import com.limaraya.raya.ui.components.RayaBottomBar
 import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.SelectionAction
 import com.limaraya.raya.ui.components.SelectionBarState
-import com.limaraya.raya.ui.components.backdropSource
 import com.limaraya.raya.ui.components.motionSpec
 import com.limaraya.raya.ui.components.openAppSettings
-import com.limaraya.raya.ui.components.rememberBackdropState
 import com.limaraya.raya.ui.theme.LocalMotionMode
 import com.limaraya.raya.ui.theme.RayaTheme
 
@@ -577,7 +575,6 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             tab = RayaTab.Timeline
                         }
                     }
-                    val backdrop = rememberBackdropState()
                     // Transisi antar menu: fade-through + geser shared-axis
                     // searah urutan tab, tanpa mengkomposisi dua grid.
                     val tabState = rememberSaveableStateHolder()
@@ -603,7 +600,6 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .backdropSource(backdrop)
                                 .graphicsLayer {
                                     alpha = tabAlpha.value
                                     translationX = tabOffset.value
@@ -708,12 +704,8 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             largeTargets = prefs.settings.largeTouchTargets,
                             hapticsEnabled = prefs.settings.haptics,
                             hapticIntensity = prefs.settings.hapticIntensity,
-                            backdrop = backdrop,
                             highContrast = prefs.settings.highContrast,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     }
                 }
@@ -721,9 +713,8 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                     val animatedScope = LocalNavAnimatedContentScope.current
                     val selection by vm.selected.collectAsState()
                     var registered by remember { mutableStateOf<SelectionBarState?>(null) }
-                    val backdrop = rememberBackdropState()
                     Box(Modifier.fillMaxSize().statusBarsPadding()) {
-                        Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
+                        Box(Modifier.fillMaxSize()) {
                             MediaScopeContent(access == MediaAccess.Limited && selection.isEmpty(), manageMediaAccess) {
                                 SearchScreen(
                                     vm = vm,
@@ -743,12 +734,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             state = if (selection.isEmpty()) null else selectionActions(registered, selection),
                             hapticsEnabled = prefs.settings.haptics,
                             hapticIntensity = prefs.settings.hapticIntensity,
-                            backdrop = backdrop,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .imePadding()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.align(Alignment.BottomCenter).imePadding(),
                         )
                     }
                 }

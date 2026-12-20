@@ -26,14 +26,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -120,9 +119,7 @@ fun tabIcon(tab: RayaTab, selected: Boolean = false): Int = when (tab) {
 }
 
 /**
- * Bar bawah tunggal liquid glass. Mode navigasi: 4 ikon dengan fill untuk tab aktif. Mode seleksi: wadah yang SAMA bermorph
- * jadi selection bar (menu hilang sementara) — tidak pernah ada dua
- * bar bertumpuk menutupi aksi seperti bug laporan Bobby.
+ * One opaque dock for navigation and selection, including the system gesture inset.
  */
 @Composable
 fun RayaBottomBar(
@@ -134,7 +131,6 @@ fun RayaBottomBar(
     largeTargets: Boolean,
     hapticsEnabled: Boolean,
     hapticIntensity: Int,
-    backdrop: BackdropState?,
     modifier: Modifier = Modifier,
     highContrast: Boolean = false,
 ) {
@@ -155,15 +151,7 @@ fun RayaBottomBar(
         if (selection != null) lastSelection = selection
     }
     val height = if (largeTargets) BottomBarHeightLarge else BottomBarHeight
-    GlassSurface(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height),
-        cornerRadius = height / 2,
-        backdrop = backdrop.takeUnless { highContrast },
-        solid = highContrast,
-        contentPadding = 4.dp,
-    ) {
+    DockedActionBar(modifier = modifier, height = height, highContrast = highContrast) {
         AnimatedContent(
             targetState = mode,
             transitionSpec = {
@@ -426,16 +414,18 @@ fun SelectionBarContent(
                     // dalamnya crash "infinity maximum height constraints"
                     // persis saat More diklik (laporan Bobby). DropdownMenu
                     // Material3 sudah scroll sendiri bila itemnya banyak.
-                    DropdownMenu(
+                    RayaDropdownMenu(
                         expanded = menuOpen,
                         onDismissRequest = { menuOpen = false },
                     ) {
-                        overflowIds.forEach { id ->
+                        overflowIds.sortedBy { id -> byId.getValue(id).destructive }.forEach { id ->
                             val action = byId.getValue(id)
-                            DropdownMenuItem(
+                            RayaDropdownMenuItem(
                                 text = {
                                     Text(
                                         action.label,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                         color = if (action.destructive) {
                                             MaterialTheme.colorScheme.error
                                         } else {
@@ -525,7 +515,6 @@ fun RouteSelectionBar(
     state: SelectionBarState?,
     hapticsEnabled: Boolean = true,
     hapticIntensity: Int = 2,
-    backdrop: BackdropState? = null,
     modifier: Modifier = Modifier,
 ) {
     val motion = LocalMotionMode.current
@@ -545,20 +534,32 @@ fun RouteSelectionBar(
         }
         val shown = lastState
         if (shown != null) {
-            GlassSurface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(BottomBarHeight),
-                cornerRadius = BottomBarHeight / 2,
-                backdrop = backdrop,
-                contentPadding = 4.dp,
-            ) {
+            DockedActionBar(height = BottomBarHeight) {
                 SelectionBarContent(
                     state = shown,
                     hapticsEnabled = hapticsEnabled,
                     hapticIntensity = hapticIntensity,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun DockedActionBar(
+    modifier: Modifier = Modifier,
+    height: Dp,
+    highContrast: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier.fillMaxWidth()
+            .background(if (highContrast) colors.background else colors.surfaceContainer)
+            .navigationBarsPadding(),
+    ) {
+        Box(Modifier.fillMaxWidth().height(height).padding(horizontal = 8.dp, vertical = 4.dp)) {
+            content()
         }
     }
 }
