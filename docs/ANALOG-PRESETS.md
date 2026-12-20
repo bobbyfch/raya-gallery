@@ -1,6 +1,6 @@
 # Raya analog presets
 
-Reviewed 20 December 2026. Browse, Suggested, and Collage are drawn from the reviewed catalog: 101 active looks after Camera Lab wave 1 added 60 brand-pure looks (Canon/Nikon/Sony/Panasonic/OM/Pentax/Sigma/App Camera shelves) on top of the 41-look curated set. One look, one home shelf; emulation targets are tags, not second shelves. A fingerprint-distance unit test rejects near-twin recipes inside the wave. Codes are stable; names are used for search and accessibility, not printed under each thumbnail. Older draft, Favorite, and Recent references still render as before. An archived look remains reachable by exact code.
+Reviewed 20 December 2026. Browse, Suggested, and Collage are drawn from the reviewed catalog: 102 active looks after Camera Lab wave 1 added 60 brand-pure looks (Canon/Nikon/Sony/Panasonic/OM/Pentax/Sigma/App Camera shelves) on top of the 42-look curated set. One look, one home shelf; emulation targets are tags, not second shelves. A fingerprint-distance unit test rejects near-twin recipes inside the wave. Codes are stable; names are used for search and accessibility, not printed under each thumbnail. Older draft, Favorite, and Recent references still render as before. An archived look remains reachable by exact code.
 
 ## What guides the looks
 
