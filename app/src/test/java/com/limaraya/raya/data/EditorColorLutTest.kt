@@ -22,7 +22,9 @@ class EditorColorLutTest {
     }
 
     @Test fun stockNoticeSurvivesCubeImportAndDoesNotClaimALicenseForManualEdits() {
-        FilmStockLuts.install { java.io.File("app/src/main/assets", it).readBytes() }
+        val assets = sequenceOf(java.io.File("src/main/assets"), java.io.File("app/src/main/assets"))
+            .first { it.resolve("film-stock").isDirectory }
+        FilmStockLuts.install { assets.resolve(it).readBytes() }
         val stock = EditAdjustments(filterId = "camera100-fl-01", filterIntensity = 1f)
         fun write(lut: CubeLut) = ByteArrayOutputStream().also { lut.writeTo(it) }.toByteArray()
         val exported = write(EditorColorLuts.colored(stock))
