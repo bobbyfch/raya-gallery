@@ -55,7 +55,11 @@ internal object EditorColorLuts {
         val key = Key(lutColorKey(adj), size)
         synchronized(cache) { cache[key] }?.let { return it }
         val transform = EditorColorTransform(key.color)
-        return CubeLut.sample(size, "Raya Color", transform::transformArgb)
+        val source = if (adj.filterIntensity > 0f) {
+            if (FilmStockLuts.has(adj.filterId)) FilmFilters.displayCode(checkNotNull(adj.filterId))
+            else ImportedLuts.cube(adj.filterId)?.sourceCode
+        } else null
+        return CubeLut.sample(size, "Raya Color", source, transform::transformArgb)
             .also { synchronized(cache) { cache[key] = it } }
     }
 }

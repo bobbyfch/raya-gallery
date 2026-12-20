@@ -70,3 +70,5 @@ Pakai file **3D .cube** berukuran 2–65 titik per sumbu. LUT 1D, gabungan 1D+3D
 gambar Hald, dan pencocokan log/HDR tidak diproses sebagai 3D LUT sRGB.
 Thumbnail memakai tabel 17³ untuk menjaga strip tetap ringan. Preview dan
 ekspor foto memakai tabel 33³ yang sama ketika sebuah preset dipilih.
+
+Exported Film Lab tables include the RawTherapee source and CC BY-SA 4.0 attribution in portable .cube comments. Raya preserves its Film Lab provenance when reimporting these tables.

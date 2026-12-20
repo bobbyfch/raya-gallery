@@ -21,6 +21,21 @@ class EditorColorLutTest {
         assertSame(first, EditorColorLuts.colored(adj.copy(grain = .8f, halation = .6f, vignette = .5f, timestamp = true)))
     }
 
+    @Test fun stockNoticeSurvivesCubeImportAndDoesNotClaimALicenseForManualEdits() {
+        FilmStockLuts.install { java.io.File("app/src/main/assets", it).readBytes() }
+        val stock = EditAdjustments(filterId = "camera100-fl-01", filterIntensity = 1f)
+        fun write(lut: CubeLut) = ByteArrayOutputStream().also { lut.writeTo(it) }.toByteArray()
+        val exported = write(EditorColorLuts.colored(stock))
+        val notice = exported.toString(Charsets.UTF_8)
+        assertTrue(notice.contains("Pat David"))
+        assertTrue(notice.contains("https://creativecommons.org/licenses/by-sa/4.0/"))
+        val imported = CubeLut.read(exported.inputStream())
+        assertEquals("FL-01", imported.sourceCode)
+        assertTrue(write(imported).toString(Charsets.UTF_8).contains("RAYA-RAWTHERAPEE FL-01"))
+        assertNull(CubeLut.read(write(EditorColorLuts.colored(EditAdjustments())).inputStream()).sourceCode)
+        assertNull(CubeLut.read(write(EditorColorLuts.colored(stock.copy(filterIntensity = 0f))).inputStream()).sourceCode)
+    }
+
     @Test fun installedLutSurvivesReloadAndItsIdIsNeverReused() {
         val directory = Files.createTempDirectory("raya-cube-test").toFile()
         try {

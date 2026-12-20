@@ -18,6 +18,7 @@ internal class CubeLut private constructor(
     private val minimum: FloatArray,
     private val maximum: FloatArray,
     private val data: FloatArray,
+    val sourceCode: String? = null,
 ) {
     // Input is 8-bit sRGB, so domain conversion can be paid once per cube.
     private val axes = Array(3) { channel ->
@@ -65,6 +66,14 @@ internal class CubeLut private constructor(
     /** Writes ASCII-compatible UTF-8 and leaves [output] open. */
     fun writeTo(output: OutputStream, title: String? = this.title) {
         val writer = output.bufferedWriter(Charsets.UTF_8)
+        sourceCode?.takeIf(rawTherapeeCode::matches)?.let { code ->
+            writer.append("# RAYA-RAWTHERAPEE ").append(code).append('\n')
+            writer.append("# Source: RawTherapee Film Simulation Collection (2015-09-20)\n")
+            writer.append("# Credits: Pat David, Pavlov Dmitry, Michael Ezra.\n")
+            writer.append("# https://rawpedia.pixls.us/film_simulation/\n")
+            writer.append("# CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/\n")
+            writer.append("# Adapted by Raya: resampling and optional color adjustment.\n")
+        }
         fun vec(value: FloatArray) = value.joinToString(" ")
         val safeTitle = title?.filterNot { it == '"' || it.isISOControl() || it.isSurrogate() }?.take(512)
         if (!safeTitle.isNullOrBlank()) writer.append("TITLE \"").append(safeTitle).append("\"\n")
@@ -84,13 +93,14 @@ internal class CubeLut private constructor(
         private const val MAX_BYTES = 16 * 1024 * 1024
         private const val MAX_LINE = 4096
         private val number = Regex("[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+        private val rawTherapeeCode = Regex("FL-0[1-6]")
         private val integers = Regex("[0-9]{1,2}")
         private val spaces = Regex("[ \\t]+")
 
         private fun blend(a: Double, b: Double, t: Double) = a * (1 - t) + b * t
 
         /** Builds a cube from RGB-only samples of an 8-bit sRGB pixel transform. */
-        fun sample(size: Int = 33, title: String? = null, transform: (Int) -> Int): CubeLut {
+        fun sample(size: Int = 33, title: String? = null, sourceCode: String? = null, transform: (Int) -> Int): CubeLut {
             require(size in 2..MAX_SIZE)
             val values = FloatArray(size * size * size * 3)
             val codes = IntArray(size) { (255.0 * it / (size - 1)).roundToInt() }
@@ -101,7 +111,7 @@ internal class CubeLut private constructor(
                 values[offset++] = (output ushr 8 and 255) / 255f
                 values[offset++] = (output and 255) / 255f
             }
-            return CubeLut(size, title, FloatArray(3), FloatArray(3) { 1f }, values)
+            return CubeLut(size, title, FloatArray(3), FloatArray(3) { 1f }, values, sourceCode)
         }
 
         /** Bounded UTF-8 import. Leaves the caller's stream open. */
@@ -133,6 +143,7 @@ internal class CubeLut private constructor(
             var lineNumber = 0
             var size = 0
             var title: String? = null
+            var sourceCode: String? = null
             var low: FloatArray? = null
             var high: FloatArray? = null
             var values: FloatArray? = null
@@ -167,6 +178,10 @@ internal class CubeLut private constructor(
                 var text = nextLine() ?: break
                 lineNumber++
                 if (lineNumber == 1) text = text.removePrefix("\uFEFF")
+                val header = text.trim()
+                if (count == 0 && sourceCode == null && header.startsWith("# RAYA-RAWTHERAPEE ")) {
+                    sourceCode = header.removePrefix("# RAYA-RAWTHERAPEE ").takeIf(rawTherapeeCode::matches)
+                }
                 var quoted = false
                 for (index in text.indices) {
                     if (text[index] == '"') quoted = !quoted
@@ -223,7 +238,7 @@ internal class CubeLut private constructor(
             val minimum = low ?: FloatArray(3)
             val maximum = high ?: FloatArray(3) { 1f }
             if (minimum.indices.any { minimum[it] >= maximum[it] }) fail("DOMAIN_MIN must be below DOMAIN_MAX")
-            return CubeLut(size, title, minimum, maximum, target)
+            return CubeLut(size, title, minimum, maximum, target, sourceCode)
         }
     }
 }
