@@ -6,6 +6,7 @@ import com.limaraya.raya.data.galleryThumbnailAspectRatio
 import com.limaraya.raya.data.galleryTileWidthDp
 import com.limaraya.raya.data.compactGridBadges
 import com.limaraya.raya.data.headerLabel
+import com.limaraya.raya.data.monthLabel
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
