@@ -91,10 +91,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -1989,10 +1991,15 @@ private fun CinemaScrub(
     modifier: Modifier,
 ) {
     val progressInk = if (enabled) Color(0xFFC6E0FD) else Color.White.copy(alpha = .36f)
+    val slider = rememberSliderState()
+    SideEffect { slider.value = progress }
     Slider(
-        value = progress,
+        state = slider,
         enabled = enabled,
-        onValueChange = onScrub,
+        onValueChange = { value ->
+            slider.value = value
+            onScrub(value)
+        },
         onValueChangeFinished = onSeek,
         modifier = modifier.height(44.dp).semantics {
             contentDescription = t("Playback position", "Posisi putar")
