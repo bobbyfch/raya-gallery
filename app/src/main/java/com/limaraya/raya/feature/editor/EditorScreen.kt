@@ -120,6 +120,8 @@ import com.limaraya.raya.data.applyColorGradeInPlace
 import com.limaraya.raya.data.applyHighlightFinishInPlace
 import com.limaraya.raya.data.sharpenInPlace
 import com.limaraya.raya.data.effectiveFilmGrain
+import com.limaraya.raya.data.applyLook
+import com.limaraya.raya.data.lookPreviewAdjustments
 import com.limaraya.raya.data.recommendSmartLooks
 import com.limaraya.raya.data.SmartLookRecommendation
 import com.limaraya.raya.data.FilmFilter
@@ -484,7 +486,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                 cue = null,
                                 value = state.adj.filterIntensity,
                                 range = 0f..1f,
-                                onChange = { preview(state.copy(adj = state.adj.copy(filterIntensity = it))) },
+                                onChange = { preview(state.copy(adj = applyLook(state.adj, FilmFilters.byId(state.adj.filterId), it))) },
                                 valueText = { "${(it * 100).roundToInt()}%" },
                             )
                         }
@@ -574,7 +576,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                             if (filter != null) shelf = shelfStore.select(filter.id)
                                             commit(
                                                 state.copy(
-                                                    adj = state.adj.copy(filterId = filter?.id, filterIntensity = strength),
+                                                    adj = applyLook(state.adj, filter, strength),
                                                 ),
                                             )
                                         }
@@ -2226,7 +2228,7 @@ private fun FilterThumb(
         Box(Modifier.fillMaxWidth().aspectRatio(1f).background(EditPanel)) {
             if (bitmap != null) {
                 val matrix = remember(filter?.id, strength) {
-                    colorMatrixFor(EditAdjustments(filterId = filter?.id, filterIntensity = strength))
+                    colorMatrixFor(lookPreviewAdjustments(filter, strength))
                 }
                 val image = remember(bitmap) { bitmap.asImageBitmap() }
                 Canvas(Modifier.fillMaxSize()) {

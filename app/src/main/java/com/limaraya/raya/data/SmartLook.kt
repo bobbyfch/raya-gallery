@@ -36,7 +36,7 @@ private val defaultSmartLooks by lazy {
         }
         SmartLookCandidate(
             filter.id, distinctFamily,
-            colorMatrixFor(EditAdjustments(filterId = filter.id, filterIntensity = SAFE_LOOK_STRENGTH)),
+            colorMatrixFor(lookPreviewAdjustments(filter, SAFE_LOOK_STRENGTH)),
             SAFE_LOOK_STRENGTH,
         )
     }

@@ -22,7 +22,21 @@ class FilmLookRecipesTest {
     private fun render(matrix: FloatArray, sample: IntArray) =
         applyColorMatrix(matrix, sample[0].toFloat(), sample[1].toFloat(), sample[2].toFloat())
 
-    private fun matrix(filter: FilmFilter) = colorMatrixFor(EditAdjustments(filterId = filter.id))
+    private fun matrix(filter: FilmFilter) = colorMatrixFor(lookPreviewAdjustments(filter))
+
+    /** Full effective render: simulation core + recipe tools + nonlinear grade. */
+    private fun renderLook(filter: FilmFilter, sample: IntArray): FloatArray {
+        val adj = lookPreviewAdjustments(filter)
+        val rgb = render(colorMatrixFor(adj), sample)
+        val packed = (0xff shl 24) or (rgb[0].toInt() shl 16) or
+            (rgb[1].toInt() shl 8) or rgb[2].toInt()
+        val graded = compileColorGrade(adj.colorGrade)?.applyArgb(packed) ?: packed
+        return floatArrayOf(
+            ((graded ushr 16) and 255).toFloat(),
+            ((graded ushr 8) and 255).toFloat(),
+            (graded and 255).toFloat(),
+        )
+    }
 
     private val originalLooks get() = FilmLookRecipes.families.keys.flatMap(FilmFilters::byFamily)
     private val cameraLooks get() = FilmFilters.cameraFamilies.flatMap(FilmFilters::byFamily)
@@ -92,7 +106,7 @@ class FilmLookRecipesTest {
     @Test
     fun cameraLooksAreNotClonesOfEachOtherOrExistingPresets() {
         val values = FilmFilters.all.associate { filter ->
-            filter.id to samples.flatMap { render(matrix(filter), it).take(3) }.toFloatArray()
+            filter.id to samples.flatMap { renderLook(filter, it).take(3) }.toFloatArray()
         }
         val baseline = samples.flatMap { it.map(Int::toFloat) }
         for (newLook in cameraLooks) {

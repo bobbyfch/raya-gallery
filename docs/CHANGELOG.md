@@ -1,5 +1,10 @@
 # Changelog
 
+## Nightly — Camera Lab rebuilt as real recipes
+- The 60 Camera Lab looks were rebuilt from scratch after the first wave rendered garish. Each look is now a restrained simulation core plus an authored recipe — exposure, contrast, highlights/shadows, white-balance shift, curves, grading wheels, HSL bands (muted film greens, protected skin, deepened blues), grain, glow, halation and sharpness.
+- Selecting a look writes its recipe into the editor tools, exactly like a camera film-simulation recipe: Light, Color, Curves, HSL/Grading and Film panels show the values and stay editable. Intensity scales core and recipe together; choosing Original resets the tools. Thumbnails, collage and Smart Look render the same recipe.
+- Looks are verified on rendered photo contact sheets (portrait, landscape, cafe) plus the anti-clone fingerprint test over the full effective render, not just the matrix.
+
 ## Nightly — Camera Lab brand shelves, 60 new looks
 - The photo editor grows from 42 to 102 curated looks. New brand-pure shelves: Canon-inspired (G7X Party Flash, IXUS Mirror Flash, Charmera Lo-Fi), Nikon-inspired (Dream, Morning, Pop, Sunday, Denim, Toy, Charcoal, Graphite), Sony-inspired (PT, VV, FL, FL2, FL3, IN, SH, BW), Panasonic-inspired (L.Classic, L.ClassicNeo, L.ClassicGold, L.Mono), OM-inspired (Pop Art, Pale Light, Grainy Film, Pin Hole, Dramatic), Pentax-inspired, Sigma-inspired, and App Camera (GRD Flash-style, OFM Outdoor-style, FXN Temp-style, CPM35-style, CCD R-style, Dark Sunset, Red Flash).
 - Grouping is brand-pure: one look, one home shelf; emulation targets stay tags in the name/description, never a second shelf. Existing codes, drafts, favorites and recipes are unchanged.

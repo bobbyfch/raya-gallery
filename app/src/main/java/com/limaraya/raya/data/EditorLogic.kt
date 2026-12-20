@@ -107,6 +107,8 @@ data class FilmFilter(
     val grain: Float,
     val vignette: Float,
     val fade: Float,
+    /** Recipe settings written into the editor tools on selection; see [LookRecipe]. */
+    val recipe: LookRecipe? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -119,7 +121,8 @@ data class FilmFilter(
             matrix.contentEquals(other.matrix) &&
             grain == other.grain &&
             vignette == other.vignette &&
-            fade == other.fade
+            fade == other.fade &&
+            recipe == other.recipe
     }
 
     override fun hashCode(): Int {
@@ -132,6 +135,7 @@ data class FilmFilter(
         result = 31 * result + grain.hashCode()
         result = 31 * result + vignette.hashCode()
         result = 31 * result + fade.hashCode()
+        result = 31 * result + recipe.hashCode()
         return result
     }
 
@@ -590,7 +594,11 @@ fun colorMatrixFor(adj: EditAdjustments): FloatArray {
     }
 
     // Fade efektif: gabungan jenuh fade manual + fade filter terintensitas.
-    val filterFade = if (filter != null) clampUnit(filter.fade) * intensity else 0f
+    val filterFade = if (filter != null && filter.recipe == null && manualFade == 0f) {
+        clampUnit(filter.fade) * intensity
+    } else {
+        0f
+    }
     val effectiveFade = 1f - (1f - manualFade) * (1f - filterFade)
 
     // Penyesuaian manual, dalam urutan penerapan.

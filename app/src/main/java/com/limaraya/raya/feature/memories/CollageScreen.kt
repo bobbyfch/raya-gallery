@@ -73,6 +73,8 @@ import coil3.compose.AsyncImage
 import com.limaraya.raya.data.EditAdjustments
 import com.limaraya.raya.data.FilmFilters
 import com.limaraya.raya.data.colorMatrixFor
+import com.limaraya.raya.data.lookPreviewAdjustments
+import com.limaraya.raya.data.FilmFilters
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -719,7 +721,8 @@ private suspend fun renderAndSaveCollage(
     }
 }
 
-private fun collageLookMatrix(id: String): FloatArray = colorMatrixFor(EditAdjustments(filterId = id))
+private fun collageLookMatrix(id: String): FloatArray =
+    colorMatrixFor(lookPreviewAdjustments(FilmFilters.byId(id)))
 
 private fun centerCropRect(srcW: Int, srcH: Int, destW: Int, destH: Int): Rect {
     val srcRatio = srcW.toFloat() / srcH
