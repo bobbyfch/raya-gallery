@@ -89,6 +89,13 @@ import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.hapticType
 import com.limaraya.raya.ui.components.rememberGridGestureModifier
+import com.limaraya.raya.data.ALBUM_COVER_CORNER_DP
+import com.limaraya.raya.data.ALBUM_GRID_EDGE_DP
+import com.limaraya.raya.data.ALBUM_GRID_GAP_DP
+import com.limaraya.raya.data.adaptiveAlbumColumnLimit
+import com.limaraya.raya.data.adaptiveAlbumColumns
+import com.limaraya.raya.ui.components.AlbumCoverStatusBadge
+import com.limaraya.raya.ui.components.AlbumGridCaption
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.data.SelectionActionId
@@ -152,10 +159,10 @@ fun AlbumsScreen(
         val density = LocalDensity.current
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val handleWidthPx = with(density) { 48.dp.roundToPx() }
-        val maxAlbumColumns = ((albumWidth - 16) / 64).toInt().coerceIn(1, 5)
-        val albumColumns = prefs.settings.albumColumns.coerceIn(1, maxAlbumColumns)
+        val maxAlbumColumns = adaptiveAlbumColumnLimit(albumWidth.toInt())
+        val albumColumns = adaptiveAlbumColumns(prefs.settings.albumColumns, albumWidth.toInt())
         val coverSizePx = remember(albumColumns, albumWidth, density.density) {
-            val cellDp = (albumWidth - 32f - 16f * (albumColumns - 1)) /
+            val cellDp = (albumWidth - ALBUM_GRID_EDGE_DP * 2 - ALBUM_GRID_GAP_DP * (albumColumns - 1)) /
                 albumColumns
             (ceil(cellDp * density.density / 64f) * 64).toInt().coerceIn(128, 1024)
         }
@@ -233,8 +240,8 @@ fun AlbumsScreen(
                     state = gridState,
                     userScrollEnabled = dragPoint == null,
                     modifier = Modifier.fillMaxSize().then(albumPinchModifier),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topGap, bottom = 104.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = PaddingValues(start = ALBUM_GRID_EDGE_DP.dp, end = ALBUM_GRID_EDGE_DP.dp, top = topGap, bottom = 104.dp),
+                    horizontalArrangement = Arrangement.spacedBy(ALBUM_GRID_GAP_DP.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (albums.isEmpty() && emptyCreatedFolders.isEmpty()) {
@@ -423,7 +430,7 @@ private fun AlbumCell(
     val vaultLabel = t("Add album to Vault", "Simpan album ke Brankas")
     val earlierLabel = t("Move earlier", "Pindah lebih awal")
     val laterLabel = t("Move later", "Pindah lebih akhir")
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(ALBUM_COVER_CORNER_DP.dp)
 
     Column(
         Modifier.fillMaxWidth()
@@ -459,7 +466,7 @@ private fun AlbumCell(
                     item = cover,
                     modifier = Modifier.fillMaxSize(),
                     contentDescription = null,
-                    cornerRadius = 18,
+                    cornerRadius = ALBUM_COVER_CORNER_DP,
                     sizePx = coverSizePx,
                 )
             }
@@ -487,25 +494,7 @@ private fun AlbumCell(
                     }
                 }
             }
-            if (album.pinned || album.hidden) {
-                val pin = album.pinned
-                Surface(
-                    Modifier.align(Alignment.BottomStart).padding(6.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (pin) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
-                    Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
-                        RayaIcon(
-                            if (pin) R.drawable.ic_raya_push_pin_fill else R.drawable.ic_visibility_off,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = if (pin) MaterialTheme.colorScheme.onPrimaryContainer
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+            AlbumCoverStatusBadge(album.pinned, album.hidden)
             Box(Modifier.align(Alignment.TopStart)) {
                 RayaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     RayaDropdownMenuItem(
@@ -536,10 +525,7 @@ private fun AlbumCell(
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(album.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(t("${album.count} items", "${album.count} item"),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AlbumGridCaption(album.name, album.count)
     }
 }
 

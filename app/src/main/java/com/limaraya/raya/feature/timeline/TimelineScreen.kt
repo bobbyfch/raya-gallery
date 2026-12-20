@@ -76,6 +76,8 @@ import com.limaraya.raya.data.MediaFilter
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.SortMode
 import com.limaraya.raya.data.TimelineGrouping
+import com.limaraya.raya.data.galleryDateGrouping
+import com.limaraya.raya.data.DateHeaderStyle
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.MediaGrid
@@ -132,13 +134,8 @@ fun TimelineScreen(
     var openStack by remember { mutableStateOf<PresentationSnapshot<String>?>(null) }
 
     val dateSorted = prefs.sortMode == SortMode.TanggalBaru || prefs.sortMode == SortMode.TanggalLama
-    val timelineGroup = prefs.timelineGrouping ?: when {
-        prefs.settings.dateHeader == com.limaraya.raya.data.DateHeaderStyle.Sembunyi -> TimelineGrouping.None
-        prefs.settings.dateHeader == com.limaraya.raya.data.DateHeaderStyle.Ringkas ||
-            prefs.settings.groupByMonthPinchOut && prefs.columns <= 2 -> TimelineGrouping.Month
-        else -> TimelineGrouping.Day
-    }
-    val effectiveGroup = if (dateSorted) timelineGroup else TimelineGrouping.None
+    val effectiveGroup = galleryDateGrouping(dateSorted, prefs.timelineGrouping, prefs.settings.dateHeader,
+        prefs.columns, prefs.settings.groupByMonthPinchOut)
     androidx.compose.runtime.LaunchedEffect(filter) {
         if (filter == MediaFilter.Favorit) vm.setFilter(MediaFilter.Semua)
     }
@@ -454,6 +451,9 @@ fun TimelineScreen(
                 onSort = vm::setSortMode,
                 onGroup = { group ->
                     if (group != TimelineGrouping.None && !dateSorted) vm.setSortMode(SortMode.TanggalBaru)
+                    if (group != TimelineGrouping.None && prefs.settings.dateHeader == DateHeaderStyle.Sembunyi) {
+                        vm.updateSettings { it.copy(dateHeader = DateHeaderStyle.Lengkap) }
+                    }
                     vm.setTimelineGrouping(group)
                 },
                 onStack = { enabled -> vm.updateSettings { it.copy(stackBursts = enabled) } },

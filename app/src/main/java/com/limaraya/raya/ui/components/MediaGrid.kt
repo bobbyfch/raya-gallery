@@ -1,6 +1,11 @@
 package com.limaraya.raya.ui.components
 
 import com.limaraya.raya.data.t
+import com.limaraya.raya.data.galleryDateGrouping
+import com.limaraya.raya.data.galleryThumbnailAspectRatio
+import com.limaraya.raya.data.galleryTileWidthDp
+import com.limaraya.raya.data.compactGridBadges
+import com.limaraya.raya.data.headerLabel
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -11,7 +16,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -71,13 +75,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil3.SingletonImageLoader
@@ -86,20 +88,16 @@ import coil3.request.SuccessResult
 import coil3.size.Precision
 import coil3.size.Scale
 import com.limaraya.raya.R
-import com.limaraya.raya.data.DateHeaderStyle
-import com.limaraya.raya.data.GridLayoutMode
 import com.limaraya.raya.data.BadgeFlags
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.scanBadgeFlags
 import com.limaraya.raya.data.RayaSettings
 import com.limaraya.raya.data.MotionMode
-import com.limaraya.raya.data.dayLabel
 import com.limaraya.raya.ui.theme.LocalMotionMode
 import com.limaraya.raya.data.TimelineGrouping
 import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.adaptiveGridColumns
 import kotlinx.coroutines.ensureActive
-import com.limaraya.raya.data.monthLabel
 import com.limaraya.raya.data.pinchTargetColumns
 import com.limaraya.raya.data.scrubFractionAfterDrag
 import com.limaraya.raya.data.scrubTargetIndex
@@ -152,12 +150,8 @@ fun MediaGrid(
         emptyContent()
         return
     }
-    val group = grouping ?: when {
-        !grouped || settings.dateHeader == DateHeaderStyle.Sembunyi -> TimelineGrouping.None
-        settings.dateHeader == DateHeaderStyle.Ringkas ||
-            settings.groupByMonthPinchOut && columns <= 2 -> TimelineGrouping.Month
-        else -> TimelineGrouping.Day
-    }
+    val group = grouping ?: galleryDateGrouping(grouped, null, settings.dateHeader,
+        columns, settings.groupByMonthPinchOut)
     val locale = I18n.locale
     val zone = java.time.ZoneId.systemDefault()
     val mediaEpoch = remember(items, group, locale, zone, interactionScope) { Any() }
@@ -171,12 +165,7 @@ fun MediaGrid(
                     val bucket = group.bucket(item.sortTimeMs, zone)
                     if (bucket != lastBucket) {
                         lastBucket = bucket
-                        val label = when (group) {
-                            TimelineGrouping.Day -> dayLabel(item.sortTimeMs)
-                            TimelineGrouping.Month -> monthLabel(item.sortTimeMs)
-                            TimelineGrouping.Year -> bucket.toString()
-                            TimelineGrouping.None -> ""
-                        }
+                        val label = group.headerLabel(item.sortTimeMs, zone)
                         out += GridEntry.Header(label, item.key)
                     }
                 }
@@ -240,13 +229,13 @@ fun MediaGrid(
     val displayColumns = adaptiveGridColumns(columns, containerWidthDp.toInt())
     val horizontalPadDp = contentPadding.calculateStartPadding(layoutDirection).value +
         contentPadding.calculateEndPadding(layoutDirection).value
+    val tileWidthDp = galleryTileWidthDp(containerWidthDp, horizontalPadDp, settings.thumbSpacingDp, displayColumns)
+    val compactThumbnailBadges = compactGridBadges(tileWidthDp, density.fontScale)
     val cellSizePx = remember(
         displayColumns, settings.thumbSpacingDp, containerWidthDp,
         density.density, horizontalPadDp,
     ) {
-        val cellDp = (containerWidthDp - horizontalPadDp -
-            settings.thumbSpacingDp * (displayColumns - 1)) / displayColumns
-        (ceil(cellDp * density.density / 64f) * 64).toInt().coerceIn(128, 1024)
+        (ceil(tileWidthDp * density.density / 64f) * 64).toInt().coerceIn(128, 1024)
     }
 
     // Callback stabil untuk sel: lambda pemanggil berubah tiap recompose
@@ -397,22 +386,14 @@ fun MediaGrid(
                 },
             ) { entry ->
                 when (entry) {
-                    is GridEntry.Header -> Text(
-                        entry.label,
-                        Modifier
-                            .animateItem()
-                            .semantics { heading() }
-                            .padding(start = 14.dp, top = 20.dp, bottom = 8.dp),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    is GridEntry.Header -> GridDateHeading(entry.label, Modifier.animateItem())
                     is GridEntry.Cell -> GridCell(
                         modifier = Modifier.animateItem(),
                         item = entry.item,
                         stackCount = stackCounts[entry.item.key] ?: 1,
                         isSelected = entry.item.key in selected,
-                        isFavorite = settings.badgeFavorite &&
-                            entry.item.key in favorites,
+                        isFavorite = entry.item.key in favorites,
+                        compactThumbnailBadges = compactThumbnailBadges,
                         selectionMode = selectionMode,
                         interactionEnabled = readyGeneration != null && entry.item.key !in collectionAdded,
                         alreadyInCollection = entry.item.key in collectionAdded,
@@ -463,6 +444,7 @@ private fun GridCell(
     stackCount: Int,
     isSelected: Boolean,
     isFavorite: Boolean,
+    compactThumbnailBadges: Boolean,
     selectionMode: Boolean,
     interactionEnabled: Boolean,
     alreadyInCollection: Boolean,
@@ -488,17 +470,7 @@ private fun GridCell(
     )
     Box(
         modifier
-            .aspectRatio(
-                if (settings.gridLayout == GridLayoutMode.Mosaic) {
-                    when ((item.id % 5).toInt()) {
-                        0 -> 0.75f
-                        1 -> 1.25f
-                        else -> 1f
-                    }
-                } else {
-                    1f
-                },
-            )
+            .aspectRatio(galleryThumbnailAspectRatio(item.id, settings.gridLayout))
             .semantics {
                 role = Role.Button
                 this.selected = isSelected
@@ -575,79 +547,16 @@ private fun GridCell(
             showFormatBadge = settings.badgeFormat,
             sizePx = cellSizePx,
             animateGif = settings.gifAutoplay,
+            compactDuration = compactThumbnailBadges,
+            thumbnailStackCount = if (selectionMode) 0 else stackCount,
         )
-        if (!selectionMode && (settings.badgeGps || settings.badgeAi)) {
-            val context = LocalContext.current
-            val flags by produceState(BadgeFlags(), item.key, item.sizeBytes) {
-                value = scanBadgeFlags(context, item)
-            }
-            val showGps = settings.badgeGps && flags.gps
-            val showAi = settings.badgeAi && flags.ai
-            if (showGps || showAi) {
-                // Pill kecil translusen di kiri atas: AI dengan nama
-                // sumbernya, GPS ikon saja. Dulu lingkaran merah besar
-                // mendominasi tiap thumbnail.
-                androidx.compose.foundation.layout.Row(
-                    Modifier.align(Alignment.TopStart).padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (showAi) {
-                        Text(
-                            "AI",
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Color.Black.copy(alpha = 0.65f))
-                                .padding(horizontal = 5.dp, vertical = 2.dp),
-                            color = Color.White,
-                            fontSize = 9.sp,
-                            lineHeight = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-                    }
-                    if (showGps) {
-                        Box(
-                            Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.58f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            RayaIcon(
-                                R.drawable.ic_location_on,
-                                contentDescription = t("Has GPS location", "Ada lokasi GPS"),
-                                modifier = Modifier.size(10.dp),
-                                tint = Color(0xFFFFB4A2),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        if (stackCount > 1 && !selectionMode) {
-            Text(
-                "×$stackCount",
-                Modifier.align(Alignment.BottomStart).padding(4.dp)
-                    .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.72f))
-                    .padding(horizontal = 5.dp, vertical = 2.dp),
-                color = Color.White,
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
-        }
-        if (isFavorite && !selectionMode) {
-            RayaIcon(
-                R.drawable.ic_favorite,
-                contentDescription = t("Favorites", "Favorit"),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(5.dp)
-                    .size(16.dp),
-                tint = MaterialTheme.colorScheme.secondary,
-            )
+        if (!selectionMode) {
+            val flags = if (settings.badgeGps || settings.badgeAi) {
+                val context = LocalContext.current
+                val scanned by produceState(BadgeFlags(), item.key, item.sizeBytes) { value = scanBadgeFlags(context, item) }
+                scanned
+            } else BadgeFlags()
+            GridIdentityBadges(settings, flags.ai, flags.gps, isFavorite)
         }
         if (selectionMode) {
             Box(

@@ -28,3 +28,49 @@ fun adaptiveGridColumns(preferred: Int, widthDp: Int): Int {
     val cap = if (widthDp in 1..359) 5 else 10
     return (preferred.coerceIn(2, 6) + extra).coerceAtMost(cap)
 }
+
+/** Width of the Moments/Albums pane, not of the separate settings route. */
+internal const val GALLERY_RAIL_WIDTH_DP = 84
+internal fun usesGalleryRail(widthDp: Int, heightDp: Int): Boolean = widthDp >= 840 && heightDp >= 400
+
+internal fun galleryContentWidthDp(widthDp: Int, heightDp: Int): Int =
+    (widthDp - if (usesGalleryRail(widthDp, heightDp)) GALLERY_RAIL_WIDTH_DP else 0).coerceAtLeast(1)
+
+internal const val ALBUM_GRID_EDGE_DP = 16
+internal const val ALBUM_GRID_GAP_DP = 16
+internal const val ALBUM_COVER_CORNER_DP = 18
+
+internal fun adaptiveAlbumColumnLimit(widthDp: Int): Int =
+    ((widthDp - ALBUM_GRID_EDGE_DP) / 64).coerceIn(1, 5)
+
+internal fun adaptiveAlbumColumns(preferred: Int, widthDp: Int): Int =
+    preferred.coerceIn(1, adaptiveAlbumColumnLimit(widthDp))
+
+internal fun galleryThumbnailAspectRatio(stableId: Long, layout: GridLayoutMode): Float =
+    if (layout == GridLayoutMode.Mosaic) mosaicAspectRatio((stableId % 5).toInt()) else 1f
+
+internal fun galleryDateGrouping(
+    sortedByDate: Boolean,
+    explicit: TimelineGrouping?,
+    style: DateHeaderStyle,
+    columns: Int,
+    groupByMonthPinchOut: Boolean,
+): TimelineGrouping = when {
+    !sortedByDate || style == DateHeaderStyle.Sembunyi -> TimelineGrouping.None
+    explicit != null -> explicit
+    style == DateHeaderStyle.Ringkas || groupByMonthPinchOut && columns <= 2 -> TimelineGrouping.Month
+    else -> TimelineGrouping.Day
+}
+
+internal fun TimelineGrouping.headerLabel(timeMs: Long, zone: ZoneId): String = when (this) {
+    TimelineGrouping.Day -> dayLabel(timeMs)
+    TimelineGrouping.Month -> monthLabel(timeMs)
+    TimelineGrouping.Year -> bucket(timeMs, zone).toString()
+    TimelineGrouping.None -> ""
+}
+
+internal fun galleryTileWidthDp(widthDp: Float, horizontalInsetDp: Float, gapDp: Int, columns: Int): Float =
+    ((widthDp - horizontalInsetDp - gapDp * (columns - 1)) / columns.coerceAtLeast(1)).coerceAtLeast(0f)
+
+internal fun compactGridBadges(tileWidthDp: Float, fontScale: Float): Boolean =
+    tileWidthDp < 92 || fontScale > 1.3f

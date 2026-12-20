@@ -2,6 +2,9 @@ package com.limaraya.raya.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -17,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -62,6 +66,7 @@ fun MediaThumb(
     sizePx: Int = 0,
     animateGif: Boolean = true,
     compactDuration: Boolean = false,
+    thumbnailStackCount: Int = 0,
 ) {
     val context = LocalContext.current
     val fadeMs = if (LocalMotionMode.current == MotionMode.Penuh) 100 else 0
@@ -116,59 +121,65 @@ fun MediaThumb(
                 contentScale = ContentScale.Crop,
             )
         }
-        if (item.isVideo && showDurationBadge) {
-            val duration = remember(item.durationMs) { formatDuration(item.durationMs) }
-            Row(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(if (compactDuration) 2.dp else 5.dp)
-                    .background(Color.Black.copy(alpha = 0.76f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = if (compactDuration) 3.dp else 6.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (!compactDuration) RayaIcon(
-                    R.drawable.ic_play_arrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(13.dp),
-                    tint = Color.White,
-                )
-                Text(
-                    duration,
-                    color = Color.White,
-                    fontSize = if (compactDuration) 9.sp else 11.sp,
-                    softWrap = false,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
-            }
-        } else if (item.isGif && showDurationBadge) {
-            Text(
-                "GIF",
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(5.dp)
-                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                color = Color.White,
-                fontSize = 10.sp,
-            )
+        val duration = if (item.isVideo && showDurationBadge) {
+            remember(item.durationMs) { formatDuration(item.durationMs) }
+        } else null
+        val ext = if (showFormatBadge) remember(item.name) {
+            item.name.substringAfterLast('.', "").uppercase()
+        } else null
+        ThumbnailFileBadges(duration, item.isGif && showDurationBadge && !item.isVideo, ext,
+            thumbnailStackCount, compactDuration)
+    }
+}
+
+/** Only one item owns each lower corner; burst count takes precedence over format. */
+@Composable
+internal fun BoxScope.ThumbnailFileBadges(
+    duration: String? = null,
+    gif: Boolean = false,
+    format: String? = null,
+    stackCount: Int = 0,
+    compact: Boolean = false,
+) {
+    val lowerStart = if (stackCount > 1) "×$stackCount"
+        else format?.takeIf { it.isNotEmpty() && it.length <= 5 && !(gif && it == "GIF") }
+    val lowerEnd = duration ?: if (gif) "GIF" else null
+    val inset = if (compact) 2.dp else 5.dp
+    when {
+        lowerStart == null && lowerEnd == null -> return
+        lowerStart == null && lowerEnd != null -> Box(Modifier.align(Alignment.BottomEnd).padding(inset)) {
+            ThumbnailFileBadge(lowerEnd, duration != null, compact)
         }
-        if (showFormatBadge) {
-            val ext = remember(item.name) {
-                item.name.substringAfterLast('.', "").uppercase()
+        lowerStart != null && lowerEnd == null -> Box(Modifier.align(Alignment.BottomStart).padding(inset)) {
+            ThumbnailFileBadge(lowerStart, false, compact, stackCount > 1)
+        }
+        lowerStart != null && lowerEnd != null -> Row(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(inset),
+            horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom,
+        ) {
+            Box(Modifier.weight(if (duration != null) 0.82f else 1f)) {
+                ThumbnailFileBadge(lowerStart, false, compact, stackCount > 1)
             }
-            if (ext.isNotEmpty() && ext.length <= 5) {
-                Text(
-                    ext,
-                    Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(5.dp)
-                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    color = Color.White,
-                    fontSize = 10.sp,
-                )
+            Box(Modifier.weight(1f), contentAlignment = Alignment.BottomEnd) {
+                ThumbnailFileBadge(lowerEnd, duration != null, compact)
             }
         }
+    }
+
+}
+
+@Composable
+private fun ThumbnailFileBadge(label: String, video: Boolean, compact: Boolean, burst: Boolean = false) {
+    Row(
+        Modifier.background(Color.Black.copy(alpha = if (video || burst) 0.76f else 0.55f), RoundedCornerShape(6.dp))
+            .padding(horizontal = if (compact) 3.dp else if (burst) 5.dp else 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (video && !compact) RayaIcon(
+            R.drawable.ic_play_arrow, null, Modifier.size(13.dp), tint = Color.White,
+        )
+        Text(label, color = Color.White,
+            fontSize = if (compact) 9.sp else if (video) 11.sp else 10.sp,
+            softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

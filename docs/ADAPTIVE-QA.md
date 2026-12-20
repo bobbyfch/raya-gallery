@@ -15,3 +15,8 @@ Use generated fixtures, not a personal library. Record app commit, device, OS, w
 - Choose two albums and a photo/video across the picker tabs. Return to each tab: both checks and positions remain; the same Add button is always above system navigation, even at 320 dp, landscape and large text. Go back, keep choosing, and save once; reopen and verify existing references are distinct from pending additions.
 - Add a linked album and an individual photo from that album in one action. Unlink the album: the individual photo remains. Re-link, remove only the individual pick: the photo remains accessible in the album. Cancel a draft, rotate with both tabs marked, and test device storage/limited media access changes before saving. No file may be copied, moved or removed by these actions.
 - On About, confirm Nightly date and short commit, correct logo destinations for Bobby and Limaraya, and one Updates section with channel, check and release notes.
+
+### Appearance preview parity
+- In Settings → Appearance, compare Moments and Albums against the same window: 320 dp, 390 dp, landscape, a rail-width tablet, and large text. Confirm effective columns, mosaic shape, spacing, corners and album pins.
+- Toggle each badge independently and together. On preview and gallery, AI and GPS are top-start, favorite top-end, format/burst bottom-start and duration/GIF bottom-end. Format and burst must not overlap; selecting media must keep its selection affordance readable.
+- Compare Moments with date sort and non-date sort, explicit day/month/year/no grouping, hidden headers, and pinch-to-month. Flip modes and settings back-to-back; reopen to compare the persisted result. Preview must not load device photos or scan their metadata.

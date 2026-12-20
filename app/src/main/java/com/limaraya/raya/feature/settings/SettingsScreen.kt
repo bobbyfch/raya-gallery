@@ -83,6 +83,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -119,7 +121,24 @@ import com.limaraya.raya.data.UpdateCheck
 import com.limaraya.raya.data.UpdateChannel
 import com.limaraya.raya.data.ReleaseInfo
 import com.limaraya.raya.data.formatSize
-import com.limaraya.raya.data.mosaicAspectRatio
+import com.limaraya.raya.data.ALBUM_COVER_CORNER_DP
+import com.limaraya.raya.data.ALBUM_GRID_EDGE_DP
+import com.limaraya.raya.data.ALBUM_GRID_GAP_DP
+import com.limaraya.raya.data.TimelineGrouping
+import com.limaraya.raya.data.SortMode
+import com.limaraya.raya.data.adaptiveAlbumColumns
+import com.limaraya.raya.data.adaptiveGridColumns
+import com.limaraya.raya.data.galleryContentWidthDp
+import com.limaraya.raya.data.galleryDateGrouping
+import com.limaraya.raya.data.galleryThumbnailAspectRatio
+import com.limaraya.raya.data.galleryTileWidthDp
+import com.limaraya.raya.data.compactGridBadges
+import com.limaraya.raya.data.headerLabel
+import com.limaraya.raya.ui.components.AlbumCoverStatusBadge
+import com.limaraya.raya.ui.components.AlbumGridCaption
+import com.limaraya.raya.ui.components.GridDateHeading
+import com.limaraya.raya.ui.components.GridIdentityBadges
+import com.limaraya.raya.ui.components.ThumbnailFileBadges
 import com.limaraya.raya.data.resetSection
 import com.limaraya.raya.data.StorageAlbumUsage
 import com.limaraya.raya.data.largestStorageAlbums
@@ -353,23 +372,22 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     /** Ubah + simpan sekarang (switch, pilihan, reset, impor). */
     fun upd(block: (RayaSettings) -> RayaSettings) {
         previewPersistJob?.cancel()
-        settingsOverride = block(s)
+        settingsOverride = block(settingsOverride ?: prefs.settings)
         vm.updateSettings(block)
     }
 
     /**
      * Ubah lokal saja untuk pratinjau hidup (geseran slider/hue);
      * simpan ter-debounce, dan onCommit slider menyimpan finalnya.
-     * Snapshot yang disimpan adalah nilai lokal terakhir; upd() lain
-     * membatalkan job ini supaya snapshot lama tidak menimpa ubahan baru.
+     * Simpan hanya perubahan aktif, bukan snapshot seluruh pengaturan.
      */
     fun updPreview(block: (RayaSettings) -> RayaSettings) {
-        val next = block(s)
+        val next = block(settingsOverride ?: prefs.settings)
         settingsOverride = next
         previewPersistJob?.cancel()
         previewPersistJob = scope.launch {
             delay(400)
-            vm.updateSettings { next }
+            vm.updateSettings(block)
         }
     }
 
@@ -580,7 +598,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 },
                 segmentedRow(
                     id = "kolom-timeline",
-                    title = t("Timeline columns", "Kolom timeline"),
+                    title = t("Moments columns", "Kolom Momen"),
                     keywords = "kolom grid timeline pinch cubit jumlah",
                     desc = t("Pinch the grid to adjust.", "Cubit grid untuk mengatur."),
                     options = (2..6).map { it to it.toString() },
@@ -1615,6 +1633,10 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                                 SettingsGridPreview(
                                     s = s, columns = if (albumGrid) s.albumColumns else effColumns,
                                     themeMode = effTheme, accentMode = effAccent, album = albumGrid,
+                                    grouping = galleryDateGrouping(
+                                        prefs.sortMode == SortMode.TanggalBaru || prefs.sortMode == SortMode.TanggalLama,
+                                        prefs.timelineGrouping, s.dateHeader, effColumns, s.groupByMonthPinchOut,
+                                    ),
                                 )
                             }
                         }
@@ -1734,7 +1756,8 @@ private fun settingGroups(section: SectionDef): List<Pair<String?, List<RowDef>>
                 "bahasa", "tema", "aksen", "jenis-huruf", "ikon-aplikasi" -> t("Style", "Gaya")
                 "kolom-album" -> t("Album grid", "Grid album")
                 "kolom-timeline", "layout-grid", "kepala-tanggal",
-                "sudut-thumbnail", "jarak-thumbnail" -> t("Timeline grid", "Grid timeline")
+                "sudut-thumbnail", "jarak-thumbnail", "badge-durasi", "badge-gps",
+                "badge-ai", "badge-favorit", "badge-format" -> t("Moments grid", "Grid Momen")
                 else -> t("Labels and navigation", "Label dan navigasi")
             }
             "penyimpanan" -> when (row.id) {
@@ -2533,7 +2556,7 @@ private fun hexOf(argb: Long): String =
 // Pratinjau grid, statistik, catatan rilis
 // ---------------------------------------------------------------------------
 
-/** A single row from the matching grid, with no imitation app chrome. */
+/** A sample row uses exactly the same layout rules and badge composables as the gallery. */
 @Composable
 private fun SettingsGridPreview(
     s: RayaSettings,
@@ -2541,47 +2564,67 @@ private fun SettingsGridPreview(
     themeMode: ThemeMode,
     accentMode: AccentMode,
     album: Boolean,
+    grouping: TimelineGrouping,
 ) {
+    val config = LocalConfiguration.current
+    val contentWidth = galleryContentWidthDp(config.screenWidthDp, config.screenHeightDp)
+    val count = if (album) adaptiveAlbumColumns(columns, contentWidth) else adaptiveGridColumns(columns, contentWidth)
+    val edge = if (album) ALBUM_GRID_EDGE_DP else 2
+    val gap = if (album) ALBUM_GRID_GAP_DP else s.thumbSpacingDp
+    val galleryTileWidth = galleryTileWidthDp(contentWidth.toFloat(), edge * 2f, gap, count)
+    val compactBadges = compactGridBadges(galleryTileWidth, LocalDensity.current.fontScale)
+    val zone = remember { java.time.ZoneId.systemDefault() }
+    val exampleTime = remember(zone) { java.time.LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli() }
     RayaTheme(themeMode = themeMode, accentMode = accentMode, settings = s) {
         val colors = MaterialTheme.colorScheme
         val tiles = listOf(colors.primaryContainer, colors.secondaryContainer, colors.tertiaryContainer)
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).heightIn(max = 106.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (album) 10.dp else s.thumbSpacingDp.dp),
-        ) {
-            repeat(columns.coerceIn(if (album) 1 else 2, if (album) 5 else 6)) { index ->
-                Box(
-                    Modifier.weight(1f)
-                        .aspectRatio(if (!album && s.gridLayout == GridLayoutMode.Mosaic) mosaicAspectRatio(index) else 1f)
-                        .clip(RoundedCornerShape(if (album) 18.dp else s.thumbCornerDp.dp))
-                        .background(tiles[index % tiles.size]),
-                ) {
-                    if (album) {
-                        RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.align(Alignment.Center).size(24.dp),
-                            tint = colors.onPrimaryContainer)
-                    } else if (index == 0 && s.badgeDuration) {
-                        PreviewBadge("0:42", Modifier.align(Alignment.BottomEnd))
-                    } else if (index == 1 && s.badgeAi) {
-                        PreviewBadge("AI", Modifier.align(Alignment.TopEnd))
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            if (!album && grouping != TimelineGrouping.None) {
+                GridDateHeading(grouping.headerLabel(exampleTime, zone))
+            }
+            val maximumWidth = (count * 110 + edge * 2 + gap * (count - 1)).coerceAtMost(620)
+            Row(
+                Modifier.widthIn(max = maximumWidth.dp).fillMaxWidth().padding(horizontal = edge.dp),
+                horizontalArrangement = Arrangement.spacedBy(gap.dp),
+            ) {
+                repeat(count) { index ->
+                    Column(Modifier.weight(1f)) {
+                        val ratio = if (album) 1f else galleryThumbnailAspectRatio(index.toLong(), s.gridLayout)
+                        val corner = if (album) ALBUM_COVER_CORNER_DP else s.thumbCornerDp
+                        Box(
+                            Modifier.fillMaxWidth().aspectRatio(ratio)
+                                .clip(RoundedCornerShape(corner.dp)).background(tiles[index % tiles.size]),
+                        ) {
+                            if (album) {
+                                RayaIcon(R.drawable.ic_raya_folder_light, null,
+                                    Modifier.align(Alignment.Center).size(24.dp), tint = colors.onPrimaryContainer)
+                                AlbumCoverStatusBadge(pinned = index == 0, hidden = false)
+                            } else {
+                                val samples = index % 3
+                                val format = if (s.badgeFormat) when (samples) { 0 -> "MP4"; 1 -> "JPG"; else -> "GIF" } else null
+                                GridIdentityBadges(s, ai = samples == 1, gps = samples == 1, favorite = samples == 1)
+                                ThumbnailFileBadges(
+                                    duration = if (s.badgeDuration && samples == 0) "0:42" else null,
+                                    gif = s.badgeDuration && samples == 2,
+                                    format = format,
+                                    compact = compactBadges,
+                                )
+                            }
+                        }
+                        if (album) AlbumGridCaption(
+                            when (index % 3) { 0 -> t("Camera", "Kamera"); 1 -> t("Downloads", "Unduhan"); else -> t("Screenshots", "Tangkapan layar") },
+                            12 + index * 3,
+                        )
                     }
                 }
             }
+            if (count != columns) {
+                Text(t("$count columns in this window", "$count kolom di jendela ini"),
+                    Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant)
+            }
         }
     }
-}
-
-@Composable
-private fun PreviewBadge(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        modifier
-            .padding(3.dp)
-            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(5.dp))
-            .padding(horizontal = 4.dp, vertical = 1.dp),
-        color = Color.White,
-        fontSize = 9.sp,
-        maxLines = 1,
-    )
 }
 
 private class StorageFolderTotals(val name: String, var items: Int = 0, var bytes: Long = 0L)

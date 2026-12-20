@@ -3,6 +3,8 @@ package com.limaraya.raya.feature.collections
 import com.limaraya.raya.ui.components.GalleryLoading
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import com.limaraya.raya.ui.components.CenteredGalleryBar
@@ -161,7 +163,8 @@ fun CollectionsScreen(
     var merged by rememberSaveable(openId) { mutableStateOf(false) }
     var folderVolume by rememberSaveable(openId) { mutableStateOf<String?>(null) }
     var folderPath by rememberSaveable(openId) { mutableStateOf<String?>(null) }
-    var detachAlbum by rememberSaveable(openId) { mutableStateOf(false) }
+    var editing by rememberSaveable(openId) { mutableStateOf(false) }
+    var detachAlbum by remember(openId) { mutableStateOf<CollectionFolderKey?>(null) }
     val openedFolder = folderVolume?.let { volume -> folderPath?.let { CollectionFolderKey(volume, it) } }
     val picking = picker != null
     val pickerScroll = rememberSaveableStateHolder()
@@ -223,6 +226,7 @@ fun CollectionsScreen(
             picker != null -> if (vm.collectionSelection.value.isNotEmpty) discardDraft = true else picker = null
             selected.isNotEmpty() -> selected = emptySet()
             openedFolder != null -> { folderVolume = null; folderPath = null }
+            editing -> editing = false
             else -> openId = null
         }
     }
@@ -475,17 +479,17 @@ fun CollectionsScreen(
                                                 },
                                             )
                                         }
-                                        RayaDropdownMenuItem(
-                                            text = { Text(t("Remove from this collection", "Keluarkan dari koleksi")) },
-                                            onClick = { more = false; removing = true },
-                                        )
                                     }
                                 }
                             }
-                            openedFolder != null -> IconButton(onClick = { detachAlbum = true }, enabled = !busy) {
-                                RayaIcon(R.drawable.ic_raya_x_regular, t("Unlink album", "Lepas tautan album"))
+                            openedFolder != null -> TextButton(onClick = { detachAlbum = openedFolder }, enabled = !busy) {
+                                Text(t("Unlink album", "Lepas album"))
+                            }
+                            editing -> TextButton(onClick = { editing = false }, enabled = !busy) {
+                                Text(t("Done", "Selesai"))
                             }
                             else -> CollectionActions(
+                                onEdit = { editing = true },
                                 onAddMedia = { beginPick(Picker.Media) },
                                 onRename = { naming = true },
                                 onDelete = { deleting = true },
@@ -497,7 +501,7 @@ fun CollectionsScreen(
                         if (selected.isEmpty()) CollectionRelinkAction(collection = open, library = library, fullLibrary = items,
                             loading = libraryLoading, modifier = Modifier.padding(horizontal = 16.dp))
                         if (!merged && workspace != null) {
-                            LinkedAlbumShelf(workspace.byAlbum) { folder ->
+                            LinkedAlbumShelf(workspace.byAlbum, editing, onUnlink = { detachAlbum = it }) { folder ->
                                 selected = emptySet()
                                 folderVolume = folder.volume
                                 folderPath = folder.relativePath
@@ -505,6 +509,17 @@ fun CollectionsScreen(
                             if (gridItems.isNotEmpty()) CollectionSection(
                                 t("Selected photos & videos", "Foto & video pilihan"), gridItems.size)
                         }
+                    }
+                    if (selected.isNotEmpty()) {
+                        Button(
+                            onClick = { removing = true },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        ) { Text(t("Remove ${selected.size} from collection", "Keluarkan ${selected.size} dari koleksi")) }
+                    } else if (editing && gridItems.isNotEmpty()) {
+                        Text(t("Tap photos or videos to select them.", "Ketuk foto atau video untuk memilih."),
+                            Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.bodySmall)
                     }
                     var dragBase by remember(merged, openedFolder) { mutableStateOf(setOf<String>()) }
                     var dragAdd by remember(merged, openedFolder) { mutableStateOf(true) }
@@ -517,7 +532,7 @@ fun CollectionsScreen(
                         favorites = prefs.favorites,
                         settings = prefs.settings,
                         selected = selected,
-                        selectionMode = selected.isNotEmpty(),
+                        selectionMode = editing || selected.isNotEmpty(),
                         onOpen = { onOpenViewer(gridItems, it) },
                         onToggleSelect = { selected = selected.toggle(it.key) },
                         onStartSelection = { selected = setOf(it.key) },
@@ -637,7 +652,8 @@ fun CollectionsScreen(
         text = { Text(if (removingOnlyDirect)
             t("Removes the individual picks. Media from linked albums stays visible under Albums.",
                 "Hanya pilihan satuan yang dilepas. Media dari album tertaut tetap terlihat di bagian Album.")
-        else t("The files stay on this device.", "File tetap ada di perangkat.")) },
+        else t("Selected items will be hidden in this collection even if their album is linked. The original files stay.",
+            "Item terpilih disembunyikan di koleksi ini meski albumnya tertaut. File asli tetap ada.")) },
         confirmButton = { TextButton(onClick = {
             val batch = members.filter { it.key in selected }
             persist({
@@ -659,19 +675,24 @@ fun CollectionsScreen(
         }) { Text(t("Discard", "Buang")) } },
         dismissButton = { TextButton(onClick = { discardDraft = false }) { Text(t("Keep choosing", "Lanjut pilih")) } },
     )
-    if (detachAlbum && open != null && openedFolder != null) AlertDialog(
-        onDismissRequest = { if (!busy) detachAlbum = false },
-        title = { Text(t("Unlink this album?", "Lepas tautan album ini?")) },
-        text = { Text(t("The original album and any individually added media stay.", "Album asli dan foto atau video yang ditambahkan satuan tetap ada.")) },
+    val albumToUnlink = detachAlbum
+    if (albumToUnlink != null && open != null) AlertDialog(
+        onDismissRequest = { if (!busy) detachAlbum = null },
+        title = { Text(t("Unlink album?", "Lepas tautan album?")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(albumToUnlink.relativePath.substringAfterLast('/'), style = MaterialTheme.typography.titleMedium)
+                Text(t("The original album and any individually added media stay.", "Album asli dan foto atau video yang ditambahkan satuan tetap ada."))
+            }
+        },
         confirmButton = { TextButton(enabled = !busy, onClick = {
-            persist({ store.removeFolders(open.id, setOf(openedFolder)) }) {
-                detachAlbum = false
-                folderVolume = null
-                folderPath = null
+            persist({ store.removeFolders(open.id, setOf(albumToUnlink)) }) {
+                detachAlbum = null
+                if (openedFolder == albumToUnlink) { folderVolume = null; folderPath = null }
                 selected = emptySet()
             }
         }) { Text(t("Unlink", "Lepas tautan")) } },
-        dismissButton = { TextButton(enabled = !busy, onClick = { detachAlbum = false }) { Text(t("Cancel", "Batal")) } },
+        dismissButton = { TextButton(enabled = !busy, onClick = { detachAlbum = null }) { Text(t("Cancel", "Batal")) } },
     )
 
 }
@@ -722,11 +743,22 @@ private fun PersonalTile(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CollectionTile(name: String, subtitle: String, cover: MediaItem?, onClick: () -> Unit) {
+private fun CollectionTile(
+    name: String,
+    subtitle: String,
+    cover: MediaItem?,
+    onUnlink: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val shape = MaterialTheme.shapes.medium
     val colors = MaterialTheme.colorScheme
-    Surface(onClick = onClick, shape = shape, color = colors.surface,
+    Surface(modifier = Modifier.clip(shape).combinedClickable(
+        role = Role.Button, onClick = onClick,
+        onLongClickLabel = if (onUnlink != null) t("Unlink album", "Lepas tautan album") else null,
+        onLongClick = onUnlink,
+    ), shape = shape, color = colors.surface,
         border = BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.10f))) {
         Column(Modifier.fillMaxWidth()) {
             Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -747,7 +779,8 @@ private fun CollectionTile(name: String, subtitle: String, cover: MediaItem?, on
 }
 
 @Composable
-private fun CollectionActions(onAddMedia: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+private fun CollectionActions(onEdit: () -> Unit, onAddMedia: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+    TextButton(onClick = onEdit) { Text(t("Edit", "Edit")) }
     var more by remember { mutableStateOf(false) }
     FilledTonalIconButton(onClick = onAddMedia) {
         RayaIcon(R.drawable.raya_smart_add, t("Add to collection", "Tambah ke koleksi"))
@@ -793,6 +826,8 @@ private fun CollectionSection(title: String, count: Int) {
 @Composable
 private fun LinkedAlbumShelf(
     albums: Map<CollectionFolderKey, List<MediaItem>>,
+    editing: Boolean,
+    onUnlink: (CollectionFolderKey) -> Unit,
     onOpen: (CollectionFolderKey) -> Unit,
 ) {
     if (albums.isEmpty()) return
@@ -807,14 +842,25 @@ private fun LinkedAlbumShelf(
         rowItems(rows, key = { "${it.key.volume.length}:${it.key.volume}${it.key.relativePath}" }) { (folder, media) ->
             val name = folder.relativePath.substringAfterLast('/')
             if (shortWindow) {
-                FilterChip(false, { onOpen(folder) }, { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                FilterChip(false, { if (editing) onUnlink(folder) else onOpen(folder) }, { Text(
+                    if (editing) t("Unlink $name", "Lepas $name") else name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     modifier = Modifier.width(136.dp), leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(16.dp)) })
             } else Box(Modifier.width(140.dp)) {
                 CollectionTile(name, when {
                     (duplicateNames[name.lowercase()] ?: 0) > 1 -> "${folder.relativePath} · ${folder.volume}"
                     media.size == 1 -> t("1 item", "1 item")
                     else -> t("${media.size} items", "${media.size} item")
-                }, media.firstOrNull()) { onOpen(folder) }
+                }, media.firstOrNull(), onUnlink = { onUnlink(folder) }) {
+                    if (editing) onUnlink(folder) else onOpen(folder)
+                }
+                if (editing) Surface(
+                    Modifier.align(Alignment.TopEnd).padding(4.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = MaterialTheme.shapes.small,
+                ) {
+                    Text(t("Unlink", "Lepas"), Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
     }

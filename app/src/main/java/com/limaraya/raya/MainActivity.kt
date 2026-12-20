@@ -660,7 +660,7 @@ private fun RayaApp(
                     // Transisi antar menu: fade-through + geser shared-axis
                     // searah urutan tab, tanpa mengkomposisi dua grid.
                     val window = LocalConfiguration.current
-                    val useRail = window.screenWidthDp >= 840 && window.screenHeightDp >= 400
+                    val useRail = com.limaraya.raya.data.usesGalleryRail(window.screenWidthDp, window.screenHeightDp)
                     val switchTab: (RayaTab) -> Unit = { next ->
                         if (next != tab) {
                             vm.clearSelection()
@@ -693,7 +693,7 @@ private fun RayaApp(
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .padding(start = if (useRail && !hideTabNavigation) 84.dp else 0.dp)
+                                .padding(start = if (useRail && !hideTabNavigation) com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP.dp else 0.dp)
                                 .graphicsLayer {
                                     alpha = tabAlpha.value
                                     translationX = tabOffset.value
