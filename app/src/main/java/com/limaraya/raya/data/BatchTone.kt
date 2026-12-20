@@ -107,7 +107,7 @@ internal suspend fun saveToneCopy(context: Context, sourceUri: Uri, tone: EditAd
             output = bitmap
             val canvas = Canvas(bitmap)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                colorFilter = ColorMatrixColorFilter(ColorMatrix(colorMatrixFor(tone)))
+                colorFilter = ColorMatrixColorFilter(ColorMatrix(editorInputColorMatrix(tone)))
             }
             canvas.drawColor(Color.BLACK)
             canvas.drawBitmap(source, 0f, 0f, paint)

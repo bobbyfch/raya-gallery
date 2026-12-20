@@ -7,7 +7,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import com.limaraya.raya.data.EditAdjustments
 import com.limaraya.raya.data.applyToneFinish
-import com.limaraya.raya.data.colorMatrixFor
+import com.limaraya.raya.data.editorInputColorMatrix
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -20,10 +20,10 @@ internal suspend fun renderLookTile(
     try {
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(colorMatrixFor(adjustments))
+            colorFilter = ColorMatrixColorFilter(editorInputColorMatrix(adjustments))
         }
         canvas.drawBitmap(source, crop, Rect(0, 0, width, height), paint)
-        applyToneFinish(bitmap, canvas, adjustments) { job.ensureActive() }
+        applyToneFinish(bitmap, canvas, adjustments, lutSize = 17) { job.ensureActive() }
         job.ensureActive()
         return bitmap
     } catch (exception: Exception) {

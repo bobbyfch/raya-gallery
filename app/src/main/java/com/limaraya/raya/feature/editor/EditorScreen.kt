@@ -15,6 +15,12 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
 import android.provider.MediaStore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.limaraya.raya.data.EditorColorLuts
+import com.limaraya.raya.data.ImportedLuts
+import com.limaraya.raya.data.ImportedLutLimit
+import com.limaraya.raya.data.editorInputColorMatrix
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,6 +50,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
@@ -118,7 +127,6 @@ import com.limaraya.raya.data.ColorGrade
 import com.limaraya.raya.data.colorGradeCurveLut
 import com.limaraya.raya.data.GradeBand
 import com.limaraya.raya.data.applyEditorColorInPlace
-import com.limaraya.raya.data.FilmStockLuts
 import com.limaraya.raya.data.applyHighlightFinishInPlace
 import com.limaraya.raya.data.sharpenInPlace
 import com.limaraya.raya.data.effectiveFilmGrain
@@ -129,6 +137,7 @@ import com.limaraya.raya.data.recommendSmartLooks
 import com.limaraya.raya.data.SmartLookRecommendation
 import com.limaraya.raya.data.FilmFilter
 import com.limaraya.raya.data.FilmFilters
+import com.limaraya.raya.data.RayaCameraCatalog
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.PhotoVersions
 import com.limaraya.raya.data.PhotoVersionOperation
@@ -211,6 +220,9 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
     var pickingWhiteBalance by remember(item.key) { mutableStateOf(false) }
     var whiteBalanceHint by remember(item.key) { mutableStateOf<String?>(null) }
     var showMore by remember { mutableStateOf(false) }
+    var pendingLutExport by remember(item.key) { mutableStateOf<EditAdjustments?>(null) }
+    var confirmRemoveLut by remember(item.key) { mutableStateOf<String?>(null) }
+    var importOpenOnSelect by remember(item.key) { mutableStateOf(0) }
     var showRecipes by rememberSaveable(item.key) { mutableStateOf(false) }
     var showExport by rememberSaveable(item.key) { mutableStateOf(false) }
     var saving by remember(item.key) { mutableStateOf(false) }
@@ -329,6 +341,91 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
     }
     androidx.activity.compose.BackHandler { requestBack() }
     fun preview(next: EditorState) { comparing = false; state = next }
+
+    fun useImportedFilter(filter: FilmFilter) {
+        shelf = shelfStore.select(filter.id)
+        val manual = retuneLook(state.adj, 0f)
+        commit(state.copy(adj = manual.copy(filterId = filter.id, filterIntensity = 1f)))
+        tab = EditorTab.Preset
+        importOpenOnSelect++
+    }
+
+    val importLut = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            saving = true
+            exported = null
+            status = null
+            scope.launch {
+                try {
+                    val filter = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.buffered()?.use { ImportedLuts.add(it) }
+                            ?: error("Cannot read LUT")
+                    }
+                    useImportedFilter(filter)
+                    status = t("LUT imported", "LUT diimpor")
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: ImportedLutLimit) {
+                    status = t("LUT library is full. Remove a LUT first.", "LUT Saya penuh. Hapus satu LUT dulu.")
+                } catch (_: IllegalArgumentException) {
+                    status = t("Use a valid 3D .cube file.", "Pakai file 3D .cube yang valid.")
+                } catch (_: Exception) {
+                    status = t("Couldn’t import this LUT.", "LUT ini tidak bisa diimpor.")
+                } finally {
+                    saving = false
+                }
+            }
+        }
+    }
+
+    val exportLut = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val snapshot = pendingLutExport
+        pendingLutExport = null
+        if (uri != null && snapshot != null) {
+            saving = true
+            exported = null
+            status = null
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        val table = EditorColorLuts.colored(snapshot)
+                        context.contentResolver.openOutputStream(uri)?.buffered()?.use {
+                            table.writeTo(it, "Raya Color")
+                        } ?: error("Cannot write LUT")
+                    }
+                    status = t("LUT exported", "LUT diekspor")
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    status = t("Couldn’t export this LUT.", "LUT ini tidak bisa diekspor.")
+                } finally {
+                    saving = false
+                }
+            }
+        }
+    }
+
+    confirmRemoveLut?.let { id ->
+        RayaAlertDialog(
+            editor = true,
+            onDismissRequest = { confirmRemoveLut = null },
+            title = { Text(t("Remove LUT?", "Hapus LUT?")) },
+            text = { Text(t("Existing photos are unchanged. Drafts using this LUT will keep their manual edits.", "Foto asli tidak berubah. Edit manual pada draf tetap tersimpan.")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRemoveLut = null
+                    scope.launch {
+                        val manual = retuneLook(state.adj, 0f)
+                        if (withContext(Dispatchers.IO) { ImportedLuts.remove(id) }) {
+                            if (state.adj.filterId == id) commit(state.copy(adj = manual.copy(filterId = null, filterIntensity = 1f)))
+                            status = t("LUT removed", "LUT dihapus")
+                        }
+                    }
+                }) { Text(t("Remove", "Hapus")) }
+            },
+            dismissButton = { TextButton(onClick = { confirmRemoveLut = null }) { Text(t("Cancel", "Batal")) } },
+        )
+    }
 
     var decodeAttempt by remember(item.key) { mutableStateOf(0) }
     val photo by produceState<EditorPhotoLoad>(EditorPhotoLoad.Loading, item.key, decodeAttempt) {
@@ -572,6 +669,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                     smartEditorSuggestions = smartEditorSuggestions,
                                     adj = state.adj,
                                     shelf = shelf,
+                                    openImported = importOpenOnSelect,
                                     onToggleFavorite = { id -> shelf = shelfStore.toggleFavorite(id) },
                                     onStrength = { openFocus(EditFocus.Strength) },
                                     onSelect = { filter, strength ->
@@ -581,7 +679,9 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                             if (filter != null) shelf = shelfStore.select(filter.id)
                                             commit(
                                                 state.copy(
-                                                    adj = applyLook(state.adj, filter, strength),
+                                                    adj = if (ImportedLuts.byId(filter?.id) != null) {
+                                                        retuneLook(state.adj, 0f).copy(filterId = filter?.id, filterIntensity = strength)
+                                                    } else applyLook(state.adj, filter, strength),
                                                 ),
                                             )
                                         }
@@ -679,6 +779,30 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                 enabled = bitmap != null,
                                 onClick = { showMore = false; showRecipes = true },
                             )
+                            RayaDropdownMenuItem(
+                                text = { Text(t("Import LUT", "Impor LUT")) },
+                                leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null) },
+                                enabled = bitmap != null,
+                                onClick = { showMore = false; importLut.launch(arrayOf("*/*")) },
+                            )
+                            RayaDropdownMenuItem(
+                                text = { Text(t("Export color as LUT", "Ekspor warna sebagai LUT")) },
+                                leadingIcon = { RayaIcon(R.drawable.ic_raya_sliders_horizontal_regular, null) },
+                                enabled = bitmap != null,
+                                onClick = {
+                                    showMore = false
+                                    pendingLutExport = state.adj
+                                    val code = FilmFilters.displayCode(state.adj.filterId).takeUnless { it == "--" }
+                                    exportLut.launch(code?.let { "Raya-$it.cube" } ?: "Raya-Color.cube")
+                                },
+                            )
+                            if (ImportedLuts.byId(state.adj.filterId) != null) {
+                                RayaDropdownMenuItem(
+                                    text = { Text(t("Remove this LUT", "Hapus LUT ini")) },
+                                    leadingIcon = { RayaIcon(R.drawable.ic_raya_trash_light, null) },
+                                    onClick = { showMore = false; confirmRemoveLut = state.adj.filterId },
+                                )
+                            }
                             RayaDropdownMenuItem(
                                 text = { Text(t("Copy tone for batch", "Salin tone untuk foto lain")) },
                                 leadingIcon = { RayaIcon(R.drawable.ic_raya_copy_light, null) },
@@ -922,7 +1046,7 @@ private fun EditorPreview(
     }
     val displayAspect = frame.width.toFloat() / frame.height
     val matrix = remember(state.adj) { colorMatrixFor(state.adj) }
-    val hasAdvanced = (state.adj.filterIntensity > 0f && FilmStockLuts.has(state.adj.filterId)) || !state.adj.colorGrade.isIdentity || state.adj.glow > 0f || state.adj.halation > 0f || abs(state.adj.sharpness) > 0.01f
+    val hasAdvanced = (state.adj.filterId != null) || !state.adj.colorGrade.isIdentity || state.adj.glow > 0f || state.adj.halation > 0f || abs(state.adj.sharpness) > 0.01f
     val previewGeometry = listOf(state.crop, state.aspect, state.rotationQuarters, state.flipped, state.straightenDeg, state.fitRatio, state.horizontalPerspective, state.verticalPerspective)
     val advanced = androidx.compose.runtime.key(bitmap, previewGeometry) {
         produceState<Bitmap?>(null, matrix.toList(), state.adj.filterId, state.adj.filterIntensity, state.adj.colorGrade, state.adj.glow, state.adj.halation, state.adj.sharpness) {
@@ -934,7 +1058,7 @@ private fun EditorPreview(
 
             value = try {
                 withContext(Dispatchers.Default) {
-                    renderAdvancedPreview(bitmap, sourceCrop, frame, state, matrix)
+                    renderAdvancedPreview(bitmap, sourceCrop, frame, state)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1177,14 +1301,14 @@ private enum class AdjustmentTool(val en: String, val id: String, val positiveOn
 }
 
 private suspend fun renderAdvancedPreview(
-    source: Bitmap, rect: Rect, frame: EditorCanvasFit, state: EditorState, matrix: FloatArray,
+    source: Bitmap, rect: Rect, frame: EditorCanvasFit, state: EditorState,
 ): Bitmap {
     val bitmap = Bitmap.createBitmap(frame.width, frame.height, Bitmap.Config.ARGB_8888)
     val coroutine = currentCoroutineContext()
     try {
         val canvas = AndroidCanvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(ColorMatrix(matrix))
+            colorFilter = ColorMatrixColorFilter(ColorMatrix(editorInputColorMatrix(state.adj)))
         }
         canvas.drawColor(if (frame.padded || state.perspective) EDITOR_CANVAS_NEUTRAL else android.graphics.Color.BLACK)
         drawEditorFramedBitmap(canvas, source, rect, frame, state.rotationQuarters, state.flipped,
@@ -1847,15 +1971,19 @@ private fun FiltersPanel(
     smartEditorSuggestions: Boolean,
     adj: EditAdjustments,
     shelf: PresetShelf,
+    openImported: Int,
     onToggleFavorite: (String) -> Unit,
     onStrength: () -> Unit,
     onSelect: (FilmFilter?, Float) -> Unit,
 ) {
-    val primary = remember(smartEditorSuggestions) {
-        if (smartEditorSuggestions) listOf(PRESET_SUGGESTED, PRESET_FAVORITES, PRESET_RECENT)
-        else listOf(PRESET_FAVORITES, PRESET_RECENT)
+    val imports by ImportedLuts.filters.collectAsState()
+    val primary = remember(smartEditorSuggestions, imports.isNotEmpty()) {
+        (if (imports.isNotEmpty()) listOf(PRESET_IMPORTED) else emptyList()) +
+            (if (smartEditorSuggestions) listOf(PRESET_SUGGESTED, PRESET_FAVORITES, PRESET_RECENT)
+            else listOf(PRESET_FAVORITES, PRESET_RECENT))
     }
     var savedFamily by rememberSaveable { mutableStateOf(PRESET_ALL) }
+    LaunchedEffect(openImported) { if (openImported > 0) savedFamily = PRESET_IMPORTED }
     val family = normalizedPresetFamily(savedFamily)
         .takeUnless { !smartEditorSuggestions && it == PRESET_SUGGESTED } ?: PRESET_ALL
     var familyMenu by remember { mutableStateOf(false) }
@@ -1876,7 +2004,7 @@ private fun FiltersPanel(
         }
     }
     val recommendation = remember(suggested) { suggested.orEmpty().associateBy(SmartLookRecommendation::filterId) }
-    val prints = remember(family, shelf, suggested) {
+    val prints = remember(family, shelf, suggested, imports) {
         filtersForShelf(family, shelf, suggested.orEmpty().map(SmartLookRecommendation::filterId))
     }
     val brandSelected = family != PRESET_ALL && family !in primary
@@ -1893,12 +2021,12 @@ private fun FiltersPanel(
         TextButton(
             onClick = { familyMenu = true },
             modifier = Modifier.heightIn(min = 48.dp).widthIn(max = 112.dp)
-                .semantics { contentDescription = t("Browse brands and search filters", "Jelajahi merek dan cari filter") },
+                .semantics { contentDescription = t("Browse and search presets", "Jelajahi dan cari preset") },
             contentPadding = PaddingValues(horizontal = 6.dp),
             colors = ButtonDefaults.textButtonColors(contentColor = if (brandSelected) EditBlue else EditInk),
         ) {
             Text(
-                if (brandSelected) presetFamilyLabel(family) else t("Brands", "Merek"),
+                if (brandSelected) presetFamilyLabel(family) else t("Browse", "Jelajahi"),
                 modifier = Modifier.weight(1f, fill = false),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1914,10 +2042,10 @@ private fun FiltersPanel(
             bitmap = bitmap,
             currentFilterId = adj.filterId,
             currentStrength = adj.filterIntensity,
-            onSelect = { targetPreset = null; savedFamily = it; familyMenu = false },
             onFilter = { filter ->
                 targetPreset = filter.id
-                savedFamily = filter.family
+                savedFamily = if (ImportedLuts.byId(filter.id) != null) PRESET_IMPORTED
+                    else RayaCameraCatalog.shelf(filter.id)?.let { "shelf:" + it.name } ?: PRESET_ALL
                 familyMenu = false
                 // Search opens the requested result; when it's already applied, don't reopen Strength.
                 if (filter.id != adj.filterId) onSelect(filter, 1f)
@@ -1943,6 +2071,7 @@ private fun FiltersPanel(
                     when (family) {
                         PRESET_FAVORITES -> t("No favorite filters", "Belum ada filter favorit")
                         PRESET_RECENT -> t("No filters used yet", "Belum ada filter dipakai")
+                        PRESET_IMPORTED -> t("No imported LUTs", "Belum ada LUT impor")
                         PRESET_SUGGESTED -> if (suggested == null) t("Reading photo…", "Membaca foto…")
                             else t("No suggestions for this photo", "Belum ada saran untuk foto ini")
                         else -> t("No filters", "Tidak ada filter")
@@ -1974,11 +2103,10 @@ private fun FiltersPanel(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            FilmFilters.displayCode(selected.id),
-            modifier = Modifier.weight(1f).clearAndSetSemantics {
-                contentDescription = FilmFilters.displayCode(selected.id)
-            },
-            color = EditInk, maxLines = 1, style = MaterialTheme.typography.labelMedium,
+            "${FilmFilters.displayCode(selected.id)} · ${presetReferenceLabel(selected)}",
+            modifier = Modifier.weight(1f),
+            color = EditInk, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelMedium,
         )
         val favorite = selected.id in shelf.favorites
         IconButton(onClick = { onToggleFavorite(selected.id) }) {
@@ -2006,204 +2134,96 @@ private fun PresetFamilySheet(
     bitmap: Bitmap?,
     currentFilterId: String?,
     currentStrength: Float,
-    onSelect: (String) -> Unit,
     onFilter: (FilmFilter) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val store = remember(context) { BrandPinStore(context) }
     var pins by remember(store) { mutableStateOf(store.load()) }
-    var browsing by rememberSaveable(family) {
-        mutableStateOf(normalizedPresetFamily(family).takeUnless {
-            it in listOf(PRESET_SUGGESTED, PRESET_FAVORITES, PRESET_RECENT)
-        } ?: PRESET_ALL)
-    }
+    var browsing by rememberSaveable(family) { mutableStateOf(normalizedPresetFamily(family)) }
     var query by rememberSaveable { mutableStateOf("") }
+    val imports by ImportedLuts.filters.collectAsState()
     val needle = query.trim()
-    val groups = listOf(PRESET_ALL) + orderBrandTiles(presetBrowseFamilies, pins, ::presetFamilyLabel)
-    val results = remember(needle, browsing) {
+    val matchedBrand = presetBrowseFamilies.firstOrNull {
+        it.equals(needle, ignoreCase = true) || (it == "Fujifilm" && needle.equals("Fuji", ignoreCase = true))
+    }
+    val groups = listOf(PRESET_ALL) + (if (imports.isNotEmpty()) listOf(PRESET_IMPORTED) else emptyList()) +
+        presetCategories + pins.sortedBy { it.lowercase(java.util.Locale.ROOT) }
+    val results = remember(needle, browsing, imports) {
         if (needle.isNotEmpty()) searchPresetCatalog(needle, ::presetFamilyLabel)
         else filtersForShelf(browsing, PresetShelf(), emptyList())
     }
-    val listHeight = (LocalConfiguration.current.screenHeightDp * .55f).coerceIn(130f, 440f).dp
+    val listHeight = (LocalConfiguration.current.screenHeightDp * .46f).coerceIn(135f, 500f).dp
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = EditPanel,
         contentColor = EditInk,
     ) {
-        Text(
-            t("Browse filters", "Jelajahi filter"),
-            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 6.dp),
-            style = MaterialTheme.typography.titleMedium,
-        )
+        Text(t("Presets", "Preset"), Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(
             value = query,
             onValueChange = { query = it.take(60) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
             singleLine = true,
-            label = { Text(t("Code or brand", "Kode atau merek")) },
+            placeholder = { Text(t("Search code, brand or model", "Cari kode, merek, atau model")) },
+            trailingIcon = matchedBrand?.let { brand ->
+                {
+                    val pinned = brand in pins
+                    IconButton(onClick = { pins = store.toggle(brand) }) {
+                        RayaIcon(
+                            if (pinned) R.drawable.ic_raya_push_pin_fill else R.drawable.ic_push_pin,
+                            if (pinned) t("Unpin brand", "Lepas sematan merek") else t("Pin brand", "Sematkan merek"),
+                            Modifier.size(18.dp), if (pinned) EditBlue else EditMuted,
+                        )
+                    }
+                }
+            },
             colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                 focusedTextColor = EditInk, unfocusedTextColor = EditInk,
-                focusedBorderColor = EditBlue, unfocusedBorderColor = EditMuted,
-                focusedLabelColor = EditBlue, unfocusedLabelColor = EditMuted,
+                focusedBorderColor = EditBlue, unfocusedBorderColor = EditBorder,
+                focusedPlaceholderColor = EditMuted, unfocusedPlaceholderColor = EditMuted,
             ),
         )
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth().heightIn(max = listHeight),
-            contentPadding = PaddingValues(bottom = 16.dp),
+        if (needle.isEmpty()) LazyRow(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            if (needle.isEmpty()) {
-                item("camera-categories") {
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth().selectableGroup(),
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(presetCategories, key = { it }) { group ->
-                            FilterChip(selected = browsing == group, onClick = { browsing = group },
-                                label = { Text(presetFamilyLabel(group)) })
-                        }
-                    }
-                }
-                item("brand-tiles") {
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth().selectableGroup(),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(9.dp),
-                    ) {
-                        items(groups, key = { it }) { group ->
-                            val label = compactPresetFamilyLabel(group)
-                            val selected = browsing == group
-                            val pinned = group in pins
-                            val tint = presetBrandColor(group)
-                            val shape = RoundedCornerShape(12.dp)
-                            Column(
-                                modifier = Modifier.width(54.dp)
-                                    .clip(shape)
-                                    .semantics { contentDescription = presetFamilyLabel(group) }
-                                    .selectable(selected, role = Role.RadioButton, onClick = { browsing = group }),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Box(
-                                    Modifier.size(46.dp).clip(shape)
-                                        .background(tint)
-                                        .border(if (selected) 3.dp else 1.dp, if (selected) EditInk else tint, shape),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        if (group == PRESET_ALL) "✦" else label.removePrefix("Terinspirasi ").firstOrNull()?.uppercase().orEmpty(),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = EditCanvas,
-                                        modifier = Modifier.clearAndSetSemantics { },
-                                    )
-                                    if (pinned) RayaIcon(
-                                        R.drawable.ic_raya_push_pin_fill, null,
-                                        Modifier.align(Alignment.TopEnd).padding(3.dp).size(10.dp), EditCanvas,
-                                    )
-                                }
-                                Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 4.dp, start = 1.dp, end = 1.dp).clearAndSetSemantics { })
-                            }
-                        }
-                    }
-                }
-                item("brand-actions") {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(presetFamilyLabel(browsing), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                        if (browsing in presetBrowseFamilies) {
-                            val pinned = browsing in pins
-                            androidx.compose.material3.IconButton(
-                                onClick = { pins = store.toggle(browsing) },
-                            ) {
-                                RayaIcon(if (pinned) R.drawable.ic_raya_push_pin_fill else R.drawable.ic_push_pin,
-                                    if (pinned) t("Unpin brand", "Lepas sematan merek") else t("Pin brand", "Sematkan merek"),
-                                    Modifier.size(20.dp), if (pinned) EditBlue else EditMuted)
-                            }
-                        }
-                        TextButton(onClick = { onSelect(browsing) }) {
-                            Text(t("Open", "Buka"), color = EditBlue)
-                        }
-                    }
-                }
+            items(groups, key = { it }) { group ->
+                FilterChip(
+                    selected = browsing == group,
+                    onClick = { browsing = group },
+                    label = { Text(if (group == PRESET_ALL) t("All", "Semua") else presetFamilyLabel(group)) },
+                )
             }
-            if (results.isEmpty()) item("no-results") {
-                Text(t("No matching presets", "Preset tidak ditemukan"), modifier = Modifier.padding(20.dp))
-            } else item("photo-previews") {
-                androidx.compose.runtime.key(needle, browsing) {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(results, key = { it.id }) { filter ->
-                            val selected = filter.id == currentFilterId
-                            FilterThumb(bitmap, filter, selected, FilmFilters.displayCode(filter.id),
-                                strength = if (selected) currentStrength else 1f) { onFilter(filter) }
-                        }
-                    }
+        }
+        if (results.isEmpty()) {
+            Text(t("No matching presets", "Preset tidak ditemukan"), Modifier.padding(20.dp), color = EditMuted)
+        } else androidx.compose.runtime.key(needle, browsing) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(88.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(max = listHeight),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                gridItems(results, key = { it.id }) { filter ->
+                    val selected = filter.id == currentFilterId
+                    FilterThumb(bitmap, filter, selected, FilmFilters.displayCode(filter.id),
+                        strength = if (selected) currentStrength else 1f,
+                        referenceLabel = presetReferenceLabel(filter)) { onFilter(filter) }
                 }
             }
         }
     }
 }
 
-private fun presetBrandColor(group: String): Color = when (group) {
-    "Fujifilm" -> Color(0xFF81C9A0)
-    "Kodak" -> Color(0xFFF6CA64)
-    "iPhone" -> Color(0xFFC7D1E2)
-    "Leica" -> Color(0xFFE77980)
-    "Xiaomi" -> Color(0xFFF4B07A)
-    "Samsung" -> Color(0xFF9DAFE1)
-    "Google Pixel" -> Color(0xFFACD5E8)
-    "vivo" -> Color(0xFFAAA9EA)
-    "OPPO" -> Color(0xFF9BCBAF)
-    "Huawei" -> Color(0xFFE79BA1)
-    "Studio" -> Color(0xFFA8C9EE)
-    "Ricoh GR reference" -> Color(0xFF91B7C8)
-    "Agpa" -> Color(0xFFEEAF8B)
-    "Ilpord" -> Color(0xFFD1CFCC)
-    "Sinestill" -> Color(0xFFF2A6C6)
-    "Polaris" -> Color(0xFF97CBEA)
-    "Canon" -> Color(0xFFF2A0A0)
-    "Nikon" -> Color(0xFFF7E08B)
-    "Sony" -> Color(0xFFB9C4DE)
-    "Lumix" -> Color(0xFF9FD8D2)
-    "Olympus" -> Color(0xFFA8D8B9)
-    "Pentax" -> Color(0xFFF4C6A5)
-    "Sigma" -> Color(0xFFCDBCE8)
-    "App Camera" -> Color(0xFFF6B8D0)
-    PRESET_ALL -> EditBlue
-    else -> Color(0xFFBEADE0)
-}
-
-private fun compactPresetFamilyLabel(group: String): String = when (group) {
-    PRESET_ALL -> t("All", "Semua")
-    "iPhone-inspired" -> "iPhone"
-    "Fuji-inspired" -> "Fuji"
-    "Leika" -> "Leica"
-    "Ricoh GR reference" -> "Ricoh GR"
-    "Agpa" -> "Agfa"
-    "Ilpord" -> "Ilford"
-    "Sinestill" -> "CineStill"
-    "Polaris" -> t("Instant", "Instan")
-    "Pocket CCD" -> "CCD"
-    "Instant & Flash" -> "Flash"
-    "Limaraya Editions" -> "LMRY"
-    "Canon-inspired" -> "Canon"
-    "Nikon-inspired" -> "Nikon"
-    "Sony-inspired" -> "Sony"
-    "Panasonic-inspired" -> "Panasonic"
-    "OM-inspired" -> "OM"
-    "Pentax-inspired" -> "Pentax"
-    "Sigma-inspired" -> "Sigma"
-    "App Camera" -> "App"
-    else -> presetFamilyLabel(group)
-}
-
 private fun presetFamilyLabel(group: String): String = when (group) {
     PRESET_SUGGESTED -> t("Suggested", "Saran")
     PRESET_FAVORITES -> t("Favorites", "Favorit")
     PRESET_RECENT -> t("Recent", "Terakhir")
+    PRESET_IMPORTED -> t("My LUTs", "LUT Saya")
     PRESET_ALL -> t("All filters", "Semua filter")
     "shelf:Film" -> "Film"
     "shelf:RetroDigital" -> t("Retro Digital", "Digital Retro")
@@ -2239,17 +2259,18 @@ private fun FilterThumb(
     selected: Boolean,
     code: String,
     strength: Float = 1f,
+    referenceLabel: String? = null,
     onClick: () -> Unit,
 ) {
     val edge = RoundedCornerShape(3.dp)
     val description = if (filter == null) {
         t("00, original", "00, asli")
     } else {
-        val label = code
-        if (selected) t("$label, tap again for strength", "$label, ketuk lagi untuk intensitas") else label
+        val label = listOfNotNull(code, referenceLabel).joinToString(", ")
+        if (selected && referenceLabel == null) t("$label, tap again for strength", "$label, ketuk lagi untuk intensitas") else label
     }
     Column(
-        modifier = Modifier.width(50.dp).clip(edge)
+        modifier = (if (referenceLabel == null) Modifier.width(50.dp) else Modifier.fillMaxWidth()).clip(edge)
             .border(1.dp, if (selected) EditBlue else EditBorder, edge)
             .semantics { contentDescription = description }
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
@@ -2278,19 +2299,20 @@ private fun FilterThumb(
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 24.dp)
-                .background(if (selected) EditBlue else EditPanel),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = if (referenceLabel == null) 24.dp else 46.dp)
+                .background(if (selected) EditBlue else EditPanel).padding(horizontal = 4.dp, vertical = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Text(
-                code,
+            Text(code, modifier = Modifier.clearAndSetSemantics { },
+                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
+                color = if (selected) EditCanvas else EditInk, maxLines = 1)
+            if (referenceLabel != null) Text(referenceLabel,
                 modifier = Modifier.clearAndSetSemantics { },
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (selected) EditCanvas else EditInk,
-                maxLines = 1,
+                color = if (selected) EditCanvas else EditMuted,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -2468,7 +2490,7 @@ private fun saveEdited(
     try {
         val canvas = AndroidCanvas(out)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(ColorMatrix(colorMatrixFor(state.adj)))
+            colorFilter = ColorMatrixColorFilter(ColorMatrix(editorInputColorMatrix(state.adj)))
         }
         try {
             canvas.drawColor(if (frame.padded || state.perspective) EDITOR_CANVAS_NEUTRAL else android.graphics.Color.BLACK)

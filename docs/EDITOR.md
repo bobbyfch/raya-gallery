@@ -57,3 +57,16 @@ slider global. Intensitas, grain, dan penyesuaian tetap bisa diubah.
 Resep Raya bukan profil sensor atau LUT dari produsen. Uji lintas kamera
 mengecek kondisi input yang berbeda; kalibrasi 1:1 perlu JPEG acuan dari setiap
 mode kamera, atau scan film dengan stok, eksposur, proses, dan scanner yang diketahui.
+
+### LUT .cube
+
+Di editor foto: **Lainnya → Impor LUT** atau **Ekspor warna sebagai LUT**.
+LUT impor masuk ke **LUT Saya**, tetap lokal, dan bisa dipakai ulang. Ekspor
+merekam transformasi warna yang sedang aktif (preset, intensitas, exposure,
+white balance, HSL, dan kurva) sebagai 3D LUT sRGB berukuran 33³. Grain,
+glow/halation, vignette, cap tanggal, crop, dan tekstur tidak masuk file LUT.
+
+Pakai file **3D .cube** berukuran 2–65 titik per sumbu. LUT 1D, gabungan 1D+3D,
+gambar Hald, dan pencocokan log/HDR tidak diproses sebagai 3D LUT sRGB.
+Thumbnail memakai tabel 17³ untuk menjaga strip tetap ringan. Preview dan
+ekspor foto memakai tabel 33³ yang sama ketika sebuah preset dipilih.

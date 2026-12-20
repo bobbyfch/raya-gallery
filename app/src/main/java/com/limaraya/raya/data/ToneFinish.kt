@@ -23,10 +23,11 @@ internal fun applyToneFinish(
     canvas: Canvas,
     adj: EditAdjustments,
     timestampText: String? = adj.timestampText,
+    lutSize: Int = 33,
     checkCancelled: () -> Unit = {},
 ) {
     checkCancelled()
-    applyEditorColorInPlace(out, adj, checkCancelled)
+    applyEditorColorInPlace(out, adj, lutSize, checkCancelled)
     if (abs(adj.sharpness) > 0.01f) sharpenInPlace(out, adj.sharpness, checkCancelled)
     checkCancelled()
     applyHighlightFinishInPlace(out, adj, checkCancelled)
@@ -37,18 +38,19 @@ internal fun applyToneFinish(
 internal fun applyEditorColorInPlace(
     bitmap: Bitmap,
     adj: EditAdjustments,
+    lutSize: Int = 33,
     checkCancelled: () -> Unit = {},
 ) {
-    val pipeline = compileColorGrade(adj.colorGrade)
-    val stock = if (adj.filterIntensity > 0f) FilmStockLuts.forId(adj.filterId) else null
-    if (pipeline == null && stock == null) return
+    val cube = if (adj.filterId != null) EditorColorLuts.colored(adj, lutSize) else null
+    val grade = if (cube == null) compileColorGrade(adj.colorGrade) else null
+    if (cube == null && grade == null) return
     val width = bitmap.width
     val row = IntArray(width)
     for (y in 0 until bitmap.height) {
         if (y % 16 == 0) checkCancelled()
         bitmap.getPixels(row, 0, width, 0, y, width, 1)
-        stock?.applyRow(row, width, adj.filterIntensity)
-        pipeline?.applyRow(row, width)
+        if (cube != null) for (x in 0 until width) row[x] = cube.transformArgb(row[x])
+        else grade?.applyRow(row, width)
         bitmap.setPixels(row, 0, width, 0, y, width, 1)
     }
 }

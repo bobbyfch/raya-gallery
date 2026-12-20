@@ -576,11 +576,11 @@ object FilmFilters {
     }
 
     /** Short UI label. Persist and look up the original filter ID, never the label. */
-    fun displayCode(id: String?): String = id?.let { RayaCameraCatalog.displayCode(it) ?: displayCodes[it] } ?: "--"
+    fun displayCode(id: String?): String = id?.let { ImportedLuts.displayCode(it) ?: RayaCameraCatalog.displayCode(it) ?: displayCodes[it] } ?: "--"
 
 
     /** Filter dengan [id] tersebut, atau null bila id null/tidak dikenal. */
-    fun byId(id: String?): FilmFilter? = id?.let { RayaCameraCatalog.byId(it) ?: byIdMap[it] }
+    fun byId(id: String?): FilmFilter? = id?.let { ImportedLuts.byId(it) ?: RayaCameraCatalog.byId(it) ?: byIdMap[it] }
 }
 
 /** Null override means preset/legacy behavior; explicit zero disables grain. */
