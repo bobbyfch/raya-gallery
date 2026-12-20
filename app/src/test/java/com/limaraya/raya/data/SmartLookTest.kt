@@ -63,14 +63,30 @@ class SmartLookTest {
         assertTrue(recommendSmartLooks(sample, candidates, limit = 0).isEmpty())
     }
 
-    @Test fun catalogCandidatesUseOnlyTheCurrentHundredRecipes() {
+    @Test fun catalogCandidatesUseOnlyTheCurrentCatalogAndOriginals() {
         val candidates = smartLookCandidates()
-        assertEquals(RayaCameraCatalog.ids, candidates.map { it.filterId })
-        assertEquals(100, candidates.map { it.filterId }.distinct().size)
+        assertEquals(RayaCameraCatalog.editorIds, candidates.map { it.filterId })
+        assertEquals(106, candidates.map { it.filterId }.distinct().size)
         assertTrue(candidates.all { it.grade != null })
         val sample = IntArray(128) { i -> rgb(75 + i, 64 + i, 42 + i) }
         val suggestions = recommendSmartLooks(sample)
         assertEquals(3, suggestions.size)
         assertTrue(suggestions.all { FilmFilters.byId(it.filterId) != null && it.strength in 0f..1f })
     }
+    @Test fun colorImagesKeepAColorOptionFirstAndAtMostOneMonochrome() {
+        val sample = IntArray(128) { i -> rgb(98 + i, 60 + i, 40 + i) }
+        val matrix = colorMatrixFor(EditAdjustments())
+        val candidates = listOf(
+            SmartLookCandidate("a-mono", "Mono", matrix, monochrome = true),
+            SmartLookCandidate("b-mono", "Mono", matrix, monochrome = true),
+            SmartLookCandidate("c-mono", "Mono", matrix, monochrome = true),
+            SmartLookCandidate("d-color", "Color 1", matrix),
+            SmartLookCandidate("e-color", "Color 2", matrix, naturalOriginal = true),
+        )
+        val chosen = recommendSmartLooks(sample, candidates)
+        assertEquals(3, chosen.size)
+        assertEquals("e-color", chosen.first().filterId)
+        assertEquals(1, chosen.count { it.filterId.endsWith("-mono") })
+    }
+
 }

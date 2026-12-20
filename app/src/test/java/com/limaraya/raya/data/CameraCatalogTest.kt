@@ -6,7 +6,7 @@ import org.junit.Test
 class CameraCatalogTest {
     @Test fun allNewLooksWriteVisibleControlsAndCanReturnToNeutral() {
         val colors = listOf(16f, 84f, 161f, 227f)
-        for (look in RayaCameraCatalog.all) {
+        for (look in RayaCameraCatalog.editorLooks) {
             val adj = lookPreviewAdjustments(look)
             assertFalse(look.id, adj.colorGrade.isIdentity)
             assertTrue(look.id, adj.contrast != 0f || adj.saturation != 0f || adj.exposure != 0f)

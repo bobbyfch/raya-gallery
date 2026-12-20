@@ -14,6 +14,9 @@ internal data class SmartLookCandidate(
     val matrix: FloatArray,
     val strength: Float = 0.72f,
     val grade: CompiledColorGrade? = null,
+    val monochrome: Boolean = false,
+    val lowLight: Boolean = false,
+    val naturalOriginal: Boolean = false,
 )
 
 internal data class SmartLookRecommendation(
@@ -24,12 +27,20 @@ internal data class SmartLookRecommendation(
 
 private const val SMART_SAMPLE_LIMIT = 1024
 private const val SAFE_LOOK_STRENGTH = 0.72f
+private val lowLightLooks = setOf(
+    "camera100-kd-p8", "camera100-cv-20", "camera100-cv-50t", "camera100-cs-80",
+    "camera100-jc-s9", "camera100-jf-f3", "camera100-st-db", "camera100-st-gs",
+    "camera100-ry-kp", "camera100-ry-jb", "camera100-ry-lm",
+)
 private val defaultSmartLooks by lazy {
     FilmFilters.activeAnalogIds.mapNotNull(FilmFilters::byId).map { filter ->
         val adj = lookPreviewAdjustments(filter, SAFE_LOOK_STRENGTH)
         SmartLookCandidate(
             filter.id, filter.family, colorMatrixFor(adj),
             SAFE_LOOK_STRENGTH, compileColorGrade(adj.colorGrade),
+            monochrome = (filter.recipe?.saturation ?: 0f) <= -.95f,
+            lowLight = filter.id in lowLightLooks,
+            naturalOriginal = RayaCameraCatalog.shelf(filter.id) == CameraShelf.Originals,
         )
     }
 }
@@ -57,7 +68,19 @@ internal fun recommendSmartLooks(
         .toMutableList()
     val chosen = ArrayList<ScoredLook>(limit.coerceAtMost(4))
     while (ranked.isNotEmpty() && chosen.size < limit.coerceAtMost(4)) {
-        val next = ranked.maxBy { look ->
+        val hasColor = ranked.any { !it.candidate.monochrome }
+        val hasMonochrome = chosen.any { it.candidate.monochrome }
+        // A colorful photo should have a color option first, never a row of near-identical B&W.
+        val colorFirst = chosen.isEmpty() && before.chroma >= .065f && hasColor
+        val available = ranked.filter { !it.candidate.monochrome || (!hasMonochrome && !colorFirst) }
+        if (available.isEmpty()) break
+        val contextual = if (chosen.isEmpty()) {
+            val best = available.maxOf { it.score }
+            available.filter { it.candidate.naturalOriginal &&
+                it.candidate.lowLight == before.suggestsLowLight && it.score >= best - .55f }
+                .maxByOrNull { it.score }
+        } else null
+        val next = contextual ?: available.maxBy { look ->
             look.score - (chosen.maxOfOrNull { previous ->
                 val similarOutput = (0.065f - outputDistance(look.pixels, previous.pixels)).coerceAtLeast(0f) * 12f
                 similarOutput + if (look.candidate.family == previous.candidate.family) 0.24f else 0f
@@ -75,6 +98,7 @@ private data class SmartStats(
 ) {
     val contrast: Int get() = high - low
     val dark: Boolean get() = mid < 84 && high < 182
+    val suggestsLowLight: Boolean get() = dark || (mid < 100 && low < 36)
 
     companion object {
         fun of(pixels: IntArray): SmartStats {
@@ -175,6 +199,8 @@ private fun assessLook(candidate: SmartLookCandidate, input: IntArray, before: S
     if (before.nearWhite >= 236 && after.nearWhite < before.nearWhite) quality += 0.04f
     // Prefer a visible but restrained result; diversity is selected separately.
     quality -= abs(impact - 0.062f) * 3.3f
+    if (candidate.lowLight && before.suggestsLowLight &&
+        black < .05f && white < .04f) quality += .24f
     val reason = when {
         before.dark && after.mid >= before.mid + 7 && after.low >= before.low -> SmartLookReason.OpenShadows
         before.nearWhite >= 230 && after.nearWhite <= before.nearWhite - 5 && white < 0.02f ->

@@ -2208,6 +2208,7 @@ private fun presetFamilyLabel(group: String): String = when (group) {
     "shelf:RetroDigital" -> t("Retro Digital", "Digital Retro")
     "shelf:Flagship" -> "Flagship"
     "shelf:Studio" -> "Studio"
+    "shelf:Originals" -> "Raya Originals"
     "iPhone-inspired" -> t("iPhone-inspired", "Terinspirasi iPhone")
     "Fuji-inspired" -> "Fujifilm"
     "Kodak-inspired" -> "Kodak"

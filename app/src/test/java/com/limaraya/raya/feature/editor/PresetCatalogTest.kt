@@ -12,7 +12,7 @@ class PresetCatalogTest {
     fun browseAndSuggestionsUseTheSameCuratedAnalogSet() {
         val actual = filtersForShelf(PRESET_ALL, PresetShelf(), emptyList()).map { it.id }
         assertEquals(FilmFilters.activeAnalogIds, actual)
-        assertEquals(100, actual.size)
+        assertEquals(106, actual.size)
         assertEquals(actual.size, actual.toSet().size)
         assertTrue("Fujifilm" in presetBrowseFamilies)
         assertFalse("Available Light" in presetBrowseFamilies)
@@ -53,9 +53,9 @@ class PresetCatalogTest {
     @Test
     fun categoriesPartitionTheNewCatalogWithoutDuplicates() {
         val shelves = presetCategories.map { filtersForShelf(it, PresetShelf(), emptyList()) }
-        assertEquals(listOf(36, 42, 14, 8), shelves.map { it.size })
-        assertEquals(100, shelves.flatten().distinctBy { it.id }.size)
-        assertEquals(100, shelves.flatten().map { it.recipe }.toSet().size)
+        assertEquals(listOf(6, 36, 42, 14, 8), shelves.map { it.size })
+        assertEquals(106, shelves.flatten().distinctBy { it.id }.size)
+        assertEquals(106, shelves.flatten().map { it.recipe }.toSet().size)
     }
 
     @Test

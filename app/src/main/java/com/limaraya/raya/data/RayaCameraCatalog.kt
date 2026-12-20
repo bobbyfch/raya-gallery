@@ -2,7 +2,7 @@ package com.limaraya.raya.data
 
 import java.util.Locale
 
-internal enum class CameraShelf { Film, RetroDigital, Flagship, Studio }
+internal enum class CameraShelf { Film, RetroDigital, Flagship, Studio, Originals }
 
 /**
  * Current Camera Lab catalog. Names are visual references, not official LUTs.
@@ -10,23 +10,23 @@ internal enum class CameraShelf { Film, RetroDigital, Flagship, Studio }
  * The matrix is neutral so the entire look lives in editable tool values.
  */
 internal object RayaCameraCatalog {
-    val all: List<FilmFilter> = film() + digital() + flagship() + studio()
-    val ids = all.map { it.id }
-    private val byId = all.associateBy { it.id }
+    private val shelves = linkedMapOf(
+        CameraShelf.Film to film(),
+        CameraShelf.RetroDigital to digital(),
+        CameraShelf.Flagship to flagship(),
+        CameraShelf.Studio to studio(),
+        CameraShelf.Originals to originals(),
+    )
+    val all: List<FilmFilter> = shelves.filterKeys { it != CameraShelf.Originals }.values.flatten()
+    val originalLooks = shelves.getValue(CameraShelf.Originals)
+    val editorLooks = originalLooks + all
+    val editorIds = editorLooks.map { it.id }
+    private val byId = editorLooks.associateBy { it.id }
+    private val shelfById = shelves.flatMap { (shelf, looks) -> looks.map { it.id to shelf } }.toMap()
+
     fun byId(id: String) = byId[id]
     fun displayCode(id: String) = byId[id]?.let { id.removePrefix("camera100-").uppercase(Locale.ROOT) }
-    fun shelf(id: String): CameraShelf? = when (id) {
-        in filmIds -> CameraShelf.Film
-        in digitalIds -> CameraShelf.RetroDigital
-        in flagshipIds -> CameraShelf.Flagship
-        in studioIds -> CameraShelf.Studio
-        else -> null
-    }
-
-    private val filmIds = ids.take(36).toSet()
-    private val digitalIds = ids.subList(36, 78).toSet()
-    private val flagshipIds = ids.subList(78, 92).toSet()
-    private val studioIds = ids.drop(92).toSet()
+    fun shelf(id: String): CameraShelf? = shelfById[id]
 
     private fun stableId(code: String) = "camera100-" + code.lowercase(Locale.ROOT)
 
@@ -34,6 +34,7 @@ internal object RayaCameraCatalog {
     private enum class Chroma {
         GOLD, SNAP, SKIN, FUJI, PASTEL, CHROME, VELVET, ROSE, CINE, TUNG, NEON,
         MONO, ACROS, ORTHO, CYAN, RED, BLUE, XENON, FLASH, G7, POS, NEG, REAL, CLEAN, LEICA, RAIN,
+        AIR, STREET, PORCH, CAFE, TWILIGHT, SIGNS,
     }
 
     private fun look(
@@ -93,6 +94,30 @@ internal object RayaCameraCatalog {
         Chroma.CLEAN -> colors(222f,.009f,46f,.011f, GradeBand.Red to BandGrade(2f,-.065f,.01f))
         Chroma.LEICA -> colors(219f,.06f,51f,.025f, GradeBand.Green to BandGrade(-6f,-.07f,-.027f), GradeBand.Red to BandGrade(4f,.06f,.013f))
         Chroma.RAIN -> colors(220f,.138f,44f,.077f, GradeBand.Blue to BandGrade(-10f,-.20f,-.019f), GradeBand.Yellow to BandGrade(-4f,.04f,.015f))
+        Chroma.AIR -> colors(221f, .029f, 52f, .018f,
+            GradeBand.Green to BandGrade(-5f, .105f, .030f),
+            GradeBand.Yellow to BandGrade(3f, -.090f, .009f),
+            GradeBand.Blue to BandGrade(-3f, -.012f, -.016f))
+        Chroma.STREET -> colors(218f, .037f, 43f, .027f,
+            GradeBand.Red to BandGrade(4f, .036f, .019f),
+            GradeBand.Cyan to BandGrade(4f, -.093f, -.019f),
+            GradeBand.Blue to BandGrade(-2f, .082f, -.017f))
+        Chroma.PORCH -> colors(205f, .037f, 63f, .031f,
+            GradeBand.Green to BandGrade(5f, -.12f, .048f),
+            GradeBand.Yellow to BandGrade(-5f, -.12f, .020f),
+            GradeBand.Red to BandGrade(2f, -.05f, .031f))
+        Chroma.CAFE -> colors(218f, .017f, 42f, .052f,
+            GradeBand.Yellow to BandGrade(-7f, -.18f, .018f),
+            GradeBand.Red to BandGrade(2f, -.055f, .063f),
+            GradeBand.Green to BandGrade(5f, -.09f, 0f))
+        Chroma.TWILIGHT -> colors(217f, .044f, 51f, .048f,
+            GradeBand.Blue to BandGrade(4f, -.075f, .037f),
+            GradeBand.Cyan to BandGrade(4f, -.079f, .027f),
+            GradeBand.Yellow to BandGrade(-4f, .070f, .006f))
+        Chroma.SIGNS -> colors(221f, .056f, 40f, .042f,
+            GradeBand.Yellow to BandGrade(-5f, -.15f, .040f),
+            GradeBand.Cyan to BandGrade(7f, .083f, .022f),
+            GradeBand.Magenta to BandGrade(3f, .049f, .012f))
         Chroma.MONO, Chroma.ACROS, Chroma.ORTHO -> ColorGrade()
     }
 
@@ -216,4 +241,15 @@ internal object RayaCameraCatalog {
         look("ST-IC", "Ink Contact", "Studio", 0, 19, -100, 0, 0, -10, -2, -3, 5, 0, 20, 8, 0, 0, 4, Curve.F, Chroma.ORTHO),
         look("ST-SK", "Cahaya Balik Kaca", "Studio", 5, -2, -10, 1, 4, -22, 8, 0, -6, 4, 10, -5, 13, 2, 4, Curve.P, Chroma.BLUE),
     )
+
+    // Raya Originals: six working light recipes, not camera-model claims.
+    private fun originals() = listOf(
+        look("RY-UD", "Udara", "Raya", 4, 3, 3, -2, 0, -15, 9, 0, -2, 2, 5, 3, 0, 0, 0, Curve.P, Chroma.AIR),
+        look("RY-JL", "Jalan", "Raya", 3, 9, 3, -1, 1, -13, 5, -2, 1, 1, 5, 5, 1, 0, 1, Curve.S, Chroma.STREET),
+        look("RY-TR", "Teras", "Raya", 7, -3, -5, 2, 3, -13, 10, 1, -3, 6, 7, -4, 2, 0, 2, Curve.P, Chroma.PORCH),
+        look("RY-KP", "Kopi", "Raya", 10, 1, -3, 4, 4, -15, 14, 2, -4, 3, 7, 1, 4, 0, 2, Curve.D, Chroma.CAFE),
+        look("RY-JB", "Jam Biru", "Raya", 7, 3, -3, 5, 2, -13, 14, 0, -2, 3, 6, 2, 2, 0, 1, Curve.D, Chroma.TWILIGHT),
+        look("RY-LM", "Lampu", "Raya", 6, 6, -4, -4, 3, -18, 10, 0, -3, 4, 10, -3, 6, 8, 2, Curve.D, Chroma.SIGNS),
+    )
+
 }

@@ -10,9 +10,9 @@ internal const val PRESET_SUGGESTED = "for-photo"
 internal const val PRESET_FAVORITES = "favorites"
 internal const val PRESET_RECENT = "recent"
 
-private val featuredCatalog get() = RayaCameraCatalog.all
+private val featuredCatalog get() = RayaCameraCatalog.editorLooks
 
-internal val presetCategories = CameraShelf.entries.map { "shelf:" + it.name }
+internal val presetCategories = (listOf(CameraShelf.Originals) + CameraShelf.entries.filterNot { it == CameraShelf.Originals }).map { "shelf:" + it.name }
 private fun catalogCategory(id: String): String? = RayaCameraCatalog.shelf(id)?.let { "shelf:" + it.name }
 
 // These are display shelves only. Source families and preset codes keep their stable identity.
@@ -29,7 +29,7 @@ private val familyAliases = mapOf(
 
 internal fun canonicalPresetFamily(family: String): String = familyAliases[family] ?: family
 
-internal val presetBrowseFamilies = featuredCatalog.map { canonicalPresetFamily(it.family) }.distinct()
+internal val presetBrowseFamilies = featuredCatalog.map { canonicalPresetFamily(it.family) }.distinct().filterNot { it == "Raya" }
 
 internal fun normalizedPresetFamily(id: String): String = when (id) {
     PRESET_ALL, PRESET_SUGGESTED, PRESET_FAVORITES, PRESET_RECENT -> id

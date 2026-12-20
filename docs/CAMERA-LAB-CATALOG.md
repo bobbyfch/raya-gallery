@@ -216,3 +216,26 @@
 - **Tambahan kolektor:** [Sony F828](https://www.sony.jp/cyber-shot/products/archive/DSC-F828/) · [Fuji S5 Pro](https://dl.fujifilm-x.com/support/manual/s/ff_finepixs5pro_mn_j101.pdf) · [Sigma DP2 Merrill](https://www.sigma-global.com/en/cameras/dp2-merrill/) · [Lumix LC1](https://panasonic.jp/dc/products/DMC-LC1/spec.html) · [Pentax Q](https://www.ricoh-imaging.co.jp/english/products/q/expression.html) · [PEN-F](https://learning.omsystem.com/PEN-F/zz_pdf/pen-f_eng.pdf) · [Ricoh GXR S10](https://www.ricoh-imaging.co.jp/english/products/gxr/specs.html).
 - **Profil modern:** [Xiaomi](https://www.mi.com/uk/support/faq/details/KA-743537/) · [Apple](https://support.apple.com/en-in/guide/iphone/iph629d2cd37/27/ios/27) · [vivo](https://www.vivo.com/in/products/x500-pro-max) · [OPPO](https://www.oppo.com/en/smartphones/series-find-x/find-x10/) · [Google](https://store.google.com/us/product/pixel_11_pro_specs) · [Samsung](https://www.samsung.com/id/smartphones/galaxy-s26-ultra/) · [Huawei](https://consumer.huawei.com/en/support/content/en-us15921347/).
 - **Riset pasar & format:** [BCN Jepang](https://www.bcnretail.com/ranking/weekly/contents_type=163) · [Minna no Camera](https://www.minnacamera.com/mags/2249) · [AMF](https://prtimes.jp/main/html/rd/p/000000035.000017469.html) · [four-cut Korea](https://english.visitkorea.or.kr/svc/sp/HallyuNew/contentsView.do?dataSetId=70&vcontsId=228864) · [SEGA purikura](https://www.sega.jp/arcade/detail/cherrit/) · [VSCO](https://support.vsco.co/en/articles/12698471-preset-guide).
+
+## Raya Originals · 6
+
+Terpisah dari katalog 100. Resep orisinal, bukan emulasi merek.
+
+| Kode | Look | Paling cocok |
+|---|---|---|
+| `RY-UD` | Udara | Lanskap, hijau basah, cahaya datar |
+| `RY-JL` | Jalan | Kota, langit terang, warna primer |
+| `RY-TR` | Teras | Halaman dan bangunan di tempat teduh |
+| `RY-KP` | Kopi | Meja kayu, makanan, cahaya tungsten |
+| `RY-JB` | Jam Biru | Refleksi air dan langit setelah matahari turun |
+| `RY-LM` | Lampu | Papan warna, lampu campur, banyak sorot kecil |
+
+Acuan pengembangan: [VSCO tentang color film](https://vsco.co/vsco/journal/color-film),
+[VSCO Pro tentang warna lintas cahaya](https://www.vsco.co/features/photo-filters/pro-presets),
+[Fujifilm REALA ACE](https://www.fujifilm-x.com/id-id/products/film-simulation/reala-ace/)
+[contoh JPEG Ricoh GR IV](https://www.ricoh-imaging.co.jp/english/products/gr-4/ex/),
+[Dazz Cam](https://apps.apple.com/us/app/dazz-cam-vintage-camera/id1422471180),
+dan [OldRoll](https://apps.apple.com/us/app/oldroll-vintage-film-camera/id1570093460).
+Arah: pilih satu karakter dalam satu tap, lalu atur intensitas dan kontrolnya bila perlu.
+Tekstur seperlunya; warna, sorot, dan bayangan yang menentukan karakter.
+Tidak memakai LUT atau aset produsen. Foto uji pribadi tidak ada di repo.

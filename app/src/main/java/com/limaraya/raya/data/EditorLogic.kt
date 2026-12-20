@@ -482,14 +482,14 @@ object FilmFilters {
         .mapValues { (_, looks) -> looks.map(AuthoredRecipes::withRecipe) }
 
     /** Old IDs remain readable for existing edits, favorites and recipe imports. */
-    internal val activeAnalogIds: List<String> get() = RayaCameraCatalog.ids
+    internal val activeAnalogIds: List<String> get() = RayaCameraCatalog.editorIds
     internal val collageAnalogIds = listOf(
         "if-direct", "fc-chrome", "kn-portrait", "lc-chrome", "ccd-party", "ss-1",
         "ip-roll-05", "il-1", "fc-neg", "fj-6", "fj-9", "fj-10",
     )
     val families: List<String> = byFamilyMap.keys.toList()
     private val archived = byFamilyMap.values.flatten()
-    val all: List<FilmFilter> get() = RayaCameraCatalog.all + archived
+    val all: List<FilmFilter> get() = RayaCameraCatalog.editorLooks + archived
 
     fun isLegacyFamily(family: String): Boolean = family in legacyByFamily
     fun byFamily(family: String): List<FilmFilter> = byFamilyMap[family].orEmpty()
