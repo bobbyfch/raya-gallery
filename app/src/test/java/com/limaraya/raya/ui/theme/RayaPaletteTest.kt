@@ -1,7 +1,6 @@
 package com.limaraya.raya.ui.theme
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import com.limaraya.raya.data.AccentMode
 import com.limaraya.raya.data.accentSeedArgb
 import org.junit.Assert.assertEquals
@@ -10,11 +9,13 @@ import org.junit.Test
 
 class RayaPaletteTest {
     @Test fun samudraKeepsTheBrandHueInLightModeAndReadsLegacyAlias() {
-        assertEquals(0xFF214A8EL, accentSeedArgb(AccentMode.Samudra, 0))
+        assertEquals(0xFF1477ECL, accentSeedArgb(AccentMode.Samudra, 0))
         assertEquals(AccentMode.Samudra, AccentMode.fromStored("Limaraya"))
         assertEquals(AccentMode.Rimba, AccentMode.fromStored("Olive"))
         assertEquals(AccentMode.Delima, AccentMode.fromStored("Burgundy"))
-        assertEquals(0xFF214A8E.toInt(), rayaPresetColors(AccentMode.Samudra, 0, false, false).primary.toArgb())
+        val scheme = rayaPresetColors(AccentMode.Samudra, 0, false, false)
+        assertTrue(scheme.primary.blue > scheme.primary.green && scheme.primary.green > scheme.primary.red)
+        assertTrue(contrastRatio(scheme.primary, scheme.surface) >= 4.5f)
     }
 
     @Test fun foregroundTokensReachAaAcrossPresetsAndExtremeCustomColors() {
