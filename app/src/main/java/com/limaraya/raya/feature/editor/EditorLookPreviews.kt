@@ -6,8 +6,10 @@ import android.util.LruCache
 import com.limaraya.raya.data.FilmFilter
 import com.limaraya.raya.data.SmartLookRecommendation
 import com.limaraya.raya.data.lookPreviewAdjustments
-import com.limaraya.raya.data.recommendSmartLooks
+import com.limaraya.raya.data.recommendStudioLooks
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -50,11 +52,15 @@ internal class EditorLookPreviews(private val source: Bitmap?) {
         savedSuggestions?.let { return it }
         return suggestionLock.withLock {
             savedSuggestions ?: withContext(Dispatchers.Default) {
-                val tiny = Bitmap.createScaledBitmap(photo, 24, 24, true)
+                val longestEdge = maxOf(photo.width, photo.height)
+                val width = (photo.width * 32 / longestEdge).coerceAtLeast(1)
+                val height = (photo.height * 32 / longestEdge).coerceAtLeast(1)
+                val tiny = Bitmap.createScaledBitmap(photo, width, height, true)
+                val job = currentCoroutineContext()
                 try {
                     val pixels = IntArray(tiny.width * tiny.height)
                     tiny.getPixels(pixels, 0, tiny.width, 0, 0, tiny.width, tiny.height)
-                    recommendSmartLooks(pixels, limit = 4)
+                    recommendStudioLooks(pixels, limit = 3, width = width) { job.ensureActive() }
                 } finally {
                     if (tiny !== photo) tiny.recycle()
                 }

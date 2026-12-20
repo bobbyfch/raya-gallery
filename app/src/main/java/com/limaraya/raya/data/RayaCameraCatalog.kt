@@ -19,14 +19,15 @@ internal object RayaCameraCatalog {
     )
     val all: List<FilmFilter> = shelves.filterKeys { it != CameraShelf.Originals }.values.flatten()
     val originalLooks = shelves.getValue(CameraShelf.Originals)
-    val editorLooks = originalLooks + all
+    val editorLooks = originalLooks + all + StudioCinemaLooks.entries.map { it.filter }
     val editorIds = editorLooks.map { it.id }
     val retiredOriginalLooks = originals()
     private val byId = (editorLooks + retiredOriginalLooks).associateBy { it.id }
-    private val shelfById = shelves.flatMap { (shelf, looks) -> looks.map { it.id to shelf } }.toMap()
+    private val shelfById = shelves.flatMap { (shelf, looks) -> looks.map { it.id to shelf } }.toMap() +
+        StudioCinemaLooks.entries.associate { it.filter.id to CameraShelf.Studio }
 
     fun byId(id: String) = byId[id]
-    fun displayCode(id: String) = byId[id]?.let { id.removePrefix("camera100-").uppercase(Locale.ROOT) }
+    fun displayCode(id: String) = StudioCinemaLooks.info(id)?.code ?: byId[id]?.let { id.removePrefix("camera100-").uppercase(Locale.ROOT) }
     fun shelf(id: String): CameraShelf? = shelfById[id]
 
     private fun stableId(code: String) = "camera100-" + code.lowercase(Locale.ROOT)

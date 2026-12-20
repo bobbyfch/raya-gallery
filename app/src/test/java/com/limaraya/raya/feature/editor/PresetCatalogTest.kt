@@ -12,7 +12,7 @@ class PresetCatalogTest {
     fun browseAndSuggestionsUseTheSameCuratedAnalogSet() {
         val actual = filtersForShelf(PRESET_ALL, PresetShelf(), emptyList()).map { it.id }
         assertEquals(FilmFilters.activeAnalogIds, actual)
-        assertEquals(106, actual.size)
+        assertEquals(133, actual.size)
         assertEquals(actual.size, actual.toSet().size)
         assertTrue("Fujifilm" in presetBrowseFamilies)
         assertFalse("Available Light" in presetBrowseFamilies)
@@ -29,6 +29,22 @@ class PresetCatalogTest {
         val velvia = checkNotNull(FilmFilters.byId("camera100-fl-03"))
         assertEquals("Fujifilm Velvia 50", presetReferenceLabel(velvia))
         assertTrue(velvia in searchPresetCatalog("fuji velvia 50") { it })
+    }
+
+    @Test
+    fun studioSeriesAreDirectlyReachableAndWongKarWaiIsSearchable() {
+        val shelf = PresetShelf()
+        val cities = filtersForShelf(PRESET_CITIES, shelf, emptyList())
+        val cinema = filtersForShelf(PRESET_CINEMA, shelf, emptyList())
+        assertEquals(17, cities.size)
+        assertEquals(10, cinema.size)
+        assertTrue(cities.none { it in cinema })
+        assertEquals(listOf("shelf:Studio", PRESET_CITIES, PRESET_CINEMA), presetBrowserCategories.take(3))
+        val hk = searchPresetCatalog("Wong Kar Wai") { it }.map { FilmFilters.displayCode(it.id) }
+        assertEquals(setOf("HKG-01", "HKG-02"), hk.toSet())
+        assertEquals(listOf("HKG-02"), searchPresetCatalog("Fallen Angels") { it }.map { FilmFilters.displayCode(it.id) })
+        assertEquals(PRESET_CITIES, presetCategoryForSelection(cities.first().id))
+        assertEquals(PRESET_CINEMA, presetCategoryForSelection(cinema.first().id))
     }
 
     @Test
@@ -64,9 +80,9 @@ class PresetCatalogTest {
     @Test
     fun categoriesPartitionTheNewCatalogWithoutDuplicates() {
         val shelves = presetCategories.map { filtersForShelf(it, PresetShelf(), emptyList()) }
-        assertEquals(listOf(6, 36, 42, 14, 8), shelves.map { it.size })
-        assertEquals(106, shelves.flatten().distinctBy { it.id }.size)
-        assertEquals(106, shelves.flatten().map { it.recipe }.toSet().size)
+        assertEquals(listOf(6, 36, 42, 14, 35), shelves.map { it.size })
+        assertEquals(133, shelves.flatten().distinctBy { it.id }.size)
+        assertEquals(133, shelves.flatten().map { it.recipe }.toSet().size)
     }
 
     @Test

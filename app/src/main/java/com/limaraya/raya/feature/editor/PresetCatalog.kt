@@ -5,17 +5,45 @@ import com.limaraya.raya.data.FilmFilters
 import com.limaraya.raya.data.CameraShelf
 import com.limaraya.raya.data.RayaCameraCatalog
 import com.limaraya.raya.data.ImportedLuts
+import com.limaraya.raya.data.StudioCinemaLooks
+import com.limaraya.raya.data.StudioPresetSeries
 
 internal const val PRESET_ALL = "all"
 internal const val PRESET_SUGGESTED = "for-photo"
 internal const val PRESET_FAVORITES = "favorites"
 internal const val PRESET_RECENT = "recent"
 internal const val PRESET_IMPORTED = "imported-luts"
+internal const val PRESET_CITIES = "studio-cities"
+internal const val PRESET_CINEMA = "studio-cinema"
+private const val PRESET_STUDIO = "shelf:Studio"
 
 private val featuredCatalog get() = RayaCameraCatalog.editorLooks
 
 internal val presetCategories = (listOf(CameraShelf.Originals) + CameraShelf.entries.filterNot { it == CameraShelf.Originals }).map { "shelf:" + it.name }
 private fun catalogCategory(id: String): String? = RayaCameraCatalog.shelf(id)?.let { "shelf:" + it.name }
+
+internal val presetBrowserCategories = listOf(PRESET_STUDIO, PRESET_CITIES, PRESET_CINEMA) +
+    presetCategories.filterNot { it == PRESET_STUDIO }
+
+internal fun presetCategoryForSelection(id: String): String = when (StudioCinemaLooks.info(id)?.series) {
+    StudioPresetSeries.Cities -> PRESET_CITIES
+    StudioPresetSeries.Cinema -> PRESET_CINEMA
+    null -> catalogCategory(id) ?: PRESET_ALL
+}
+
+private fun studioAliases(code: String): String? = when (code) {
+    "HKG-01" -> "Hong Kong Wong Kar Wai Wong Kar-wai Wongkai In the Mood for Love"
+    "HKG-02" -> "Hong Kong Wong Kar Wai Wong Kar-wai Wongkai Fallen Angels"
+    "TPE-01" -> "Taiwan Taipei Millennium Mambo"
+    "TPE-02" -> "Taiwan Taipei Left-Handed Girl Left Handed Girl"
+    "JKT-01" -> "Indonesia Jakarta Maghrib"
+    "JOG-01" -> "Indonesia Yogyakarta Jogja Siti"
+    "SGN-01" -> "Vietnam Saigon Ho Chi Minh Cyclo"
+    "HAN-01" -> "Vietnam Hanoi The Vertical Ray of the Sun"
+    "C08" -> "Shunji Iwai Otaru Love Letter"
+    "C09" -> "Usmar Ismail Indonesia Tiga Dara"
+    else -> null
+}
 
 private val stockReferences = mapOf(
     "FL-01" to "Kodak Portra 400",
@@ -28,10 +56,11 @@ private val stockReferences = mapOf(
 /** User-facing source label, not a decorative preset name. */
 internal fun presetReferenceLabel(filter: FilmFilter): String? {
     if (ImportedLuts.byId(filter.id) != null) return "3D LUT"
+    StudioCinemaLooks.info(filter.id)?.let { return it.label }
     val code = FilmFilters.displayCode(filter.id)
     if (code == "FL-06") return null
     stockReferences[code]?.let { return it }
-    if (RayaCameraCatalog.shelf(filter.id) == CameraShelf.Studio) return "Studio Raya"
+    if (RayaCameraCatalog.shelf(filter.id) == CameraShelf.Studio) return null
     if (filter.id.startsWith("camera100-ry-")) return "Raya"
     if (RayaCameraCatalog.shelf(filter.id) != null) return filter.name
     return canonicalPresetFamily(filter.family)
@@ -54,7 +83,7 @@ internal fun canonicalPresetFamily(family: String): String = familyAliases[famil
 internal val presetBrowseFamilies = featuredCatalog.map { canonicalPresetFamily(it.family) }.distinct().filterNot { it == "Film Lab" }
 
 internal fun normalizedPresetFamily(id: String): String = when (id) {
-    PRESET_ALL, PRESET_SUGGESTED, PRESET_FAVORITES, PRESET_RECENT, PRESET_IMPORTED -> id
+    PRESET_ALL, PRESET_SUGGESTED, PRESET_FAVORITES, PRESET_RECENT, PRESET_IMPORTED, PRESET_CITIES, PRESET_CINEMA -> id
     else -> canonicalPresetFamily(id).takeIf { it in presetBrowseFamilies || it in presetCategories } ?: PRESET_ALL
 }
 
@@ -68,6 +97,10 @@ internal fun filtersForShelf(
     PRESET_FAVORITES -> shelf.favorites.mapNotNull(FilmFilters::byId)
     PRESET_RECENT -> shelf.recent.mapNotNull(FilmFilters::byId)
     PRESET_IMPORTED -> ImportedLuts.filters.value
+    PRESET_CITIES -> StudioCinemaLooks.entries.filter { it.series == StudioPresetSeries.Cities }.map { it.filter }
+    PRESET_CINEMA -> StudioCinemaLooks.entries.filter { it.series == StudioPresetSeries.Cinema }.map { it.filter }
+    PRESET_STUDIO, "Studio" -> StudioCinemaLooks.entries.map { it.filter } +
+        featuredCatalog.filter { catalogCategory(it.id) == PRESET_STUDIO && StudioCinemaLooks.info(it.id) == null }
     else -> featuredCatalog.filter { it.family == current || catalogCategory(it.id) == current }
 }
 
@@ -86,8 +119,10 @@ internal fun searchPresetCatalog(query: String, familyLabel: (String) -> String)
     return (featuredCatalog + ImportedLuts.filters.value).mapNotNull { filter ->
         val code = FilmFilters.displayCode(filter.id)
         val category = catalogCategory(filter.id)?.let(familyLabel).orEmpty()
-        val searchText = listOfNotNull(code, filter.name, filter.family,
-            familyLabel(canonicalPresetFamily(filter.family)), presetReferenceLabel(filter), category).joinToString(" ")
+        val studio = StudioCinemaLooks.info(filter.id)
+        val searchText = listOfNotNull(code, filter.name, filter.family, studio?.notes, studioAliases(code),
+            familyLabel(canonicalPresetFamily(filter.family)), presetReferenceLabel(filter), category,
+            studio?.let { familyLabel(presetCategoryForSelection(filter.id)) }).joinToString(" ")
         val rank = when {
             codeNeedle.isNotEmpty() && compact(code).equals(codeNeedle, ignoreCase = true) -> 0
             filter.name.startsWith(needle, ignoreCase = true) -> 1

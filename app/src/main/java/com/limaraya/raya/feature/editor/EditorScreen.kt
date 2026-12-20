@@ -138,7 +138,6 @@ import com.limaraya.raya.data.retuneLook
 import com.limaraya.raya.data.SmartLookRecommendation
 import com.limaraya.raya.data.FilmFilter
 import com.limaraya.raya.data.FilmFilters
-import com.limaraya.raya.data.RayaCameraCatalog
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.PhotoVersions
 import com.limaraya.raya.data.PhotoVersionOperation
@@ -2043,7 +2042,7 @@ private fun FiltersPanel(
             onFilter = { filter ->
                 targetPreset = filter.id
                 savedFamily = if (ImportedLuts.byId(filter.id) != null) PRESET_IMPORTED
-                    else RayaCameraCatalog.shelf(filter.id)?.let { "shelf:" + it.name } ?: PRESET_ALL
+                    else presetCategoryForSelection(filter.id)
                 familyMenu = false
                 // Search opens the requested result; when it's already applied, don't reopen Strength.
                 if (filter.id != adj.filterId) onSelect(filter, 1f)
@@ -2071,7 +2070,7 @@ private fun FiltersPanel(
                         PRESET_RECENT -> t("No filters used yet", "Belum ada filter dipakai")
                         PRESET_IMPORTED -> t("No imported LUTs", "Belum ada LUT impor")
                         PRESET_SUGGESTED -> if (suggested == null) t("Reading photo…", "Membaca foto…")
-                            else t("No suggestions for this photo", "Belum ada saran untuk foto ini")
+                            else t("The original works best.", "Foto asli lebih cocok.")
                         else -> t("No filters", "Tidak ada filter")
                     },
                     Modifier.align(Alignment.CenterVertically).padding(horizontal = 8.dp),
@@ -2147,7 +2146,7 @@ private fun PresetFamilySheet(
         it.equals(needle, ignoreCase = true) || (it == "Fujifilm" && needle.equals("Fuji", ignoreCase = true))
     }
     val groups = listOf(PRESET_ALL) + (if (imports.isNotEmpty()) listOf(PRESET_IMPORTED) else emptyList()) +
-        presetCategories + pins.sortedBy { it.lowercase(java.util.Locale.ROOT) }
+        presetBrowserCategories + pins.filterNot { it == "Studio" }.sortedBy { it.lowercase(java.util.Locale.ROOT) }
     val results = remember(needle, browsing, imports) {
         if (needle.isNotEmpty()) searchPresetCatalog(needle, ::presetFamilyLabel)
         else filtersForShelf(browsing, PresetShelf(), emptyList())
@@ -2243,10 +2242,12 @@ private fun PresetFamilySheet(
 }
 
 private fun presetFamilyLabel(group: String): String = when (group) {
-    PRESET_SUGGESTED -> t("Suggested", "Saran")
+    PRESET_SUGGESTED -> t("For This Photo", "Untuk Foto Ini")
     PRESET_FAVORITES -> t("Favorites", "Favorit")
     PRESET_RECENT -> t("Recent", "Terakhir")
     PRESET_IMPORTED -> t("My LUTs", "LUT Saya")
+    PRESET_CITIES -> t("Cities", "Kota")
+    PRESET_CINEMA -> t("Cinema", "Sinema")
     PRESET_ALL -> t("All filters", "Semua filter")
     "shelf:Film" -> "Film"
     "shelf:RetroDigital" -> t("Retro Digital", "Digital Retro")
