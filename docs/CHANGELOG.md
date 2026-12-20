@@ -1,5 +1,10 @@
 # Changelog
 
+## Nightly — dedicated video player
+- Video uses a dedicated player instead of the photo filmstrip/footer: central playback, a slim scrubber with frame preview, and minimal chrome in portrait and landscape.
+- Captions: use **CC → Add file** for SRT, VTT, ASS, SSA, TTML or DFXP (up to 4 MiB). Choose supported embedded text tracks or turn captions off. External caption files are session-only; the source video is unchanged.
+- Speed, mute, picture-in-picture (when unlocked), and fullscreen stay separate from editing and deletion. The caption renderer supports Media3 formats, not every advanced subtitle effect.
+
 ## Nightly — Moments and device controls
 - Moments replaces Timeline in visible navigation. Alat/You use aligned headers and edge-docked chrome.
 - Monochrome is independent of light, dark and AMOLED. Use the existing brand fonts or switch to Android system fonts.

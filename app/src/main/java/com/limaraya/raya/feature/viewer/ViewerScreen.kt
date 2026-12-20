@@ -1,4 +1,25 @@
 package com.limaraya.raya.feature.viewer
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.media3.common.C
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+
 
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
@@ -55,7 +76,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -205,15 +225,23 @@ fun ViewerScreen(
         ThemeMode.Terang -> false
         ThemeMode.Gelap, ThemeMode.Amoled -> true
     }
-    val blackStage = !chromeVisible || zoomed
+    val landscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    var cinemaOverride by remember(current.key) { mutableStateOf<Boolean?>(null) }
+    val videoCinema = current.isVideo && (cinemaOverride ?: landscape)
+    val overlayOpen = showInfo || showShare || showMenu || showVideoEditor != null
+    BackHandler(enabled = videoCinema && !overlayOpen) {
+        cinemaOverride = false
+        chromeVisible = true
+    }
+    val blackStage = !chromeVisible || zoomed || videoCinema
     val stageColor = when {
         blackStage -> Color.Black
         darkTheme -> MaterialTheme.colorScheme.background
         else -> Color.White
     }
-    val chromeInk = if (blackStage) Color.White else MaterialTheme.colorScheme.onSurface
+    val chromeInk = if (blackStage || current.isVideo) Color.White else MaterialTheme.colorScheme.onSurface
     val chromeEdge = if (blackStage) Color.White.copy(alpha = 0.16f) else MaterialTheme.colorScheme.outlineVariant
-    val appearanceLightBars = !darkTheme && !blackStage
+    val appearanceLightBars = !darkTheme && !blackStage && !current.isVideo
     var topChromePx by remember { mutableIntStateOf(0) }
     var bottomChromePx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
@@ -221,7 +249,7 @@ fun ViewerScreen(
     val fittedBottom = with(density) { bottomChromePx.toDp() }
     // Pindah halaman (filmstrip/geser) selalu melepas kunci zoom;
     // dulu zoomed bisa nyangkut true dan pager tidak bisa digeser.
-    LaunchedEffect(pagerState.currentPage) { zoomed = false }
+    LaunchedEffect(pagerState.currentPage) { zoomed = false; chromeVisible = true }
 
     // Preload foto tetangga pada ukuran decode viewer yang sama, supaya
     // swipe berikutnya langsung tampil tanpa decode dari nol. Video
@@ -276,12 +304,12 @@ fun ViewerScreen(
             if (hdrPhoto != null && previous != null) window?.colorMode = previous
         }
     }
-    LaunchedEffect(chromeVisible, appearanceLightBars) {
+    LaunchedEffect(chromeVisible, appearanceLightBars, videoCinema, overlayOpen) {
         val window = activity?.window ?: return@LaunchedEffect
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = appearanceLightBars
         controller.isAppearanceLightNavigationBars = appearanceLightBars
-        if (chromeVisible) {
+        if (overlayOpen || chromeVisible && !videoCinema) {
             controller.show(WindowInsetsCompat.Type.systemBars())
         } else {
             controller.systemBarsBehavior =
@@ -360,7 +388,7 @@ fun ViewerScreen(
                     if (chromeVisible && !current.isVideo) Modifier.padding(top = fittedTop, bottom = fittedBottom)
                     else Modifier,
                 ),
-                userScrollEnabled = !zoomed,
+                userScrollEnabled = !zoomed && !videoCinema,
                 key = { items[it].key },
                 beyondViewportPageCount = 1,
             ) { page ->
@@ -415,10 +443,16 @@ fun ViewerScreen(
                         item = item,
                         isCurrent = isCurrent && showVideoEditor == null,
                         chromeVisible = chromeVisible,
-                        controlsInset = fittedBottom,
+                        presentationFullscreen = videoCinema,
+                        overlayOpen = overlayOpen,
                         stageColor = stageColor,
-                        chromeInk = chromeInk,
                         onTap = { chromeVisible = !chromeVisible },
+                        onShowControls = { chromeVisible = true },
+                        onHideControls = { chromeVisible = false },
+                        onFullscreen = {
+                            cinemaOverride = !videoCinema
+                            chromeVisible = true
+                        },
                         modifier = sharedModifier,
                     )
                 } else {
@@ -481,13 +515,22 @@ fun ViewerScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(stageColor)
-                    .onSizeChanged { topChromePx = it.height }
-                    .statusBarsPadding()
+                    .then(
+                        if (current.isVideo) Modifier.background(
+                            Brush.verticalGradient(listOf(Color(0xE4000000), Color(0x00000000))),
+                        ) else Modifier.background(stageColor),
+                    )
+                    .onSizeChanged { if (!current.isVideo) topChromePx = it.height }
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = {
+                    if (videoCinema) {
+                        cinemaOverride = false
+                        chromeVisible = true
+                    } else onBack()
+                }) {
                     RayaIcon(
                         R.drawable.ic_raya_arrow_left_regular,
                         contentDescription = t("Back", "Kembali"),
@@ -502,7 +545,7 @@ fun ViewerScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
+                    if (!current.isVideo) Text(
                         fullDateLabel(current.sortTimeMs),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -541,6 +584,37 @@ fun ViewerScreen(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
                     ) {
+                        if (current.isVideo && !current.trashed) {
+                            RayaDropdownMenuItem(
+                                text = { Text(t("Share", "Bagikan")) },
+                                onClick = { showMenu = false; showShare = true },
+                            )
+                            RayaDropdownMenuItem(
+                                text = { Text(t("Edit video", "Edit video")) },
+                                onClick = { showMenu = false; showVideoEditor = current },
+                            )
+                        }
+                        if (current.isVideo) {
+                            if (current.trashed) {
+                                RayaDropdownMenuItem(
+                                    text = { Text(t("Restore", "Pulihkan")) },
+                                    onClick = {
+                                        showMenu = false
+                                        launchRequest(trashRequest(context, listOf(current), trash = false))
+                                    },
+                                )
+                            }
+                            RayaDropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (current.trashed || deletePermanently)
+                                            t("Delete permanently", "Hapus permanen")
+                                        else t("Move to Trash", "Pindahkan ke Sampah"),
+                                    )
+                                },
+                                onClick = { showMenu = false; deleteItem(listOf(current)) },
+                            )
+                        }
                         if (!current.isVideo && !current.trashed) {
                             RayaDropdownMenuItem(
                                 text = { Text(t("Edit photo", "Edit foto")) },
@@ -616,7 +690,7 @@ fun ViewerScreen(
 
         // Chrome bawah: filmstrip + aksi
         AnimatedVisibility(
-            visible = chromeVisible,
+            visible = chromeVisible && !current.isVideo,
             enter = fadeIn(tween(chromeMs)) + if (motion == MotionMode.Penuh)
                 slideInVertically(tween(chromeMs)) { it / 3 } else androidx.compose.animation.EnterTransition.None,
             exit = fadeOut(tween(chromeMs)) + if (motion == MotionMode.Penuh)
@@ -1254,9 +1328,10 @@ private fun decodeUltraHdrPhoto(context: android.content.Context, uri: android.n
 
 // Media3 marks only the shutter-color setter as unstable; keep the opt-in local.
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-private fun PlayerView.applyMediaCanvasColor(argb: Int) {
+private fun PlayerView.applyVideoPresentation(argb: Int, captionInset: Float) {
     setBackgroundColor(argb)
     setShutterBackgroundColor(argb)
+    subtitleView?.setBottomPaddingFraction(captionInset)
 }
 
 @Composable
@@ -1265,10 +1340,13 @@ private fun VideoPage(
     item: MediaItem,
     isCurrent: Boolean,
     chromeVisible: Boolean,
-    controlsInset: androidx.compose.ui.unit.Dp,
+    presentationFullscreen: Boolean,
+    overlayOpen: Boolean,
     stageColor: Color,
-    chromeInk: Color,
     onTap: () -> Unit,
+    onShowControls: () -> Unit,
+    onHideControls: () -> Unit,
+    onFullscreen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1284,6 +1362,30 @@ private fun VideoPage(
     var durationMs by remember(item.key) { mutableLongStateOf(item.durationMs) }
     var scrubbing by remember(item.key) { mutableStateOf(false) }
     var seekFrame by remember(item.key) { mutableStateOf<Bitmap?>(null) }
+    var controllerInteraction by remember(item.key) { mutableIntStateOf(0) }
+    var activeSubtitle by remember(item.key) { mutableStateOf<RayaSubtitle?>(null) }
+    var tracks by remember(item.key) { mutableStateOf(Tracks.EMPTY) }
+    var subtitleMenu by remember(item.key) { mutableStateOf(false) }
+    var subtitleNotice by remember(item.key) { mutableStateOf<String?>(null) }
+    var speedMenu by remember(item.key) { mutableStateOf(false) }
+    var preferredSpeed by remember(item.key) { mutableFloatStateOf(1f) }
+    var volumeOff by remember(item.key) { mutableStateOf(settings.muteVideoStart) }
+    var buffering by remember(item.key) { mutableStateOf(true) }
+    val accessibilityManager = remember(context) { context.getSystemService(android.view.accessibility.AccessibilityManager::class.java) }
+    val actionScope = rememberCoroutineScope()
+    val requestOpenControls by rememberUpdatedState(onShowControls)
+    val requestHideControls by rememberUpdatedState(onHideControls)
+    LaunchedEffect(isCurrent, chromeVisible, playing, scrubbing, controllerInteraction, overlayOpen, subtitleMenu, subtitleNotice, speedMenu) {
+        if (isCurrent && chromeVisible && playing && !scrubbing && !overlayOpen && !subtitleMenu &&
+            subtitleNotice == null && !speedMenu && accessibilityManager?.isTouchExplorationEnabled != true
+        ) {
+            delay(3200)
+            requestHideControls()
+        }
+    }
+    LaunchedEffect(isCurrent, playing) {
+        if (isCurrent && !playing) requestOpenControls()
+    }
     LaunchedEffect(item.uri, isCurrent, scrubbing, chromeVisible) {
         seekFrame = null
         if (!isCurrent || !scrubbing || !chromeVisible) return@LaunchedEffect
@@ -1314,6 +1416,33 @@ private fun VideoPage(
     // Player dibuat malas: halaman tetangga di pager (beyondViewport)
     // tidak ikut prepare ExoPlayer; dulu 3 player hidup bersamaan.
     var player by remember(item.key) { mutableStateOf<ExoPlayer?>(null) }
+    fun setVideoSubtitle(exo: ExoPlayer, subtitle: RayaSubtitle?, targetMs: Long = exo.currentPosition) {
+        val continuePlaying = exo.playWhenReady
+        activeSubtitle = subtitle
+        val source = ExoMediaItem.Builder().setUri(item.uri).apply {
+            if (subtitle != null) setSubtitleConfigurations(listOf(subtitle.configuration()))
+        }.build()
+        exo.setMediaItem(source, targetMs.coerceAtLeast(0L))
+        exo.prepare()
+        exo.playWhenReady = continuePlaying
+    }
+    val openSubtitle = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { selected ->
+        if (selected != null && isCurrent) actionScope.launch {
+            val subtitle = readRayaSubtitle(context, selected)
+            if (subtitle == null) {
+                subtitleNotice = t("That subtitle is unreadable or unsupported.", "Subtitle tidak bisa dibaca atau formatnya belum didukung.")
+            } else {
+                player?.let { exo ->
+                    exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                        .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        .build()
+                    playerError = null
+                    setVideoSubtitle(exo, subtitle)
+                }
+            }
+        }
+    }
     LaunchedEffect(isCurrent) {
         if (isCurrent && player == null) {
             val exo = ExoPlayer.Builder(context).build()
@@ -1331,6 +1460,7 @@ private fun VideoPage(
                 }
 
                 override fun onPlaybackStateChanged(state: Int) {
+                    buffering = state == Player.STATE_IDLE || state == Player.STATE_BUFFERING
                     if (state == Player.STATE_READY) {
                         durationMs = exo.duration.coerceAtLeast(0)
                     }
@@ -1340,9 +1470,16 @@ private fun VideoPage(
                     }
                 }
 
+                override fun onTracksChanged(current: Tracks) { tracks = current }
+
                 override fun onPlayerError(
                     error: androidx.media3.common.PlaybackException,
                 ) {
+                    if (activeSubtitle != null) {
+                        subtitleNotice = t("Couldn't load that subtitle. The video has no added file now.", "Subtitle gagal dimuat. Video kembali tanpa file tambahan.")
+                        setVideoSubtitle(exo, null, positionMs)
+                        return
+                    }
                     playing = false
                     playerError = t(
                         "This video cannot be played. The file may be " +
@@ -1381,7 +1518,8 @@ private fun VideoPage(
         }
     }
     LaunchedEffect(player, settings.muteVideoStart) {
-        player?.volume = if (settings.muteVideoStart) 0f else 1f
+        volumeOff = settings.muteVideoStart
+        player?.volume = if (volumeOff) 0f else 1f
     }
     // Perubahan pengaturan loop berlaku tanpa membuat ulang player.
     LaunchedEffect(player, settings.loopVideo) {
@@ -1391,9 +1529,9 @@ private fun VideoPage(
             Player.REPEAT_MODE_OFF
         }
     }
-    DisposableEffect(isCurrent, settings.keepScreenOnVideo) {
+    DisposableEffect(isCurrent, playing, settings.keepScreenOnVideo) {
         val window = activity?.window
-        if (isCurrent && settings.keepScreenOnVideo) {
+        if (isCurrent && playing && settings.keepScreenOnVideo) {
             window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
         onDispose {
@@ -1468,7 +1606,12 @@ private fun VideoPage(
                             ((player?.currentPosition ?: 0L) + delta)
                                 .coerceIn(0, durationMs.coerceAtLeast(0)),
                         )
-                        indicator = if (delta < 0) "−${currentSettings.seekStepSeconds} dtk" else "+${currentSettings.seekStepSeconds} dtk"
+                        controllerInteraction++
+                        val direction = if (delta < 0) "−" else "+"
+                        indicator = t(
+                            "$direction${currentSettings.seekStepSeconds}s",
+                            "$direction${currentSettings.seekStepSeconds} dtk",
+                        )
                     },
                 )
             }
@@ -1547,7 +1690,7 @@ private fun VideoPage(
                     }
                 },
                 update = { view ->
-                    view.applyMediaCanvasColor(stageColor.toArgb())
+                    view.applyVideoPresentation(stageColor.toArgb(), if (chromeVisible) 0.24f else 0.085f)
                     view.player = player
                 },
                 onRelease = { view -> view.player = null },
@@ -1556,8 +1699,9 @@ private fun VideoPage(
             playerError?.let { message ->
                 Text(
                     message,
-                    color = chromeInk,
-                    modifier = Modifier.padding(32.dp),
+                    color = Color.White,
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xDE16181D)).padding(16.dp),
                 )
             }
         }
@@ -1573,122 +1717,299 @@ private fun VideoPage(
             }
         }
 
-        if (isCurrent && chromeVisible && scrubbing) {
-            Column(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = controlsInset + 104.dp)
-                    .clip(RoundedCornerShape(12.dp)).background(Color(0xEB101318)).padding(6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                seekFrame?.let { frame ->
-                    Image(frame.asImageBitmap(), contentDescription = null,
-                        modifier = Modifier.size(width = 148.dp, height = 84.dp), contentScale = ContentScale.Fit)
-                }
-                Text(formatDuration(positionMs), color = Color.White, fontSize = 12.sp)
-            }
+        if (isCurrent && buffering && playerError == null && (!chromeVisible || player == null)) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(28.dp),
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
 
-        if (isCurrent && chromeVisible) {
-            Column(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(bottom = controlsInset)
-                    .background(stageColor)
-                    .padding(horizontal = 14.dp),
+        if (isCurrent && chromeVisible && !overlayOpen) {
+            val exo = player
+            val stepMs = settings.seekStepSeconds * 1000L
+            fun nudge(delta: Long) {
+                val active = exo ?: return
+                active.seekTo((active.currentPosition + delta).coerceIn(0L, durationMs.coerceAtLeast(0L)))
+                controllerInteraction++
+            }
+            fun togglePlay() {
+                val active = exo ?: return
+                if (active.playWhenReady && active.playbackState != Player.STATE_ENDED) {
+                    active.pause()
+                } else {
+                    if (active.playbackState == Player.STATE_ENDED) active.seekTo(0)
+                    if (playerError != null) { playerError = null; active.prepare() }
+                    active.play()
+                }
+                controllerInteraction++
+            }
+            val shortViewport = LocalConfiguration.current.screenHeightDp < 380
+            val playSize = if (shortViewport) 56.dp else 68.dp
+            val navInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+            if (!scrubbing) Row(
+                Modifier.align(Alignment.Center),
+                horizontalArrangement = Arrangement.spacedBy(if (shortViewport) 10.dp else 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Slider(
-                    value = if (durationMs > 0) {
-                        (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    },
-                    enabled = player != null && durationMs > 0,
-                    onValueChange = { fraction ->
-                        scrubbing = true
-                        positionMs = (fraction * durationMs).toLong()
-                    },
-                    onValueChangeFinished = {
-                        player?.seekTo(positionMs)
-                        scrubbing = false
-                    },
+                VideoControl(
+                    R.drawable.ic_raya_player_seek_back, t("Back ${settings.seekStepSeconds} seconds", "Mundur ${settings.seekStepSeconds} detik"),
+                    enabled = exo != null && durationMs > 0L, onClick = { nudge(-stepMs) },
                 )
+                IconButton(
+                    onClick = ::togglePlay,
+                    enabled = exo != null,
+                    modifier = Modifier.size(playSize).clip(CircleShape).background(Color(0xEEFCFCFF)),
+                ) {
+                    RayaIcon(
+                        if (playing) R.drawable.ic_raya_pause_regular else R.drawable.ic_raya_play_regular,
+                        contentDescription = if (playing) t("Pause", "Jeda") else t("Play", "Putar"),
+                        modifier = Modifier.size(if (shortViewport) 27.dp else 32.dp),
+                        tint = Color(0xFF141519),
+                    )
+                }
+                VideoControl(
+                    R.drawable.ic_raya_player_seek_forward, t("Forward ${settings.seekStepSeconds} seconds", "Maju ${settings.seekStepSeconds} detik"),
+                    enabled = exo != null && durationMs > 0L, onClick = { nudge(stepMs) },
+                )
+            }
+
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000), Color(0xEF000000))))
+                    .windowInsetsPadding(navInsets)
+                    .padding(horizontal = if (shortViewport) 18.dp else 12.dp, vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (scrubbing) Column(
+                    Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xEA17191E)).padding(5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    seekFrame?.let { frame ->
+                        Image(
+                            frame.asImageBitmap(), contentDescription = null,
+                            modifier = Modifier.size(
+                                width = if (shortViewport) 116.dp else 144.dp,
+                                height = if (shortViewport) 65.dp else 81.dp,
+                            ),
+                            contentScale = ContentScale.Fit,
+                        )
+                    }
+                    Text(formatDuration(positionMs), color = Color.White, fontSize = 12.sp)
+                }
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
-                    Text(
-                        "${formatDuration(positionMs)} / ${formatDuration(durationMs)}",
-                        color = chromeInk,
-                        fontSize = 12.sp,
+                    Text(formatDuration(positionMs), color = Color.White, fontSize = 11.sp, maxLines = 1)
+                    val progress = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+                    CinemaScrub(
+                        progress,
+                        enabled = exo != null && durationMs > 0,
+                        onScrub = { fraction ->
+                            scrubbing = true
+                            positionMs = (fraction * durationMs).toLong()
+                        },
+                        onSeek = {
+                            exo?.seekTo(positionMs)
+                            scrubbing = false
+                            controllerInteraction++
+                        },
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = {
-                        player?.seekTo(
-                            ((player?.currentPosition ?: 0L) - settings.seekStepSeconds * 1000L).coerceAtLeast(0),
+                    Text(formatDuration(durationMs), color = Color.White.copy(alpha = .8f), fontSize = 11.sp, maxLines = 1)
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        VideoControl(
+                            R.drawable.ic_raya_player_cc, t("Subtitles", "Subtitle"),
+                            enabled = exo != null, onClick = { subtitleMenu = true },
+                            tint = if (activeSubtitle != null || tracks.isTypeSelected(C.TRACK_TYPE_TEXT))
+                                Color(0xFFACD5FF) else Color.White,
                         )
-                    }) {
-                        RayaIcon(
-                            R.drawable.ic_replay_10,
-                            contentDescription = t("Back ${settings.seekStepSeconds} seconds", "Mundur ${settings.seekStepSeconds} detik"),
-                            tint = chromeInk,
-                        )
-                    }
-                    IconButton(onClick = {
-                        if (player?.isPlaying == true) {
-                            player?.pause()
-                        } else {
-                            if (positionMs >= durationMs && durationMs > 0) {
-                                player?.seekTo(0)
-                            }
-                            player?.play()
-                        }
-                    }) {
-                        RayaIcon(
-                            if (playing) R.drawable.ic_raya_pause_regular else R.drawable.ic_raya_play_regular,
-                            contentDescription = if (playing) t("Pause", "Jeda") else t("Play", "Putar"),
-                            modifier = Modifier.size(34.dp),
-                            tint = chromeInk,
-                        )
-                    }
-                    IconButton(onClick = {
-                        player?.seekTo(
-                            ((player?.currentPosition ?: 0L) + settings.seekStepSeconds * 1000L)
-                                .coerceAtMost(durationMs.coerceAtLeast(0)),
-                        )
-                    }) {
-                        RayaIcon(
-                            R.drawable.ic_forward_10,
-                            contentDescription = t("Forward ${settings.seekStepSeconds} seconds", "Maju ${settings.seekStepSeconds} detik"),
-                            tint = chromeInk,
-                        )
-                    }
-                    IconButton(onClick = {
-                        val act = activity ?: return@IconButton
-                        runCatching {
-                            // Rational PiP wajib 0,418..2,39; video
-                            // ultrawide/portret ekstrem dulu gagal diam.
-                            val ratio = (item.width.coerceAtLeast(1).toFloat() /
-                                item.height.coerceAtLeast(1))
-                                .coerceIn(0.42f, 2.38f)
-                            val params = android.app.PictureInPictureParams.Builder()
-                                .setAspectRatio(
-                                    android.util.Rational(
-                                        (ratio * 1000).toInt().coerceAtLeast(1),
-                                        1000,
-                                    ),
+                        Box {
+                            TextButton(onClick = { speedMenu = true }, enabled = exo != null) {
+                                val speed = java.text.NumberFormat.getNumberInstance(
+                                    java.util.Locale.forLanguageTag(t("en-US", "id-ID")),
+                                ).apply { maximumFractionDigits = 2 }.format(preferredSpeed)
+                                Text(
+                                    "${speed}×", color = Color.White,
+                                    modifier = Modifier.semantics {
+                                        contentDescription = t("Playback speed $speed", "Kecepatan putar $speed")
+                                    },
                                 )
-                                .build()
-                            act.enterPictureInPictureMode(params)
+                            }
+                            RayaDropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                                listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
+                                    RayaDropdownMenuItem(
+                                        text = { Text(if (speed == 1f) t("Normal (1×)", "Normal (1×)") else "${speed}×") },
+                                        onClick = {
+                                            preferredSpeed = speed
+                                            exo?.setPlaybackSpeed(speed)
+                                            speedMenu = false
+                                            controllerInteraction++
+                                        },
+                                    )
+                                }
+                            }
                         }
-                    }) {
-                        RayaIcon(
-                            R.drawable.ic_raya_picture_in_picture_regular,
-                            contentDescription = t("Picture in picture", "Gambar dalam gambar"),
-                            tint = chromeInk,
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        VideoControl(
+                            if (volumeOff) R.drawable.ic_raya_player_volume_off else R.drawable.ic_raya_player_volume,
+                            if (volumeOff) t("Unmute", "Nyalakan suara") else t("Mute", "Senyapkan"),
+                            enabled = exo != null,
+                            onClick = {
+                                volumeOff = !volumeOff
+                                exo?.volume = if (volumeOff) 0f else 1f
+                                controllerInteraction++
+                            },
+                        )
+                        if (!prefs.settings.appLock && activity != null) {
+                            VideoControl(
+                                R.drawable.ic_raya_picture_in_picture_regular, t("Picture in picture", "Gambar dalam gambar"),
+                                enabled = exo != null,
+                                onClick = {
+                                    runCatching {
+                                        val videoSize = exo?.videoSize
+                                        val w = videoSize?.width?.takeIf { it > 0 } ?: item.width.coerceAtLeast(1)
+                                        val h = videoSize?.height?.takeIf { it > 0 } ?: item.height.coerceAtLeast(1)
+                                        val ratio = (w.toFloat() / h).coerceIn(.42f, 2.38f)
+                                        val params = android.app.PictureInPictureParams.Builder()
+                                            .setAspectRatio(android.util.Rational((ratio * 1000).toInt(), 1000))
+                                            .build()
+                                        activity.enterPictureInPictureMode(params)
+                                    }
+                                },
+                            )
+                        }
+                        VideoControl(
+                            if (presentationFullscreen) R.drawable.ic_raya_player_fullscreen_exit else R.drawable.ic_raya_player_fullscreen,
+                            if (presentationFullscreen) t("Exit fullscreen", "Keluar layar penuh") else t("Fullscreen", "Layar penuh"),
+                            enabled = true,
+                            onClick = onFullscreen,
                         )
                     }
                 }
             }
         }
     }
+
+    val subtitlePlayer = player
+    if (isCurrent && subtitleMenu && subtitlePlayer != null) {
+        AlertDialog(
+            onDismissRequest = { subtitleMenu = false },
+            title = { Text(t("Subtitles", "Subtitle")) },
+            text = {
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    val embedded = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+                    if (activeSubtitle != null) {
+                        Text(activeSubtitle?.displayName.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    TextButton(onClick = {
+                        subtitlePlayer.trackSelectionParameters = subtitlePlayer.trackSelectionParameters.buildUpon()
+                            .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                        subtitleMenu = false
+                    }) { Text(t("Off", "Mati")) }
+                    TextButton(onClick = {
+                        subtitlePlayer.trackSelectionParameters = subtitlePlayer.trackSelectionParameters.buildUpon()
+                            .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+                        subtitleMenu = false
+                    }) { Text(t("Automatic", "Otomatis")) }
+                    embedded.forEachIndexed { groupIndex, group ->
+                        for (index in 0 until group.length) {
+                            if (!group.isTrackSupported(index)) continue
+                            val format = group.getTrackFormat(index)
+                            val title = format.label ?: format.language?.takeUnless { it == "und" }
+                                ?.let { java.util.Locale.forLanguageTag(it).displayLanguage.takeIf(String::isNotBlank) }
+                                ?: t("Track ${groupIndex + 1}.${index + 1}", "Trek ${groupIndex + 1}.${index + 1}")
+                            TextButton(onClick = {
+                                subtitlePlayer.trackSelectionParameters = subtitlePlayer.trackSelectionParameters
+                                    .buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                    .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, index)).build()
+                                subtitleMenu = false
+                            }) { Text(if (group.isTrackSelected(index)) "✓  $title" else title) }
+                        }
+                    }
+                    if (activeSubtitle != null) {
+                        TextButton(onClick = { setVideoSubtitle(subtitlePlayer, null); subtitleMenu = false }) {
+                            Text(t("Remove subtitle file", "Lepas file subtitle"))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    subtitleMenu = false
+                    openSubtitle.launch(arrayOf("*/*"))
+                }) { Text(t("Add file", "Tambah file")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { subtitleMenu = false }) { Text(t("Close", "Tutup")) }
+            },
+        )
+    }
+    if (isCurrent) subtitleNotice?.let { note ->
+        AlertDialog(
+            onDismissRequest = { subtitleNotice = null },
+            title = { Text(t("Subtitle file", "File subtitle")) },
+            text = { Text(note) },
+            confirmButton = { TextButton(onClick = { subtitleNotice = null }) { Text(t("OK", "Oke")) } },
+        )
+    }
+}
+
+@Composable
+private fun VideoControl(
+    icon: Int,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    tint: Color = Color.White,
+) {
+    IconButton(
+        onClick = onClick, enabled = enabled,
+        modifier = Modifier.size(48.dp).clip(CircleShape).background(Color(0x3817181D)),
+    ) {
+        RayaIcon(icon, label, Modifier.size(22.dp), tint = tint.copy(alpha = if (enabled) 1f else .45f))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CinemaScrub(
+    progress: Float,
+    enabled: Boolean,
+    onScrub: (Float) -> Unit,
+    onSeek: () -> Unit,
+    modifier: Modifier,
+) {
+    val progressInk = if (enabled) Color(0xFFC6E0FD) else Color.White.copy(alpha = .36f)
+    Slider(
+        value = progress,
+        enabled = enabled,
+        onValueChange = onScrub,
+        onValueChangeFinished = onSeek,
+        modifier = modifier.height(44.dp).semantics {
+            contentDescription = t("Playback position", "Posisi putar")
+        },
+        thumb = {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(progressInk))
+        },
+        track = { state ->
+            Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+                val center = size.height / 2f
+                val stroke = 3.dp.toPx()
+                val start = Offset(0f, center)
+                drawLine(Color.White.copy(alpha = .34f), start, Offset(size.width, center), stroke, StrokeCap.Round)
+                if (state.value > 0f) {
+                    drawLine(progressInk, start, Offset(size.width * state.value, center), stroke, StrokeCap.Round)
+                }
+            }
+        },
+    )
 }

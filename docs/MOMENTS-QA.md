@@ -10,3 +10,9 @@ This checklist describes the release candidate. CI and a signed APK do not certi
 - Video: on POCO F6 test 4K30/60 SDR and known supported HDR samples, first frame, A/V sync, pause, left/right seek, bounded scrub previews, fast repeated scrubs, edge controls and rotation. On incompatible devices verify readable fallbacks and no false HDR claim.
 - Photo HDR: JPEG/R with verified gain map, plain JPEG, device without HDR, capture disabled, scroll away while decoding and close; SDR mode on all devices. Editor Auto/Filter suggestions on/off, manual sliders and original unchanged. No edited HDR export guarantee.
 - Suggestions: verify no background scan, separate apply/undo from destructive actions, 10k-item library, constrained RAM/storage, motion/accessibility toggles and preserved user preferences.
+
+
+## Dedicated video player
+- In portrait and landscape, at 320dp width and increased font size: center playback, seek preview, back/fullscreen and CC/mute/speed remain accessible; no photo filmstrip is drawn over video.
+- Play/pause, skip, seek then rotate without resetting position, mute, speed or subtitle. Bars hide while playing, not while paused, scrubbing, showing a sheet, or with TalkBack touch exploration.
+- Pick genuine .srt, .vtt, .ass/.ssa and .ttml/.dfxp samples; include embedded text in MKV/MP4 where supported, multi-language, unreadable file, wrong format, provider returning a generic MIME, and Off. Test cues remain legible when controls are up. Don't infer runtime compatibility from parser unit tests.
