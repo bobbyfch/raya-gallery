@@ -232,11 +232,14 @@ class RayaSettingsTest {
     }
 
     @Test
-    fun `semua field tercakup tepat satu bagian reset`() {
+    fun `semua field yang boleh direset tercakup tepat satu bagian reset`() {
         val allKeys = RayaSettings().toMap().keys
+        val protectedKeys = setOf("appLock", "galleryLockMethod", "autoLockMinutes")
+        assertTrue(allKeys.containsAll(protectedKeys))
+        val resettableKeys = allKeys - protectedKeys
         val sectionKeys = SettingsSection.entries.flatMap { it.keys }
-        assertEquals("Setiap preferensi harus punya bagian reset", allKeys, sectionKeys.toSet())
-        assertEquals("Setiap preferensi hanya boleh di satu bagian reset", allKeys.size, sectionKeys.size)
+        assertEquals("Setiap preferensi yang boleh direset harus punya bagian reset", resettableKeys, sectionKeys.toSet())
+        assertEquals("Setiap preferensi hanya boleh di satu bagian reset", resettableKeys.size, sectionKeys.size)
     }
 
     @Test
