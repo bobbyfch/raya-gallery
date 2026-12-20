@@ -125,8 +125,8 @@ internal fun rememberGalleryDeletion(
 ): (List<MediaItem>) -> Unit {
     val context = LocalContext.current
     val permanent = forcePermanent || settings.deleteBehavior == DeleteBehavior.Permanent
-    val ask = permanent || settings.confirmMoveToTrash
-    var pending by remember { mutableStateOf<Pair<List<MediaItem>, Boolean>?>(null) }
+    val ask = settings.deleteBehavior.requiresGalleryConfirmation(settings.confirmMoveToTrash, forcePermanent)
+    var pending by remember(permanent, ask) { mutableStateOf<Pair<List<MediaItem>, Boolean>?>(null) }
     val run = rememberDeletionRunner { result ->
         if (result.attempted) onChanged(result.complete)
         if (!result.complete && result.attempted) {
@@ -165,8 +165,8 @@ internal fun rememberGalleryDeletion(
                         t("Raya cannot delete this selection from its provider.", "Raya tidak bisa menghapus pilihan ini dari penyedianya."),
                         Toast.LENGTH_SHORT,
                     ).show()
-                } else if (ask) pending = items.toList() to permanent
-                else run(items, permanent, false)
+                } else if (ask || items.any(MediaItem::trashed)) pending = items.toList() to permanent
+                else run(items, false, false)
             }
         }
     }

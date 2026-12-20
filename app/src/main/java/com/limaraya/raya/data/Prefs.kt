@@ -81,8 +81,6 @@ enum class FontMode {
         }
 }
 
-enum class DeleteBehavior { AndroidTrash, Permanent }
-
 enum class ShareMode {
     Asli, Aman, AmanPlus;
 
@@ -249,6 +247,14 @@ data class RayaSettings(
     val fuzzySearch: Boolean = true,
     val thumbCacheLimitMb: Int = 256,
 ) {
+    internal val skipTrashPrompt: Boolean get() = deleteBehavior.skipTrashPrompt(confirmMoveToTrash)
+
+    internal fun withDeleteBehavior(mode: DeleteBehavior): RayaSettings =
+        copy(deleteBehavior = mode, confirmMoveToTrash = mode != DeleteBehavior.AndroidTrash || !skipTrashPrompt)
+
+    internal fun withSkipTrashPrompt(skip: Boolean): RayaSettings =
+        copy(confirmMoveToTrash = !deleteBehavior.skipTrashPrompt(!skip))
+
     fun toMap(): Map<String, String> = linkedMapOf(
         "language" to language.name,
         "albumColumns" to albumColumns.toString(),
@@ -310,7 +316,7 @@ data class RayaSettings(
         "showSmartAlbums" to showSmartAlbums.toString(),
         "trashShowDaysLeft" to trashShowDaysLeft.toString(),
         "confirmPermanentDelete" to confirmPermanentDelete.toString(),
-        "confirmMoveToTrash" to confirmMoveToTrash.toString(),
+        "confirmMoveToTrash" to (!skipTrashPrompt).toString(),
         "deleteBehavior" to deleteBehavior.name,
         "groupByMonthPinchOut" to groupByMonthPinchOut.toString(),
         "saveSearchHistory" to saveSearchHistory.toString(),
@@ -352,6 +358,7 @@ data class RayaSettings(
             fun f(k: String, def: Float) = m[k]?.toFloatOrNull()?.takeIf { it.isFinite() } ?: def
             fun <E : Enum<E>> e(k: String, def: E, values: Array<E>): E =
                 values.firstOrNull { it.name == m[k] } ?: def
+            val deletion = e("deleteBehavior", d.deleteBehavior, DeleteBehavior.entries.toTypedArray())
             return RayaSettings(
                 language = e("language", d.language, LanguageMode.entries.toTypedArray()),
                 albumColumns = i("albumColumns", d.albumColumns).coerceIn(1, 5),
@@ -415,8 +422,8 @@ data class RayaSettings(
                 showSmartAlbums = b("showSmartAlbums", d.showSmartAlbums),
                 trashShowDaysLeft = b("trashShowDaysLeft", d.trashShowDaysLeft),
                 confirmPermanentDelete = b("confirmPermanentDelete", d.confirmPermanentDelete),
-                confirmMoveToTrash = b("confirmMoveToTrash", d.confirmMoveToTrash),
-                deleteBehavior = e("deleteBehavior", d.deleteBehavior, DeleteBehavior.entries.toTypedArray()),
+                confirmMoveToTrash = !deletion.skipTrashPrompt(b("confirmMoveToTrash", d.confirmMoveToTrash)),
+                deleteBehavior = deletion,
                 groupByMonthPinchOut = b("groupByMonthPinchOut", d.groupByMonthPinchOut),
                 saveSearchHistory = b("saveSearchHistory", d.saveSearchHistory),
                 fuzzySearch = b("fuzzySearch", d.fuzzySearch),

@@ -23,8 +23,7 @@ accounts, cloud prompts and ads.
 Other behaviour rules:
 
 - Tap active tab again: scroll to top / pop to tab root.
-- Delete goes to Trash with undo where the platform allows;
-  permanent delete always confirms.
+- **Settings → Delete & Trash → Move to Trash without asking** skips only Raya’s prompt and defaults off. Android may still ask. Switching to No Trash turns the option off and leaves existing Trash intact. Permanent deletion and emptying Trash still require confirmation; collection contents have their own review.
 - Permission denied keeps an explanatory empty state with a path
   to system Settings; partial (selected photos) access still works.
 - Rotation and large font scale keep selection, query, editor

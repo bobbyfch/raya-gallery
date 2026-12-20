@@ -244,7 +244,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         "sembunyi-pencarian" to recommended.hideHiddenFromSearch,
         "album-pintar" to recommended.showSmartAlbums,
         "pinch-bulan" to recommended.groupByMonthPinchOut,
-        "konfirmasi-hapus" to recommended.confirmMoveToTrash,
+        "konfirmasi-hapus" to recommended.skipTrashPrompt,
         "sisa-hari-sampah" to recommended.trashShowDaysLeft,
         "simpan-riwayat" to recommended.saveSearchHistory,
         "pencarian-lentur" to recommended.fuzzySearch,
@@ -1073,17 +1073,20 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         DeleteBehavior.Permanent to t("No Trash", "Tanpa Sampah"),
                     ),
                     selected = s.deleteBehavior,
-                ) { v -> upd { it.copy(deleteBehavior = v) } },
+                ) { v -> upd { it.withDeleteBehavior(v) } },
                 switchRow(
-                    "konfirmasi-hapus", t("Ask before moving to Trash", "Tanya sebelum masuk Sampah"),
-                    "konfirmasi hapus sampah delete dialog",
-                    t(
-                        "Android may still ask. Permanent deletion always asks.",
-                        "Android mungkin tetap bertanya. Hapus permanen selalu dikonfirmasi.",
+                    "konfirmasi-hapus", t("Move to Trash without asking", "Pindah ke Sampah tanpa tanya"),
+                    "konfirmasi hapus sampah delete dialog skip tanpa tanya",
+                    if (s.deleteBehavior == DeleteBehavior.AndroidTrash) t(
+                        "Skips Raya’s prompt only. Android may still ask.",
+                        "Hanya melewati konfirmasi Raya. Android mungkin tetap bertanya.",
+                    ) else t(
+                        "Turn on Android Trash to use this. Permanent deletion always asks.",
+                        "Aktifkan Sampah Android untuk opsi ini. Hapus permanen selalu dikonfirmasi.",
                     ),
-                    s.confirmMoveToTrash,
+                    s.skipTrashPrompt,
                     enabled = s.deleteBehavior == DeleteBehavior.AndroidTrash,
-                ) { v -> upd { it.copy(confirmMoveToTrash = v) } },
+                ) { v -> upd { it.withSkipTrashPrompt(v) } },
                 switchRow(
                     "sisa-hari-sampah", t("Days left in trash", "Sisa hari di sampah"),
                     "sisa hari sampah trash hapus permanen hitung mundur",
