@@ -2,6 +2,10 @@
 
 Edit a photo in the gallery and tap **Save copy**. Raya leaves the source untouched. The preview stays local and uses a bounded decode; the exported copy uses a separate, larger decode and the same crop, orientation and filter settings.
 
+## Auto Enhance
+
+Tap the sparkle in the editor toolbar. Raya reads a small on-device preview and recommends only tone or white balance changes that can still be adjusted by hand. It protects the mood of low-light photos and does not neutralize the color of a chosen preset. Set the amount, compare with the original, then apply or cancel. Apply creates one undo step; export still creates a separate copy.
+
 ## Four editing shelves
 
 - **Crop:** frame, rotate and flip. Maintain the full image on a neutral canvas instead of trimming it, or correct horizontal and vertical perspective. Story (9:16) and the other ratios keep their shape when rotating.
@@ -19,7 +23,7 @@ Use **More → Copy tone**, then **Tools → Paste tone** to batch export indepe
 
 1. Open and edit a regular JPEG, rotated EXIF JPEG, PNG or WebP, and a large camera photo. Test one photo from Android's selected-photos access mode.
 2. Try a missing or inaccessible URI and a malformed file. A message with **Retry** must replace the loading state; **Save copy** must stay disabled.
-3. Compare original, change filter strength, crop/rotate, undo, redo, then save. Reopen the copy and check the original is still unchanged.
+3. Try Auto on a night photo and a daylight portrait. Compare with the original, move strength back to zero, cancel, reapply and undo. Then change filter strength, crop/rotate, and save a copy. The original should remain unchanged.
 4. Check 320dp and 390dp portrait, short phone landscape, and a wide tablet window. Scan at least one preset family at large font scale.
 
 ### Camera-inspired looks

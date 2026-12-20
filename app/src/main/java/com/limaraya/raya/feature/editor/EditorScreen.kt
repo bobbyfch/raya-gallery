@@ -57,6 +57,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -122,6 +123,7 @@ import com.limaraya.raya.data.EDITOR_CANVAS_NEUTRAL
 import com.limaraya.raya.data.EditorCanvasFit
 import com.limaraya.raya.data.editorCanvasFit
 import com.limaraya.raya.data.autoPhotoTune
+import com.limaraya.raya.data.blendAutoPhotoTune
 import com.limaraya.raya.data.EditAdjustments
 import com.limaraya.raya.data.BatchToneClipboard
 import com.limaraya.raya.data.applyToneFinish
@@ -174,6 +176,7 @@ private val EditBlue = Color(0xFFBACBFF)
 
 private sealed interface EditFocus {
     data object Strength : EditFocus
+    data object Auto : EditFocus
 }
 
 /**
@@ -215,6 +218,8 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
     var filmEffects by rememberSaveable(item.key) { mutableStateOf(true) }
     var focus by remember(item.key) { mutableStateOf<EditFocus?>(null) }
     var baseline by remember(item.key) { mutableStateOf<EditorState?>(null) }
+    var autoTarget by remember(item.key) { mutableStateOf<EditAdjustments?>(null) }
+    var autoStrength by remember(item.key) { mutableStateOf(.75f) }
     var comparing by remember(item.key) { mutableStateOf(false) }
     var holdingOriginal by remember(item.key) { mutableStateOf(false) }
     var pickingWhiteBalance by remember(item.key) { mutableStateOf(false) }
@@ -273,6 +278,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
         comparing = false
         focus = null
         baseline = null
+        autoTarget = null
     }
     fun openFocus(next: EditFocus) {
         baseline = state
@@ -447,19 +453,48 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
     // A slow metadata lookup shouldn't delay decoding the image.
     val decodedBitmap = (photo as? EditorPhotoLoad.Ready)?.bitmap
     val bitmap = decodedBitmap.takeIf { draftReady && draftCandidate == null }
+    fun startAutoEnhance() {
+        val source = bitmap ?: return
+        if (saving || closing || focus != null) return
+        val scale = 36f / maxOf(source.width, source.height)
+        val width = (source.width * scale).roundToInt().coerceIn(1, source.width)
+        val height = (source.height * scale).roundToInt().coerceIn(1, source.height)
+        val tiny = Bitmap.createScaledBitmap(source, width, height, true)
+        val pixels = try {
+            IntArray(width * height).also { tiny.getPixels(it, 0, width, 0, 0, width, height) }
+        } finally {
+            if (tiny !== source) tiny.recycle()
+        }
+        val target = autoPhotoTune(pixels, state.adj)
+        if (target == state.adj) {
+            exported = null
+            status = t("No automatic adjustment suggested", "Tidak ada setelan otomatis yang disarankan")
+            return
+        }
+        status = null
+        exported = null
+        pickingWhiteBalance = false
+        whiteBalanceHint = null
+        holdingOriginal = false
+        openFocus(EditFocus.Auto)
+        autoTarget = target
+        autoStrength = .75f
+        preview(state.copy(adj = blendAutoPhotoTune(state.adj, target, autoStrength)))
+    }
+
     val lookPreviews = remember(decodedBitmap) { EditorLookPreviews(decodedBitmap) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(EditCanvas).navigationBarsPadding()) {
         val sideBySide = (maxWidth >= 520.dp && maxWidth > maxHeight) || maxWidth >= 840.dp
         val shortViewport = maxHeight < 560.dp
-        val inlineHistory = maxWidth >= 360.dp
-        val controlsHeight = when (tab) {
+        val inlineHistory = maxWidth >= 404.dp
+        val controlsHeight = (if (focus != null) 190.dp else when (tab) {
             EditorTab.Crop -> 308.dp
             EditorTab.Film -> 288.dp
             EditorTab.Adjust -> if (lightCurves) 412.dp else 288.dp
             EditorTab.Grade -> 330.dp
-            EditorTab.Preset -> if (focus != null) 190.dp else 250.dp
-        }.coerceAtMost((maxHeight * if (shortViewport) .62f else .55f).coerceAtLeast(148.dp))
+            EditorTab.Preset -> 250.dp
+        }).coerceAtMost((maxHeight * if (shortViewport) .62f else .55f).coerceAtLeast(148.dp))
         val previewPane: @Composable (Modifier) -> Unit = { pane ->
             Column(pane, horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
@@ -508,7 +543,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                         EditorPreview(
                             bitmap = bmp,
                             state = if (comparing || holdingOriginal) EditorState() else state,
-                            cropMode = tab == EditorTab.Crop && !(comparing || holdingOriginal || state.fitRatio != null || state.perspective),
+                            cropMode = tab == EditorTab.Crop && focus == null && !(comparing || holdingOriginal || state.fitRatio != null || state.perspective),
                             onCropChange = { preview(state.copy(crop = it)) },
                             onCropCommit = { commit(state.copy(crop = it)) },
                             onCompare = { holdingOriginal = it },
@@ -582,6 +617,23 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                     verticalArrangement = if (focus == null) Arrangement.Top else Arrangement.Center,
                 ) {
                     when (focus) {
+                        EditFocus.Auto -> {
+                            EditorDial(
+                                label = t("Auto Enhance", "Sempurnakan otomatis"),
+                                cue = null,
+                                value = autoStrength,
+                                range = 0f..1f,
+                                onChange = { amount ->
+                                    val base = baseline
+                                    val tuned = autoTarget
+                                    if (base != null && tuned != null) {
+                                        autoStrength = amount
+                                        preview(base.copy(adj = blendAutoPhotoTune(base.adj, tuned, amount)))
+                                    }
+                                },
+                                valueText = { "${(it * 100).roundToInt()}%" },
+                            )
+                        }
                         EditFocus.Strength -> {
                             val code = state.adj.filterId?.let(FilmFilters::displayCode).orEmpty()
                             EditorDial(
@@ -595,7 +647,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                         }
                         null -> when (tab) {
                             EditorTab.Film -> panelState.SaveableStateProvider("film") {
-                                EditorPanelSwitch(t("Film", "Film"), t("Detail", "Detail"), !filmEffects) {
+                                EditorPanelSwitch(t("Film", "Film"), R.drawable.ic_raya_image_regular, t("Detail", "Detail"), R.drawable.ic_raya_sliders_horizontal_regular, !filmEffects) {
                                     filmEffects = !it
                                 }
                                 if (filmEffects) FilmPanel(
@@ -606,11 +658,11 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                     adj = state.adj, group = AdjustmentGroup.Detail,
                                     onPreview = { preview(state.copy(adj = it)) },
                                     onCommit = { commit(state.copy(adj = it)) },
-                                    onPickNeutral = {}, onAutoTune = null,
+                                    onPickNeutral = {},
                                 )
                             }
                             EditorTab.Adjust -> panelState.SaveableStateProvider("adjust") {
-                                EditorPanelSwitch(t("Light", "Cahaya"), t("Curves", "Kurva"), lightCurves) {
+                                EditorPanelSwitch(t("Light", "Cahaya"), R.drawable.ic_raya_sun_regular, t("Curves", "Kurva"), R.drawable.ic_raya_curve, lightCurves) {
                                     lightCurves = it
                                 }
                                 if (lightCurves) GradePanel(
@@ -620,19 +672,6 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                     onCommit = { commit(state.copy(adj = state.adj.copy(colorGrade = it))) },
                                 ) else AdjustPanel(
                                     group = AdjustmentGroup.Tone,
-                                    showAutoTune = smartEditorSuggestions,
-                                    onAutoTune = bitmap?.takeIf { smartEditorSuggestions && !saving && !closing }?.let { source ->
-                                        {
-                                            val tiny = Bitmap.createScaledBitmap(source, 32, 32, true)
-                                            try {
-                                                val pixels = IntArray(tiny.width * tiny.height)
-                                                tiny.getPixels(pixels, 0, tiny.width, 0, 0, tiny.width, tiny.height)
-                                                commit(state.copy(adj = autoPhotoTune(pixels, state.adj)))
-                                            } finally {
-                                                if (tiny !== source) tiny.recycle()
-                                            }
-                                        }
-                                    },
                                     adj = state.adj,
                                     onPreview = { preview(state.copy(adj = it)) },
                                     onCommit = { commit(state.copy(adj = it)) },
@@ -644,7 +683,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                 )
                             }
                             EditorTab.Grade -> panelState.SaveableStateProvider("grade") {
-                                EditorPanelSwitch(t("Balance", "Keseimbangan"), "HSL / Grading", richColor) {
+                                EditorPanelSwitch(t("Balance", "Keseimbangan"), R.drawable.ic_raya_sliders_horizontal_regular, t("Color grading", "Olah warna"), R.drawable.ic_raya_palette_light, richColor) {
                                     pickingWhiteBalance = false
                                     richColor = it
                                 }
@@ -657,7 +696,6 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                         pickingWhiteBalance = true
                                         whiteBalanceHint = null
                                     },
-                                    onAutoTune = null,
                                 ) else GradePanel(
                                     grade = state.adj.colorGrade,
                                     onPreview = { preview(state.copy(adj = state.adj.copy(colorGrade = it))) },
@@ -740,6 +778,13 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                     }) {
                         RayaIcon(R.drawable.ic_raya_crop_regular, t("Crop", "Potong"),
                             tint = if (tab == EditorTab.Crop) EditBlue else EditInk)
+                    }
+                    if (focus == null) IconButton(
+                        enabled = bitmap != null && !saving && !closing,
+                        onClick = ::startAutoEnhance,
+                    ) {
+                        RayaIcon(R.drawable.ic_raya_sparkle_regular, t("Auto Enhance", "Sempurnakan otomatis"),
+                            tint = if (bitmap != null && !saving && !closing) EditBlue else EditMuted.copy(alpha = .45f))
                     }
                     Spacer(Modifier.weight(1f))
                     if (inlineHistory && focus == null) {
@@ -1006,6 +1051,44 @@ private fun CompareGlyph(tint: Color) {
         drawRect(tint, p(2f, 4f), Size(16f * u, 12f * u), style = Stroke(1.35f * u))
         drawLine(tint, p(10f, 2f), p(10f, 18f), 1.35f * u)
         drawRect(tint.copy(alpha = 0.48f), p(11f, 5f), Size(6f * u, 10f * u))
+    }
+}
+
+/** Icon-first tool target; active sliders supply the full readable label below. */
+@Composable
+private fun EditorToolIcon(
+    label: String,
+    selected: Boolean,
+    modified: Boolean = false,
+    showLabel: Boolean = false,
+    onClick: () -> Unit,
+    glyph: @Composable (Color) -> Unit,
+) {
+    Box(
+        Modifier.height(48.dp).widthIn(min = 48.dp)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier.height(36.dp).widthIn(min = 38.dp).clip(RoundedCornerShape(10.dp))
+                .background(if (selected) EditBlue.copy(alpha = .16f) else Color.Transparent)
+                .padding(horizontal = if (showLabel) 10.dp else 0.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            glyph(if (selected || modified) EditBlue else EditMuted)
+            if (showLabel) {
+                Spacer(Modifier.width(5.dp))
+                Text(label, style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) EditBlue else EditMuted, maxLines = 1,
+                    modifier = Modifier.clearAndSetSemantics {})
+            }
+        }
+        if (modified && !selected) Box(
+            Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 7.dp)
+                .size(4.dp).clip(CircleShape).background(EditBlue),
+        )
     }
 }
 
@@ -1327,12 +1410,12 @@ private suspend fun renderAdvancedPreview(
     }
 }
 
-private enum class FilmGroup(val en: String, val id: String) {
-    Grain("Grain", "Grain"),
-    Leak("Light leak", "Bocor cahaya"),
-    Finish("Glow", "Glow"),
-    Stamp("Date stamp", "Cap tanggal"),
-    Border("Border", "Bingkai");
+private enum class FilmGroup(val en: String, val id: String, val icon: Int) {
+    Grain("Grain", "Grain", R.drawable.ic_raya_grain),
+    Leak("Light leak", "Bocor cahaya", R.drawable.ic_raya_light_leak),
+    Finish("Glow", "Pendar", R.drawable.ic_raya_sparkle_regular),
+    Stamp("Date stamp", "Cap tanggal", R.drawable.ic_raya_calendar_blank_regular),
+    Border("Border", "Bingkai", R.drawable.ic_raya_image_square_light);
 
     fun label() = t(en, id)
 }
@@ -1397,13 +1480,15 @@ private fun FilmPanel(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         items(FilmGroup.entries, key = { it.name }) { value ->
-            ToolUnderline(value.label(), selected = value == group, modified = when (value) {
+            EditorToolIcon(value.label(), selected = value == group, modified = when (value) {
                 FilmGroup.Grain -> effectiveFilmGrain(state) > 0f
                 FilmGroup.Leak -> state.lightLeak > 0f
                 FilmGroup.Finish -> state.glow > 0f || state.halation > 0f
                 FilmGroup.Stamp -> state.timestamp && !state.timestampText.isNullOrBlank()
                 FilmGroup.Border -> state.border > 0f
-            }) { groupName = value.name }
+            }, onClick = { groupName = value.name }) { tint ->
+                RayaIcon(value.icon, null, Modifier.size(21.dp), tint)
+            }
         }
     }
     if (group == FilmGroup.Stamp) {
@@ -1418,14 +1503,24 @@ private fun FilmPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items(controls, key = { it.name }) { control ->
-                ToolUnderline(control.label(), selected = control == selected) { controlName = control.name }
+                val icon = when (control) {
+                    FilmControl.GrainSize, FilmControl.BorderWidth -> R.drawable.ic_raya_arrows_left_right_light
+                    FilmControl.GrainRoughness -> R.drawable.ic_raya_grain
+                    FilmControl.Glow -> R.drawable.ic_raya_sparkle_regular
+                    FilmControl.Halation -> R.drawable.ic_raya_sun_regular
+                    FilmControl.LeakColor -> R.drawable.ic_raya_palette_light
+                    else -> R.drawable.ic_raya_sliders_horizontal_regular
+                }
+                EditorToolIcon(control.label(), selected = control == selected, onClick = { controlName = control.name }) { tint ->
+                    RayaIcon(icon, null, Modifier.size(20.dp), tint)
+                }
             }
             if (group == FilmGroup.Leak) item("side") {
-                TextButton(
-                    onClick = { onCommit(state.copy(lightLeakSide = if (state.lightLeakSide > 0f) -1f else 1f)) },
-                    colors = ButtonDefaults.textButtonColors(contentColor = EditBlue),
-                ) {
-                    Text(if (state.lightLeakSide > 0f) t("Side: right", "Sisi: kanan") else t("Side: left", "Sisi: kiri"))
+                IconButton(onClick = { onCommit(state.copy(lightLeakSide = if (state.lightLeakSide > 0f) -1f else 1f)) }) {
+                    RayaIcon(R.drawable.ic_raya_flip_horizontal_regular,
+                        if (state.lightLeakSide > 0f) t("Switch light leak to left", "Pindahkan bocor cahaya ke kiri")
+                        else t("Switch light leak to right", "Pindahkan bocor cahaya ke kanan"),
+                        Modifier.size(20.dp), EditBlue)
                 }
             }
         }
@@ -1546,11 +1641,15 @@ private enum class AdjustmentGroup(val tools: List<AdjustmentTool>) {
 }
 
 @Composable
-private fun EditorPanelSwitch(first: String, second: String, secondSelected: Boolean, onChange: (Boolean) -> Unit) {
+private fun EditorPanelSwitch(first: String, firstIcon: Int, second: String, secondIcon: Int, secondSelected: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.Center) {
-        ToolUnderline(first, !secondSelected) { onChange(false) }
-        ToolUnderline(second, secondSelected) { onChange(true) }
+        EditorToolIcon(first, !secondSelected, showLabel = true, onClick = { onChange(false) }) { tint ->
+            RayaIcon(firstIcon, null, Modifier.size(20.dp), tint)
+        }
+        EditorToolIcon(second, secondSelected, showLabel = true, onClick = { onChange(true) }) { tint ->
+            RayaIcon(secondIcon, null, Modifier.size(20.dp), tint)
+        }
     }
 }
 
@@ -1561,8 +1660,6 @@ private fun AdjustPanel(
     onPreview: (EditAdjustments) -> Unit,
     onCommit: (EditAdjustments) -> Unit,
     onPickNeutral: () -> Unit,
-    onAutoTune: (() -> Unit)?,
-    showAutoTune: Boolean = false,
 ) {
     var toolName by rememberSaveable(group) { mutableStateOf(group.tools.first().name) }
     val active = group.tools.firstOrNull { it.name == toolName } ?: group.tools.first()
@@ -1571,52 +1668,16 @@ private fun AdjustPanel(
         contentPadding = PaddingValues(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        if (showAutoTune && group == AdjustmentGroup.Tone) item("auto-tone") {
-            Column(
-                Modifier.width(66.dp).height(50.dp).selectable(
-                    selected = false, enabled = onAutoTune != null, role = Role.Button,
-                    onClick = { onAutoTune?.invoke() },
-                ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                RayaIcon(R.drawable.ic_raya_sparkle_regular, null, Modifier.size(19.dp),
-                    if (onAutoTune != null) EditBlue else EditMuted)
-                Spacer(Modifier.height(3.dp))
-                Text(t("Auto", "Otomatis"), style = MaterialTheme.typography.labelSmall, color = EditInk)
-            }
-        }
         if (group == AdjustmentGroup.Color) item("white-balance") {
-            Column(
-                Modifier.width(66.dp).height(50.dp).selectable(
-                    selected = false, role = Role.Button, onClick = onPickNeutral,
-                ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                RayaIcon(R.drawable.ic_raya_sun_regular, null, Modifier.size(19.dp), EditBlue)
-                Spacer(Modifier.height(3.dp))
-                Text(t("WB picker", "Pipet WB"), style = MaterialTheme.typography.labelSmall, color = EditInk)
+            IconButton(onClick = onPickNeutral, modifier = Modifier.size(48.dp)) {
+                RayaIcon(R.drawable.ic_raya_pipette, t("White balance picker", "Pipet keseimbangan putih"),
+                    Modifier.size(20.dp), EditBlue)
             }
         }
         items(group.tools, key = { it.name }) { tool ->
-            val selected = tool == active
-            val changed = tool.value(adj) != 0f
-            Column(
-                Modifier.width(64.dp).height(50.dp)
-                    .selectable(selected = selected, role = Role.Tab, onClick = { toolName = tool.name }),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                AdjustmentGlyph(tool, if (selected || changed) EditBlue else EditInk)
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    tool.label(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (selected || changed) EditBlue else EditMuted,
-                )
+            EditorToolIcon(tool.label(), tool == active, modified = tool.value(adj) != 0f,
+                onClick = { toolName = tool.name }) { tint ->
+                AdjustmentGlyph(tool, tint)
             }
         }
     }
@@ -1667,9 +1728,12 @@ private fun GradePanel(
         Modifier.fillMaxWidth().selectableGroup(),
         contentPadding = PaddingValues(horizontal = 12.dp),
     ) {
-        items(listOf("Split tone", "HSL"), key = { it }) { label ->
-            val index = when (label) { "Split tone" -> 0; "HSL" -> 1; else -> 2 }
-            ToolUnderline(label, selected = modeIndex == index) { modeIndex = index }
+        items(listOf(t("Split tone", "Rona terpisah"), "HSL"), key = { it }) { label ->
+            val index = if (label == "HSL") 1 else 0
+            EditorToolIcon(label, modeIndex == index, showLabel = true, onClick = { modeIndex = index }) { tint ->
+                RayaIcon(if (index == 0) R.drawable.ic_raya_light_leak else R.drawable.ic_raya_palette_light,
+                    null, Modifier.size(20.dp), tint)
+            }
         }
     }
     LazyRow(
@@ -1678,7 +1742,21 @@ private fun GradePanel(
     ) {
         items(targetLabels, key = { it }) { label ->
             val index = targetLabels.indexOf(label)
-            ToolUnderline(label, selected = index == target) { targetIndex = index }
+            if (mode == GradeMode.Hsl) {
+                val swatch = listOf(0xFFEF7474, 0xFFF2D15E, 0xFF7BC488, 0xFF63C7C8, 0xFF7B9BEF, 0xFFD889CC)[index]
+                EditorToolIcon(label, index == target, onClick = { targetIndex = index }) {
+                    Box(Modifier.size(17.dp).clip(CircleShape).background(Color(swatch)))
+                }
+            } else if (mode == GradeMode.Split) {
+                val icon = when (index) {
+                    0 -> AdjustmentTool.Shadows
+                    1 -> AdjustmentTool.Contrast
+                    else -> AdjustmentTool.Highlights
+                }
+                EditorToolIcon(label, index == target, onClick = { targetIndex = index }) { tint ->
+                    AdjustmentGlyph(icon, tint)
+                }
+            } else ToolUnderline(label, selected = index == target) { targetIndex = index }
         }
     }
     if (mode == GradeMode.Curves) {
@@ -1700,8 +1778,15 @@ private fun GradePanel(
     ) {
         items(fields, key = { it }) { label ->
             val index = fields.indexOf(label)
-            ToolUnderline(label, selected = index == field) {
-                field = index
+            val icon = when {
+                mode == GradeMode.Split && index == 0 -> null
+                mode == GradeMode.Split || index == 0 -> AdjustmentTool.Tint
+                index == 1 -> AdjustmentTool.Color
+                else -> AdjustmentTool.Light
+            }
+            EditorToolIcon(label, index == field, onClick = { field = index }) { tint ->
+                if (icon != null) AdjustmentGlyph(icon, tint)
+                else RayaIcon(R.drawable.ic_raya_sliders_horizontal_regular, null, Modifier.size(20.dp), tint)
             }
         }
     }
@@ -1736,7 +1821,7 @@ private fun GradePanel(
     }
     androidx.compose.runtime.key(mode, target, field) {
         AdjustSlider(
-            label = fields[field],
+            label = "${targetLabels[target]} · ${fields[field]}",
             value = value,
             range = range,
             valueText = {
@@ -1892,7 +1977,12 @@ private fun AdjustmentGlyph(tool: AdjustmentTool, tint: Color) {
         }
         val stroke = Stroke(1.45f * u)
         when (tool) {
-            AdjustmentTool.Exposure, AdjustmentTool.Light -> {
+            AdjustmentTool.Exposure -> {
+                drawRect(tint, p(2f, 2f), Size(16f * u, 16f * u), style = stroke)
+                line(5f, 7f, 10f, 7f); line(7.5f, 4.5f, 7.5f, 9.5f)
+                line(10f, 13f, 15f, 13f)
+            }
+            AdjustmentTool.Light -> {
                 drawCircle(tint, 3.6f * u, p(10f, 10f), style = stroke)
                 line(10f, 1f, 10f, 4f); line(10f, 16f, 10f, 19f)
                 line(1f, 10f, 4f, 10f); line(16f, 10f, 19f, 10f)
