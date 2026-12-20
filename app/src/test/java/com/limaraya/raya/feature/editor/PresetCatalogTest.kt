@@ -39,12 +39,31 @@ class PresetCatalogTest {
         assertEquals(17, cities.size)
         assertEquals(10, cinema.size)
         assertTrue(cities.none { it in cinema })
-        assertEquals(listOf("shelf:Studio", PRESET_CITIES, PRESET_CINEMA), presetBrowserCategories.take(3))
+        assertEquals(listOf(PRESET_FILM, PRESET_CAMERAS, PRESET_CITIES, PRESET_CINEMA, PRESET_STUDIO), presetBrowserCategories)
         val hk = searchPresetCatalog("Wong Kar Wai") { it }.map { FilmFilters.displayCode(it.id) }
         assertEquals(setOf("HKG-01", "HKG-02"), hk.toSet())
         assertEquals(listOf("HKG-02"), searchPresetCatalog("Fallen Angels") { it }.map { FilmFilters.displayCode(it.id) })
         assertEquals(PRESET_CITIES, presetCategoryForSelection(cities.first().id))
         assertEquals(PRESET_CINEMA, presetCategoryForSelection(cinema.first().id))
+    }
+
+    @Test
+    fun visibleCategoriesPartitionTheCatalogAndKeepSavedRoutes() {
+        val shelf = PresetShelf()
+        val grouped = presetBrowserCategories.associateWith { filtersForShelf(it, shelf, emptyList()) }
+        assertEquals(listOf(41, 56, 17, 10, 9), grouped.values.map { it.size })
+        val all = grouped.values.flatten()
+        assertEquals(FilmFilters.activeAnalogIds.size, all.size)
+        assertEquals(FilmFilters.activeAnalogIds.toSet(), all.map { it.id }.toSet())
+        assertEquals(listOf(PRESET_ALL) + presetBrowserCategories + PRESET_IMPORTED, presetBrowserGroups)
+        assertEquals(PRESET_FILM, migratePresetBrowserGroup("shelf:Originals"))
+        assertEquals(PRESET_CAMERAS, migratePresetBrowserGroup("shelf:RetroDigital"))
+        assertEquals(PRESET_CAMERAS, migratePresetBrowserGroup("shelf:Flagship"))
+        assertEquals(PRESET_STUDIO, migratePresetBrowserGroup("shelf:Studio"))
+        assertEquals(PRESET_STUDIO, presetCategoryForSelection("camera100-fl-06"))
+        assertEquals(PRESET_FILM, presetCategoryForSelection("camera100-fl-01"))
+        assertTrue(searchPresetCatalog("Fujifilm") { it }.isNotEmpty())
+        assertEquals(all.size, all.map { FilmFilters.displayCode(it.id) }.toSet().size)
     }
 
     @Test

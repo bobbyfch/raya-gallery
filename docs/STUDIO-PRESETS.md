@@ -1,6 +1,6 @@
 # Studio presets
 
-**Kota** and **Sinema** are filters on the same preset grid. Search by preset code, city, film title, or “Wong Kar Wai”. Studio also keeps the older ST-coded presets for existing drafts.
+**Kota** and **Sinema** are filters on the same preset grid. Search by preset code, city, film title, or “Wong Kar Wai”. The separate Studio group collects original creative looks. Older ST-coded presets stay available for existing drafts.
 
 | Code | Reference | Code | Reference |
 | --- | --- | --- | --- |

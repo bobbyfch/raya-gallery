@@ -1988,7 +1988,7 @@ private fun FiltersPanel(
     }
     var savedFamily by rememberSaveable { mutableStateOf(PRESET_ALL) }
     LaunchedEffect(openImported) { if (openImported > 0) savedFamily = PRESET_IMPORTED }
-    val family = normalizedPresetFamily(savedFamily)
+    val family = migratePresetBrowserGroup(savedFamily)
         .takeUnless { !smartEditorSuggestions && it == PRESET_SUGGESTED } ?: PRESET_ALL
     var familyMenu by remember { mutableStateOf(false) }
     var targetPreset by rememberSaveable { mutableStateOf<String?>(null) }
@@ -2138,15 +2138,25 @@ private fun PresetFamilySheet(
     val context = LocalContext.current
     val store = remember(context) { BrandPinStore(context) }
     var pins by remember(store) { mutableStateOf(store.load()) }
-    var browsing by rememberSaveable(family) { mutableStateOf(normalizedPresetFamily(family)) }
+    val initialGroup = migratePresetBrowserGroup(family)
+        .takeUnless { it in listOf(PRESET_FAVORITES, PRESET_RECENT, PRESET_SUGGESTED) } ?: PRESET_ALL
+    var browsing by rememberSaveable(family) { mutableStateOf(initialGroup) }
+    val categoryStrip = rememberLazyListState()
     var query by rememberSaveable { mutableStateOf("") }
     val imports by ImportedLuts.filters.collectAsState()
     val needle = query.trim()
     val matchedBrand = presetBrowseFamilies.firstOrNull {
         it.equals(needle, ignoreCase = true) || (it == "Fujifilm" && needle.equals("Fuji", ignoreCase = true))
     }
-    val groups = listOf(PRESET_ALL) + (if (imports.isNotEmpty()) listOf(PRESET_IMPORTED) else emptyList()) +
-        presetBrowserCategories + pins.filterNot { it == "Studio" }.sortedBy { it.lowercase(java.util.Locale.ROOT) }
+    val groups = presetBrowserGroups + pins.filterNot { it == "Studio" }.sortedBy { it.lowercase(java.util.Locale.ROOT) }
+    LaunchedEffect(browsing, groups, needle.isEmpty()) {
+        if (needle.isEmpty()) {
+            val index = groups.indexOf(browsing)
+            if (index >= 0 && categoryStrip.layoutInfo.visibleItemsInfo.none { it.index == index }) {
+                categoryStrip.scrollToItem((index - 1).coerceAtLeast(0))
+            }
+        }
+    }
     val results = remember(needle, browsing, imports) {
         if (needle.isNotEmpty()) searchPresetCatalog(needle, ::presetFamilyLabel)
         else filtersForShelf(browsing, PresetShelf(), emptyList())
@@ -2203,6 +2213,7 @@ private fun PresetFamilySheet(
         )
         if (needle.isEmpty()) LazyRow(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
+            state = categoryStrip,
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -2221,7 +2232,12 @@ private fun PresetFamilySheet(
             }
         }
         if (results.isEmpty()) {
-            Text(t("No matching presets", "Preset tidak ditemukan"), Modifier.padding(20.dp), color = EditMuted)
+            Text(
+                if (needle.isEmpty() && browsing == PRESET_IMPORTED)
+                    t("Import a .cube file from the editor menu.", "Impor file .cube lewat menu editor.")
+                else t("No matching presets", "Preset tidak ditemukan"),
+                Modifier.padding(20.dp), color = EditMuted,
+            )
         } else androidx.compose.runtime.key(needle, browsing) {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(88.dp),
@@ -2248,6 +2264,9 @@ private fun presetFamilyLabel(group: String): String = when (group) {
     PRESET_IMPORTED -> t("My LUTs", "LUT Saya")
     PRESET_CITIES -> t("Cities", "Kota")
     PRESET_CINEMA -> t("Cinema", "Sinema")
+    PRESET_FILM -> "Film"
+    PRESET_CAMERAS -> t("Cameras", "Kamera")
+    PRESET_STUDIO -> "Studio"
     PRESET_ALL -> t("All filters", "Semua filter")
     "shelf:Film" -> "Film"
     "shelf:RetroDigital" -> t("Retro Digital", "Digital Retro")
