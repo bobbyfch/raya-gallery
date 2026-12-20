@@ -1,5 +1,12 @@
 # Changelog
 
+## Nightly — Moments and device controls
+- Moments replaces Timeline in visible navigation. Alat/You use aligned headers and edge-docked chrome.
+- Monochrome is independent of light, dark and AMOLED. Use the existing brand fonts or switch to Android system fonts.
+- Media from other apps opens by grant; saving a copy remains explicit. Add original Ultra HDR photo viewing where supported and seek thumbnail previews.
+- Device-aware setting suggestions now consider available storage, window width and accessibility. Photo editor suggestions can be turned off.
+- See [device test checklist](MOMENTS-QA.md) for physical verification beyond CI.
+
 ## Nightly · Solid chrome and adaptive photo canvas
 
 - Raya and Albums use centered titles and solid, scroll-away headers. Search or sort is on the left; view options or New Album is on the right. Navigation and selection are docked, without background capture or blur.

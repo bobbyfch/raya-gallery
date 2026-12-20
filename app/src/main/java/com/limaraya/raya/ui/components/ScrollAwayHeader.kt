@@ -5,7 +5,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -74,17 +77,45 @@ internal fun ScrollAwayHeader(
 /** Equal action slots keep the title centered instead of centering it in the leftover space. */
 @Composable
 internal fun CenteredGalleryBar(
-    start: @Composable () -> Unit,
-    end: @Composable () -> Unit,
+    start: @Composable () -> Unit = {},
+    end: @Composable () -> Unit = {},
+    frosted: Boolean = true,
+    highContrast: Boolean = false,
     title: @Composable () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+        Modifier.fillMaxWidth()
+            .then(if (frosted) Modifier.galleryChrome(top = true, highContrast = highContrast) else Modifier)
             .heightIn(min = 56.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) { start() }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { title() }
         Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) { end() }
+    }
+}
+
+/** Translucent wash and one-pixel edge, without sampling or blurring the photo grid. */
+@Composable
+internal fun Modifier.galleryChrome(top: Boolean, highContrast: Boolean): Modifier {
+    val palette = MaterialTheme.colorScheme
+    val base = palette.surface
+    val edge = palette.onSurface.copy(alpha = if (highContrast) 0.30f else 0.12f)
+    val colors = if (top) {
+        listOf(base.copy(alpha = 0.99f), base.copy(alpha = 0.88f))
+    } else {
+        listOf(lerp(base, palette.onSurface, 0.07f).copy(alpha = 0.90f),
+            lerp(base, palette.primary, 0.06f).copy(alpha = 0.99f))
+    }
+    return drawWithCache {
+        val gradient = Brush.verticalGradient(colors, endY = size.height.coerceAtLeast(1f))
+        onDrawBehind {
+            if (highContrast) drawRect(base) else drawRect(gradient)
+            if (size.height >= 1f) drawRect(
+                edge,
+                topLeft = Offset(0f, if (top) size.height - 1f else 0f),
+                size = Size(size.width, 1f),
+            )
+        }
     }
 }

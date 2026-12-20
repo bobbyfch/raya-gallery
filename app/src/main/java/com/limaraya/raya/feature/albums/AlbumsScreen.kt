@@ -282,7 +282,7 @@ fun AlbumsScreen(
                     }
                     if (hidden.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "hidden-header") {
-                            AlbumSectionTitle(t("Hidden from timeline", "Disembunyikan dari timeline"), Modifier.padding(top = 8.dp))
+                            AlbumSectionTitle(t("Hidden from Moments", "Disembunyikan dari Momen"), Modifier.padding(top = 8.dp))
                         }
                         items(hidden, key = { "hidden-${it.bucketId}" }) { album ->
                             val section = remember(hidden, album.pinned) {
@@ -299,6 +299,7 @@ fun AlbumsScreen(
             ScrollAwayHeader(header, forceVisible = coldLoading || dragPoint != null) {
                 Box(Modifier.fillMaxWidth().onSizeChanged { topPx = it.height }) {
                     CenteredGalleryBar(
+                        highContrast = prefs.settings.highContrast,
                         start = {
                             AlbumSortMenu(
                                 selected = prefs.albumSort,

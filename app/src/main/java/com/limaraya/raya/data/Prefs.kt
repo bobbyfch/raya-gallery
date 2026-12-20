@@ -32,12 +32,13 @@ enum class ThemeMode {
  */
 enum class AccentMode {
     MaterialYou, Samudra, Rimba, Senja, Anggrek, Delima, Kunyit,
-    Toska, Arang, Kustom;
+    Toska, Arang, Kustom, Monokrom;
 
     val label: String
         get() = when (this) {
             MaterialYou -> "Material You"
             Kustom -> t("Custom", "Kustom")
+            Monokrom -> t("Monochrome", "Monokrom")
             else -> name
         }
 
@@ -52,6 +53,7 @@ enum class AccentMode {
             Kunyit -> t("turmeric gold", "emas kunyit")
             Toska -> t("teal", "hijau toska")
             Arang -> t("charcoal", "arang")
+            Monokrom -> t("neutral surfaces and controls", "permukaan dan kontrol netral")
             else -> ""
         }
 
@@ -66,6 +68,17 @@ enum class AccentMode {
             else -> entries.firstOrNull { it.name == name }
         }
     }
+}
+
+enum class FontMode {
+    Limaraya, DmSans, System;
+
+    val label: String
+        get() = when (this) {
+            Limaraya -> "Limaraya"
+            DmSans -> "DM Sans"
+            System -> t("System", "Sistem")
+        }
 }
 
 enum class DeleteBehavior { AndroidTrash, Permanent }
@@ -152,6 +165,7 @@ fun accentSeedArgb(mode: AccentMode, customArgb: Long): Long? = when (mode) {
     AccentMode.Kunyit -> 0xFFB07D10
     AccentMode.Toska -> 0xFF14707A
     AccentMode.Arang -> 0xFF4A4A52
+    AccentMode.Monokrom -> 0xFF454545
     AccentMode.Kustom -> customArgb or 0xFF000000L
 }
 
@@ -184,6 +198,7 @@ data class RayaSettings(
     val bottomBarOrder: List<RayaTab> = DEFAULT_TAB_ORDER,
     val showMotif: Boolean = true,
     val fontScale: Float = 1f,
+    val fontMode: FontMode = FontMode.Limaraya,
     val customAccentArgb: Long = 0xFF3D5A99,
     val highContrast: Boolean = false,
     val largeTouchTargets: Boolean = false,
@@ -217,7 +232,10 @@ data class RayaSettings(
     val amanPlusFormat: ShareFormat = ShareFormat.Jpeg,
     val warnShareOriginalGps: Boolean = true,
     val appLock: Boolean = false,
-    val autoLockMinutes: Int = 5,
+    val galleryLockMethod: GalleryLockMethod = GalleryLockMethod.LegacyVaultPin,
+    val photoHdr: Boolean = true,
+    val smartEditorSuggestions: Boolean = true,
+    val autoLockMinutes: Int = 0,
     val blockScreenshotVault: Boolean = true,
     val blockScreenshotApp: Boolean = false,
     val hideHiddenFromSearch: Boolean = true,
@@ -248,6 +266,7 @@ data class RayaSettings(
         "bottomBarOrder" to normalizeTabOrder(bottomBarOrder).joinToString(",") { it.storageId },
         "showMotif" to showMotif.toString(),
         "fontScale" to fontScale.toString(),
+        "fontMode" to fontMode.name,
         "customAccentArgb" to customAccentArgb.toString(),
         "highContrast" to highContrast.toString(),
         "largeTouchTargets" to largeTouchTargets.toString(),
@@ -281,6 +300,9 @@ data class RayaSettings(
         "amanPlusFormat" to amanPlusFormat.name,
         "warnShareOriginalGps" to warnShareOriginalGps.toString(),
         "appLock" to appLock.toString(),
+        "galleryLockMethod" to galleryLockMethod.name,
+        "photoHdr" to photoHdr.toString(),
+        "smartEditorSuggestions" to smartEditorSuggestions.toString(),
         "autoLockMinutes" to autoLockMinutes.toString(),
         "blockScreenshotVault" to blockScreenshotVault.toString(),
         "blockScreenshotApp" to blockScreenshotApp.toString(),
@@ -318,7 +340,7 @@ data class RayaSettings(
         accentMode?.let { map["_accentMode"] = it.name }
         columns?.let { map["_columns"] = it.coerceIn(2, 6).toString() }
         shareMode?.let { map["_shareMode"] = it.name }
-        map.putAll(toMap())
+        map.putAll(toMap().filterKeys { it !in setOf("appLock", "galleryLockMethod", "autoLockMinutes") })
         return FlatJson.encode(map)
     }
 
@@ -347,6 +369,7 @@ data class RayaSettings(
                 bottomBarOrder = decodeTabOrder(m["bottomBarOrder"]),
                 showMotif = b("showMotif", d.showMotif),
                 fontScale = f("fontScale", d.fontScale).coerceIn(0.85f, 1.3f),
+                fontMode = e("fontMode", d.fontMode, FontMode.entries.toTypedArray()),
                 customAccentArgb = (m["customAccentArgb"]?.toLongOrNull() ?: d.customAccentArgb) or 0xFF000000L,
                 highContrast = b("highContrast", d.highContrast),
                 largeTouchTargets = b("largeTouchTargets", d.largeTouchTargets),
@@ -382,7 +405,10 @@ data class RayaSettings(
                 amanPlusFormat = e("amanPlusFormat", d.amanPlusFormat, ShareFormat.entries.toTypedArray()),
                 warnShareOriginalGps = b("warnShareOriginalGps", d.warnShareOriginalGps),
                 appLock = b("appLock", d.appLock),
-                autoLockMinutes = i("autoLockMinutes", d.autoLockMinutes).coerceIn(0, 60),
+                galleryLockMethod = e("galleryLockMethod", d.galleryLockMethod, GalleryLockMethod.entries.toTypedArray()),
+                photoHdr = b("photoHdr", d.photoHdr),
+                smartEditorSuggestions = b("smartEditorSuggestions", d.smartEditorSuggestions),
+                autoLockMinutes = i("autoLockMinutes", d.autoLockMinutes).coerceIn(-1, 60),
                 blockScreenshotVault = b("blockScreenshotVault", d.blockScreenshotVault),
                 blockScreenshotApp = b("blockScreenshotApp", d.blockScreenshotApp),
                 hideHiddenFromSearch = b("hideHiddenFromSearch", d.hideHiddenFromSearch),
@@ -558,7 +584,7 @@ enum class SettingsSection(val keys: Set<String>) {
                 setOf(
             "language", "albumColumns", "thumbCornerDp", "thumbSpacingDp", "dateHeader", "stackBursts", "gridLayout",
             "badgeDuration", "badgeGps", "badgeAi", "badgeFavorite", "badgeFormat",
-            "bottomBarLabels", "bottomBarOrder", "showMotif", "fontScale", "customAccentArgb",
+            "bottomBarLabels", "bottomBarOrder", "showMotif", "fontScale", "fontMode", "customAccentArgb",
             "highContrast", "largeTouchTargets",
         ),
     ),
@@ -572,14 +598,14 @@ enum class SettingsSection(val keys: Set<String>) {
                 setOf(
             "showFilmstrip", "infoPanelDefault", "maxZoom", "autoplayVideo", "gifAutoplay", "loopVideo",
             "muteVideoStart", "autoPip", "seekStepSeconds", "gestureVolume",
-            "gestureBrightness", "keepScreenOnVideo",
+            "gestureBrightness", "keepScreenOnVideo", "photoHdr", "smartEditorSuggestions",
         ),
     ),
     Privasi(
                 setOf(
             "stripGps", "stripDeviceExif", "stripXmpIptc", "stripAiLabel", "stripFileName",
             "amanPlusMaxSide", "amanPlusQuality", "amanPlusFormat", "warnShareOriginalGps",
-            "appLock", "autoLockMinutes", "blockScreenshotVault", "blockScreenshotApp",
+            "blockScreenshotVault", "blockScreenshotApp",
             "hideHiddenFromSearch",
         ),
     ),

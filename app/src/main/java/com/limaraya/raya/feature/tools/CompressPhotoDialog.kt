@@ -53,6 +53,7 @@ import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.PhotoCompression
 import com.limaraya.raya.data.PhotoCompressionFormat
 import com.limaraya.raya.data.formatSize
+import com.limaraya.raya.data.suggestedCompression
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.RayaIcon
 import kotlinx.coroutines.launch
@@ -92,7 +93,12 @@ fun CompressPhotoDialog(
             context, selected, item?.name, item?.sizeBytes,
         )
     }
+    val freeStorageGb = remember(context, uri) {
+        runCatching { android.os.StatFs(context.filesDir.path).availableBytes / 1_073_741_824.0 }
+            .getOrDefault(Double.NaN)
+    }
     val before = source
+    val suggestion = suggestedCompression(before?.size, freeStorageGb)
     val saved = result as? CompressionResult.Saved
     ModalBottomSheet(
         onDismissRequest = { if (!running) onDismiss() },
@@ -154,6 +160,16 @@ fun CompressPhotoDialog(
                         }
                     }
                     if (saved == null) {
+                        if (suggestion != null && (maxEdge != suggestion.maxEdge || quality != suggestion.quality)) {
+                            TextButton(enabled = !running, onClick = {
+                                maxEdge = suggestion.maxEdge
+                                quality = suggestion.quality
+                                result = null
+                            }) {
+                                Text(t("Try ${suggestion.maxEdge} px · ${suggestion.quality}%",
+                                    "Coba ${suggestion.maxEdge} px · ${suggestion.quality}%"))
+                            }
+                        }
                         CompressionOptions(t("Format", "Format")) {
                             PhotoCompressionFormat.entries.forEach { option ->
                                 FilterChip(selected = format == option,

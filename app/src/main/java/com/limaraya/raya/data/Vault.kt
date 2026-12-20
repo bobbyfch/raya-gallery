@@ -108,22 +108,49 @@ object AppLock {
     private const val KEY_FAILS = "pin_fails"
     private const val KEY_LOCKED_UNTIL = "pin_locked_until"
 
-    private fun prefs(context: Context) =
-        context.getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context, gallery: Boolean) =
+        context.getSharedPreferences(if (gallery) "raya_gallery_gate" else VAULT_PREFS, Context.MODE_PRIVATE)
 
-    fun hasPin(context: Context): Boolean =
-        prefs(context).contains(KEY_HASH) && prefs(context).contains(KEY_SALT)
+    fun hasPin(context: Context, gallery: Boolean = false): Boolean =
+        prefs(context, gallery).contains(KEY_HASH) && prefs(context, gallery).contains(KEY_SALT)
 
-    fun setPin(context: Context, pin: String) {
+    private fun biometricOptInFile(context: Context) =
+        android.util.AtomicFile(File(context.noBackupFilesDir, "vault_biometrics_explicit_v1"))
+
+    // No-backup storage makes an opt-in specific to this installed device.
+    internal fun vaultBiometricsEnabled(context: Context): Boolean = runCatching {
+        hasPin(context) && biometricOptInFile(context).readFully().contentEquals(byteArrayOf(1))
+    }.getOrDefault(false)
+
+    internal fun setVaultBiometricsEnabled(context: Context, enabled: Boolean): Boolean = runCatching {
+        val flag = biometricOptInFile(context)
+        if (!enabled) {
+            flag.delete()
+            return@runCatching !flag.baseFile.exists()
+        }
+        if (!hasPin(context)) return@runCatching false
+        val stream = flag.startWrite()
+        try {
+            stream.write(1)
+            flag.finishWrite(stream)
+        } catch (e: Exception) {
+            flag.failWrite(stream)
+            throw e
+        }
+        vaultBiometricsEnabled(context)
+    }.getOrDefault(false)
+
+    fun setPin(context: Context, pin: String, gallery: Boolean = false): Boolean {
+        if (!gallery && !setVaultBiometricsEnabled(context, false)) return false
         val salt = randomBytes(SALT_BYTES)
         val hash = pbkdf2(pin.toCharArray(), salt, PBKDF2_ITERATIONS)
-        prefs(context).edit()
+        return prefs(context, gallery).edit()
             .putString(KEY_SALT, b64(salt))
             .putString(KEY_HASH, b64(hash))
             .putInt(KEY_ITERATIONS, PBKDF2_ITERATIONS)
             .putInt(KEY_FAILS, 0)
             .putLong(KEY_LOCKED_UNTIL, 0L)
-            .apply()
+            .commit()
     }
 
     /**
@@ -131,8 +158,8 @@ object AppLock {
      * jeda paksa yang berlipat (30 detik, 1 menit, … maks 5 menit) supaya
      * tebak-tebakan PIN pendek tidak bebas. Selama jeda, selalu false.
      */
-    fun verifyPin(context: Context, pin: String): Boolean {
-        val p = prefs(context)
+    fun verifyPin(context: Context, pin: String, gallery: Boolean = false): Boolean {
+        val p = prefs(context, gallery)
         if (System.currentTimeMillis() < p.getLong(KEY_LOCKED_UNTIL, 0L)) return false
         val salt = p.getString(KEY_SALT, null)?.let { runCatching { unb64(it) }.getOrNull() }
             ?: return false
@@ -160,16 +187,17 @@ object AppLock {
         return ok
     }
 
-    fun clearPin(context: Context) {
-        prefs(context).edit()
+    fun clearPin(context: Context, gallery: Boolean = false) {
+        if (!gallery) setVaultBiometricsEnabled(context, false)
+        prefs(context, gallery).edit()
             .remove(KEY_SALT).remove(KEY_HASH).remove(KEY_ITERATIONS)
             .remove(KEY_FAILS).remove(KEY_LOCKED_UNTIL)
             .apply()
     }
 
     /** Sisa jeda paksa sesudah PIN salah berulang; 0 bila boleh mencoba. */
-    fun lockoutRemainingMs(context: Context): Long =
-        (prefs(context).getLong(KEY_LOCKED_UNTIL, 0L) - System.currentTimeMillis())
+    fun lockoutRemainingMs(context: Context, gallery: Boolean = false): Long =
+        (prefs(context, gallery).getLong(KEY_LOCKED_UNTIL, 0L) - System.currentTimeMillis())
             .coerceAtLeast(0L)
 }
 
@@ -198,6 +226,8 @@ data class VaultItem(
 internal fun visibleVaultAlbumMedia(items: List<MediaItem>): List<MediaItem> =
     vaultAlbumSnapshot(items, MediaItem::key) { isLocalVaultAlbumSource(it.key, it.mimeType, it.trashed) }
 
+internal enum class VaultRestoreResult { Moved, CopyPublishedVaultRetained, CopyPublishedEncryptedFileRetained, Failed }
+
 object VaultStore {
 
     private val lock = Any()
@@ -214,6 +244,12 @@ object VaultStore {
 
     private fun itemFile(context: Context, id: String): File =
         File(vaultDir(context), "$id.rayav")
+
+    /** A missing credential cannot silently open or re-create a protected vault. */
+    internal fun hasProtectedContents(context: Context): Boolean = synchronized(lock) {
+        val directory = File(context.filesDir, "vault")
+        if (!directory.exists()) false else directory.listFiles()?.any { it.name.endsWith(".rayav") } != false
+    }
 
     /** Folder temp plaintext sesaat (viewer video); privat aplikasi. */
     fun tempDir(context: Context): File =
@@ -637,10 +673,12 @@ object VaultStore {
     /**
      * Keluarkan dari vault: dekripsi streaming ke MediaStore
      * Pictures/Raya (foto) atau Movies/Raya (video), baru hapus dari
-     * vault sesudah salinan publik utuh. Null bila gagal (item vault
-     * tetap ada).
+     * vault sesudah salinan publik utuh. Jika metadata gagal, laporkan
+     * salinan publik terbit tetapi item tetap ada di vault.
      */
-    fun restore(context: Context, item: VaultItem): Uri? = synchronized(lock) {
+    internal fun restore(context: Context, item: VaultItem): VaultRestoreResult = synchronized(lock) {
+        val currentItems = runCatching { list(context) }.getOrElse { return VaultRestoreResult.Failed }
+        if (currentItems.none { it.id == item.id }) return VaultRestoreResult.Failed
         val resolver = context.contentResolver
         val collection = if (item.isVideo) {
             MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -667,7 +705,7 @@ object VaultStore {
             }
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = resolver.insert(collection, values) ?: return null
+        val uri = runCatching { resolver.insert(collection, values) }.getOrNull() ?: return VaultRestoreResult.Failed
         try {
             val out = resolver.openOutputStream(uri)
                 ?: throw IOException("Tidak bisa menulis ke MediaStore")
@@ -683,16 +721,17 @@ object VaultStore {
             }
         } catch (_: Exception) {
             runCatching { resolver.delete(uri, null, null) }
-            return null
+            return VaultRestoreResult.Failed
         }
         // Salinan publik sudah utuh; sekarang aman menghapus dari vault.
         // Metadata dulu — saveMeta yang gagal tidak boleh melempar ke
         // pemanggil sesudah salinan publik terbit.
-        runCatching {
-            saveMeta(context, list(context).filterNot { it.id == item.id })
-            itemFile(context, item.id).delete()
-        }
-        uri
+        val removedFromIndex = runCatching {
+            saveMeta(context, currentItems.filterNot { it.id == item.id })
+        }.isSuccess
+        if (!removedFromIndex) return VaultRestoreResult.CopyPublishedVaultRetained
+        if (runCatching { itemFile(context, item.id).delete() }.getOrDefault(false)) VaultRestoreResult.Moved
+        else VaultRestoreResult.CopyPublishedEncryptedFileRetained
     }
 
     // --- Ekspor / impor portable (.rayavault) ------------------------------

@@ -4,6 +4,8 @@ import com.limaraya.raya.ui.components.GalleryLoading
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import com.limaraya.raya.ui.components.CenteredGalleryBar
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -202,39 +204,48 @@ fun CollectionsScreen(
         Column(Modifier.fillMaxSize()) {
             when {
                 openId == null -> {
-                    CollectionHeader(t("You", "Kamu"), action = {
-                        IconButton(onClick = onOpenSettings) {
-                            RayaIcon(R.drawable.ic_raya_gear_six_light, t("Settings", "Pengaturan"))
-                        }
-                        var utilities by remember { mutableStateOf(false) }
-                        Box {
-                            IconButton(onClick = { utilities = true }) {
-                                RayaIcon(R.drawable.ic_raya_dots_three_light, t("More", "Lainnya"))
+                    var utilities by remember { mutableStateOf(false) }
+                    CenteredGalleryBar(
+                        highContrast = prefs.settings.highContrast,
+                        start = {
+                            Box {
+                                IconButton(onClick = { utilities = true }) {
+                                    RayaIcon(R.drawable.ic_raya_dots_three_light, t("More", "Lainnya"))
+                                }
+                                RayaDropdownMenu(expanded = utilities, onDismissRequest = { utilities = false }) {
+                                    RayaDropdownMenuItem(
+                                        text = { Text(t("Trash", "Sampah")) },
+                                        leadingIcon = { RayaIcon(R.drawable.ic_raya_trash_light, null) },
+                                        onClick = { utilities = false; onOpenTrash() },
+                                    )
+                                    RayaDropdownMenuItem(text = { Text(t("Archive", "Arsip")) },
+                                        leadingIcon = { RayaIcon(R.drawable.ic_archive, null) },
+                                        onClick = { utilities = false; onOpenArchive() })
+                                    RayaDropdownMenuItem(text = { Text(t("Memories", "Kenangan")) },
+                                        leadingIcon = { RayaIcon(R.drawable.ic_memories, null) },
+                                        onClick = { utilities = false; onOpenMemories() })
+                                    RayaDropdownMenuItem(text = { Text(t("AI sources", "Sumber AI")) },
+                                        leadingIcon = { RayaIcon(R.drawable.ic_raya_ai_source, null) },
+                                        onClick = { utilities = false; openedUtility = "ai" })
+                                    RayaDropdownMenuItem(text = { Text(t("Inbox", "Kotak Masuk")) },
+                                        leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null) },
+                                        onClick = { utilities = false; openedUtility = "inbox" })
+                                }
                             }
-                            RayaDropdownMenu(expanded = utilities, onDismissRequest = { utilities = false }) {
-                                RayaDropdownMenuItem(
-                                    text = { Text(t("Trash", "Sampah")) },
-                                    leadingIcon = { RayaIcon(R.drawable.ic_raya_trash_light, null) },
-                                    onClick = { utilities = false; onOpenTrash() },
-                                )
-                                RayaDropdownMenuItem(text = { Text(t("Archive", "Arsip")) },
-                                    leadingIcon = { RayaIcon(R.drawable.ic_archive, null) },
-                                    onClick = { utilities = false; onOpenArchive() })
-                                RayaDropdownMenuItem(text = { Text(t("Memories", "Kenangan")) },
-                                    leadingIcon = { RayaIcon(R.drawable.ic_memories, null) },
-                                    onClick = { utilities = false; onOpenMemories() })
-                                RayaDropdownMenuItem(text = { Text(t("AI sources", "Sumber AI")) },
-                                    leadingIcon = { RayaIcon(R.drawable.ic_raya_ai_source, null) },
-                                    onClick = { utilities = false; openedUtility = "ai" })
-                                RayaDropdownMenuItem(text = { Text(t("Inbox", "Kotak Masuk")) },
-                                    leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null) },
-                                    onClick = { utilities = false; openedUtility = "inbox" })
+                        },
+                        end = {
+                            IconButton(onClick = onOpenSettings) {
+                                RayaIcon(R.drawable.ic_raya_gear_six_light, t("Settings", "Pengaturan"))
                             }
-                        }
-                    })
+                        },
+                    ) {
+                        Text(t("You", "Kamu"), Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(134.dp),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 104.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 104.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -530,11 +541,13 @@ private fun PersonalTile(
     title: String, icon: Int, onClick: () -> Unit, modifier: Modifier = Modifier,
     cover: MediaItem? = null, locked: Boolean = false,
 ) {
+    val colors = MaterialTheme.colorScheme
     val darkGlass = Color(0xFF172B49)
-    val foreground = if (locked || cover != null) Color.White else MaterialTheme.colorScheme.onSecondaryContainer
+    val foreground = if (locked || cover != null) Color.White else colors.onSurface
     Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(17.dp),
-        color = if (locked) darkGlass else MaterialTheme.colorScheme.secondaryContainer) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 78.dp)) {
+        color = if (locked) darkGlass else colors.surfaceVariant.copy(alpha = 0.36f),
+        border = BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.08f))) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
             if (cover != null) {
                 MediaThumb(cover, Modifier.matchParentSize(), contentDescription = null,
                     cornerRadius = 0, showDurationBadge = false, sizePx = 256, animateGif = false)
@@ -556,7 +569,9 @@ private fun PersonalTile(
 @Composable
 private fun CollectionTile(name: String, subtitle: String, cover: MediaItem?, onClick: () -> Unit) {
     val shape = MaterialTheme.shapes.medium
-    Surface(onClick = onClick, shape = shape, color = MaterialTheme.colorScheme.surfaceContainer) {
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick = onClick, shape = shape, color = colors.surface,
+        border = BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.10f))) {
         Column(Modifier.fillMaxWidth()) {
             Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
                 Box(Modifier.fillMaxWidth().aspectRatio(1.65f), contentAlignment = Alignment.Center) {

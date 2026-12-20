@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.sp
 import com.limaraya.raya.R
 import com.limaraya.raya.data.AccentMode
+import com.limaraya.raya.data.FontMode
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaSettings
 import com.limaraya.raya.data.ThemeMode
@@ -205,6 +206,39 @@ private fun accentScheme(seed: Color, dark: Boolean, amoled: Boolean): ColorSche
     )
 }
 
+/** Neutral UI palette; theme still controls light, dark and pure OLED black. */
+private fun monochromeScheme(dark: Boolean, amoled: Boolean): ColorScheme {
+    val base = if (dark) limarayaDark(amoled) else limarayaLight()
+    fun gray(light: Int, night: Int): Color {
+        val v = if (dark) night else light
+        return Color(v, v, v)
+    }
+    val surface = if (amoled) Color.Black else gray(250, 18)
+    val onSurface = gray(28, 237)
+    val primary = gray(47, 229)
+    val onPrimary = gray(255, 25)
+    val container = gray(229, 65)
+    val onContainer = gray(28, 246)
+    return base.copy(
+        primary = primary, onPrimary = onPrimary,
+        primaryContainer = container, onPrimaryContainer = onContainer,
+        secondary = gray(65, 217), onSecondary = onPrimary,
+        secondaryContainer = container, onSecondaryContainer = onContainer,
+        tertiary = gray(79, 204), onTertiary = onPrimary,
+        tertiaryContainer = container, onTertiaryContainer = onContainer,
+        background = surface, onBackground = onSurface,
+        surface = surface, onSurface = onSurface,
+        surfaceVariant = gray(233, 44), onSurfaceVariant = gray(68, 202),
+        surfaceDim = gray(218, 17), surfaceBright = gray(250, 55),
+        surfaceContainerLowest = gray(255, 10), surfaceContainerLow = gray(245, 22),
+        surfaceContainer = gray(239, 31), surfaceContainerHigh = gray(233, 41),
+        surfaceContainerHighest = gray(226, 53),
+        outline = gray(115, 157), outlineVariant = gray(187, 82),
+        inverseSurface = gray(45, 235), inverseOnSurface = gray(245, 26),
+        inversePrimary = gray(224, 45), surfaceTint = primary,
+    )
+}
+
 private fun presetSeed(mode: AccentMode, customArgb: Long): Color? =
     accentSeedArgb(mode, customArgb)?.let { Color(it) }
 
@@ -221,6 +255,7 @@ fun RayaTheme(
     val dark = isDarkTheme(themeMode, systemDark)
     val amoled = themeMode == ThemeMode.Amoled
     val colors = when {
+        accentMode == AccentMode.Monokrom -> monochromeScheme(dark, amoled)
         accentMode == AccentMode.MaterialYou &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val dynamic = if (dark) dynamicDarkColorScheme(context)
@@ -250,28 +285,33 @@ fun RayaTheme(
     } else {
         colors
     }
-    val scaledTypography = if (settings.fontScale == 1f) {
+    val family = when (settings.fontMode) {
+        FontMode.Limaraya -> null
+        FontMode.DmSans -> DmSansFamily
+        FontMode.System -> FontFamily.Default
+    }
+    val scaledTypography = if (settings.fontScale == 1f && family == null) {
         RayaTypography
     } else {
         // Semua 15 gaya diskalakan; versi lama melewatkan displayMedium/
         // Small, headlineLarge/Small, dan titleSmall sehingga teks bergaya
         // itu tidak ikut berubah saat ukuran huruf digeser.
         Typography(
-            displayLarge = RayaTypography.displayLarge.scaled(settings.fontScale),
-            displayMedium = RayaTypography.displayMedium.scaled(settings.fontScale),
-            displaySmall = RayaTypography.displaySmall.scaled(settings.fontScale),
-            headlineLarge = RayaTypography.headlineLarge.scaled(settings.fontScale),
-            headlineMedium = RayaTypography.headlineMedium.scaled(settings.fontScale),
-            headlineSmall = RayaTypography.headlineSmall.scaled(settings.fontScale),
-            titleLarge = RayaTypography.titleLarge.scaled(settings.fontScale),
-            titleMedium = RayaTypography.titleMedium.scaled(settings.fontScale),
-            titleSmall = RayaTypography.titleSmall.scaled(settings.fontScale),
-            bodyLarge = RayaTypography.bodyLarge.scaled(settings.fontScale),
-            bodyMedium = RayaTypography.bodyMedium.scaled(settings.fontScale),
-            bodySmall = RayaTypography.bodySmall.scaled(settings.fontScale),
-            labelLarge = RayaTypography.labelLarge.scaled(settings.fontScale),
-            labelMedium = RayaTypography.labelMedium.scaled(settings.fontScale),
-            labelSmall = RayaTypography.labelSmall.scaled(settings.fontScale),
+            displayLarge = RayaTypography.displayLarge.scaled(settings.fontScale, family),
+            displayMedium = RayaTypography.displayMedium.scaled(settings.fontScale, family),
+            displaySmall = RayaTypography.displaySmall.scaled(settings.fontScale, family),
+            headlineLarge = RayaTypography.headlineLarge.scaled(settings.fontScale, family),
+            headlineMedium = RayaTypography.headlineMedium.scaled(settings.fontScale, family),
+            headlineSmall = RayaTypography.headlineSmall.scaled(settings.fontScale, family),
+            titleLarge = RayaTypography.titleLarge.scaled(settings.fontScale, family),
+            titleMedium = RayaTypography.titleMedium.scaled(settings.fontScale, family),
+            titleSmall = RayaTypography.titleSmall.scaled(settings.fontScale, family),
+            bodyLarge = RayaTypography.bodyLarge.scaled(settings.fontScale, family),
+            bodyMedium = RayaTypography.bodyMedium.scaled(settings.fontScale, family),
+            bodySmall = RayaTypography.bodySmall.scaled(settings.fontScale, family),
+            labelLarge = RayaTypography.labelLarge.scaled(settings.fontScale, family),
+            labelMedium = RayaTypography.labelMedium.scaled(settings.fontScale, family),
+            labelSmall = RayaTypography.labelSmall.scaled(settings.fontScale, family),
         )
     }
     val reducedMotion = rememberReducedMotion()
@@ -293,7 +333,8 @@ fun RayaTheme(
     }
 }
 
-private fun TextStyle.scaled(factor: Float): TextStyle = copy(
+private fun TextStyle.scaled(factor: Float, family: FontFamily?): TextStyle = copy(
+    fontFamily = family ?: fontFamily,
     fontSize = if (fontSize.isSp) (fontSize.value * factor).sp else fontSize,
     lineHeight = if (lineHeight.isSp) (lineHeight.value * factor).sp else lineHeight,
 )

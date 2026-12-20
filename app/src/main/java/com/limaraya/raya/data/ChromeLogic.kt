@@ -6,7 +6,7 @@ enum class RayaTab(val storageId: String) {
 
     val label: String
         get() = when (this) {
-            Timeline -> "Timeline"
+            Timeline -> t("Moments", "Momen")
             Album -> t("Albums", "Album")
             Collections -> t("You", "Kamu")
             Tools -> t("Tools", "Alat")

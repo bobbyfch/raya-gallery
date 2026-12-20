@@ -2,6 +2,7 @@ package com.limaraya.raya.feature.tools
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -62,6 +62,7 @@ import com.limaraya.raya.data.t
 import com.limaraya.raya.feature.albums.OrganizeFoldersSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import com.limaraya.raya.ui.components.CenteredGalleryBar
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.hapticType
 import com.limaraya.raya.ui.components.pressScale
@@ -100,22 +101,19 @@ fun ToolsScreen(
             ToolEntry.OrganizeFolders, ToolEntry.PrivacyScan) +
             listOfNotNull(ToolEntry.PasteTone.takeIf { hasCopiedTone })
     }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        CenteredGalleryBar(highContrast = prefs.settings.highContrast) {
+            Text(t("Tools", "Alat"), Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 112.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "tools-title", span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    t("Tools", "Alat"),
-                    modifier = Modifier.padding(bottom = 4.dp).semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
             items(entries, key = { it.name }) { entry ->
                 ToolTile(entry, prefs.settings.haptics, prefs.settings.hapticIntensity) {
                     when (entry) {
@@ -171,9 +169,10 @@ private fun ToolTile(
     val shape = RoundedCornerShape(16.dp)
 
     Column(
-        Modifier.fillMaxWidth().heightIn(min = 132.dp)
+        Modifier.fillMaxWidth().heightIn(min = 112.dp)
             .pressScale(interaction, pressedScale = 0.985f)
-            .clip(shape).background(colors.surfaceContainer)
+            .clip(shape).background(colors.surfaceVariant.copy(alpha = 0.33f))
+            .border(1.dp, colors.onSurface.copy(alpha = 0.08f), shape)
             .clickable(interactionSource = interaction, indication = ripple(), role = Role.Button) {
                 if (hapticsEnabled) haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = false))
                 onClick()
@@ -182,10 +181,10 @@ private fun ToolTile(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
-            Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(colors.primaryContainer),
+            Modifier.size(33.dp).clip(RoundedCornerShape(10.dp)).background(colors.primary.copy(alpha = 0.11f)),
             contentAlignment = Alignment.Center,
         ) {
-            RayaIcon(toolIcon(entry), null, Modifier.size(20.dp), tint = colors.onPrimaryContainer)
+            RayaIcon(toolIcon(entry), null, Modifier.size(20.dp), tint = colors.primary)
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(entry.title, style = MaterialTheme.typography.titleSmall,

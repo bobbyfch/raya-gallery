@@ -1,5 +1,21 @@
 package com.limaraya.raya.feature.viewer
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.gestures.verticalDrag
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.Image
+import android.os.Build
+import android.media.MediaMetadataRetriever
+import android.graphics.ImageDecoder
+import android.graphics.Bitmap
+import android.content.pm.ActivityInfo
 import androidx.compose.material3.HorizontalDivider
 import com.limaraya.raya.data.ThemeMode
 import androidx.compose.ui.platform.LocalDensity
@@ -26,7 +42,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -236,6 +251,31 @@ fun ViewerScreen(
 
     // Sembunyikan system bar saat chrome disembunyikan.
     val activity = context as? Activity
+    // Probe only the settled photo. JPEG/R gain-map presence, a capable display,
+    // and Android 14+ are all required; Coil remains the SDR fallback.
+    val hdrSource = current.takeIf {
+        prefs.settings.photoHdr && !it.isVideo && !it.isAnimated &&
+            (it.mimeType.equals("image/jpeg", true) || it.formatExt.lowercase() in setOf("jpg", "jpeg", "jpe")) &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            activity?.display?.isHdr == true && pagerState.currentPage == pagerState.settledPage
+    }?.uri
+    val detectedHdr by produceState<Pair<android.net.Uri, Bitmap>?>(null, hdrSource) {
+        value = null
+        val source = hdrSource ?: return@produceState
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val bitmap = withContext(Dispatchers.IO) { decodeUltraHdrPhoto(context, source) }
+            if (bitmap != null) value = source to bitmap
+        }
+    }
+    val hdrPhoto = detectedHdr?.takeIf { it.first == hdrSource }?.second
+    DisposableEffect(activity, hdrPhoto != null) {
+        val window = activity?.window
+        val previous = window?.colorMode
+        if (hdrPhoto != null) window?.colorMode = ActivityInfo.COLOR_MODE_HDR
+        onDispose {
+            if (hdrPhoto != null && previous != null) window?.colorMode = previous
+        }
+    }
     LaunchedEffect(chromeVisible, appearanceLightBars) {
         val window = activity?.window ?: return@LaunchedEffect
         val controller = WindowCompat.getInsetsController(window, window.decorView)
@@ -384,6 +424,8 @@ fun ViewerScreen(
                 } else {
                     PhotoPage(
                         item = item,
+                        hdrPhoto = hdrPhoto.takeIf { isCurrent },
+                        chromeInk = chromeInk,
                         isCurrent = isCurrent,
                         maxZoom = prefs.settings.maxZoom,
                         animateGif = prefs.settings.gifAutoplay,
@@ -793,6 +835,8 @@ private fun Filmstrip(
 @Composable
 private fun PhotoPage(
     item: MediaItem,
+    hdrPhoto: Bitmap?,
+    chromeInk: Color,
     isCurrent: Boolean,
     maxZoom: Float = 6f,
     animateGif: Boolean = true,
@@ -1122,29 +1166,29 @@ private fun PhotoPage(
                 .build()
         }
         var loadError by remember(item.key) { mutableStateOf(false) }
-        AsyncImage(
-            model = request,
-            contentDescription = item.name,
-            modifier = modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = scale.value
-                    scaleY = scale.value
-                    translationX = offset.value.x
-                    translationY = offset.value.y
-                },
-            contentScale = ContentScale.Fit,
-            onError = { loadError = true },
-            onSuccess = { loadError = false },
-        )
-        if (loadError || item.needsExternalDecoder) {
+        val imageModifier = modifier.fillMaxSize().graphicsLayer {
+            scaleX = scale.value
+            scaleY = scale.value
+            translationX = offset.value.x
+            translationY = offset.value.y
+        }
+        if (hdrPhoto != null) {
+            Image(hdrPhoto.asImageBitmap(), contentDescription = item.name,
+                modifier = imageModifier, contentScale = ContentScale.Fit)
+        } else {
+            AsyncImage(
+                model = request, contentDescription = item.name, modifier = imageModifier,
+                contentScale = ContentScale.Fit, onError = { loadError = true }, onSuccess = { loadError = false },
+            )
+        }
+        if (hdrPhoto == null && (loadError || item.needsExternalDecoder)) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.padding(32.dp),
             ) {
                 Text(
                     item.formatExt.ifEmpty { "FILE" },
-                    color = Color.White,
+                    color = chromeInk,
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -1165,7 +1209,7 @@ private fun PhotoPage(
                                 "dihapus atau izinnya dicabut.",
                         )
                     },
-                    color = Color.White,
+                    color = chromeInk,
                 )
                 Spacer(Modifier.height(14.dp))
                 androidx.compose.material3.Button(onClick = {
@@ -1187,6 +1231,24 @@ private fun PhotoPage(
                 }
             }
         }
+    }
+}
+
+@androidx.annotation.RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+private fun decodeUltraHdrPhoto(context: android.content.Context, uri: android.net.Uri): Bitmap? {
+    return try {
+        val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+            // Bound the display bitmap, preserving the original gain map if the decoder can.
+            // A plain SDR decode is discarded rather than causing an HDR window change.
+            val side = maxOf(info.size.width, info.size.height)
+            val sample = ((side.toLong() + 2559L) / 2560L).toInt().coerceAtLeast(1)
+            decoder.setTargetSampleSize(sample)
+        }
+        if (bitmap.hasGainmap()) bitmap else { bitmap.recycle(); null }
+    } catch (_: Exception) {
+        null
+    } catch (_: OutOfMemoryError) {
+        null
     }
 }
 
@@ -1221,6 +1283,30 @@ private fun VideoPage(
     var positionMs by remember(item.key) { mutableLongStateOf(0L) }
     var durationMs by remember(item.key) { mutableLongStateOf(item.durationMs) }
     var scrubbing by remember(item.key) { mutableStateOf(false) }
+    var seekFrame by remember(item.key) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(item.uri, isCurrent, scrubbing, chromeVisible) {
+        seekFrame = null
+        if (!isCurrent || !scrubbing || !chromeVisible) return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, item.uri)
+                snapshotFlow { positionMs / 500L * 500L }.collectLatest { position ->
+                    delay(120)
+                    val frame = runCatching {
+                        retriever.getScaledFrameAtTime(position * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 192, 108)
+                    }.getOrNull()
+                    withContext(Dispatchers.Main) { seekFrame = frame }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Unreadable or unsupported video: timestamp-only scrubbing.
+            } finally {
+                runCatching { retriever.release() }
+            }
+        }
+    }
     var indicator by remember { mutableStateOf<String?>(null) }
     var playerError by remember(item.key) { mutableStateOf<String?>(null) }
     val currentIsCurrent by rememberUpdatedState(isCurrent)
@@ -1236,6 +1322,12 @@ private fun VideoPage(
                     playing = isPlaying
                     vm.pipVideo =
                         if (isPlaying && currentIsCurrent) item else null
+                }
+
+                override fun onPositionDiscontinuity(
+                    oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int,
+                ) {
+                    if (!scrubbing) positionMs = newPosition.positionMs.coerceAtLeast(0L)
                 }
 
                 override fun onPlaybackStateChanged(state: Int) {
@@ -1331,22 +1423,27 @@ private fun VideoPage(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(playing, scrubbing, player) {
-        while (playing && !scrubbing) {
-            positionMs = player?.currentPosition ?: 0L
-            delay(300)
+    LaunchedEffect(isCurrent, playing, scrubbing, player) {
+        val active = player ?: return@LaunchedEffect
+        if (!isCurrent || scrubbing) return@LaunchedEffect
+        positionMs = active.currentPosition
+        while (playing) {
+            delay(250)
+            positionMs = active.currentPosition
         }
     }
-    // Kecerahan gesture dikembalikan seperti semula saat keluar.
+    // Restore the window setting as soon as this page is no longer current,
+    // not only when a neighboring pager item finally leaves composition.
     var originalBrightness by remember { mutableStateOf<Float?>(null) }
-    DisposableEffect(Unit) {
+    DisposableEffect(isCurrent, activity) {
         onDispose {
             val original = originalBrightness
             val window = activity?.window
-            if (original != null && window != null) {
+            if (isCurrent && original != null && window != null) {
                 val attrs = window.attributes
                 attrs.screenBrightness = original
                 window.attributes = attrs
+                originalBrightness = null
             }
         }
     }
@@ -1378,10 +1475,8 @@ private fun VideoPage(
             .pointerInput(item.key) {
                 // Geser vertikal: kiri = kecerahan, kanan = volume.
                 val audio = context.getSystemService(AudioManager::class.java)
-                detectVerticalDragGestures { change, dragAmount ->
-                    change.consume()
-                    if (change.position.x < size.width / 2) {
-                        if (!currentSettings.gestureBrightness) return@detectVerticalDragGestures
+                fun adjust(brightness: Boolean, dragAmount: Float) {
+                    if (brightness) {
                         val window = activity?.window
                         if (window != null) {
                             val attrs = window.attributes
@@ -1396,7 +1491,7 @@ private fun VideoPage(
                             window.attributes = attrs
                             indicator = t("Brightness ${(next * 100).toInt()}%", "Kecerahan ${(next * 100).toInt()}%")
                         }
-                    } else if (audio != null && currentSettings.gestureVolume) {
+                    } else if (audio != null) {
                         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
                         val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
                         // Akumulasi: dragAmount per event kecil, dulu
@@ -1411,6 +1506,22 @@ private fun VideoPage(
                             )
                             indicator = "Volume ${(next * 100 / max.coerceAtLeast(1))}%"
                         }
+                    }
+                }
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val edge = minOf(size.width * .28f, 140.dp.toPx())
+                    val brightness = down.position.x <= edge
+                    val volume = down.position.x >= size.width - edge
+                    if (!currentIsCurrent || !(brightness && currentSettings.gestureBrightness ||
+                            volume && currentSettings.gestureVolume)) return@awaitEachGesture
+                    val drag = awaitVerticalTouchSlopOrCancellation(down.id) { change, over ->
+                        adjust(brightness, over)
+                        change.consume()
+                    } ?: return@awaitEachGesture
+                    verticalDrag(drag.id) { change ->
+                        adjust(brightness, change.positionChange().y)
+                        change.consume()
                     }
                 }
             },
@@ -1462,6 +1573,20 @@ private fun VideoPage(
             }
         }
 
+        if (isCurrent && chromeVisible && scrubbing) {
+            Column(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = controlsInset + 104.dp)
+                    .clip(RoundedCornerShape(12.dp)).background(Color(0xEB101318)).padding(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                seekFrame?.let { frame ->
+                    Image(frame.asImageBitmap(), contentDescription = null,
+                        modifier = Modifier.size(width = 148.dp, height = 84.dp), contentScale = ContentScale.Fit)
+                }
+                Text(formatDuration(positionMs), color = Color.White, fontSize = 12.sp)
+            }
+        }
+
         if (isCurrent && chromeVisible) {
             Column(
                 Modifier
@@ -1477,6 +1602,7 @@ private fun VideoPage(
                     } else {
                         0f
                     },
+                    enabled = player != null && durationMs > 0,
                     onValueChange = { fraction ->
                         scrubbing = true
                         positionMs = (fraction * durationMs).toLong()

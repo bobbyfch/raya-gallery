@@ -3,7 +3,9 @@ package com.limaraya.raya.feature.timeline
 import androidx.compose.ui.text.style.TextOverflow
 import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.CenteredGalleryBar
-import androidx.compose.foundation.background
+import com.limaraya.raya.ui.components.galleryChrome
+import com.limaraya.raya.data.I18n
+import java.text.NumberFormat
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -113,6 +115,15 @@ fun TimelineScreen(
     val prepared = snapshot
     val sourceReady = prepared != null && prepared.source === sourceItems && prepared.scope == scope
     val items = prepared?.takeIf { it.scope.sameVisibility(scope) }?.items.orEmpty()
+    val countLocale = I18n.locale
+    val momentTagline = remember(items.size, sourceReady, countLocale) {
+        if (!sourceReady || items.isEmpty()) null else {
+            val count = NumberFormat.getIntegerInstance(countLocale).format(items.size)
+            val english = if (items.size == 1) "$count little moment worth celebrating"
+            else "$count little moments worth celebrating"
+            t(english, "$count momen yang patut dirayakan")
+        }
+    }
     val selected by vm.selected.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
@@ -363,9 +374,10 @@ fun TimelineScreen(
         ScrollAwayHeader(header, forceVisible = selectedCount > 0 || (loading && items.isEmpty())) {
             Column(
                 Modifier.fillMaxWidth().onSizeChanged { topPx = it.height }
-                    .background(MaterialTheme.colorScheme.background),
+                    .galleryChrome(top = true, highContrast = prefs.settings.highContrast),
             ) {
                 CenteredGalleryBar(
+                    frosted = false,
                     start = {
                         IconButton(onClick = onOpenSearch) {
                             RayaIcon(R.drawable.ic_raya_magnifying_glass_light, t("Search", "Cari"))
@@ -373,7 +385,7 @@ fun TimelineScreen(
                     },
                     end = {
                         IconButton(onClick = { sortMenu = true }) {
-                            RayaIcon(R.drawable.ic_raya_sliders_horizontal_light, t("Timeline options", "Tampilan Timeline"))
+                            RayaIcon(R.drawable.ic_raya_sliders_horizontal_light, t("Moments options", "Tampilan Momen"))
                         }
                     },
                 ) {
@@ -381,17 +393,15 @@ fun TimelineScreen(
                         Row(verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             if (prefs.settings.showMotif) FlowerMotif(Modifier.size(23.dp))
-                            Text("Raya", Modifier.semantics { heading() },
+                            Text(t("Moments", "Momen"), Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(
-                            if (sourceReady) t("${items.size} items", "${items.size} item")
-                            else t("Updating…", "Memperbarui…"),
-                            style = MaterialTheme.typography.labelSmall,
-                            textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        momentTagline?.let { tagline ->
+                            Text(tagline, style = MaterialTheme.typography.labelSmall,
+                                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
                     Row(
@@ -526,7 +536,7 @@ private fun TimelineOptions(
                 .padding(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(t("Timeline view", "Tampilan Timeline"), style = MaterialTheme.typography.titleLarge)
+            Text(t("Moments view", "Tampilan Momen"), style = MaterialTheme.typography.titleLarge)
             Text(t("Sort by", "Urutkan"), style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SortMode.entries.forEach { option ->

@@ -18,6 +18,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,7 +51,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import com.limaraya.raya.ui.components.RayaDropdownMenu
 import com.limaraya.raya.ui.components.RayaDropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +79,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -98,6 +100,7 @@ import com.limaraya.raya.data.VaultAlbumCopyProgress
 import com.limaraya.raya.data.cleanVaultAlbumLabel
 import com.limaraya.raya.data.visibleVaultAlbumMedia
 import com.limaraya.raya.data.VaultStore
+import com.limaraya.raya.data.VaultRestoreResult
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.fullDateLabel
@@ -110,6 +113,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -170,6 +174,18 @@ fun VaultScreen(
 
     var unlocked by remember { mutableStateOf(false) }
     var hasPin by remember { mutableStateOf(AppLock.hasPin(context)) }
+    var allowBiometrics by remember { mutableStateOf(AppLock.vaultBiometricsEnabled(context)) }
+    val pinRecoveryBlocked by produceState<Boolean?>(initialValue = null, key1 = hasPin) {
+        value = if (hasPin) false else withContext(Dispatchers.IO) {
+            runCatching { VaultStore.hasProtectedContents(context) }.getOrDefault(true)
+        }
+    }
+    var showAccessSettings by remember { mutableStateOf(false) }
+    var selectedVault by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var restoreCandidate by remember { mutableStateOf<List<VaultItem>>(emptyList()) }
+    var restoreJob by remember { mutableStateOf<Job?>(null) }
+    val stopRestore = remember { AtomicBoolean(false) }
+    var stoppingRestore by remember { mutableStateOf(false) }
     var vaultItems by remember { mutableStateOf<List<VaultItem>?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
@@ -209,6 +225,14 @@ fun VaultScreen(
                 viewerItem = null
                 showPicker = false
                 albumCandidate = null
+                showAccessSettings = false
+                showChangePinDialog = false
+                showExportDialog = false
+                pendingImportUri = null
+                menuOpen = false
+                selectedVault = emptySet()
+                restoreCandidate = emptyList()
+                stopRestore.set(true)
                 expandedVaultAlbums = emptySet()
                 albumStop.set(true)
                 albumJob?.cancel()
@@ -226,15 +250,74 @@ fun VaultScreen(
     }
 
     suspend fun reload() {
-        vaultItems = withContext(Dispatchers.IO) {
-            runCatching { VaultStore.list(context) }.getOrElse {
-                status = t(
-                    "Vault metadata can't be read. The file may be " +
-                        "damaged, or the device key has changed.",
-                    "Metadata vault tidak bisa dibaca. Berkas mungkin " +
-                        "rusak atau kunci perangkat berubah.",
-                )
-                emptyList()
+        val result = withContext(Dispatchers.IO) { runCatching { VaultStore.list(context) } }
+        if (!unlocked) return
+        vaultItems = result.getOrElse {
+            status = t(
+                "Vault could not be read. No files were changed.",
+                "Vault tidak bisa dibaca. Tidak ada file yang diubah.",
+            )
+            emptyList()
+        }
+    }
+
+    fun toggleVaultMark(id: String) {
+        if (!unlocked || busy != null) return
+        selectedVault = if (id in selectedVault) selectedVault - id else selectedVault + id
+    }
+
+    fun restoreItems(source: List<VaultItem>) {
+        if (!unlocked || busy != null || restoreJob?.isCompleted == false) return
+        val snapshot = source.distinctBy(VaultItem::id)
+        if (snapshot.isEmpty()) return
+        restoreCandidate = emptyList()
+        stopRestore.set(false)
+        stoppingRestore = false
+        busy = t("Restoring 1 of ${snapshot.size}…", "Mengeluarkan 1 dari ${snapshot.size}…")
+        restoreJob = scope.launch {
+            val moved = linkedSetOf<String>()
+            var copied = 0
+            var hiddenCopyRetained = 0
+            var failed = 0
+            var processed = 0
+            try {
+                for (item in snapshot) {
+                    currentCoroutineContext().ensureActive()
+                    if (!unlocked || stopRestore.get()) break
+                    busy = t(
+                        "Restoring ${processed + 1} of ${snapshot.size}…",
+                        "Mengeluarkan ${processed + 1} dari ${snapshot.size}…",
+                    )
+                    val result = withContext(Dispatchers.IO) { VaultStore.restore(context, item) }
+                    processed++
+                    when (result) {
+                        VaultRestoreResult.Moved -> moved += item.id
+                        VaultRestoreResult.CopyPublishedEncryptedFileRetained -> {
+                            moved += item.id
+                            hiddenCopyRetained++
+                        }
+                        VaultRestoreResult.CopyPublishedVaultRetained -> copied++
+                        VaultRestoreResult.Failed -> failed++
+                    }
+                }
+                if (moved.isNotEmpty() || copied > 0) onChanged()
+                if (!unlocked) return@launch
+                moved.forEach { thumbCache.remove(it) }
+                selectedVault -= moved
+                if (viewerItem?.id?.let(moved::contains) == true) viewerItem = null
+                reload()
+                status = buildString {
+                    append(t("${moved.size} restored", "${moved.size} keluar dari Vault"))
+                    if (copied > 0) append(t(" · $copied copied, still in Vault", " · $copied tersalin, masih di Vault"))
+                    if (hiddenCopyRetained > 0) append(t(" · $hiddenCopyRetained encrypted files retained", " · $hiddenCopyRetained file terenkripsi tertinggal"))
+                    if (failed > 0) append(t(" · $failed failed and kept", " · $failed gagal dan tetap di Vault"))
+                    val remaining = snapshot.size - processed
+                    if (remaining > 0) append(t(" · $remaining not processed", " · $remaining belum diproses"))
+                }
+            } finally {
+                busy = null
+                stoppingRestore = false
+                restoreJob = null
             }
         }
     }
@@ -402,10 +485,11 @@ fun VaultScreen(
     }
 
     BackHandler(enabled = viewerItem != null || showPicker || albumCandidate != null ||
-        albumProgress != null || incomingAlbum != null
+        albumProgress != null || incomingAlbum != null || selectedVault.isNotEmpty() || busy != null
     ) {
         when {
-            albumProgress != null -> Unit
+            albumProgress != null || busy != null -> Unit
+            selectedVault.isNotEmpty() -> selectedVault = emptySet()
             albumCandidate != null -> albumCandidate = null
             viewerItem != null -> viewerItem = null
             showPicker -> showPicker = false
@@ -415,15 +499,37 @@ fun VaultScreen(
 
     Box(Modifier.fillMaxSize()) {
         when {
+            !unlocked && !hasPin && pinRecoveryBlocked == null -> Box(
+                Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
+            ) { CircularProgressIndicator() }
+
+            !unlocked && !hasPin && pinRecoveryBlocked == true -> Column(
+                Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(t("Vault stays locked", "Vault tetap terkunci"), style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(8.dp))
+                Text(t("The original PIN is unavailable. Existing files are kept; Raya won't reset access silently.",
+                    "PIN asli tidak tersedia. File tetap disimpan; Raya tidak mereset akses otomatis."),
+                    textAlign = TextAlign.Center)
+                TextButton(onClick = { if (incomingAlbum != null) onIncomingAlbumHandled(); onBack() }) {
+                    Text(t("Back", "Kembali"))
+                }
+            }
+
             !unlocked -> PinGate(
                 setup = !hasPin,
+                allowBiometrics = allowBiometrics,
                 onBack = {
                     if (incomingAlbum != null) onIncomingAlbumHandled()
                     onBack()
                 },
                 onUnlocked = {
-                    hasPin = true
-                    unlocked = true
+                    if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                        hasPin = true
+                        unlocked = true
+                    }
                 },
             )
 
@@ -513,10 +619,13 @@ fun VaultScreen(
                         .padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        enabled = busy == null,
+                        onClick = { if (selectedVault.isEmpty()) onBack() else selectedVault = emptySet() },
+                    ) {
                         RayaIcon(
-                            R.drawable.ic_arrow_back,
-                            t("Back", "Kembali"),
+                            if (selectedVault.isEmpty()) R.drawable.ic_arrow_back else R.drawable.ic_close,
+                            t("Back", "Kembali").takeIf { selectedVault.isEmpty() } ?: t("Clear selection", "Hapus pilihan"),
                         )
                     }
                     RayaIcon(
@@ -528,7 +637,8 @@ fun VaultScreen(
                     Spacer(Modifier.size(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "Vault",
+                            if (selectedVault.isEmpty()) "Vault"
+                            else t("${selectedVault.size} selected", "${selectedVault.size} dipilih"),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -545,52 +655,62 @@ fun VaultScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Box {
-                        IconButton(onClick = { menuOpen = true }) {
-                            RayaIcon(
-                                R.drawable.ic_more_vert,
-                                t("Vault menu", "Menu vault"),
-                            )
+                    if (selectedVault.isNotEmpty()) {
+                        IconButton(enabled = busy == null, onClick = {
+                            restoreCandidate = vaultItems.orEmpty().filter { it.id in selectedVault }
+                        }) {
+                            RayaIcon(R.drawable.ic_restore_from_trash, t("Restore selected", "Keluarkan pilihan"))
                         }
-                        RayaDropdownMenu(
-                            expanded = menuOpen,
-                            onDismissRequest = { menuOpen = false },
-                        ) {
-                            RayaDropdownMenuItem(
-                                text = { Text(t("Add from library", "Tambah dari library")) },
-                                onClick = { menuOpen = false; showPicker = true },
-                            )
-                            RayaDropdownMenuItem(
-                                text = { Text(t("Export vault (.rayavault)", "Ekspor vault (.rayavault)")) },
-                                onClick = { menuOpen = false; showExportDialog = true },
-                            )
-                            RayaDropdownMenuItem(
-                                text = { Text(t("Import vault", "Impor vault")) },
-                                onClick = {
-                                    menuOpen = false
-                                    expectingSystemUi = true
-                                    importLauncher.launch(arrayOf("*/*"))
-                                },
-                            )
-                            RayaDropdownMenuItem(
-                                text = { Text(t("Change PIN", "Ganti PIN")) },
-                                onClick = { menuOpen = false; showChangePinDialog = true },
-                            )
-                            RayaDropdownMenuItem(
-                                text = { Text(t("Lock now", "Kunci sekarang")) },
-                                onClick = {
-                                    menuOpen = false
-                                    expandedVaultAlbums = emptySet()
-                                    albumCandidate = null
-                                    status = null
-                                    unlocked = false
-                                    vaultItems = null
-                                    viewerItem = null
-                                    thumbCache.clear()
-                                    thumbFailed.clear()
-                                    VaultStore.clearTemp(context)
-                                },
-                            )
+                    } else {
+                        IconButton(enabled = busy == null, onClick = { showPicker = true }) {
+                            RayaIcon(R.drawable.ic_raya_plus_regular, t("Add to Vault", "Tambah ke Vault"))
+                        }
+                        Box {
+                            IconButton(enabled = busy == null, onClick = { menuOpen = true }) {
+                                RayaIcon(
+                                    R.drawable.ic_more_vert,
+                                    t("Vault menu", "Menu vault"),
+                                )
+                            }
+                            RayaDropdownMenu(
+                                expanded = menuOpen,
+                                onDismissRequest = { menuOpen = false },
+                            ) {
+                                RayaDropdownMenuItem(
+                                    text = { Text(t("Export vault (.rayavault)", "Ekspor vault (.rayavault)")) },
+                                    onClick = { menuOpen = false; showExportDialog = true },
+                                )
+                                RayaDropdownMenuItem(
+                                    text = { Text(t("Import vault", "Impor vault")) },
+                                    onClick = {
+                                        menuOpen = false
+                                        expectingSystemUi = true
+                                        importLauncher.launch(arrayOf("*/*"))
+                                    },
+                                )
+                                RayaDropdownMenuItem(
+                                    text = { Text(t("Vault access", "Akses Vault")) },
+                                    onClick = { menuOpen = false; showAccessSettings = true },
+                                )
+                                RayaDropdownMenuItem(
+                                    text = { Text(t("Lock now", "Kunci sekarang")) },
+                                    onClick = {
+                                        menuOpen = false
+                                        expandedVaultAlbums = emptySet()
+                                        selectedVault = emptySet()
+                                        restoreCandidate = emptyList()
+                                        showAccessSettings = false
+                                        albumCandidate = null
+                                        status = null
+                                        unlocked = false
+                                        vaultItems = null
+                                        viewerItem = null
+                                        thumbCache.clear()
+                                        thumbFailed.clear()
+                                        VaultStore.clearTemp(context)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -653,9 +773,14 @@ fun VaultScreen(
                                         count = group.size,
                                         expanded = expanded,
                                         onClick = {
-                                            expandedVaultAlbums = if (expanded) expandedVaultAlbums - albumId
-                                            else expandedVaultAlbums + albumId
+                                            if (busy == null) {
+                                                expandedVaultAlbums = if (expanded) expandedVaultAlbums - albumId
+                                                else expandedVaultAlbums + albumId
+                                            }
                                         },
+                                        onRestore = if (busy == null && selectedVault.isEmpty()) {
+                                            { restoreCandidate = group.toList() }
+                                        } else null,
                                     )
                                 }
                             }
@@ -665,7 +790,12 @@ fun VaultScreen(
                                         item = item,
                                         cache = thumbCache,
                                         failed = thumbFailed,
-                                        onClick = { viewerItem = item },
+                                        selectedNow = item.id in selectedVault,
+                                        enabled = busy == null,
+                                        onClick = {
+                                            if (selectedVault.isEmpty()) viewerItem = item else toggleVaultMark(item.id)
+                                        },
+                                        onMark = { toggleVaultMark(item.id) },
                                     )
                                 }
                             }
@@ -676,20 +806,17 @@ fun VaultScreen(
             }
         }
 
-        if (unlocked && !showPicker && viewerItem == null && albumProgress == null) {
-            ExtendedFloatingActionButton(
-                onClick = { showPicker = true },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(20.dp),
-                icon = {
-                    RayaIcon(
-                        R.drawable.ic_visibility_off,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                },
-                text = { Text(t("Add to Vault", "Tambah ke Vault")) },
+        if (unlocked && restoreCandidate.isNotEmpty()) {
+            val snapshot = restoreCandidate
+            AlertDialog(
+                onDismissRequest = { restoreCandidate = emptyList() },
+                title = { Text(t("Restore ${snapshot.size} items?", "Keluarkan ${snapshot.size} item?")) },
+                text = { Text(t(
+                    "Files will appear in Pictures/Raya or Movies/Raya. Failed items stay in Vault.",
+                    "File akan muncul di Pictures/Raya atau Movies/Raya. Item yang gagal tetap di Vault.",
+                )) },
+                confirmButton = { Button(onClick = { restoreItems(snapshot) }) { Text(t("Restore", "Keluarkan")) } },
+                dismissButton = { TextButton(onClick = { restoreCandidate = emptyList() }) { Text(t("Cancel", "Batal")) } },
             )
         }
 
@@ -743,38 +870,8 @@ fun VaultScreen(
             VaultViewer(
                 item = item,
                 busy = busy != null,
-                confirmPermanentDelete = confirmPermanentDelete,
                 onClose = { viewerItem = null },
-                onRestore = {
-                    busy = t("Restoring from the vault…", "Mengeluarkan dari vault…")
-                    scope.launch {
-                        val uri = withContext(Dispatchers.IO) {
-                            VaultStore.restore(context, item)
-                        }
-                        busy = null
-                        if (uri != null) {
-                            viewerItem = null
-                            thumbCache.remove(item.id)
-                            status = t(
-                                "Restored to ",
-                                "Sudah dikeluarkan ke ",
-                            ) + if (item.isVideo) {
-                                "Movies/Raya."
-                            } else {
-                                "Pictures/Raya."
-                            }
-                            reload()
-                            onChanged()
-                        } else {
-                            status = t(
-                                "Couldn't restore from the vault. " +
-                                    "The item is still safe in the vault.",
-                                "Gagal mengeluarkan dari vault. " +
-                                    "Item tetap aman di vault.",
-                            )
-                        }
-                    }
-                },
+                onRestore = { restoreItems(listOf(item)) },
                 onDelete = {
                     busy = t("Deleting from the vault…", "Menghapus dari vault…")
                     scope.launch {
@@ -803,7 +900,7 @@ fun VaultScreen(
         }
 
         // --- Dialog ekspor -------------------------------------------------
-        if (showExportDialog) {
+        if (unlocked && showExportDialog) {
             ExportPasswordDialog(
                 onDismiss = { showExportDialog = false },
                 onConfirm = { password ->
@@ -823,7 +920,7 @@ fun VaultScreen(
         }
 
         // --- Dialog impor --------------------------------------------------
-        pendingImportUri?.let { uri ->
+        if (unlocked) pendingImportUri?.let { uri ->
             ImportPasswordDialog(
                 onDismiss = { pendingImportUri = null },
                 onConfirm = { password ->
@@ -889,12 +986,22 @@ fun VaultScreen(
             )
         }
 
+        if (unlocked && showAccessSettings) {
+            VaultAccessDialog(
+                allowBiometrics = allowBiometrics,
+                onDismiss = { showAccessSettings = false },
+                onBiometricsChanged = { allowBiometrics = it },
+                onChangePin = { showAccessSettings = false; showChangePinDialog = true },
+            )
+        }
+
         // --- Dialog ganti PIN ----------------------------------------------
-        if (showChangePinDialog) {
+        if (unlocked && showChangePinDialog) {
             ChangePinDialog(
                 onDismiss = { showChangePinDialog = false },
                 onDone = { message ->
                     showChangePinDialog = false
+                    allowBiometrics = AppLock.vaultBiometricsEnabled(context)
                     status = message
                 },
             )
@@ -915,7 +1022,15 @@ fun VaultScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                        Text(message, style = MaterialTheme.typography.bodyLarge)
+                        Column(Modifier.weight(1f, fill = false)) {
+                            Text(message, style = MaterialTheme.typography.bodyLarge)
+                            if (restoreJob != null) {
+                                TextButton(enabled = !stoppingRestore, onClick = {
+                                    stopRestore.set(true)
+                                    stoppingRestore = true
+                                }) { Text(if (stoppingRestore) t("Stopping…", "Menghentikan…") else t("Stop after this item", "Berhenti setelah item ini")) }
+                            }
+                        }
                     }
                 }
             }
@@ -928,8 +1043,110 @@ fun VaultScreen(
 // ---------------------------------------------------------------------------
 
 @Composable
+private fun VaultAccessDialog(
+    allowBiometrics: Boolean,
+    onDismiss: () -> Unit,
+    onBiometricsChanged: (Boolean) -> Unit,
+    onChangePin: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var pin by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var signal by remember { mutableStateOf<android.os.CancellationSignal?>(null) }
+    val available = isBiometricAvailable(context)
+    DisposableEffect(Unit) { onDispose { signal?.cancel() } }
+
+    fun persist(value: Boolean) {
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) { AppLock.setVaultBiometricsEnabled(context, value) }
+            busy = false
+            if (saved) onBiometricsChanged(value)
+            else error = t("Vault access setting could not be saved.", "Pengaturan akses Vault tidak bisa disimpan.")
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(t("Vault access", "Akses Vault")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(if (allowBiometrics) t("PIN + optional biometrics", "PIN + biometrik opsional") else t("PIN only", "Hanya PIN"),
+                    style = MaterialTheme.typography.titleMedium)
+                Text(when {
+                    allowBiometrics -> t("PIN still works. Biometrics never open automatically.", "PIN tetap bisa dipakai. Biometrik tidak dibuka otomatis.")
+                    !available -> t("Strong biometrics are not configured on this device.", "Biometrik kuat belum disiapkan di perangkat ini.")
+                    else -> t("Enter your Vault PIN to enable biometrics on this device.", "Masukkan PIN Vault untuk mengaktifkan biometrik di perangkat ini.")
+                })
+                if (!allowBiometrics && available) {
+                    OutlinedTextField(
+                        value = pin,
+                        onValueChange = { pin = it.filter { char -> char in '0'..'9' }.take(8); error = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(t("Vault PIN", "PIN Vault")) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        enabled = !busy,
+                    )
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                TextButton(enabled = !busy, onClick = onChangePin) { Text(t("Change PIN", "Ganti PIN")) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy && (allowBiometrics || (available && pin.length >= 4)),
+                onClick = {
+                    busy = true
+                    error = null
+                    if (allowBiometrics) persist(false)
+                    else {
+                        val entered = pin
+                        pin = ""
+                        scope.launch {
+                            val verified = withContext(Dispatchers.IO) {
+                                runCatching { AppLock.verifyPin(context, entered) }.getOrDefault(false)
+                            }
+                            if (!verified || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                                busy = false
+                                error = t("PIN not verified. Check it or wait if attempts are limited.",
+                                    "PIN belum terverifikasi. Cek PIN atau tunggu bila percobaan dibatasi.")
+                            } else {
+                                signal?.cancel()
+                                val challenge = android.os.CancellationSignal()
+                                signal = challenge
+                                promptBiometric(
+                                    context,
+                                    signal = challenge,
+                                    onSuccess = {
+                                        if (!challenge.isCanceled && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) persist(true)
+                                        else busy = false
+                                    },
+                                    onError = {
+                                        if (!challenge.isCanceled) {
+                                            busy = false
+                                            error = t("Biometrics weren't enabled.", "Biometrik tidak diaktifkan.")
+                                        }
+                                    },
+                                    onCancel = { busy = false },
+                                )
+                            }
+                        }
+                    }
+                },
+            ) { Text(if (allowBiometrics) t("Use PIN only", "Pakai PIN saja") else t("Enable biometrics", "Aktifkan biometrik")) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(t("Close", "Tutup")) } },
+    )
+}
+
+@Composable
 private fun PinGate(
     setup: Boolean,
+    allowBiometrics: Boolean,
     onBack: () -> Unit,
     onUnlocked: () -> Unit,
 ) {
@@ -940,7 +1157,7 @@ private fun PinGate(
     var error by remember { mutableStateOf<String?>(null) }
     var checking by remember { mutableStateOf(false) }
     var lockoutMs by remember { mutableStateOf(AppLock.lockoutRemainingMs(context)) }
-    val biometricAvailable = remember { isBiometricAvailable(context) }
+    val biometricAvailable = allowBiometrics && isBiometricAvailable(context)
 
     LaunchedEffect(lockoutMs) {
         while (lockoutMs > 0) {
@@ -949,20 +1166,9 @@ private fun PinGate(
         }
     }
 
-    // Prompt biometrik dibatalkan saat gerbang ditinggalkan, supaya
-    // tidak muncul di atas layar lain / membuka vault sesudah keluar.
-    val biometricSignal = remember { android.os.CancellationSignal() }
-    DisposableEffect(Unit) {
-        onDispose { runCatching { biometricSignal.cancel() } }
-    }
-    // Tawarkan biometrik sekali saat gerbang muncul (bukan saat buat PIN).
-    LaunchedEffect(Unit) {
-        if (!setup && biometricAvailable) {
-            promptBiometric(
-                context, onSuccess = onUnlocked, onError = { },
-                signal = biometricSignal,
-            )
-        }
+    var biometricSignal by remember { mutableStateOf<android.os.CancellationSignal?>(null) }
+    DisposableEffect(allowBiometrics) {
+        onDispose { biometricSignal?.cancel(); biometricSignal = null }
     }
 
     fun submit() {
@@ -988,7 +1194,7 @@ private fun PinGate(
                             withContext(Dispatchers.IO) {
                                 AppLock.setPin(context, pin)
                             }
-                        }.isSuccess
+                        }.getOrDefault(false)
                         checking = false
                         if (saved) {
                             onUnlocked()
@@ -1214,18 +1420,22 @@ private fun PinGate(
             Spacer(Modifier.height(10.dp))
             OutlinedButton(
                 onClick = {
+                    biometricSignal?.cancel()
+                    val signal = android.os.CancellationSignal()
+                    biometricSignal = signal
                     promptBiometric(
                         context,
-                        onSuccess = onUnlocked,
+                        onSuccess = { if (!signal.isCanceled) onUnlocked() },
                         onError = {
-                            error = t(
-                                "Biometrics failed, use your PIN instead.",
-                                "Biometrik gagal, pakai PIN saja.",
+                            if (!signal.isCanceled) error = t(
+                                "Biometrics unavailable. Use your PIN.",
+                                "Biometrik tidak tersedia. Pakai PIN.",
                             )
                         },
-                        signal = biometricSignal,
+                        signal = signal,
                     )
                 },
+                enabled = !checking && lockoutMs <= 0,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
@@ -1255,8 +1465,7 @@ private fun isBiometricAvailable(context: Context): Boolean = runCatching {
     val manager = context.getSystemService(BiometricManager::class.java)
         ?: return false
     manager.canAuthenticate(
-        BiometricManager.Authenticators.BIOMETRIC_STRONG or
-            BiometricManager.Authenticators.BIOMETRIC_WEAK,
+        BiometricManager.Authenticators.BIOMETRIC_STRONG,
     ) == BiometricManager.BIOMETRIC_SUCCESS
 }.getOrDefault(false)
 
@@ -1268,6 +1477,7 @@ private fun promptBiometric(
     context: Context,
     onSuccess: () -> Unit,
     onError: () -> Unit,
+    onCancel: () -> Unit = {},
     signal: android.os.CancellationSignal = android.os.CancellationSignal(),
 ) {
     runCatching {
@@ -1281,10 +1491,9 @@ private fun promptBiometric(
                 ),
             )
             .setAllowedAuthenticators(
-                BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                    BiometricManager.Authenticators.BIOMETRIC_WEAK,
+                BiometricManager.Authenticators.BIOMETRIC_STRONG,
             )
-            .setNegativeButton(t("Use PIN", "Pakai PIN"), executor) { _, _ -> }
+            .setNegativeButton(t("Use PIN", "Pakai PIN"), executor) { _, _ -> onCancel() }
             .build()
         prompt.authenticate(
             signal,
@@ -1306,7 +1515,7 @@ private fun promptBiometric(
                         errorCode != 5 /* CANCELED */
                     ) {
                         onError()
-                    }
+                    } else onCancel()
                 }
             },
         )
@@ -1336,13 +1545,8 @@ private fun VaultEmptyState(onAdd: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text(
             t(
-                "Photos and videos in the vault are AES-256 encrypted " +
-                    "on this device, then the originals are removed from " +
-                    "the library. Without your PIN or biometrics, Raya " +
-                    "can't open them.",
-                "Foto dan video yang masuk vault dienkripsi AES-256 di " +
-                    "perangkat ini, lalu file aslinya dihapus dari library. " +
-                    "Tanpa PIN/biometrik, isinya tidak bisa dibuka dari Raya.",
+                "Items are encrypted on this device. Use your PIN to open Vault.",
+                "Item dienkripsi di perangkat ini. Buka Vault dengan PIN.",
             ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1363,11 +1567,15 @@ private fun VaultEmptyState(onAdd: () -> Unit) {
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun VaultCell(
     item: VaultItem,
     cache: MutableMap<String, Bitmap>,
     failed: MutableSet<String>,
+    selectedNow: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
+    onMark: () -> Unit,
 ) {
     val context = LocalContext.current
     val thumb by produceState<Bitmap?>(initialValue = cache[item.id], key1 = item.id) {
@@ -1395,7 +1603,9 @@ private fun VaultCell(
             .aspectRatio(1f)
             .clip(RoundedCornerShape(4.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick),
+            .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onMark,
+                onLongClickLabel = t("Select item", "Pilih item"))
+            .semantics { selected = selectedNow },
     ) {
         val bitmap = thumb
         if (bitmap != null) {
@@ -1414,6 +1624,15 @@ private fun VaultCell(
                     .align(Alignment.Center),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        if (selectedNow) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(6.dp).size(25.dp)
+                    .clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                RayaIcon(R.drawable.ic_check, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
+            }
         }
         if (item.isVideo) {
             Row(
@@ -1474,6 +1693,7 @@ private fun VaultAlbumRow(
     title: String,
     count: Int,
     expanded: Boolean?,
+    onRestore: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -1489,6 +1709,11 @@ private fun VaultAlbumRow(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        if (onRestore != null) {
+            IconButton(onClick = onRestore) {
+                RayaIcon(R.drawable.ic_restore_from_trash, t("Restore album", "Keluarkan album"))
+            }
         }
         RayaIcon(
             when (expanded) {
@@ -1744,7 +1969,6 @@ private fun VaultPicker(
 private fun VaultViewer(
     item: VaultItem,
     busy: Boolean,
-    confirmPermanentDelete: Boolean = true,
     onClose: () -> Unit,
     onRestore: () -> Unit,
     onDelete: () -> Unit,
@@ -1752,6 +1976,7 @@ private fun VaultViewer(
     val context = LocalContext.current
     var confirmRestore by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var moreActions by remember { mutableStateOf(false) }
     var videoTemp by remember(item.id) { mutableStateOf<File?>(null) }
     var loadFailed by remember(item.id) { mutableStateOf(false) }
 
@@ -1875,7 +2100,7 @@ private fun VaultViewer(
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onClose) {
+            IconButton(enabled = !busy, onClick = onClose) {
                 RayaIcon(
                     R.drawable.ic_arrow_back,
                     t("Back to vault", "Kembali ke vault"),
@@ -1950,19 +2175,16 @@ private fun VaultViewer(
                     Spacer(Modifier.size(7.dp))
                     Text(t("Restore", "Keluarkan"))
                 }
-                OutlinedButton(
-                    onClick = { confirmDelete = true },
-                    enabled = !busy,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    RayaIcon(
-                        R.drawable.ic_delete_forever,
-                        contentDescription = null,
-                        modifier = Modifier.size(19.dp),
-                        tint = Color.White,
-                    )
-                    Spacer(Modifier.size(7.dp))
-                    Text(t("Delete permanently", "Hapus permanen"), color = Color.White)
+                Box {
+                    IconButton(enabled = !busy, onClick = { moreActions = true }) {
+                        RayaIcon(R.drawable.ic_more_vert, t("More actions", "Aksi lain"), tint = Color.White)
+                    }
+                    RayaDropdownMenu(expanded = moreActions, onDismissRequest = { moreActions = false }) {
+                        RayaDropdownMenuItem(
+                            text = { Text(t("Delete permanently", "Hapus permanen")) },
+                            onClick = { moreActions = false; confirmDelete = true },
+                        )
+                    }
                 }
             }
         }
@@ -2260,7 +2482,6 @@ private fun ChangePinDialog(
                             withContext(Dispatchers.IO) {
                                 if (AppLock.verifyPin(context, oldPin)) {
                                     AppLock.setPin(context, newPin)
-                                    true
                                 } else {
                                     false
                                 }

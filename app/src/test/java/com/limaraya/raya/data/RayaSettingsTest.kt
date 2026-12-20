@@ -57,7 +57,10 @@ class RayaSettingsTest {
             amanPlusFormat = ShareFormat.WebP,
             warnShareOriginalGps = false,
             appLock = true,
-            autoLockMinutes = 15,
+            galleryLockMethod = GalleryLockMethod.RayaPin,
+            photoHdr = false,
+            smartEditorSuggestions = false,
+            autoLockMinutes = -1,
             blockScreenshotVault = false,
             blockScreenshotApp = true,
             hideHiddenFromSearch = false,
@@ -129,6 +132,21 @@ class RayaSettingsTest {
         assertEquals(5, parsed?.columns)
         assertEquals(ShareMode.AmanPlus, parsed?.shareMode)
         assertEquals(settings, RayaSettings.fromJson(json))
+    }
+
+    @Test
+    fun `settings export excludes gallery lock controls and privacy reset preserves them`() {
+        val original = RayaSettings(
+            appLock = true, galleryLockMethod = GalleryLockMethod.RayaPin, autoLockMinutes = -1,
+        )
+        val json = original.toJson()
+        assertFalse(json.contains("appLock"))
+        assertFalse(json.contains("galleryLockMethod"))
+        assertFalse(json.contains("autoLockMinutes"))
+        val reset = original.resetSection(SettingsSection.Privasi)
+        assertTrue(reset.appLock)
+        assertEquals(GalleryLockMethod.RayaPin, reset.galleryLockMethod)
+        assertEquals(-1, reset.autoLockMinutes)
     }
 
     @Test

@@ -10,7 +10,7 @@ class RecommendationsTest {
     fun `perangkat kecil cache kecil gif mati gerak berkurang`() {
         val rec = recommendedSettings(
             RayaSettings(),
-            DeviceProfile(ramGb = 3.0, refreshHz = 60f, densityDpi = 320, freeStorageGb = 8.0),
+            DeviceProfile(ramGb = 3.0, refreshHz = 60f, screenWidthDp = 360, freeStorageGb = 8.0),
         )
         assertEquals(128, rec.thumbCacheLimitMb)
         assertFalse(rec.gifAutoplay)
@@ -23,7 +23,7 @@ class RecommendationsTest {
     fun `perangkat besar cache besar gif hidup gerak penuh`() {
         val rec = recommendedSettings(
             RayaSettings(language = LanguageMode.Indonesia),
-            DeviceProfile(ramGb = 12.0, refreshHz = 120f, densityDpi = 480, freeStorageGb = 100.0),
+            DeviceProfile(ramGb = 12.0, refreshHz = 120f, screenWidthDp = 440, freeStorageGb = 100.0),
         )
         assertEquals(512, rec.thumbCacheLimitMb)
         assertTrue(rec.gifAutoplay)
@@ -37,9 +37,40 @@ class RecommendationsTest {
     fun `kelas menengah`() {
         val rec = recommendedSettings(
             RayaSettings(),
-            DeviceProfile(ramGb = 8.0, refreshHz = 90f, densityDpi = 420, freeStorageGb = 40.0),
+            DeviceProfile(ramGb = 8.0, refreshHz = 90f, screenWidthDp = 400, freeStorageGb = 40.0),
         )
         assertEquals(384, rec.thumbCacheLimitMb)
         assertTrue(rec.gifAutoplay)
+    }
+    @Test
+    fun storageAndAccessibilityOverrideFastHardware() {
+        val rec = recommendedSettings(
+            RayaSettings(),
+            DeviceProfile(12.0, 120f, 440, .5, reduceMotion = true, systemFontScale = 1.5f),
+        )
+        assertEquals(64, rec.thumbCacheLimitMb)
+        assertEquals(MotionMode.Mati, rec.motion)
+        assertEquals(2, rec.albumColumns)
+        assertTrue(rec.largeTouchTargets)
+        assertFalse(rec.gifAutoplay)
+        assertFalse(rec.autoplayVideo)
+    }
+
+    @Test
+    fun lowRamFlagAndWindowWidthWorkIndependently() {
+        val rec = recommendedSettings(RayaSettings(), DeviceProfile(8.0, 90f, 800, 50.0, lowRamDevice = true))
+        assertEquals(5, rec.albumColumns)
+        assertEquals(128, rec.thumbCacheLimitMb)
+        assertFalse(rec.showFilmstrip)
+        assertEquals(4f, rec.maxZoom, 0f)
+    }
+
+    @Test
+    fun compressionAdviceUsesAvailableStorageWithoutPromisingOutputBytes() {
+        assertEquals(null, suggestedCompression(200L * 1024, 10.0))
+        assertEquals(null, suggestedCompression(null, .5))
+        assertEquals(CompressionAdvice(1080, 82), suggestedCompression(25_000_000L, .5))
+        assertEquals(CompressionAdvice(4096, 82), suggestedCompression(25_000_000L, 10.0))
+        assertEquals(CompressionAdvice(2048, 82), suggestedCompression(5_000_000L, 10.0))
     }
 }

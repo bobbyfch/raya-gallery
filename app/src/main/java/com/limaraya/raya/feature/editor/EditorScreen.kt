@@ -172,7 +172,7 @@ private sealed interface EditFocus {
  * supaya edit tidak dipakai menghapus asal-usul.
  */
 @Composable
-fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
+fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBack: () -> Unit) {
     val context = LocalContext.current
     val item = vm.editorItem
     if (item == null) {
@@ -513,7 +513,8 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                                     onCommit = { commit(state.copy(adj = state.adj.copy(colorGrade = it))) },
                                 ) else AdjustPanel(
                                     group = AdjustmentGroup.Tone,
-                                    onAutoTune = bitmap?.takeIf { !saving && !closing }?.let { source ->
+                                    showAutoTune = smartEditorSuggestions,
+                                    onAutoTune = bitmap?.takeIf { smartEditorSuggestions && !saving && !closing }?.let { source ->
                                         {
                                             val tiny = Bitmap.createScaledBitmap(source, 32, 32, true)
                                             try {
@@ -559,6 +560,7 @@ fun EditorScreen(vm: RayaViewModel, onBack: () -> Unit) {
                             EditorTab.Preset -> panelState.SaveableStateProvider("presets") {
                                 FiltersPanel(
                                     bitmap = bitmap,
+                                    smartEditorSuggestions = smartEditorSuggestions,
                                     adj = state.adj,
                                     shelf = shelf,
                                     onToggleFavorite = { id -> shelf = shelfStore.toggleFavorite(id) },
@@ -1460,6 +1462,7 @@ private fun AdjustPanel(
     onCommit: (EditAdjustments) -> Unit,
     onPickNeutral: () -> Unit,
     onAutoTune: (() -> Unit)?,
+    showAutoTune: Boolean = false,
 ) {
     var toolName by rememberSaveable(group) { mutableStateOf(group.tools.first().name) }
     val active = group.tools.firstOrNull { it.name == toolName } ?: group.tools.first()
@@ -1468,7 +1471,7 @@ private fun AdjustPanel(
         contentPadding = PaddingValues(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        if (group == AdjustmentGroup.Tone) item("auto-tone") {
+        if (showAutoTune && group == AdjustmentGroup.Tone) item("auto-tone") {
             Column(
                 Modifier.width(66.dp).height(50.dp).selectable(
                     selected = false, enabled = onAutoTune != null, role = Role.Button,
@@ -1868,19 +1871,25 @@ private fun AdjustmentGlyph(tool: AdjustmentTool, tint: Color) {
 @Composable
 private fun FiltersPanel(
     bitmap: Bitmap?,
+    smartEditorSuggestions: Boolean,
     adj: EditAdjustments,
     shelf: PresetShelf,
     onToggleFavorite: (String) -> Unit,
     onStrength: () -> Unit,
     onSelect: (FilmFilter?, Float) -> Unit,
 ) {
-    val primary = remember { listOf(PRESET_SUGGESTED, PRESET_FAVORITES, PRESET_RECENT) }
+    val primary = remember(smartEditorSuggestions) {
+        if (smartEditorSuggestions) listOf(PRESET_SUGGESTED, PRESET_FAVORITES, PRESET_RECENT)
+        else listOf(PRESET_FAVORITES, PRESET_RECENT)
+    }
     var savedFamily by rememberSaveable { mutableStateOf(PRESET_ALL) }
     val family = normalizedPresetFamily(savedFamily)
+        .takeUnless { !smartEditorSuggestions && it == PRESET_SUGGESTED } ?: PRESET_ALL
     var familyMenu by remember { mutableStateOf(false) }
     var targetPreset by rememberSaveable { mutableStateOf<String?>(null) }
-    val suggested by produceState<List<SmartLookRecommendation>?>(null, bitmap) {
+    val suggested by produceState<List<SmartLookRecommendation>?>(null, bitmap, smartEditorSuggestions) {
         value = null
+        if (!smartEditorSuggestions) return@produceState
         val source = bitmap ?: return@produceState
         value = withContext(Dispatchers.Default) {
             val tiny = Bitmap.createScaledBitmap(source, 24, 24, true)

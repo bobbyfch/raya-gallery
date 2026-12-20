@@ -1,6 +1,10 @@
 package com.limaraya.raya.feature.settings
 
 import androidx.compose.foundation.horizontalScroll
+import com.limaraya.raya.data.AppLock
+import com.limaraya.raya.data.GalleryLockMethod
+import com.limaraya.raya.data.authenticateGalleryDevice
+import com.limaraya.raya.data.hasDeviceScreenLock
 import com.limaraya.raya.data.t
 
 import android.content.Intent
@@ -93,6 +97,7 @@ import coil3.SingletonImageLoader
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.AccentMode
+import com.limaraya.raya.data.FontMode
 import com.limaraya.raya.data.accentSeedArgb
 import com.limaraya.raya.data.DateHeaderStyle
 import com.limaraya.raya.data.DoubleTapAction
@@ -165,25 +170,31 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     var shareOverride by remember { mutableStateOf<ShareMode?>(null) }
     val s = settingsOverride ?: prefs.settings
     val context = LocalContext.current
-    val deviceProfile = remember {
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val systemReduceMotion = com.limaraya.raya.ui.theme.rememberReducedMotion()
+    val deviceProfile = remember(context, configuration.screenWidthDp, configuration.fontScale, systemReduceMotion) {
         val am = context.getSystemService(android.app.ActivityManager::class.java)
         val mem = android.app.ActivityManager.MemoryInfo()
         am?.getMemoryInfo(mem)
-        val display = context.resources.displayMetrics
         DeviceProfile(
             ramGb = mem.totalMem / 1_073_741_824.0,
             refreshHz = runCatching {
                 (context as? android.app.Activity)?.windowManager
                     ?.defaultDisplay?.refreshRate ?: 60f
             }.getOrDefault(60f),
-            densityDpi = display.densityDpi,
+            screenWidthDp = configuration.screenWidthDp,
+            lowRamDevice = am?.isLowRamDevice ?: true,
+            reduceMotion = systemReduceMotion,
+            systemFontScale = configuration.fontScale,
+            touchExploration = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+                ?.isTouchExplorationEnabled == true,
             freeStorageGb = runCatching {
                 android.os.StatFs(context.filesDir.path).availableBytes /
                     1_073_741_824.0
             }.getOrDefault(0.0),
         )
     }
-    val recommended = remember(s.language, deviceProfile) {
+    val recommended = remember(s.language, s.fontScale, s.largeTouchTargets, deviceProfile) {
         recommendedSettings(s, deviceProfile)
     }
     val recommendedToggles = mapOf(
@@ -196,13 +207,27 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         "hapus-gps" to recommended.stripGps,
         "hapus-exif" to recommended.stripDeviceExif,
         "hapus-xmp" to recommended.stripXmpIptc,
-        "hapus-label-ai" to recommended.stripAiLabel,
         "nama-netral" to recommended.stripFileName,
         "autoplay-video" to recommended.autoplayVideo,
         "ulang-video" to recommended.loopVideo,
         "haptic" to recommended.haptics,
         "filmstrip" to recommended.showFilmstrip,
-        "motif-bunga" to recommended.showMotif,
+        "target-sentuh" to recommended.largeTouchTargets,
+        "panel-info" to recommended.infoPanelDefault,
+        "video-senyap" to recommended.muteVideoStart,
+        "pip-otomatis" to recommended.autoPip,
+        "editor-suggestions" to recommended.smartEditorSuggestions,
+        "gestur-volume" to recommended.gestureVolume,
+        "gestur-kecerahan" to recommended.gestureBrightness,
+        "layar-menyala" to recommended.keepScreenOnVideo,
+        "peringatan-gps-asli" to recommended.warnShareOriginalGps,
+        "blokir-ss-vault" to recommended.blockScreenshotVault,
+        "sembunyi-pencarian" to recommended.hideHiddenFromSearch,
+        "album-pintar" to recommended.showSmartAlbums,
+        "pinch-bulan" to recommended.groupByMonthPinchOut,
+        "konfirmasi-hapus" to recommended.confirmMoveToTrash,
+        "sisa-hari-sampah" to recommended.trashShowDaysLeft,
+        "cek-update-otomatis" to recommended.updateAutoCheck,
         "simpan-riwayat" to recommended.saveSearchHistory,
         "pencarian-lentur" to recommended.fuzzySearch,
     )
@@ -295,7 +320,9 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             } else {
                 // Kunci app sengaja tidak diubah dari file: mengaktifkan kunci
                 // tanpa PIN Vault bisa mengunci pemiliknya sendiri.
-                val nextSettings = imported.settings.copy(appLock = s.appLock)
+                val nextSettings = imported.settings.copy(
+                    appLock = s.appLock, galleryLockMethod = s.galleryLockMethod, autoLockMinutes = s.autoLockMinutes,
+                )
                 settingsOverride = nextSettings
                 vm.updateSettings { nextSettings }
                 imported.themeMode?.let { mode ->
@@ -399,6 +426,11 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     ) = RowDef(id, title, keywords, desc ?: "") {
         val suggested = when (id) {
             "amanplus-kualitas" -> recommended.amanPlusQuality.toFloat()
+            "zoom-maks" -> recommended.maxZoom
+            "sudut-thumbnail" -> recommended.thumbCornerDp.toFloat()
+            "jarak-thumbnail" -> recommended.thumbSpacingDp.toFloat()
+            "sensitivitas-swipe" -> recommended.swipeDownSensitivity
+            "intensitas-haptic" -> recommended.hapticIntensity.toFloat()
             else -> null
         }?.takeIf { enabled && it != value && it in range }
         val recommendation = suggested?.let { target -> SettingRecommendation(format(target)) { onCommit(target) } }
@@ -420,6 +452,12 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 "gerak-antarmuka", "kurangi-gerak" -> candidate == recommended.motion
                 "amanplus-sisi" -> candidate == recommended.amanPlusMaxSide
                 "batas-cache" -> candidate == recommended.thumbCacheLimitMb
+                "kepala-tanggal" -> candidate == recommended.dateHeader
+                "ketuk-dua-kali" -> candidate == recommended.doubleTapAction
+                "jeda-slideshow" -> candidate == recommended.slideshowSeconds
+                "lompatan-seek" -> candidate == recommended.seekStepSeconds
+                "amanplus-format" -> candidate == recommended.amanPlusFormat
+                "mode-sampah" -> candidate == recommended.deleteBehavior
                 else -> false
             }
         }
@@ -441,7 +479,12 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         onSelect: (T) -> Unit,
     ) = RowDef(id, title, keywords, desc ?: "") {
         val suggested = options.firstOrNull { (candidate, _) ->
-            id == "kolom-album" && candidate != selected && candidate == recommended.albumColumns
+            candidate != selected && when (id) {
+                "kolom-album" -> candidate == recommended.albumColumns
+                "kolom-timeline" -> candidate == if (deviceProfile.screenWidthDp >= 600) 5 else if (deviceProfile.screenWidthDp < 340) 2 else 3
+                "layout-grid" -> candidate == recommended.gridLayout
+                else -> false
+            }
         }
         val recommendation = suggested?.let { (target, label) -> SettingRecommendation(label) { onSelect(target) } }
         if (id in setOf("tema", "kolom-timeline", "kolom-album", "layout-grid")) {
@@ -510,10 +553,19 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 RowDef("tema", t("Theme", "Tema"), "tema gelap terang sistem amoled dark light oled") {
                     ThemePreviewCarousel(effTheme, onSelect = { setTheme(it) })
                 },
+                choiceRow(
+                    id = "jenis-huruf",
+                    title = t("Font family", "Jenis huruf"),
+                    keywords = "font typography tipografi manrope dm sans sistem",
+                    desc = t("Limaraya uses Manrope for headings and DM Sans for text.", "Limaraya memakai Manrope untuk judul dan DM Sans untuk teks."),
+                    options = FontMode.entries.map { it to it.label },
+                    selected = s.fontMode,
+                    onSelect = { mode -> upd { it.copy(fontMode = mode) } },
+                ),
                 RowDef(
                     "aksen",
                     t("Accent color", "Aksen warna"),
-                    "aksen warna material you biru limaraya burgundy olive ungu oranye kustom hue palet",
+                    "aksen warna material you biru limaraya monokrom monochrome hitam putih kustom palet",
                 ) {
                     AccentRow(
                         selected = effAccent,
@@ -751,6 +803,18 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     "picture in picture pip jendela kecil melayang video",
                     t("Video continues in a small window when you leave Raya.", "Video lanjut di jendela kecil saat kamu keluar dari Raya."), s.autoPip,
                 ) { v -> upd { it.copy(autoPip = v) } },
+                switchRow(
+                    "photo-hdr", t("HDR photo display", "Tampilan foto HDR"),
+                    "photo foto hdr sdr ultra",
+                    t("Show original HDR when your device supports it.", "Tampilkan HDR asli jika didukung perangkat."),
+                    s.photoHdr,
+                ) { v -> upd { it.copy(photoHdr = v) } },
+                switchRow(
+                    "editor-suggestions", t("Editor suggestions", "Saran editor"),
+                    "editor suggestions auto filter enhance saran otomatis",
+                    t("Suggest filters and gentle adjustments on this device.", "Sarankan filter dan koreksi ringan di perangkat ini."),
+                    s.smartEditorSuggestions,
+                ) { v -> upd { it.copy(smartEditorSuggestions = v) } },
                 choiceRow(
                     id = "lompatan-seek",
                     title = t("Video seek step", "Lompatan seek video"),
@@ -783,8 +847,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             title = t("Privacy & sharing", "Privasi & berbagi"),
             subtitle = t("Safe Share, app lock, and screenshots", "Share Aman, kunci app, dan tangkapan layar"),
             icon = R.drawable.ic_shield,
-            resetNote = t("Share mode, trace cleaning, app lock, and screenshot ", "Mode bagikan, pembersihan jejak, kunci app, dan blokir ") +
-                t("blocking return to defaults (Safe mode).", "tangkapan layar kembali ke bawaan (mode Aman)."),
+            resetNote = t("Sharing returns to Safe mode. Raya lock stays unchanged.", "Berbagi kembali ke mode Aman. Kunci Raya tidak berubah."),
             onReset = {
                 upd { it.resetSection(SettingsSection.Privasi) }
                 setShare(ShareMode.Aman)
@@ -870,16 +933,19 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     t("Warn before sending an original file that carries location.", "Ingatkan sebelum mengirim file asli yang membawa lokasi."),
                     s.warnShareOriginalGps,
                 ) { v -> upd { it.copy(warnShareOriginalGps = v) } },
-                switchRow(
-                    "kunci-app", t("App lock", "Kunci app"),
-                    "kunci app lock pin vault keamanan buka",
-                    t("The PIN is set in Vault, not on this screen. ", "PIN diatur lewat Vault, bukan di layar ini. ") +
-                        t("Turn it on here, then set the PIN in Vault.", "Aktifkan di sini, lalu atur PIN-nya di Vault."),
-                    s.appLock,
-                ) { v ->
-                    upd { it.copy(appLock = v) }
-                    if (v) showAppLockInfo = true
-                },
+                actionRow(
+                    id = "kunci-app",
+                    title = t("Raya lock", "Kunci Raya"),
+                    keywords = "security keamanan app lock fingerprint biometrik pin vault",
+                    desc = if (!s.appLock) t("Off. Vault has its own lock.", "Mati. Vault punya kunci sendiri.")
+                    else when (s.galleryLockMethod) {
+                        GalleryLockMethod.Device -> t("Device screen lock", "Kunci layar perangkat")
+                        GalleryLockMethod.RayaPin -> t("Raya PIN", "PIN Raya")
+                        GalleryLockMethod.LegacyVaultPin -> t("Legacy Vault PIN", "PIN Vault lama")
+                    },
+                    buttonLabel = t("Manage", "Atur"),
+                    onClick = { showAppLockInfo = true },
+                ),
                 choiceRow(
                     id = "kunci-otomatis",
                     title = t("Auto-lock", "Kunci otomatis"),
@@ -890,7 +956,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         t("Turn on app lock first to use this.", "Aktifkan kunci app dulu untuk memakai ini.")
                     },
                     options = listOf(
-                        0 to t("Immediately", "Langsung"), 1 to t("1 min", "1 mnt"), 5 to t("5 min", "5 mnt"),
+                        0 to t("Immediately", "Langsung"), -1 to t("30 seconds", "30 detik"), 1 to t("1 min", "1 mnt"), 5 to t("5 min", "5 mnt"),
                         15 to t("15 min", "15 mnt"), 30 to t("30 min", "30 mnt"), 60 to t("60 min", "60 mnt"),
                     ),
                     selected = s.autoLockMinutes,
@@ -1610,18 +1676,12 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     }
 
     if (showAppLockInfo) {
-        AlertDialog(
-            onDismissRequest = { showAppLockInfo = false },
-            title = { Text(t("App lock is on", "Kunci app aktif")) },
-            text = {
-                Text(
-                    t("The PIN is set in Vault, not on this Settings screen. ", "PIN-nya diatur lewat Vault, bukan di layar Pengaturan ini. ") +
-                        t("Open Vault to create or change the PIN; auto-lock ", "Buka Vault untuk membuat atau mengganti PIN, lalu kunci ") +
-                        t("here decides how quickly Raya locks again.", "otomatis di sini menentukan seberapa cepat Raya mengunci lagi."),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showAppLockInfo = false }) { Text(t("Got it", "Mengerti")) }
+        GalleryLockControls(
+            settings = s,
+            onDismiss = { showAppLockInfo = false },
+            onSave = { enabled, method ->
+                upd { it.copy(appLock = enabled, galleryLockMethod = method) }
+                showAppLockInfo = false
             },
         )
     }
@@ -1694,7 +1754,7 @@ private fun settingGroups(section: SectionDef): List<Pair<String?, List<RowDef>>
     for (row in section.rows) {
         val group = when (section.id) {
             "tampilan" -> when (row.id) {
-                "bahasa", "tema", "aksen", "ikon-aplikasi" -> t("Style", "Gaya")
+                "bahasa", "tema", "aksen", "jenis-huruf", "ikon-aplikasi" -> t("Style", "Gaya")
                 "kolom-album" -> t("Album grid", "Grid album")
                 "kolom-timeline", "layout-grid", "kepala-tanggal",
                 "sudut-thumbnail", "jarak-thumbnail" -> t("Timeline grid", "Grid timeline")
@@ -2701,4 +2761,99 @@ private fun ThemePreviewCarousel(selected: ThemeMode, onSelect: (ThemeMode) -> U
             }
         }
     }
+}
+
+@Composable
+private fun GalleryLockControls(
+    settings: RayaSettings,
+    onDismiss: () -> Unit,
+    onSave: (Boolean, GalleryLockMethod) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val signal = remember { android.os.CancellationSignal() }
+    androidx.compose.runtime.DisposableEffect(signal) { onDispose { signal.cancel() } }
+    val currentCanLock = settings.appLock && (settings.galleryLockMethod != GalleryLockMethod.LegacyVaultPin ||
+        AppLock.hasPin(context))
+    var verified by remember { mutableStateOf(!currentCanLock) }
+    var creatingPin by remember { mutableStateOf(false) }
+    var pin by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    @Composable fun PinBox(value: String, label: String, update: (String) -> Unit) {
+        androidx.compose.material3.OutlinedTextField(
+            value = value, onValueChange = { update(it.filter { c -> c in '0'..'9' }.take(12)) },
+            label = { Text(label) }, singleLine = true,
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    fun authenticateDevice(after: () -> Unit) =
+        authenticateGalleryDevice(context, signal, after) { error = it.toString() }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(t("Raya lock", "Kunci Raya")) },
+        text = {
+            Column {
+                if (!verified) {
+                    if (settings.galleryLockMethod != GalleryLockMethod.Device) {
+                        PinBox(pin, if (settings.galleryLockMethod == GalleryLockMethod.RayaPin)
+                            t("Raya PIN", "PIN Raya") else t("Existing Vault PIN", "PIN Vault lama")) { pin = it }
+                    } else Text(t("Confirm your device lock to make changes.", "Konfirmasi kunci perangkat untuk mengubah pengaturan."))
+                } else if (creatingPin) {
+                    PinBox(pin, t("New Raya PIN (6–12 digits)", "PIN Raya baru (6–12 angka)")) { pin = it }
+                    PinBox(confirmation, t("Confirm PIN", "Konfirmasi PIN")) { confirmation = it }
+                } else {
+                    Text(t("This locks Raya, not other gallery apps or the Vault.", "Ini mengunci Raya, bukan aplikasi galeri lain atau Vault."))
+                    TextButton(enabled = context.hasDeviceScreenLock(), onClick = {
+                        authenticateDevice { onSave(true, GalleryLockMethod.Device) }
+                    }) { Text(t("Use device lock", "Pakai kunci perangkat")) }
+                    TextButton(onClick = { creatingPin = true; pin = ""; error = null }) {
+                        Text(t("Use a separate Raya PIN", "Pakai PIN Raya terpisah"))
+                    }
+                    if (settings.appLock) TextButton(onClick = { onSave(false, settings.galleryLockMethod) }) {
+                        Text(t("Turn off Raya lock", "Matikan Kunci Raya"))
+                    }
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            if (!verified) TextButton(enabled = !busy, onClick = {
+                if (settings.galleryLockMethod == GalleryLockMethod.Device) {
+                    authenticateDevice { verified = true; error = null }
+                } else if (pin.length >= 4) {
+                    val entered = pin
+                    pin = ""
+                    busy = true
+                    scope.launch {
+                        val valid = withContext(Dispatchers.IO) {
+                            AppLock.verifyPin(context, entered, gallery = settings.galleryLockMethod == GalleryLockMethod.RayaPin)
+                        }
+                        busy = false
+                        if (valid) { verified = true; error = null } else {
+                            error = t("PIN didn't match or is temporarily locked.", "PIN tidak cocok atau sedang dikunci sementara.")
+                        }
+                    }
+                }
+            }) { Text(t("Verify", "Verifikasi")) }
+            else if (creatingPin) TextButton(enabled = !busy && pin.length >= 6 && pin == confirmation, onClick = {
+                val entered = pin
+                busy = true
+                scope.launch {
+                    val saved = withContext(Dispatchers.IO) { AppLock.setPin(context, entered, gallery = true) }
+                    busy = false
+                    if (saved) onSave(true, GalleryLockMethod.RayaPin)
+                    else error = t("Couldn't save the PIN.", "PIN tidak bisa disimpan.")
+                }
+            }) { Text(t("Save PIN", "Simpan PIN")) }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = onDismiss) { Text(t("Cancel", "Batal")) }
+        },
+    )
 }

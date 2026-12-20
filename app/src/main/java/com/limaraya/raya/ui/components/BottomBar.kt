@@ -552,10 +552,9 @@ private fun DockedActionBar(
     highContrast: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
     Box(
         modifier.fillMaxWidth()
-            .background(if (highContrast) colors.background else colors.surfaceContainer)
+            .galleryChrome(top = false, highContrast = highContrast)
             .navigationBarsPadding(),
     ) {
         Box(Modifier.fillMaxWidth().height(height).padding(horizontal = 8.dp, vertical = 4.dp)) {

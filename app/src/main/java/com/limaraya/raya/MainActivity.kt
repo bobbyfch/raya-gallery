@@ -3,6 +3,7 @@ package com.limaraya.raya
 import android.Manifest
 import android.app.PictureInPictureParams
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -42,6 +43,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -56,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -86,6 +89,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.limaraya.raya.data.AppLock
+import com.limaraya.raya.data.GalleryLockMethod
+import com.limaraya.raya.data.authenticateGalleryDevice
+import com.limaraya.raya.data.IncomingMedia
+import com.limaraya.raya.data.incomingMedia
+import com.limaraya.raya.data.resolve
+import com.limaraya.raya.data.saveIncomingCopies
 import com.limaraya.raya.ui.components.RayaWelcomeHeader
 import com.limaraya.raya.ui.components.UpdateDialog
 import com.limaraya.raya.data.shouldAutoCheck
@@ -192,16 +201,12 @@ private fun routeTransition(
 class MainActivity : ComponentActivity() {
 
     private var viewModelRef: RayaViewModel? = null
-    private var pendingViewUri: android.net.Uri? = null
-    private var pendingViewMime: String? = null
+    private var pendingMedia by mutableStateOf<IncomingMedia?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        if (intent?.action == android.content.Intent.ACTION_VIEW) {
-            pendingViewUri = intent.data
-            pendingViewMime = intent.type
-        }
+        if (savedInstanceState == null) pendingMedia = intent?.let(::incomingMedia)
         enableEdgeToEdge()
         setContent {
             val vm: RayaViewModel = viewModel()
@@ -213,16 +218,22 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
-                    RayaApp(vm, pendingViewUri, pendingViewMime)
+                    RayaApp(vm, pendingMedia) { request -> if (pendingMedia === request) pendingMedia = null }
                 }
             }
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingMedia = incomingMedia(intent)
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         // Video yang sedang diputar lanjut sebagai PiP saat keluar app.
-        if (viewModelRef?.prefs?.value?.settings?.autoPip == false) return
+        if (viewModelRef?.prefs?.value?.settings?.let { !it.autoPip || it.appLock } != false) return
         val video = viewModelRef?.pipVideo ?: return
         runCatching {
             enterPictureInPictureMode(
@@ -272,7 +283,11 @@ private fun mediaAccess(context: Context): MediaAccess = resolveMediaAccess(
 
 
 @Composable
-private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMime: String? = null) {
+private fun RayaApp(
+    vm: RayaViewModel,
+    incoming: IncomingMedia?,
+    onIncomingHandled: (IncomingMedia) -> Unit,
+) {
     val context = LocalContext.current
     val activity = context as ComponentActivity
     var access by remember { mutableStateOf(mediaAccess(context)) }
@@ -309,6 +324,9 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
     }
 
     val prefs by vm.prefs.collectAsState()
+    val storedPrefs by remember(context) { PrefsStore(context.applicationContext).prefs }
+        .collectAsState(initial = null)
+    val lockSettings = storedPrefs?.settings
     var updateInfo by remember { mutableStateOf<ReleaseInfo?>(null) }
     LaunchedEffect(prefs.settings.updateAutoCheck, prefs.settings.updateChannel) {
         val savedUpdate = PrefsStore(context.applicationContext).prefs.first().settings
@@ -325,8 +343,8 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
     }
     var unlocked by remember { mutableStateOf(false) }
     var lastPauseAt by remember { mutableStateOf(0L) }
-    DisposableEffect(activity, prefs.settings.blockScreenshotApp) {
-        if (prefs.settings.blockScreenshotApp) {
+    DisposableEffect(activity, lockSettings?.blockScreenshotApp, lockSettings?.appLock) {
+        if (lockSettings == null || lockSettings.blockScreenshotApp || lockSettings.appLock) {
             activity.window.addFlags(
                 android.view.WindowManager.LayoutParams.FLAG_SECURE,
             )
@@ -341,16 +359,19 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
     // rememberUpdatedState: menangkap `prefs` langsung membekukan nilai
     // komposisi pertama (appLock/autoLock hasil ubahan pengguna tidak
     // pernah terlihat observer, kunci otomatis tidak pernah jalan).
-    val latestPrefs by rememberUpdatedState(prefs)
+    val latestLockSettings by rememberUpdatedState(lockSettings)
     DisposableEffect(activity) {
         val lockObserver = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE ->
-                    lastPauseAt = System.currentTimeMillis()
+                Lifecycle.Event.ON_STOP -> {
+                    lastPauseAt = android.os.SystemClock.elapsedRealtime()
+                    if (latestLockSettings?.appLock == true && latestLockSettings?.autoLockMinutes == 0) unlocked = false
+                }
                 Lifecycle.Event.ON_RESUME -> {
-                    val timeoutMs = latestPrefs.settings.autoLockMinutes * 60_000L
-                    if (latestPrefs.settings.appLock && lastPauseAt > 0 &&
-                        System.currentTimeMillis() - lastPauseAt > timeoutMs
+                    val timeoutMinutes = latestLockSettings?.autoLockMinutes ?: 0
+                    val timeoutMs = if (timeoutMinutes == -1) 30_000L else timeoutMinutes * 60_000L
+                    if (latestLockSettings?.appLock == true && lastPauseAt > 0 &&
+                        android.os.SystemClock.elapsedRealtime() - lastPauseAt >= timeoutMs
                     ) {
                         unlocked = false
                     }
@@ -361,8 +382,11 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
         activity.lifecycle.addObserver(lockObserver)
         onDispose { activity.lifecycle.removeObserver(lockObserver) }
     }
-    if (prefs.settings.appLock && AppLock.hasPin(context) && !unlocked) {
-        AppLockScreen(onUnlocked = { unlocked = true })
+    if (lockSettings == null) return
+    if (lockSettings.appLock && !unlocked &&
+        (lockSettings.galleryLockMethod != GalleryLockMethod.LegacyVaultPin || AppLock.hasPin(context))
+    ) {
+        AppLockScreen(lockSettings.galleryLockMethod, onUnlocked = { unlocked = true })
         return
     }
 
@@ -370,7 +394,86 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
         UpdateDialog(info) { updateInfo = null }
     }
 
-    if (access == MediaAccess.None) {
+    fun openViewer(list: List<MediaItem>, item: MediaItem) {
+        vm.clearSelection()
+        vm.openViewer(list, item)
+        backStack.add(Route.Viewer)
+    }
+
+    var received by remember { mutableStateOf<List<MediaItem>?>(null) }
+    var receivedFailed by remember { mutableStateOf(0) }
+    var receivedMessage by remember { mutableStateOf<String?>(null) }
+    var savingReceived by remember { mutableStateOf(false) }
+    val incomingScope = rememberCoroutineScope()
+    LaunchedEffect(incoming) {
+        val request = incoming ?: return@LaunchedEffect
+        val files = request.resolve(context)
+        received = null
+        receivedFailed = (request.uris.size - files.size).coerceAtLeast(0)
+        if (files.isEmpty()) {
+            receivedMessage = t("Raya couldn't read the shared media.", "Raya tidak bisa membaca media kiriman ini.")
+        } else if (request.isShare) {
+            received = files
+        } else {
+            openViewer(files.take(1), files.first())
+        }
+        onIncomingHandled(request)
+    }
+    received?.let { files ->
+        fun showReceived(edit: Boolean) {
+            received = null
+            openViewer(files, files.first())
+            if (edit) {
+                vm.openEditor(files.first())
+                backStack.add(Route.Editor)
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { if (!savingReceived) received = null },
+            title = { Text(t("Open in Raya", "Buka di Raya")) },
+            text = {
+                val count = files.size
+                Text(
+                    t("$count files. Nothing is saved unless you choose Save copy.",
+                        "$count file. Tidak ada yang disimpan kecuali kamu memilih Simpan salinan.") +
+                        if (receivedFailed > 0) t(" Some files couldn't be read.", " Sebagian file tidak bisa dibaca.") else "",
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = !savingReceived, onClick = { showReceived(false) }) { Text(t("View", "Lihat")) }
+            },
+            dismissButton = {
+                Row {
+                    if (files.size == 1 && !files.first().isVideo) {
+                        TextButton(enabled = !savingReceived, onClick = { showReceived(true) }) { Text(t("Edit", "Edit")) }
+                    }
+                    TextButton(enabled = !savingReceived, onClick = {
+                        savingReceived = true
+                        incomingScope.launch {
+                            try {
+                                val count = saveIncomingCopies(context, files)
+                                received = null
+                                if (count > 0 && access != MediaAccess.None) vm.reload()
+                                receivedMessage = t("$count of ${files.size} copies saved.", "$count dari ${files.size} salinan disimpan.")
+                            } finally {
+                                savingReceived = false
+                            }
+                        }
+                    }) { Text(if (savingReceived) t("Saving…", "Menyimpan…") else t("Save copy", "Simpan salinan")) }
+                }
+            },
+        )
+    }
+    receivedMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { receivedMessage = null },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { receivedMessage = null }) { Text(t("OK", "Oke")) } },
+        )
+    }
+
+    val externalViewer = Route.Viewer in backStack || Route.Editor in backStack
+    if (access == MediaAccess.None && !externalViewer) {
         PermissionScreen(
             askedOnce = askedOnce,
             onRequest = {
@@ -380,12 +483,6 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
             onOpenSettings = { openAppSettings(context) },
         )
         return
-    }
-
-    fun openViewer(list: List<MediaItem>, item: MediaItem) {
-        vm.clearSelection()
-        vm.openViewer(list, item)
-        backStack.add(Route.Viewer)
     }
 
     fun openSlideshow(list: List<MediaItem>) {
@@ -482,36 +579,6 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
         return state.copy(actions = state.actions + extra)
     }
     val libraryLoading by vm.loading.collectAsState()
-    var viewHandled by remember { mutableStateOf(false) }
-    LaunchedEffect(viewUri, allItems, libraryLoading) {
-        if (viewUri != null && viewUri.scheme == "content" && !viewHandled && !libraryLoading) {
-            viewHandled = true
-            val found = allItems.firstOrNull { it.uri == viewUri }
-            if (found != null) {
-                // Opening one URI explicitly must not expose neighboring private library items.
-                openViewer(listOf(found), found)
-            } else {
-                val mime = viewMime ?: "image/*"
-                val external = MediaItem(
-                    id = 0L,
-                    uri = viewUri,
-                    name = viewUri.lastPathSegment ?: "Media",
-                    dateAddedSec = 0L,
-                    dateTakenMs = 0L,
-                    sizeBytes = 0L,
-                    width = 0,
-                    height = 0,
-                    durationMs = 0L,
-                    bucketId = 0L,
-                    bucketName = t("From another app", "Dari aplikasi lain"),
-                    mimeType = mime,
-                    isVideo = mime.startsWith("video/"),
-                )
-                openViewer(listOf(external), external)
-            }
-        }
-    }
-
     val motion = LocalMotionMode.current
     metadataSelection?.let { items ->
         MetadataCopiesDialog(items, prefs.settings, onDismiss = { metadataSelection = null }, onSaved = vm::reload)
@@ -861,7 +928,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             .fillMaxSize()
                             .statusBarsPadding(),
                     ) {
-                        EditorScreen(vm = vm, onBack = { pop() })
+                        EditorScreen(vm = vm, smartEditorSuggestions = prefs.settings.smartEditorSuggestions, onBack = { pop() })
                     }
                 }
                 entry<Route.Vault> {
@@ -878,7 +945,7 @@ private fun RayaApp(vm: RayaViewModel, viewUri: android.net.Uri? = null, viewMim
                             onChanged = { vm.reload() },
                             blockScreenshot = prefs.settings.blockScreenshotVault ||
                                 prefs.settings.blockScreenshotApp,
-                            keepSecureAfterExit = prefs.settings.blockScreenshotApp,
+                            keepSecureAfterExit = prefs.settings.blockScreenshotApp || prefs.settings.appLock,
                             confirmPermanentDelete =
                                 prefs.settings.confirmPermanentDelete,
                         )
@@ -1067,10 +1134,12 @@ private fun LimitedMediaNotice(onManage: () -> Unit) {
 
 
 @Composable
-private fun AppLockScreen(onUnlocked: () -> Unit) {
+private fun AppLockScreen(method: GalleryLockMethod, onUnlocked: () -> Unit) {
     val context = LocalContext.current
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    val signal = remember { android.os.CancellationSignal() }
+    DisposableEffect(signal) { onDispose { signal.cancel() } }
     Column(
         Modifier
             .fillMaxSize()
@@ -1087,11 +1156,23 @@ private fun AppLockScreen(onUnlocked: () -> Unit) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            t("Enter your vault PIN to open the gallery.", "Masukkan PIN vault untuk membuka gallery."),
+            when (method) {
+                GalleryLockMethod.Device -> t("Use your device screen lock.", "Gunakan kunci layar perangkat.")
+                GalleryLockMethod.RayaPin -> t("Enter your Raya PIN.", "Masukkan PIN Raya.")
+                GalleryLockMethod.LegacyVaultPin -> t("Enter your existing Vault PIN to open Raya.", "Masukkan PIN Vault yang lama untuk membuka Raya.")
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(20.dp))
+        if (method == GalleryLockMethod.Device) {
+            Button(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { authenticateGalleryDevice(context, signal, onUnlocked) { error = it.toString() } },
+            ) { Text(t("Unlock", "Buka kunci")) }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            return@Column
+        }
         androidx.compose.material3.OutlinedTextField(
             value = pin,
             onValueChange = { pin = it.filter { c -> c.isDigit() }.take(12) },
@@ -1112,7 +1193,7 @@ private fun AppLockScreen(onUnlocked: () -> Unit) {
         Button(
             enabled = pin.length >= 4,
             onClick = {
-                if (AppLock.verifyPin(context, pin)) {
+                if (AppLock.verifyPin(context, pin, gallery = method == GalleryLockMethod.RayaPin)) {
                     onUnlocked()
                 } else {
                     error = t("Wrong PIN. Try again.", "PIN salah. Coba lagi.")
