@@ -32,11 +32,15 @@ enum class ThemeMode {
  */
 enum class AccentMode {
     MaterialYou, Samudra, Rimba, Senja, Anggrek, Delima, Kunyit,
-    Toska, Arang, Kustom, Monokrom;
+    Toska, Arang, MerahMuda, Indigo, BiruMalam, Kustom, Monokrom;
 
     val label: String
         get() = when (this) {
             MaterialYou -> "Material You"
+            Samudra -> t("Limaraya blue", "Biru Limaraya")
+            Kunyit -> t("Gold", "Emas")
+            MerahMuda -> t("Pink", "Merah muda")
+            BiruMalam -> t("Midnight blue", "Biru malam")
             Kustom -> t("Custom", "Kustom")
             Monokrom -> t("Monochrome", "Monokrom")
             else -> name
@@ -45,10 +49,13 @@ enum class AccentMode {
     /** Arti nama untuk subjudul; kosong untuk Material You/Kustom. */
     val meaning: String
         get() = when (this) {
-            Samudra -> t("ocean blue", "biru samudra")
+            Samudra -> t("clear blue", "biru cerah")
             Rimba -> t("jungle green", "hijau rimba")
             Senja -> t("dusk orange", "oranye senja")
             Anggrek -> t("orchid purple", "ungu anggrek")
+            MerahMuda -> t("rose pink", "merah muda mawar")
+            Indigo -> t("blue violet", "ungu kebiruan")
+            BiruMalam -> t("deep blue", "biru malam")
             Delima -> t("pomegranate red", "merah delima")
             Kunyit -> t("turmeric gold", "emas kunyit")
             Toska -> t("teal", "hijau toska")
@@ -155,14 +162,17 @@ fun isDarkTheme(mode: ThemeMode, systemDark: Boolean): Boolean = when (mode) {
  */
 fun accentSeedArgb(mode: AccentMode, customArgb: Long): Long? = when (mode) {
     AccentMode.MaterialYou -> null
-    AccentMode.Samudra -> 0xFF214A8E
+    AccentMode.Samudra -> 0xFF1477EC
     AccentMode.Rimba -> 0xFF4E7A3A
-    AccentMode.Senja -> 0xFFC25E1E
-    AccentMode.Anggrek -> 0xFF7A4FA3
+    AccentMode.Senja -> 0xFFD85C4C
+    AccentMode.Anggrek -> 0xFF8E4AE5
     AccentMode.Delima -> 0xFFA02C3E
-    AccentMode.Kunyit -> 0xFFB07D10
-    AccentMode.Toska -> 0xFF14707A
-    AccentMode.Arang -> 0xFF4A4A52
+    AccentMode.Kunyit -> 0xFFCC8507
+    AccentMode.Toska -> 0xFF008C80
+    AccentMode.Arang -> 0xFF5C6E87
+    AccentMode.MerahMuda -> 0xFFD73D78
+    AccentMode.Indigo -> 0xFF6654E4
+    AccentMode.BiruMalam -> 0xFF3755BF
     AccentMode.Monokrom -> 0xFF454545
     AccentMode.Kustom -> customArgb or 0xFF000000L
 }
@@ -651,7 +661,7 @@ data class RayaPrefs(
     val pinnedBuckets: Set<Long> = emptySet(),
     val hiddenBuckets: Set<Long> = emptySet(),
     val themeMode: ThemeMode = ThemeMode.Sistem,
-    val accentMode: AccentMode = AccentMode.MaterialYou,
+    val accentMode: AccentMode = AccentMode.Samudra,
     val columns: Int = 3,
     val shareMode: ShareMode = ShareMode.Aman,
     val sortMode: SortMode = SortMode.TanggalBaru,
@@ -691,7 +701,7 @@ class PrefsStore(private val context: Context) {
             themeMode = ThemeMode.entries.firstOrNull { it.name == p[Keys.theme] }
                 ?: ThemeMode.Sistem,
             accentMode = AccentMode.fromStored(p[Keys.accent])
-                ?: AccentMode.MaterialYou,
+                ?: AccentMode.Samudra,
             columns = (p[Keys.columns] ?: 3).coerceIn(2, 6),
             shareMode = ShareMode.entries.firstOrNull { it.name == p[Keys.shareMode] }
                 ?: ShareMode.Aman,

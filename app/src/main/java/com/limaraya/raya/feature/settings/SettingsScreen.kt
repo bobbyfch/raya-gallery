@@ -17,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -543,7 +544,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             onReset = {
                 upd { it.resetSection(SettingsSection.Tampilan) }
                 setTheme(ThemeMode.Sistem)
-                setAccent(AccentMode.MaterialYou)
+                setAccent(AccentMode.Samudra)
                 setColumnsLocal(3)
             },
             rows = listOf(
@@ -564,8 +565,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     },
                 ),
                 RowDef("ikon-aplikasi", t("App icon", "Ikon aplikasi"),
-                    "icon ikon launcher app logo bunga limaraya") {
-                    LauncherIconSetting()
+                    "icon ikon launcher app logo bunga limaraya warna colorful") {
+                    LauncherIconSetting(onAccent = { setAccent(it) })
                 },
                 RowDef("tema", t("Theme", "Tema"), "tema gelap terang sistem amoled dark light oled") {
                     ThemePreviewCarousel(effTheme, effAccent, s, onSelect = { setTheme(it) })
@@ -2714,46 +2715,65 @@ private fun readTextCapped(stream: InputStream, maxBytes: Int): String {
 }
 
 @Composable
-private fun LauncherIconSetting() {
+private fun LauncherIconSetting(onAccent: (AccentMode) -> Unit) {
     val context = LocalContext.current
     var active by remember(context) { mutableStateOf(RayaLauncherIcon.current(context)) }
     var failed by remember { mutableStateOf(false) }
     val color = MaterialTheme.colorScheme
+    val pick: (RayaLauncherIcon) -> Unit = { icon ->
+        failed = active != icon && !icon.set(context)
+        active = RayaLauncherIcon.current(context)
+        if (!failed && active == icon) icon.accent?.let(onAccent)
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Text(t("App icon", "Ikon aplikasi"), style = MaterialTheme.typography.titleSmall)
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            RayaLauncherIcon.entries.forEach { icon ->
-                val selected = active == icon
-                val shape = RoundedCornerShape(16.dp)
-                Surface(
-                    modifier = Modifier.width(104.dp).clip(shape)
-                        .selectable(selected = selected, role = Role.RadioButton) {
-                            failed = !icon.set(context)
-                            active = RayaLauncherIcon.current(context)
-                        },
-                    shape = shape,
-                    color = if (selected) color.primaryContainer else color.surfaceContainerHigh,
-                ) {
-                    Column(Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        RayaLauncherArtwork(icon, Modifier.size(52.dp))
-                        Text(icon.label, style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) color.onPrimaryContainer else color.onSurface,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        if (selected) RayaIcon(R.drawable.ic_check, null, Modifier.size(14.dp),
-                            tint = color.onPrimaryContainer)
-                        else Spacer(Modifier.height(14.dp))
-                    }
+        Text(t("These icons match the app accent. You can adjust it separately.", "Seri ini menyamakan warna aksen. Aksennya tetap bisa diganti sendiri."),
+            style = MaterialTheme.typography.bodySmall, color = color.onSurfaceVariant)
+        LauncherIconCarousel(RayaLauncherIcon.entries.filter { it.accent != null }, active, pick)
+        Text(t("Colorful icons", "Ikon warna-warni"), style = MaterialTheme.typography.titleSmall)
+        Text(t("Changes the icon only.", "Hanya mengganti ikon."),
+            style = MaterialTheme.typography.bodySmall, color = color.onSurfaceVariant)
+        LauncherIconCarousel(RayaLauncherIcon.entries.filter { it.accent == null }, active, pick)
+        if (failed) Text(t("The icon could not be changed.", "Ikon gagal diganti."),
+            color = color.error, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun LauncherIconCarousel(
+    icons: List<RayaLauncherIcon>,
+    active: RayaLauncherIcon,
+    onSelect: (RayaLauncherIcon) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    LazyRow(
+        Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(icons, key = { it.name }) { icon ->
+            val selected = active == icon
+            val shape = RoundedCornerShape(16.dp)
+            Surface(
+                modifier = Modifier.width(98.dp).clip(shape)
+                    .selectable(selected = selected, role = Role.RadioButton) { onSelect(icon) },
+                shape = shape,
+                color = if (selected) colors.primaryContainer else colors.surfaceContainer,
+            ) {
+                Column(Modifier.padding(horizontal = 5.dp, vertical = 9.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    RayaLauncherArtwork(icon, Modifier.size(52.dp))
+                    Text(icon.label, style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) colors.onPrimaryContainer else colors.onSurface,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (selected) RayaIcon(R.drawable.ic_check, null, Modifier.size(14.dp),
+                        tint = colors.onPrimaryContainer)
+                    else Spacer(Modifier.height(14.dp))
                 }
             }
         }
-        if (failed) Text(t("The icon could not be changed.", "Ikon gagal diganti."),
-            color = color.error, style = MaterialTheme.typography.bodySmall)
     }
 }
 

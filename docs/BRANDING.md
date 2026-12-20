@@ -15,3 +15,9 @@ layer; no nested tile, gloss streak, or lettering.
   never use it as the launcher input.
 
 References: [Android adaptive icons](https://developer.android.com/develop/ui/compose/system/icon_design_adaptive) and [Apple app-icon guidance](https://developer.apple.com/design/human-interface-guidelines/app-icons/).
+
+## Ikon Raya
+
+**Biru Limaraya** adalah ikon bawaan Raya: lima kelopak dengan gradasi biru dan latar putih. Ikon aplikasi ini tidak mengubah logo induk Limaraya. Android menentukan bentuk luar ikon dan bisa menerapkan warna sistem.
+
+Di **Pengaturan → Tampilan → Ikon aplikasi**, seri utama juga memilih aksen warna pasangannya, tanpa mengubah mode Terang, Gelap, Sistem atau OLED. Aksen bisa diganti sendiri. Seri **Ikon warna-warni** hanya mengganti ikon. Lapisan vektor 108 dp dibuat dengan `python scripts/generate-launcher-icons.py`; tidak perlu aset raster atau paket ikon baru.
