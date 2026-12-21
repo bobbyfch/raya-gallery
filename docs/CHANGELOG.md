@@ -1,5 +1,9 @@
 # Changelog
 
+## Nightly — Tools and You
+- Tools uses aligned two-column tiles, with full-width rows for single-tool categories and narrow windows. Sorting, pins and long-press controls stay in place.
+- You gives Favorites, Vault, Archive and Trash direct access. The empty Collections state has one clear create action; automatic collection options stay available.
+
 ## Nightly — Raya Bloom
 - Momen punya judul dan filter ringkas. Navigasi dan rail memakai indikator yang sama. Atur nama dan urutan tab di Pengaturan.
 - Album tersemat, koleksi, pencarian, dan alat dipisahkan berdasarkan tugas. Vault, Sampah, dan pemeriksaan sebelum berbagi tetap punya konfirmasi masing-masing.

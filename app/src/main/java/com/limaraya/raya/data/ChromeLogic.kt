@@ -66,11 +66,11 @@ enum class ToolEntry(val group: ToolGroup) {
 
     val description: String
         get() = when (this) {
-            Collage -> t("Arrange photos in a layout", "Susun beberapa foto")
+            Collage -> t("Combine photos", "Susun beberapa foto")
             Compress -> t("Save a smaller copy", "Simpan salinan lebih kecil")
             PasteTone -> t("Apply copied edits to photos", "Terapkan edit yang disalin ke foto")
-            Cleanup -> t("Find duplicates and large files", "Cari duplikat dan file besar")
-            OrganizeFolders -> t("See suggested groups or merge folders", "Lihat saran kelompok atau gabung folder")
+            Cleanup -> t("Duplicates and large files", "Duplikat dan file besar")
+            OrganizeFolders -> t("Group or merge folders", "Kelompokkan atau gabung folder")
             PrivacyScan -> t("Check GPS and AI labels", "Cek GPS dan label AI")
         }
 }

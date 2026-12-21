@@ -76,6 +76,7 @@ import com.limaraya.raya.ui.components.CenteredGalleryBar
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.hapticType
 import com.limaraya.raya.ui.components.pressScale
+import com.limaraya.raya.ui.theme.Bloom
 
 @DrawableRes
 private fun toolIcon(tool: ToolEntry): Int = when (tool) {
@@ -181,10 +182,10 @@ fun ToolsScreen(
                 maxWidth >= 820.dp -> 3
                 else -> 2
             }
-            val tileFor: @Composable (ToolEntry) -> Unit = { entry ->
+            val tileFor: @Composable (ToolEntry, Boolean) -> Unit = { entry, wide ->
                 ToolTile(
                     entry, prefs.settings.haptics, prefs.settings.hapticIntensity,
-                    pinned = entry.name in pinned, onManage = { manage = entry },
+                    pinned = entry.name in pinned, wide = wide, onManage = { manage = entry },
                     onClick = { openTool(entry) },
                 )
             }
@@ -192,14 +193,17 @@ fun ToolsScreen(
                 columns = GridCells.Fixed(columns),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 112.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+                verticalArrangement = Arrangement.spacedBy(Bloom.step),
             ) {
                 if (pinnedTools.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "group:pinned") {
                         ToolGroupHeading(t("Pinned", "Disematkan"))
                     }
-                    items(pinnedTools, key = { it.name }, itemContent = { tileFor(it) })
+                    items(pinnedTools, key = { it.name },
+                        span = { GridItemSpan(if (pinnedTools.size == 1) maxLineSpan else 1) }) {
+                        tileFor(it, columns == 1 || pinnedTools.size == 1)
+                    }
                 }
                 if (sort == ToolSort.Category) {
                     ToolGroup.entries.forEach { group ->
@@ -208,7 +212,10 @@ fun ToolsScreen(
                             item(span = { GridItemSpan(maxLineSpan) }, key = "group:${group.name}") {
                                 ToolGroupHeading(group.label)
                             }
-                            items(tools, key = { it.name }, itemContent = { tileFor(it) })
+                            items(tools, key = { it.name },
+                                span = { GridItemSpan(if (tools.size == 1) maxLineSpan else 1) }) {
+                                tileFor(it, columns == 1 || tools.size == 1)
+                            }
                         }
                     }
                 } else {
@@ -217,7 +224,10 @@ fun ToolsScreen(
                             ToolGroupHeading(t("Other tools", "Alat lain"))
                         }
                     }
-                    items(otherTools, key = { it.name }, itemContent = { tileFor(it) })
+                    items(otherTools, key = { it.name },
+                        span = { GridItemSpan(if (otherTools.size == 1) maxLineSpan else 1) }) {
+                        tileFor(it, columns == 1 || otherTools.size == 1)
+                    }
                 }
             }
         }
@@ -286,9 +296,9 @@ fun ToolsScreen(
 @Composable
 private fun ToolGroupHeading(label: String) {
     Text(
-        label, Modifier.padding(top = 12.dp, start = 2.dp).semantics { heading() },
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurface,
+        label, Modifier.padding(top = Bloom.step).semantics { heading() },
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
@@ -299,43 +309,55 @@ private fun ToolTile(
     hapticsEnabled: Boolean,
     hapticIntensity: Int,
     pinned: Boolean,
+    wide: Boolean,
     onManage: () -> Unit,
     onClick: () -> Unit,
 ) {
     val interaction = remember(entry) { MutableInteractionSource() }
     val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(16.dp)
-
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 70.dp)
-            .pressScale(interaction, pressedScale = 0.985f)
-            .clip(shape)
-            .combinedClickable(
-                interactionSource = interaction, indication = ripple(), role = Role.Button,
-                onLongClickLabel = t("Manage tool", "Atur alat"),
-                onLongClick = onManage,
-                onClick = {
-                    if (hapticsEnabled) haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = false))
-                    onClick()
-                },
-            )
-            .padding(horizontal = 7.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(colors.surfaceContainerHigh),
-            contentAlignment = Alignment.Center,
-        ) {
-            RayaIcon(toolIcon(entry), null, Modifier.size(21.dp), tint = colors.primary)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    val shape = RoundedCornerShape(Bloom.panelRadius)
+    val tile = Modifier.fillMaxWidth().heightIn(min = if (wide) 64.dp else 112.dp)
+        .pressScale(interaction, pressedScale = 0.985f)
+        .clip(shape)
+        .background(colors.surfaceContainer)
+        .combinedClickable(
+            interactionSource = interaction, indication = ripple(), role = Role.Button,
+            onLongClickLabel = t("Manage tool", "Atur alat"),
+            onLongClick = onManage,
+            onClick = {
+                if (hapticsEnabled) haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = false))
+                onClick()
+            },
+        )
+        .padding(Bloom.compactGutter)
+    val icon: @Composable () -> Unit = {
+        RayaIcon(toolIcon(entry), null, Modifier.size(Bloom.icon), tint = colors.primary)
+    }
+    val pin: @Composable () -> Unit = {
+        if (pinned) RayaIcon(R.drawable.ic_raya_push_pin_fill, t("Pinned", "Disematkan"),
+            Modifier.size(15.dp), tint = colors.primary)
+    }
+    val copy: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(Bloom.fine)) {
             Text(entry.title, style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium, color = colors.onSurface)
+                fontWeight = FontWeight.SemiBold, color = colors.onSurface)
             Text(entry.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
-        if (pinned) RayaIcon(R.drawable.ic_raya_push_pin_fill, t("Pinned", "Disematkan"), Modifier.size(15.dp), tint = colors.primary)
+    }
+    if (wide) {
+        Row(tile, horizontalArrangement = Arrangement.spacedBy(Bloom.compactGutter),
+            verticalAlignment = Alignment.CenterVertically) {
+            icon()
+            Box(Modifier.weight(1f)) { copy() }
+            pin()
+        }
+    } else {
+        Column(tile, verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) { icon(); pin() }
+            copy()
+        }
     }
 }
 
