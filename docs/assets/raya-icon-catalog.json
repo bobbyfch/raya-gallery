@@ -9,16 +9,21 @@
     "MonoAomori",
     "Coral",
     "Ink",
+    "Color01",
     "Color02",
-    "Color06",
-    "Midnight"
+    "Color05",
+    "Color07",
+    "WhiteColor09"
   ],
+  "appearance": "system",
+  "fallback": "default light resources; launcher caching and themed icons may override",
   "variants": [
     {
       "category": "Monochrome",
       "label": "Artistic Blue",
       "id": "Blue",
       "resource": "ic_launcher",
+      "backgroundResource": "ic_launcher_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -47,13 +52,42 @@
       ],
       "default": true,
       "selectable": true,
-      "accent": "Samudra"
+      "accent": "Samudra",
+      "night": {
+        "background": [
+          "2948B8",
+          "111B42"
+        ],
+        "petals": [
+          [
+            "BAC7F4",
+            "8699E8"
+          ],
+          [
+            "B5C3F3",
+            "8699E8"
+          ],
+          [
+            "A9B8F0",
+            "8699E8"
+          ],
+          [
+            "A6B6EF",
+            "8699E8"
+          ],
+          [
+            "B3C1F2",
+            "8699E8"
+          ]
+        ]
+      }
     },
     {
       "category": "Chromatic",
       "label": "Lavender",
       "id": "ChromaticLavender",
       "resource": "ic_launcher_chromatic_lavender",
+      "backgroundResource": "ic_launcher_chromatic_lavender_background",
       "background": [
         "7B5CFF",
         "3A2BA7"
@@ -82,13 +116,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Chromatic",
       "label": "Sakura",
       "id": "ChromaticSakura",
       "resource": "ic_launcher_chromatic_sakura",
+      "backgroundResource": "ic_launcher_chromatic_sakura_background",
       "background": [
         "FF8FB3",
         "D94F8C"
@@ -117,13 +153,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Chromatic",
       "label": "Ocean",
       "id": "ChromaticOcean",
       "resource": "ic_launcher_chromatic_ocean",
+      "backgroundResource": "ic_launcher_chromatic_ocean_background",
       "background": [
         "2EC4B6",
         "0F6B7F"
@@ -152,13 +190,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Chromatic",
       "label": "Aomori",
       "id": "ChromaticAomori",
       "resource": "ic_launcher_chromatic_aomori",
+      "backgroundResource": "ic_launcher_chromatic_aomori_background",
       "background": [
         "8EDC82",
         "2E7D32"
@@ -187,13 +227,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Chromatic",
       "label": "Sunset",
       "id": "ChromaticSunset",
       "resource": "ic_launcher_chromatic_sunset",
+      "backgroundResource": "ic_launcher_chromatic_sunset_background",
       "background": [
         "FFB86B",
         "FF6A7A"
@@ -222,13 +264,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Chromatic",
       "label": "Ink",
       "id": "ChromaticInk",
       "resource": "ic_launcher_chromatic_ink",
+      "backgroundResource": "ic_launcher_chromatic_ink_background",
       "background": [
         "2B2B2B",
         "000000"
@@ -257,13 +301,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Chromatic",
       "label": "Sky",
       "id": "ChromaticSky",
       "resource": "ic_launcher_chromatic_sky",
+      "backgroundResource": "ic_launcher_chromatic_sky_background",
       "background": [
         "B6D7FF",
         "E8EDFC"
@@ -292,13 +338,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Chromatic",
       "label": "Ivory",
       "id": "ChromaticIvory",
       "resource": "ic_launcher_chromatic_ivory",
+      "backgroundResource": "ic_launcher_chromatic_ivory_background",
       "background": [
         "FFF7E6",
         "E8D7C6"
@@ -327,13 +375,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Monochrome",
       "label": "Artistic Blue",
       "id": "MonoBlue",
       "resource": "ic_launcher_mono_blue",
+      "backgroundResource": "ic_launcher_porcelain_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -362,13 +412,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Monochrome",
       "label": "Anggrek",
       "id": "Spectrum",
       "resource": "ic_launcher_spectrum",
+      "backgroundResource": "ic_launcher_spectrum_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -397,13 +449,42 @@
       ],
       "default": false,
       "selectable": true,
-      "accent": "Anggrek"
+      "accent": "Anggrek",
+      "night": {
+        "background": [
+          "7B5CFF",
+          "3A2BA7"
+        ],
+        "petals": [
+          [
+            "E3D9FF",
+            "AF9FEF"
+          ],
+          [
+            "DFD4FE",
+            "AF9FEF"
+          ],
+          [
+            "D2C6FA",
+            "AF9FEF"
+          ],
+          [
+            "CFC3F9",
+            "AF9FEF"
+          ],
+          [
+            "DCD1FD",
+            "AF9FEF"
+          ]
+        ]
+      }
     },
     {
       "category": "Monochrome",
       "label": "Sakura",
       "id": "Nebula",
       "resource": "ic_launcher_nebula",
+      "backgroundResource": "ic_launcher_nebula_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -432,13 +513,42 @@
       ],
       "default": false,
       "selectable": true,
-      "accent": "MerahMuda"
+      "accent": "MerahMuda",
+      "night": {
+        "background": [
+          "FF8FB3",
+          "D94F8C"
+        ],
+        "petals": [
+          [
+            "FFE6F0",
+            "FFBCD5"
+          ],
+          [
+            "FFE2EE",
+            "FFBCD5"
+          ],
+          [
+            "FFD8E7",
+            "FFBCD5"
+          ],
+          [
+            "FFD6E6",
+            "FFBCD5"
+          ],
+          [
+            "FFE0ED",
+            "FFBCD5"
+          ]
+        ]
+      }
     },
     {
       "category": "Monochrome",
       "label": "Toska",
       "id": "Aurora",
       "resource": "ic_launcher_aurora",
+      "backgroundResource": "ic_launcher_aurora_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -467,13 +577,42 @@
       ],
       "default": false,
       "selectable": true,
-      "accent": "Toska"
+      "accent": "Toska",
+      "night": {
+        "background": [
+          "2EC4B6",
+          "0F6B7F"
+        ],
+        "petals": [
+          [
+            "B9FBF5",
+            "75DFDB"
+          ],
+          [
+            "B3F9F3",
+            "75DFDB"
+          ],
+          [
+            "A3F2ED",
+            "75DFDB"
+          ],
+          [
+            "9FF0EB",
+            "75DFDB"
+          ],
+          [
+            "B0F7F2",
+            "75DFDB"
+          ]
+        ]
+      }
     },
     {
       "category": "Monochrome",
       "label": "Rimba",
       "id": "MonoAomori",
       "resource": "ic_launcher_mono_aomori",
+      "backgroundResource": "ic_launcher_mono_aomori_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -502,13 +641,42 @@
       ],
       "default": false,
       "selectable": true,
-      "accent": "Rimba"
+      "accent": "Rimba",
+      "night": {
+        "background": [
+          "8EDC82",
+          "2E7D32"
+        ],
+        "petals": [
+          [
+            "E7FFCA",
+            "AAF08C"
+          ],
+          [
+            "E2FEC5",
+            "AAF08C"
+          ],
+          [
+            "D3FAB6",
+            "AAF08C"
+          ],
+          [
+            "D0F9B3",
+            "AAF08C"
+          ],
+          [
+            "DFFDC2",
+            "AAF08C"
+          ]
+        ]
+      }
     },
     {
       "category": "Monochrome",
       "label": "Senja",
       "id": "Coral",
       "resource": "ic_launcher_coral",
+      "backgroundResource": "ic_launcher_coral_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -537,13 +705,42 @@
       ],
       "default": false,
       "selectable": true,
-      "accent": "Senja"
+      "accent": "Senja",
+      "night": {
+        "background": [
+          "FFB86B",
+          "FF6A7A"
+        ],
+        "petals": [
+          [
+            "FFF2D8",
+            "FFD3AA"
+          ],
+          [
+            "FFEFD4",
+            "FFD3AA"
+          ],
+          [
+            "FFE8C9",
+            "FFD3AA"
+          ],
+          [
+            "FFE6C6",
+            "FFD3AA"
+          ],
+          [
+            "FFEED2",
+            "FFD3AA"
+          ]
+        ]
+      }
     },
     {
       "category": "Monochrome",
       "label": "Ink",
       "id": "Ink",
       "resource": "ic_launcher_ink",
+      "backgroundResource": "ic_launcher_ink_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -572,13 +769,42 @@
       ],
       "default": false,
       "selectable": true,
-      "accent": "Monokrom"
+      "accent": "Monokrom",
+      "night": {
+        "background": [
+          "2B2B2B",
+          "000000"
+        ],
+        "petals": [
+          [
+            "F2F3F4",
+            "B3B8C0"
+          ],
+          [
+            "EDEEF0",
+            "B3B8C0"
+          ],
+          [
+            "DEE0E3",
+            "B3B8C0"
+          ],
+          [
+            "DADDE0",
+            "B3B8C0"
+          ],
+          [
+            "EAEBED",
+            "B3B8C0"
+          ]
+        ]
+      }
     },
     {
       "category": "Monochrome",
       "label": "Sky",
       "id": "Eclipse",
       "resource": "ic_launcher_eclipse",
+      "backgroundResource": "ic_launcher_porcelain_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -607,13 +833,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Monochrome",
       "label": "Ivory",
       "id": "Gold",
       "resource": "ic_launcher_gold",
+      "backgroundResource": "ic_launcher_porcelain_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -642,13 +870,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Midnight",
-      "label": "Midnight",
+      "label": "01",
       "id": "Midnight",
       "resource": "ic_launcher_midnight",
+      "backgroundResource": "ic_launcher_midnight_background",
       "background": [
         "2948B8",
         "101C43"
@@ -676,14 +906,16 @@
         ]
       ],
       "default": false,
-      "selectable": true,
-      "accent": "MaterialYou"
+      "selectable": false,
+      "accent": null,
+      "night": null
     },
     {
       "category": "Midnight",
       "label": "02",
       "id": "NightColor02",
       "resource": "ic_launcher_night_color02",
+      "backgroundResource": "ic_launcher_midnight_background",
       "background": [
         "2948B8",
         "101C43"
@@ -712,13 +944,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Midnight",
       "label": "03",
       "id": "NightColor03",
       "resource": "ic_launcher_night_color03",
+      "backgroundResource": "ic_launcher_midnight_background",
       "background": [
         "2948B8",
         "101C43"
@@ -747,13 +981,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Midnight",
       "label": "04",
       "id": "NightColor04",
       "resource": "ic_launcher_night_color04",
+      "backgroundResource": "ic_launcher_midnight_background",
       "background": [
         "2948B8",
         "101C43"
@@ -782,13 +1018,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Midnight",
       "label": "05",
       "id": "NightColor05",
       "resource": "ic_launcher_night_color05",
+      "backgroundResource": "ic_launcher_midnight_background",
       "background": [
         "2948B8",
         "101C43"
@@ -817,13 +1055,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Midnight",
       "label": "06",
       "id": "NightColor06",
       "resource": "ic_launcher_night_color06",
+      "backgroundResource": "ic_launcher_midnight_background",
       "background": [
         "2948B8",
         "101C43"
@@ -852,13 +1092,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Midnight",
       "label": "07",
       "id": "NightColor07",
       "resource": "ic_launcher_night_color07",
+      "backgroundResource": "ic_launcher_midnight_background",
       "background": [
         "2948B8",
         "101C43"
@@ -887,13 +1129,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Midnight",
       "label": "08",
       "id": "NightColor08",
       "resource": "ic_launcher_night_color08",
+      "backgroundResource": "ic_launcher_midnight_background",
       "background": [
         "2948B8",
         "101C43"
@@ -922,13 +1166,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Midnight",
       "label": "09",
       "id": "Color09",
       "resource": "ic_launcher_color09",
+      "backgroundResource": "ic_launcher_midnight_background",
       "background": [
         "2948B8",
         "101C43"
@@ -957,13 +1203,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Colorful",
       "label": "01",
       "id": "Color01",
       "resource": "ic_launcher_color01",
+      "backgroundResource": "ic_launcher_color01_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -991,14 +1239,43 @@
         ]
       ],
       "default": false,
-      "selectable": false,
-      "accent": null
+      "selectable": true,
+      "accent": "MaterialYou",
+      "night": {
+        "background": [
+          "2948B8",
+          "101C43"
+        ],
+        "petals": [
+          [
+            "C4E5FC",
+            "7FB8F8"
+          ],
+          [
+            "FFC4DA",
+            "F996B9"
+          ],
+          [
+            "BDA1FF",
+            "7954EC"
+          ],
+          [
+            "A8B5FF",
+            "6176E7"
+          ],
+          [
+            "E6C8F9",
+            "AC82EB"
+          ]
+        ]
+      }
     },
     {
       "category": "Colorful",
-      "label": "Pastel",
+      "label": "02",
       "id": "Color02",
       "resource": "ic_launcher_color02",
+      "backgroundResource": "ic_launcher_color02_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -1027,13 +1304,42 @@
       ],
       "default": false,
       "selectable": true,
-      "accent": "MaterialYou"
+      "accent": "MaterialYou",
+      "night": {
+        "background": [
+          "2948B8",
+          "101C43"
+        ],
+        "petals": [
+          [
+            "FFF0A8",
+            "EAC34B"
+          ],
+          [
+            "FFBAA4",
+            "F27972"
+          ],
+          [
+            "D9B5FA",
+            "9873E3"
+          ],
+          [
+            "B4DDFD",
+            "54A8E9"
+          ],
+          [
+            "C5F9D4",
+            "6DD39B"
+          ]
+        ]
+      }
     },
     {
       "category": "Colorful",
       "label": "03",
       "id": "Color03",
       "resource": "ic_launcher_color03",
+      "backgroundResource": "ic_launcher_porcelain_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -1062,13 +1368,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Colorful",
       "label": "04",
       "id": "Color04",
       "resource": "ic_launcher_color04",
+      "backgroundResource": "ic_launcher_porcelain_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -1097,13 +1405,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Colorful",
       "label": "05",
       "id": "Color05",
       "resource": "ic_launcher_color05",
+      "backgroundResource": "ic_launcher_color05_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -1131,14 +1441,43 @@
         ]
       ],
       "default": false,
-      "selectable": false,
-      "accent": null
+      "selectable": true,
+      "accent": "MaterialYou",
+      "night": {
+        "background": [
+          "2948B8",
+          "101C43"
+        ],
+        "petals": [
+          [
+            "EAD5FC",
+            "AE8CE7"
+          ],
+          [
+            "CAE7FD",
+            "6FB2E8"
+          ],
+          [
+            "B9A6FC",
+            "7763DD"
+          ],
+          [
+            "FFF6E8",
+            "D8C9B9"
+          ],
+          [
+            "FFC8DE",
+            "F09AC1"
+          ]
+        ]
+      }
     },
     {
       "category": "Colorful",
-      "label": "Pop",
+      "label": "06",
       "id": "Color06",
       "resource": "ic_launcher_color06",
+      "backgroundResource": "ic_launcher_porcelain_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -1166,14 +1505,16 @@
         ]
       ],
       "default": false,
-      "selectable": true,
-      "accent": "MaterialYou"
+      "selectable": false,
+      "accent": null,
+      "night": null
     },
     {
       "category": "Colorful",
       "label": "07",
       "id": "Color07",
       "resource": "ic_launcher_color07",
+      "backgroundResource": "ic_launcher_color07_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -1201,14 +1542,43 @@
         ]
       ],
       "default": false,
-      "selectable": false,
-      "accent": null
+      "selectable": true,
+      "accent": "MaterialYou",
+      "night": {
+        "background": [
+          "2948B8",
+          "101C43"
+        ],
+        "petals": [
+          [
+            "EFF6FC",
+            "BDD3E7"
+          ],
+          [
+            "D7D9F7",
+            "9AA7DE"
+          ],
+          [
+            "F6D2E6",
+            "DA98C0"
+          ],
+          [
+            "BBD7F4",
+            "779DD2"
+          ],
+          [
+            "C5E4FB",
+            "83B4E9"
+          ]
+        ]
+      }
     },
     {
       "category": "Colorful",
       "label": "08",
       "id": "Color08",
       "resource": "ic_launcher_color08",
+      "backgroundResource": "ic_launcher_porcelain_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -1237,13 +1607,15 @@
       ],
       "default": false,
       "selectable": false,
-      "accent": null
+      "accent": null,
+      "night": null
     },
     {
       "category": "Colorful",
       "label": "09",
       "id": "WhiteColor09",
       "resource": "ic_launcher_white_color09",
+      "backgroundResource": "ic_launcher_white_color09_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -1271,8 +1643,36 @@
         ]
       ],
       "default": false,
-      "selectable": false,
-      "accent": null
+      "selectable": true,
+      "accent": "MaterialYou",
+      "night": {
+        "background": [
+          "2948B8",
+          "101C43"
+        ],
+        "petals": [
+          [
+            "FBC5F5",
+            "D66BE4"
+          ],
+          [
+            "AAF7FF",
+            "26C9E0"
+          ],
+          [
+            "FFC6AC",
+            "F28269"
+          ],
+          [
+            "FFF1AD",
+            "F1C74D"
+          ],
+          [
+            "E9BFFA",
+            "AA6BE4"
+          ]
+        ]
+      }
     }
   ]
 }

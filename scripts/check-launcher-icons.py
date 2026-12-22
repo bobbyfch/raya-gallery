@@ -38,10 +38,10 @@ class LauncherIconsTest(unittest.TestCase):
         self.assertEqual([v['id'] for v in self.rows if v['default']],['Blue'])
         self.assertEqual(self.rows[0]['background'],['FFFFFF','F7F8FC'])
         picks = self.catalog['picker']
-        self.assertEqual(picks, ['Blue','Spectrum','Nebula','Aurora','MonoAomori','Coral','Ink','Color02','Color06','Midnight'])
+        self.assertEqual(picks, ['Blue','Spectrum','Nebula','Aurora','MonoAomori','Coral','Ink','Color01','Color02','Color05','Color07','WhiteColor09'])
         self.assertEqual({v['id'] for v in self.rows if v['selectable']},set(picks))
-        self.assertEqual(sum(v['accent']=='MaterialYou' for v in self.rows if v['selectable']),3)
-        self.assertEqual(sum(v['accent'] is not None for v in self.rows),10)
+        self.assertEqual(sum(v['accent']=='MaterialYou' for v in self.rows if v['selectable']),5)
+        self.assertEqual(sum(v['accent'] is not None for v in self.rows),12)
         expected=None
         for row,alias in zip(self.rows,self.aliases):
             with self.subTest(id=row['id']):
@@ -63,6 +63,33 @@ class LauncherIconsTest(unittest.TestCase):
                 self.assertGreaterEqual(min(coords),21)
                 self.assertLessEqual(max(coords),87)
                 self.assertTrue(all(path.get(A+'strokeColor') is None for path in paths))
+
+    def test_system_dark_qualifiers_keep_same_geometry_and_alias(self):
+        night_dir=RES/'drawable-night'
+        chosen=[v for v in self.rows if v['selectable']]
+        self.assertEqual(len(chosen),12)
+        expected=set()
+        aapt="{http://schemas.android.com/aapt}"
+        def paint(root):
+            return [(g.get(A+'startColor'),g.get(A+'endColor')) for g in root.findall('.//gradient')]
+        for v in chosen:
+            with self.subTest(icon=v['id']):
+                fg=v['resource']+'_foreground'
+                bg=v['backgroundResource']
+                for name in (fg,bg):
+                    expected.add(name+'.xml')
+                    light=ElementTree.parse(RES/'drawable'/f'{name}.xml').getroot()
+                    dark=ElementTree.parse(night_dir/f'{name}.xml').getroot()
+                    self.assertEqual([p.get(A+'pathData') for p in light.findall('path')],
+                                     [p.get(A+'pathData') for p in dark.findall('path')])
+                    self.assertNotEqual(paint(light),paint(dark))
+                bg_xml=ElementTree.parse(night_dir/f'{bg}.xml').getroot()
+                fg_xml=ElementTree.parse(night_dir/f'{fg}.xml').getroot()
+                self.assertEqual(paint(bg_xml),[tuple('#'+c for c in v['night']['background'])])
+                self.assertEqual(paint(fg_xml),[tuple('#'+c for c in pair) for pair in v['night']['petals']])
+        self.assertEqual({p.name for p in night_dir.glob('ic_launcher*.xml')},expected)
+        self.assertEqual(len(expected),24)
+        self.assertTrue(all(v['night'] is None for v in self.rows if not v['selectable']))
 
     def test_picker_accent_binding_and_legacy(self):
         section=SETTINGS.read_text().split('private fun LauncherIconSetting(')[1].split('private fun ThemePreviewCarousel')[0]

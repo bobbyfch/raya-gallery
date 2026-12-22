@@ -2704,8 +2704,11 @@ private fun LauncherIconSetting(onAccent: (AccentMode) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Text(t("App icon", "Ikon aplikasi"), style = MaterialTheme.typography.titleSmall)
-        Text(t("Signature colors match the accent. Multicolor follows your wallpaper on Android 12+; you can still choose an accent separately.",
-            "Warna khas menyelaraskan aksen. Warna-warni mengikuti wallpaper di Android 12+; aksen tetap bisa diatur sendiri."),
+        Text(t("Icon appearance follows the device light/dark mode. A launcher that ignores night resources may keep the white icon.",
+            "Tampilan ikon mengikuti mode terang/gelap HP. Launcher yang tidak mendukungnya mungkin tetap memakai ikon putih."),
+            style = MaterialTheme.typography.bodySmall, color = color.onSurfaceVariant)
+        Text(t("Signature colors match the accent. Multicolor uses Material You on Android 12+; manual accents stay available.",
+            "Warna khas menyelaraskan aksen. Warna-warni memakai Material You di Android 12+; aksen tetap bisa diatur sendiri."),
             style = MaterialTheme.typography.bodySmall, color = color.onSurfaceVariant)
         val choices = RayaLauncherIcon.curatedEntries
         if (active !in choices) {
