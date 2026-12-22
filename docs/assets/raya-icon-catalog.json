@@ -9,6 +9,7 @@
     "MonoAomori",
     "Coral",
     "Ink",
+    "Eclipse",
     "Color01",
     "Color02",
     "Color05",
@@ -804,37 +805,64 @@
       "label": "Sky",
       "id": "Eclipse",
       "resource": "ic_launcher_eclipse",
-      "backgroundResource": "ic_launcher_porcelain_background",
+      "backgroundResource": "ic_launcher_eclipse_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
       ],
       "petals": [
         [
-          "D2E5FF",
-          "5E9CEB"
+          "B2D4FB",
+          "5399E4"
         ],
         [
-          "C8DFFD",
-          "5E9CEB"
+          "AACFF9",
+          "5399E4"
         ],
         [
-          "ACCDF8",
-          "5E9CEB"
+          "93C1F4",
+          "5399E4"
         ],
         [
-          "A6C9F7",
-          "5E9CEB"
+          "8EBEF2",
+          "5399E4"
         ],
         [
-          "C3DCFC",
-          "5E9CEB"
+          "A6CCF8",
+          "5399E4"
         ]
       ],
       "default": false,
-      "selectable": false,
-      "accent": null,
-      "night": null
+      "selectable": true,
+      "accent": "Langit",
+      "night": {
+        "background": [
+          "345985",
+          "142742"
+        ],
+        "petals": [
+          [
+            "D9EDFF",
+            "81B9F1"
+          ],
+          [
+            "D1E8FE",
+            "81B9F1"
+          ],
+          [
+            "BCDCFA",
+            "81B9F1"
+          ],
+          [
+            "B7D9FA",
+            "81B9F1"
+          ],
+          [
+            "CDE6FD",
+            "81B9F1"
+          ]
+        ]
+      }
     },
     {
       "category": "Monochrome",

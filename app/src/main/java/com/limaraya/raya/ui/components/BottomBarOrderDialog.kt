@@ -1,5 +1,9 @@
 package com.limaraya.raya.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +46,8 @@ import com.limaraya.raya.data.RayaTab
 import com.limaraya.raya.data.moveTab
 import com.limaraya.raya.data.normalizeTabOrder
 import com.limaraya.raya.data.t
+import com.limaraya.raya.ui.theme.Bloom
+import com.limaraya.raya.ui.theme.LocalMotionMode
 import kotlin.math.abs
 
 @Composable
@@ -47,16 +55,24 @@ internal fun BottomBarOrderDialog(
     initialOrder: List<RayaTab>,
     onDismiss: () -> Unit,
     onSave: (List<RayaTab>) -> Unit,
+    hapticsEnabled: Boolean = false,
+    hapticIntensity: Int = 2,
 ) {
     var order by remember(initialOrder) { mutableStateOf(normalizeTabOrder(initialOrder)) }
     var draggedTab by remember { mutableStateOf<RayaTab?>(null) }
     var dragTravelPx by remember { mutableFloatStateOf(0f) }
-    fun finishDrag() {
+    var dragStartOrder by remember { mutableStateOf<List<RayaTab>?>(null) }
+    fun finishDrag(commit: Boolean) {
+        if (!commit) dragStartOrder?.let { order = it }
         draggedTab = null
         dragTravelPx = 0f
+        dragStartOrder = null
     }
-    val rowHeight = 52.dp
-    val spacing = 4.dp
+    val motion = LocalMotionMode.current
+    val haptics = LocalHapticFeedback.current
+    val textScale = LocalDensity.current.fontScale * (MaterialTheme.typography.bodyLarge.fontSize.value / 16f)
+    val rowHeight = (52 + ((textScale - 1).coerceAtLeast(0f) * 28).coerceAtMost(40f)).dp
+    val spacing = Bloom.fine
     RayaAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(t("Tab order", "Urutan tab")) },
@@ -75,12 +91,23 @@ internal fun BottomBarOrderDialog(
                     key(tab) {
                         val index = order.indexOf(tab)
                         val active = draggedTab == tab
+                        val targetY = (rowHeight + spacing) * index
+                        val currentY by animateDpAsState(
+                            targetY, if (active) snap() else motionSpec(motion), label = "orderRow",
+                        )
+                        val dragOffset by animateFloatAsState(
+                            if (active) dragTravelPx else 0f,
+                            if (active) snap() else motionSpec(motion), label = "orderRelease",
+                        )
+                        val surfaceColor by animateColorAsState(
+                            if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                            motionEffectsSpec(motion), label = "orderSurface",
+                        )
                         Surface(
                             Modifier.fillMaxWidth().height(rowHeight).zIndex(if (active) 1f else 0f)
-                                .graphicsLayer { translationY = if (active) dragTravelPx else 0f },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (active) MaterialTheme.colorScheme.secondaryContainer
-                                else MaterialTheme.colorScheme.surfaceContainer,
+                                .graphicsLayer { translationY = (currentY - targetY).toPx() + dragOffset },
+                            shape = RoundedCornerShape(Bloom.toolRadius),
+                            color = surfaceColor,
                             shadowElevation = if (active) 4.dp else 0.dp,
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -89,16 +116,18 @@ internal fun BottomBarOrderDialog(
                                         .semantics {
                                             contentDescription = t("Drag ${tab.label}", "Geser ${tab.label}")
                                         }
-                                        .pointerInput(tab) {
+                                        .pointerInput(tab, rowHeight, hapticsEnabled, hapticIntensity) {
                                             val stepPx = (rowHeight + spacing).toPx()
                                             try {
                                                 detectDragGestures(
                                                     onDragStart = {
+                                                        dragStartOrder = order
                                                         draggedTab = tab
                                                         dragTravelPx = 0f
+                                                        if (hapticsEnabled) haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = true))
                                                     },
-                                                    onDragEnd = ::finishDrag,
-                                                    onDragCancel = ::finishDrag,
+                                                    onDragEnd = { finishDrag(true) },
+                                                    onDragCancel = { finishDrag(false) },
                                                     onDrag = { change, delta ->
                                                         change.consume()
                                                         dragTravelPx += delta.y
@@ -111,11 +140,12 @@ internal fun BottomBarOrderDialog(
                                                             }
                                                             order = moveTab(order, tab, target)
                                                             dragTravelPx -= direction * stepPx
+                                                            if (hapticsEnabled) haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = false))
                                                         }
                                                     },
                                                 )
                                             } finally {
-                                                if (draggedTab == tab) finishDrag()
+                                                if (draggedTab == tab) finishDrag(false)
                                             }
                                         },
                                     contentAlignment = Alignment.Center,
@@ -130,7 +160,7 @@ internal fun BottomBarOrderDialog(
                                 Text(
                                     tab.label,
                                     Modifier.weight(1f),
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 IconButton(

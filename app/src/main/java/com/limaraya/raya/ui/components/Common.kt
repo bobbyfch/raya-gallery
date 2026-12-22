@@ -19,8 +19,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -50,11 +48,18 @@ fun RayaIcon(
  *  (LocalMotionMode sudah menggabungkan keduanya di tema). */
 fun <T> motionSpec(mode: MotionMode): FiniteAnimationSpec<T> = when (mode) {
     MotionMode.Mati -> snap()
-    MotionMode.Ringan -> tween(durationMillis = Bloom.motionFeedback)
+    MotionMode.Ringan -> snap()
     MotionMode.Penuh -> spring(
-        dampingRatio = 0.82f,
-        stiffness = Spring.StiffnessMediumLow,
+        dampingRatio = 0.90f,
+        stiffness = Spring.StiffnessMedium,
     )
+}
+
+/** Effects aren't spatial; use a bounded tween (never a bouncing alpha/color). */
+internal fun <T> motionEffectsSpec(mode: MotionMode): FiniteAnimationSpec<T> = when (mode) {
+    MotionMode.Mati -> snap()
+    MotionMode.Ringan -> tween(Bloom.motionFeedback)
+    MotionMode.Penuh -> tween(Bloom.motionStandard)
 }
 
 /**
@@ -70,7 +75,7 @@ fun Modifier.pressScale(
     val mode = LocalMotionMode.current
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && mode != MotionMode.Mati) pressedScale else 1f,
+        targetValue = if (pressed && mode == MotionMode.Penuh) pressedScale else 1f,
         animationSpec = motionSpec(mode),
         label = "pressScale",
     )
@@ -80,36 +85,21 @@ fun Modifier.pressScale(
     }
 }
 
-/** A quiet, theme-tinted version of the five-petal launcher silhouette. */
+/** Reuse the exact five-petal launcher silhouette (negative centre).
+ * The 108dp adaptive asset includes mask-safe padding; compensate only for
+ * that transparent space and keep the in-app mark theme tinted. */
 @Composable
 fun FlowerMotif(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
-    centerColor: Color = MaterialTheme.colorScheme.secondary,
     alpha: Float = 1f,
 ) {
-    Canvas(modifier) {
-        val f = size.minDimension / 66f
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val opacity = alpha.coerceIn(0f, 1f)
-        fun x(offset: Float) = cx + offset * f
-        fun y(offset: Float) = cy + offset * f
-        val petal = Path().apply {
-            moveTo(x(0f), y(-3f))
-            cubicTo(x(-7f), y(-8f), x(-12f), y(-14f), x(-11f), y(-21f))
-            cubicTo(x(-11f), y(-26.8f), x(-6f), y(-30.5f), x(0f), y(-30.5f))
-            cubicTo(x(6f), y(-30.5f), x(11f), y(-26.8f), x(11f), y(-21f))
-            cubicTo(x(12f), y(-14f), x(7f), y(-8f), x(0f), y(-3f))
-            close()
-        }
-        repeat(5) { index ->
-            rotate(index * 72f, pivot = Offset(cx, cy)) {
-                drawPath(petal, color.copy(alpha = color.alpha * opacity))
-            }
-        }
-        drawCircle(centerColor.copy(alpha = centerColor.alpha * opacity), radius = 4.8f * f, center = Offset(cx, cy))
-    }
+    Icon(
+        painter = painterResource(com.limaraya.raya.R.drawable.ic_launcher_monochrome),
+        contentDescription = null,
+        modifier = modifier.graphicsLayer { scaleX = 1.75f; scaleY = 1.75f },
+        tint = color.copy(alpha = color.alpha * alpha.coerceIn(0f, 1f)),
+    )
 }
 
 /**

@@ -96,6 +96,8 @@ private enum class FileInfoAction { Rename, MoveCopy, Today }
 internal fun InfoSheet(
     vm: RayaViewModel,
     item: MediaItem,
+    confirmedMotionPhoto: Boolean = false,
+    confirmedUltraHdr: Boolean = false,
     onDismiss: () -> Unit,
     onShare: () -> Unit,
     onEdit: (() -> Unit)?,
@@ -184,6 +186,17 @@ internal fun InfoSheet(
                     if (technical.isNotBlank()) Text(
                         technical, style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    // Evidence comes from the viewer’s actual local probe, not an extension guess.
+                    val supported = listOfNotNull(
+                        item.rawFormat?.let { "$it · RAW" },
+                        t("Motion photo", "Foto bergerak").takeIf { confirmedMotionPhoto },
+                        "Ultra HDR".takeIf { confirmedUltraHdr },
+                        t("External viewer", "Penampil eksternal").takeIf { item.needsExternalDecoder },
+                    )
+                    if (supported.isNotEmpty()) Text(
+                        supported.joinToString(" · "), style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
                 if (!item.trashed) Box {
@@ -347,6 +360,22 @@ internal fun InfoSheet(
                     if (item.rawFormat != null) {
                         InfoField(t("File type", "Jenis berkas"), "${item.rawFormat} · RAW")
                     } else if (item.mimeType.isNotBlank()) InfoField(t("File type", "Jenis berkas"), item.mimeType)
+                    if (item.needsExternalDecoder) InfoField(
+                        t("Viewing", "Penayangan"),
+                        t("This format needs an external viewer.", "Format ini memerlukan penampil eksternal."),
+                    )
+                    if (item.rawFormat != null) InfoField(
+                        t("RAW support", "Dukungan RAW"),
+                        t("Preview and editing depend on the device decoder.", "Pratinjau dan penyuntingan bergantung pada dekoder perangkat."),
+                    )
+                    if (confirmedMotionPhoto) InfoField(
+                        t("Motion photo", "Foto bergerak"),
+                        t("Embedded video confirmed", "Video tertanam terkonfirmasi"),
+                    )
+                    if (confirmedUltraHdr) InfoField(
+                        t("Ultra HDR", "Ultra HDR"),
+                        t("Gain map decoded for this display", "Gain map berhasil didekode untuk layar ini"),
+                    )
                     exif?.let { metadata ->
                         metadata.camera?.let { InfoField(t("Camera", "Kamera"), it) }
                         metadata.lens?.let { InfoField(t("Lens", "Lensa"), it) }

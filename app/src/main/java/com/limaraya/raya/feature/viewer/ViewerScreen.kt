@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -180,6 +181,7 @@ import com.limaraya.raya.ui.components.rememberMediaRequestLauncher
 import com.limaraya.raya.ui.components.setWallpaper
 import com.limaraya.raya.ui.components.trashRequest
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -205,7 +207,7 @@ fun ViewerScreen(
         pageCount = { items.size },
     )
     val scope = rememberCoroutineScope()
-    val motion = prefs.settings.motion
+    val motion = LocalMotionMode.current
     val chromeMs = when (motion) {
         MotionMode.Mati -> 0
         MotionMode.Ringan -> 105
@@ -221,6 +223,7 @@ fun ViewerScreen(
     var showShare by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var dismissOffset by remember { mutableFloatStateOf(0f) }
+    var dismissReset by remember { mutableStateOf<Job?>(null) }
     val snapshotCurrent = items[pagerState.currentPage.coerceIn(0, items.lastIndex)]
     // Nama/path/tanggal mengikuti data terbaru sesudah rename/pindah;
     // snapshot pager sendiri tetap untuk urutan halaman.
@@ -274,7 +277,12 @@ fun ViewerScreen(
     val fittedBottom = with(density) { bottomChromePx.toDp() }
     // Pindah halaman (filmstrip/geser) selalu melepas kunci zoom;
     // dulu zoomed bisa nyangkut true dan pager tidak bisa digeser.
-    LaunchedEffect(pagerState.currentPage) { zoomed = false; chromeVisible = true }
+    LaunchedEffect(pagerState.currentPage) {
+        dismissReset?.cancel()
+        dismissOffset = 0f
+        zoomed = false
+        chromeVisible = true
+    }
 
     // Preload foto tetangga pada ukuran decode viewer yang sama, supaya
     // swipe berikutnya langsung tampil tanpa decode dari nol. Video
@@ -386,8 +394,12 @@ fun ViewerScreen(
     }, forcePermanent = current.trashed)
     val deletePermanently = prefs.settings.deleteBehavior == DeleteBehavior.Permanent
 
-    val bgAlpha = (1f - (dismissOffset / 700f)).coerceIn(0.25f, 1f)
-    val contentScale = (1f - (dismissOffset / 2400f)).coerceIn(0.82f, 1f)
+    // Drag distance and thresholds are physical dp, not raw density-dependent pixels.
+    val dismissDistance = with(density) { 270.dp.toPx() }
+    val bgAlpha = (1f - dismissOffset / dismissDistance.coerceAtLeast(1f)).coerceIn(0.25f, 1f)
+    val contentScale = if (motion == MotionMode.Penuh)
+        (1f - dismissOffset / (dismissDistance * 3.2f).coerceAtLeast(1f)).coerceIn(0.82f, 1f)
+    else 1f
 
     Box(
         Modifier
@@ -426,7 +438,7 @@ fun ViewerScreen(
                 // melompat ke thumbnail), dan menempel di surface video
                 // (frame hitam). Video morph lewat poster thumbnail;
                 // zoom back fade jujur tanpa lompatan bounds.
-                val sharedEnabled = if (motion == MotionMode.Mati) {
+                val sharedEnabled = if (motion != MotionMode.Penuh) {
                     false
                 } else if (item.isVideo) {
                     videoPosterSharedElementEnabled(isSettled)
@@ -498,13 +510,16 @@ fun ViewerScreen(
                         onZoomChange = { if (isCurrent) zoomed = it },
                         onSwipeUp = { showInfo = true },
                         onDismissDrag = { delta ->
+                            dismissReset?.cancel()
                             dismissOffset = (dismissOffset + delta).coerceAtLeast(0f)
                         },
                         onDismissRelease = { velocity ->
                             val sensitivity =
                                 prefs.settings.swipeDownSensitivity.coerceAtLeast(0.2f)
-                            if (dismissOffset > 190f / sensitivity ||
-                                velocity > 900f / sensitivity
+                            val dragThreshold = with(density) { 112.dp.toPx() } / sensitivity
+                            val velocityThreshold = with(density) { 760.dp.toPx() } / sensitivity
+                            if (dismissOffset > dragThreshold ||
+                                (dismissOffset > with(density) { 24.dp.toPx() } && velocity > velocityThreshold)
                             ) {
                                 if (prefs.settings.haptics) {
                                     haptics.performHapticFeedback(
@@ -517,7 +532,8 @@ fun ViewerScreen(
                             } else if (motion == MotionMode.Mati) {
                                 dismissOffset = 0f
                             } else {
-                                scope.launch {
+                                dismissReset?.cancel()
+                                dismissReset = scope.launch {
                                     val anim = Animatable(dismissOffset)
                                     anim.animateTo(0f, motionSpec(motion)) {
                                         dismissOffset = value
@@ -852,6 +868,8 @@ fun ViewerScreen(
         InfoSheet(
             vm = vm,
             item = current,
+            confirmedMotionPhoto = motionAvailable,
+            confirmedUltraHdr = hdrPhoto != null,
             onDismiss = { showInfo = false },
             onShare = {
                 showInfo = false
@@ -1125,7 +1143,7 @@ private fun PhotoPage(
                                 // di dalam batas.
                                 val velocity =
                                     velocityTracker.calculateVelocity()
-                                if (hypot(velocity.x, velocity.y) > 240f) {
+                                if (zoomMotion == MotionMode.Penuh && hypot(velocity.x, velocity.y) > 240.dp.toPx()) {
                                     scope.launch {
                                         val target = clampOffset(
                                             offset.value + Offset(
@@ -1134,7 +1152,7 @@ private fun PhotoPage(
                                             ),
                                             scale.value,
                                         )
-                                        offset.animateTo(target, spring())
+                                        offset.animateTo(target, motionSpec(zoomMotion))
                                     }
                                 }
                             }
@@ -1952,6 +1970,8 @@ private fun VideoPage(
                     val progress = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
                     CinemaScrub(
                         progress,
+                        timestamp = t("${formatDuration(positionMs)} of ${formatDuration(durationMs)}",
+                            "${formatDuration(positionMs)} dari ${formatDuration(durationMs)}"),
                         enabled = exo != null && durationMs > 0,
                         onScrub = { fraction ->
                             scrubbing = true
@@ -2196,6 +2216,7 @@ private fun VideoControl(
 @Composable
 private fun CinemaScrub(
     progress: Float,
+    timestamp: String,
     enabled: Boolean,
     onScrub: (Float) -> Unit,
     onSeek: () -> Unit,
@@ -2212,11 +2233,12 @@ private fun CinemaScrub(
             onScrub(value)
         },
         onValueChangeFinished = onSeek,
-        modifier = modifier.height(44.dp).semantics {
+        modifier = modifier.height(48.dp).semantics {
             contentDescription = t("Playback position", "Posisi putar")
+            stateDescription = timestamp
         },
         thumb = {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(progressInk))
+            Box(Modifier.size(12.dp).clip(CircleShape).background(progressInk))
         },
         track = { state ->
             Canvas(Modifier.fillMaxWidth().height(4.dp)) {

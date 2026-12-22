@@ -1,0 +1,182 @@
+package com.limaraya.raya.feature.collections
+
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.limaraya.raya.RayaViewModel
+import com.limaraya.raya.data.*
+import com.limaraya.raya.ui.components.RayaAlertDialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+@Composable
+fun BatchFileEditDialog(
+    vm: RayaViewModel,
+    items: List<MediaItem>,
+    onDismiss: () -> Unit,
+    onApplied: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val requested = remember(items) { items.distinctBy(MediaItem::key) }
+    val requestedKeys = remember(requested) { requested.mapTo(HashSet()) { it.key } }
+    var copyMode by remember { mutableStateOf(true) }
+    var input by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var pendingDate by remember { mutableStateOf<Long?>(null) }
+    var result by remember { mutableStateOf<List<BatchFileOutcome>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val plan = remember(input, requested) {
+        requested.mapIndexedNotNull { index, item ->
+            numberedCopyName(input, item.name, index + 1)?.let { BatchFileTarget(item, it) }
+        }
+    }
+    val date = remember(input) { batchDateValue(input) }
+    val validCount = requested.size in 1..MAX_BATCH_FILE_ITEMS
+    val fits = remember(requested) {
+        requested.all { it.sizeBytes in 1..MAX_BATCH_COPY_BYTES } &&
+            requested.size <= MAX_BATCH_FILE_ITEMS && requested.sumOf { it.sizeBytes } <= MAX_BATCH_COPY_BYTES
+    }
+    // The provider revalidates generation, identity and path individually again after consent.
+    fun stillSelected(): Boolean = vm.items.value.filter { !it.trashed && it.key in requestedKeys }.toSet().containsAll(requested)
+    val grant = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { response ->
+        val agreedDate = pendingDate
+        pendingDate = null
+        if (response.resultCode != Activity.RESULT_OK || agreedDate == null) {
+            busy = false
+            error = t("Android did not authorize changes. No dates edited.", "Android tidak mengizinkan perubahan. Tanggal tidak diubah.")
+        } else if (!stillSelected()) {
+            busy = false
+            error = t("Selection changed. No dates edited.", "Pilihan berubah. Tanggal tidak diubah.")
+        } else scope.launch {
+            try {
+                result = applyBatchDate(context, requested, agreedDate)
+                vm.refresh()
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                error = t("Date operation interrupted. Check the affected files before retrying.", "Operasi tanggal terhenti. Periksa file sebelum mencoba lagi.")
+                vm.refresh()
+            } finally { busy = false }
+        }
+    }
+    fun close() {
+        if (busy) return
+        if (result == null) onDismiss() else onApplied()
+    }
+    RayaAlertDialog(
+        onDismissRequest = ::close,
+        title = { Text(t("Batch file edits", "Edit file sekaligus")) },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val completed = result
+                if (completed != null) {
+                    Text(t("${completed.count { it.status == BatchFileStatus.Changed }} verified · ${completed.size} requested",
+                        "${completed.count { it.status == BatchFileStatus.Changed }} terverifikasi · ${completed.size} diminta"))
+                    completed.filter { it.status != BatchFileStatus.Changed }.forEach { outcome ->
+                        val status = when (outcome.status) {
+                            BatchFileStatus.Unchanged -> t("Already correct", "Sudah sesuai")
+                            BatchFileStatus.Conflict -> t("Name occupied; skipped", "Nama sudah ada; dilewati")
+                            BatchFileStatus.SourceChanged -> t("Source changed or not accessible", "Sumber berubah atau tidak dapat diakses")
+                            BatchFileStatus.Unverified -> t("Failed or not verified; check file", "Gagal atau belum terverifikasi; periksa file")
+                            BatchFileStatus.Changed -> t("Verified", "Terverifikasi")
+                        }
+                        Text("${outcome.item.name}: $status", style = MaterialTheme.typography.bodySmall)
+                    }
+                } else {
+                    Text(t("${requested.size} selected", "${requested.size} dipilih"))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = copyMode, enabled = !busy, onClick = { if (!copyMode) { copyMode = true; input = ""; error = null } },
+                            label = { Text(t("Named copies", "Salinan bernama")) })
+                        FilterChip(selected = !copyMode, enabled = !busy, onClick = { if (copyMode) { copyMode = false; input = ""; error = null } },
+                            label = { Text(t("Date", "Tanggal")) })
+                    }
+                    Text(if (copyMode) t("Create numbered copies in Pictures/Raya or Movies/Raya. Originals and embedded metadata stay untouched. Occupied names are skipped.",
+                        "Buat salinan bernomor di Pictures/Raya atau Movies/Raya. File dan metadata asli tetap utuh. Nama yang sudah ada dilewati.")
+                    else t("Set the MediaStore capture date to 12:00 local time for all selected files. This does not change embedded EXIF, and Android may restore the indexed date when rescanning.",
+                        "Atur tanggal pengambilan MediaStore ke pukul 12.00 waktu setempat. EXIF tidak diubah; Android mungkin mengembalikan tanggal indeks saat memindai ulang."),
+                        style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = input, onValueChange = { input = it.take(64); error = null },
+                        label = { Text(if (copyMode) t("Name prefix", "Awalan nama") else "YYYY-MM-DD") },
+                        enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (copyMode) {
+                        plan.take(5).forEach { target ->
+                            Text("${target.item.name} → ${target.name}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (plan.size > 5) Text(t("… and ${plan.size - 5} more", "… dan ${plan.size - 5} lainnya"))
+                        if (!fits) Text(t("Copies require known sizes and a total of at most 4 GiB.", "Salinan memerlukan ukuran yang diketahui dan total maksimal 4 GiB."),
+                            color = MaterialTheme.colorScheme.error)
+                    } else date?.let { Text(fullDateLabel(it), style = MaterialTheme.typography.bodySmall) }
+                    if (!validCount) Text(t("Select 1–$MAX_BATCH_FILE_ITEMS files.", "Pilih 1–$MAX_BATCH_FILE_ITEMS file."), color = MaterialTheme.colorScheme.error)
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (busy) CircularProgressIndicator()
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && (result != null ||
+                validCount && if (copyMode) fits && plan.size == requested.size else date != null),
+                onClick = {
+                    if (result != null) { onApplied(); return@TextButton }
+                    if (!stillSelected()) {
+                        error = t("Selection changed. Reopen this action.", "Pilihan berubah. Buka kembali aksi ini.")
+                        return@TextButton
+                    }
+                    busy = true
+                    error = null
+                    if (copyMode) scope.launch {
+                        try {
+                            result = copyBatchFiles(context, plan)
+                            vm.refresh()
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) {
+                            error = t("Copy interrupted. Check the destination before retrying.", "Salinan terhenti. Periksa folder tujuan sebelum mencoba lagi.")
+                            vm.refresh()
+                        } finally { busy = false }
+                    } else scope.launch {
+                        try {
+                            val request = requestBatchDateWrite(context, requested)
+                            if (request == null) {
+                                busy = false
+                                error = t("Cannot verify the selected files or request Android write access.", "File terpilih tidak dapat diverifikasi atau izin tulis Android tidak tersedia.")
+                            } else {
+                                pendingDate = date
+                                grant.launch(IntentSenderRequest.Builder(request.intentSender).build())
+                            }
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) {
+                            busy = false
+                            pendingDate = null
+                            error = t("Could not request Android write access.", "Tidak dapat meminta izin tulis Android.")
+                        }
+                    }
+                }) { Text(if (result != null) t("Done", "Selesai") else if (copyMode) t("Create copies", "Buat salinan") else t("Request date change", "Minta ubah tanggal")) }
+        },
+        dismissButton = { if (result == null) TextButton(enabled = !busy, onClick = onDismiss) { Text(t("Cancel", "Batal")) } },
+    )
+}

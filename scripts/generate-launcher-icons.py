@@ -46,7 +46,7 @@ FAMILIES = (
     ("Aomori", "ChromaticAomori", "chromatic_aomori", "MonoAomori", "mono_aomori", ("8EDC82", "2E7D32"), ("E7FFCA", "A5EF87"), ("BCF3AE", "299A3D")),
     ("Sunset", "ChromaticSunset", "chromatic_sunset", "Coral", "coral", ("FFB86B", "FF6A7A"), ("FFF2D8", "FFD0A6"), ("FFDBB7", "F25B77")),
     ("Ink", "ChromaticInk", "chromatic_ink", "Ink", "ink", ("2B2B2B", "000000"), ("F2F3F4", "AEB3BC"), ("CAD0D8", "404750")),
-    ("Sky", "ChromaticSky", "chromatic_sky", "Eclipse", "eclipse", ("B6D7FF", "E8EDFC"), ("FFFFFF", "6C9DDF"), ("D2E5FF", "5496E9")),
+    ("Sky", "ChromaticSky", "chromatic_sky", "Eclipse", "eclipse", ("B6D7FF", "E8EDFC"), ("FFFFFF", "6C9DDF"), ("B2D4FB", "4B94E2")),
     ("Ivory", "ChromaticIvory", "chromatic_ivory", "Gold", "gold", ("FFF7E6", "E8D7C6"), ("FFFCF4", "B5A08B"), ("F9F0E5", "C6AF97")),
 )
 # Petal order clockwise from top; nine reference arrangements, reused on
@@ -110,6 +110,7 @@ CURATED = {
     "MonoAomori": ("Rimba", "Rimba"),
     "Coral": ("Senja", "Senja"),
     "Ink": ("Ink", "Monokrom"),
+    "Eclipse": ("Sky", "Langit"),
     "Color01": ("01", "MaterialYou"),
     "Color02": ("02", "MaterialYou"),
     "Color05": ("05", "MaterialYou"),
@@ -127,6 +128,9 @@ def night_art(v):
     if CURATED[v.alias][1] == "MaterialYou":
         number = int(CURATED[v.alias][0])
         return replace(v, background=MIDNIGHT, petals=MULTI[number-1])
+    if v.alias == "Eclipse":
+        # Sky has its own midnight blue field, not a second Artistic Blue.
+        return replace(v, background=("345985", "142742"), petals=uniform(("D9EDFF", "79B4F0")))
     for _label, chromatic_id, _, mono_id, _, bg, light, _ in FAMILIES:
         if v.alias in (chromatic_id, mono_id):
             return replace(v, background=bg, petals=uniform(light))
@@ -269,7 +273,8 @@ def preview_svg():
             tiles.append(f'<text x="{x+dx+70}" y="{y+158}" text-anchor="middle" fill="#626B7D" font-family="sans-serif" font-size="13">{mode}</text>')
         caption = ("Color " if accent=="MaterialYou" else "")+label
         tiles.append(f'<text x="{x+145}" y="{y+185}" text-anchor="middle" fill="#111318" font-family="sans-serif" font-weight="600" font-size="17">{escape(caption)}{" • default" if v==DEFAULT else ""}</text>')
-    return '<svg xmlns="http://www.w3.org/2000/svg" width="1380" height="790" viewBox="0 0 1380 790"><defs>'+"".join(defs)+'</defs><rect width="1380" height="790" fill="#F4F6FA"/><text x="30" y="43" fill="#111318" font-family="sans-serif" font-size="27" font-weight="600">Raya Bloom</text><text x="30" y="72" fill="#626B7D" font-family="sans-serif" font-size="16">12 colors · one choice per pair · follows device appearance</text>'+"".join(tiles)+'</svg>\n'
+    height = 100 + ((len(CURATED)+3)//4)*230
+    return f'<svg xmlns="http://www.w3.org/2000/svg" width="1380" height="{height}" viewBox="0 0 1380 {height}"><defs>'+"".join(defs)+f'</defs><rect width="1380" height="{height}" fill="#F4F6FA"/><text x="30" y="43" fill="#111318" font-family="sans-serif" font-size="27" font-weight="600">Raya Bloom</text><text x="30" y="72" fill="#626B7D" font-family="sans-serif" font-size="16">{len(CURATED)} colors · one choice per pair · follows device appearance</text>'+"".join(tiles)+'</svg>\n'
 
 if __name__ == "__main__":
     p=ArgumentParser();p.add_argument("--check",action="store_true");p.add_argument("--preview",type=Path)

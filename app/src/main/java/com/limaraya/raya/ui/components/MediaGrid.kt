@@ -11,13 +11,12 @@ import com.limaraya.raya.data.monthLabel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -322,13 +321,22 @@ fun MediaGrid(
     var edgeDrag by remember { mutableStateOf<GridEdgeDrag?>(null) }
     val currentHitCell by rememberUpdatedState(hitCell)
     val currentDragSelect by rememberUpdatedState(onDragSelect)
-    LaunchedEffect(gridState, readyGeneration, edgeDrag?.anchor) {
+    LaunchedEffect(gridState, readyGeneration, edgeDrag?.anchor, edgeDrag?.velocityPxPerSecond?.let { it > 0f }) {
         if (readyGeneration == null || edgeDrag?.epoch !== readyGeneration) return@LaunchedEffect
+        var previousFrame = withFrameNanos { it }
         while (true) {
-            withFrameNanos { }
+            val frame = withFrameNanos { it }
+            val elapsed = ((frame - previousFrame) / 1_000_000_000f).coerceIn(0f, .05f)
+            previousFrame = frame
             val drag = edgeDrag ?: break
             if (!drag.epoch.matchesPresentation(currentReadyGeneration)) break
-            if (gridState.scrollBy(drag.delta) == 0f) continue
+            // Integrate elapsed time rather than pixels per frame (120Hz would
+            // otherwise select twice as fast as 60Hz). Back off at content bounds.
+            if (gridState.scrollBy(drag.velocityPxPerSecond * elapsed) == 0f) {
+                delay(80)
+                previousFrame = withFrameNanos { it }
+                continue
+            }
             if (!drag.epoch.matchesPresentation(currentReadyGeneration)) break
             val target = currentHitCell(drag.position)?.flatIndex ?: continue
             if (target != hold.lastTarget) {
@@ -394,9 +402,9 @@ fun MediaGrid(
                 },
             ) { entry ->
                 when (entry) {
-                    is GridEntry.Header -> GridDateHeading(entry.label, if (motion == MotionMode.Mati) Modifier else Modifier.animateItem(fadeOutSpec = null))
+                    is GridEntry.Header -> GridDateHeading(entry.label, if (motion == MotionMode.Penuh) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier)
                     is GridEntry.Cell -> GridCell(
-                        modifier = if (motion == MotionMode.Mati) Modifier else Modifier.animateItem(fadeOutSpec = null),
+                        modifier = if (motion == MotionMode.Penuh) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier,
                         item = entry.item,
                         stackCount = stackCounts[entry.item.key] ?: 1,
                         isSelected = entry.item.key in selected,
@@ -467,14 +475,10 @@ private fun GridCell(
 ) {
     val haptics = LocalHapticFeedback.current
     val motionMode = LocalMotionMode.current
-    val inset by animateDpAsState(
-        if (isSelected) 10.dp else 0.dp,
-        animationSpec = when (motionMode) {
-            MotionMode.Mati -> snap()
-            MotionMode.Ringan -> tween(90)
-            MotionMode.Penuh -> tween(220)
-        },
-        label = "selectInset",
+    val selectedScale = animateFloatAsState(
+        if (isSelected) .90f else 1f,
+        animationSpec = motionSpec(motionMode),
+        label = "selectScale",
     )
     Box(
         modifier
@@ -515,7 +519,7 @@ private fun GridCell(
             ),
     ) {
         val sharedModifier =
-            if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+            if (motionMode == MotionMode.Penuh && sharedTransitionScope != null && animatedVisibilityScope != null) {
                 with(sharedTransitionScope) {
                     Modifier.sharedBounds(
                         rememberSharedContentState(key = "media-${item.key}"),
@@ -543,7 +547,12 @@ private fun GridCell(
             item = item,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(inset)
+                // Layer only on cells whose selection is changing. Avoid a
+                // per-frame layout/padding animation across a large lazy grid.
+                .then(if (isSelected || selectedScale.value != 1f) Modifier.graphicsLayer {
+                    scaleX = selectedScale.value
+                    scaleY = selectedScale.value
+                } else Modifier)
                 .clip(
                     RoundedCornerShape(
                         if (isSelected) 14.dp else settings.thumbCornerDp.dp,
@@ -631,7 +640,7 @@ internal class GridHold {
 }
 
 internal data class GridEdgeDrag(
-    val anchor: Int, val position: Offset, val delta: Float, val forceAdd: Boolean, val epoch: Any?,
+    val anchor: Int, val position: Offset, val velocityPxPerSecond: Float, val forceAdd: Boolean, val epoch: Any?,
 )
 
 @Composable
@@ -738,15 +747,11 @@ internal fun rememberGridGestureModifier(
                     dragging = true
                     val edge = minOf(56.dp.toPx(), size.height / 4f)
                     val guard = 12.dp.toPx()
-                    val delta = when {
-                        change.position.y < edge -> -18.dp.toPx()
-                        change.position.y > size.height - edge -> 18.dp.toPx()
-                        else -> 0f
-                    }
-                    currentOnDragEdge?.invoke(if (delta == 0f) null else GridEdgeDrag(
+                    val velocity = edgeDragVelocity(change.position.y, size.height.toFloat(), edge, 960.dp.toPx())
+                    currentOnDragEdge?.invoke(if (velocity == 0f) null else GridEdgeDrag(
                         from,
                         Offset(change.position.x, change.position.y.coerceIn(guard, maxOf(guard, size.height - guard))),
-                        delta,
+                        velocity,
                         forceAdd,
                         gestureEpoch,
                     ))
@@ -808,10 +813,11 @@ private fun FastScrollHandle(
         }
         lastLabel = label
     }
+    val motion = LocalMotionMode.current
     AnimatedVisibility(
         visible = (dragging || scrolling || keepVisible) && entries.size > 1,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = fadeIn(motionEffectsSpec(motion)),
+        exit = fadeOut(motionEffectsSpec(motion)),
         modifier = Modifier.fillMaxSize(),
     ) {
         Box(

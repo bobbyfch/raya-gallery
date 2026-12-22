@@ -2,7 +2,7 @@
 
 Raya keeps its five-petal geometry and negative space. **Artistic Blue** is the default; white when the device is light, Kala blue/navy when dark, using [Kala](https://kala.limaraya.com/) Artistic Blue #2948B8 and periwinkle, with a soft porcelain gradient. The launcher owns the outer mask; the production vector has no baked rounded corners.
 
-![Twelve curated Raya Bloom icon pairs](assets/raya-icon-catalog.svg)
+![Thirteen curated Raya Bloom icon pairs](assets/raya-icon-catalog.svg)
 
 | Signature icon | Accent |
 | --- | --- |
@@ -13,14 +13,15 @@ Raya keeps its five-petal geometry and negative space. **Artistic Blue** is the 
 | Rimba | Forest |
 | Senja | Sunset |
 | Ink | Monochrome |
+| Sky (Langit) | Langit |
 
 **Multicolor:** Color 01, 02, 05, 07 and 09. Each has the same palette on white and Kala midnight. Their petals are intentionally different colors rather than a fixed UI palette. On Android 12+ choosing one selects Material You. Android 11 preserves the current accent because wallpaper dynamic color is unavailable. Users can override the accent afterward; switching an icon never changes System/Light/Dark/AMOLED, font or other display preferences. Accent changes only after a successful launcher switch.
 
-- **Settings → Appearance → App icon:** two compact carousels with 12 choices and reset to Artistic Blue. A previous hidden selection stays active until the user chooses another icon.
-- **Migration:** all 36 already-shipped component IDs remain registered, including 24 compatibility-only aliases. Only Blue is enabled by default. Do not silently disable a previously selected launcher alias or change an existing accent on upgrade. The Blue alias displays white by default and its paired blue artwork in system dark mode.
-- **Appearance:** the 12 choices have paired `drawable` and `drawable-night` foreground/background resources referenced from the same adaptive icon. Android resource selection supports night qualifiers (API 8+); all Raya-supported devices can resolve them, but actual home-screen redraw is controlled by the launcher. An OEM that ignores night qualification gets the default white resources; an OEM cache may temporarily keep the last image until its normal refresh. Raya never silently switches component IDs, kills the launcher or polls the device theme. If Android themed icons are enabled on a supporting launcher, the shared monochrome layer takes precedence. In-app light/dark/OLED is separate from device icon appearance.
+- **Settings → Appearance → App icon:** two compact carousels with 13 choices and reset to Artistic Blue. A previous hidden selection stays active until the user chooses another icon.
+- **Migration:** all 36 already-shipped component IDs remain registered, including 23 compatibility-only aliases. Only Blue is enabled by default. Do not silently disable a previously selected launcher alias or change an existing accent on upgrade. The Blue alias displays white by default and its paired blue artwork in system dark mode.
+- **Appearance:** the 13 choices have paired `drawable` and `drawable-night` foreground/background resources referenced from the same adaptive icon. Android resource selection supports night qualifiers (API 8+); all Raya-supported devices can resolve them, but actual home-screen redraw is controlled by the launcher. An OEM that ignores night qualification gets the default white resources; an OEM cache may temporarily keep the last image until its normal refresh. Raya never silently switches component IDs, kills the launcher or polls the device theme. If Android themed icons are enabled on a supporting launcher, the shared monochrome layer takes precedence. In-app light/dark/OLED is separate from device icon appearance.
 - **Android 11+:** adaptive 108 dp foreground and background, common 66 dp-safe monochrome silhouette and round default. Android applies the mask. API 33+ switches aliases atomically; older versions enable first and attempt recovery on failure.
-- **Assets:** [artwork master](assets/raya-icon.svg), [catalog recipe](assets/raya-icon-catalog.json), [store icon](assets/raya-store-icon.png). In-app welcome/about reuse the default artwork. A launcher may cache icons or invalidate shortcuts; device behavior still needs verification.
+- **Assets:** [artwork master](assets/raya-icon.svg), [catalog recipe](assets/raya-icon-catalog.json), [store icon](assets/raya-store-icon.png). Welcome uses the default artwork; About reflects the selected launcher icon. A launcher may cache icons or invalidate shortcuts; device behavior still needs verification.
 
 Regenerate and check:
 ```sh

@@ -48,4 +48,18 @@ class GalleryCollectionViewsTest {
         assertTrue(history.last() in retained)
         assertTrue(old !in retained)
     }
+
+    @Test fun undoOnlyRemovesLastReviewAndPreservesIndependentReview() {
+        val delta = applyInboxReview(setOf("1|2|old"), setOf("1|2|old", "2|2|new"))
+        assertEquals(setOf("2|2|new"), delta.added)
+        assertEquals(setOf("1|2|old", "3|2|independent"),
+            undoInboxReview(delta.updated + "3|2|independent", delta))
+    }
+
+    @Test fun undoRestoresTrimmedHistoryWhenSpaceIsAvailable() {
+        val history = (1..GALLERY_INBOX_REVIEW_LIMIT).map { "${it}|0|key" }.toSet()
+        val delta = applyInboxReview(history, setOf("${GALLERY_INBOX_REVIEW_LIMIT + 1}|0|new"))
+        assertEquals(1, delta.evicted.size)
+        assertEquals(history, undoInboxReview(delta.updated, delta))
+    }
 }

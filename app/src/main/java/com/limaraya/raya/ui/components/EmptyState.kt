@@ -2,7 +2,9 @@ package com.limaraya.raya.ui.components
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -29,14 +31,20 @@ fun EmptyState(
     @DrawableRes icon: Int = R.drawable.ic_photo,
 ) {
     val colors = MaterialTheme.colorScheme
-    Box(modifier.fillMaxSize().padding(horizontal = Bloom.gutter, vertical = Bloom.step), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(
+        modifier.fillMaxSize().padding(horizontal = Bloom.gutter, vertical = Bloom.step),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Empty states also appear inside scrollable tool sheets. Only add an
+        // inner scroll area when this surface actually has a bounded viewport.
+        val overflowScroll = if (constraints.hasBoundedHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
         Column(
-            Modifier.widthIn(max = 360.dp),
+            Modifier.widthIn(max = 360.dp).then(overflowScroll),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Bloom.step),
         ) {
             if (icon == R.drawable.ic_photo && LocalBloomMotif.current) {
-                FlowerMotif(Modifier.size(31.dp))
+                FlowerMotif(Modifier.size(40.dp), alpha = .90f)
             } else RayaIcon(icon, null, Modifier.size(30.dp), tint = colors.primary)
             Text(title, modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)

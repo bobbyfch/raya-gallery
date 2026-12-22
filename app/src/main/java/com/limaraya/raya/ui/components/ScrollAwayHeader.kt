@@ -1,6 +1,8 @@
 package com.limaraya.raya.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -27,6 +29,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.ui.theme.LocalMotionMode
+import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.ui.theme.Bloom
 import kotlin.math.sign
 
@@ -67,8 +70,16 @@ internal fun ScrollAwayHeader(
     AnimatedVisibility(
         visible = forceVisible || state.shown,
         modifier = modifier,
-        enter = slideInVertically(motionSpec(motion)) { -it / 2 } + fadeIn(motionSpec(motion)),
-        exit = slideOutVertically(motionSpec(motion)) { -it / 2 } + fadeOut(motionSpec(motion)),
+        enter = when (motion) {
+            MotionMode.Penuh -> slideInVertically(motionSpec(motion)) { -it / 2 } + fadeIn(motionEffectsSpec(motion))
+            MotionMode.Ringan -> fadeIn(motionEffectsSpec(motion))
+            MotionMode.Mati -> EnterTransition.None
+        },
+        exit = when (motion) {
+            MotionMode.Penuh -> slideOutVertically(motionSpec(motion)) { -it / 2 } + fadeOut(motionEffectsSpec(motion))
+            MotionMode.Ringan -> fadeOut(motionEffectsSpec(motion))
+            MotionMode.Mati -> ExitTransition.None
+        },
     ) { content() }
 }
 

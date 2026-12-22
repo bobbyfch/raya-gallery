@@ -4,6 +4,9 @@ import com.limaraya.raya.data.t
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -158,6 +161,8 @@ fun RayaBottomBar(
             initialOrder = order,
             onDismiss = { editingOrder = false },
             onSave = { next -> onOrderChange(next); editingOrder = false },
+            hapticsEnabled = hapticsEnabled,
+            hapticIntensity = hapticIntensity,
         )
     }
     // Tahan seleksi terakhir selama morph keluar agar bar tidak kosong
@@ -172,14 +177,17 @@ fun RayaBottomBar(
         AnimatedContent(
             targetState = mode,
             transitionSpec = {
-                (fadeIn(motionSpec(motion)) +
-                    slideInVertically(motionSpec(motion)) { it / 3 })
-                    .togetherWith(
-                        fadeOut(motionSpec(motion)) +
-                            slideOutVertically(
-                                motionSpec(motion),
-                            ) { -it / 3 },
-                    )
+                val enter = when (motion) {
+                    MotionMode.Penuh -> fadeIn(motionEffectsSpec(motion)) + slideInVertically(motionSpec(motion)) { it / 3 }
+                    MotionMode.Ringan -> fadeIn(motionEffectsSpec(motion))
+                    MotionMode.Mati -> EnterTransition.None
+                }
+                val exit = when (motion) {
+                    MotionMode.Penuh -> fadeOut(motionEffectsSpec(motion)) + slideOutVertically(motionSpec(motion)) { -it / 3 }
+                    MotionMode.Ringan -> fadeOut(motionEffectsSpec(motion))
+                    MotionMode.Mati -> ExitTransition.None
+                }
+                enter.togetherWith(exit)
             },
             label = "bottomBarMorph",
         ) { targetMode ->
@@ -232,12 +240,14 @@ private fun NavRow(
     val hapticPower by rememberUpdatedState(hapticIntensity)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     var hovered by remember(tabs) { mutableStateOf<RayaTab?>(null) }
+    var dragPosition by remember(tabs) { mutableStateOf<Float?>(null) }
+    val effectiveMotion by rememberUpdatedState(motion)
     val shownTab = hovered ?: tab
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val itemWidth = maxWidth / tabs.size
         val indicatorOffset by animateDpAsState(
-            itemWidth * tabs.indexOf(shownTab).coerceAtLeast(0),
-            motionSpec(motion), label = "tabIndicator",
+            itemWidth * (dragPosition ?: tabs.indexOf(shownTab).coerceAtLeast(0).toFloat()),
+            if (dragPosition != null) snap() else motionSpec(motion), label = "tabIndicator",
         )
         Box(
             Modifier.offset(x = indicatorOffset).width(itemWidth).height(3.dp),
@@ -261,18 +271,25 @@ private fun NavRow(
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val change = event.changes.firstOrNull { it.id == held.id } ?: break
-                            if (event.changes.any { it.id != held.id && it.pressed }) cancelled = true
                             val delta = change.position - anchor
-                            if (!scrubbed && abs(delta.y) > slop && abs(delta.y) > abs(delta.x)) cancelled = true
-                            if (abs(delta.x) > slop || scrubbed) {
+                            val otherFinger = event.changes.any { it.id != held.id && it.pressed }
+                            if (cancelTabScrub(change.position.x, change.position.y, size.width, size.height,
+                                    slop, delta.x, delta.y, scrubbed, otherFinger)) {
+                                cancelled = true
+                                hovered = null
+                                dragPosition = null
+                            }
+                            if (!cancelled && (abs(delta.x) > slop || scrubbed)) {
                                 scrubbed = true
                                 val target = tabAtBarPosition(tabs, change.position.x, size.width, rtl)
-                                if (!cancelled && target != hovered) {
+                                dragPosition = if (effectiveMotion == MotionMode.Penuh)
+                                    logicalTabCentre(change.position.x, size.width, tabs.size, rtl) else null
+                                if (target != hovered) {
                                     hovered = target
-                                    if (hapticOn) haptics.performHapticFeedback(hapticType(hapticPower, longPress = false))
+                                    if (hapticOn && target != null && target != activeTab)
+                                        haptics.performHapticFeedback(hapticType(hapticPower, longPress = false))
                                 }
                             }
-                            if (change.position.y < -slop || change.position.y > size.height + slop) cancelled = true
                             change.consume()
                             if (!change.pressed) { released = true; break }
                         }
@@ -282,6 +299,7 @@ private fun NavRow(
                         }
                     } finally {
                         hovered = null
+                        dragPosition = null
                     }
                 }
             },
@@ -296,9 +314,9 @@ private fun NavRow(
                 )
                 val tint by animateColorAsState(
                     if (highlighted) {
-                        if (highContrast) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
+                        if (highContrast) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer
                     } else MaterialTheme.colorScheme.onSurfaceVariant,
-                    motionSpec(motion), label = "navTint",
+                    motionEffectsSpec(motion), label = "navTint",
                 )
                 Column(
                     Modifier.weight(1f).fillMaxHeight()
@@ -322,16 +340,28 @@ private fun NavRow(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                 ) {
-                    RayaIcon(
-                        tabIcon(option, highlighted), contentDescription = null,
-                        modifier = Modifier.size(Bloom.icon).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
-                        tint = tint,
+                    val activeWash by animateColorAsState(
+                        if (highlighted && !highContrast) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                        motionEffectsSpec(motion), label = "navActiveWash",
                     )
+                    Box(
+                        Modifier.size(width = 48.dp, height = 28.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(activeWash),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        RayaIcon(
+                            tabIcon(option, highlighted), contentDescription = null,
+                            modifier = Modifier.size(Bloom.icon).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                            tint = tint,
+                        )
+                    }
                     if (showLabels) Text(
                         option.label, modifier = Modifier.padding(horizontal = 2.dp),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
-                        color = tint, maxLines = if (effectiveChromeFontScale() > 1.3f) 2 else 1, overflow = TextOverflow.Ellipsis,
+                        color = if (highlighted && !highContrast) MaterialTheme.colorScheme.primary else tint,
+                        maxLines = if (effectiveChromeFontScale() > 1.3f) 2 else 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
             } }
@@ -540,10 +570,16 @@ fun RouteSelectionBar(
     val motion = LocalMotionMode.current
     androidx.compose.animation.AnimatedVisibility(
         visible = state != null,
-        enter = fadeIn(motionSpec(motion)) +
-            slideInVertically(motionSpec(motion)) { it / 2 },
-        exit = fadeOut(motionSpec(motion)) +
-            slideOutVertically(motionSpec(motion)) { it / 2 },
+        enter = when (motion) {
+            MotionMode.Penuh -> fadeIn(motionEffectsSpec(motion)) + slideInVertically(motionSpec(motion)) { it / 2 }
+            MotionMode.Ringan -> fadeIn(motionEffectsSpec(motion))
+            MotionMode.Mati -> EnterTransition.None
+        },
+        exit = when (motion) {
+            MotionMode.Penuh -> fadeOut(motionEffectsSpec(motion)) + slideOutVertically(motionSpec(motion)) { it / 2 }
+            MotionMode.Ringan -> fadeOut(motionEffectsSpec(motion))
+            MotionMode.Mati -> ExitTransition.None
+        },
         modifier = modifier,
     ) {
         // Tahan state terakhir selama animasi keluar agar isi tidak

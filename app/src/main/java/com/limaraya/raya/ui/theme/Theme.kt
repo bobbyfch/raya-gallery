@@ -1,5 +1,8 @@
 package com.limaraya.raya.ui.theme
 
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import android.os.Build
 import android.database.ContentObserver
 import android.os.Handler
@@ -317,6 +320,23 @@ internal fun rememberRayaColorScheme(
     }
 }
 
+/**
+ * Native Material components share Raya's motion preference too. Reduced mode
+ * removes automatic spatial travel; Off snaps both spatial and effect specs.
+ * User-driven gestures continue following the pointer.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private class AccessibleMotionScheme(private val reduced: Boolean) : MotionScheme {
+    private fun <T> effect(): FiniteAnimationSpec<T> =
+        if (reduced) tween(Bloom.motionFeedback) else snap()
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = effect()
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = effect()
+    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = effect()
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RayaTheme(
@@ -356,18 +376,22 @@ fun RayaTheme(
         )
     }
     val reducedMotion = rememberReducedMotion()
+    val effectiveMotion = if (reducedMotion) MotionMode.Mati else settings.motion
+    val scheme = remember(effectiveMotion) {
+        when (effectiveMotion) {
+            MotionMode.Penuh -> MotionScheme.expressive()
+            MotionMode.Ringan -> AccessibleMotionScheme(reduced = true)
+            MotionMode.Mati -> AccessibleMotionScheme(reduced = false)
+        }
+    }
     MaterialExpressiveTheme(
         colorScheme = finalColors,
-        motionScheme = if (reducedMotion || settings.motion != MotionMode.Penuh) {
-            MotionScheme.standard()
-        } else {
-            MotionScheme.expressive()
-        },
+        motionScheme = scheme,
         shapes = RayaShapes,
         typography = scaledTypography,
     ) {
         CompositionLocalProvider(
-            LocalMotionMode provides (if (reducedMotion) MotionMode.Mati else settings.motion),
+            LocalMotionMode provides effectiveMotion,
             LocalBloomMotif provides settings.showMotif,
             content = content,
         )

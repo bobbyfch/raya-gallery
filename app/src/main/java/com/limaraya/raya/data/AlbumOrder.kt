@@ -4,7 +4,7 @@ import java.text.Collator
 import java.util.Locale
 
 enum class AlbumSort {
-    Name, Newest, MostItems, Custom,
+    Name, Newest, MostItems, Custom, Essential,
 }
 
 data class AlbumOrderEntry(
@@ -13,6 +13,7 @@ data class AlbumOrderEntry(
     val newest: Long,
     val count: Int,
     val pinned: Boolean,
+    val essential: Boolean = false,
 )
 
 /** Pinned albums stay above unpinned albums in every mode. */
@@ -29,6 +30,7 @@ fun sortedAlbumIds(
         AlbumSort.Name -> byName
         AlbumSort.Newest -> compareByDescending<AlbumOrderEntry> { it.newest }.then(byName)
         AlbumSort.MostItems -> compareByDescending<AlbumOrderEntry> { it.count }.then(byName)
+        AlbumSort.Essential -> compareByDescending<AlbumOrderEntry> { it.essential }.thenByDescending { it.newest }.then(byName)
         AlbumSort.Custom -> compareBy<AlbumOrderEntry> { positions[it.id] ?: Int.MAX_VALUE }.then(byName)
     }
     return albums.sortedWith(compareByDescending<AlbumOrderEntry> { it.pinned }

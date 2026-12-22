@@ -1,6 +1,9 @@
 package com.limaraya.raya.data
 
 import java.util.Calendar
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
 
 /**
  * Parser query alami lokal (tanpa AI): "video minggu lalu",
@@ -18,6 +21,13 @@ data class ParsedQuery(
     val maxSize: Long? = null,
     val extensions: Set<String> = emptySet(),
     val only4k: Boolean = false,
+    val source: SearchMediaSource? = null,
+    val requiredTags: Set<String> = emptySet(),
+    val ratings: List<Pair<String, Int>> = emptyList(),
+    val addedRangeSec: LongRange? = null,
+    val changedRangeSec: LongRange? = null,
+    val exactMatch: Boolean = false,
+    val valid: Boolean = true,
 )
 
 private val sizeRegex =
@@ -43,12 +53,17 @@ internal enum class SearchFilterChoice(vararg aliases: String) {
         RegexOption.IGNORE_CASE,
     )
 
-    fun activeIn(query: String): Boolean = tokens.containsMatchIn(query)
+    fun activeIn(query: String): Boolean = tokens.containsMatchIn(facetRegex.replace(query, " "))
     private fun removeFrom(query: String): String = tokens.replace(query, " ")
 
     fun toggle(query: String, term: String): String {
-        if (activeIn(query)) return removeFrom(query).trim().replace(whitespaceRegex, " ")
-        var edited = query
+        val preserved = facetRegex.findAll(query).filterNot {
+            this == Recent && it.groupValues[1].lowercase() in setOf("date", "after", "before")
+        }.map { it.value }.toList()
+        var edited = facetRegex.replace(query, " ")
+        fun finish(free: String): String = (listOf(free.trim().replace(whitespaceRegex, " ")) + preserved)
+            .filter { it.isNotEmpty() }.joinToString(" ")
+        if (tokens.containsMatchIn(edited)) return finish(removeFrom(edited))
         when (this) {
             Photos, Videos, Screenshots -> {
                 for (choice in listOf(Photos, Videos, Screenshots)) edited = choice.removeFrom(edited)
@@ -70,14 +85,124 @@ internal enum class SearchFilterChoice(vararg aliases: String) {
             Large -> edited = Regex(sizeRegex.pattern, RegexOption.IGNORE_CASE).replace(edited, " ")
             Png -> Unit
         }
-        return (edited.trim() + " " + term).trim().replace(whitespaceRegex, " ")
+        return finish(edited.trim() + " " + term)
     }
+}
+
+
+/** These are folder-derived origins, not claims about the camera EXIF model or author. */
+enum class SearchMediaSource {
+    Camera, Screenshot, Download, Received, Other;
+    val token: String get() = name.lowercase()
+}
+
+internal fun searchMediaSource(item: MediaItem): SearchMediaSource {
+    return when (galleryInboxKind(item.isScreenshot, item.relativePath, item.bucketName)) {
+        GalleryInboxKind.Screenshot -> SearchMediaSource.Screenshot
+        GalleryInboxKind.Download -> SearchMediaSource.Download
+        GalleryInboxKind.Received -> SearchMediaSource.Received
+        null -> {
+            val pieces = item.relativePath.trim('/').split('/')
+            if (pieces.firstOrNull().equals("DCIM", true) &&
+                (pieces.getOrNull(1).equals("Camera", true) || item.bucketName.equals("Camera", true)))
+                SearchMediaSource.Camera
+            else SearchMediaSource.Other
+        }
+    }
+}
+
+private val facetRegex = Regex("""(?<!\S)(tag|rating|source|date|after|before|added|changed|match):("[^"]*"|[^\s]+)""",
+    RegexOption.IGNORE_CASE)
+
+/** Quote values with spaces; selecting the same exact token removes it. */
+internal fun toggleSearchFacet(query: String, key: String, value: String): String {
+    if (value.isBlank() || value.any { it == '"' || it.isISOControl() }) return query
+    if (key !in setOf("tag", "format", "source", "date")) return query
+    val marker = Regex("""(?<!\S)(tag|rating|source|date|after|before|added|changed|match|format|res):("[^"]*"|[^\s]+)""", RegexOption.IGNORE_CASE)
+    var already = false
+    val result = marker.replace(query) { match ->
+        val field = match.groupValues[1].lowercase()
+        if (field != key && !(key == "date" && field in setOf("after", "before"))) return@replace match.value
+        val same = field == key && match.groupValues[2].trim('"').equals(value, true)
+        if (same) already = true
+        if (same || key !in listOf("tag", "format")) " " else match.value
+    }
+    val token = key + ":" + if (value.any(Char::isWhitespace)) "\"$value\"" else value
+    return (if (already) result else "$result $token").trim()
+}
+
+private fun calendarRange(token: String): Pair<Long, Long>? = runCatching {
+    val start = when {
+        Regex("""\d{4}""").matches(token) -> LocalDate.of(token.toInt(), 1, 1)
+        Regex("""\d{4}-\d{2}""").matches(token) -> YearMonth.parse(token).atDay(1)
+        else -> LocalDate.parse(token)
+    }
+    val end = when (token.length) {
+        4 -> start.plusYears(1)
+        7 -> start.plusMonths(1)
+        else -> start.plusDays(1)
+    }
+    val zone = ZoneId.systemDefault()
+    start.atStartOfDay(zone).toInstant().toEpochMilli() to end.atStartOfDay(zone).toInstant().toEpochMilli() - 1L
+}.getOrNull()
+
+private fun ratingMatches(rating: Int, check: Pair<String, Int>): Boolean = when (check.first) {
+    ">" -> rating > check.second
+    "<" -> rating < check.second
+    "<=" -> rating <= check.second
+    "=" -> rating == check.second
+    else -> rating >= check.second
 }
 
 fun parseQuery(raw: String, nowMs: Long = System.currentTimeMillis()): ParsedQuery {
     var q = " ${raw.lowercase().trim()} "
     var result = ParsedQuery()
     val day = 24L * 60 * 60 * 1000
+
+    var explicitFrom: Long? = null
+    var explicitTo: Long? = null
+    for (match in facetRegex.findAll(q)) {
+        val key = match.groupValues[1].lowercase()
+        val rawValue = match.groupValues[2]
+        val value = rawValue.trim('"')
+        if (value.isBlank() || value.contains('"') || rawValue.startsWith('"') != rawValue.endsWith('"')) {
+            result = result.copy(valid = false)
+            continue
+        }
+        when (key) {
+            "tag" -> result = result.copy(requiredTags = result.requiredTags + value)
+            "rating" -> {
+                val op = listOf(">=", "<=", ">", "<", "=").firstOrNull { value.startsWith(it) }.orEmpty()
+                val score = value.removePrefix(op).toIntOrNull()
+                if (score == null || score !in 0..5) result = result.copy(valid = false)
+                else result = result.copy(ratings = result.ratings + ((op.ifBlank { ">=" }) to score))
+            }
+            "source" -> {
+                val source = SearchMediaSource.entries.firstOrNull { it.token == value }
+                if (source == null || (result.source != null && result.source != source)) result = result.copy(valid = false)
+                else result = result.copy(source = source)
+            }
+            "added", "changed" -> {
+                val days = value.takeIf { it.endsWith("d") }?.dropLast(1)?.toIntOrNull()
+                if (days == null || days !in 1..366) result = result.copy(valid = false)
+                else {
+                    val range = (nowMs - days * day) / 1000L..nowMs / 1000L
+                    result = if (key == "added") result.copy(addedRangeSec = range)
+                    else result.copy(changedRangeSec = range)
+                }
+            }
+            "match" -> if (value == "exact") result = result.copy(exactMatch = true) else result = result.copy(valid = false)
+            else -> {
+                val range = calendarRange(value)
+                if (range == null) result = result.copy(valid = false)
+                else {
+                    if (key != "before") explicitFrom = maxOf(explicitFrom ?: Long.MIN_VALUE, range.first)
+                    if (key != "after") explicitTo = minOf(explicitTo ?: Long.MAX_VALUE, range.second)
+                }
+            }
+        }
+    }
+    q = facetRegex.replace(q, " ")
 
     fun startOfDay(offsetDays: Int): Long {
         val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
@@ -201,7 +326,10 @@ fun parseQuery(raw: String, nowMs: Long = System.currentTimeMillis()): ParsedQue
     val terms = q.split(whitespaceRegex)
         .map { it.trim().trim(',', '.', '!', '?', ':', ';', '(', ')', '[', ']', '"', '\'') }
         .filter { it.isNotEmpty() && it !in stopwords }
-    return result.copy(terms = terms)
+    val from = listOfNotNull(result.fromMs, explicitFrom).maxOrNull()
+    val to = listOfNotNull(result.toMs, explicitTo).minOrNull()
+    return result.copy(terms = terms, fromMs = from, toMs = to,
+        valid = result.valid && (from == null || to == null || from <= to))
 }
 
 /** Skor fuzzy sederhana: substring > awalan kata > subsequence. -1 = tidak cocok. */
@@ -228,8 +356,11 @@ fun fuzzyScore(term: String, target: String): Int {
     return if (ti == t.length) score else -1
 }
 
-internal fun matchesSearchFilters(item: MediaItem, parsed: ParsedQuery): Boolean =
-    (!parsed.onlyVideo || item.isVideo) &&
+internal fun matchesSearchFilters(item: MediaItem, parsed: ParsedQuery, meta: ItemMeta? = null): Boolean =
+    parsed.valid && (parsed.source == null || searchMediaSource(item) == parsed.source) &&
+        parsed.requiredTags.all { required -> meta?.tags?.any { it.equals(required, true) } == true } &&
+        parsed.ratings.all { check -> ratingMatches(meta?.rating ?: 0, check) } &&
+        (!parsed.onlyVideo || item.isVideo) &&
         (!parsed.onlyPhoto || !item.isVideo) &&
         (!parsed.onlyScreenshot || item.isScreenshot) &&
         (!parsed.onlyGif || item.isGif) &&
@@ -238,17 +369,20 @@ internal fun matchesSearchFilters(item: MediaItem, parsed: ParsedQuery): Boolean
             maxOf(item.width, item.height) >= 3840 && minOf(item.width, item.height) >= 2160) &&
         (parsed.fromMs == null || item.sortTimeMs >= parsed.fromMs) &&
         (parsed.toMs == null || item.sortTimeMs <= parsed.toMs) &&
+        (parsed.addedRangeSec == null || item.dateAddedSec > 0L && item.dateAddedSec in parsed.addedRangeSec) &&
+        (parsed.changedRangeSec == null || item.dateModifiedSec > 0L && item.dateModifiedSec in parsed.changedRangeSec) &&
         (parsed.minSize == null || item.sizeBytes >= parsed.minSize) &&
         (parsed.maxSize == null || item.sizeBytes <= parsed.maxSize)
 
 fun searchMedia(
     items: List<MediaItem>, raw: String, fuzzy: Boolean = true, checkCancelled: () -> Unit = {},
+    meta: Map<String, ItemMeta> = emptyMap(),
 ): List<MediaItem> {
     if (raw.isBlank()) return emptyList()
     val parsed = parseQuery(raw)
     val filtered = items.filterIndexed { index, item ->
         if (index % 256 == 0) checkCancelled()
-        matchesSearchFilters(item, parsed)
+        matchesSearchFilters(item, parsed, meta[item.key])
     }
     if (parsed.terms.isEmpty()) {
         return filtered.sortedByDescending { it.sortTimeMs }
@@ -260,16 +394,17 @@ fun searchMedia(
         val nameLower = item.name.lowercase()
         val bucketLower = item.bucketName.lowercase()
         var total = 0
+        val metadata = meta[item.key]
+        val metadataFields = metadata?.let { listOf(it.caption.lowercase()) + it.tags.map { tag -> tag.lowercase() } }.orEmpty()
         for (term in termsLower) {
-            val score = if (fuzzy) {
-                maxOf(
-                    fuzzyScore(term, nameLower),
-                    fuzzyScore(term, bucketLower),
-                )
+            val score = if (fuzzy && !parsed.exactMatch) {
+                maxOf(fuzzyScore(term, nameLower), fuzzyScore(term, bucketLower),
+                    metadataFields.maxOfOrNull { fuzzyScore(term, it) } ?: -1)
             } else {
                 when {
                     nameLower.contains(term) -> 80
                     bucketLower.contains(term) -> 60
+                    metadataFields.any { it.contains(term) } -> 50
                     else -> -1
                 }
             }

@@ -1,5 +1,14 @@
 # Changelog
 
+## Nightly — Raya Fluid Motion
+- Sky/Langit joins the eight signature icons, paired light/dark; all 36 alias IDs survive upgrades. Five multicolor choices remain.
+- About keeps release notes, credit records, and licenses offline in searchable native pages. Update checks still use GitHub Releases.
+- Motion follows touch with native springs and elapsed-time drag scroll, consistent reduced/off modes, adaptive navigation and haptic feedback. Reorder tools from the visible sort order.
+- Inbox offers Quick Review and Undo for reviewed labels; Smart Search and saved automatic collections use the same matching logic with tags, dates, recently added/changed, format, size, ratings and folder-derived source. Batch local tags and numbered verified copies leave originals untouched; batch date correction edits only the Android MediaStore index after system approval (not EXIF).
+- Compare two to four photos with synchronized zoom and favorite pick; media inspector reports confirmed local HDR/Motion Photo evidence and decoder boundaries. Slideshow advances under every motion mode; collage remembers a reusable layout per photo count.
+- Void prepares and verifies copies before preview/approval; shows what remains in pixels, separates skipped/unreadable items and verifies copies before publishing. Shortcuts and a private-content-free widget open ordinary tabs through existing security gates.
+- Device validation remains separate from source tests. See [Fluid Motion QA](FLUID-MOTION-QA.md).
+
 ## Nightly — Adaptive Bloom
 - Twelve curated launcher choices: seven signature colors and Color 01, 02, 05, 07, 09. Artistic Blue is the default.
 - Each choice has white light artwork and matched chromatic/midnight dark artwork using native Android night resources. No automatic component switch; launchers that ignore night resources use the light fallback, and some may cache the previous artwork.

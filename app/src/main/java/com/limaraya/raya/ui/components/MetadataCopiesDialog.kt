@@ -3,11 +3,15 @@ package com.limaraya.raya.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -20,11 +24,13 @@ import androidx.compose.ui.unit.dp
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.RayaSettings
 import com.limaraya.raya.data.VoidBatchResult
-import com.limaraya.raya.data.saveVoidCopies
+import com.limaraya.raya.data.VoidPreviewSession
+import com.limaraya.raya.data.VoidPreviewSummary
+import com.limaraya.raya.data.prepareVoidPreview
+import com.limaraya.raya.data.savePreparedVoidCopies
 import com.limaraya.raya.data.t
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 internal fun MetadataCopiesDialog(
@@ -33,57 +39,101 @@ internal fun MetadataCopiesDialog(
     onDismiss: () -> Unit,
     onSaved: () -> Unit,
 ) {
+    key(items, settings) { MetadataCopiesDialogContent(items, settings, onDismiss, onSaved) }
+}
+
+@Composable
+private fun MetadataCopiesDialogContent(
+    items: List<MediaItem>,
+    settings: RayaSettings,
+    onDismiss: () -> Unit,
+    onSaved: () -> Unit,
+) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
+    val session = remember { VoidPreviewSession() }
+    DisposableEffect(session) { onDispose { session.close() } }
     var busy by remember { mutableStateOf(false) }
     var done by remember { mutableIntStateOf(0) }
+    var summary by remember { mutableStateOf<VoidPreviewSummary?>(null) }
     var result by remember { mutableStateOf<VoidBatchResult?>(null) }
+    var failure by remember { mutableStateOf(false) }
     val total = items.size
     val final = result
+    val reviewed = summary
     RayaAlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
+        onDismissRequest = { if (!busy || reviewed == null) onDismiss() },
         title = { Text(t("Remove metadata", "Bersihkan metadata")) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 when {
                     final != null -> {
                         Text(t("${final.saved} copies saved in Pictures/Raya.", "${final.saved} salinan disimpan di Pictures/Raya."))
                         if (final.skipped > 0 || final.failed > 0) Text(t(
-                            "${final.skipped} unsupported · ${final.failed} not verified",
-                            "${final.skipped} tidak didukung · ${final.failed} tidak lolos pemeriksaan",
+                            "${final.skipped} unsupported · ${final.failed} not saved. Originals untouched; retry with a smaller selection.",
+                            "${final.skipped} tidak didukung · ${final.failed} tidak disimpan. File asli tetap utuh; coba lagi dengan pilihan lebih sedikit.",
                         ))
                     }
                     busy -> {
-                        LinearProgressIndicator(progress = { done.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
-                        Text(t("$done of $total checked", "$done dari $total diperiksa"))
+                        val limit = reviewed?.verified ?: total
+                        LinearProgressIndicator(progress = { done.toFloat() / limit.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
+                        Text(if (reviewed == null) t("Preparing $done of $limit", "Menyiapkan $done dari $limit") else t("Saving $done of $limit", "Menyimpan $done dari $limit"))
                     }
+                    failure -> Text(if (reviewed == null) t(
+                        "The preview could not be completed. No new media was published. Close this dialog and retry with fewer files.",
+                        "Preview tidak selesai. Tidak ada media baru yang diterbitkan. Tutup dialog dan coba dengan lebih sedikit file.",
+                    ) else t(
+                        "Saving was interrupted. Some copies may already be in Pictures/Raya. Originals are untouched.",
+                        "Penyimpanan terhenti. Sebagian salinan mungkin sudah ada di Pictures/Raya. File asli tetap utuh.",
+                    ))
+                    reviewed != null -> VoidPreviewDetails(reviewed)
                     else -> Text(t(
-                        "Make clean copies in Pictures/Raya. The originals stay untouched. Only supported still photos can be saved.",
-                        "Buat salinan bersih di Pictures/Raya. File asli tetap utuh. Hanya foto diam yang didukung.",
+                        "Preview verified still-photo copies before saving. The originals stay untouched.",
+                        "Tinjau salinan foto diam yang terverifikasi sebelum menyimpan. File asli tetap utuh.",
                     ))
                 }
             }
         },
         confirmButton = {
             Button(enabled = !busy && total > 0, onClick = {
-                if (final != null) {
+                if (final != null || failure || reviewed?.verified == 0) {
                     onDismiss()
                 } else {
                     busy = true
+                    done = 0
                     scope.launch {
                         try {
-                            val saved = saveVoidCopies(context, items, settings) { done = it }
-                            withContext(Dispatchers.Main.immediate) {
+                            if (reviewed == null) {
+                                summary = prepareVoidPreview(context, items, settings, session) { done = it }
+                            } else {
+                                val saved = savePreparedVoidCopies(context, session, reviewed) { done = it }
                                 result = saved
+                                session.close()
                                 if (saved.saved > 0) onSaved()
                             }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            // A save can have published some copies already; never assert otherwise.
+                            failure = true
+                            if (reviewed != null) onSaved()
+                            session.close()
                         } finally {
                             busy = false
                         }
                     }
                 }
-            }) { Text(if (final != null) t("Done", "Selesai") else t("Save copies", "Simpan salinan")) }
+            }) { Text(when {
+                final != null || failure || reviewed?.verified == 0 -> t("Done", "Selesai")
+                reviewed == null -> t("Preview copies", "Tinjau salinan")
+                else -> t("Save ${reviewed.verified} copies", "Simpan ${reviewed.verified} salinan")
+            }) }
         },
-        dismissButton = if (!busy && final == null) ({ TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) } }) else null,
+        dismissButton = if ((!busy || reviewed == null) && final == null && !failure) ({
+            TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) }
+        }) else null,
     )
 }

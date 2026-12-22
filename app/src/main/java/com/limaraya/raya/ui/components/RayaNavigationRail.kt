@@ -1,6 +1,13 @@
 package com.limaraya.raya.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +36,7 @@ import com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP
 import com.limaraya.raya.data.RayaTab
 import com.limaraya.raya.data.normalizeTabOrder
 import com.limaraya.raya.ui.theme.Bloom
+import com.limaraya.raya.ui.theme.LocalMotionMode
 
 @Composable
 internal fun RayaNavigationRail(
@@ -38,8 +46,12 @@ internal fun RayaNavigationRail(
     enabled: Boolean,
     modifier: Modifier = Modifier,
     showLabels: Boolean = true,
+    hapticsEnabled: Boolean = false,
+    hapticIntensity: Int = 2,
 ) {
     val colors = MaterialTheme.colorScheme
+    val motion = LocalMotionMode.current
+    val haptics = LocalHapticFeedback.current
     Surface(modifier.width(GALLERY_RAIL_WIDTH_DP.dp).fillMaxHeight(), color = colors.surface) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).selectableGroup().padding(vertical = Bloom.step),
@@ -47,22 +59,50 @@ internal fun RayaNavigationRail(
         ) {
             normalizeTabOrder(order).forEach { entry ->
                 val active = tab == entry
-                val tint = (if (active) colors.primary else colors.onSurfaceVariant)
-                    .let { if (enabled) it else it.copy(alpha = .48f) }
+                val labelColor by animateColorAsState(
+                    (if (active) colors.primary else colors.onSurfaceVariant)
+                        .let { if (enabled) it else it.copy(alpha = .48f) },
+                    motionEffectsSpec(motion), label = "railLabel",
+                )
+                val wash by animateColorAsState(
+                    if (active) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                    motionEffectsSpec(motion), label = "railWash",
+                )
+                val iconColor by animateColorAsState(
+                    (if (active) colors.onPrimaryContainer else colors.onSurfaceVariant)
+                        .let { if (enabled) it else it.copy(alpha = .48f) },
+                    motionEffectsSpec(motion), label = "railIcon",
+                )
+                val interaction = remember(entry) { MutableInteractionSource() }
                 Box(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                        .selectable(selected = active, enabled = enabled, role = Role.Tab, onClick = { onTab(entry) })
+                        .pressScale(interaction, pressedScale = .96f)
+                        .selectable(
+                            selected = active, enabled = enabled, role = Role.Tab,
+                            interactionSource = interaction, indication = androidx.compose.material3.ripple(),
+                            onClick = {
+                                if (!active && hapticsEnabled) haptics.performHapticFeedback(
+                                    hapticType(hapticIntensity, longPress = false))
+                                onTab(entry)
+                            },
+                        )
                         .semantics { if (!showLabels) contentDescription = entry.label },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (active) Box(Modifier.align(Alignment.CenterStart).size(width = 2.dp, height = 20.dp).background(tint))
+                    if (active) Box(Modifier.align(Alignment.CenterStart).size(width = 2.dp, height = 20.dp).background(labelColor))
                     Column(
                         Modifier.padding(horizontal = Bloom.fine, vertical = Bloom.step),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(Bloom.fine),
                     ) {
-                        RayaIcon(tabIcon(entry, active), null, Modifier.size(Bloom.icon), tint)
-                        if (showLabels) Text(entry.label, style = MaterialTheme.typography.labelSmall, color = tint,
+                        Box(
+                            Modifier.size(width = 48.dp, height = 32.dp)
+                                .clip(RoundedCornerShape(50)).background(wash),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            RayaIcon(tabIcon(entry, active), null, Modifier.size(Bloom.icon), iconColor)
+                        }
+                        if (showLabels) Text(entry.label, style = MaterialTheme.typography.labelSmall, color = labelColor,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }

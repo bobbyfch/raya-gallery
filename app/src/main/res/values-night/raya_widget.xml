@@ -1,0 +1,5 @@
+<resources>
+    <color name="raya_widget_bg">#1B2443</color>
+    <color name="raya_widget_text">#E8ECFF</color>
+    <color name="raya_widget_ripple">#338195E7</color>
+</resources>

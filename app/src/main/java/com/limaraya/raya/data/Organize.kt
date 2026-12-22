@@ -27,6 +27,33 @@ data class ItemMeta(
     val isEmpty: Boolean get() = tags.isEmpty() && rating <= 0 && caption.isBlank()
 }
 
+internal const val MAX_BATCH_TAG_ITEMS = 500
+data class BatchTagResult(val changed: Int, val alreadyTagged: Int, val atLimit: Int)
+internal fun normalizeBatchTag(raw: String): String? =
+    raw.trim().takeIf { it.isNotEmpty() && it.length <= 64 && it.none { c -> c == '"' || c.isISOControl() } }
+
+internal fun prepareBatchTag(current: Map<String, ItemMeta>, keys: Set<String>, raw: String):
+    Pair<Map<String, ItemMeta>, BatchTagResult> {
+    val tag = normalizeBatchTag(raw) ?: throw IllegalArgumentException("Invalid tag")
+    require(keys.size in 1..MAX_BATCH_TAG_ITEMS)
+    val next = current.toMutableMap()
+    var changed = 0
+    var existing = 0
+    var full = 0
+    keys.forEach { key ->
+        val previous = current[key] ?: ItemMeta()
+        when {
+            previous.tags.any { it.equals(tag, true) } -> existing++
+            previous.tags.size >= 32 -> full++
+            else -> {
+                next[key] = previous.copy(tags = previous.tags + tag)
+                changed++
+            }
+        }
+    }
+    return next to BatchTagResult(changed, existing, full)
+}
+
 data class SmartAlbum(
     val id: String,
     val name: String,
@@ -75,6 +102,17 @@ class OrganizeStore(private val context: Context) {
             if (clean.isEmpty) current.remove(key) else current[key] = clean
             prefs[Keys.meta] = encodeMeta(current)
         }
+    }
+
+    /** One atomic local transaction. Existing tags, rating and caption are never overwritten. */
+    suspend fun addTag(keys: Set<String>, raw: String): BatchTagResult {
+        var result = BatchTagResult(0, 0, 0)
+        context.orgDataStore.edit { prefs ->
+            val (next, plan) = prepareBatchTag(decodeMeta(prefs[Keys.meta]), keys, raw)
+            if (plan.changed > 0) prefs[Keys.meta] = encodeMeta(next)
+            result = plan
+        }
+        return result
     }
 
     /** Tambah album pintar baru atau timpa yang id-nya sama. */
@@ -194,88 +232,5 @@ fun evalSmartAlbum(
     query: String,
     items: List<MediaItem>,
     meta: Map<String, ItemMeta>,
-): List<MediaItem> {
-    val tokenRegex = Regex("""(?i)\b(tag|rating):([^\s]+)""")
-    val requiredTags = mutableListOf<String>()
-    var ratingCheck: ((Int) -> Boolean)? = null
-
-    for (match in tokenRegex.findAll(query)) {
-        val kind = match.groupValues[1].lowercase()
-        val value = match.groupValues[2]
-        when (kind) {
-            "tag" -> requiredTags.add(
-                value.lowercase().trimEnd(',', '.', ';'),
-            )
-            "rating" -> {
-                val op = when {
-                    value.startsWith(">=") -> ">="
-                    value.startsWith("<=") -> "<="
-                    value.startsWith(">") -> ">"
-                    value.startsWith("<") -> "<"
-                    value.startsWith("=") -> "="
-                    else -> ">=" // rating:4 artinya minimal 4
-                }
-                val n = value.removePrefix(op).toIntOrNull()
-                if (n == null) {
-                    // rating:abc tidak boleh diam-diam diabaikan dan
-                    // membuat album lebih luas dari maksudnya.
-                    ratingCheck = { false }
-                } else {
-                    val previous = ratingCheck
-                    val check: (Int) -> Boolean = when (op) {
-                        ">=" -> { r -> r >= n }
-                        "<=" -> { r -> r <= n }
-                        ">" -> { r -> r > n }
-                        "<" -> { r -> r < n }
-                        else -> { r -> r == n }
-                    }
-                    ratingCheck = if (previous == null) {
-                        check
-                    } else {
-                        { r -> previous(r) && check(r) }
-                    }
-                }
-            }
-        }
-    }
-
-    val rest = tokenRegex.replace(query, " ").trim()
-    val base: List<MediaItem> = if (rest.isBlank()) {
-        items.sortedByDescending { it.sortTimeMs }
-    } else {
-        // Hasil parser alami + item yang caption/tag-nya cocok dengan
-        // semua kata bebas, supaya "pantai" menemukan caption "di pantai"
-        // walau nama berkasnya IMG_1234.
-        val fromSearch = searchMedia(items, rest)
-        val parsed = parseQuery(rest)
-        val terms = parsed.terms
-        if (terms.isEmpty() || meta.isEmpty()) {
-            fromSearch
-        } else {
-            val seen = fromSearch.mapTo(mutableSetOf()) { it.key }
-            val extra = items.filter { item ->
-                // Kecocokan caption/tag tetap wajib memenuhi constraint
-                // jenis/waktu/ukuran dari query yang sama.
-                item.key !in seen &&
-                    matchesSearchFilters(item, parsed) &&
-                    meta[item.key]?.let { m ->
-                    terms.all { term ->
-                        fuzzyScore(term, m.caption) >= 0 ||
-                            m.tags.any { fuzzyScore(term, it) >= 0 }
-                    }
-                } == true
-            }
-            (fromSearch + extra).sortedByDescending { it.sortTimeMs }
-        }
-    }
-
-    if (requiredTags.isEmpty() && ratingCheck == null) return base
-    return base.filter { item ->
-        val m = meta[item.key]
-        val tagsOk = requiredTags.all { required ->
-            m?.tags?.any { it.equals(required, ignoreCase = true) } == true
-        }
-        val ratingOk = ratingCheck?.invoke(m?.rating ?: 0) ?: true
-        tagsOk && ratingOk
-    }
-}
+): List<MediaItem> = if (query.isBlank()) items.sortedByDescending { it.sortTimeMs }
+    else searchMedia(items, query, meta = meta)

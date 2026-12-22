@@ -42,7 +42,7 @@ internal object AiCollectionsCache {
     }
 
     internal fun write(output: DataOutputStream, rows: Map<String, ObservedAiLabel>) {
-        val entries = rows.entries.toList().takeLast(maxEntries)
+        val entries = rows.entries.asSequence().drop((rows.size - maxEntries).coerceAtLeast(0)).toList()
         output.writeInt(cacheSchema)
         output.writeUTF(AI_LABEL_DB_VERSION)
         output.writeInt(entries.size)
@@ -81,11 +81,7 @@ internal object AiCollectionsCache {
         withContext(Dispatchers.IO) {
             lock.withLock {
                 val file = context.galleryToolFile("ai-collections.bin")
-                val merged = readSaved(context).toMutableMap()
-                updates.forEach { (revision, result) ->
-                    merged.remove(revision)
-                    merged[revision] = result
-                }
+                val merged = mergeBoundedCacheRows(readSaved(context), updates, maxEntries)
                 file.writeToolState { write(it, merged) }
             }
         }

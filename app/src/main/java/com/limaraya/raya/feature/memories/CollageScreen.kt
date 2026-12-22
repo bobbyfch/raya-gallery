@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -100,6 +101,8 @@ import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
 import com.limaraya.raya.data.CollageLayout
 import com.limaraya.raya.data.CollageRatio
+import com.limaraya.raya.data.CollageRecipe
+import com.limaraya.raya.data.collageBackgroundIds
 import com.limaraya.raya.data.CollagePixelCell
 import com.limaraya.raya.data.collagePhotoFrame
 import com.limaraya.raya.data.MediaItem
@@ -170,12 +173,22 @@ fun CollageScreen(
     var activePhoto by rememberSaveable(selected.size) { mutableIntStateOf(0) }
     var gap by rememberSaveable { mutableFloatStateOf(2f) }
     var backgroundIndex by rememberSaveable { mutableIntStateOf(0) }
-    val background = collageBackgrounds[backgroundIndex].third
+    val background = collageBackgrounds[backgroundIndex.coerceIn(0, collageBackgrounds.lastIndex)].third
     var tab by rememberSaveable { mutableStateOf(CollageTab.Layout) }
     var showingPhotos by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var receipt by remember { mutableStateOf<CollageReceipt?>(null) }
+    val recipeStore = remember(context.applicationContext) { CollageRecipeStore(context) }
+    var savedRecipe by remember(selected.size) { mutableStateOf<CollageRecipe?>(null) }
+    var recipeNotice by remember(selected.size) { mutableStateOf<String?>(null) }
+    var recipeBusy by remember { mutableStateOf(false) }
+    var recipeReady by remember(selected.size) { mutableStateOf(false) }
+    val latestCount by rememberUpdatedState(selected.size)
+    LaunchedEffect(recipeStore, selected.size) {
+        savedRecipe = withContext(Dispatchers.IO) { recipeStore.load(selected.size) }
+        recipeReady = true
+    }
     BackHandler(enabled = saving) {}
 
     fun swap(from: Int, to: Int) {
@@ -345,11 +358,58 @@ fun CollageScreen(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             when (tab) {
-                                CollageTab.Layout -> CollageLayoutsPanel(
-                                    ratio, layout, templates, saving,
-                                    onRatio = { ratio = it; status = null },
-                                    onLayout = { layoutId = it.id; status = null },
-                                )
+                                CollageTab.Layout -> {
+                                    CollageLayoutsPanel(
+                                        ratio, layout, templates, saving,
+                                        onRatio = { ratio = it; status = null },
+                                        onLayout = { layoutId = it.id; status = null },
+                                    )
+                                    // Reapply ratio, layout, gap and background only. Photo order,
+                                    // crops and looks remain exactly as selected in this session.
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(
+                                            enabled = !saving && !recipeBusy && recipeReady,
+                                            modifier = Modifier.weight(1f),
+                                            onClick = {
+                                                val recipe = CollageRecipe(selected.size, ratio, layout.id, gap,
+                                                    collageBackgroundIds[backgroundIndex.coerceIn(0, collageBackgroundIds.lastIndex)])
+                                                recipeBusy = true
+                                                scope.launch {
+                                                    try {
+                                                        val ok = withContext(Dispatchers.IO) { recipeStore.save(recipe) }
+                                                        if (latestCount == recipe.count) {
+                                                            if (ok) savedRecipe = recipe
+                                                            recipeNotice = if (ok) t("Layout saved for ${recipe.count} photos", "Tata letak disimpan untuk ${recipe.count} foto")
+                                                            else t("Could not save layout", "Gagal menyimpan tata letak")
+                                                        }
+                                                    } finally { recipeBusy = false }
+                                                }
+                                            },
+                                        ) {
+                                            Text(if (savedRecipe == null) t("Save layout", "Simpan tata letak")
+                                                else t("Update saved layout", "Perbarui tata letak"))
+                                        }
+                                        TextButton(
+                                            enabled = !saving && !recipeBusy && recipeReady && savedRecipe != null,
+                                            modifier = Modifier.weight(1f),
+                                            onClick = {
+                                                savedRecipe?.takeIf { it.count == selected.size }?.let { recipe ->
+                                                    ratio = recipe.ratio
+                                                    layoutId = recipe.layoutId
+                                                    gap = recipe.gap
+                                                    backgroundIndex = collageBackgroundIds.indexOf(recipe.backgroundId).coerceAtLeast(0)
+                                                    recipeNotice = t("Saved layout applied", "Tata letak tersimpan diterapkan")
+                                                    status = null
+                                                }
+                                            },
+                                        ) { Text(t("Use saved layout", "Pakai tata letak")) }
+                                    }
+                                    recipeNotice?.let {
+                                        Text(it, style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                                 CollageTab.Style -> CollageStylesPanel(
                                     gap, backgroundIndex, saving,
                                     onGap = { gap = it; status = null },

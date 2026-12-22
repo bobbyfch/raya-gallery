@@ -17,6 +17,7 @@ import com.limaraya.raya.data.RawPreviewKeyer
 import com.limaraya.raya.data.FilmStockLuts
 import com.limaraya.raya.data.ImportedLuts
 import com.limaraya.raya.data.VaultStore
+import com.limaraya.raya.feature.shortcuts.RayaQuickLinks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,6 +40,7 @@ class RayaApplication : Application(), SingletonImageLoader.Factory {
         deleteSharedPreferences("sensitive_previews")
         CoroutineScope(Dispatchers.IO).launch {
             runCatching { pruneTemporaryGalleryCache(cacheDir) }
+            RayaQuickLinks.publish(this@RayaApplication)
         }
     }
 

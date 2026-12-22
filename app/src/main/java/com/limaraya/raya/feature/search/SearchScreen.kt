@@ -64,6 +64,13 @@ import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.ItemMeta
+import com.limaraya.raya.data.SearchMediaSource
+import com.limaraya.raya.data.searchMediaSource
+import com.limaraya.raya.data.toggleSearchFacet
+import java.time.Instant
+import java.time.ZoneId
+import java.time.YearMonth
 import com.limaraya.raya.data.searchMedia
 import com.limaraya.raya.data.SearchFilterChoice
 import com.limaraya.raya.data.matchesSearchFilters
@@ -96,6 +103,11 @@ private data class SearchVisibility(
 private data class SearchSource(
     val visibility: SearchVisibility,
     val items: List<MediaItem>,
+    val meta: Map<String, ItemMeta>,
+)
+
+private data class FacetOptions(
+    val sources: List<SearchMediaSource>, val formats: List<String>, val tags: List<String>, val months: List<String>,
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -116,6 +128,7 @@ fun SearchScreen(
     val items by vm.items.collectAsState()
     val prefs by vm.prefs.collectAsState()
     val selected by vm.selected.collectAsState()
+    val itemMeta by vm.itemMeta.collectAsState()
     var query by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf("")
     }
@@ -124,6 +137,9 @@ fun SearchScreen(
     var collectionName by remember { mutableStateOf("") }
     var savedLabel by remember { mutableStateOf(false) }
     val templates = listOf(
+        t("Recently added", "Baru disimpan") to "added:7d",
+        t("Recently changed", "Baru diubah") to "changed:7d",
+        t("Downloads", "Unduhan") to "source:download",
         t("Recent screenshots", "Screenshot terbaru") to t("screenshot last 7 days", "screenshot 7 hari terakhir"),
         t("Large videos", "Video besar") to "video >50mb",
         t("4K videos", "Video 4K") to "res:4k",
@@ -155,10 +171,38 @@ fun SearchScreen(
     val fuzzy = prefs.settings.fuzzySearch
     val requestQuery = query
     val requestItems = items
+    val requestMeta = itemMeta
     val requestRevision = queryRevision
-    val generation = remember(requestItems, requestQuery, requestRevision, visibility, fuzzy) { Any() }
+    val generation = remember(requestItems, requestMeta, requestQuery, requestRevision, visibility, fuzzy) { Any() }
     val latestGeneration by rememberUpdatedState(generation)
-    val source = remember(visibility, requestItems) { SearchSource(visibility, requestItems) }
+    val facetRevision = remember(requestItems, requestMeta, visibility) { Any() }
+    val preparedFacets by produceState<PresentationSnapshot<FacetOptions>?>(null, facetRevision) {
+        value = withContext(Dispatchers.Default) {
+            val pool = requestItems.filter { !it.trashed && it.key !in visibility.archived &&
+                (!visibility.hideHidden || it.bucketId !in visibility.hiddenBuckets) }
+            val zone = ZoneId.systemDefault()
+            val formats = linkedSetOf<String>()
+            val tags = linkedSetOf<String>()
+            val sources = linkedSetOf<SearchMediaSource>()
+            val months = linkedSetOf<String>()
+            val formatPattern = Regex("[A-Z0-9]{2,8}")
+            val worker = coroutineContext
+            for ((index, item) in pool.withIndex()) {
+                if (index % 256 == 0) worker.ensureActive()
+                item.formatExt.takeIf { it.matches(formatPattern) }?.let(formats::add)
+                requestMeta[item.key]?.tags?.filter { it.none { c -> c == '"' || c.isISOControl() } }?.let(tags::addAll)
+                sources.add(searchMediaSource(item))
+                if (item.sortTimeMs > 0 && months.size < 12) {
+                    months.add(YearMonth.from(Instant.ofEpochMilli(item.sortTimeMs).atZone(zone)).toString())
+                }
+            }
+            PresentationSnapshot(facetRevision, FacetOptions(sources.sortedBy { it.ordinal }, formats.sorted().take(12),
+                tags.distinctBy { it.lowercase() }.sortedWith(String.CASE_INSENSITIVE_ORDER).take(20), months.sortedDescending()))
+        }
+    }
+    val facets = preparedFacets?.currentFor(facetRevision)
+    val parsedQuery = remember(query) { parseQuery(query) }
+    val source = remember(visibility, requestItems, requestMeta) { SearchSource(visibility, requestItems, requestMeta) }
     val results = snapshot?.visibleFor(source).orEmpty()
     val ready = snapshot?.currentFor(source, generation) != null && requestQuery.isNotBlank()
 
@@ -167,7 +211,7 @@ fun SearchScreen(
         // and flows as well, so edits and scope changes invalidate the old action immediately.
         val livePrefs = vm.prefs.value
         if (generation !== latestGeneration || queryRevision != requestRevision ||
-            vm.items.value !== requestItems ||
+            vm.items.value !== requestItems || vm.itemMeta.value !== requestMeta ||
             livePrefs.archived != visibility.archived || livePrefs.hiddenBuckets != visibility.hiddenBuckets ||
             livePrefs.settings.hideHiddenFromSearch != visibility.hideHidden ||
             livePrefs.settings.fuzzySearch != fuzzy
@@ -188,7 +232,7 @@ fun SearchScreen(
                 !item.trashed && item.key !in visibility.archived &&
                     (!visibility.hideHidden || item.bucketId !in visibility.hiddenBuckets)
             }
-            searchMedia(pool, requestQuery, fuzzy = fuzzy, checkCancelled = { worker.ensureActive() })
+            searchMedia(pool, requestQuery, fuzzy = fuzzy, checkCancelled = { worker.ensureActive() }, meta = requestMeta)
         }
         snapshot = SourcePresentationSnapshot(source, generation, matches)
     }
@@ -300,7 +344,6 @@ fun SearchScreen(
                             Triple(SearchFilterChoice.Recent, t("Last 7 days", "7 hari terakhir"), t("last 7 days", "7 hari terakhir")),
                             Triple(SearchFilterChoice.Large, t("At least 50 MB", "Minimal 50 MB"), ">=50mb"),
                             Triple(SearchFilterChoice.FourK, t("4K video", "Video 4K"), "res:4k"),
-                            Triple(SearchFilterChoice.Png, "PNG", "format:png"),
                         ).forEach { (filter, label, term) ->
                             RayaDropdownMenuItem(
                                 text = { Text(label) },
@@ -312,6 +355,61 @@ fun SearchScreen(
                                     changeQuery(filter.toggle(query, term))
                                 },
                             )
+                        }
+                        facets?.let { options ->
+                            fun choose(key: String, value: String) {
+                                showFilters = false
+                                changeQuery(toggleSearchFacet(query, key, value))
+                            }
+                            if (options.sources.isNotEmpty()) {
+                                Text(t("Folder source", "Asal folder"), Modifier.padding(horizontal = Bloom.gutter, vertical = Bloom.step),
+                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                options.sources.forEach { origin ->
+                                    val title = when (origin) {
+                                        SearchMediaSource.Camera -> t("Camera folder", "Folder kamera")
+                                        SearchMediaSource.Screenshot -> t("Screenshots", "Tangkapan layar")
+                                        SearchMediaSource.Download -> t("Downloads", "Unduhan")
+                                        SearchMediaSource.Received -> t("Received", "Diterima")
+                                        SearchMediaSource.Other -> t("Other folders", "Folder lain")
+                                    }
+                                    RayaDropdownMenuItem(text = { Text(title) },
+                                        trailingIcon = if (parsedQuery.source == origin) {
+                                            { RayaIcon(R.drawable.ic_raya_check_regular, t("Selected", "Terpilih")) }
+                                        } else null,
+                                        onClick = { choose("source", origin.token) })
+                                }
+                            }
+                            if (options.months.isNotEmpty()) {
+                                Text(t("Capture month", "Bulan pengambilan"), Modifier.padding(horizontal = Bloom.gutter, vertical = Bloom.step),
+                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                options.months.forEach { month ->
+                                    val display = runCatching { YearMonth.parse(month).format(
+                                        java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", com.limaraya.raya.data.I18n.locale)) }.getOrDefault(month)
+                                    RayaDropdownMenuItem(text = { Text(display) }, onClick = { choose("date", month) })
+                                }
+                            }
+                            if (options.formats.isNotEmpty()) {
+                                Text(t("File format", "Format file"), Modifier.padding(horizontal = Bloom.gutter, vertical = Bloom.step),
+                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                options.formats.forEach { format ->
+                                    RayaDropdownMenuItem(text = { Text(format) },
+                                        trailingIcon = if (format.lowercase() in parsedQuery.extensions) {
+                                            { RayaIcon(R.drawable.ic_raya_check_regular, t("Selected", "Terpilih")) }
+                                        } else null,
+                                        onClick = { choose("format", format.lowercase()) })
+                                }
+                            }
+                            if (options.tags.isNotEmpty()) {
+                                Text(t("Your tags", "Tag kamu"), Modifier.padding(horizontal = Bloom.gutter, vertical = Bloom.step),
+                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                options.tags.forEach { tag ->
+                                    RayaDropdownMenuItem(text = { Text(tag, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                        trailingIcon = if (tag.lowercase() in parsedQuery.requiredTags) {
+                                            { RayaIcon(R.drawable.ic_raya_check_regular, t("Selected", "Terpilih")) }
+                                        } else null,
+                                        onClick = { choose("tag", tag) })
+                                }
+                            }
                         }
                     }
                 }
@@ -329,7 +427,7 @@ fun SearchScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
             label = { Text(t("Search your library", "Cari di galeri"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            placeholder = { Text(t("Photos, videos, or albums", "Foto, video, atau album"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            placeholder = { Text(t("Photos, albums, or tags", "Foto, album, atau tag"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
                 RayaIcon(R.drawable.ic_search, contentDescription = null)
             },
@@ -503,15 +601,20 @@ fun SearchScreen(
             onDismissRequest = { saveQuery = null },
             title = { Text(t("Save as an automatic collection", "Simpan sebagai koleksi otomatis")) },
             text = {
-                OutlinedTextField(
-                    value = collectionName, onValueChange = { collectionName = it.take(60) },
-                    label = { Text(t("Collection name", "Nama koleksi")) }, singleLine = true,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
+                    OutlinedTextField(
+                        value = collectionName, onValueChange = { collectionName = it.take(60) },
+                        label = { Text(t("Collection name", "Nama koleksi")) }, singleLine = true,
+                    )
+                    Text(t("Matches update automatically. Hidden albums and Archive stay excluded.",
+                        "Hasil diperbarui otomatis. Album tersembunyi dan Arsip tetap dikecualikan."),
+                        style = MaterialTheme.typography.bodySmall)
+                }
             },
             confirmButton = {
                 TextButton(enabled = collectionName.isNotBlank(), onClick = {
                     if (rule == requestQuery.trim() && currentResults() != null) {
-                        vm.saveSmartAlbum(SmartAlbum(java.util.UUID.randomUUID().toString(), collectionName.trim(), rule))
+                        vm.saveSmartAlbum(SmartAlbum(java.util.UUID.randomUUID().toString(), collectionName.trim(), if (!fuzzy && !parseQuery(rule).exactMatch) "$rule match:exact" else rule))
                         savedLabel = true
                     }
                     saveQuery = null

@@ -61,13 +61,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 internal enum class SmartAlbumTemplate(val query: String) {
-    RecentVideos("video minggu ini"), Screenshots("screenshot"), LargeFiles(">50mb");
+    RecentVideos("video minggu ini"), Screenshots("screenshot"), LargeFiles(">50mb"), RecentlyAdded("added:7d"), RecentlyChanged("changed:7d"), Downloads("source:download");
 
     val title: String
         get() = when (this) {
             RecentVideos -> t("Last 7 days · Videos", "7 hari terakhir · Video")
             Screenshots -> t("Screenshots", "Tangkapan layar")
             LargeFiles -> t("50 MB or more", "Minimal 50 MB")
+            RecentlyAdded -> t("Recently added", "Baru disimpan")
+            RecentlyChanged -> t("Recently changed", "Baru diubah")
+            Downloads -> t("Downloads", "Unduhan")
         }
 
     val icon: Int
@@ -75,6 +78,9 @@ internal enum class SmartAlbumTemplate(val query: String) {
             RecentVideos -> R.drawable.ic_movie
             Screenshots -> R.drawable.ic_screenshot_monitor
             LargeFiles -> R.drawable.ic_raya_folder_light
+            RecentlyAdded -> R.drawable.ic_photo_album
+            RecentlyChanged -> R.drawable.ic_native_edit
+            Downloads -> R.drawable.ic_raya_folder_light
         }
 }
 

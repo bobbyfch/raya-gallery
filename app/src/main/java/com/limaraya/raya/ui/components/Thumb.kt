@@ -27,6 +27,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.decode.BitmapFactoryDecoder
+import coil3.request.CachePolicy
 import com.limaraya.raya.data.galleryImageModel
 import com.limaraya.raya.data.rawCacheSuffix
 import coil3.request.ImageRequest
@@ -74,8 +76,13 @@ fun MediaThumb(
     thumbnailStackCount: Int = 0,
 ) {
     val context = LocalContext.current
-    val fadeMs = if (LocalMotionMode.current == MotionMode.Penuh) 100 else 0
-    val request = remember(item.uri, item.rawCacheSuffix(), sizePx, animateGif, fadeMs) {
+    val motion = LocalMotionMode.current
+    val fadeMs = if (motion == MotionMode.Penuh) 100 else 0
+    val animate = animateGif && motion == MotionMode.Penuh
+    // Decoder policy is part of the memory key: an animated cached drawable
+    // must never be reused when the user turns animation off.
+    val animationSuffix = if (item.isAnimated) (if (animate) "-animated" else "-still") else ""
+    val request = remember(item.uri, item.rawCacheSuffix(), sizePx, item.isAnimated, animate, fadeMs) {
         ImageRequest.Builder(context)
             .data(item.galleryImageModel(sizePx.takeIf { it > 0 } ?: 320))
             // Singkat saja: crossfade panjang terasa seperti lag saat
@@ -84,10 +91,11 @@ fun MediaThumb(
             .diskCacheKey("thumb-${item.uri}")
             .apply {
                 if (item.isAnimated) {
-                    // GIF/WebP animated: autoplay+loop bila setting on;
-                    // off = frame pertama statis (repeatCount 0 tidak
-                    // menghentikan frame, jadi pakai decoder statis).
-                    if (animateGif) repeatCount(-1)
+                    if (animate) repeatCount(-1)
+                    else decoderFactory(BitmapFactoryDecoder.Factory())
+                    // Filmstrip/collage constraints own size resolution. Don't
+                    // reuse an ambiguous auto-size animated/static cache key.
+                    if (sizePx == 0) memoryCachePolicy(CachePolicy.DISABLED)
                 }
             }
             .apply {
@@ -97,7 +105,7 @@ fun MediaThumb(
                     // INEXACT mengizinkan downsample inSampleSize: decode
                     // thumbnail jauh lebih murah daripada presisi piksel.
                     precision(Precision.INEXACT)
-                    memoryCacheKey(thumbMemoryCacheKey(item.uri, sizePx) + item.rawCacheSuffix())
+                    memoryCacheKey(thumbMemoryCacheKey(item.uri, sizePx) + item.rawCacheSuffix() + animationSuffix)
                 }
             }
             .build()

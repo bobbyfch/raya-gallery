@@ -6,6 +6,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchQueryTest {
+    @Test fun addedAndChangedUseExplicitProviderDates() {
+        val parsed = parseQuery("source:download added:7d changed:1d", now)
+        assertTrue(parsed.valid)
+        assertEquals((now - 7 * 86_400_000L) / 1000L..now / 1000L, parsed.addedRangeSec)
+        assertEquals((now - 86_400_000L) / 1000L..now / 1000L, parsed.changedRangeSec)
+        assertTrue(parsed.terms.isEmpty())
+        assertFalse(parseQuery("added:0d", now).valid)
+        assertFalse(parseQuery("changed:999d", now).valid)
+        assertEquals(parsed.addedRangeSec, parseQuery(SearchFilterChoice.Photos.toggle("added:7d", "foto"), now).addedRangeSec)
+    }
+
 
     // 19 Des 2026 12:00 waktu lokal perangkat uji; rentang relatif dihitung
     // dari nilai ini, bukan jam dinding.
@@ -118,5 +129,37 @@ class SearchQueryTest {
         assertTrue(mixed.only4k)
         assertEquals(setOf("mp4"), mixed.extensions)
         assertEquals(listOf("band"), mixed.terms)
+    }
+
+    @Test fun facetsParseCalendarTagsAndSourceWithoutBecomingFreeText() {
+        val query = parseQuery("source:camera date:2026-12 tag:\"Family Trip\" rating:>=4 format:jpg", now)
+        assertTrue(query.valid)
+        assertEquals(SearchMediaSource.Camera, query.source)
+        assertEquals(setOf("family trip"), query.requiredTags)
+        assertEquals(listOf(">=" to 4), query.ratings)
+        assertEquals(setOf("jpg"), query.extensions)
+        assertTrue(query.terms.isEmpty())
+        val start = java.util.Calendar.getInstance().apply { timeInMillis = query.fromMs!! }
+        val end = java.util.Calendar.getInstance().apply { timeInMillis = query.toMs!! }
+        assertEquals(1, start.get(java.util.Calendar.DAY_OF_MONTH))
+        assertEquals(31, end.get(java.util.Calendar.DAY_OF_MONTH))
+        assertFalse(parseQuery("date:2026-02-30", now).valid)
+        assertFalse(parseQuery("source:madeup", now).valid)
+        assertFalse(parseQuery("rating:>=9", now).valid)
+        assertFalse(parseQuery("tag:\"unterminated", now).valid)
+        assertTrue(parseQuery("match:exact", now).exactMatch)
+    }
+
+    @Test fun togglingFacetsPreservesOtherQuotedTags() {
+        val initial = "tag:\"Family  video source:camera\""
+        val updated = toggleSearchFacet(initial, "source", "download")
+        assertEquals(setOf("family  video source:camera"), parseQuery(updated, now).requiredTags)
+        assertEquals(SearchMediaSource.Download, parseQuery(updated, now).source)
+        val photo = SearchFilterChoice.Photos.toggle(updated, "photo")
+        assertEquals(setOf("family  video source:camera"), parseQuery(photo, now).requiredTags)
+        assertTrue(parseQuery(photo, now).onlyPhoto)
+        val tag = toggleSearchFacet("photo", "tag", "Family Trip")
+        assertEquals(setOf("family trip"), parseQuery(tag, now).requiredTags)
+        assertTrue(parseQuery(toggleSearchFacet(tag, "tag", "Family Trip"), now).requiredTags.isEmpty())
     }
 }

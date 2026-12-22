@@ -174,6 +174,8 @@ fun CollectionsScreen(
     var deleting by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<String>()) }
+    var tagItems by remember { mutableStateOf<List<MediaItem>?>(null) }
+    var fileEditItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var busy by remember { mutableStateOf(false) }
     val open = collections.firstOrNull { it.id == openId }
     val requestedItems = items
@@ -272,9 +274,7 @@ fun CollectionsScreen(
                                     RayaDropdownMenuItem(text = { Text(t("AI sources", "Sumber AI")) },
                                         leadingIcon = { RayaIcon(R.drawable.ic_raya_ai_source, null) },
                                         onClick = { utilities = false; openedUtility = "ai" })
-                                    RayaDropdownMenuItem(text = { Text(t("Inbox", "Kotak Masuk")) },
-                                        leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null) },
-                                        onClick = { utilities = false; openedUtility = "inbox" })
+
                                 }
                             }
                         },
@@ -319,6 +319,10 @@ fun CollectionsScreen(
                                     }
                                 }
                             }
+                        }
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "quick-review") {
+                            PersonalShortcut(t("Quick review", "Tinjau cepat"), R.drawable.ic_raya_check_regular,
+                                { openedUtility = "inbox" }, Modifier)
                         }
                         item(span = { GridItemSpan(maxLineSpan) }, key = "collections-header") {
                             Row(Modifier.fillMaxWidth().padding(top = Bloom.step).heightIn(min = Bloom.target),
@@ -515,6 +519,24 @@ fun CollectionsScreen(
                                                 if (liveLibraryMatches()) gridItems.filter { it.key in currentVisibleSelected }.takeIf { it.isNotEmpty() }?.let { onTransfer(it, open.id) }
                                             },
                                         )
+                                        RayaDropdownMenuItem(
+                                            text = { Text(t("Add tags", "Tambah tag")) },
+                                            leadingIcon = { RayaIcon(R.drawable.ic_raya_pencil_simple_light, null) },
+                                            onClick = {
+                                                more = false
+                                                if (liveLibraryMatches()) gridItems.filter { it.key in currentVisibleSelected }
+                                                    .takeIf { it.isNotEmpty() }?.let { tagItems = it }
+                                            },
+                                        )
+                                        RayaDropdownMenuItem(
+                                            text = { Text(t("Batch file edits", "Edit file sekaligus")) },
+                                            leadingIcon = { RayaIcon(R.drawable.ic_native_edit, null) },
+                                            onClick = {
+                                                more = false
+                                                if (liveLibraryMatches()) gridItems.filter { it.key in currentVisibleSelected }
+                                                    .takeIf { it.isNotEmpty() }?.let { fileEditItems = it }
+                                            },
+                                        )
                                         if (gridItems.any { it.key in currentVisibleSelected && !it.isVideo && !it.isGif }) {
                                             RayaDropdownMenuItem(
                                                 text = { Text(t("Remove metadata", "Bersihkan metadata")) },
@@ -617,6 +639,12 @@ fun CollectionsScreen(
             }
         }
         SnackbarHost(snack, modifier = Modifier.align(Alignment.BottomCenter))
+    }
+    fileEditItems?.let { batch ->
+        BatchFileEditDialog(vm, batch, onDismiss = { fileEditItems = null }, onApplied = { fileEditItems = null; selected = emptySet() })
+    }
+    tagItems?.let { batch ->
+        BatchTagDialog(vm, batch, onDismiss = { tagItems = null }, onApplied = { tagItems = null; selected = emptySet() })
     }
     when (openedUtility) {
         "ai" -> AiCollectionsSheet(library, onDismiss = { openedUtility = null }, onOpen = { items, item ->

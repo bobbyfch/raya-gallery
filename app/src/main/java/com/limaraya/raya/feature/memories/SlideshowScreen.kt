@@ -148,12 +148,10 @@ fun SlideshowScreen(
             val remainingMs = ((1f - progress.value) * seconds * 1000).toInt()
                 .coerceAtLeast(1)
             progress.animateTo(1f, tween(remainingMs, easing = LinearEasing))
-            val next = (pagerState.currentPage + 1) % items.size
-            if (next == 0 || motion == MotionMode.Mati) {
-                pagerState.scrollToPage(0)
-            } else {
-                pagerState.animateScrollToPage(next)
-            }
+            val next = slideshowAdvance(pagerState.currentPage, items.size, motion == MotionMode.Penuh)
+                ?: return@LaunchedEffect
+            if (next.animate) pagerState.animateScrollToPage(next.page)
+            else pagerState.scrollToPage(next.page)
         }
 
         HorizontalPager(

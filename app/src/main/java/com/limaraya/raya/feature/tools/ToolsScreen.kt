@@ -1,5 +1,8 @@
 package com.limaraya.raya.feature.tools
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import androidx.compose.material3.TextButton
@@ -62,11 +65,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.BatchToneClipboard
 import com.limaraya.raya.data.DeviceAlbumsStore
 import com.limaraya.raya.data.PrivacyReport
 import com.limaraya.raya.data.ToolEntry
 import com.limaraya.raya.data.ToolGroup
+import com.limaraya.raya.data.moveVisibleTool
 import com.limaraya.raya.data.scanPrivacy
 import com.limaraya.raya.data.OrganizerMediaKey
 import com.limaraya.raya.data.t
@@ -78,6 +83,7 @@ import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.hapticType
 import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.theme.Bloom
+import com.limaraya.raya.ui.theme.LocalMotionMode
 
 @DrawableRes
 private fun toolIcon(tool: ToolEntry): Int = when (tool) {
@@ -114,6 +120,7 @@ fun ToolsScreen(
     var organizerSeed by remember { mutableStateOf<Set<OrganizerMediaKey>?>(null) }
     var showPaste by remember { mutableStateOf(false) }
     val hasCopiedTone = copiedTone != null
+    val motion = LocalMotionMode.current
     LaunchedEffect(hasCopiedTone) {
         if (!hasCopiedTone) showPaste = false
     }
@@ -187,11 +194,11 @@ fun ToolsScreen(
             val minimum = 160f * LocalDensity.current.fontScale.coerceAtLeast(1f)
             val tentative = ((available + Bloom.step.value) / (minimum + Bloom.step.value)).toInt()
             val columns = tentative.coerceIn(1, if (maxWidth >= 820.dp) 3 else 2)
-            val tileFor: @Composable (ToolEntry, Boolean) -> Unit = { entry, wide ->
+            val tileFor: @Composable (ToolEntry, Boolean, Modifier) -> Unit = { entry, wide, itemModifier ->
                 ToolTile(
                     entry, prefs.settings.haptics, prefs.settings.hapticIntensity,
                     pinned = entry.name in pinned, wide = wide, onManage = { manage = entry },
-                    onClick = { openTool(entry) },
+                    onClick = { openTool(entry) }, modifier = itemModifier,
                 )
             }
             LazyVerticalGrid(
@@ -207,7 +214,11 @@ fun ToolsScreen(
                     }
                     items(pinnedTools, key = { it.name },
                         span = { GridItemSpan(if (pinnedTools.size == 1) maxLineSpan else 1) }) {
-                        tileFor(it, columns == 1 || pinnedTools.size == 1)
+                        tileFor(it, columns == 1 || pinnedTools.size == 1, Modifier.animateItem(
+                            fadeInSpec = if (motion == MotionMode.Mati) null else tween(120),
+                            placementSpec = if (motion == MotionMode.Penuh) spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = .85f) else null,
+                            fadeOutSpec = if (motion == MotionMode.Mati) null else tween(100),
+                        ))
                     }
                 }
                 if (sort == ToolSort.Category) {
@@ -219,7 +230,11 @@ fun ToolsScreen(
                             }
                             items(tools, key = { it.name },
                                 span = { GridItemSpan(if (tools.size == 1) maxLineSpan else 1) }) {
-                                tileFor(it, columns == 1 || tools.size == 1)
+                                tileFor(it, columns == 1 || tools.size == 1, Modifier.animateItem(
+                            fadeInSpec = if (motion == MotionMode.Mati) null else tween(120),
+                            placementSpec = if (motion == MotionMode.Penuh) spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = .85f) else null,
+                            fadeOutSpec = if (motion == MotionMode.Mati) null else tween(100),
+                        ))
                             }
                         }
                     }
@@ -231,7 +246,11 @@ fun ToolsScreen(
                     }
                     items(otherTools, key = { it.name },
                         span = { GridItemSpan(if (otherTools.size == 1) maxLineSpan else 1) }) {
-                        tileFor(it, columns == 1 || otherTools.size == 1)
+                        tileFor(it, columns == 1 || otherTools.size == 1, Modifier.animateItem(
+                            fadeInSpec = if (motion == MotionMode.Mati) null else tween(120),
+                            placementSpec = if (motion == MotionMode.Penuh) spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = .85f) else null,
+                            fadeOutSpec = if (motion == MotionMode.Mati) null else tween(100),
+                        ))
                     }
                 }
             }
@@ -239,16 +258,13 @@ fun ToolsScreen(
     }
 
     manage?.let { entry ->
-        val peerGroup = customOrder.filter { (it.name in pinned) == (entry.name in pinned) && (it != ToolEntry.PasteTone || hasCopiedTone) }
+        // Begin manual ordering from the order users actually see, not the
+        // stale saved manual order behind the A–Z/category/frequency sort.
+        val peerGroup = entries.filter { (it.name in pinned) == (entry.name in pinned) }
         val place = peerGroup.indexOf(entry)
         fun move(offset: Int) {
-            val target = peerGroup.getOrNull(place + offset) ?: return
-            customOrder = customOrder.toMutableList().also { list ->
-                val old = list.indexOf(entry)
-                val other = list.indexOf(target)
-                list[old] = target
-                list[other] = entry
-            }
+            if (peerGroup.getOrNull(place + offset) == null) return
+            customOrder = moveVisibleTool(entries, customOrder, pinned, entry, offset)
             sort = ToolSort.Manual
             toolsPrefs.edit().putString("sort", sort.name)
                 .putString("order", customOrder.joinToString(",") { tool -> tool.name }).apply()
@@ -317,12 +333,13 @@ private fun ToolTile(
     wide: Boolean,
     onManage: () -> Unit,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val interaction = remember(entry) { MutableInteractionSource() }
     val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(Bloom.panelRadius)
-    val tile = Modifier.fillMaxWidth().heightIn(min = if (wide) 64.dp else 112.dp)
+    val tile = modifier.fillMaxWidth().heightIn(min = if (wide) 64.dp else 104.dp)
         .pressScale(interaction, pressedScale = 0.985f)
         .clip(shape)
         .background(colors.surfaceContainer)
@@ -338,7 +355,7 @@ private fun ToolTile(
         )
         .padding(Bloom.compactGutter)
     val icon: @Composable () -> Unit = {
-        RayaIcon(toolIcon(entry), null, Modifier.size(Bloom.icon), tint = colors.primary)
+        RayaIcon(toolIcon(entry), null, Modifier.size(26.dp), tint = colors.primary)
     }
     val pin: @Composable () -> Unit = {
         if (pinned) RayaIcon(R.drawable.ic_raya_push_pin_fill, null,

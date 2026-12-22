@@ -41,11 +41,16 @@ private val limarayaLinks = listOf(
     AboutLink("YouTube", "https://youtube.com/channel/UCZwduh5OJja1ShPWJ2KEcjA", R.drawable.ic_about_youtube),
 )
 
+private val projectLinks = listOf(
+    AboutLink("GitHub", "https://github.com/bobbyfch/raya-gallery", R.drawable.ic_about_github, "raya-gallery"),
+)
+
 @Composable
 internal fun RayaAboutLinks(modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         AboutLinkGroup("Bobby Fajar Christian", creatorLinks)
         AboutLinkGroup("Limaraya", limarayaLinks)
+        AboutLinkGroup("Raya Gallery", projectLinks)
     }
 }
 

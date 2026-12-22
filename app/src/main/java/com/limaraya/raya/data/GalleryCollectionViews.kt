@@ -53,3 +53,16 @@ internal fun trimInboxReviewed(current: Set<String>, newKeys: List<String>): Set
     (current + newKeys).sortedWith(
         compareByDescending<String> { it.substringBefore('|').toLongOrNull() ?: 0L }.thenBy { it },
     ).take(GALLERY_INBOX_REVIEW_LIMIT).toSet()
+
+/** Undo only this review delta, preserving any unrelated newer review records. */
+internal data class InboxReviewDelta(
+    val updated: Set<String>,
+    val added: Set<String>,
+    val evicted: Set<String>,
+)
+internal fun applyInboxReview(current: Set<String>, requested: Set<String>): InboxReviewDelta {
+    val updated = trimInboxReviewed(current, requested.toList())
+    return InboxReviewDelta(updated, updated - current, current - updated)
+}
+internal fun undoInboxReview(current: Set<String>, delta: InboxReviewDelta): Set<String> =
+    trimInboxReviewed(current - delta.added, delta.evicted.toList())

@@ -1,6 +1,8 @@
 package com.limaraya.raya.feature.tools
 
 import com.limaraya.raya.data.t
+import com.limaraya.raya.feature.collections.BatchTagDialog
+import com.limaraya.raya.feature.collections.BatchFileEditDialog
 
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
@@ -64,6 +66,8 @@ fun CollectionScreen(
     BackHandler(enabled = selected.isNotEmpty()) { vm.clearSelection() }
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     var shareItems by remember { mutableStateOf<List<MediaItem>?>(null) }
+    var tagItems by remember { mutableStateOf<List<MediaItem>?>(null) }
+    var fileEditItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     val deleteItems = rememberGalleryDeletion(prefs.settings, { complete ->
         if (complete) vm.clearSelection()
         vm.reload()
@@ -76,6 +80,13 @@ fun CollectionScreen(
             start = {
                 IconButton(onClick = onBack) {
                     RayaIcon(R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali"))
+                }
+            },
+            end = {
+                if (selectedItems.isEmpty() && items.isNotEmpty()) {
+                    IconButton(onClick = { items.filterNot { it.trashed }.takeIf { it.isNotEmpty() }?.let(onSlideshow) }) {
+                        RayaIcon(R.drawable.ic_play_arrow, t("Play all", "Putar semua"))
+                    }
                 }
             },
         ) {
@@ -139,6 +150,14 @@ fun CollectionScreen(
                             ) { shareItems = selectedItems },
                             collectionAction,
                             SelectionAction(
+                                SelectionActionId.Tags, R.drawable.ic_raya_pencil_simple_light,
+                                t("Add tags", "Tambah tag"),
+                            ) { selectedItems.takeIf { it.isNotEmpty() }?.let { tagItems = it } },
+                            SelectionAction(
+                                SelectionActionId.BatchFileEdit, R.drawable.ic_native_edit,
+                                t("Batch file edits", "Edit file sekaligus"),
+                            ) { selectedItems.takeIf { it.isNotEmpty() }?.let { fileEditItems = it } },
+                            SelectionAction(
                                 SelectionActionId.Hapus, R.drawable.ic_raya_trash_regular,
                                 t("Delete", "Hapus"), destructive = true,
                             ) {
@@ -170,6 +189,12 @@ fun CollectionScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+    }
+    fileEditItems?.let { batch ->
+        BatchFileEditDialog(vm, batch, onDismiss = { fileEditItems = null }, onApplied = { fileEditItems = null; vm.clearSelection() })
+    }
+    tagItems?.let { batch ->
+        BatchTagDialog(vm, batch, onDismiss = { tagItems = null }, onApplied = { tagItems = null; vm.clearSelection() })
     }
     shareItems?.let { chosen ->
         ShareSheet(

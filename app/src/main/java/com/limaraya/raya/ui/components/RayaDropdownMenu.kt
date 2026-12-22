@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.limaraya.raya.ui.theme.Bloom
 
 /**
  * Shared menu chrome. Keep the Material popup's anchoring, outside/back dismiss,
@@ -57,6 +58,6 @@ internal fun RayaDropdownMenuItem(
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
         enabled = enabled,
-        contentPadding = PaddingValues(horizontal = 12.dp),
+        contentPadding = PaddingValues(horizontal = Bloom.compactGutter),
     )
 }

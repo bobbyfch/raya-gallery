@@ -1,12 +1,14 @@
 package com.limaraya.raya.ui.components
 
 import com.limaraya.raya.data.AccentMode
+import com.limaraya.raya.data.accentSeedArgb
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class RayaLauncherIconTest {
-    @Test fun twelveCuratedIconsHaveDistinctIntendedRoles() {
+    @Test fun thirteenCuratedIconsHaveDistinctIntendedRoles() {
         val expected = listOf(
             RayaLauncherIcon.Blue to AccentMode.Samudra,
             RayaLauncherIcon.Spectrum to AccentMode.Anggrek,
@@ -15,6 +17,7 @@ class RayaLauncherIconTest {
             RayaLauncherIcon.MonoAomori to AccentMode.Rimba,
             RayaLauncherIcon.Coral to AccentMode.Senja,
             RayaLauncherIcon.Ink to AccentMode.Monokrom,
+            RayaLauncherIcon.Eclipse to AccentMode.Langit,
             RayaLauncherIcon.Color01 to AccentMode.MaterialYou,
             RayaLauncherIcon.Color02 to AccentMode.MaterialYou,
             RayaLauncherIcon.Color05 to AccentMode.MaterialYou,
@@ -23,7 +26,7 @@ class RayaLauncherIconTest {
         )
         assertEquals(expected, RayaLauncherIcon.curatedEntries.map { it to it.accentFor(36) })
         assertEquals(36, RayaLauncherIcon.entries.size)
-        assertEquals(24, RayaLauncherIcon.entries.count { it.suggestedAccent == null })
+        assertEquals(23, RayaLauncherIcon.entries.count { it.suggestedAccent == null })
     }
 
     @Test fun android11RetainsAccentForMulticolorWithoutWallpaperPalette() {
@@ -32,6 +35,9 @@ class RayaLauncherIconTest {
             assertEquals(AccentMode.MaterialYou, icon.accentFor(31))
         }
         assertEquals(AccentMode.Samudra, RayaLauncherIcon.Blue.accentFor(30))
+        assertEquals(AccentMode.Langit, RayaLauncherIcon.Eclipse.accentFor(30))
+        assertEquals(AccentMode.Langit, AccentMode.fromStored("Langit"))
+        assertNotEquals(accentSeedArgb(AccentMode.Samudra, 0), accentSeedArgb(AccentMode.Langit, 0))
         assertNull(RayaLauncherIcon.MonoBlue.accentFor(36))
     }
 }

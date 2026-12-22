@@ -29,6 +29,9 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,13 +54,14 @@ import com.limaraya.raya.data.ShareMode
 import com.limaraya.raya.data.Trace
 import com.limaraya.raya.data.makeShareCopy
 import com.limaraya.raya.data.readMediaInfo
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import com.limaraya.raya.data.VoidPreviewSession
+import com.limaraya.raya.data.VoidPreviewSummary
+import com.limaraya.raya.data.prepareVoidPreview
+import com.limaraya.raya.data.previewShareTargets
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlin.coroutines.coroutineContext
 
 /** Badge jejak merah ala Sirna. */
@@ -134,33 +138,33 @@ private fun traceDisplayDetail(detail: String): String = when {
     else -> detail
 }
 
-fun shareUris(context: Context, uris: List<Uri>, mimeTypes: List<String>) {
-    if (uris.isEmpty()) return
-    val mimes = mimeTypes.map { it.ifBlank { "*/*" } }
-    val intent = if (uris.size == 1) {
-        Intent(Intent.ACTION_SEND).apply {
-            type = mimes.firstOrNull() ?: "*/*"
-            putExtra(Intent.EXTRA_STREAM, uris.first())
-        }
-    } else {
-        Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-            type = when {
-                mimes.all { it.startsWith("image/") } -> "image/*"
-                mimes.all { it.startsWith("video/") } -> "video/*"
-                else -> "*/*"
+fun shareUris(context: Context, uris: List<Uri>, mimeTypes: List<String>): Boolean {
+    if (uris.isEmpty()) return false
+    return runCatching {
+        val mimes = mimeTypes.map { it.ifBlank { "*/*" } }
+        val intent = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).apply {
+                type = mimes.firstOrNull() ?: "*/*"
+                putExtra(Intent.EXTRA_STREAM, uris.first())
             }
-            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = when {
+                    mimes.all { it.startsWith("image/") } -> "image/*"
+                    mimes.all { it.startsWith("video/") } -> "video/*"
+                    else -> "*/*"
+                }
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+            }
         }
-    }
-    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    // FLAG_GRANT saja tidak selalu memberi izin baca untuk semua URI
-    // di SEND_MULTIPLE; ClipData memastikan tiap URI ikut ter-grant.
-    val clip = ClipData.newUri(context.contentResolver, "media", uris.first())
-    uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
-    intent.clipData = clip
-    runCatching {
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // FLAG_GRANT saja tidak selalu memberi izin baca untuk semua URI
+        // di SEND_MULTIPLE; ClipData memastikan tiap URI ikut ter-grant.
+        val clip = ClipData.newUri(context.contentResolver, "media", uris.first())
+        uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+        intent.clipData = clip
         context.startActivity(Intent.createChooser(intent, t("Share via", "Bagikan lewat")))
-    }
+    }.isSuccess
 }
 
 /**
@@ -177,6 +181,18 @@ fun ShareSheet(
     onDismiss: () -> Unit,
     onShared: () -> Unit,
 ) {
+    key(items, defaultMode, settings) { ShareSheetContent(items, defaultMode, settings, onDismiss, onShared) }
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun ShareSheetContent(
+    items: List<MediaItem>,
+    defaultMode: ShareMode,
+    settings: RayaSettings = RayaSettings(),
+    onDismiss: () -> Unit,
+    onShared: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var mode by remember { mutableStateOf(defaultMode) }
@@ -184,6 +200,12 @@ fun ShareSheet(
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var confirmOriginal by remember { mutableStateOf(false) }
+    val voidSession = remember(mode) { VoidPreviewSession() }
+    DisposableEffect(voidSession) { onDispose { voidSession.close() } }
+    var voidPreview by remember(mode) { mutableStateOf<VoidPreviewSummary?>(null) }
+    var voidDone by remember(mode) { mutableIntStateOf(0) }
+    var voidFailure by remember(mode) { mutableStateOf(false) }
+    var unreadable by remember { mutableIntStateOf(0) }
     // Salinan yang sudah dibuat tetapi belum dikirim karena ada yang
     // gagal/masih berjejak: pengguna harus menekan sekali lagi.
     var prepared by remember {
@@ -193,25 +215,41 @@ fun ShareSheet(
 
     // Pindai SEMUA item (dulu hanya 24 pertama, item ke-25 ber-GPS
     // lolos dari peringatan) dengan paralelisme terbatas.
-    LaunchedEffect(items.map { it.key }) {
+    LaunchedEffect(items, mode) {
+        if (mode == ShareMode.AmanPlus) return@LaunchedEffect
         traces = null
+        unreadable = 0
         val found = LinkedHashMap<String, Trace>()
-        val semaphore = Semaphore(6)
-        val perItem = coroutineScope {
-            items.map { item ->
-                async {
-                    semaphore.withPermit { readMediaInfo(context, item).traces }
+        var missing = 0
+        val workers = minOf(6, items.size)
+        // Fixed number of jobs, not one suspended coroutine per selected file.
+        // readMediaInfo performs its own IO dispatch; aggregation resumes on Main.
+        coroutineScope {
+            repeat(workers) { worker ->
+                launch {
+                    for (index in worker until items.size step workers) {
+                        ensureActive()
+                        val info = try { readMediaInfo(context, items[index]) }
+                            catch (cancelled: CancellationException) { throw cancelled }
+                            catch (_: Exception) { null }
+                        if (info?.sourceHeaderReadable != true) missing++
+                        info?.traces?.forEach { found[it.label] = it }
+                    }
                 }
-            }.awaitAll()
+            }
         }
-        perItem.forEach { list -> list.forEach { found[it.label] = it } }
+        unreadable = missing
         traces = found.values.toList()
     }
 
     ModalBottomSheet(
         // Menutup sheet di tengah pembuatan salinan membatalkan scope
         // dan dulu bisa memunculkan chooser dari keadaan setengah jadi.
-        onDismissRequest = { if (!busy) onDismiss() },
+        onDismissRequest = {
+            // Void preparation never launches a chooser by itself; dismissing
+            // cancels the producer and releases every private staged copy.
+            if (!busy || mode == ShareMode.AmanPlus) onDismiss()
+        },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
@@ -239,6 +277,7 @@ fun ShareSheet(
             Spacer(Modifier.height(14.dp))
 
             when {
+                mode == ShareMode.AmanPlus -> Unit
                 traces == null -> Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -256,13 +295,16 @@ fun ShareSheet(
                         modifier = Modifier.size(20.dp),
                         tint = MaterialTheme.colorScheme.primary,
                     )
-                    Text(t("No GPS/AI-label traces detected.", "Tidak ada jejak GPS/label AI yang terdeteksi."))
+                    Text(t("No known traces found in readable headers.", "Tidak ada jejak yang dikenali pada header terbaca."))
                 }
                 else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     traces!!.forEach { TraceBadge(it, Modifier.fillMaxWidth()) }
                 }
             }
 
+            if (mode != ShareMode.AmanPlus && traces != null && unreadable > 0) {
+                Text(t("$unreadable source headers could not be read.", "$unreadable header sumber tidak terbaca."), color = MaterialTheme.colorScheme.error)
+            }
             Spacer(Modifier.height(18.dp))
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 ShareMode.entries.forEachIndexed { index, option ->
@@ -301,14 +343,25 @@ fun ShareSheet(
                     ShareMode.Asli ->
                         t("Shares unmodified files, including their metadata.", "Bagikan file asli beserta metadatanya.")
                     ShareMode.AmanPlus ->
-                        t("Verified clean copies with neutral names. Does not hide what is visible in the photo.",
-                            "Salinan diperiksa, nama file dinetralkan. Isi yang terlihat di foto tetap sama.") +
+                        t("Prepare and review copies before sharing. Unsupported or unverified outputs will not be sent.",
+                            "Siapkan dan tinjau salinan sebelum berbagi. Keluaran yang tidak didukung atau tidak terverifikasi tidak dikirim.") +
                             if (hasUnsupported) t(" Videos and GIFs are skipped.", " Video dan GIF dilewati.") else ""
 
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            if (mode == ShareMode.AmanPlus) {
+                voidPreview?.let {
+                    Spacer(Modifier.height(12.dp))
+                    VoidPreviewDetails(it)
+                }
+                if (busy) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(t("Prepared $voidDone of ${items.size}", "Disiapkan $voidDone dari ${items.size}"), style = MaterialTheme.typography.bodySmall)
+                }
+            }
 
             status?.let {
                 Spacer(Modifier.height(10.dp))
@@ -321,30 +374,72 @@ fun ShareSheet(
 
             Spacer(Modifier.height(18.dp))
             Button(
-                enabled = !busy && items.isNotEmpty() && traces != null,
+                enabled = !busy && items.isNotEmpty() &&
+                    (mode == ShareMode.AmanPlus || traces != null),
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
+                    if (mode == ShareMode.AmanPlus) {
+                        val reviewed = voidPreview
+                        if (voidFailure || reviewed?.verified == 0) {
+                            onDismiss()
+                        } else if (reviewed != null) {
+                            val targets = previewShareTargets(context, voidSession)
+                            if (targets.uris.size == reviewed.verified &&
+                                shareUris(context, targets.uris, targets.mimeTypes)) {
+                                // Android chooser launched; it may still be cancelled by the user.
+                                voidSession.releaseForChooser()
+                                onShared()
+                                onDismiss()
+                            } else {
+                                status = t("Could not open the share chooser. Copies were not sent; retry or close.", "Pemilih berbagi tidak terbuka. Salinan belum dikirim; coba lagi atau tutup.")
+                            }
+                        } else {
+                            busy = true
+                            voidDone = 0
+                            scope.launch {
+                                try {
+                                    voidPreview = prepareVoidPreview(context, items, settings, voidSession) { voidDone = it }
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    voidFailure = true
+                                    status = t("Preview could not be completed. No copies were shared. Retry with fewer files.", "Preview tidak selesai. Tidak ada salinan yang dibagikan. Coba lebih sedikit file.")
+                                    voidSession.close()
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                        return@Button
+                    }
                     val ready = prepared
                     if (ready != null) {
-                        prepared = null
-                        shareUris(context, ready.first, ready.second)
-                        onShared()
-                        onDismiss()
+                        if (shareUris(context, ready.first, ready.second)) {
+                            prepared = null
+                            onShared()
+                            onDismiss()
+                        } else status = t("Could not open the share chooser. Try again.", "Pemilih berbagi tidak terbuka. Coba lagi.")
                         return@Button
                     }
                     val gpsTrace = traces?.any {
                         it.label.contains("GPS", true) || it.label.contains(t("location", "lokasi"), true)
                     } == true
                     if (mode == ShareMode.Asli && settings.warnShareOriginalGps &&
-                        gpsTrace && !confirmOriginal
+                        (gpsTrace || unreadable > 0) && !confirmOriginal
                     ) {
                         confirmOriginal = true
-                        status = t("This file contains GPS. Tap Share original ", "File ini terdeteksi ber-GPS. Ketuk Bagikan asli ") +
-                            t("once more if that is intentional, or choose Safe.", "sekali lagi bila memang sengaja, atau pilih Aman.")
+                        status = if (gpsTrace) t(
+                            "GPS was detected. Tap Share original again if intentional, or choose Safe.",
+                            "GPS terdeteksi. Ketuk Bagikan asli lagi bila memang sengaja, atau pilih Aman.",
+                        ) else t(
+                            "Some source headers could not be checked. Original files may reveal metadata. Tap again to share them intentionally.",
+                            "Sebagian header sumber tidak bisa diperiksa. File asli mungkin membuka metadata. Ketuk lagi jika memang ingin membagikannya.",
+                        )
                     } else if (mode == ShareMode.Asli) {
-                        shareUris(context, items.map { it.uri }, items.map { it.mimeType })
-                        onShared()
-                        onDismiss()
+                        if (shareUris(context, items.map { it.uri }, items.map { it.mimeType })) {
+                            onShared()
+                            onDismiss()
+                        } else status = t("Could not open the share chooser. Try again.", "Pemilih berbagi tidak terbuka. Coba lagi.")
                     } else {
                         busy = true
                         scope.launch {
@@ -387,8 +482,8 @@ fun ShareSheet(
                                         if (remaining > 0) {
                                             append(
                                                 t(
-                                                    "$remaining copies still carry traces. ",
-                                                    "$remaining salinan masih menyisakan jejak. ",
+                                                    "$remaining copies contain detected traces or incomplete checks. ",
+                                                    "$remaining salinan memiliki jejak terdeteksi atau pemeriksaan belum lengkap. ",
                                                 ),
                                             )
                                         }
@@ -407,9 +502,13 @@ fun ShareSheet(
                                     }
                                 }
                                 else -> {
-                                    shareUris(context, uris, mimes)
-                                    onShared()
-                                    onDismiss()
+                                    if (shareUris(context, uris, mimes)) {
+                                        onShared()
+                                        onDismiss()
+                                    } else {
+                                        prepared = uris.toList() to mimes.toList()
+                                        status = t("Could not open the share chooser. Try again.", "Pemilih berbagi tidak terbuka. Coba lagi.")
+                                    }
                                 }
                             }
                         }
@@ -427,6 +526,9 @@ fun ShareSheet(
                 } else {
                     Text(
                         when {
+                            mode == ShareMode.AmanPlus && (voidFailure || voidPreview?.verified == 0) -> t("Done", "Selesai")
+                            mode == ShareMode.AmanPlus && voidPreview != null -> t("Share ${voidPreview?.verified} copies", "Bagikan ${voidPreview?.verified} salinan")
+                            mode == ShareMode.AmanPlus -> t("Preview copies", "Tinjau salinan")
                             prepared != null -> t("Share prepared copies", "Bagikan salinan siap")
                             mode == ShareMode.Asli -> t("Share original", "Bagikan asli")
                             else -> t("Share safe version", "Bagikan versi aman")

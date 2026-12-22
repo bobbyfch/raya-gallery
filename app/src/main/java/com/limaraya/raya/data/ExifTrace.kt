@@ -30,6 +30,8 @@ internal data class MediaInfo(
     val traces: List<Trace> = emptyList(),
     val aiProvenance: AiProvenance? = null,
     val editAttribution: EditAttribution? = null,
+    /** False when the source header could not be read. Not a proof that a readable header exhausts metadata. */
+    val sourceHeaderReadable: Boolean = false,
 )
 
 /**
@@ -115,6 +117,7 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
             aiField = aiDetection?.field,
             traces = traces.values.toList(),
             aiProvenance = provenance,
+            sourceHeaderReadable = header != null && header.isNotEmpty(),
         )
     }
 
@@ -199,14 +202,31 @@ suspend fun scanUriTraces(context: Context, uri: Uri): List<Trace> =
                 input.readNBytesCompat(512 * 1024)
             }
         }.getOrNull()
-        if (header != null) {
-            scanHeader(header).forEach { traces[it.label] = it }
-            runCatching {
-                val exif = ExifInterface(java.io.ByteArrayInputStream(header))
-                if (exif.latLong != null) {
-                    traces["Lokasi GPS"] = Trace("Lokasi GPS", "Koordinat masih ada di EXIF")
-                }
+        if (header == null || header.isEmpty()) {
+            return@withContext listOf(Trace("Verification unavailable", "Output header could not be read"))
+        }
+        scanHeader(header).forEach { traces[it.label] = it }
+        runCatching {
+            val exif = ExifInterface(java.io.ByteArrayInputStream(header))
+            if (exif.latLong != null) {
+                traces["Lokasi GPS"] = Trace("Lokasi GPS", "Koordinat masih ada di EXIF")
             }
+            if (listOf(ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL,
+                    ExifInterface.TAG_LENS_MODEL, ExifInterface.TAG_SOFTWARE).any {
+                    !exif.getAttribute(it).isNullOrBlank()
+                }) {
+                traces["Info perangkat"] = Trace("Info perangkat", "Merek/model kamera ada di EXIF")
+            }
+            if (listOf(ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME,
+                    ExifInterface.TAG_EXPOSURE_TIME, ExifInterface.TAG_F_NUMBER,
+                    ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, ExifInterface.TAG_FOCAL_LENGTH,
+                    ExifInterface.TAG_WHITE_BALANCE, ExifInterface.TAG_FLASH).any {
+                    !exif.getAttribute(it).isNullOrBlank()
+                }) {
+                traces["Capture details"] = Trace("Capture details", "Date or capture settings remain in EXIF")
+            }
+        }.onFailure {
+            traces["Verification unavailable"] = Trace("Verification unavailable", "EXIF could not be fully checked")
         }
         traces.values.toList()
     }

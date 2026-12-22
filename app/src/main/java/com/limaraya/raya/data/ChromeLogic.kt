@@ -98,7 +98,7 @@ fun bottomBarMode(selectionCount: Int, surfaceHasSelection: Boolean): BottomBarM
 /** Aksi seleksi yang dikenal bar; urutan = prioritas tampil. */
 enum class SelectionActionId {
     Bagikan, Favorit, Arsip, Pulihkan, Hapus, HapusPermanen,
-    PilihSemua, Slideshow, Kolase, BatalPilih, Bandingkan, PindahSalin, BersihkanMetadata,
+    PilihSemua, Slideshow, Kolase, BatalPilih, Bandingkan, PindahSalin, BersihkanMetadata, Tags, BatchFileEdit,
 }
 
 /**
@@ -111,7 +111,7 @@ internal fun selectionActionSlots(widthDp: Float, fontScale: Float): Int =
     ((widthDp - 150f - (fontScale - 1f).coerceAtLeast(0f) * 42f) / 52f).toInt().coerceIn(1, 4)
 
 internal fun SelectionActionId.isOverflowOnly(): Boolean =
-    this == SelectionActionId.Bandingkan || this == SelectionActionId.PindahSalin || this == SelectionActionId.BersihkanMetadata
+    this == SelectionActionId.Bandingkan || this == SelectionActionId.PindahSalin || this == SelectionActionId.BersihkanMetadata || this == SelectionActionId.Tags || this == SelectionActionId.BatchFileEdit
 
 fun selectionActionLayout(
     available: List<SelectionActionId>,

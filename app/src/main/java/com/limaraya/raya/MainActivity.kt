@@ -72,6 +72,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -117,6 +118,8 @@ import com.limaraya.raya.data.visibleLibrary
 import com.limaraya.raya.data.resolveMediaAccess
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaTab
+import com.limaraya.raya.data.QUICK_TAB_EXTRA
+import com.limaraya.raya.data.quickTabDestination
 import com.limaraya.raya.data.SelectionActionId
 import com.limaraya.raya.data.tabTransitionDirection
 import com.limaraya.raya.feature.albums.AlbumDetailScreen
@@ -124,6 +127,8 @@ import com.limaraya.raya.feature.albums.AlbumsScreen
 import com.limaraya.raya.feature.albums.TrashScreen
 import com.limaraya.raya.feature.cleanup.CleanupScreen
 import com.limaraya.raya.feature.collections.CollectionsScreen
+import com.limaraya.raya.feature.collections.BatchTagDialog
+import com.limaraya.raya.feature.collections.BatchFileEditDialog
 import com.limaraya.raya.feature.collections.SelectionTransferDialog
 import com.limaraya.raya.feature.editor.EditorScreen
 import com.limaraya.raya.feature.memories.CollageScreen
@@ -210,11 +215,19 @@ class MainActivity : ComponentActivity() {
 
     private var viewModelRef: RayaViewModel? = null
     private var pendingMedia by mutableStateOf<IncomingMedia?>(null)
+    private var pendingQuickTab by mutableStateOf<RayaTab?>(null)
+
+    private fun shortcutTab(intent: Intent?): RayaTab? = runCatching {
+        quickTabDestination(intent?.action, intent?.getStringExtra(QUICK_TAB_EXTRA))
+    }.getOrNull()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) pendingMedia = intent?.let(::incomingMedia)
+        if (savedInstanceState == null) {
+            pendingMedia = intent?.let(::incomingMedia)
+            pendingQuickTab = shortcutTab(intent)
+        }
         enableEdgeToEdge()
         setContent {
             val vm: RayaViewModel = viewModel()
@@ -226,7 +239,11 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
-                    RayaApp(vm, pendingMedia) { request -> if (pendingMedia === request) pendingMedia = null }
+                    RayaApp(
+                        vm, pendingMedia, pendingQuickTab,
+                        onIncomingHandled = { request -> if (pendingMedia === request) pendingMedia = null },
+                        onQuickTabHandled = { target -> if (pendingQuickTab == target) pendingQuickTab = null },
+                    )
                 }
             }
         }
@@ -236,6 +253,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         pendingMedia = incomingMedia(intent)
+        pendingQuickTab = shortcutTab(intent)
     }
 
     override fun onUserLeaveHint() {
@@ -294,7 +312,9 @@ private fun mediaAccess(context: Context): MediaAccess = resolveMediaAccess(
 private fun RayaApp(
     vm: RayaViewModel,
     incoming: IncomingMedia?,
+    quickTab: RayaTab?,
     onIncomingHandled: (IncomingMedia) -> Unit,
+    onQuickTabHandled: (RayaTab) -> Unit,
 ) {
     val context = LocalContext.current
     val activity = context as ComponentActivity
@@ -601,6 +621,8 @@ private fun RayaApp(
         if (current.any { !it.isVideo && !it.isGif }) metadataSelection = current
     }
     var compareItems by remember { mutableStateOf<List<MediaItem>?>(null) }
+    var batchTagItems by remember { mutableStateOf<List<MediaItem>?>(null) }
+    var batchFileItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var transferSelection by remember { mutableStateOf<TransferRequest?>(null) }
 
     fun openTransfer(selection: List<MediaItem>, originCollectionId: String? = null, fromInbox: Boolean = false) {
@@ -616,7 +638,7 @@ private fun RayaApp(
             return current.takeIf { items -> items.mapTo(hashSetOf(), MediaItem::key) == chosen }.orEmpty()
         }
         val extra = buildList {
-            if (chosen.size == 2) {
+            if (chosen.size in 2..4) {
                 val snapshot = allItems.filter { it.key in chosen }
                 if (canComparePhotos(snapshot)) {
                     add(SelectionAction(
@@ -628,6 +650,23 @@ private fun RayaApp(
                         if (canComparePhotos(current)) compareItems = current
                     })
                 }
+            }
+            if (allItems.any { it.key in chosen && !it.trashed }) {
+                add(SelectionAction(
+                    SelectionActionId.Tags,
+                    R.drawable.ic_raya_pencil_simple_light,
+                    t("Tag photos", "Beri tag"),
+                ) {
+                    val current = selectionAtTap().filterNot(MediaItem::trashed)
+                    if (current.isNotEmpty()) batchTagItems = current
+                })
+                add(SelectionAction(
+                    SelectionActionId.BatchFileEdit, R.drawable.ic_native_edit,
+                    t("Batch file edits", "Edit file sekaligus"),
+                ) {
+                    val current = selectionAtTap().filterNot(MediaItem::trashed)
+                    if (current.isNotEmpty()) batchFileItems = current
+                })
             }
             add(SelectionAction(
                 SelectionActionId.PindahSalin,
@@ -646,27 +685,78 @@ private fun RayaApp(
     }
     val libraryLoading by vm.loading.collectAsState()
     val motion = LocalMotionMode.current
-    metadataSelection?.let { items ->
-        MetadataCopiesDialog(items, prefs.settings, onDismiss = { metadataSelection = null }, onSaved = vm::reload)
+    val hasTransientPanel = received != null || receivedMessage != null || metadataSelection != null ||
+        compareItems != null || batchTagItems != null || batchFileItems != null || transferSelection != null
+    val atHome = backStack.lastOrNull() == Route.Home
+    val selectedNow by vm.selected.collectAsState()
+    // Shortcut is an ordinary Home-tab request, never an authorization. Do not
+    // close an editor, Vault, or a confirmation to satisfy an external intent.
+    // If a task is active the request is consumed only when Home is safe again.
+    LaunchedEffect(quickTab, atHome, hasTransientPanel, selectedNow.isEmpty(), reviewingMediaScope, incoming) {
+        if (quickTab != null && atHome && !hasTransientPanel && selectedNow.isEmpty() &&
+            !reviewingMediaScope && incoming == null && access != MediaAccess.None) {
+            tab = quickTab
+            onQuickTabHandled(quickTab)
+        }
     }
-    compareItems?.let { snapshot ->
-        ComparePhotosDialog(
-            items = snapshot,
-            isFavorite = { it.key in prefs.favorites },
-            onToggleFavorite = vm::toggleFavorite,
-            onDismiss = { compareItems = null },
-        )
+    // Dispose any potentially stale preview synchronously during permission
+    // review, not just after a LaunchedEffect. Match the source revision as
+    // well as its key, so overwritten media cannot reuse old approvals.
+    val hasSourcePanel = compareItems != null || batchTagItems != null || batchFileItems != null || metadataSelection != null || transferSelection != null
+    val currentByKey = remember(allItems, hasSourcePanel) {
+        if (hasSourcePanel) allItems.associateBy(MediaItem::key) else emptyMap()
     }
-    transferSelection?.let { (files, origin, fromInbox) ->
-        SelectionTransferDialog(
-            items = files,
-            libraryItems = visibleItems,
-            originCollectionId = origin,
-            preferCollections = fromInbox,
-            fromInbox = fromInbox,
-            onDismiss = { transferSelection = null },
-            onCompleted = { vm.reload() },
-        )
+    fun valid(items: List<MediaItem>?): Boolean = items == null || items.all { item ->
+        item.id < 0 || currentByKey[item.key] == item
+    }
+    fun present(items: List<MediaItem>?) = items == null || items.all { it.key in currentByKey }
+    val showSourcePanels = !reviewingMediaScope
+    LaunchedEffect(allItems, reviewingMediaScope, compareItems, batchTagItems, batchFileItems, metadataSelection, transferSelection) {
+        if (!reviewingMediaScope) {
+            if (!valid(compareItems)) compareItems = null
+            if (!valid(batchTagItems)) batchTagItems = null
+            if (!present(batchFileItems)) batchFileItems = null
+            if (!valid(metadataSelection)) metadataSelection = null
+            if (!valid(transferSelection?.items)) transferSelection = null
+        }
+    }
+    if (showSourcePanels) {
+        // BatchFileEditDialog validates the exact provider snapshot before any
+        // write. Keep its result visible after its own DATE_TAKEN update.
+        batchFileItems?.takeIf { present(it) }?.let { items ->
+            BatchFileEditDialog(vm, items, onDismiss = { batchFileItems = null }, onApplied = {
+                batchFileItems = null
+                vm.clearSelection()
+            })
+        }
+        batchTagItems?.takeIf { valid(it) }?.let { items ->
+            BatchTagDialog(vm, items, onDismiss = { batchTagItems = null }, onApplied = {
+                batchTagItems = null
+                vm.clearSelection()
+            })
+        }
+        metadataSelection?.takeIf { valid(it) }?.let { items ->
+            MetadataCopiesDialog(items, prefs.settings, onDismiss = { metadataSelection = null }, onSaved = vm::reload)
+        }
+        compareItems?.takeIf { valid(it) }?.let { snapshot ->
+            ComparePhotosDialog(
+                items = snapshot,
+                isFavorite = { it.key in prefs.favorites },
+                onToggleFavorite = vm::toggleFavorite,
+                onDismiss = { compareItems = null },
+            )
+        }
+        transferSelection?.takeIf { valid(it.items) }?.let { (files, origin, fromInbox) ->
+            SelectionTransferDialog(
+                items = files,
+                libraryItems = visibleItems,
+                originCollectionId = origin,
+                preferCollections = fromInbox,
+                fromInbox = fromInbox,
+                onDismiss = { transferSelection = null },
+                onCompleted = { vm.reload() },
+            )
+        }
     }
     if (reviewingMediaScope) {
         Dialog(
@@ -753,15 +843,20 @@ private fun RayaApp(
                     var previousTab by remember { mutableStateOf(tab) }
                     val tabAlpha = remember { Animatable(1f) }
                     val tabOffset = remember { Animatable(0f) }
-                    LaunchedEffect(tab) {
-                        if (previousTab != tab) {
-                            val direction = tabTransitionDirection(previousTab, tab, prefs.settings.bottomBarOrder)
-                            previousTab = tab
-                            if (motion != MotionMode.Mati) {
-                                tabAlpha.snapTo(if (motion == MotionMode.Penuh) 0.72f else 0.86f)
-                                tabOffset.snapTo(direction * if (motion == MotionMode.Penuh) 24f else 8f)
-                                launchTabAnimation(tabAlpha, tabOffset, motion)
-                            }
+                    val tabTravel = with(LocalDensity.current) { 18.dp.toPx() }
+                    LaunchedEffect(tab, motion) {
+                        val changed = previousTab != tab
+                        val direction = tabTransitionDirection(previousTab, tab, prefs.settings.bottomBarOrder)
+                        previousTab = tab
+                        if (changed && motion != MotionMode.Mati) {
+                            tabAlpha.snapTo(if (motion == MotionMode.Penuh) 0.82f else 0.90f)
+                            tabOffset.snapTo(if (motion == MotionMode.Penuh) direction * tabTravel else 0f)
+                            launchTabAnimation(tabAlpha, tabOffset, motion)
+                        } else {
+                            // Cancellation can leave an animation mid-flight, especially
+                            // when the motion preference changes while a tab is opening.
+                            tabAlpha.snapTo(1f)
+                            tabOffset.snapTo(0f)
                         }
                     }
                     Box(
@@ -868,6 +963,8 @@ private fun RayaApp(
                             enabled = vmSelected.isEmpty(),
                             modifier = Modifier.align(Alignment.CenterStart),
                             showLabels = prefs.settings.bottomBarLabels,
+                            hapticsEnabled = prefs.settings.haptics,
+                            hapticIntensity = prefs.settings.hapticIntensity,
                         )
                         if (!hideTabNavigation && (!useRail || vmSelected.isNotEmpty())) RayaBottomBar(
                             tab = tab,

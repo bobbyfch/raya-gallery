@@ -43,4 +43,14 @@ class AlbumOrderAndBuildInfoTest {
         assertEquals(listOf(2L, 3L, 1L), largestStorageAlbums(albums).map(StorageAlbumUsage::id))
         assertEquals(listOf(2L, 3L), largestStorageAlbums(albums, 2).map(StorageAlbumUsage::id))
     }
+
+    @org.junit.Test fun essentialSortKeepsPinnedFirstAndDoesNotChangeOtherSorts() {
+        val items = listOf(
+            AlbumOrderEntry(1, "Zulu", 80, 1, pinned = true),
+            AlbumOrderEntry(2, "Camera", 10, 10, pinned = false, essential = true),
+            AlbumOrderEntry(3, "A", 90, 999, pinned = false),
+        )
+        org.junit.Assert.assertEquals(listOf(1L, 2L, 3L), sortedAlbumIds(items, AlbumSort.Essential, emptyList()))
+        org.junit.Assert.assertEquals(listOf(1L, 3L, 2L), sortedAlbumIds(items, AlbumSort.MostItems, emptyList()))
+    }
 }

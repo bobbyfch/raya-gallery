@@ -7,9 +7,7 @@ import com.limaraya.raya.data.authenticateGalleryDevice
 import com.limaraya.raya.data.hasDeviceScreenLock
 import com.limaraya.raya.data.t
 
-import android.content.Intent
 import android.graphics.Color as AndroidColor
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -282,7 +280,12 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     var openSectionId by rememberSaveable(startInAbout) { mutableStateOf(if (startInAbout) "tentang" else null) }
     var status by rememberSaveable { mutableStateOf<String?>(null) }
     var resetSectionId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showLicenses by rememberSaveable { mutableStateOf(false) }
+    // Save the small enum names, not document bytes, through recreation.
+    var aboutTrail by rememberSaveable { mutableStateOf("") }
+    fun openAbout(page: RayaAboutPage) { aboutTrail = page.name }
+    fun navigateAbout(page: RayaAboutPage) { aboutTrail += "|${page.name}" }
+    fun backAbout() { aboutTrail = aboutTrail.substringBeforeLast('|', "") }
+
     var showAppLockInfo by rememberSaveable { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<ReleaseInfo?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
@@ -1325,7 +1328,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        RayaLauncherArtwork(RayaLauncherIcon.Blue, Modifier.size(48.dp))
+                        RayaLauncherArtwork(remember(context) { RayaLauncherIcon.current(context) }, Modifier.size(56.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Raya Gallery", style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.SemiBold)
@@ -1400,10 +1403,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     keywords = "catatan rilis changelog versi baru riwayat perubahan",
                     desc = null,
                     buttonLabel = t("Open", "Buka"),
-                    onClick = {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/bobbyfch/raya-gallery/releases"))) }
-                            .onFailure { status = t("No browser is available.", "Tidak ada browser yang tersedia.") }
-                    },
+                    onClick = { openAbout(RayaAboutPage.Notes) },
                 ),
                 actionRow(
                     id = "lisensi",
@@ -1411,7 +1411,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     keywords = "lisensi open source apache library pustaka kredit rawtherapee film lab creative commons",
                     desc = null,
                     buttonLabel = t("View", "Lihat"),
-                    onClick = { showLicenses = true },
+                    onClick = { openAbout(RayaAboutPage.Licenses) },
                 ),
                 actionRow(
                     id = "kredit-foto-filter",
@@ -1419,11 +1419,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     keywords = "filter camera photo credits kamera lisensi creative commons",
                     desc = null,
                     buttonLabel = t("View", "Lihat"),
-                    onClick = {
-                        val credits = "https://github.com/bobbyfch/raya-gallery/blob/main/docs/FILTER-PHOTO-CREDITS.md"
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(credits))) }
-                            .onFailure { status = t("No browser is available.", "Tidak ada browser yang tersedia.") }
-                    },
+                    onClick = { openAbout(RayaAboutPage.PhotoCredits) },
                 ),
                 RowDef(
                     "privasi-lokal",
@@ -1674,6 +1670,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
 
     if (reorderNavigation) BottomBarOrderDialog(
         initialOrder = s.bottomBarOrder,
+        hapticsEnabled = s.haptics,
+        hapticIntensity = s.hapticIntensity,
         onDismiss = { reorderNavigation = false },
         onSave = { order -> upd { it.copy(bottomBarOrder = order) }; reorderNavigation = false },
     )
@@ -1715,53 +1713,16 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         UpdateDialog(info) { updateInfo = null }
     }
 
-    if (showLicenses) {
-        AlertDialog(
-            onDismissRequest = { showLicenses = false },
-            title = { Text(t("Licenses and credits", "Lisensi dan kredit")) },
-            text = {
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                    Text("Film Lab", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(t("Six LUTs adapted from the RawTherapee Film Simulation Collection.",
-                        "Enam LUT diadaptasi dari RawTherapee Film Simulation Collection."),
-                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
-                    Text("Pat David, Pavlov Dmitry, Michael Ezra · CC BY-SA 4.0",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = {
-                        val url = "https://github.com/bobbyfch/raya-gallery/blob/main/app/src/main/assets/film-stock/NOTICE.md"
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                            .onFailure { status = t("No browser is available.", "Tidak ada browser yang tersedia.") }
-                    }) { Text(t("Source and license", "Sumber dan lisensi")) }
-                    HorizontalDivider(Modifier.padding(bottom = 10.dp))
-                    listOf(
-                        "Kotlin & kotlinx.coroutines" to "Apache License 2.0",
-                        "AndroidX Compose & Material 3" to "Apache License 2.0",
-                        "AndroidX Navigation 3, DataStore, ExifInterface" to
-                            "Apache License 2.0",
-                        "AndroidX Media3 (ExoPlayer)" to "Apache License 2.0",
-                        "Coil (thumbnail & video)" to "Apache License 2.0",
-                        t("Material Symbols (icons)", "Material Symbols (ikon)") to "Apache License 2.0",
-                        "Simple Icons" to "CC0 1.0",
-                    ).forEach { (name, license) ->
-                        Row(Modifier.padding(vertical = 3.dp)) {
-                            Text(
-                                name,
-                                Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Text(
-                                license,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showLicenses = false }) { Text(t("Close", "Tutup")) }
-            },
-        )
+    if (aboutTrail.isNotEmpty()) {
+        val activePage = RayaAboutPage.entries.firstOrNull { it.name == aboutTrail.substringAfterLast('|') }
+        activePage?.let { page ->
+            RayaAboutDocumentDialog(
+                page = page,
+                onClose = { aboutTrail = "" },
+                onNavigate = ::navigateAbout,
+                onBack = if ('|' in aboutTrail) ::backAbout else null,
+            )
+        }
     }
 }
 

@@ -208,6 +208,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
     var redoStack by remember(item.key) { mutableStateOf<List<EditorState>>(emptyList()) }
     var showDiscard by remember(item.key) { mutableStateOf(false) }
     var draftWriteFailed by remember(item.key) { mutableStateOf(false) }
+    var autoDraftFailed by remember(item.key) { mutableStateOf(false) }
     var draftSession by remember(item.key) { mutableStateOf<EditorDraftStore.Session?>(null) }
     var draftCandidate by remember(item.key) { mutableStateOf<EditorDraft?>(null) }
     var draftReady by remember(item.key) { mutableStateOf(false) }
@@ -263,7 +264,8 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
             else -> EditorDraft(committed, history, redoStack)
         }
         val current = currentCoroutineContext()
-        withContext(Dispatchers.IO) { session.save(snapshot) { current.ensureActive() } }
+        val saved = withContext(Dispatchers.IO) { session.save(snapshot) { current.ensureActive() } }
+        autoDraftFailed = snapshot != null && !saved
     }
 
     fun commit(next: EditorState) {
@@ -583,7 +585,8 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                         }
                     }
                 }
-                status?.let { label ->
+                (status ?: t("Draft recovery could not be saved. Export a copy to preserve your work.",
+                    "Draf pemulihan gagal disimpan. Ekspor salinan untuk menyimpan hasil edit.").takeIf { autoDraftFailed })?.let { label ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(label, Modifier.weight(1f).padding(vertical = 4.dp),
@@ -976,7 +979,8 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
             editor = true,
             onDismissRequest = { if (!closing) onBack() },
             title = { Text(t("Resume your edit?", "Lanjut editan?")) },
-            text = { Text(t("Your unsaved edit is still here.", "Editan yang belum disimpan masih ada.")) },
+            text = { Text(t("Your unsaved edit is still here. Undo and redo history will be restored.",
+                "Editan yang belum disimpan masih ada. Riwayat urungkan dan ulangi akan dipulihkan.")) },
             confirmButton = {
                 TextButton(enabled = !closing, onClick = {
                     state = draft.state
@@ -1120,6 +1124,9 @@ private fun ToolUnderline(label: String, selected: Boolean, modified: Boolean = 
     }
 }
 
+private data class AdvancedPreviewResult(val bitmap: Bitmap? = null, val pending: Boolean = false, val failed: Boolean = false)
+private val editorPreviewWorker = Dispatchers.Default.limitedParallelism(1)
+
 @Composable
 private fun EditorPreview(
     bitmap: Bitmap,
@@ -1143,23 +1150,23 @@ private fun EditorPreview(
     val hasAdvanced = (state.adj.filterId != null) || !state.adj.colorGrade.isIdentity || state.adj.glow > 0f || state.adj.halation > 0f || abs(state.adj.sharpness) > 0.01f
     val previewGeometry = listOf(state.crop, state.aspect, state.rotationQuarters, state.flipped, state.straightenDeg, state.fitRatio, state.horizontalPerspective, state.verticalPerspective)
     val advanced = androidx.compose.runtime.key(bitmap, previewGeometry) {
-        produceState<Bitmap?>(null, matrixKey, state.adj.filterId, state.adj.filterIntensity, state.adj.colorGrade, state.adj.glow, state.adj.halation, state.adj.sharpness) {
+        produceState(AdvancedPreviewResult(), matrixKey, state.adj.filterId, state.adj.filterIntensity, state.adj.colorGrade, state.adj.glow, state.adj.halation, state.adj.sharpness) {
             if (!hasAdvanced) {
-                value = null
+                value = AdvancedPreviewResult()
                 return@produceState
             }
+            value = value.copy(pending = true, failed = false)
             delay(48)
-
             value = try {
-                withContext(Dispatchers.Default) {
+                AdvancedPreviewResult(withContext(editorPreviewWorker) {
                     renderAdvancedPreview(bitmap, sourceCrop, frame, state)
-                }
+                })
             } catch (e: CancellationException) {
                 throw e
             } catch (_: OutOfMemoryError) {
-                null
+                AdvancedPreviewResult(failed = true)
             } catch (_: Exception) {
-                null
+                AdvancedPreviewResult(failed = true)
             }
         }.value
     }
@@ -1249,7 +1256,7 @@ private fun EditorPreview(
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val rendered = advanced.takeIf { hasAdvanced }
+            val rendered = advanced.bitmap.takeIf { hasAdvanced }
             if (rendered != null) {
                 drawImage(rendered.asImageBitmap(),
                     dstSize = androidx.compose.ui.unit.IntSize(size.width.roundToInt(), size.height.roundToInt()))
@@ -1286,6 +1293,25 @@ private fun EditorPreview(
                 drawRect(
                     Color.White.copy(alpha = 0.8f),
                     style = Stroke(width = 2f),
+                )
+            }
+        }
+        var showPreviewWait by remember { mutableStateOf(false) }
+        LaunchedEffect(advanced.pending, hasAdvanced) {
+            showPreviewWait = false
+            if (hasAdvanced && advanced.pending) {
+                delay(180)
+                showPreviewWait = true
+            }
+        }
+        if (hasAdvanced && (showPreviewWait || advanced.failed)) {
+            Surface(Modifier.align(Alignment.BottomEnd).padding(8.dp), color = EditCanvas,
+                shape = RoundedCornerShape(6.dp)) {
+                Text(
+                    if (advanced.failed) t("Full preview unavailable", "Pratinjau penuh tidak tersedia")
+                    else t("Updating preview…", "Memperbarui pratinjau…"),
+                    Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelSmall, color = EditInk,
                 )
             }
         }

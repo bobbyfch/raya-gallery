@@ -32,12 +32,13 @@ enum class ThemeMode {
  */
 enum class AccentMode {
     MaterialYou, Samudra, Rimba, Senja, Anggrek, Delima, Kunyit,
-    Toska, Arang, MerahMuda, Indigo, BiruMalam, Kustom, Monokrom;
+    Toska, Arang, MerahMuda, Indigo, BiruMalam, Kustom, Monokrom, Langit;
 
     val label: String
         get() = when (this) {
             MaterialYou -> "Material You"
             Samudra -> "Artistic Blue"
+            Langit -> t("Sky", "Langit")
             Kunyit -> t("Gold", "Emas")
             MerahMuda -> t("Pink", "Merah muda")
             BiruMalam -> t("Midnight blue", "Biru malam")
@@ -50,6 +51,7 @@ enum class AccentMode {
     val meaning: String
         get() = when (this) {
             Samudra -> t("Kala signature blue", "biru khas Kala")
+            Langit -> t("clear sky blue", "biru langit cerah")
             Rimba -> t("jungle green", "hijau rimba")
             Senja -> t("dusk orange", "oranye senja")
             Anggrek -> t("orchid purple", "ungu anggrek")
@@ -163,6 +165,7 @@ fun isDarkTheme(mode: ThemeMode, systemDark: Boolean): Boolean = when (mode) {
 fun accentSeedArgb(mode: AccentMode, customArgb: Long): Long? = when (mode) {
     AccentMode.MaterialYou -> null
     AccentMode.Samudra -> 0xFF2948B8
+    AccentMode.Langit -> 0xFF397CC1
     AccentMode.Rimba -> 0xFF4E7A3A
     AccentMode.Senja -> 0xFFD85C4C
     AccentMode.Anggrek -> 0xFF8E4AE5

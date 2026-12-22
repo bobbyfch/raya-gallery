@@ -38,10 +38,11 @@ class LauncherIconsTest(unittest.TestCase):
         self.assertEqual([v['id'] for v in self.rows if v['default']],['Blue'])
         self.assertEqual(self.rows[0]['background'],['FFFFFF','F7F8FC'])
         picks = self.catalog['picker']
-        self.assertEqual(picks, ['Blue','Spectrum','Nebula','Aurora','MonoAomori','Coral','Ink','Color01','Color02','Color05','Color07','WhiteColor09'])
+        self.assertEqual(picks, ['Blue','Spectrum','Nebula','Aurora','MonoAomori','Coral','Ink','Eclipse','Color01','Color02','Color05','Color07','WhiteColor09'])
         self.assertEqual({v['id'] for v in self.rows if v['selectable']},set(picks))
         self.assertEqual(sum(v['accent']=='MaterialYou' for v in self.rows if v['selectable']),5)
-        self.assertEqual(sum(v['accent'] is not None for v in self.rows),12)
+        self.assertEqual(sum(v['accent'] is not None for v in self.rows),13)
+        self.assertEqual(next(v['accent'] for v in self.rows if v['id']=='Eclipse'),'Langit')
         expected=None
         for row,alias in zip(self.rows,self.aliases):
             with self.subTest(id=row['id']):
@@ -67,7 +68,7 @@ class LauncherIconsTest(unittest.TestCase):
     def test_system_dark_qualifiers_keep_same_geometry_and_alias(self):
         night_dir=RES/'drawable-night'
         chosen=[v for v in self.rows if v['selectable']]
-        self.assertEqual(len(chosen),12)
+        self.assertEqual(len(chosen),13)
         expected=set()
         aapt="{http://schemas.android.com/aapt}"
         def paint(root):
@@ -88,7 +89,7 @@ class LauncherIconsTest(unittest.TestCase):
                 self.assertEqual(paint(bg_xml),[tuple('#'+c for c in v['night']['background'])])
                 self.assertEqual(paint(fg_xml),[tuple('#'+c for c in pair) for pair in v['night']['petals']])
         self.assertEqual({p.name for p in night_dir.glob('ic_launcher*.xml')},expected)
-        self.assertEqual(len(expected),24)
+        self.assertEqual(len(expected),26)
         self.assertTrue(all(v['night'] is None for v in self.rows if not v['selectable']))
 
     def test_picker_accent_binding_and_legacy(self):

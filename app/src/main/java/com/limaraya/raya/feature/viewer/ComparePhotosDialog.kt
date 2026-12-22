@@ -1,17 +1,23 @@
 package com.limaraya.raya.feature.viewer
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
@@ -21,6 +27,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -30,6 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -49,15 +60,20 @@ import coil3.size.Precision
 import coil3.size.Scale
 import com.limaraya.raya.R
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.MotionMode
+import com.limaraya.raya.ui.theme.LocalMotionMode
+import com.limaraya.raya.ui.components.motionSpec
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.RayaIcon
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private fun MediaItem.isWebp() = mimeType.equals("image/webp", ignoreCase = true) || formatExt.equals("webp", ignoreCase = true)
 
 fun canComparePhotos(items: List<MediaItem>): Boolean {
-    if (items.size != 2) return false
+    if (items.size !in 2..4) return false
     return canComparePhotoPair(items.map {
         ComparePhotoInput(
             key = it.key,
@@ -79,7 +95,38 @@ fun ComparePhotosDialog(
     onDismiss: () -> Unit,
 ) {
     if (!canComparePhotos(items)) return
-    var zoomed by rememberSaveable(items[0].key, items[1].key) { mutableStateOf(false) }
+    val compareKeys = items.map { it.key }
+    var zoomScale by rememberSaveable(compareKeys) { mutableFloatStateOf(1f) }
+    var focusX by rememberSaveable(compareKeys) { mutableFloatStateOf(.5f) }
+    var focusY by rememberSaveable(compareKeys) { mutableFloatStateOf(.5f) }
+    var pickedKey by rememberSaveable(compareKeys) { mutableStateOf<String?>(null) }
+    val zoom = CompareZoom(zoomScale, focusX, focusY)
+    val picked = items.firstOrNull { it.key == pickedKey }
+    val scope = rememberCoroutineScope()
+    val motion = LocalMotionMode.current
+    var zoomAnimation by remember(compareKeys) { mutableStateOf<Job?>(null) }
+    fun changeZoom(next: CompareZoom) {
+        zoomScale = next.scale
+        focusX = next.focusX
+        focusY = next.focusY
+    }
+    fun animateZoom(next: CompareZoom) {
+        zoomAnimation?.cancel()
+        if (motion == MotionMode.Mati) changeZoom(next)
+        else {
+            val from = CompareZoom(zoomScale, focusX, focusY)
+            zoomAnimation = scope.launch {
+                Animatable(0f).animateTo(1f, motionSpec(motion)) {
+                    val f = value.coerceIn(0f, 1f)
+                    changeZoom(CompareZoom(
+                        from.scale + (next.scale - from.scale) * f,
+                        from.focusX + (next.focusX - from.focusX) * f,
+                        from.focusY + (next.focusY - from.focusY) * f,
+                    ))
+                }
+            }
+        }
+    }
     val context = LocalContext.current
     val candidates = remember(items) { items.filter { it.isWebp() } }
     val compatible by produceState<Boolean?>(if (candidates.isEmpty()) true else null, candidates) {
@@ -122,10 +169,11 @@ fun ComparePhotosDialog(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val zoomLabel = if (zoomed) t("Fit both photos", "Paskan kedua foto")
-                    else t("Zoom both photos to 2×", "Perbesar kedua foto 2×")
+                    val zoomed = zoom.scale > 1f
+                    val zoomLabel = if (zoomed) t("Fit all photos", "Paskan semua foto")
+                    else t("Zoom all photos to 2×", "Perbesar semua foto 2×")
                     FilledTonalButton(
-                        onClick = { zoomed = !zoomed },
+                        onClick = { animateZoom(if (zoomed) CompareZoom() else CompareZoom(2f)) },
                         enabled = compatible == true,
                         modifier = Modifier.semantics { contentDescription = zoomLabel },
                         colors = ButtonDefaults.filledTonalButtonColors(
@@ -135,41 +183,53 @@ fun ComparePhotosDialog(
                             else MaterialTheme.colorScheme.onSecondaryContainer,
                         ),
                     ) {
-                        Text(if (zoomed) t("Fit both", "Paskan") else "2×")
+                        Text(if (zoomed) t("Fit", "Paskan") else "2×")
                     }
                 }
                 if (compatible != true) {
                     Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                         if (compatible == null) CircularProgressIndicator()
-                        else Text(t("Compare needs two still photos.", "Bandingkan butuh dua foto diam."),
+                        else Text(t("Compare needs still photos.", "Bandingkan membutuhkan foto diam."),
                             textAlign = TextAlign.Center)
                     }
                 } else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val sideBySide = useCompareColumns(maxWidth.value, maxHeight.value)
-                    if (sideBySide) {
-                        Row(
-                            Modifier.fillMaxSize().padding(horizontal = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items.forEachIndexed { index, item ->
-                                ComparePhotoPane(
-                                    item, index, isFavorite(item), { onToggleFavorite(item) },
-                                    zoomed, Modifier.weight(1f).fillMaxHeight(),
-                                )
+                    val columns = compareColumns(items.size, maxWidth.value, maxHeight.value)
+                    Column(Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items.chunked(columns).forEachIndexed { row, group ->
+                            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                group.forEachIndexed { index, item ->
+                                    ComparePhotoPane(
+                                        item, row * columns + index, isFavorite(item), { onToggleFavorite(item) },
+                                        picked = item.key == pickedKey, onPick = { pickedKey = item.key },
+                                        zoom = zoom,
+                                        onTransform = { view, centroid, pan, gestureScale ->
+                                            zoomAnimation?.cancel()
+                                            changeZoom(compareTransform(CompareZoom(zoomScale, focusX, focusY), view,
+                                                centroid.x, centroid.y, pan.x, pan.y, gestureScale))
+                                        },
+                                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    )
+                                }
+                                repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
-                    } else {
-                        Column(
-                            Modifier.fillMaxSize().padding(horizontal = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            items.forEachIndexed { index, item ->
-                                ComparePhotoPane(
-                                    item, index, isFavorite(item), { onToggleFavorite(item) },
-                                    zoomed, Modifier.weight(1f).fillMaxWidth(),
-                                )
-                            }
-                        }
+                    }
+                }
+                if (compatible == true) Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        if (picked == null) t("Pick a shot · pinch or drag to zoom together", "Pilih foto · cubit atau geser untuk zoom bersama")
+                        else t("Picked: ${picked.name}", "Dipilih: ${picked.name}"),
+                        modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    Button(onClick = { picked?.let(onToggleFavorite) },
+                        enabled = picked != null && !isFavorite(picked)) {
+                        Text(if (picked != null && isFavorite(picked)) t("Favorited", "Favorit") else t("Favorite pick", "Favoritkan"))
                     }
                 }
             }
@@ -183,14 +243,18 @@ private fun ComparePhotoPane(
     index: Int,
     favorite: Boolean,
     onToggleFavorite: () -> Unit,
-    zoomed: Boolean,
+    picked: Boolean,
+    onPick: () -> Unit,
+    zoom: CompareZoom,
+    onTransform: (CompareViewport, Offset, Offset, Float) -> Unit,
     modifier: Modifier,
 ) {
-    val marker = if (index == 0) "A" else "B"
+    val marker = ('A' + index).toString()
     val context = LocalContext.current
     Column(modifier) {
         BoxWithConstraints(
-            Modifier.weight(1f).fillMaxWidth().clipToBounds().background(Color.Black),
+            Modifier.weight(1f).fillMaxWidth().clipToBounds().background(Color.Black)
+                .then(if (picked) Modifier.border(2.dp, MaterialTheme.colorScheme.primary) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             val density = LocalDensity.current
@@ -199,6 +263,12 @@ private fun ComparePhotoPane(
             val w = with(density) { maxWidth.roundToPx() }.coerceIn(1, COMPARE_PREVIEW_MAX_EDGE)
             val h = with(density) { maxHeight.roundToPx() }.coerceIn(1, COMPARE_PREVIEW_MAX_EDGE)
             val tier = (maxOf(w, h) * 2).coerceAtMost(COMPARE_PREVIEW_MAX_EDGE)
+            var photoSize by remember(item.key, item.rawCacheSuffix()) { mutableStateOf(item.width to item.height) }
+            val viewport = compareFitViewport(
+                with(density) { maxWidth.toPx() }, with(density) { maxHeight.toPx() },
+                photoSize.first, photoSize.second,
+            )
+            val latestTransform by rememberUpdatedState(onTransform)
             val request = remember(item.key, tier, item.rawCacheSuffix()) {
                 ImageRequest.Builder(context)
                     .data(item.galleryImageModel(tier))
@@ -212,13 +282,26 @@ private fun ComparePhotoPane(
             AsyncImage(
                 model = request,
                 contentDescription = t("Photo $marker: ${item.name}", "Foto $marker: ${item.name}"),
-                modifier = Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = if (zoomed) 2f else 1f
-                    scaleY = if (zoomed) 2f else 1f
-                },
+                modifier = Modifier.fillMaxSize()
+                    .pointerInput(item.key, viewport) {
+                        detectTransformGestures { centroid, pan, scale, _ ->
+                            latestTransform(viewport, centroid, pan, scale)
+                        }
+                    }
+                    .graphicsLayer {
+                        val shift = compareTranslation(zoom, viewport)
+                        scaleX = zoom.scale
+                        scaleY = zoom.scale
+                        translationX = shift.x
+                        translationY = shift.y
+                    },
                 contentScale = ContentScale.Fit,
                 onLoading = { loading = true; failed = false },
-                onSuccess = { loading = false; failed = false },
+                onSuccess = {
+                    loading = false; failed = false
+                    val image = it.result.image
+                    if (image.width > 0 && image.height > 0) photoSize = image.width to image.height
+                },
                 onError = { loading = false; failed = true },
             )
             if (loading) {
@@ -238,6 +321,12 @@ private fun ComparePhotoPane(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            RadioButton(
+                selected = picked, onClick = onPick,
+                modifier = Modifier.semantics {
+                    contentDescription = t("Pick photo $marker", "Pilih foto $marker")
+                },
+            )
             Text(marker, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
             Text(
                 item.name,

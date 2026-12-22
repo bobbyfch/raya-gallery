@@ -1,5 +1,7 @@
 package com.limaraya.raya.feature.albums
 
+import com.limaraya.raya.feature.collections.BatchTagDialog
+import com.limaraya.raya.feature.collections.BatchFileEditDialog
 import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.PresentationSnapshot
 import com.limaraya.raya.ui.theme.Bloom
@@ -89,6 +91,8 @@ import com.limaraya.raya.data.SelectionFolder
 import com.limaraya.raya.data.DeviceAlbumsStore
 import com.limaraya.raya.data.AlbumSort
 import com.limaraya.raya.data.AlbumOrderEntry
+import com.limaraya.raya.data.SearchMediaSource
+import com.limaraya.raya.data.searchMediaSource
 import com.limaraya.raya.data.sortedAlbumIds
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.ui.components.EmptyState
@@ -156,7 +160,7 @@ fun AlbumsScreen(
         val byId = albums.associateBy(Album::bucketId)
         val entries = albums.map { album ->
             AlbumOrderEntry(album.bucketId, album.name, album.cover?.sortTimeMs ?: 0L,
-                album.count, album.pinned)
+                album.count, album.pinned, isEssentialAlbum(album))
         }
         sortedAlbumIds(entries, prefs.albumSort, prefs.albumOrder).mapNotNull(byId::get)
     }
@@ -167,6 +171,12 @@ fun AlbumsScreen(
     }
     val visiblePinned = remember(visible) { visible.takeWhile(Album::pinned) }
     val visibleRest = remember(visible) { visible.drop(visiblePinned.size) }
+    val essentials = remember(visibleRest, prefs.albumSort) {
+        if (prefs.albumSort == AlbumSort.Essential) visibleRest.filter(::isEssentialAlbum) else emptyList()
+    }
+    val otherAlbums = remember(visibleRest, essentials) {
+        if (essentials.isEmpty()) visibleRest else visibleRest - essentials.toSet()
+    }
     val gridState = rememberLazyGridState()
     var dragPoint by remember { mutableStateOf<Offset?>(null) }
     var dropTarget by remember { mutableStateOf<Long?>(null) }
@@ -317,12 +327,20 @@ fun AlbumsScreen(
                                 ) else null)
                         }
                     }
-                    if (visiblePinned.isNotEmpty() && (visibleRest.isNotEmpty() || emptyCreatedFolders.isNotEmpty())) {
+                    if (essentials.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "essentials-header") {
+                            AlbumSectionTitle(t("Common albums", "Album utama"))
+                        }
+                        items(essentials, key = { it.bucketId }) { album ->
+                            AlbumCell(album, coverSizePx, openCurrent, onTogglePin, onToggleHide, vaultCurrent, null)
+                        }
+                    }
+                    if ((visiblePinned.isNotEmpty() || essentials.isNotEmpty()) && (otherAlbums.isNotEmpty() || emptyCreatedFolders.isNotEmpty())) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "other-header") {
                             AlbumSectionTitle(t("Other albums", "Album lain"))
                         }
                     }
-                    items(visibleRest, key = { it.bucketId }) { album ->
+                    items(otherAlbums, key = { it.bucketId }) { album ->
                         val section = reorderSections[false to false].orEmpty()
                         AlbumCell(album, coverSizePx, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
                             if (orderedMode) AlbumReorder(
@@ -405,8 +423,12 @@ private fun AlbumSectionTitle(title: String, modifier: Modifier = Modifier) {
     Text(title, modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
 }
 
+private fun isEssentialAlbum(album: Album): Boolean =
+    album.cover?.let(::searchMediaSource) in setOf(SearchMediaSource.Camera, SearchMediaSource.Screenshot, SearchMediaSource.Download)
+
 private val AlbumSort.label: String
     get() = when (this) {
+        AlbumSort.Essential -> t("Common albums first", "Album utama dulu")
         AlbumSort.Name -> t("Name (A–Z)", "Nama (A–Z)")
         AlbumSort.Newest -> t("Newest first", "Terbaru")
         AlbumSort.MostItems -> t("Most items", "Jumlah item")
@@ -628,6 +650,8 @@ fun AlbumDetailScreen(
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     var showAlbumActions by remember { mutableStateOf(false) }
     var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
+    var tagItems by remember { mutableStateOf<List<MediaItem>?>(null) }
+    var fileEditItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     val deleteItems = rememberGalleryDeletion(prefs.settings, { complete ->
         if (complete) vm.clearSelection()
         vm.reload()
@@ -761,6 +785,14 @@ fun AlbumDetailScreen(
                                 R.drawable.ic_done_all, t("Select all", "Pilih semua"),
                             ) { liveItems()?.let(vm::selectAll) },
                             SelectionAction(
+                                SelectionActionId.Tags, R.drawable.ic_raya_pencil_simple_light,
+                                t("Add tags", "Tambah tag"),
+                            ) { selectedNow().takeIf { it.isNotEmpty() }?.let { tagItems = it } },
+                            SelectionAction(
+                                SelectionActionId.BatchFileEdit, R.drawable.ic_native_edit,
+                                t("Batch file edits", "Edit file sekaligus"),
+                            ) { selectedNow().takeIf { it.isNotEmpty() }?.let { fileEditItems = it } },
+                            SelectionAction(
                                 SelectionActionId.PindahSalin,
                                 R.drawable.ic_native_move,
                                 t("Move or save", "Pindah atau simpan"),
@@ -791,6 +823,12 @@ fun AlbumDetailScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+    }
+    fileEditItems?.let { batch ->
+        BatchFileEditDialog(vm, batch, onDismiss = { fileEditItems = null }, onApplied = { fileEditItems = null; vm.clearSelection() })
+    }
+    tagItems?.let { batch ->
+        BatchTagDialog(vm, batch, onDismiss = { tagItems = null }, onApplied = { tagItems = null; vm.clearSelection() })
     }
     if (ready) shareItems?.currentFor(presentation)?.let { chosen ->
         ShareSheet(
