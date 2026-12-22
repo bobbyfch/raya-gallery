@@ -17,6 +17,6 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
-- Perbaikan kecil dan penyempurnaan menuju RC 1.
+- Halaman Kamu lebih rapi: enam pintasan dalam dua kolom, ikon seragam, dan koleksi lebih mudah dibuka.
 - Catatan rilis kini lebih singkat dan mudah dibaca.
 - Pilih Nightly untuk mencoba perubahan baru, RC untuk kandidat rilis, atau Stable untuk versi final.

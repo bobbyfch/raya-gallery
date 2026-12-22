@@ -248,7 +248,6 @@ fun CollectionsScreen(
         Column(Modifier.fillMaxSize()) {
             when {
                 openId == null -> {
-                    var utilities by remember { mutableStateOf(false) }
                     val noCollections = collections.isEmpty() && (smartAlbums.isEmpty() || !prefs.settings.showSmartAlbums)
                     val createControl: @Composable (Boolean) -> Unit = { showLabel ->
                         CollectionCreateAction(
@@ -263,19 +262,8 @@ fun CollectionsScreen(
                     CenteredGalleryBar(
                         highContrast = prefs.settings.highContrast,
                         start = {
-                            Box {
-                                IconButton(onClick = { utilities = true }) {
-                                    RayaIcon(R.drawable.ic_raya_dots_three_light, t("More", "Lainnya"))
-                                }
-                                RayaDropdownMenu(expanded = utilities, onDismissRequest = { utilities = false }) {
-                                    RayaDropdownMenuItem(text = { Text(t("Memories", "Kenangan")) },
-                                        leadingIcon = { RayaIcon(R.drawable.ic_memories, null) },
-                                        onClick = { utilities = false; onOpenMemories() })
-                                    RayaDropdownMenuItem(text = { Text(t("AI sources", "Sumber AI")) },
-                                        leadingIcon = { RayaIcon(R.drawable.ic_raya_ai_source, null) },
-                                        onClick = { utilities = false; openedUtility = "ai" })
-
-                                }
+                            IconButton(onClick = { openedUtility = "ai" }) {
+                                RayaIcon(R.drawable.ic_raya_sparkle_light, t("AI sources", "Sumber AI"))
                             }
                         },
                         end = {
@@ -288,91 +276,95 @@ fun CollectionsScreen(
                             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(134.dp),
-                        modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = 780.dp).fillMaxWidth(),
-                        contentPadding = PaddingValues(start = Bloom.gutter, end = Bloom.gutter, top = Bloom.step, bottom = 104.dp),
-                        verticalArrangement = Arrangement.spacedBy(Bloom.step),
-                        horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+                    BoxWithConstraints(
+                        Modifier.weight(1f).align(Alignment.CenterHorizontally)
+                            .widthIn(max = 780.dp).fillMaxWidth(),
                     ) {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "personal-shortcuts") {
-                            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                                val stacked = maxWidth < 300.dp || LocalDensity.current.fontScale >= 1.45f
-                                Column(verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
-                                    val favorites: @Composable (Modifier) -> Unit = { PersonalShortcut(
-                                        t("Favorites", "Favorit"), R.drawable.ic_raya_heart_light, onOpenFavorites, it) }
-                                    val vault: @Composable (Modifier) -> Unit = { PersonalShortcut(
-                                        t("Vault", "Brankas"), R.drawable.ic_raya_lock_key_light, onOpenVault, it) }
-                                    val archive: @Composable (Modifier) -> Unit = { PersonalShortcut(
-                                        t("Archive", "Arsip"), R.drawable.ic_archive, onOpenArchive, it) }
-                                    val trash: @Composable (Modifier) -> Unit = { PersonalShortcut(
-                                        t("Trash", "Sampah"), R.drawable.ic_raya_trash_light, onOpenTrash, it) }
-                                    if (stacked) {
-                                        favorites(Modifier); vault(Modifier); archive(Modifier); trash(Modifier)
-                                    } else {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
-                                            favorites(Modifier.weight(1f)); vault(Modifier.weight(1f))
+                        val columns = youGridColumns(
+                            contentWidthDp = maxWidth.value - 2 * Bloom.gutter.value,
+                            fontScale = LocalDensity.current.fontScale * prefs.settings.fontScale,
+                        )
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(columns),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = Bloom.gutter, end = Bloom.gutter, top = Bloom.step, bottom = 104.dp),
+                            verticalArrangement = Arrangement.spacedBy(Bloom.step),
+                            horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+                        ) {
+                            // All shortcuts occupy one cell, including the last item of a row.
+                            item(key = "personal:favorites", contentType = "shortcut") {
+                                PersonalShortcut(t("Favorites", "Favorit"), R.drawable.ic_raya_heart_light, onOpenFavorites)
+                            }
+                            item(key = "personal:vault", contentType = "shortcut") {
+                                PersonalShortcut(t("Vault", "Brankas"), R.drawable.ic_raya_lock_key_light, onOpenVault)
+                            }
+                            item(key = "personal:archive", contentType = "shortcut") {
+                                PersonalShortcut(t("Archive", "Arsip"), R.drawable.ic_archive, onOpenArchive)
+                            }
+                            item(key = "personal:trash", contentType = "shortcut") {
+                                PersonalShortcut(t("Trash", "Sampah"), R.drawable.ic_raya_trash_light, onOpenTrash)
+                            }
+                            item(key = "personal:quick-review", contentType = "shortcut") {
+                                PersonalShortcut(t("Quick review", "Tinjau cepat"), R.drawable.ic_raya_check_square_light,
+                                    { openedUtility = "inbox" })
+                            }
+                            item(key = "personal:memories", contentType = "shortcut") {
+                                PersonalShortcut(t("Memories", "Kenangan"), R.drawable.ic_memories, onOpenMemories)
+                            }
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "collections-header", contentType = "heading") {
+                                Row(Modifier.fillMaxWidth().padding(top = Bloom.step).heightIn(min = Bloom.target),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Text(t("Collections", "Koleksi"), Modifier.weight(1f).semantics { heading() },
+                                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    if (!noCollections) createControl(false)
+                                }
+                            }
+                            if (noCollections) {
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "collections-empty", contentType = "empty") {
+                                    Column(
+                                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+                                            .background(MaterialTheme.colorScheme.surfaceContainer).padding(Bloom.gutter),
+                                        verticalArrangement = Arrangement.spacedBy(Bloom.step),
+                                    ) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            RayaIcon(R.drawable.ic_raya_stack_light, null, Modifier.size(Bloom.icon),
+                                                tint = MaterialTheme.colorScheme.primary)
+                                            Text(t("No collections yet", "Belum ada koleksi"),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold)
                                         }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
-                                            archive(Modifier.weight(1f)); trash(Modifier.weight(1f))
-                                        }
+                                        Text(t("Group photos and albums without moving them.",
+                                            "Kelompokkan foto dan album tanpa memindahkan file."),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        createControl(true)
                                     }
                                 }
                             }
-                        }
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "quick-review") {
-                            PersonalShortcut(t("Quick review", "Tinjau cepat"), R.drawable.ic_raya_check_regular,
-                                { openedUtility = "inbox" }, Modifier)
-                        }
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "collections-header") {
-                            Row(Modifier.fillMaxWidth().padding(top = Bloom.step).heightIn(min = Bloom.target),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Text(t("Collections", "Koleksi"), Modifier.weight(1f).semantics { heading() },
-                                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                if (!noCollections) createControl(false)
-                            }
-                        }
-                        if (noCollections) {
-                            item(span = { GridItemSpan(maxLineSpan) }, key = "collections-empty") {
-                                Column(
-                                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-                                        .background(MaterialTheme.colorScheme.surfaceContainer).padding(Bloom.gutter),
-                                    verticalArrangement = Arrangement.spacedBy(Bloom.step),
-                                ) {
-                                    RayaIcon(R.drawable.ic_raya_stack_light, null, Modifier.size(Bloom.icon),
-                                        tint = MaterialTheme.colorScheme.primary)
-                                    Text(t("No collections yet", "Belum ada koleksi"),
-                                        style = MaterialTheme.typography.titleSmall)
-                                    Text(t("Group photos and albums without moving them.",
-                                        "Kelompokkan foto dan album tanpa memindahkan file."),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    createControl(true)
+                            if (cards == null && collections.isNotEmpty()) {
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "collections-loading", contentType = "loading") {
+                                    GalleryLoading(Modifier.fillMaxWidth().heightIn(min = 96.dp), t("Loading collections", "Memuat koleksi"))
                                 }
                             }
-                        }
-                        if (cards == null && collections.isNotEmpty()) {
-                            item(span = { GridItemSpan(maxLineSpan) }, key = "collections-loading") {
-                                GalleryLoading(Modifier.fillMaxWidth().heightIn(min = 96.dp), t("Loading collections", "Memuat koleksi"))
+                            items(cards.orEmpty(), key = { "manual:${it.collection.id}" }, contentType = { "collection" }) { card ->
+                                CollectionTile(card.collection.name, t("${card.count} items", "${card.count} item"),
+                                    card.cover?.takeIf { library.isNotEmpty() }) { selected = emptySet(); openId = card.collection.id }
                             }
-                        }
-                        items(cards.orEmpty(), key = { "manual:${it.collection.id}" }) { card ->
-                            CollectionTile(card.collection.name, t("${card.count} items", "${card.count} item"),
-                                card.cover?.takeIf { library.isNotEmpty() }) { selected = emptySet(); openId = card.collection.id }
-                        }
-                        if (prefs.settings.showSmartAlbums && smartAlbums.isNotEmpty()) {
-                            item(span = { GridItemSpan(maxLineSpan) }, key = "automatic-collections") {
-                                CollectionSection(t("Automatic", "Otomatis"), smartAlbums.size)
-                            }
-                        }
-                        if (prefs.settings.showSmartAlbums) items(smartAlbums, key = { "smart:${it.id}" }) { entry ->
-                            val revision = remember(entry, smartCoverSamples, itemMeta, libraryRevision) { Any() }
-                            val cover by produceState<PresentationSnapshot<MediaItem?>?>(null, revision) {
-                                value = withContext(Dispatchers.Default) {
-                                    PresentationSnapshot(revision, evalSmartAlbum(entry.query, smartCoverSamples, itemMeta).firstOrNull())
+                            if (prefs.settings.showSmartAlbums && smartAlbums.isNotEmpty()) {
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "automatic-collections", contentType = "heading") {
+                                    CollectionSection(t("Automatic", "Otomatis"), smartAlbums.size)
                                 }
                             }
-                            CollectionTile(entry.name, t("Automatic", "Otomatis"), cover?.currentFor(revision)) { openSmartId = entry.id }
+                            if (prefs.settings.showSmartAlbums) items(smartAlbums, key = { "smart:${it.id}" }, contentType = { "collection" }) { entry ->
+                                val revision = remember(entry, smartCoverSamples, itemMeta, libraryRevision) { Any() }
+                                val cover by produceState<PresentationSnapshot<MediaItem?>?>(null, revision) {
+                                    value = withContext(Dispatchers.Default) {
+                                        PresentationSnapshot(revision, evalSmartAlbum(entry.query, smartCoverSamples, itemMeta).firstOrNull())
+                                    }
+                                }
+                                CollectionTile(entry.name, t("Automatic", "Otomatis"), cover?.currentFor(revision)) { openSmartId = entry.id }
+                            }
                         }
                     }
                 }
@@ -838,12 +830,13 @@ private fun PersonalShortcut(
     Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
         color = colors.surfaceContainer) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = Bloom.compactGutter, vertical = Bloom.step),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Bloom.compactGutter, vertical = Bloom.step),
+            horizontalArrangement = Arrangement.spacedBy(Bloom.step),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RayaIcon(icon, null, Modifier.size(22.dp), tint = colors.primary)
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            RayaIcon(icon, null, Modifier.size(Bloom.icon), tint = colors.primary)
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold, color = colors.onSurface)
         }
     }
 }

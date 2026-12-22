@@ -1,7 +1,5 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="1.65"
-        android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M10,20H5.5A2.5,2.5 0,0 1,3 17.5v-12A2.5,2.5 0,0 1,5.5 3h12A2.5,2.5 0,0 1,20 5.5V10M3,15l4.4,-4.4a1.2,1.2 0,0 1,1.7 0l1.4,1.4M13,7.5h.01M22,17a5,5 0,1 1,-10 0a5,5 0,1 1,10 0M17,14.5V17l1.75,1" />
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phosphor Icons (MIT); pinned source and license in assets/licenses/phosphor-icons.txt. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256">
+    <path android:fillColor="#FF000000" android:pathData="M134,80v44.6l37.09,22.25a6,6,0,0,1-6.18,10.3l-40-24A6,6,0,0,1,122,128V80a6,6,0,0,1,12,0Zm-6-46A93.4,93.4,0,0,0,61.51,61.56c-8.58,8.68-16,17-23.51,25.8V64a6,6,0,0,0-12,0v40a6,6,0,0,0,6,6H72a6,6,0,0,0,0-12H44.73C52.86,88.29,60.79,79.35,70,70a82,82,0,1,1,1.7,117.62,6,6,0,1,0-8.24,8.72A94,94,0,1,0,128,34Z" />
 </vector>
