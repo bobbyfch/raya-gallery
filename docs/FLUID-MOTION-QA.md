@@ -23,7 +23,7 @@ Use a dedicated synthetic media library rather than personal files. Compare the 
 | Compare, edit, collage and playback | 2–4 actual static photos, synchronized zoom, resume draft, rendered preview consistent with export; playback seek/subtitle and audio focus; 4K/HDR only on capable hardware. |
 | Shortcuts / widget | Open only ordinary tabs through app lock and permissions; no thumbnail or Vault exposure. No silent edit discard. |
 | Gallery data | Limited permission revoked during selection/dialog, missing URI, duplicate filenames, Cancel, unmounted SD, process recreation; originals untouched unless authorized by Android. |
-| About | Offline release notes and full notices; all documentation content stays in app. Only legitimate social, website and attribution destinations may open externally. |
+| About | Offline release notes and required current license notices; historical photography credits remain repository-only. Only legitimate social, website and attribution destinations may open externally. |
 
 For a lightweight local device observation, run `scripts/profile-gallery-device.sh` with the installed test build and an attached, purpose-provisioned QA device. It captures `gfxinfo`, frame stats and memory before/after the manually performed journey. It does not reset device state or mutate the library. Compare the same synthetic corpus and refresh settings. For repeatable startup/scroll distributions, use Android Macrobenchmark FrameTimingMetric with a dedicated test harness on hardware; don't report performance/thermal/battery or OEM launcher compatibility from source or emulation alone.
 

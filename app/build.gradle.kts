@@ -10,7 +10,6 @@ plugins {
 // ordering, incremental inputs and the editor treat cached documents correctly.
 abstract class SyncRayaAboutAssets : DefaultTask() {
     @get:InputFile abstract val releaseNotes: RegularFileProperty
-    @get:InputFile abstract val photoCredits: RegularFileProperty
     @get:InputFile abstract val apacheLicense: RegularFileProperty
     @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
 
@@ -18,13 +17,13 @@ abstract class SyncRayaAboutAssets : DefaultTask() {
         val target = outputDirectory.get().asFile.resolve("about")
         target.mkdirs()
         releaseNotes.get().asFile.copyTo(target.resolve("release-notes.md"), overwrite = true)
-        photoCredits.get().asFile.copyTo(target.resolve("filter-photo-credits.md"), overwrite = true)
+        // Remove the obsolete historical photo-credit asset from incremental builds.
+        target.resolve("filter-photo-credits.md").delete()
         apacheLicense.get().asFile.copyTo(target.resolve("apache-2.0.txt"), overwrite = true)
     }
 }
 val syncRayaAboutAssets = tasks.register<SyncRayaAboutAssets>("syncRayaAboutAssets") {
     releaseNotes.set(rootProject.layout.projectDirectory.file("docs/CHANGELOG.md"))
-    photoCredits.set(rootProject.layout.projectDirectory.file("docs/FILTER-PHOTO-CREDITS.md"))
     apacheLicense.set(rootProject.layout.projectDirectory.file("LICENSE"))
     outputDirectory.set(layout.buildDirectory.dir("generated/assets/rayaAbout"))
 }

@@ -51,13 +51,10 @@ import kotlinx.coroutines.withContext
 
 internal enum class RayaAboutPage(val assetPath: String? = null, val legalText: Boolean = false) {
     Notes("about/release-notes.md"),
-    PhotoCredits("about/filter-photo-credits.md"),
     Licenses,
     FilmLab("film-stock/NOTICE.md"),
     Apache("about/apache-2.0.txt", true),
     CreativeCommonsShareAlike("licenses/CC-BY-SA-4.0.txt", true),
-    CreativeCommonsAttribution("licenses/CC-BY-4.0.txt", true),
-    CreativeCommonsAttribution2("licenses/CC-BY-2.0.txt", true),
     CreativeCommonsZero("licenses/CC0-1.0.txt", true),
     CalSans("licenses/OFL-CalSans.txt", true),
     DmSans("licenses/OFL-DMSans.txt", true),
@@ -67,13 +64,10 @@ internal enum class RayaAboutPage(val assetPath: String? = null, val legalText: 
 
     val title: String get() = when (this) {
         Notes -> t("Release notes", "Catatan rilis")
-        PhotoCredits -> t("Filter photo credits", "Kredit foto filter")
-        Licenses -> t("Licenses and credits", "Lisensi dan kredit")
+        Licenses -> t("Open-source licenses", "Lisensi open source")
         FilmLab -> t("Film Lab sources", "Sumber Film Lab")
         Apache -> "Apache License 2.0"
         CreativeCommonsShareAlike -> "CC BY-SA 4.0"
-        CreativeCommonsAttribution -> "CC BY 4.0"
-        CreativeCommonsAttribution2 -> "CC BY 2.0"
         CreativeCommonsZero -> "CC0 1.0"
         CalSans -> "Cal Sans · OFL 1.1"
         DmSans -> "DM Sans · OFL 1.1"
@@ -146,13 +140,6 @@ internal fun RayaAboutDocumentDialog(
                                     items(matches) { block -> AboutBlockContent(block) }
                                     if (query.isBlank()) when (page) {
                                         RayaAboutPage.FilmLab -> item { DocumentDestination(RayaAboutPage.CreativeCommonsShareAlike, onNavigate) }
-                                        RayaAboutPage.PhotoCredits -> item {
-                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                DocumentDestination(RayaAboutPage.CreativeCommonsShareAlike, onNavigate)
-                                                DocumentDestination(RayaAboutPage.CreativeCommonsAttribution, onNavigate)
-                                                DocumentDestination(RayaAboutPage.CreativeCommonsAttribution2, onNavigate)
-                                            }
-                                        }
                                         RayaAboutPage.AboutIcons -> item { DocumentDestination(RayaAboutPage.CreativeCommonsZero, onNavigate) }
                                         else -> Unit
                                     }
@@ -191,12 +178,9 @@ private fun LicenseIndex(onNavigate: (RayaAboutPage) -> Unit, modifier: Modifier
         }
         item { HorizontalDivider() }
         item {
-            Text(t("Film Lab and photography", "Film Lab dan fotografi"),
+            Text(t("Film Lab", "Film Lab"),
                 style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            Text("RawTherapee Film Simulation Collection · Pat David, Pavlov Dmitry, Michael Ezra",
-                style = MaterialTheme.typography.bodyMedium)
             DocumentDestination(RayaAboutPage.FilmLab, onNavigate)
-            DocumentDestination(RayaAboutPage.PhotoCredits, onNavigate)
         }
         item { HorizontalDivider() }
         item {

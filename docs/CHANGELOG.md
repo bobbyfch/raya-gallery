@@ -1,5 +1,9 @@
 # Changelog
 
+## Nightly — About and documentation
+- About is simpler: release notes, update checks, and open-source licenses. Historical filter photography credits are preserved in the repository, not packaged or displayed. Current Film Lab, font and icon notices remain available offline.
+- README now presents the current gallery, viewer, editor, organization, privacy and native technology stack.
+
 ## Nightly — External media
 - Android Open with resolves one granted content URI directly, without requiring whole-gallery access or competing with a cold-start library scan. Generic document types use safe filename/MIME aliases; non-media and playlists are rejected. Supported photo/video decoding still depends on the device.
 - Repeated external opens replace stale viewer routes; an incoming request waits until the existing editor closes normally. External previews do not reuse cached pixels from expired grants. Unsupported or damaged video and photo files offer Open with another app, excluding Raya itself.

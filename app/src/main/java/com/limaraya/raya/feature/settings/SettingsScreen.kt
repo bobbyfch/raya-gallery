@@ -1413,19 +1413,11 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 ),
                 actionRow(
                     id = "lisensi",
-                    title = t("Licenses and credits", "Lisensi dan kredit"),
-                    keywords = "lisensi open source apache library pustaka kredit rawtherapee film lab creative commons",
+                    title = t("Open-source licenses", "Lisensi open source"),
+                    keywords = "lisensi open source apache library pustaka film lab creative commons",
                     desc = null,
                     buttonLabel = t("View", "Lihat"),
                     onClick = { openAbout(RayaAboutPage.Licenses) },
-                ),
-                actionRow(
-                    id = "kredit-foto-filter",
-                    title = t("Filter photo credits", "Kredit foto filter"),
-                    keywords = "filter camera photo credits kamera lisensi creative commons",
-                    desc = null,
-                    buttonLabel = t("View", "Lihat"),
-                    onClick = { openAbout(RayaAboutPage.PhotoCredits) },
                 ),
                 RowDef(
                     "privasi-lokal",
