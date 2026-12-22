@@ -52,6 +52,7 @@ import kotlinx.coroutines.withContext
 internal enum class RayaAboutPage(val assetPath: String? = null, val legalText: Boolean = false) {
     Notes("about/release-notes.md"),
     Licenses,
+    ThirdPartyNotices,
     FilmLab("film-stock/NOTICE.md"),
     Apache("about/apache-2.0.txt", true),
     CreativeCommonsShareAlike("licenses/CC-BY-SA-4.0.txt", true),
@@ -64,7 +65,8 @@ internal enum class RayaAboutPage(val assetPath: String? = null, val legalText: 
 
     val title: String get() = when (this) {
         Notes -> t("Release notes", "Catatan rilis")
-        Licenses -> t("Open-source licenses", "Lisensi open source")
+        Licenses -> t("App license", "Lisensi aplikasi")
+        ThirdPartyNotices -> t("Third-party notices", "Pemberitahuan pihak ketiga")
         FilmLab -> t("Film Lab sources", "Sumber Film Lab")
         Apache -> "Apache License 2.0"
         CreativeCommonsShareAlike -> "CC BY-SA 4.0"
@@ -114,6 +116,7 @@ internal fun RayaAboutDocumentDialog(
                         val result = loaded
                         when {
                             page == RayaAboutPage.Licenses -> LicenseIndex(onNavigate, Modifier.weight(1f))
+                            page == RayaAboutPage.ThirdPartyNotices -> ThirdPartyNoticeIndex(onNavigate, Modifier.weight(1f))
                             result == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator()
                             }
@@ -164,14 +167,34 @@ private fun loadAboutDocument(context: Context, path: String, legalText: Boolean
 
 @Composable
 private fun LicenseIndex(onNavigate: (RayaAboutPage) -> Unit, modifier: Modifier = Modifier) {
+    LazyColumn(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("Raya Gallery", style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 16.dp).semantics { heading() })
+            Text("Apache License 2.0", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("© Limaraya · Bobby Fajar Christian",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        item { DocumentDestination(RayaAboutPage.Apache, onNavigate) }
+        item {
+            TextButton(onClick = { onNavigate(RayaAboutPage.ThirdPartyNotices) }) {
+                Text(t("Third-party notices", "Pemberitahuan pihak ketiga"))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThirdPartyNoticeIndex(onNavigate: (RayaAboutPage) -> Unit, modifier: Modifier = Modifier) {
     LazyColumn(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Text(
-                t("Raya and open-source libraries", "Raya dan pustaka open source"),
+                t("Open-source libraries", "Pustaka open source"),
                 style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() },
             )
             Text(
-                "Raya Gallery · Kotlin & kotlinx.coroutines · AndroidX Compose, Material 3, Navigation 3, DataStore, ExifInterface, Media3, Profile Installer · Coil · Material Symbols",
+                "Kotlin & kotlinx.coroutines · AndroidX Compose, Material 3, Navigation 3, DataStore, ExifInterface, Media3, Profile Installer · Coil · Material Symbols",
                 style = MaterialTheme.typography.bodyMedium,
             )
             DocumentDestination(RayaAboutPage.Apache, onNavigate)

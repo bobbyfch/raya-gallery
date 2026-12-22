@@ -1413,8 +1413,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 ),
                 actionRow(
                     id = "lisensi",
-                    title = t("Open-source licenses", "Lisensi open source"),
-                    keywords = "lisensi open source apache library pustaka film lab creative commons",
+                    title = t("App license", "Lisensi aplikasi"),
+                    keywords = "lisensi aplikasi apache legal",
                     desc = null,
                     buttonLabel = t("View", "Lihat"),
                     onClick = { openAbout(RayaAboutPage.Licenses) },

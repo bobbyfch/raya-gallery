@@ -60,6 +60,16 @@ class AboutContentTest(unittest.TestCase):
         self.assertIn("DocumentDestination(RayaAboutPage.FilmLab", documents)
         self.assertIn("DocumentDestination(RayaAboutPage.CreativeCommonsShareAlike", documents)
 
+    def test_app_license_excludes_stack_and_component_index(self):
+        documents = (KOTLIN / "RayaAboutDocumentDialog.kt").read_text()
+        primary = documents.split("private fun LicenseIndex(", 1)[1].split("private fun ThirdPartyNoticeIndex(", 1)[0]
+        self.assertIn('DocumentDestination(RayaAboutPage.Apache', primary)
+        self.assertIn('onNavigate(RayaAboutPage.ThirdPartyNotices)', primary)
+        for term in ("Kotlin", "AndroidX", "FilmLab", "CalSans", "Phosphor"):
+            self.assertNotIn(term, primary)
+        self.assertIn("page == RayaAboutPage.ThirdPartyNotices -> ThirdPartyNoticeIndex", documents)
+        self.assertIn('t("App license", "Lisensi aplikasi")', documents)
+
     def test_about_opens_native_and_explicit_sources_only(self):
         settings = (KOTLIN/"SettingsScreen.kt").read_text()
         for page in ("Notes","Licenses"):

@@ -1,10 +1,10 @@
 # Offline About documents
 
-Settings → About opens release notes and required open-source licenses in native searchable Android document screens. No WebView or remote document is required. Canonical changelog plus the project Apache 2.0 license are synchronized into generated APK assets on every Gradle build by `syncRayaAboutAssets`. Film Lab reads the complete already-bundled `film-stock/NOTICE.md`, including each source, adaptation, and SHA-256.
+Settings → About opens release notes and the Raya application license (Apache 2.0) in native searchable Android document screens. No WebView or remote document is required. Canonical changelog plus the project Apache 2.0 license are synchronized into generated APK assets on every Gradle build by `syncRayaAboutAssets`. Film Lab reads the complete already-bundled `film-stock/NOTICE.md`, including each source, adaptation, and SHA-256.
 
 The native document reader deliberately supports the authoring conventions used by these files (headings, wrapped bullet items, paragraphs, attribution links, Film Lab table rows). Markdown syntax is not displayed. Relative documentation links are represented by their labels; optional absolute HTTPS source/license links (except raw or direct Markdown documents) can be opened separately, and source URLs remain selectable offline. Full legal texts keep punctuation and line breaks.
 
-The license index includes the project/common Apache 2.0 text, Film Lab notice and CC BY-SA 4.0, the existing full font OFL files, Phosphor MIT notice, and About platform icon notice with CC0. The font entries reflect the fonts actually bundled. Historical photography credits are repository-only in [FILTER-PHOTO-CREDITS.md](FILTER-PHOTO-CREDITS.md), with their two unused CC license texts under docs/licenses; they are not shown or bundled by the app.
+The separate **Third-party notices** page, available through the app-license screen, includes the project/common Apache 2.0 text, Film Lab notice and CC BY-SA 4.0, the existing full font OFL files, Phosphor MIT notice, and About platform icon notice with CC0. The font entries reflect the fonts actually bundled. Historical photography credits are repository-only in [FILTER-PHOTO-CREDITS.md](FILTER-PHOTO-CREDITS.md), with their two unused CC license texts under docs/licenses; they are not shown or bundled by the app.
 
 CC legal text provenance, retrieved 22 December 2026:
 

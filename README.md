@@ -19,22 +19,22 @@
 
 ## Fitur
 
-### Temukan foto lebih cepat
+### 🖼️ Temukan foto lebih cepat
 Lihat berdasarkan hari, bulan, tahun, atau seluruh foto. Perbesar grid dengan dua jari, cari foto, pilih banyak sekaligus, dan sematkan album favorit.
 
-### Edit foto sesukamu
+### 🎨 Edit foto sesukamu
 Pilih dari 100+ gaya warna, seperti kamera analog, digicam, dan film. Perbaiki warna otomatis atau atur sendiri. Foto asli tidak ditimpa.
 
-### Putar foto dan video
+### 🎬 Putar foto dan video
 Zoom, lihat slideshow, bandingkan foto, putar video dengan subtitle, potong video, dan simpan cuplikannya sebagai foto.
 
-### Rapikan kenangan
+### 📚 Rapikan kenangan
 Buat koleksi berisi beberapa album dan foto sekaligus. Temukan foto duplikat, pindahkan berkas, atau buat folder baru. Tidak perlu menggandakan koleksi.
 
-### Buat dan bagikan
+### 🧩 Buat dan bagikan
 Bikin kolase, kecilkan ukuran foto, terapkan warna yang sama ke banyak foto, dan cek informasi tersembunyi sebelum berbagi.
 
-### Simpan yang pribadi
+### 🔒 Simpan yang pribadi
 Kunci galeri dengan PIN atau sidik jari, sembunyikan foto dan album di Vault, dan pulihkan foto dari Sampah sesuai pengaturan.
 
 <details>
@@ -71,25 +71,17 @@ Pilih dari 13 ikon, ubah warna aplikasi, ukuran tulisan, tampilan terang/gelap, 
 
 ## Tech stack
 
-Dibuat khusus untuk Android, dengan pemrosesan foto lokal dan ukuran APK rilis di bawah 8 MiB.
+[![Kotlin 2.4.21](https://img.shields.io/badge/Kotlin-2.4.21-2948B8?style=flat-square&logo=kotlin&logoColor=white)](gradle/libs.versions.toml)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-2026.12.00-2948B8?style=flat-square&logo=jetpackcompose&logoColor=white)](gradle/libs.versions.toml)
+[![Material 3](https://img.shields.io/badge/Material-3-2948B8?style=flat-square)](gradle/libs.versions.toml)
+[![Media3 1.11.1](https://img.shields.io/badge/Media3-1.11.1-2948B8?style=flat-square)](gradle/libs.versions.toml)
+[![Coil 3.7.0](https://img.shields.io/badge/Coil-3.7.0-2948B8?style=flat-square)](gradle/libs.versions.toml)
+[![Gradle 9.9.4](https://img.shields.io/badge/Gradle-9.9.4-2948B8?style=flat-square&logo=gradle&logoColor=white)](gradle/wrapper/gradle-wrapper.properties)
 
-<details>
-<summary><strong>Versi, arsitektur & toolchain</strong></summary>
+Dibuat khusus untuk Android. APK rilis di bawah 8 MiB.
 
-| Lapisan | Implementasi |
-| --- | --- |
-| Bahasa & UI | Kotlin 2.4.21, Compose BOM 2026.12.00, Material 3, Navigation 3 1.2.2 |
-| State | Lifecycle/ViewModel 2.11.1, DataStore 1.3.0, Coroutines 1.11.0 |
-| Media | Coil 3.7.0, Media3 1.11.1 (ExoPlayer/UI/Transformer), MediaStore, Storage Access Framework |
-| Editor | Bitmap/Canvas, transformasi warna dan 3D LUT lokal, ExifInterface 1.4.2 |
-| Keamanan | Android Keystore, AES-GCM, BiometricPrompt, scoped storage, URI grants |
-| Android | min API 30 · target 36 · compile 37.1 |
-| Build | AGP 9.5.3 · Gradle 9.9.4 · JDK 21 / JVM target 17 · JUnit 4 · lint · R8 |
-| Rilis | GitHub Actions, signed rolling Nightly, checksum, verifikasi signer/versionCode, batas APK 8 MiB |
+[Detail stack untuk developer](docs/DEVELOPMENT.md)
 
-Sumber versi: [version catalog](gradle/libs.versions.toml) dan [build configuration](app/build.gradle.kts).
-
-</details>
 
 <details>
 <summary><strong>Instalasi dan build untuk developer</strong></summary>
@@ -124,4 +116,4 @@ APK debug: `app/build/outputs/apk/debug/`. Jangan menimpa APK resmi dengan build
 
 **Raya Gallery** · [Limaraya](https://limaraya.com) · Bobby Fajar Christian
 
-[Lisensi](LICENSE) · [Notice Film Lab](app/src/main/assets/film-stock/NOTICE.md) · [Lisensi aset](app/src/main/assets/licenses) · [Kontribusi](CONTRIBUTING.md) · [Issues](https://github.com/bobbyfch/raya-gallery/issues)
+[Apache License 2.0](LICENSE) · [Notices](docs/ABOUT-CONTENT.md) · [Kontribusi](CONTRIBUTING.md)

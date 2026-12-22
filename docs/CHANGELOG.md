@@ -1,5 +1,9 @@
 # Changelog
 
+## Nightly — License simplicity
+- About shows Raya’s Apache 2.0 license first; required third-party notices remain accessible separately and offline.
+- README uses concise illustrated features, emoji headings and technology badges.
+
 ## Nightly — About and documentation
 - About is simpler: release notes, update checks, and open-source licenses. Historical filter photography credits are preserved in the repository, not packaged or displayed. Current Film Lab, font and icon notices remain available offline.
 - README now presents the current gallery, viewer, editor, organization, privacy and native technology stack.
