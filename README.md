@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://github.com/bobbyfch/raya-gallery/releases/tag/nightly">
+  <a href="https://github.com/bobbyfch/raya-gallery/releases/tag/v0.5.0-rc.1">
     <img src="docs/assets/social-preview.png" alt="Raya Gallery — Your photos stay with you." width="860">
   </a>
 </p>
@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/bobbyfch/raya-gallery/releases/tag/nightly"><strong>↓ Unduh Nightly</strong></a>
+  <a href="https://github.com/bobbyfch/raya-gallery/releases/tag/v0.5.0-rc.1"><strong>↓ Unduh RC 1</strong></a>
   · <a href="#fitur">Fitur</a>
   · <a href="#tampilan">Tampilan</a>
   · <a href="#tech-stack">Tech stack</a>
@@ -67,7 +67,11 @@ Pilih dari 13 ikon, ubah warna aplikasi, ukuran tulisan, tampilan terang/gelap, 
 
 ## Pasang Raya
 
-[**Unduh APK Nightly**](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly) → pilih file berakhiran `.apk` di Assets → pasang. Ini versi uji coba terbaru, belum Stable.
+[**Unduh RC 1**](https://github.com/bobbyfch/raya-gallery/releases/tag/v0.5.0-rc.1) → pilih file `.apk` → pasang.
+
+🌼 **RC**: kandidat rilis, cocok untuk mencoba versi yang sedang disiapkan.
+🌙 [Nightly](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly): perubahan terbaru untuk penguji.
+✅ **Stable**: versi final (belum tersedia).
 
 ## Tech stack
 
@@ -86,7 +90,7 @@ Dibuat khusus untuk Android. APK rilis di bawah 8 MiB.
 <details>
 <summary><strong>Instalasi dan build untuk developer</strong></summary>
 
-1. [Unduh APK Nightly](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly) dari **Assets**, bukan Source code.
+1. [Unduh RC 1](https://github.com/bobbyfch/raya-gallery/releases/tag/v0.5.0-rc.1) dari **Assets**, bukan Source code.
 2. Pasang dan pilih izin media yang diinginkan.
 3. Pembaruan lewat **Pengaturan → Tentang → Cek pembaruan**.
 
@@ -106,7 +110,7 @@ APK debug: `app/build/outputs/apk/debug/`. Jangan menimpa APK resmi dengan build
 - Android 11+; dukungan decoder, RAW, HDR, subtitle dan launcher bergantung perangkat. RAW preview tidak menjamin RAW bisa diedit.
 - Open with memakai URI yang diberi izin, bukan akses seluruh galeri. Ada fallback ketika decoder tidak mendukung.
 - Void hanya untuk foto, bukan video/GIF; teks atau watermark di piksel tidak dihapus. Label AI berbasis metadata, bukan autentikasi C2PA.
-- Nightly adalah prarilis, belum Stable. CI menguji source, build, lint dan integritas rilis; pengukuran frame timing dan uji lintas OEM membutuhkan perangkat fisik.
+- Nightly dan RC adalah prarilis, belum Stable. CI menguji source, build, lint dan integritas rilis; pengukuran frame timing dan uji lintas OEM membutuhkan perangkat fisik.
 
 [QA perangkat](docs/QA.md) · [Fast Browse](docs/FLUID-MOTION-QA.md) · [Kompatibilitas Open with](docs/EXTERNAL-MEDIA-QA.md) · [Updater](docs/UPDATER.md)
 

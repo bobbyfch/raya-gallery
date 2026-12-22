@@ -57,9 +57,9 @@ android {
         require(runBase >= 0) { "Invalid nightly run base." }
         val computedCode = when {
             runNumber <= 0 -> baseCode
-            "-nightly." in buildVersion -> {
+            "-nightly." in buildVersion || "-rc." in buildVersion -> {
                 val offsetRun = runNumber - runBase
-                require(offsetRun in 1..998) { "Nightly range exhausted; bump raya.baseVersion and set raya.nightlyRunBase to the last run of the old base." }
+                require(offsetRun in 1..998) { "Prerelease range exhausted; bump raya.baseVersion and set raya.nightlyRunBase to the last run of the old base." }
                 baseCode * 1_000 + offsetRun
             }
             else -> baseCode * 1_000 + 999

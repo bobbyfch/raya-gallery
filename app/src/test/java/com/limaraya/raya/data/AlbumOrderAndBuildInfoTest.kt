@@ -32,6 +32,7 @@ class AlbumOrderAndBuildInfoTest {
     @Test fun nightlyDateAndRevisionAreSeparateWithoutChangingInstalledVersion() {
         assertEquals(RayaBuildInfo("0.5.0", "19 Dec 2026", "cd8933e"),
             rayaBuildInfo("0.5.0-nightly.20261219+cd8933e", Locale.US))
+        assertEquals("RC 1 · v0.5.0", rayaAboutBuildLabel("0.5.0-rc.1", Locale.US))
         assertEquals(RayaBuildInfo("0.5.0-debug"), rayaBuildInfo("0.5.0-debug", Locale.US))
         assertEquals(RayaBuildInfo("0.5.0-nightly.20260231+abcdef0"),
             rayaBuildInfo("0.5.0-nightly.20260231+abcdef0", Locale.US))

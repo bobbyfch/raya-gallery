@@ -26,6 +26,8 @@ fun rayaAboutBuildLabel(raw: String, locale: Locale = Locale.getDefault()): Stri
         return "Nightly · ${build.nightlyDate} · ${build.revision.take(7)}"
     }
     if ("-nightly." in versionName) return "Nightly"
+    val rc = Regex("""^(\d+\.\d+\.\d+)-rc\.([1-9]\d*)$""").matchEntire(versionName)
+    if (rc != null) return "RC ${rc.groupValues[2]} · v${rc.groupValues[1]}"
     return if (stableVersion.matches(versionName)) "Stable · v$versionName" else null
 }
 

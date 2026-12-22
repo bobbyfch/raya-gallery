@@ -225,7 +225,7 @@ data class RayaSettings(
     val autoplayVideo: Boolean = true,
     val gifAutoplay: Boolean = true,
     val gifGridAutoplay: Boolean = false,
-    val updateChannel: UpdateChannel = UpdateChannel.Nightly,
+    val updateChannel: UpdateChannel = UpdateChannel.ReleaseCandidate,
     val updateAutoCheck: Boolean = true,
     val loopVideo: Boolean = false,
     val muteVideoStart: Boolean = false,

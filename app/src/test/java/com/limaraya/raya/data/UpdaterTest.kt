@@ -85,6 +85,35 @@ class UpdaterTest {
         assertTrue(isUpdateNewer("0.4.0", info))
     }
 
+    private fun rcJson(number: Int, base: String = "0.5.0", draft: Boolean = false): String {
+        val tag = "v$base-rc.$number"
+        val name = "raya-gallery-$base-rc.$number.apk"
+        return """{"tag_name":"$tag","prerelease":true,"draft":$draft,"name":"RC $number","assets":[
+          {"name":"$name","size":5500000,"created_at":"2026-12-22T11:00:00Z",
+          "browser_download_url":"https://github.com/bobbyfch/raya-gallery/releases/download/$tag/$name"}]}"""
+    }
+
+    @Test fun `RC channel chooses newest numbered candidate and ignores drafts and nightly`() {
+        val releases = "[${rcJson(2)},${rcJson(10)},${rcJson(11, draft = true)},$nightlyJson]"
+        val result = resolveUpdate("0.5.0-rc.2", UpdateChannel.ReleaseCandidate, 200, releases)
+        assertEquals("v0.5.0-rc.10", (result as UpdateCheck.Available).release.tag)
+        assertEquals(UpdateCheck.UpToDate, resolveUpdate("0.5.0-rc.10", UpdateChannel.ReleaseCandidate, 200, releases))
+        assertNull(parseReleaseJson(rcJson(1), UpdateChannel.Release))
+        assertNull(parseReleaseJson(rcJson(1), UpdateChannel.Nightly))
+        assertNull(parseReleaseJson(rcJson(1).replace("true", "false"), UpdateChannel.ReleaseCandidate))
+    }
+
+    @Test fun `RC to stable and installed stable not offered older RC`() {
+        val rc = parseReleaseJson(rcJson(1), UpdateChannel.ReleaseCandidate)!!
+        assertTrue(isUpdateNewer("0.5.0-nightly.20261222+abc1234", rc))
+        assertFalse(isUpdateNewer("0.5.0", rc))
+        val stableJson = rcJson(1).replace("-rc.1", "").replace("\"prerelease\":true", "\"prerelease\":false")
+        val result = resolveUpdate("0.5.0-rc.1", UpdateChannel.ReleaseCandidate, 200, "[$stableJson,${rcJson(2)}]")
+        assertEquals("v0.5.0", (result as UpdateCheck.Available).release.tag)
+        assertEquals(UpdateCheck.UpToDate, resolveUpdate("0.5.0-nightly.20261222+abc1234",
+            UpdateChannel.ReleaseCandidate, 200, "[${rcJson(1)}]", installedAtMs = 1797939000000))
+    }
+
     @Test
     fun `popup sekali per versi per hari`() {
         val now = 1_000_000_000_000L

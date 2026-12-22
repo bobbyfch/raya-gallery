@@ -9,7 +9,12 @@ on:
     tags: ["v*.*.*"]
 
 permissions:
+  actions: read
   contents: write
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -18,6 +23,19 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
+      - name: Verify exact stable tag and CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || { echo "::error::Stable tags must be vX.Y.Z."; exit 1; }
+          BASE=$(sed -n 's/^raya\.baseVersion=//p' gradle.properties)
+          [[ "$GITHUB_REF_NAME" == "v$BASE" ]] || { echo "::error::Stable tag must match the configured base."; exit 1; }
+          HEAD=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          [[ "$HEAD" == "$GITHUB_SHA" ]]
+          PASSED=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq '.total_count')
+          (( PASSED > 0 ))
+          grep -Fq "## $GITHUB_REF_NAME " docs/CHANGELOG.md
 
       - name: Require signing secrets
         env:
@@ -52,20 +70,44 @@ jobs:
           RAYA_KEY_PASSWORD: ${{ secrets.RAYA_KEY_PASSWORD }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          ./gradlew testDebugUnitTest assembleRelease \
+          ./gradlew testDebugUnitTest lintDebug assembleRelease \
             -Praya.versionName="${VERSION}"
           cp app/build/outputs/apk/release/app-release.apk "raya-gallery-${VERSION}.apk"
           bash scripts/check-apk-size.sh "raya-gallery-${VERSION}.apk"
-          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify "raya-gallery-${VERSION}.apk"
+          TOOLS="$ANDROID_HOME/build-tools/36.1.0"
+          "$TOOLS/apksigner" verify "raya-gallery-${VERSION}.apk"
+          BADGING=$("$TOOLS/aapt2" dump badging "raya-gallery-${VERSION}.apk" | sed -n '1p')
+          [[ "$VERSION" =~ ^([0-9]+)\.([0-9]{1,2})\.([0-9]{1,2})$ ]]
+          BASE_CODE=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
+          CODE=$(( BASE_CODE * 1000 + 999 ))
+          [[ "$BADGING" == *"versionCode='$CODE' versionName='$VERSION'"* ]]
 
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
+          HEAD=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          [[ "$HEAD" == "$GITHUB_SHA" ]]
+          # The prior numbered candidate must exist; compare signing and version.
+          CANDIDATE=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.draft == false and .prerelease == true) | .tag_name" | grep -E "^v${VERSION//./\\.}-rc\.[1-9][0-9]*$" | sort -V | tail -1)
+          [[ -n "$CANDIDATE" ]]
+          mkdir -p prior-rc
+          gh release download "$CANDIDATE" --pattern '*.apk' --dir prior-rc
+          TOOLS="$ANDROID_HOME/build-tools/36.1.0"
+          signer() { "$TOOLS/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' | sort; }
+          code() { "$TOOLS/aapt2" dump badging "$1" | sed -n "1s/.*versionCode='\([0-9]*\)'.*/\1/p"; }
+          APK="raya-gallery-${VERSION}.apk"
+          NEW_CERT=$(signer "$APK"); NEW_CODE=$(code "$APK")
+          [[ -n "$NEW_CERT" && "$NEW_CODE" =~ ^[0-9]+$ ]]
+          for old in prior-rc/*.apk; do
+            [[ -f "$old" && "$(signer "$old")" == "$NEW_CERT" ]]
+            OLD_CODE=$(code "$old")
+            [[ "$OLD_CODE" =~ ^[0-9]+$ ]] && (( NEW_CODE > OLD_CODE ))
+          done
           NOTES=$(awk -v tag="## ${GITHUB_REF_NAME} " 'index($0, tag) == 1 {found=1; next} found && /^## / {exit} found {print}' docs/CHANGELOG.md)
           [ -n "$NOTES" ] || NOTES="Raya Gallery ${GITHUB_REF_NAME}."
           gh release create "$GITHUB_REF_NAME" \
-            --title "Raya Gallery ${GITHUB_REF_NAME}" \
+            --title "Raya Gallery ${VERSION}" --latest \
             --notes "$NOTES" \
             "raya-gallery-${VERSION}.apk"

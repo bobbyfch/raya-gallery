@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Exercise the actual RC publisher with fake GitHub and SDK tools."""
+import os
+import pathlib
+import subprocess
+import tempfile
+import unittest
+
+SCRIPT = pathlib.Path(__file__).resolve().with_name("publish-rc.sh")
+GH = r'''#!/usr/bin/env bash
+set -eu
+echo "$*" >> "$LOG"
+case "$*" in
+  'api repos/test/repo/git/ref/heads/main --jq .object.sha')
+    count=$(cat "$COUNTER"); echo $((count+1)) > "$COUNTER"
+    if [[ "$SCENARIO" == drift && "$count" -gt 0 ]]; then echo other; else echo "$BUILD_SHA"; fi;;
+  'api --paginate repos/test/repo/releases?per_page=100 --jq .[].tag_name')
+    echo nightly; if [[ "$SCENARIO" == duplicate ]]; then echo "$RC_TAG"; fi;;
+  'api repos/test/repo/git/matching-refs/tags/'*) if [[ "$SCENARIO" == tag ]]; then echo "refs/tags/$RC_TAG"; fi;;
+  'release download nightly --pattern *.apk --dir '*) printf old > "${@: -1}/old.apk";;
+  'release create '*) exit 0;;
+  'api --paginate repos/test/repo/releases?per_page=100 --jq '*)
+    if [[ "$SCENARIO" == digest ]]; then echo sha256:wrong; else echo "sha256:$(sha256sum "$NIGHTLY_NAME.apk" | cut -d' ' -f1)"; fi;;
+  'release edit '*) exit 0;;
+  'api repos/test/repo/git/ref/tags/'*) echo "$BUILD_SHA";;
+  *) echo "unexpected: $*" >&2; exit 2;;
+esac
+'''
+SIGNER = r'''#!/usr/bin/env bash
+if [[ "$SCENARIO" == signer && "$*" == *old.apk ]]; then echo 'Signer #1 certificate SHA-256 digest: old'; else echo 'Signer #1 certificate SHA-256 digest: same'; fi
+'''
+BADGING = r'''#!/usr/bin/env bash
+if [[ "$*" == *old.apk ]]; then
+  if [[ "$SCENARIO" == version ]]; then code=500999; else code=500100; fi
+else code=500101; fi
+printf "package: name='com.limaraya.raya' versionCode='%s' versionName='0.5.0'\n" "$code"
+'''
+
+class RcGate(unittest.TestCase):
+    def run_scenario(self, scenario):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            command = root / "bin"
+            tools = root / "sdk/build-tools/36.1.0"
+            command.mkdir(); tools.mkdir(parents=True)
+            for path, contents in [(command / "gh", GH), (tools / "apksigner", SIGNER), (tools / "aapt2", BADGING)]:
+                path.write_text(contents); path.chmod(0o755)
+            (root / "docs").mkdir()
+            (root / "docs/CHANGELOG.md").write_text("## v0.5.0-rc.1 — today\nNew\n")
+            name="raya-gallery-0.5.0-rc.1"
+            (root / (name + ".apk")).write_bytes(b"new")
+            (root / "counter").write_text("0")
+            env = dict(os.environ, PATH=str(command)+":"+os.environ["PATH"],
+                       LOG=str(root/"calls"), COUNTER=str(root/"counter"), SCENARIO=scenario,
+                       BUILD_SHA="abcdef0", GITHUB_REPOSITORY="test/repo", RC_TAG="v0.5.0-rc.1",
+                       NIGHTLY_NAME=name, ANDROID_HOME=str(root/"sdk"))
+            result=subprocess.run(["bash", str(SCRIPT)], cwd=root, env=env, capture_output=True, text=True, timeout=10)
+            return result, (root/"calls").read_text()
+
+    def test_publish_after_digest_and_head_check(self):
+        result,calls=self.run_scenario("success")
+        self.assertEqual(0,result.returncode,result.stderr+result.stdout)
+        self.assertIn("--draft --prerelease",calls)
+        self.assertLess(calls.index("release create"),calls.index("release edit"))
+        self.assertIn("--draft=false --prerelease --latest=false",calls)
+
+    def test_reject_existing_tag_or_bad_version_signer(self):
+        for scenario in ("duplicate","tag","version","signer"):
+            with self.subTest(scenario=scenario):
+                result,calls=self.run_scenario(scenario)
+                self.assertNotEqual(0,result.returncode)
+                self.assertNotIn("release create",calls)
+
+    def test_never_publish_on_digest_or_head_drift(self):
+        for scenario in ("digest","drift"):
+            with self.subTest(scenario=scenario):
+                result,calls=self.run_scenario(scenario)
+                self.assertNotEqual(0,result.returncode)
+                self.assertNotIn("release edit",calls)
+
+if __name__ == "__main__":
+    unittest.main()

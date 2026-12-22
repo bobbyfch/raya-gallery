@@ -7,6 +7,12 @@ on:
     branches: [main]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      rc_number:
+        description: "RC number (e.g. 1); leave empty for Nightly"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   actions: read
@@ -19,16 +25,19 @@ concurrency:
 jobs:
   nightly:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
-    name: Build and publish nightly prerelease
+    name: Build and publish signed prerelease
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       BUILD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      RC_NUMBER: ${{ inputs.rc_number || '' }}
       HAS_SIGNING: ${{ secrets.RAYA_KEYSTORE_BASE64 != '' }}
     steps:
       - name: Check signing secrets
         if: env.HAS_SIGNING != 'true'
-        run: echo "::notice::Signing secrets not configured yet; nightly skipped. Add RAYA_KEYSTORE_BASE64, RAYA_STORE_PASSWORD, RAYA_KEY_PASSWORD in Settings > Secrets and variables > Actions."
+        run: |
+          if [[ -n "$RC_NUMBER" ]]; then echo "::error::Signing secrets required for RC."; exit 1; fi
+          echo "::notice::Signing secrets not configured yet; nightly skipped."
 
       - name: Verify eligible main commit
         id: eligible
@@ -74,11 +83,12 @@ jobs:
           mkdir -p signing
           echo "$KEYSTORE_BASE64" | base64 -d > signing/raya.keystore
 
-      - name: Build nightly APK
+      - name: Build signed prerelease APK
         if: steps.eligible.outputs.eligible == 'true'
         env:
           RAYA_STORE_PASSWORD: ${{ secrets.RAYA_STORE_PASSWORD }}
           RAYA_KEY_PASSWORD: ${{ secrets.RAYA_KEY_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           DATE=$(date -u +%Y%m%d)
           SHA7=${BUILD_SHA::7}
@@ -87,14 +97,23 @@ jobs:
             echo "::error::Missing or invalid raya.baseVersion."
             exit 1
           }
+          STABLE=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"v$BASE\" and .draft == false and .prerelease == false) | .tag_name")
+          [[ -z "$STABLE" ]] || { echo "::error::Bump base before further prereleases after Stable."; exit 1; }
           BASE_CODE=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
           RUN_BASE=$(sed -n 's/^raya\.nightlyRunBase=//p' gradle.properties)
           [[ "$RUN_BASE" =~ ^[0-9]+$ ]] || { echo "::error::Invalid nightly run base"; exit 1; }
           OFFSET=$(( GITHUB_RUN_NUMBER - 10#$RUN_BASE ))
           (( OFFSET >= 1 && OFFSET <= 998 )) || { echo "::error::Nightly offset out of range."; exit 1; }
           VERSION_CODE=$(( BASE_CODE * 1000 + OFFSET ))
-          VERSION_NAME="${BASE}-nightly.${DATE}+${SHA7}"
-          NIGHTLY_NAME="raya-gallery-nightly-${DATE}-${SHA7}"
+          if [[ -n "$RC_NUMBER" ]]; then
+            [[ "$RC_NUMBER" =~ ^[1-9][0-9]{0,2}$ ]] || { echo "::error::Invalid RC number."; exit 1; }
+            VERSION_NAME="${BASE}-rc.${RC_NUMBER}"
+            NIGHTLY_NAME="raya-gallery-${VERSION_NAME}"
+            echo "RC_TAG=v${VERSION_NAME}" >> "$GITHUB_ENV"
+          else
+            VERSION_NAME="${BASE}-nightly.${DATE}+${SHA7}"
+            NIGHTLY_NAME="raya-gallery-nightly-${DATE}-${SHA7}"
+          fi
           ./gradlew assembleRelease -Praya.versionName="$VERSION_NAME"
           cp app/build/outputs/apk/release/app-release.apk "${NIGHTLY_NAME}.apk"
           bash scripts/check-apk-size.sh "${NIGHTLY_NAME}.apk"
@@ -108,8 +127,14 @@ jobs:
           }
           echo "NIGHTLY_NAME=${NIGHTLY_NAME}" >> "$GITHUB_ENV"
 
+      - name: Publish numbered release candidate
+        if: steps.eligible.outputs.eligible == 'true' && env.RC_NUMBER != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/publish-rc.sh
+
       - name: Publish rolling nightly prerelease
-        if: steps.eligible.outputs.eligible == 'true'
+        if: steps.eligible.outputs.eligible == 'true' && env.RC_NUMBER == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -120,10 +145,10 @@ jobs:
           fi
           # Preserve the previous APK until the new signed file has been uploaded
           # and checked. The tag advances only by fast-forward.
-          NOTES=$(awk '/^## /{if(found) exit; found=1; next} found' docs/CHANGELOG.md)
+          NOTES=$(awk '/^## Nightly/{found=1; next} found && /^## /{exit} found' docs/CHANGELOG.md)
           APK="${NIGHTLY_NAME}.apk"
           TITLE="Nightly ${NIGHTLY_NAME##*-}"
-          BODY="Automated build from the latest code (prerelease).
+          BODY="Versi uji coba otomatis. Belum rilis final.
 
           ${NOTES}"
           if gh release view nightly >/dev/null 2>&1; then

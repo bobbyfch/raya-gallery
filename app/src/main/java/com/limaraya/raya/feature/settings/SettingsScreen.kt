@@ -1356,6 +1356,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     desc = null,
                     options = listOf(
                         UpdateChannel.Nightly to "Nightly",
+                        UpdateChannel.ReleaseCandidate to "RC",
                         UpdateChannel.Release to "Stable",
                     ),
                     selected = s.updateChannel,

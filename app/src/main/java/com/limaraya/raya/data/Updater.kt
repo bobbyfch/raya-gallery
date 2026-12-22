@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.json.JSONArray
 
 /**
  * Self-updater Raya. Satu-satunya pemakai izin INTERNET: cek dan
@@ -28,7 +29,7 @@ import org.json.JSONObject
  * install sistem. Gagal di tahap mana pun: pesan jujur + jalan
  * manual ke halaman Releases.
  */
-enum class UpdateChannel { Nightly, Release }
+enum class UpdateChannel { Nightly, ReleaseCandidate, Release }
 
 data class ReleaseInfo(
     val tag: String,
@@ -49,6 +50,17 @@ private val trustedApkPattern = Regex(
 )
 private val nightlyApkPattern = Regex("""raya-gallery-nightly-\d{8}-[0-9a-f]{7}\.apk""")
 private val releaseTagPattern = Regex("""v\d+\.\d+\.\d+""")
+private val rcTagPattern = Regex("""v\d+\.\d+\.\d+-rc\.[1-9]\d*""")
+private fun versionRank(tag: String): List<Int>? {
+    val match = Regex("""v?(\d+)\.(\d+)\.(\d+)(?:-rc\.([1-9]\d*))?""").matchEntire(tag) ?: return null
+    val rc = if (match.groupValues[4].isEmpty()) Int.MAX_VALUE else match.groupValues[4].toIntOrNull() ?: return null
+    return match.groupValues.drop(1).take(3).map { it.toIntOrNull() ?: return null } + rc
+}
+private fun compareRanks(a: List<Int>, b: List<Int>): Int {
+    for (index in a.indices) if (a[index] != b[index]) return a[index].compareTo(b[index])
+    return 0
+}
+
 
 fun isTrustedApkUrl(url: String): Boolean = trustedApkPattern.matches(url)
 
@@ -68,6 +80,9 @@ fun parseReleaseJson(json: String, channel: UpdateChannel? = null): ReleaseInfo?
         val name = asset.optString("name")
         val matchesChannel = when (channel) {
             UpdateChannel.Nightly -> tag == "nightly" && nightlyApkPattern.matches(name)
+            UpdateChannel.ReleaseCandidate -> (rcTagPattern.matches(tag) && release.optBoolean("prerelease") ||
+                releaseTagPattern.matches(tag) && !release.optBoolean("prerelease")) &&
+                name == "raya-gallery-${tag.removePrefix("v")}.apk"
             UpdateChannel.Release -> releaseTagPattern.matches(tag) &&
                 !release.optBoolean("prerelease") && name == "raya-gallery-${tag.removePrefix("v")}.apk"
             null -> true
@@ -94,6 +109,19 @@ fun parseReleaseJson(json: String, channel: UpdateChannel? = null): ReleaseInfo?
     return null
 }
 
+private fun parseCandidateList(json: String): ReleaseInfo? {
+    val releases = runCatching { JSONArray(json) }.getOrNull() ?: return null
+    var newest: ReleaseInfo? = null
+    for (index in 0 until releases.length()) {
+        val entry = releases.optJSONObject(index) ?: continue
+        val info = parseReleaseJson(entry.toString(), UpdateChannel.ReleaseCandidate) ?: continue
+        val rank = versionRank(info.tag) ?: continue
+        val previous = newest?.let { versionRank(it.tag) }
+        if (previous == null || compareRanks(rank, previous) > 0) newest = info
+    }
+    return newest
+}
+
 sealed interface UpdateCheck {
     data class Available(val release: ReleaseInfo) : UpdateCheck
     data object UpToDate : UpdateCheck
@@ -110,12 +138,19 @@ internal fun resolveUpdate(
     status: Int,
     body: String = "",
     rateLimited: Boolean = false,
+    installedAtMs: Long? = null,
 ): UpdateCheck {
     if (status == 404) return UpdateCheck.NoRelease
     if (status == 429 || (status == 403 && rateLimited)) return UpdateCheck.RateLimited
     if (status != 200) return UpdateCheck.ServerError(status)
-    val release = parseReleaseJson(body, channel) ?: return UpdateCheck.NoApk
-    return if (isUpdateNewer(installedVersionName, release)) {
+    val release = (if (channel == UpdateChannel.ReleaseCandidate) parseCandidateList(body) else parseReleaseJson(body, channel))
+        ?: return UpdateCheck.NoApk
+    // Cross-channel names cannot encode the shared workflow counter. Avoid suggesting
+    // a prerelease uploaded before the installation; the APK verifier is still final.
+    val crossChannel = ("-nightly." in installedVersionName) != (release.tag == "nightly")
+    val olderCrossChannel = crossChannel && (release.tag == "nightly" || rcTagPattern.matches(release.tag)) &&
+        installedAtMs != null && release.uploadedAtMs?.let { it <= installedAtMs } == true
+    return if (!olderCrossChannel && isUpdateNewer(installedVersionName, release)) {
         UpdateCheck.Available(release)
     } else {
         UpdateCheck.UpToDate
@@ -138,18 +173,13 @@ fun isUpdateNewer(installedVersionName: String, candidate: ReleaseInfo): Boolean
         val (cDate, cSha) = candNightly.destructured
         return cDate > iDate || (cDate == iDate && cSha != iSha)
     }
-    // Kanal Release: tag vX.Y.Z vs basis terpasang.
-    val candVer = Regex("""v?(\d+)\.(\d+)\.(\d+)""").find(candidate.tag)
-        ?: return false
-    val instVer = Regex("""(\d+)\.(\d+)\.(\d+)""").find(installedVersionName)
-        ?: return true
-    val c = candVer.destructured.toList().map { it.toIntOrNull() ?: return false }
-    val i = instVer.destructured.toList().map { it.toIntOrNull() ?: return false }
-    for (k in 0..2) {
-        if (c[k] != i[k]) return c[k] > i[k]
-    }
-    // Semver sama: release milestone di atas nightly basis sama.
-    return installedVersionName.contains("nightly")
+    val candidateRank = versionRank(candidate.tag) ?: return false
+    val installedRank = versionRank(installedVersionName)
+        ?: if ("-nightly." in installedVersionName) {
+            val base = versionRank(installedVersionName.substringBefore("-nightly.")) ?: return true
+            base.take(3) + 0
+        } else return true
+    return compareRanks(candidateRank, installedRank) > 0
 }
 
 /** Popup maksimal sekali per versi per hari. */
@@ -248,6 +278,7 @@ object Updater {
             markChecked(context)
             val path = when (channel) {
                 UpdateChannel.Nightly -> "releases/tags/nightly"
+                UpdateChannel.ReleaseCandidate -> "releases?per_page=100"
                 UpdateChannel.Release -> "releases/latest"
             }
             val installed = installedVersionName(context)
@@ -268,7 +299,8 @@ object Updater {
                     }
                     val rateLimited = conn.getHeaderField("X-RateLimit-Remaining") == "0" ||
                         conn.getHeaderField("Retry-After") != null
-                    resolveUpdate(installed, channel, status, body, rateLimited)
+                    val installedAt = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrNull()
+                    resolveUpdate(installed, channel, status, body, rateLimited, installedAt)
                 } finally {
                     conn.disconnect()
                 }
