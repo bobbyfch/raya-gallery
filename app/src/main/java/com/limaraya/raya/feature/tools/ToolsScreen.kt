@@ -86,8 +86,10 @@ private fun toolIcon(tool: ToolEntry): Int = when (tool) {
     ToolEntry.Cleanup -> R.drawable.ic_raya_broom_light
     ToolEntry.OrganizeFolders -> R.drawable.ic_raya_folder_simple_plus_light
     ToolEntry.PrivacyScan -> R.drawable.ic_raya_shield_check_light
-    ToolEntry.ContactSheet -> R.drawable.ic_raya_grid_four_light
     ToolEntry.BatchRename -> R.drawable.ic_raya_pencil_simple_light
+    ToolEntry.LongScreenshot -> R.drawable.ic_raya_stack_light
+    ToolEntry.ExtractAudio -> R.drawable.ic_raya_player_volume
+    ToolEntry.Redact -> R.drawable.ic_visibility_off
 }
 
 private enum class ToolSort {
@@ -109,8 +111,10 @@ fun ToolsScreen(
 ) {
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val copiedTone by BatchToneClipboard.tone.collectAsStateWithLifecycle()
-    var showContactSheet by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
+    var showLongScreenshot by remember { mutableStateOf(false) }
+    var showExtractAudio by remember { mutableStateOf(false) }
+    var showRedact by remember { mutableStateOf(false) }
     var showPrivacy by remember { mutableStateOf(false) }
     var showCompress by remember { mutableStateOf(false) }
     var showSuggestions by remember { mutableStateOf(false) }
@@ -156,8 +160,10 @@ fun ToolsScreen(
             ToolEntry.Collage -> onOpenCollage()
             ToolEntry.Cleanup -> onOpenCleanup()
             ToolEntry.OrganizeFolders -> showSuggestions = true
-            ToolEntry.ContactSheet -> showContactSheet = true
             ToolEntry.BatchRename -> showRename = true
+            ToolEntry.LongScreenshot -> showLongScreenshot = true
+            ToolEntry.ExtractAudio -> showExtractAudio = true
+            ToolEntry.Redact -> showRedact = true
         }
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -260,8 +266,10 @@ fun ToolsScreen(
         BatchToneDialog(onDismiss = { showPaste = false }, onSaved = { vm.reload() })
     }
     if (showCompress) CompressMediaDialog(onDismiss = { showCompress = false }, onSaved = { vm.reload() })
-    if (showContactSheet) ContactSheetDialog(onDismiss = { showContactSheet = false }, onSaved = { vm.reload() })
     if (showRename) BatchRenameDialog(vm, visibleItems, onDismiss = { showRename = false })
+    if (showLongScreenshot) LongScreenshotDialog(onDismiss = { showLongScreenshot = false }, onSaved = { vm.reload() })
+    if (showExtractAudio) ExtractAudioDialog(onDismiss = { showExtractAudio = false })
+    if (showRedact) RedactDialog(onDismiss = { showRedact = false }, onSaved = { vm.reload() })
     if (showPrivacy) PrivacyDashboardDialog(items = visibleItems, onDismiss = { showPrivacy = false })
     if (showSuggestions) SmartReorganizeSheet(
         libraryItems = visibleItems,

@@ -350,7 +350,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
             showDiscard = true
         } else exitEditor()
     }
-    androidx.activity.compose.BackHandler { requestBack() }
+    com.limaraya.raya.ui.components.ActiveRouteBackHandler { requestBack() }
     fun preview(next: EditorState) { comparing = false; state = next }
 
     fun useImportedFilter(filter: FilmFilter) {

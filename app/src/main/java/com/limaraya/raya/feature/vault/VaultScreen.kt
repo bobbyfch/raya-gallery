@@ -14,7 +14,7 @@ import android.provider.MediaStore
 import android.view.WindowManager
 import android.widget.MediaController
 import android.widget.VideoView
-import androidx.activity.compose.BackHandler
+import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts

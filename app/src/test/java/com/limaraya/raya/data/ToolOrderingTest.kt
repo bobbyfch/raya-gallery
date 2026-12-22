@@ -7,7 +7,7 @@ class ToolOrderingTest {
     @Test fun startsFromVisualOrderAndPreservesHiddenTool() {
         val visible = listOf(ToolEntry.PrivacyScan, ToolEntry.Cleanup, ToolEntry.Collage, ToolEntry.Compress, ToolEntry.OrganizeFolders)
         val moved = moveVisibleTool(visible, ToolEntry.entries, setOf(ToolEntry.PrivacyScan.name), ToolEntry.Collage, -1)
-        assertEquals(listOf(ToolEntry.PrivacyScan, ToolEntry.Collage, ToolEntry.Cleanup, ToolEntry.Compress, ToolEntry.OrganizeFolders, ToolEntry.PasteTone, ToolEntry.ContactSheet, ToolEntry.BatchRename), moved)
+        assertEquals(listOf(ToolEntry.PrivacyScan, ToolEntry.Collage, ToolEntry.Cleanup, ToolEntry.Compress, ToolEntry.OrganizeFolders, ToolEntry.PasteTone, ToolEntry.BatchRename, ToolEntry.LongScreenshot, ToolEntry.ExtractAudio, ToolEntry.Redact), moved)
     }
 
     @Test fun cannotMoveAcrossPinBoundary() {

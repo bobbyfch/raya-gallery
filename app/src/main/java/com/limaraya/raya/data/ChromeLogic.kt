@@ -53,8 +53,10 @@ enum class ToolEntry(val group: ToolGroup) {
     Cleanup(ToolGroup.Optimize),
     OrganizeFolders(ToolGroup.Optimize),
     PrivacyScan(ToolGroup.Check),
-    ContactSheet(ToolGroup.Create),
-    BatchRename(ToolGroup.Optimize);
+    BatchRename(ToolGroup.Optimize),
+    LongScreenshot(ToolGroup.Create),
+    ExtractAudio(ToolGroup.Create),
+    Redact(ToolGroup.Check);
 
     val title: String
         get() = when (this) {
@@ -64,8 +66,10 @@ enum class ToolEntry(val group: ToolGroup) {
             Cleanup -> t("Clean up", "Bersih-bersih")
             OrganizeFolders -> t("Organize library", "Rapikan galeri")
             PrivacyScan -> t("Privacy scan", "Cek privasi")
-            ContactSheet -> t("Contact sheet", "Lembar foto")
             BatchRename -> t("Batch rename", "Ganti nama massal")
+            LongScreenshot -> t("Long screenshot", "Screenshot panjang")
+            ExtractAudio -> t("Extract audio", "Ekstrak audio")
+            Redact -> t("Redact", "Sensor foto")
         }
 
     val description: String
@@ -76,8 +80,10 @@ enum class ToolEntry(val group: ToolGroup) {
             Cleanup -> t("Duplicates and large files", "Duplikat dan file besar")
             OrganizeFolders -> t("Group or merge folders", "Kelompokkan atau gabung folder")
             PrivacyScan -> t("Check GPS and AI labels", "Cek GPS dan label AI")
-            ContactSheet -> t("Print or share a photo grid", "Kisi foto untuk cetak atau berbagi")
             BatchRename -> t("Preview and rename files", "Pratinjau dan ganti nama file")
+            LongScreenshot -> t("Join overlapping screenshots", "Sambungkan tangkapan layar")
+            ExtractAudio -> t("Save sound from video", "Simpan suara dari video")
+            Redact -> t("Hide private details", "Tutup detail pribadi")
         }
 }
 

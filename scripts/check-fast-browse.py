@@ -25,4 +25,21 @@ assert ".crossfade(false)" in thumb
 assert "val gifGridAutoplay: Boolean = false" in prefs
 assert "settings.gifGridAutoplay" in grid and "gridState.isScrollInProgress" in grid
 assert "thumbnailRevisionKey()" in grid and "thumbnailRevisionKey()" in thumb
+rename = (root / "feature/tools/BatchRenameDialog.kt").read_text()
+assert "ModalBottomSheet(" in rename and "LazyVerticalGrid(" in rename
+assert "GridCells.Adaptive" in rename and "GridItemSpan(maxLineSpan)" in rename
+assert "RayaAlertDialog(" not in rename and "selectedOrder" in rename
+assert "ContactSheet" not in tools and not (root / "feature/tools/ContactSheetDialog.kt").exists()
+# Predictive preview keeps destination canvases opaque and clipped.
+assert "OpaqueRouteDecorator : NavEntryDecorator<Route>" in main
+opaque = main.split("private class OpaqueRouteDecorator", 1)[1].split("private fun predictiveRouteTransition", 1)[0]
+assert "Modifier.fillMaxSize().clipToBounds()" in opaque and "MaterialTheme.colorScheme.background" in opaque and "entry.Content()" in opaque
+assert "remember { OpaqueRouteDecorator() }" in main
+predictive = main.split("private fun predictiveRouteTransition", 1)[1].split("class MainActivity", 1)[0]
+assert "slideOutHorizontally" in predictive and "BackEventCompat.EDGE_RIGHT" in predictive
+assert "fadeIn(" not in predictive and "fadeOut(" not in predictive
+assert "predictiveRouteTransition(motion, swipeEdge)" in main
+assert "activeRouteProvider(backStack, entryProvider {" in main
+assert "LocalRouteActive provides (stack.lastOrNull() == route)" in main
+assert "LocalRouteActive.current && enabled" in (root / "ui/components/RouteBackHandler.kt").read_text()
 print("PASS: two-column Tools and You; instantaneous thumbnails; idle-only optional gallery animation; revision-aware cache.")

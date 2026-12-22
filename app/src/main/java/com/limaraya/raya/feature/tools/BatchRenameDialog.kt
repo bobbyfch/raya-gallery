@@ -5,7 +5,39 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
+import com.limaraya.raya.R
+import com.limaraya.raya.ui.components.RayaIcon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,11 +47,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,7 +71,6 @@ import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.*
 import com.limaraya.raya.ui.components.LocalMediaScopeReview
 import com.limaraya.raya.ui.components.MediaThumb
-import com.limaraya.raya.ui.components.RayaAlertDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -70,6 +99,16 @@ private fun BatchFileStatus.label(): String = when (this) {
     BatchFileStatus.Unverified -> t("Not verified. Check actual filename.", "Tidak terverifikasi. Periksa nama file.")
 }
 
+private enum class RenameMediaFilter {
+    All, Photos, Videos;
+    val label: String get() = when (this) {
+        All -> t("All", "Semua")
+        Photos -> t("Photos", "Foto")
+        Videos -> t("Videos", "Video")
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun BatchRenameDialog(
     vm: RayaViewModel,
@@ -82,6 +121,8 @@ internal fun BatchRenameDialog(
     val latestVisible by rememberUpdatedState(visibleItems)
 
     var query by remember { mutableStateOf("") }
+    var mediaFilter by remember { mutableStateOf(RenameMediaFilter.All) }
+    var onlySelected by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(emptyList<MediaItem>()) }
     var preview by remember { mutableStateOf(false) }
     var pattern by remember { mutableStateOf(BatchRenamePattern.Sequence) }
@@ -94,12 +135,13 @@ internal fun BatchRenameDialog(
     var submittedDrafts by remember { mutableStateOf(emptyList<RenameDraft>()) }
 
     // Work off the UI thread: large galleries should not jank when opening the tool or changing search text.
-    val eligible by produceState<List<MediaItem>?>(null, visibleItems, query) {
+    val eligible by produceState<List<MediaItem>?>(null, visibleItems, query, mediaFilter) {
         value = null
         value = withContext(Dispatchers.Default) {
             val search = query.trim()
             visibleItems.filter { item ->
                 !item.trashed && item.volumeName.isNotBlank() && item.generationModified > 0 &&
+                    (mediaFilter == RenameMediaFilter.All || (mediaFilter == RenameMediaFilter.Videos) == item.isVideo) &&
                     (search.isEmpty() || item.name.contains(search, true) || item.bucketName.contains(search, true))
             }.distinctBy { it.key }
         }
@@ -111,6 +153,11 @@ internal fun BatchRenameDialog(
         }
     }
     val selectedKeys = remember(selected) { selected.mapTo(HashSet()) { it.key } }
+    val selectedOrder = remember(selected) { selected.mapIndexed { index, item -> item.key to index + 1 }.toMap() }
+    val selectedByKey = remember(selected) { selected.associateBy { it.key } }
+    val gridItems = remember(eligible, onlySelected, selectedKeys) {
+        eligible?.let { items -> if (onlySelected) items.filter { it.key in selectedKeys } else items }
+    }
     val drafts = remember(selected, occupied, pattern, prefix, preview) {
         if (!preview || occupied == null) emptyList()
         else batchRenameDrafts(selected.map {
@@ -169,107 +216,201 @@ internal fun BatchRenameDialog(
     if (scopeReviewing) return
 
     val results = completed
-    RayaAlertDialog(
-        onDismissRequest = {
-            if (!busy) onDismiss()
-        },
-        title = { Text(t("Batch rename", "Ganti nama sekaligus")) },
-        text = {
-            if (results == null && !preview) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = query, onValueChange = { query = it.take(100) },
-                        singleLine = true, label = { Text(t("Find photos or videos", "Cari foto atau video")) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(t("${selected.size} / $MAX_BATCH_FILE_ITEMS selected", "${selected.size} / $MAX_BATCH_FILE_ITEMS dipilih"))
-                    val options = eligible
-                    if (options == null) CircularProgressIndicator()
-                    else if (options.isEmpty()) Text(t("No accessible files match.", "Tidak ada file yang cocok dan dapat diakses."))
-                    else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 230.dp)) {
-                        items(options, key = { it.key }) { item ->
-                            val checked = item.key in selectedKeys
-                            val enabled = checked || selected.size < MAX_BATCH_FILE_ITEMS
-                            Row(
-                                Modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(
-                                    value = checked, enabled = enabled, role = Role.Checkbox,
-                                    onValueChange = {
-                                        selected = if (checked) selected.filterNot { it.key == item.key } else selected + item
+    val colors = MaterialTheme.colorScheme
+    val busyNow by rememberUpdatedState(busy)
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden || !busyNow })
+    val goBack: () -> Unit = {
+        if (!busy) {
+            if (preview && results == null) { preview = false; error = null }
+            else onDismiss()
+        }
+    }
+    ModalBottomSheet(
+        onDismissRequest = { if (!busy) onDismiss() },
+        sheetState = sheet,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !busy),
+        containerColor = colors.surface,
+    ) {
+        Column(
+            Modifier.fillMaxHeight(0.92f).widthIn(max = 680.dp).fillMaxWidth()
+                .align(Alignment.CenterHorizontally).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (preview && results == null) {
+                    IconButton(onClick = goBack, enabled = !busy) {
+                        RayaIcon(R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali"))
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(when {
+                        results != null -> t("Rename complete", "Hasil ganti nama")
+                        preview -> t("New names", "Nama baru")
+                        else -> t("Batch rename", "Ganti nama massal")
+                    }, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    Text(when {
+                        results != null -> {
+                            val count = results.count { it.status == BatchFileStatus.Changed }
+                            t("$count of ${submittedDrafts.size} renamed", "$count dari ${submittedDrafts.size} diganti")
+                        }
+                        preview -> t("Review before saving", "Periksa sebelum menyimpan")
+                        else -> t("${selected.size} / $MAX_BATCH_FILE_ITEMS selected", "${selected.size} / $MAX_BATCH_FILE_ITEMS dipilih")
+                    }, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                }
+                IconButton(onClick = { if (!busy) onDismiss() }, enabled = !busy) {
+                    RayaIcon(R.drawable.ic_raya_x_regular, t("Close", "Tutup"))
+                }
+            }
+            when {
+                results == null && !preview -> {
+                    val grid = gridItems
+                    val remaining = (MAX_BATCH_FILE_ITEMS - selected.size).coerceAtLeast(0)
+                    val candidates = remember(grid, selectedKeys, remaining) {
+                        grid.orEmpty().asSequence().filter { it.key !in selectedKeys }.take(remaining).toList()
+                    }
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 92.dp),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "controls") {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                TextField(
+                                    value = query, onValueChange = { query = it.take(100) },
+                                    singleLine = true, placeholder = { Text(t("Search files or albums", "Cari file atau album")) },
+                                    leadingIcon = { RayaIcon(R.drawable.ic_raya_magnifying_glass_light, null) },
+                                    trailingIcon = {
+                                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { RayaIcon(R.drawable.ic_raya_x_regular, t("Clear search", "Hapus pencarian")) }
                                     },
-                                ).padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                MediaThumb(item, Modifier.size(44.dp), contentDescription = null,
-                                    showDurationBadge = false, sizePx = 96)
-                                Column(Modifier.weight(1f)) {
-                                    Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(item.bucketName, style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = TextFieldDefaults.colors(
+                                        focusedContainerColor = colors.surfaceContainerHigh,
+                                        unfocusedContainerColor = colors.surfaceContainerHigh,
+                                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                                    ),
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    RenameMediaFilter.entries.forEach { filter ->
+                                        FilterChip(selected = filter == mediaFilter, onClick = { mediaFilter = filter },
+                                            label = { Text(filter.label) })
+                                    }
+                                    FilterChip(selected = onlySelected, enabled = selected.isNotEmpty(),
+                                        onClick = {
+                                        onlySelected = !onlySelected
+                                        if (onlySelected) { query = ""; mediaFilter = RenameMediaFilter.All }
+                                    },
+                                        label = { Text(t("Selected", "Terpilih")) })
                                 }
-                                Checkbox(checked, onCheckedChange = null, enabled = enabled)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(t("Choose media", "Pilih media"), style = MaterialTheme.typography.labelLarge)
+                                    TextButton(
+                                        enabled = if (onlySelected) selected.isNotEmpty() else candidates.isNotEmpty(),
+                                        onClick = {
+                                            if (onlySelected) { selected = emptyList(); onlySelected = false }
+                                            else selected = selected + candidates
+                                        },
+                                    ) { Text(if (onlySelected) t("Clear all", "Kosongkan") else t("Select ${candidates.size}", "Pilih ${candidates.size}")) }
+                                }
+                            }
+                        }
+                        if (grid == null || grid.isEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
+                                Box(Modifier.fillMaxWidth().heightIn(min = 140.dp), contentAlignment = Alignment.Center) {
+                                    if (grid == null) CircularProgressIndicator()
+                                    else Text(t("No accessible files match.", "Tidak ada file yang cocok."),
+                                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                }
+                            }
+                        } else {
+                            items(grid, key = { it.key }, contentType = { "media" }) { item ->
+                                val order = selectedOrder[item.key]
+                                val checked = order != null
+                                val enabled = checked || selected.size < MAX_BATCH_FILE_ITEMS
+                                val shape = RoundedCornerShape(8.dp)
+                                Box(Modifier.aspectRatio(1f).clip(shape)
+                                    .toggleable(value = checked, enabled = enabled, role = Role.Checkbox,
+                                        onValueChange = {
+                                            selected = if (checked) selected.filterNot { it.key == item.key } else selected + item
+                                            if (selected.isEmpty()) onlySelected = false
+                                        })
+                                    .semantics { contentDescription = item.name }) {
+                                    MediaThumb(item, Modifier.fillMaxSize(), contentDescription = null,
+                                        cornerRadius = 8, sizePx = 256, compactDuration = true)
+                                    if (checked) Box(Modifier.fillMaxSize().background(colors.primary.copy(alpha = .14f)).border(2.dp, colors.primary, shape))
+                                    Box(
+                                        Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp)
+                                            .clip(CircleShape).background(if (checked) colors.primary else Color.Black.copy(alpha = .45f))
+                                            .border(1.dp, if (checked) colors.primary else Color.White, CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (order != null) Text(order.toString(), color = colors.onPrimary,
+                                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                    }
+                                }
                             }
                         }
                     }
                     if (selected.size == MAX_BATCH_FILE_ITEMS)
-                        Text(t("Selection limit reached.", "Batas pilihan tercapai."), style = MaterialTheme.typography.bodySmall)
+                        Text(t("100-file limit reached.", "Batas 100 file tercapai."), style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant)
                 }
-            } else if (results != null) {
-                val reported = remember(results) { results.associateBy { it.item.key } }
-                val count = results.count { it.status == BatchFileStatus.Changed }
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 370.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { Text(t("$count renamed and verified · ${submittedDrafts.size} selected", "$count diganti dan terverifikasi · ${submittedDrafts.size} dipilih")) }
-                    items(submittedDrafts, key = { it.candidate.key }) { draft ->
-                        val outcome = reported[draft.candidate.key]
-                        Text("${draft.candidate.name} → ${draft.name ?: "—"}")
-                        Text(outcome?.status?.label() ?: draft.status.label(), style = MaterialTheme.typography.bodySmall,
-                            color = if (outcome?.status == BatchFileStatus.Unverified) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            } else {
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 370.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item {
-                        Text(t("Change names only. Originals stay in their folders. Conflicts are skipped; Android may require write consent.",
-                            "Hanya nama yang diubah. File tetap di folder semula. Nama yang bentrok dilewati; Android mungkin meminta izin."))
-                    }
-                    items(BatchRenamePattern.entries) { option ->
-                        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).selectable(
-                            selected = pattern == option, enabled = !busy, role = Role.RadioButton,
-                            onClick = { pattern = option; error = null }),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = pattern == option, enabled = !busy, onClick = null)
-                            Text(option.label(), Modifier.padding(start = 8.dp))
+                results == null -> {
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(t("Naming pattern", "Pola nama"), style = MaterialTheme.typography.titleSmall)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    BatchRenamePattern.entries.forEach { option ->
+                                        FilterChip(selected = pattern == option, enabled = !busy,
+                                            onClick = { pattern = option; error = null }, label = { Text(option.label()) })
+                                    }
+                                }
+                                if (pattern == BatchRenamePattern.Sequence) OutlinedTextField(
+                                    value = prefix, onValueChange = { prefix = it.take(64); error = null },
+                                    enabled = !busy, singleLine = true, label = { Text(t("Name prefix", "Awalan nama")) },
+                                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                                )
+                                if (occupied == null) CircularProgressIndicator()
+                                else Text(t("${ready.size} ready · ${drafts.size - ready.size} skipped",
+                                    "${ready.size} siap · ${drafts.size - ready.size} dilewati"),
+                                    style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                            }
+                        }
+                        items(drafts, key = { it.candidate.key }) { draft ->
+                            RenamePreviewRow(draft, selectedByKey[draft.candidate.key],
+                                draft.status.label().takeIf { draft.status != RenameDisposition.Ready },
+                                needsAttention = draft.status in listOf(RenameDisposition.Conflict, RenameDisposition.Unsupported))
                         }
                     }
-                    if (pattern == BatchRenamePattern.Sequence) item {
-                        OutlinedTextField(value = prefix, onValueChange = { prefix = it.take(64); error = null },
-                            enabled = !busy, singleLine = true, label = { Text(t("Name prefix", "Awalan nama")) },
-                            modifier = Modifier.fillMaxWidth())
+                }
+                else -> {
+                    val reported = remember(results) { results.associateBy { it.item.key } }
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(submittedDrafts, key = { it.candidate.key }) { draft ->
+                            val outcome = reported[draft.candidate.key]
+                            RenamePreviewRow(draft, selectedByKey[draft.candidate.key],
+                                outcome?.status?.label() ?: draft.status.label(),
+                                needsAttention = outcome?.status !in listOf(BatchFileStatus.Changed, BatchFileStatus.Unchanged))
+                        }
                     }
-                    item {
-                        if (occupied == null) CircularProgressIndicator()
-                        else Text(t("${ready.size} ready · ${drafts.size - ready.size} skipped",
-                            "${ready.size} siap · ${drafts.size - ready.size} dilewati"))
-                    }
-                    items(drafts, key = { it.candidate.key }) { draft ->
-                        Text("${draft.candidate.name} → ${draft.name ?: "—"}")
-                        Text(draft.status.label(), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
-                    if (busy) item { CircularProgressIndicator() }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
+            error?.let { Text(it, color = colors.error, style = MaterialTheme.typography.bodySmall) }
+            if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+            Button(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                 enabled = !busy && (results != null || if (!preview) selected.isNotEmpty() else ready.isNotEmpty()),
-                onClick = {
-                    if (results != null) { onDismiss(); return@TextButton }
-                    if (!preview) { preview = true; return@TextButton }
+                onClick = action@{
+                    if (results != null) { onDismiss(); return@action }
+                    if (!preview) { preview = true; error = null; return@action }
                     if (!stillVisible(ready)) {
                         error = t("Selection changed. Return to selection.", "Pilihan berubah. Kembali ke pemilihan.")
-                        return@TextButton
+                        return@action
                     }
                     val targets = ready.toList()
                     submittedDrafts = drafts.toList()
@@ -298,15 +439,31 @@ internal fun BatchRenameDialog(
             ) {
                 Text(when {
                     results != null -> t("Done", "Selesai")
-                    !preview -> t("Preview", "Pratinjau")
-                    else -> t("Rename ${ready.size}", "Ganti nama ${ready.size}")
+                    !preview -> t("Preview ${selected.size} files", "Pratinjau ${selected.size} file")
+                    else -> t("Rename ${ready.size} files", "Ganti nama ${ready.size} file")
                 })
             }
-        },
-        dismissButton = {
-            if (results == null) TextButton(enabled = !busy, onClick = {
-                if (preview) { preview = false; error = null } else onDismiss()
-            }) { Text(if (preview) t("Back", "Kembali") else t("Cancel", "Batal")) }
-        },
-    )
+        }
+    }
+}
+
+@Composable
+private fun RenamePreviewRow(draft: RenameDraft, item: MediaItem?, status: String?, needsAttention: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainer)
+            .padding(8.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (item != null) MediaThumb(item, Modifier.size(54.dp), contentDescription = null,
+            sizePx = 160, showDurationBadge = false, cornerRadius = 8)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(draft.candidate.name, style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(draft.name ?: "—", style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            status?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                color = if (needsAttention) colors.error else colors.onSurfaceVariant) }
+        }
+    }
 }

@@ -9,7 +9,8 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Rational
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
+import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -21,6 +22,8 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +67,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
@@ -78,6 +82,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.NavEntryDecorator
+import androidx.navigation3.runtime.NavEntry
+import com.limaraya.raya.ui.components.LocalRouteActive
 import androidx.navigation3.runtime.entryProvider
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -184,6 +191,49 @@ private fun routeTransition(
     return if (viewing && motion == MotionMode.Penuh) fadeIn(tween(90)) togetherWith fadeOut(tween(90))
     else EnterTransition.None togetherWith ExitTransition.None
 }
+
+/** A predictive gesture renders both the current and previous destinations.
+ * Give every entry its own opaque, clipped canvas instead of relying on the
+ * activity's shared background. Otherwise empty grid cells reveal the previous
+ * screen and both top/bottom bars can be painted over one another. */
+private class OpaqueRouteDecorator : NavEntryDecorator<Route>(
+    decorate = { entry ->
+        Surface(
+            modifier = Modifier.fillMaxSize().clipToBounds(),
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            entry.Content()
+        }
+    },
+)
+
+private fun activeRouteProvider(
+    stack: List<Route>,
+    provider: (Route) -> NavEntry<Route>,
+): (Route) -> NavEntry<Route> = { route ->
+    val original = provider(route)
+    NavEntry(original) {
+        CompositionLocalProvider(LocalRouteActive provides (stack.lastOrNull() == route)) {
+            original.Content()
+        }
+    }
+}
+
+/** Unlike a committed pop, a held gesture must never cross-fade two pages.
+ * The outgoing opaque page follows the system edge, revealing only the
+ * uncovered portion of the stationary previous page. Cancellation is owned
+ * by NavDisplay. Reduced/Off keep a still, opaque route. */
+private fun predictiveRouteTransition(motion: MotionMode, swipeEdge: Int): ContentTransform =
+    if (motion == MotionMode.Penuh) {
+        EnterTransition.None togetherWith slideOutHorizontally(
+            animationSpec = tween(180, easing = LinearEasing),
+            targetOffsetX = { width ->
+                if (swipeEdge == BackEventCompat.EDGE_RIGHT) -width else width
+            },
+        )
+    } else {
+        EnterTransition.None togetherWith ExitTransition.None
+    }
 
 class MainActivity : ComponentActivity() {
 
@@ -914,14 +964,14 @@ private fun RayaApp(
     key(navigationGeneration) {
         NavDisplay(
             backStack = backStack,
-            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), remember { OpaqueRouteDecorator() }),
             onBack = { pop() },
             transitionSpec = { routeTransition(this, motion) },
             popTransitionSpec = { routeTransition(this, motion) },
-            predictivePopTransitionSpec = { _ ->
-                routeTransition(this, motion)
+            predictivePopTransitionSpec = { swipeEdge ->
+                predictiveRouteTransition(motion, swipeEdge)
             },
-            entryProvider = entryProvider {
+            entryProvider = activeRouteProvider(backStack, entryProvider {
                 entry<Route.Home> {
 
                     // Keep the mounted selection state, including its action scope, not just its count.
@@ -1315,7 +1365,7 @@ private fun RayaApp(
                         SettingsScreen(vm = vm, onBack = { pop() })
                     }
                 }
-            },
+            }),
         )
     }
     }

@@ -7,7 +7,7 @@ import androidx.compose.ui.semantics.heading
 import android.app.Activity
 import android.app.PendingIntent
 import android.content.Context
-import androidx.activity.compose.BackHandler
+import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts

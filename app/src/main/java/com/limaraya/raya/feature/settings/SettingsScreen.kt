@@ -8,7 +8,7 @@ import com.limaraya.raya.data.hasDeviceScreenLock
 import com.limaraya.raya.data.t
 
 import android.graphics.Color as AndroidColor
-import androidx.activity.compose.BackHandler
+import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background

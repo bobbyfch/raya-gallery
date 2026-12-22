@@ -8,7 +8,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
 import android.provider.MediaStore
-import androidx.activity.compose.BackHandler
+import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable

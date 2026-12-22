@@ -17,10 +17,14 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- Perbaiki tampilan ganda saat menahan gesture Kembali dari album dan halaman lain.
+- Sambungkan screenshot panjang dengan pratinjau dan koreksi sambungan.
+- Tutup informasi pribadi pada foto dengan sensor permanen di salinan baru.
+- Ambil audio M4A dari video, dengarkan dan bagikan.
+
 - Konversi dan kompres foto atau video, tanpa mengganti file asli.
 - Tumpuk foto mirip di Momen, pilih sampul, atau tampilkan semua jepretan.
-- Ganti nama banyak foto dan video sekaligus dengan pratinjau.
-- Buat lembar foto berformat A4 untuk dibagikan atau dicetak.
+- Ganti nama banyak foto dan video lewat pemilih grid, pratinjau dan hasil yang lebih jelas.
 
 - Pilih ikon Otomatis, Terang, atau Gelap. Cocok untuk launcher yang tidak mengikuti mode malam HP.
 

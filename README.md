@@ -32,7 +32,7 @@ Zoom, lihat slideshow, bandingkan foto, putar video dengan subtitle, potong vide
 Buat koleksi berisi beberapa album dan foto sekaligus. Tumpuk jepretan mirip, temukan duplikat, ganti nama banyak berkas, pindahkan berkas, atau buat folder baru. Tidak perlu menggandakan koleksi.
 
 ### 🧩 Buat dan bagikan
-Bikin kolase atau lembar foto, konversi dan kompres media, terapkan warna ke banyak foto, dan cek informasi tersembunyi sebelum berbagi.
+Bikin kolase, sambungkan screenshot panjang, konversi media atau ambil suara dari video. Tutup informasi pribadi sebelum berbagi.
 
 ### 🔒 Simpan yang pribadi
 Kunci galeri dengan PIN atau sidik jari, sembunyikan foto dan album di Vault, dan pulihkan foto dari Sampah sesuai pengaturan.
@@ -50,7 +50,7 @@ Kunci galeri dengan PIN atau sidik jari, sembunyikan foto dan album di Vault, da
 | Film effects | Grain, fade, glow, halation, light leaks, vignette, date stamp, border; intensitas dan resep sendiri |
 | Workflow | Favorit preset, draf, undo/redo, before/after, impor/ekspor .cube, salinan JPEG/WebP, pelacakan versi |
 | Video | Speed, audio track, seek, SRT/VTT/ASS/SSA/TTML, trim, mute, JPEG frame; 4K/HDR bila perangkat mendukung |
-| Tools | Kolase, lembar foto, konversi/kompres foto dan video, salin tone batch, ganti nama massal, deteksi duplikat/foto mirip |
+| Tools | Kolase, screenshot panjang, sensor foto, ekstrak audio, konversi/kompres media, salin tone batch, ganti nama massal, deteksi duplikat/foto mirip |
 | Vault | AES-256-GCM, Android Keystore, impor album/media, batch restore, backup portabel terenkripsi |
 | Privasi | Void foto dengan preview sebelum berbagi, label AI dari metadata, Sampah dan konfirmasi hapus permanen |
 | Kustomisasi | Reorder navigasi, tema, aksen, typography, density, mode motion, haptic, shortcut/widget tanpa menampilkan media pribadi |

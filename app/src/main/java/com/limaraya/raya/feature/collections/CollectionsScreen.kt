@@ -2,7 +2,7 @@ package com.limaraya.raya.feature.collections
 
 import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.PresentationSnapshot
-import androidx.activity.compose.BackHandler
+import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi

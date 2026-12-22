@@ -161,6 +161,17 @@ Check Nightly with an older officially signed build and with the current build. 
 
 ### Media tools — Nightly
 - Convert & compress: JPG/PNG/WebP, MP4/H.264 or HEVC when encoder available; test a target size, cancellation, low disk, invalid URI, transparency, rotation, and preserved originals. See [compression QA](MEDIA-COMPRESSION.md).
-- Batch rename: 1–100 visible files; preview all patterns, confirm Android consent, test denial, stale source, case-insensitive conflicts, identical file names in separate folders, and partial success. Only rename, never overwrite.
-- Contact sheet: 1–24 photos, 2–4 columns, A4 portrait/landscape JPEG, optional captions, preview/export match, denied URI and cancellation. Test large and rotated photos, and open/share result. A4 proportion is not a physical print proof.
+- Batch rename: 1–100 visible files; check adaptive grid at 320/360/390 dp, tablet, landscape and large fonts; photo/video/search/selected filters, selection order and persistent bottom action. Preview all patterns, confirm Android consent, test denial, stale source, case-insensitive conflicts, identical file names in separate folders, and partial success. Only rename, never overwrite.
 - Moments: optional Stack similar shots, newest-relative 14-day window and 192 candidate cap; compare on/off, choose cover, expand/unstack in view, selection cover-only until expanded; no file moves or deletions. Verify fast scroll remains responsive with 10,000+ items.
+
+
+### Held system Back gesture — regression
+- On POCO F6 HyperOS 3 gesture navigation, open Albums → any album with fewer than one screen of photos. Hold edge Back halfway, then cancel. No combined title, duplicated bars, or photos through empty cells; scroll position/selection stays.
+- Commit from both edges, then repeat on Favorites, Archive, Search, Viewer and Settings. Full motion reveals the prior page behind the outgoing opaque surface; Reduced/Off remain still. Normal button Back and three-button navigation remain valid.
+- While marking, Back clears selection rather than leaving; a predictive preview of the previous destination must not register its Back action; drag-select and pinch must still work. Repeat rapid back/open, scrolling, viewer return, dark/light/AMOLED. Physical QA pending.
+
+
+### New local tools
+- Long screenshot: test ordered 2–12 images, matching overlaps and unrelated images, manual seam corrections, large images and cancellation. Output as new PNG; original screenshots remain unchanged.
+- Redact: select a photo, draw and adjust multiple solid boxes, zoom/pan and use accessible controls; undo/clear, inspect saved PNG at full zoom for complete opaque coverage and no source metadata; test oversized, transparent, permission-revoked and animated inputs. User must check coverage before sharing.
+- Extract audio: choose video with AAC, other supported codec, no audio, multiple tracks and revoked access. Verify source/saved preview, actual M4A/AAC audio-only output under Music/Raya, Open/Share, cancel/error cleanup. Capture device codec limitations.
