@@ -153,6 +153,8 @@ import com.limaraya.raya.data.galleryImageModel
 import com.limaraya.raya.data.rawCacheSuffix
 import coil3.gif.repeatCount
 import coil3.request.ImageRequest
+import coil3.decode.BitmapFactoryDecoder
+import com.limaraya.raya.ui.components.thumbnailRevisionKey
 import coil3.request.CachePolicy
 import coil3.request.crossfade
 import com.limaraya.raya.R
@@ -245,7 +247,7 @@ fun ViewerScreen(
         !current.isVideo && current.mimeType.equals("image/jpeg", ignoreCase = true) &&
             pagerState.currentPage == pagerState.settledPage
     }
-    val confirmedMotion by produceState<android.net.Uri?>(null, motionUri) {
+    val confirmedMotion by produceState<android.net.Uri?>(null, motionUri, current.thumbnailRevisionKey()) {
         value = null
         val uri = motionUri ?: return@produceState
         if (hasJpegMotionPhoto(context, uri)) value = uri
@@ -291,24 +293,9 @@ fun ViewerScreen(
         chromeVisible = true
     }
 
-    // Preload foto tetangga pada ukuran decode viewer yang sama, supaya
-    // swipe berikutnya langsung tampil tanpa decode dari nol. Video
-    // dilewati (ExoPlayer menyiapkan sendiri saat halaman jadi aktif).
-    val preloadContext = LocalContext.current
-    LaunchedEffect(pagerState.settledPage, items) {
-        val loader = coil3.SingletonImageLoader.get(preloadContext)
-        for (index in listOf(pagerState.settledPage - 1, pagerState.settledPage + 1)) {
-            val neighbor = items.getOrNull(index) ?: continue
-            if (neighbor.id < 0 || neighbor.isVideo || neighbor.rawFormat != null) continue
-            loader.enqueue(
-                ImageRequest.Builder(preloadContext)
-                    .data(neighbor.uri)
-                    .size(2560, 2560)
-                    .memoryCacheKey("full-${neighbor.uri}")
-                    .build(),
-            )
-        }
-    }
+    // Pager already composes one neighboring photo per side. Let those
+    // lifecycle-bound image requests prefetch; do not enqueue duplicate,
+    // independently running full-size bitmaps on every swipe.
     // Target kembali = halaman yang benar-benar settle, bukan halaman
     // yang sedang disapu. Grid asal scroll ke item ini sebelum morph.
     LaunchedEffect(pagerState.settledPage) {
@@ -327,7 +314,7 @@ fun ViewerScreen(
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
             activity?.display?.isHdr == true && pagerState.currentPage == pagerState.settledPage
     }?.uri
-    val detectedHdr by produceState<Pair<android.net.Uri, Bitmap>?>(null, hdrSource) {
+    val detectedHdr by produceState<Pair<android.net.Uri, Bitmap>?>(null, hdrSource, current.thumbnailRevisionKey()) {
         value = null
         val source = hdrSource ?: return@produceState
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -436,8 +423,8 @@ fun ViewerScreen(
                 key = { items[it].key },
                 beyondViewportPageCount = 1,
             ) { page ->
-                val item = items[page]
                 val isCurrent = page == pagerState.currentPage
+                val item = if (isCurrent) current else items[page]
                 val isSettled = page == pagerState.settledPage
                 // Shared-element hanya di halaman settle. Dulu mengikuti
                 // currentPage yang flip di tengah swipe (modifier
@@ -486,6 +473,7 @@ fun ViewerScreen(
                         vm = vm,
                         item = item,
                         isCurrent = isCurrent && showVideoEditor == null,
+                        autoplayEligible = isCurrent && isSettled && showVideoEditor == null,
                         chromeVisible = chromeVisible,
                         presentationFullscreen = videoCinema,
                         browseInset = if (prefs.settings.showFilmstrip && !videoCinema) with(density) { videoStripPx.toDp() } else 0.dp,
@@ -507,7 +495,7 @@ fun ViewerScreen(
                         chromeInk = chromeInk,
                         isCurrent = isCurrent,
                         maxZoom = prefs.settings.maxZoom,
-                        animateGif = prefs.settings.gifAutoplay,
+                        animateGif = prefs.settings.gifAutoplay && isCurrent && isSettled,
                         hapticsEnabled = prefs.settings.haptics,
                         hapticIntensity = prefs.settings.hapticIntensity,
                         doubleTapFavorite =
@@ -1027,6 +1015,8 @@ private fun Filmstrip(
  * dengan isCurrent=false dari saat halaman masih tetangga pager),
  * sehingga kunci zoom pager bisa tidak pernah menyala.
  */
+private val viewerStillDecoder = BitmapFactoryDecoder.Factory()
+
 @Composable
 private fun PhotoPage(
     item: MediaItem,
@@ -1349,7 +1339,10 @@ private fun PhotoPage(
         contentAlignment = Alignment.Center,
     ) {
         val photoMotion = LocalMotionMode.current
-        val request = remember(item.uri, item.id, item.rawCacheSuffix(), animateGif, photoMotion) {
+        val revisionKey = item.thumbnailRevisionKey()
+        val animate = item.isAnimated && animateGif && photoMotion != MotionMode.Mati
+        val animationKey = if (item.isAnimated) if (animate) "-animated" else "-still" else ""
+        val request = remember(item.uri, item.id, revisionKey, item.rawCacheSuffix(), animationKey, photoMotion) {
             ImageRequest.Builder(context)
                 .data(item.galleryImageModel(2560))
                 .crossfade(if (item.id >= 0 && photoMotion == MotionMode.Penuh) 100 else 0)
@@ -1359,12 +1352,17 @@ private fun PhotoPage(
                         diskCachePolicy(CachePolicy.DISABLED)
                     }
                 }
-                .apply { if (item.isAnimated && animateGif) repeatCount(-1) }
+                .apply {
+                    if (item.isAnimated) {
+                        if (animate) repeatCount(-1)
+                        else decoderFactory(viewerStillDecoder)
+                    }
+                }
                 // Decode dibatasi 2560px sisi terpanjang: di layar POCO
                 // (1220px) itu >2x lebar layar sehingga zoom tetap
                 // crisp, tapi foto 50MP tidak lagi menelan ratusan MB.
                 .size(2560, 2560)
-                .memoryCacheKey("full-${item.uri}" + item.rawCacheSuffix())
+                .memoryCacheKey("full-${item.uri}" + revisionKey + item.rawCacheSuffix() + animationKey)
                 .build()
         }
         var loadError by remember(request) { mutableStateOf(false) }
@@ -1508,6 +1506,7 @@ private fun VideoPage(
     vm: RayaViewModel,
     item: MediaItem,
     isCurrent: Boolean,
+    autoplayEligible: Boolean,
     chromeVisible: Boolean,
     presentationFullscreen: Boolean,
     browseInset: androidx.compose.ui.unit.Dp,
@@ -1543,6 +1542,19 @@ private fun VideoPage(
     var volumeOff by remember(item.key) { mutableStateOf(settings.muteVideoStart) }
     var buffering by remember(item.key) { mutableStateOf(false) }
     var started by remember(item.key) { mutableStateOf(false) }
+    var autoPlayConsumed by remember(item.key) { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    // Only settled in-view video, opted in, foreground and not behind another
+    // overlay. Never start a neighboring decoder or auto-resume after STOP.
+    LaunchedEffect(autoplayEligible, overlayOpen, settings.autoplayVideo) {
+        if (autoplayEligible && !overlayOpen && settings.autoplayVideo && !autoPlayConsumed &&
+            !started && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        ) {
+            autoPlayConsumed = true
+            volumeOff = true
+            started = true
+        }
+    }
     val accessibilityManager = remember(context) { context.getSystemService(android.view.accessibility.AccessibilityManager::class.java) }
     val actionScope = rememberCoroutineScope()
     val requestOpenControls by rememberUpdatedState(onShowControls)
@@ -1717,9 +1729,13 @@ private fun VideoPage(
     DisposableEffect(item.key, isCurrent) {
         onDispose { if (isCurrent) releaseCurrentPlayer() }
     }
+    var appliedMuteStart by remember(item.key) { mutableStateOf(settings.muteVideoStart) }
     LaunchedEffect(settings.muteVideoStart) {
-        volumeOff = settings.muteVideoStart
-        player?.volume = if (volumeOff) 0f else 1f
+        if (appliedMuteStart != settings.muteVideoStart) {
+            appliedMuteStart = settings.muteVideoStart
+            volumeOff = settings.muteVideoStart
+            player?.volume = if (volumeOff) 0f else 1f
+        }
     }
     // Perubahan pengaturan loop berlaku tanpa membuat ulang player.
     LaunchedEffect(player, settings.loopVideo) {
@@ -1738,7 +1754,6 @@ private fun VideoPage(
             window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
-    val lifecycleOwner = LocalLifecycleOwner.current
     var wasPlayingBeforePause by remember(item.key) { mutableStateOf(false) }
     DisposableEffect(lifecycleOwner, isCurrent) {
         val observer = LifecycleEventObserver { _, event ->
@@ -1950,7 +1965,12 @@ private fun VideoPage(
                 controllerInteraction++
             }
             fun togglePlay() {
-                val active = exo ?: run { started = true; controllerInteraction++; return }
+                val active = exo ?: run {
+                    autoPlayConsumed = true
+                    started = true
+                    controllerInteraction++
+                    return
+                }
                 if (active.playWhenReady && active.playbackState != Player.STATE_ENDED) {
                     active.pause()
                 } else {

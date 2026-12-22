@@ -36,7 +36,7 @@ fun recommendedSettings(current: RayaSettings, device: DeviceProfile): RayaSetti
         albumColumns = columns,
         gifAutoplay = !constrained && !avoidAnimation,
         gifGridAutoplay = false,
-        autoplayVideo = !avoidAnimation && !constrained,
+        autoplayVideo = false, // Explicit Play avoids decoder work and unexpected audio while browsing.
         showFilmstrip = !constrained,
         badgeGps = false,
         muteVideoStart = true,
@@ -50,13 +50,21 @@ fun recommendedSettings(current: RayaSettings, device: DeviceProfile): RayaSetti
                 device.refreshHz <= 70f -> MotionMode.Ringan
             else -> MotionMode.Penuh
         },
-        largeTouchTargets = device.systemFontScale >= 1.25f || device.touchExploration,
+        largeTouchTargets = current.largeTouchTargets || device.systemFontScale >= 1.25f || device.touchExploration,
         thumbCacheLimitMb = minOf(cacheByMemory, cacheByStorage),
         amanPlusMaxSide = if (constrained) 1600 else 2048,
         amanPlusQuality = 85,
         maxZoom = if (constrained) 4f else 6f,
+        smartEditorSuggestions = !constrained,
+        stackBursts = false,
+        stackSimilarPhotos = false,
     )
 }
+
+/** The stored preference is a base density, not the extra columns added on tablets. */
+internal fun recommendedMomentColumns(current: RayaSettings, device: DeviceProfile): Int =
+    if (device.screenWidthDp < 340 || device.systemFontScale >= 1.25f ||
+        device.touchExploration || current.fontScale >= 1.25f || current.largeTouchTargets) 2 else 3
 
 /** Advice for an export copy. Never modifies the original or starts an export. */
 internal data class CompressionAdvice(val maxEdge: Int, val quality: Int)
@@ -70,7 +78,7 @@ internal fun suggestedCompression(sourceBytes: Long?, freeStorageGb: Double): Co
 
 fun recommendationReasons(device: DeviceProfile): List<Pair<String, String>> =
     listOf(
-        "Cache uses both memory and available app storage." to "Batas cache mengikuti RAM dan ruang penyimpanan aplikasi.",
+        "Disk cache limit uses available storage and RAM." to "Batas cache disk mengikuti RAM dan ruang penyimpanan aplikasi.",
         "Album columns use window width and text or tap size." to "Kolom album mengikuti lebar jendela, ukuran teks, dan area sentuh.",
         "Motion and autoplay respect accessibility and device capability." to
             "Gerak dan putar otomatis mengikuti aksesibilitas serta kemampuan perangkat.",

@@ -25,7 +25,11 @@ private fun colorGap(a:Int,b:Int)=(abs((a shr 16 and 255)-(b shr 16 and 255))+ab
 private fun brightness(v:Int)=((v shr 16 and 255)*54+(v shr 8 and 255)*183+(v and 255)*19) shr 8
 
 /** Conservative bounded thumbnail matching. Flat or ambiguous candidates are never auto accepted. */
-internal fun findLongShotOverlap(a:LongShotFrame,b:LongShotFrame):LongShotMatch {
+internal fun findLongShotOverlap(
+    a: LongShotFrame,
+    b: LongShotFrame,
+    checkCancelled: () -> Unit = {},
+): LongShotMatch {
     require(a.width==b.width)
     val maxOverlap=min(a.height,b.height)*9/10
     val minOverlap=max(8,min(a.height,b.height)/12)
@@ -33,6 +37,9 @@ internal fun findLongShotOverlap(a:LongShotFrame,b:LongShotFrame):LongShotMatch 
     data class Candidate(val rows:Int,val error:Double)
     val candidates=ArrayList<Candidate>()
     for(overlap in minOverlap..maxOverlap) {
+        // Reordering or adjusting trim cancels obsolete overlap work instead of
+        // keeping the single analysis worker busy with a stale request.
+        checkCancelled()
         val start=a.height-overlap
         var weightSum=0; var errorSum=0L; var textured=0; var samples=0
         for(y in 1 until overlap step max(1,overlap/44)) for(x in 2 until a.width-2 step max(1,a.width/30)) {

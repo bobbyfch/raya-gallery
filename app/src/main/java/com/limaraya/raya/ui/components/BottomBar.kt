@@ -78,6 +78,7 @@ import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.isOverflowOnly
 import com.limaraya.raya.data.bottomBarMode
 import com.limaraya.raya.data.selectionActionSlots
+import com.limaraya.raya.data.showSelectionActionLabels
 import com.limaraya.raya.data.selectionActionLayout
 import com.limaraya.raya.ui.theme.LocalMotionMode
 import com.limaraya.raya.ui.theme.Bloom
@@ -396,7 +397,9 @@ fun SelectionBarContent(
     val byId = actions.associateBy { it.id }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Keep room for the count, and reserve a slot for the overflow on narrow displays.
-        val slots = selectionActionSlots(maxWidth.value, effectiveChromeFontScale())
+        val fontScale = effectiveChromeFontScale()
+        val slots = selectionActionSlots(maxWidth.value, fontScale)
+        val showActionLabels = showSelectionActionLabels(maxWidth.value, fontScale)
         val hasOverflow = ids.size > slots || ids.any(SelectionActionId::isOverflowOnly)
         val (primaryIds, overflowIds) = selectionActionLayout(ids, slots - if (hasOverflow) 1 else 0)
         Row(
@@ -439,7 +442,7 @@ fun SelectionBarContent(
                 BarIconButton(
                     icon = action.icon,
                     label = action.label,
-                    showLabel = true,
+                    showLabel = showActionLabels,
                     width = 52.dp,
                     tint = if (action.destructive) {
                         MaterialTheme.colorScheme.error
@@ -457,7 +460,7 @@ fun SelectionBarContent(
                     BarIconButton(
                         icon = R.drawable.ic_raya_dots_three_vertical_light,
                         label = t("More", "Lainnya"),
-                        showLabel = true,
+                        showLabel = showActionLabels,
                         width = 52.dp,
                     ) { menuOpen = true }
                     // JANGAN verticalScroll di modifier DropdownMenu: menu

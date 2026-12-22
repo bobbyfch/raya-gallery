@@ -27,6 +27,12 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -964,6 +970,7 @@ private fun RayaApp(
     key(navigationGeneration) {
         NavDisplay(
             backStack = backStack,
+            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
             entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), remember { OpaqueRouteDecorator() }),
             onBack = { pop() },
             transitionSpec = { routeTransition(this, motion) },
@@ -1002,7 +1009,6 @@ private fun RayaApp(
                     }
                     // Switch content immediately; the navigation indicator owns the feedback.
                     val window = LocalConfiguration.current
-                    val useRail = com.limaraya.raya.data.usesGalleryRail(window.screenWidthDp, window.screenHeightDp)
                     val switchTab: (RayaTab) -> Unit = { next ->
                         if (next != tab) {
                             vm.clearSelection()
@@ -1013,11 +1019,12 @@ private fun RayaApp(
                     val tabState = rememberSaveableStateHolder()
                     var collectionPickerVisible by remember { mutableStateOf(false) }
                     val hideTabNavigation = tab == RayaTab.Collections && collectionPickerVisible
-                    Box(
+                    BoxWithConstraints(
                         Modifier
                             .fillMaxSize()
                             .statusBarsPadding(),
                     ) {
+                        val useRail = com.limaraya.raya.data.usesGalleryRail(maxWidth.value.toInt(), window.screenHeightDp)
                         Box(
                             Modifier
                                 .fillMaxSize()
@@ -1110,7 +1117,9 @@ private fun RayaApp(
                         if (useRail && !hideTabNavigation) RayaNavigationRail(
                             tab = tab, order = prefs.settings.bottomBarOrder, onTab = switchTab,
                             enabled = vmSelected.isEmpty(),
+                            onOrderChange = { order -> vm.updateSettings { it.copy(bottomBarOrder = order) } },
                             modifier = Modifier.align(Alignment.CenterStart),
+                            highContrast = prefs.settings.highContrast,
                             showLabels = prefs.settings.bottomBarLabels,
                             hapticsEnabled = prefs.settings.haptics,
                             hapticIntensity = prefs.settings.hapticIntensity,
@@ -1126,7 +1135,8 @@ private fun RayaApp(
                             hapticIntensity = prefs.settings.hapticIntensity,
                             highContrast = prefs.settings.highContrast,
                             showLabels = prefs.settings.bottomBarLabels,
-                            modifier = Modifier.align(Alignment.BottomCenter),
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(
+                                start = if (useRail) com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP.dp else 0.dp),
                         )
                     }
                 }

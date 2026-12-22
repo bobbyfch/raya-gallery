@@ -66,6 +66,14 @@ class ChromeLogicTest {
         assertEquals(3, selectionActionSlots(362f, 1.4f))
     }
 
+    @Test fun selectionLabelsAdaptToWindowAndTextScale() {
+        assertFalse(showSelectionActionLabels(304f, 1f))
+        assertTrue(showSelectionActionLabels(374f, 1f))
+        assertFalse(showSelectionActionLabels(374f, 1.4f))
+        assertTrue(showSelectionActionLabels(756f, 1f))
+        assertFalse(showSelectionActionLabels(1160f, 2f))
+    }
+
     @Test
     fun `tab order ignores obsolete and duplicate ids and appends missing tabs`() {
         assertEquals(DEFAULT_TAB_ORDER, decodeTabOrder(null))

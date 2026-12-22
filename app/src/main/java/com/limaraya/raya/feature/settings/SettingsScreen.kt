@@ -107,6 +107,9 @@ import com.limaraya.raya.data.LanguageMode
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaSettings
 import com.limaraya.raya.data.recommendedSettings
+import com.limaraya.raya.data.recommendedMomentColumns
+import androidx.compose.foundation.lazy.itemsIndexed
+import kotlinx.coroutines.CancellationException
 import com.limaraya.raya.data.DeviceProfile
 import com.limaraya.raya.data.DeleteBehavior
 import com.limaraya.raya.data.SettingsSection
@@ -194,7 +197,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     val context = LocalContext.current
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
     val systemReduceMotion = com.limaraya.raya.ui.theme.rememberReducedMotion()
-    val deviceProfile = remember(context, configuration.screenWidthDp, configuration.fontScale, systemReduceMotion) {
+    val deviceProfile = remember(context, configuration.screenWidthDp, configuration.screenHeightDp, configuration.fontScale, systemReduceMotion) {
         val am = context.getSystemService(android.app.ActivityManager::class.java)
         val mem = android.app.ActivityManager.MemoryInfo()
         am?.getMemoryInfo(mem)
@@ -204,7 +207,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 (context as? android.app.Activity)?.windowManager
                     ?.defaultDisplay?.refreshRate ?: 60f
             }.getOrDefault(60f),
-            screenWidthDp = configuration.screenWidthDp,
+            screenWidthDp = galleryContentWidthDp(configuration.screenWidthDp, configuration.screenHeightDp),
             lowRamDevice = am?.isLowRamDevice ?: true,
             reduceMotion = systemReduceMotion,
             systemFontScale = configuration.fontScale,
@@ -229,7 +232,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         "badge-format" to recommended.badgeFormat,
         "hapus-gps" to recommended.stripGps,
         "hapus-exif" to recommended.stripDeviceExif,
-        "hapus-xmp" to recommended.stripXmpIptc,
         "nama-netral" to recommended.stripFileName,
         "autoplay-video" to recommended.autoplayVideo,
         "ulang-video" to recommended.loopVideo,
@@ -252,6 +254,10 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         "sisa-hari-sampah" to recommended.trashShowDaysLeft,
         "simpan-riwayat" to recommended.saveSearchHistory,
         "pencarian-lentur" to recommended.fuzzySearch,
+        "stack-bursts" to recommended.stackBursts,
+        "stack-similar" to recommended.stackSimilarPhotos,
+        "label-navigasi" to recommended.bottomBarLabels,
+        "motif-bunga" to recommended.showMotif,
     )
     val effTheme = themeOverride ?: prefs.themeMode
     val effAccent = accentOverride ?: prefs.accentMode
@@ -305,6 +311,9 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         }
     }
 
+    var previewPersistJob by remember { mutableStateOf<Job?>(null) }
+    var pendingPreview by remember { mutableStateOf<((RayaSettings) -> RayaSettings)?>(null) }
+
     // --- Ekspor / impor JSON lewat Storage Access Framework ---
     val latestExportJson by rememberUpdatedState(
         s.toJson(effTheme, effAccent, effColumns, effShare),
@@ -351,8 +360,13 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 val nextSettings = imported.settings.copy(
                     appLock = s.appLock, galleryLockMethod = s.galleryLockMethod, autoLockMinutes = s.autoLockMinutes,
                 )
+                previewPersistJob?.cancel()
+                pendingPreview = null
                 settingsOverride = nextSettings
-                vm.updateSettings { nextSettings }
+                vm.updateSettings { current ->
+                    nextSettings.copy(appLock = current.appLock,
+                        galleryLockMethod = current.galleryLockMethod, autoLockMinutes = current.autoLockMinutes)
+                }
                 imported.themeMode?.let { mode ->
                     themeOverride = mode
                     vm.updatePrefs { it.setThemeMode(mode) }
@@ -377,13 +391,14 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
 
     val rowMinHeight = if (s.largeTouchTargets) 64.dp else 56.dp
 
-    var previewPersistJob by remember { mutableStateOf<Job?>(null) }
 
     /** Ubah + simpan sekarang (switch, pilihan, reset, impor). */
     fun upd(block: (RayaSettings) -> RayaSettings) {
+        val pending = pendingPreview
         previewPersistJob?.cancel()
+        pendingPreview = null
         settingsOverride = block(settingsOverride ?: prefs.settings)
-        vm.updateSettings(block)
+        vm.updateSettings { current -> block(pending?.invoke(current) ?: current) }
     }
 
     /**
@@ -395,9 +410,12 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         val next = block(settingsOverride ?: prefs.settings)
         settingsOverride = next
         previewPersistJob?.cancel()
+        pendingPreview = block
         previewPersistJob = scope.launch {
             delay(400)
-            vm.updateSettings(block)
+            val pending = pendingPreview ?: return@launch
+            pendingPreview = null
+            vm.updateSettings(pending)
         }
     }
 
@@ -458,6 +476,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             "jarak-thumbnail" -> recommended.thumbSpacingDp.toFloat()
             "sensitivitas-swipe" -> recommended.swipeDownSensitivity
             "intensitas-haptic" -> recommended.hapticIntensity.toFloat()
+            "jeda-slideshow" -> recommended.slideshowSeconds.toFloat()
             else -> null
         }?.takeIf { enabled && it != value && it in range }
         val recommendation = suggested?.let { target -> SettingRecommendation(format(target)) { onCommit(target) } }
@@ -480,8 +499,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 "amanplus-sisi" -> candidate == recommended.amanPlusMaxSide
                 "batas-cache" -> candidate == recommended.thumbCacheLimitMb
                 "kepala-tanggal" -> candidate == recommended.dateHeader
-                "ketuk-dua-kali" -> candidate == recommended.doubleTapAction
-                "jeda-slideshow" -> candidate == recommended.slideshowSeconds
                 "lompatan-seek" -> candidate == recommended.seekStepSeconds
                 "amanplus-format" -> candidate == recommended.amanPlusFormat
                 "mode-sampah" -> candidate == recommended.deleteBehavior
@@ -489,7 +506,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             }
         }
         val recommendation = suggested?.let { (target, label) -> SettingRecommendation(label) { onSelect(target) } }
-        if (id in setOf("bahasa", "kepala-tanggal", "batas-cache", "kanal-update")) {
+        if (options.size > 3 || id in setOf("bahasa", "kepala-tanggal", "batas-cache", "kanal-update", "jenis-huruf", "gerak-antarmuka", "kurangi-gerak")) {
             CompactChoiceRow(title, desc, options, selected, enabled, onSelect, recommendation)
         } else {
             ChoiceRow(title, desc, options, selected, enabled, onSelect, recommendation)
@@ -508,13 +525,15 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         val suggested = options.firstOrNull { (candidate, _) ->
             candidate != selected && when (id) {
                 "kolom-album" -> candidate == recommended.albumColumns
-                "kolom-timeline" -> candidate == if (deviceProfile.screenWidthDp >= 600) 5 else if (deviceProfile.screenWidthDp < 340) 2 else 3
+                "kolom-timeline" -> candidate == recommendedMomentColumns(s, deviceProfile)
+                "ketuk-dua-kali" -> candidate == recommended.doubleTapAction
+                "mode-bagikan" -> candidate == ShareMode.Aman && selected == ShareMode.Asli
                 "layout-grid" -> candidate == recommended.gridLayout
                 else -> false
             }
         }
         val recommendation = suggested?.let { (target, label) -> SettingRecommendation(label) { onSelect(target) } }
-        if (id in setOf("tema", "kolom-timeline", "kolom-album", "layout-grid")) {
+        if (options.size > 3 || id in setOf("tema", "kolom-timeline", "kolom-album", "layout-grid", "mode-bagikan")) {
             CompactChoiceRow(title, desc, options, selected, true, onSelect, recommendation)
         } else {
             SegmentedRow(title, desc, options, selected, onSelect, recommendation)
@@ -708,7 +727,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 switchRow(
                     "motif-bunga", t("Limaraya flower motif", "Motif bunga Limaraya"),
                     "motif bunga limaraya dekorasi header kosong",
-                    t("Show the flower in empty galleries.", "Tampilkan bunga di galeri yang kosong."), s.showMotif,
+                    t("Show the flower in empty and loading states.", "Tampilkan bunga saat galeri kosong atau sedang memuat."), s.showMotif,
                 ) { v -> upd { it.copy(showMotif = v) } },
             ),
         ),
@@ -725,8 +744,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     id = "gerak-antarmuka",
                     title = t("Interface motion", "Gerak antarmuka"),
                     keywords = "gerak animasi transisi motion penuh ringan mati",
-                    desc = t("Reduced and Off use standard Material motion; ", "Ringan dan Mati memakai gerak standar Material; ") +
-                        t("screen animations cannot be fully turned off yet.", "animasi layar belum sepenuhnya bisa dimatikan."),
+                    desc = t("Reduced uses shorter transitions; Off removes Raya's custom motion where supported. Android's reduced-motion setting takes priority.", "Ringan memakai transisi lebih singkat; Mati menonaktifkan gerak kustom Raya jika didukung. Pengaturan gerak Android tetap diprioritaskan."),
                     options = MotionMode.entries.map { it to it.label },
                     selected = s.motion,
                     onSelect = { v -> upd { it.copy(motion = v) } },
@@ -824,7 +842,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 switchRow(
                     "autoplay-video", t("Autoplay video", "Video diputar otomatis"),
                     "video autoplay putar otomatis mulai",
-                    null, s.autoplayVideo,
+                    t("Start when a video settles into view (muted).", "Mulai setelah video tampil (tanpa suara)."), s.autoplayVideo,
                 ) { v -> upd { it.copy(autoplayVideo = v) } },
                 switchRow(
                     "gif-autoplay", t("Animated GIF autoplay", "GIF animasi diputar otomatis"),
@@ -854,7 +872,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 switchRow(
                     "photo-hdr", t("HDR photo display", "Tampilan foto HDR"),
                     "photo foto hdr sdr ultra",
-                    t("Show original HDR when your device supports it.", "Tampilkan HDR asli jika didukung perangkat."),
+                    t("Show HDR on compatible Android 14+ displays; otherwise show SDR.", "Tampilkan HDR pada layar yang mendukung di Android 14+; lainnya tampil SDR."),
                     s.photoHdr,
                 ) { v -> upd { it.copy(photoHdr = v) } },
                 switchRow(
@@ -909,8 +927,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         ShareMode.Asli ->
                             t("Files are sent as-is, including GPS and EXIF.", "File dikirim apa adanya, termasuk GPS dan EXIF.")
                         ShareMode.Aman ->
-                            t("A clean copy without the traces below, neutral file name. ", "Salinan bersih tanpa jejak di bawah, nama file netral. ") +
-                                t("Detected traces are marked red before sending.", "Jejak terdeteksi ditandai merah sebelum mengirim.")
+                            t("Re-encoded copy, with GPS/device metadata choices below. Review detected traces before sending.", "Salinan hasil encode ulang, dengan pilihan GPS/metadata perangkat di bawah. Tinjau jejak sebelum mengirim.")
                         ShareMode.AmanPlus ->
                             t("Checked clean copies with neutral file names.", "Salinan diperiksa dan nama file dinetralkan.")
                     },
@@ -921,25 +938,24 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 switchRow(
                     "hapus-gps", t("Strip GPS when sharing", "Bersihkan GPS saat berbagi"),
                     "bersihkan gps lokasi koordinat share aman hapus jejak",
-                    t("Safe mode only. Void always removes location.", "Khusus mode Aman. Void selalu menghapus lokasi."), s.stripGps,
+                    t("Safe JPEG copies can retain GPS when off; Void always removes it.", "Salinan JPEG Aman dapat mempertahankan GPS saat mati; Void selalu menghapusnya."), s.stripGps,
                 ) { v -> upd { it.copy(stripGps = v) } },
                 switchRow(
                     "hapus-exif", t("Strip device EXIF", "Bersihkan EXIF perangkat"),
                     "bersihkan exif perangkat kamera model share aman",
-                    t("Phone/camera model and capture data.", "Model HP/kamera dan data pengambilan."), s.stripDeviceExif,
+                    t("Safe JPEG copies can retain device and capture data when off.", "Salinan JPEG Aman dapat mempertahankan data perangkat dan pengambilan saat mati."), s.stripDeviceExif,
                 ) { v -> upd { it.copy(stripDeviceExif = v) } },
-                switchRow(
-                    "hapus-xmp", t("Strip XMP/IPTC", "Bersihkan XMP/IPTC"),
-                    "bersihkan xmp iptc metadata share aman",
-                    t("Re-encoded Safe/Void copies never carry XMP/IPTC.", "Salinan Aman/Void hasil encode ulang selalu tanpa XMP/IPTC."),
-                    s.stripXmpIptc,
-                ) { v -> upd { it.copy(stripXmpIptc = v) } },
-                switchRow(
-                    "hapus-label-ai", t("Strip AI/C2PA labels", "Bersihkan label AI/C2PA"),
-                    "bersihkan label ai c2pa provenance share aman",
-                    t("Re-encoded Safe/Void copies never carry AI/C2PA labels.", "Salinan Aman/Void hasil encode ulang selalu tanpa label AI/C2PA."),
-                    s.stripAiLabel,
-                ) { v -> upd { it.copy(stripAiLabel = v) } },
+                RowDef(
+                    "metadata-tetap", t("Other metadata", "Metadata lain"),
+                    "metadata xmp iptc ai c2pa provenance",
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
+                        RowTitle(
+                            t("Other metadata", "Metadata lain"),
+                            t("Safe and Void copies always discard embedded XMP, IPTC and C2PA metadata. Visible watermarks stay.", "Salinan Aman dan Void selalu membuang metadata XMP, IPTC dan C2PA. Watermark pada gambar tetap ada."),
+                        )
+                    }
+                },
                 switchRow(
                     "nama-netral", t("Neutral file name", "Nama file netral"),
                     "nama file netral rename share aman",
@@ -963,6 +979,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     range = 40f..100f,
                     steps = 11,
                     format = { "${it.roundToInt()}%" },
+                    enabled = s.amanPlusFormat != ShareFormat.Png,
                     onPreview = { v -> updPreview { it.copy(amanPlusQuality = v.roundToInt()) } },
                     onCommit = { v -> upd { it.copy(amanPlusQuality = v.roundToInt()) } },
                 ),
@@ -970,7 +987,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     id = "amanplus-format",
                     title = t("Void format", "Format Void"),
                     keywords = "aman+ format jpeg webp png konversi",
-                    desc = null,
+                    desc = t("PNG is lossless; quality affects JPEG and WebP.", "PNG tanpa kehilangan kualitas; pengaturan kualitas berlaku untuk JPEG dan WebP."),
                     options = ShareFormat.entries.map { it to it.label },
                     selected = s.amanPlusFormat,
                     onSelect = { v -> upd { it.copy(amanPlusFormat = v) } },
@@ -1045,6 +1062,16 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     t("Show rule-based collections in You.", "Tampilkan koleksi berbasis aturan di You."),
                     s.showSmartAlbums,
                 ) { v -> upd { it.copy(showSmartAlbums = v) } },
+                switchRow(
+                    "stack-bursts", t("Stack bursts", "Kelompokkan burst"),
+                    "burst sequence photo stack foto beruntun tumpuk",
+                    t("Group burst photos in supported Moments views.", "Kelompokkan foto beruntun pada tampilan Momen yang mendukungnya."), s.stackBursts,
+                ) { v -> upd { it.copy(stackBursts = v) } },
+                switchRow(
+                    "stack-similar", t("Stack similar photos", "Kelompokkan foto serupa"),
+                    "similar photo stack duplicate tampilan foto serupa tumpuk",
+                    t("Group recent similar photos in supported Moments views. No photos are deleted.", "Kelompokkan foto terbaru yang serupa pada tampilan Momen yang mendukungnya. Tidak menghapus foto."), s.stackSimilarPhotos,
+                ) { v -> upd { it.copy(stackSimilarPhotos = v) } },
                 switchRow(
                     "pinch-bulan", t("Pinch-out groups by month", "Pinch-out mengelompokkan per bulan"),
                     "pinch out cubit bulan kelompok zoom grid",
@@ -1196,24 +1223,30 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         minHeight = rowMinHeight,
                         onClick = {
                             scope.launch {
-                                withContext(Dispatchers.IO) {
-                                    runCatching {
+                                val cleared = withContext(Dispatchers.IO) {
+                                    try {
                                         val loader = SingletonImageLoader.get(context)
                                         loader.memoryCache?.clear()
                                         loader.diskCache?.clear()
+                                        true
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        false
                                     }
                                 }
                                 cacheRefresh++
-                                status = t("Thumbnail cache cleared.", "Cache thumbnail dibersihkan.")
+                                status = if (cleared) t("Thumbnail cache cleared.", "Cache thumbnail dibersihkan.")
+                                else t("Couldn't clear the entire cache. Try again.", "Cache tidak dapat dibersihkan seluruhnya. Coba lagi.")
                             }
                         },
                     )
                 },
                 choiceRow(
                     id = "batas-cache",
-                    title = t("Thumbnail cache limit", "Batas cache thumbnail"),
+                    title = t("Disk cache limit", "Batas cache disk"),
                     keywords = "batas cache thumbnail ukuran mb gb limit disk",
-                    desc = t("Applies after reopening Raya.", "Berlaku setelah Raya dibuka ulang."),
+                    desc = t("Applies on the next app process start. Local gallery thumbnails mainly use memory cache.", "Berlaku saat proses aplikasi dimulai lagi. Thumbnail galeri lokal terutama memakai cache memori."),
                     options = listOf(64, 128, 256, 384, 512, 1024, 2048).map { mb ->
                         mb to if (mb >= 1024) "${mb / 1024} GB" else "$mb MB"
                     },
@@ -1477,195 +1510,200 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
 
     val openSection = sections.firstOrNull { it.id == openSectionId }
     val subpage = openSection != null && !searching
-    Column(Modifier.fillMaxSize()) {
-        // Kepala + pencarian tetap terlihat saat daftar digeser.
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 16.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BackHandler(enabled = searching) { query = "" }
-            BackHandler(enabled = openSection != null && !searching && !startInAbout) {
-                openSectionId = null
-            }
-            IconButton(
-                onClick = {
-                    when {
-                        searching -> query = ""
-                        openSection != null && !startInAbout -> openSectionId = null
-                        else -> onBack()
-                    }
-                },
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
+            // Kepala + pencarian tetap terlihat saat daftar digeser.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, end = 16.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                RayaIcon(R.drawable.ic_arrow_back, contentDescription = t("Back", "Kembali"))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    if (openSection != null && !searching) {
-                        openSection.title
-                    } else {
-                        t("Settings", "Pengaturan")
+                BackHandler(enabled = searching) { query = "" }
+                BackHandler(enabled = openSection != null && !searching && !startInAbout) {
+                    openSectionId = null
+                }
+                IconButton(
+                    onClick = {
+                        when {
+                            searching -> query = ""
+                            openSection != null && !startInAbout -> openSectionId = null
+                            else -> onBack()
+                        }
                     },
-                    modifier = Modifier.semantics { heading() },
-                    style = if (subpage) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (subpage && openSection?.onReset != null) {
-                IconButton(onClick = { resetSectionId = openSection.id }) {
-                    RayaIcon(R.drawable.ic_history, t("Reset this section", "Atur ulang bagian ini"))
+                ) {
+                    RayaIcon(R.drawable.ic_arrow_back, contentDescription = t("Back", "Kembali"))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (openSection != null && !searching) {
+                            openSection.title
+                        } else {
+                            t("Settings", "Pengaturan")
+                        },
+                        modifier = Modifier.semantics { heading() },
+                        style = if (subpage) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (subpage && openSection?.onReset != null) {
+                    IconButton(onClick = { resetSectionId = openSection.id }) {
+                        RayaIcon(R.drawable.ic_history, t("Reset this section", "Atur ulang bagian ini"))
+                    }
                 }
             }
-        }
-        if (!subpage) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                placeholder = { Text(t("Search settings…", "Cari pengaturan…")) },
-                leadingIcon = { RayaIcon(R.drawable.ic_search, contentDescription = null) },
-                trailingIcon = if (query.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { query = "" }) {
-                            RayaIcon(R.drawable.ic_close, t("Clear settings search", "Hapus pencarian pengaturan"))
+            if (!subpage) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    placeholder = { Text(t("Search settings…", "Cari pengaturan…")) },
+                    leadingIcon = { RayaIcon(R.drawable.ic_search, contentDescription = null) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { query = "" }) {
+                                RayaIcon(R.drawable.ic_close, t("Clear settings search", "Hapus pencarian pengaturan"))
+                            }
+                        }
+                    } else null,
+                    singleLine = true,
+                    shape = RoundedCornerShape(Bloom.toolRadius),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                )
+            }
+            status?.let { message ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Row(
+                        Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            message,
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        IconButton(onClick = { status = null }) {
+                            RayaIcon(
+                                R.drawable.ic_close,
+                                contentDescription = t("Close message", "Tutup pesan"),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
                         }
                     }
-                } else null,
-                singleLine = true,
-                shape = RoundedCornerShape(Bloom.toolRadius),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            )
-        }
-        status?.let { message ->
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+                }
+            }
+
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 14.dp, bottom = 40.dp),
+                verticalArrangement = Arrangement.spacedBy(if (searching) Bloom.step else if (subpage) 0.dp else Bloom.fine),
             ) {
-                Row(
-                    Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        message,
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    IconButton(onClick = { status = null }) {
-                        RayaIcon(
-                            R.drawable.ic_close,
-                            contentDescription = t("Close message", "Tutup pesan"),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                if (searching) {
+                    item(key = "hasil-cari") {
+                        Text(
+                            if (matchCount == 0) {
+                                t(
+                                    "No settings match \u201c${query.trim()}\u201d.",
+                                    "Tidak ada pengaturan yang cocok dengan \u201c${query.trim()}\u201d.",
+                                )
+                            } else {
+                                t(
+                                    "$matchCount matching settings",
+                                    "$matchCount pengaturan cocok",
+                                )
+                            },
+                            Modifier.padding(horizontal = 20.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
                         )
+                    }
+                    if (matchCount == 0) {
+                        item(key = "cari-kosong") {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 32.dp, vertical = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                FlowerMotif(Modifier.size(56.dp), alpha = 0.85f)
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    t("Try another word, e.g. \u201cgps\u201d, \u201czoom\u201d, or \u201ccache\u201d.", "Coba kata lain, misalnya \u201cgps\u201d, \u201czoom\u201d, atau \u201ccache\u201d."),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                NativeIconAction(
+                                    R.drawable.ic_close, t("Clear search", "Hapus pencarian"),
+                                    onClick = { query = "" }, tonal = true,
+                                )
+                            }
+                        }
+                    }
+                    items(visibleSections, key = { it.id }) { section ->
+                        SectionCard(
+                            section = section,
+                            showReset = false,
+                            onResetClick = { resetSectionId = section.id },
+                        )
+                    }
+                } else if (openSection == null) {
+                    items(sections, key = { it.id }) { section ->
+                        CategoryCard(section = section) { openSectionId = section.id }
+                    }
+                } else {
+                    settingGroups(openSection).forEachIndexed { index, group ->
+                        if (group.first != null && group.second.isNotEmpty()) {
+                            item(key = "group-title-${openSection.id}-$index") {
+                                Text(
+                                    group.first.orEmpty(), Modifier.padding(horizontal = 20.dp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (openSection.id == "tampilan") {
+                            val albumGrid = group.second.any { it.id == "kolom-album" }
+                            val timelineGrid = group.second.any { it.id == "kolom-timeline" }
+                            if (albumGrid || timelineGrid) {
+                                item(key = if (albumGrid) "album-grid-preview" else "timeline-grid-preview") {
+                                    SettingsGridPreview(
+                                        s = s, columns = if (albumGrid) s.albumColumns else effColumns,
+                                        themeMode = effTheme, accentMode = effAccent, album = albumGrid,
+                                        grouping = galleryDateGrouping(
+                                            prefs.sortMode == SortMode.TanggalBaru || prefs.sortMode == SortMode.TanggalLama,
+                                            prefs.timelineGrouping, s.dateHeader, effColumns, s.groupByMonthPinchOut,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                        itemsIndexed(group.second, key = { _, row -> "${openSection.id}-${row.id}" }) { rowIndex, row ->
+                            Column(Modifier.fillMaxWidth().padding(horizontal = Bloom.fine)) {
+                                if (rowIndex > 0) HorizontalDivider(Modifier.padding(horizontal = Bloom.gutter),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .56f))
+                                row.content()
+                            }
+                        }
                     }
                 }
             }
         }
 
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 14.dp, bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(if (!subpage && !searching) Bloom.fine else Bloom.step),
-        ) {
-            if (searching) {
-                item(key = "hasil-cari") {
-                    Text(
-                        if (matchCount == 0) {
-                            t(
-                                "No settings match \u201c${query.trim()}\u201d.",
-                                "Tidak ada pengaturan yang cocok dengan \u201c${query.trim()}\u201d.",
-                            )
-                        } else {
-                            t(
-                                "$matchCount matching settings",
-                                "$matchCount pengaturan cocok",
-                            )
-                        },
-                        Modifier.padding(horizontal = 20.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                if (matchCount == 0) {
-                    item(key = "cari-kosong") {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 32.dp, vertical = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            FlowerMotif(Modifier.size(56.dp), alpha = 0.85f)
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                t("Try another word, e.g. \u201cgps\u201d, \u201czoom\u201d, or \u201ccache\u201d.", "Coba kata lain, misalnya \u201cgps\u201d, \u201czoom\u201d, atau \u201ccache\u201d."),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            NativeIconAction(
-                                R.drawable.ic_close, t("Clear search", "Hapus pencarian"),
-                                onClick = { query = "" }, tonal = true,
-                            )
-                        }
-                    }
-                }
-                items(visibleSections, key = { it.id }) { section ->
-                    SectionCard(
-                        section = section,
-                        showReset = false,
-                        onResetClick = { resetSectionId = section.id },
-                    )
-                }
-            } else if (openSection == null) {
-                items(sections, key = { it.id }) { section ->
-                    CategoryCard(section = section) { openSectionId = section.id }
-                }
-            } else {
-                settingGroups(openSection).forEachIndexed { index, group ->
-                    if (group.first != null && group.second.isNotEmpty()) {
-                        item(key = "group-title-${openSection.id}-$index") {
-                            Text(
-                                group.first.orEmpty(), Modifier.padding(horizontal = 20.dp),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    if (openSection.id == "tampilan") {
-                        val albumGrid = group.second.any { it.id == "kolom-album" }
-                        val timelineGrid = group.second.any { it.id == "kolom-timeline" }
-                        if (albumGrid || timelineGrid) {
-                            item(key = if (albumGrid) "album-grid-preview" else "timeline-grid-preview") {
-                                SettingsGridPreview(
-                                    s = s, columns = if (albumGrid) s.albumColumns else effColumns,
-                                    themeMode = effTheme, accentMode = effAccent, album = albumGrid,
-                                    grouping = galleryDateGrouping(
-                                        prefs.sortMode == SortMode.TanggalBaru || prefs.sortMode == SortMode.TanggalLama,
-                                        prefs.timelineGrouping, s.dateHeader, effColumns, s.groupByMonthPinchOut,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                    if (group.second.isNotEmpty()) {
-                        item(key = "group-rows-${openSection.id}-$index") {
-                            SettingsGroupRows(group.second)
-                        }
-                    }
-                }
-            }
-        }
     }
 
     if (reorderNavigation) BottomBarOrderDialog(
@@ -1775,17 +1813,6 @@ private fun settingGroups(section: SectionDef): List<Pair<String?, List<RowDef>>
         groups.getOrPut(group) { mutableListOf() }.add(row)
     }
     return groups.map { (name, rows) -> name to rows }
-}
-
-@Composable
-private fun SettingsGroupRows(rows: List<RowDef>) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = Bloom.fine)) {
-        rows.forEachIndexed { index, row ->
-            if (index != 0) HorizontalDivider(Modifier.padding(horizontal = Bloom.gutter),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .56f))
-            key(row.id) { row.content() }
-        }
-    }
 }
 
 /** Category index is one list, not nested cards. */

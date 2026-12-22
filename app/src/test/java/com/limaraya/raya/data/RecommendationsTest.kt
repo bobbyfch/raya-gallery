@@ -66,6 +66,21 @@ class RecommendationsTest {
     }
 
     @Test
+    fun recommendationsFavorQuickBrowsingAndRespectExistingAccessibility() {
+        val large = DeviceProfile(12.0, 120f, 1200, 80.0)
+        val current = RayaSettings(autoplayVideo = true, largeTouchTargets = true)
+        val rec = recommendedSettings(current, large)
+        assertFalse(rec.autoplayVideo)
+        assertFalse(rec.gifGridAutoplay)
+        assertTrue(rec.largeTouchTargets)
+        assertFalse(rec.stackSimilarPhotos)
+        assertEquals(2, recommendedMomentColumns(current, large))
+        assertEquals(3, recommendedMomentColumns(RayaSettings(), large))
+        assertEquals(2, recommendedMomentColumns(RayaSettings(), large.copy(screenWidthDp = 320)))
+        assertEquals(2, recommendedMomentColumns(RayaSettings(), large.copy(touchExploration = true)))
+    }
+
+    @Test
     fun compressionAdviceUsesAvailableStorageWithoutPromisingOutputBytes() {
         assertEquals(null, suggestedCompression(200L * 1024, 10.0))
         assertEquals(null, suggestedCompression(null, .5))

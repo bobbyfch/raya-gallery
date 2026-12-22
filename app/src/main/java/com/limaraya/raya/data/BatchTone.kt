@@ -18,6 +18,7 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.UUID
 import kotlin.math.sqrt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +37,7 @@ internal object BatchToneClipboard {
 
 internal const val TONE_BATCH_LIMIT = 24
 
-internal enum class ToneFailure { Unavailable, Unsupported, Save }
+internal enum class ToneFailure { Unavailable, Unsupported, Memory, Save }
 
 internal data class ToneBatchSummary(
     val total: Int,
@@ -88,6 +89,12 @@ internal suspend fun saveToneCopy(context: Context, sourceUri: Uri, tone: EditAd
                 val size = compressionDimensions(info.size.width, info.size.height, limit)
                 decoder.setTargetSize(size.width, size.height)
             }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: OutOfMemoryError) {
+            return@withContext ToneFailure.Memory
+        } catch (_: IllegalStateException) {
+            return@withContext ToneFailure.Unsupported
         } catch (_: SecurityException) {
             return@withContext ToneFailure.Unavailable
         } catch (_: FileNotFoundException) {
@@ -158,6 +165,12 @@ internal suspend fun saveToneCopy(context: Context, sourceUri: Uri, tone: EditAd
                 put(MediaColumns.IS_PENDING, 0)
             }, null, null) == 1
             if (committed) null else ToneFailure.Save
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: OutOfMemoryError) {
+            ToneFailure.Memory
+        } catch (_: IllegalStateException) {
+            ToneFailure.Save
         } catch (_: IOException) {
             ToneFailure.Save
         } catch (_: SecurityException) {

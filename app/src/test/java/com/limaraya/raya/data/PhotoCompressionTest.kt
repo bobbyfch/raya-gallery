@@ -41,6 +41,16 @@ class PhotoCompressionTest {
         assertTrue(dimensions.width in 2800..2900)
     }
 
+    @Test fun lowerRamDevicesReduceDecodeBudgetBeforeAllocation() {
+        assertEquals(4_194_304L, compressionPixelBudget(64L * 1024 * 1024))
+        assertEquals(8_000_000L, compressionPixelBudget(256L * 1024 * 1024))
+        assertEquals(1L, compressionPixelBudget(0L))
+        val budget = compressionPixelBudget(64L * 1024 * 1024)
+        val dimensions = compressionDimensions(8192, 8192, 4096, budget)
+        assertEquals(CompressionDimensions(2048, 2048), dimensions)
+        assertTrue(dimensions.width.toLong() * dimensions.height <= budget)
+    }
+
     @Test fun extremePanoramaRemainsNonzeroAndBounded() {
         assertEquals(CompressionDimensions(10, 1), compressionDimensions(Int.MAX_VALUE, 1, 4096, 10))
         assertEquals(CompressionDimensions(1, 10), compressionDimensions(1, Int.MAX_VALUE, 4096, 10))

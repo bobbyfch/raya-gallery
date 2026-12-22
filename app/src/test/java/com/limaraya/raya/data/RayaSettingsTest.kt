@@ -78,6 +78,25 @@ class RayaSettingsTest {
     }
 
     @Test
+    fun autoplayRequiresAnExplicitNewOptIn() {
+        assertFalse(RayaSettings.fromMap(mapOf("autoplayVideo" to "true")).autoplayVideo)
+        assertFalse(RayaSettings.fromMap(mapOf("autoplayVideoEnabledV2" to "invalid")).autoplayVideo)
+        val enabled = RayaSettings(autoplayVideo = true)
+        assertTrue(RayaSettings.deserialize(enabled.serialize()).autoplayVideo)
+        assertTrue(RayaSettings.parseExport(enabled.toJson())!!.settings.autoplayVideo)
+        assertFalse(enabled.resetSection(SettingsSection.Viewer).autoplayVideo)
+    }
+
+    @Test
+    fun stackSettingsResetWithOrganize() {
+        val settings = RayaSettings(stackBursts = true, stackSimilarPhotos = true)
+        assertTrue(settings.resetSection(SettingsSection.Tampilan).stackBursts)
+        val reset = settings.resetSection(SettingsSection.Organisasi)
+        assertFalse(reset.stackBursts)
+        assertFalse(reset.stackSimilarPhotos)
+    }
+
+    @Test
     fun `deserialize kosong atau rusak kembali ke bawaan`() {
         assertEquals(RayaSettings(), RayaSettings.deserialize(null))
         assertEquals(RayaSettings(), RayaSettings.deserialize(""))

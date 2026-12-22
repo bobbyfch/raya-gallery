@@ -122,6 +122,11 @@ enum class SelectionActionId {
 internal fun selectionActionSlots(widthDp: Float, fontScale: Float): Int =
     ((widthDp - 150f - (fontScale - 1f).coerceAtLeast(0f) * 42f) / 52f).toInt().coerceIn(1, 4)
 
+/** Action tiles are only 52dp wide. Keep their full accessible names when
+ * visible labels would be truncated on narrow windows or scaled fonts. */
+internal fun showSelectionActionLabels(widthDp: Float, fontScale: Float): Boolean =
+    widthDp >= 360f && fontScale <= 1.15f
+
 internal fun SelectionActionId.isOverflowOnly(): Boolean =
     this == SelectionActionId.Bandingkan || this == SelectionActionId.PindahSalin || this == SelectionActionId.BersihkanMetadata || this == SelectionActionId.Tags || this == SelectionActionId.BatchFileEdit
 

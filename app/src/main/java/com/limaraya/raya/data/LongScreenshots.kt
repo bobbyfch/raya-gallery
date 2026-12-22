@@ -43,7 +43,8 @@ internal object LongScreenshots {
                 LongShotFrame(bitmap.width,bitmap.height,pixels).crop(trim)
             }finally{bitmap.recycle()}
             sizes+=checkNotNull(original)
-            previous?.let { matches+=findLongShotOverlap(it,frame) }
+            val job = coroutineContext
+            previous?.let { matches += findLongShotOverlap(it, frame) { job.ensureActive() } }
             previous=frame
         }
         LongShotAnalysis(sizes,matches)

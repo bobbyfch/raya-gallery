@@ -233,6 +233,10 @@ fun CompressPhotoDialog(
                         t("Target not reached", "Target belum tercapai"),
                         formatSize(outcome.outputBytes) + " · " + t("No copy saved. Reduce the edge or raise the target.", "Salinan tidak disimpan. Kecilkan sisi atau naikkan target."),
                     )
+                    CompressionResult.Memory -> CompressionOutcome(
+                        t("Not enough memory", "Memori tidak cukup"),
+                        t("Choose a smaller size and retry.", "Pilih ukuran lebih kecil lalu coba lagi."),
+                    )
                     CompressionResult.Unsupported -> CompressionOutcome(
                         t("Couldn't compress", "Tidak bisa dikompres"),
                         t("This format or animation isn't supported.", "Format atau animasi ini tidak didukung."),

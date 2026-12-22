@@ -223,7 +223,7 @@ data class RayaSettings(
     val showFilmstrip: Boolean = true,
     val infoPanelDefault: Boolean = false,
     val maxZoom: Float = 6f,
-    val autoplayVideo: Boolean = true,
+    val autoplayVideo: Boolean = false,
     val gifAutoplay: Boolean = true,
     val gifGridAutoplay: Boolean = false,
     val updateChannel: UpdateChannel = UpdateChannel.ReleaseCandidate,
@@ -301,7 +301,7 @@ data class RayaSettings(
         "showFilmstrip" to showFilmstrip.toString(),
         "infoPanelDefault" to infoPanelDefault.toString(),
         "maxZoom" to maxZoom.toString(),
-        "autoplayVideo" to autoplayVideo.toString(),
+        "autoplayVideoEnabledV2" to autoplayVideo.toString(),
         "gifAutoplay" to gifAutoplay.toString(),
         "gifGridAutoplay" to gifGridAutoplay.toString(),
         "updateChannel" to updateChannel.name,
@@ -408,7 +408,8 @@ data class RayaSettings(
                 showFilmstrip = b("showFilmstrip", d.showFilmstrip),
                 infoPanelDefault = b("infoPanelDefault", d.infoPanelDefault),
                 maxZoom = f("maxZoom", d.maxZoom).coerceIn(2f, 12f),
-                autoplayVideo = b("autoplayVideo", d.autoplayVideo),
+                // The old key was a no-op with a true default. Opt-in again to prevent surprise playback.
+                autoplayVideo = b("autoplayVideoEnabledV2", d.autoplayVideo),
                 gifAutoplay = b("gifAutoplay", d.gifAutoplay),
                 gifGridAutoplay = b("gifGridAutoplay", d.gifGridAutoplay),
                 updateChannel = e("updateChannel", d.updateChannel, UpdateChannel.entries.toTypedArray()),
@@ -608,7 +609,7 @@ internal object FlatJson {
 enum class SettingsSection(val keys: Set<String>) {
     Tampilan(
                 setOf(
-            "language", "albumColumns", "thumbCornerDp", "thumbSpacingDp", "dateHeader", "stackBursts", "stackSimilarPhotos", "gridLayout",
+            "language", "albumColumns", "thumbCornerDp", "thumbSpacingDp", "dateHeader", "gridLayout",
             "badgeDuration", "badgeGps", "badgeAi", "badgeFavorite", "badgeFormat",
             "bottomBarLabels", "bottomBarOrder", "showMotif", "fontScale", "fontMode", "customAccentArgb",
             "highContrast", "largeTouchTargets",
@@ -622,7 +623,7 @@ enum class SettingsSection(val keys: Set<String>) {
     ),
     Viewer(
                 setOf(
-            "showFilmstrip", "infoPanelDefault", "maxZoom", "autoplayVideo", "gifAutoplay", "gifGridAutoplay", "loopVideo",
+            "showFilmstrip", "infoPanelDefault", "maxZoom", "autoplayVideoEnabledV2", "gifAutoplay", "gifGridAutoplay", "loopVideo",
             "muteVideoStart", "autoPip", "seekStepSeconds", "gestureVolume",
             "gestureBrightness", "keepScreenOnVideo", "photoHdr", "smartEditorSuggestions",
         ),
@@ -637,7 +638,7 @@ enum class SettingsSection(val keys: Set<String>) {
     ),
     Organisasi(
                 setOf(
-            "showSmartAlbums",
+            "showSmartAlbums", "stackBursts", "stackSimilarPhotos",
             "groupByMonthPinchOut", "saveSearchHistory", "fuzzySearch",
         ),
     ),
@@ -739,12 +740,30 @@ class PrefsStore(private val context: Context) {
         }
     }
 
+    suspend fun updateFavorites(block: (Set<String>) -> Set<String>) {
+        context.dataStore.edit { p -> p[Keys.favorites] = block(p[Keys.favorites].orEmpty()) }
+    }
+
     suspend fun setFavorites(ids: Set<String>) {
         context.dataStore.edit { it[Keys.favorites] = ids }
     }
 
+    suspend fun updatePinned(block: (Set<Long>) -> Set<Long>) {
+        context.dataStore.edit { p ->
+            val current = p[Keys.pinned].orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+            p[Keys.pinned] = block(current).map(Long::toString).toSet()
+        }
+    }
+
     suspend fun setPinned(buckets: Set<Long>) {
         context.dataStore.edit { it[Keys.pinned] = buckets.map(Long::toString).toSet() }
+    }
+
+    suspend fun updateHidden(block: (Set<Long>) -> Set<Long>) {
+        context.dataStore.edit { p ->
+            val current = p[Keys.hidden].orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+            p[Keys.hidden] = block(current).map(Long::toString).toSet()
+        }
     }
 
     suspend fun setHidden(buckets: Set<Long>) {
@@ -801,13 +820,14 @@ class PrefsStore(private val context: Context) {
      * diterapkan ke nilai tersimpan paling akhir.
      */
     suspend fun updateSettings(block: (RayaSettings) -> RayaSettings) {
-        var next: RayaSettings? = null
+        var cacheChanged = false
         context.dataStore.edit { p ->
-            val updated = block(RayaSettings.deserialize(p[Keys.settings]))
-            next = updated
-            p[Keys.settings] = updated.serialize()
+            val current = RayaSettings.deserialize(p[Keys.settings])
+            val updated = block(current)
+            cacheChanged = current.thumbCacheLimitMb != updated.thumbCacheLimitMb
+            if (updated != current) p[Keys.settings] = updated.serialize()
         }
-        next?.let { mirrorCacheLimit(it) }
+        if (cacheChanged) mirrorCacheLimit(RayaSettings.deserialize(context.dataStore.data.first()[Keys.settings]))
     }
 
     private fun mirrorCacheLimit(settings: RayaSettings) {
@@ -815,6 +835,10 @@ class PrefsStore(private val context: Context) {
             .edit()
             .putInt("thumb_cache_limit_mb", settings.thumbCacheLimitMb)
             .apply()
+    }
+
+    suspend fun updateArchived(block: (Set<String>) -> Set<String>) {
+        context.dataStore.edit { p -> p[Keys.archived] = block(p[Keys.archived].orEmpty()) }
     }
 
     suspend fun setArchived(ids: Set<String>) {

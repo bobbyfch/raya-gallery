@@ -3,6 +3,8 @@ package com.limaraya.raya.feature.video
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.annotation.OptIn
@@ -17,6 +19,7 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
@@ -36,6 +39,31 @@ internal fun boundedVideoTrim(durationMs: Long, startMs: Long, endMs: Long, star
     } else {
         val start = startMs.coerceIn(0, durationMs - minimum)
         VideoTrim(start, endMs.coerceIn(start + minimum, durationMs))
+    }
+}
+
+/** Validate the staged container, not an encoder callback that can omit unknown MIME fields. */
+internal fun validVideoEditTracks(mimeTypes: List<String>, removeAudio: Boolean): Boolean =
+    mimeTypes.any { it.startsWith("video/") } && (!removeAudio || mimeTypes.none { it.startsWith("audio/") })
+
+private suspend fun verifyVideoEditTracks(staged: File, removeAudio: Boolean): Boolean = withContext(Dispatchers.IO) {
+    ensureActive()
+    val extractor = MediaExtractor()
+    try {
+        extractor.setDataSource(staged.absolutePath)
+        val tracks = (0 until extractor.trackCount).map { index ->
+            extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME).orEmpty()
+        }
+        ensureActive()
+        validVideoEditTracks(tracks, removeAudio)
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: IOException) {
+        false
+    } catch (_: RuntimeException) {
+        false
+    } finally {
+        runCatching { extractor.release() }
     }
 }
 
@@ -59,7 +87,9 @@ internal suspend fun saveVideoEdit(
     if (boundedVideoTrim(inputDurationMs, trim.startMs, trim.endMs, true) != trim) return VideoEditResult.InvalidRange
     val staged = File(context.cacheDir, "raya-video-${UUID.randomUUID()}.mp4")
     return try {
-        transformVideo(context, source, inputDurationMs, trim, removeAudio, staged) ?: publishVideo(context, staged)
+        transformVideo(context, source, inputDurationMs, trim, removeAudio, staged)
+            ?: if (verifyVideoEditTracks(staged, removeAudio)) publishVideo(context, staged)
+            else VideoEditResult.Unsupported
     } finally {
         withContext(NonCancellable + Dispatchers.IO) { staged.delete() }
     }
@@ -109,13 +139,19 @@ private suspend fun transformVideo(
                 active.start(edited, destination.absolutePath)
             }
         }
+    } catch (cancel: CancellationException) {
+        throw cancel
     } catch (_: SecurityException) {
         VideoEditResult.Unavailable
     } catch (_: IllegalArgumentException) {
         VideoEditResult.Unsupported
+    } catch (_: IllegalStateException) {
+        VideoEditResult.Unsupported
+    } catch (_: IOException) {
+        VideoEditResult.SaveFailed
     } finally {
         // Use Transformer's application Looper even during cancellation.
-        if (!completed) transformer?.cancel()
+        if (!completed) runCatching { transformer?.cancel() }
     }
 }
 
@@ -156,6 +192,10 @@ internal suspend fun publishVideo(context: Context, staged: File, namePrefix: St
             values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             published = resolver.update(target, values, null, null) == 1
             if (published) VideoEditResult.Saved(target) else VideoEditResult.SaveFailed
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: IllegalStateException) {
+            VideoEditResult.SaveFailed
         } catch (_: IOException) {
             VideoEditResult.SaveFailed
         } catch (_: SecurityException) {

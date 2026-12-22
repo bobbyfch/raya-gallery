@@ -112,6 +112,7 @@ internal fun BatchToneDialog(
                             Text(when (reason) {
                                 ToneFailure.Unavailable -> t("$count unavailable", "$count tidak bisa diakses")
                                 ToneFailure.Unsupported -> t("$count unsupported or animated", "$count format tidak didukung atau animasi")
+                                ToneFailure.Memory -> t("$count not enough memory", "$count gagal karena memori kurang")
                                 ToneFailure.Save -> t("$count couldn't be saved", "$count gagal disimpan")
                             })
                         }

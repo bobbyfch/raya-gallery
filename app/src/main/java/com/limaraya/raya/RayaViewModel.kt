@@ -107,18 +107,18 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleArchived(item: MediaItem) {
         viewModelScope.launch {
-            val current = prefs.value.archived
-            prefsStore.setArchived(
-                if (item.key in current) current - item.key else current + item.key,
-            )
+            prefsStore.updateArchived { current ->
+                if (item.key in current) current - item.key else current + item.key
+            }
         }
     }
 
     fun setArchivedFor(items: List<MediaItem>, archived: Boolean) {
         viewModelScope.launch {
-            val current = prefs.value.archived
-            val keys = items.map { it.key }.toSet()
-            prefsStore.setArchived(if (archived) current + keys else current - keys)
+            val keys = items.mapTo(HashSet()) { it.key }
+            prefsStore.updateArchived { current ->
+                if (archived) current + keys else current - keys
+            }
         }
     }
 
@@ -448,36 +448,34 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     // --- Preferensi ---
     fun toggleFavorite(item: MediaItem) {
         viewModelScope.launch {
-            val current = prefs.value.favorites
-            prefsStore.setFavorites(
-                if (item.key in current) current - item.key else current + item.key,
-            )
+            prefsStore.updateFavorites { current ->
+                if (item.key in current) current - item.key else current + item.key
+            }
         }
     }
 
     fun setFavoritesFor(items: List<MediaItem>, favorite: Boolean) {
         viewModelScope.launch {
-            val current = prefs.value.favorites
-            val keys = items.map { it.key }.toSet()
-            prefsStore.setFavorites(if (favorite) current + keys else current - keys)
+            val keys = items.mapTo(HashSet()) { it.key }
+            prefsStore.updateFavorites { current ->
+                if (favorite) current + keys else current - keys
+            }
         }
     }
 
     fun togglePinAlbum(bucketId: Long) {
         viewModelScope.launch {
-            val current = prefs.value.pinnedBuckets
-            prefsStore.setPinned(
-                if (bucketId in current) current - bucketId else current + bucketId,
-            )
+            prefsStore.updatePinned { current ->
+                if (bucketId in current) current - bucketId else current + bucketId
+            }
         }
     }
 
     fun toggleHideAlbum(bucketId: Long) {
         viewModelScope.launch {
-            val current = prefs.value.hiddenBuckets
-            prefsStore.setHidden(
-                if (bucketId in current) current - bucketId else current + bucketId,
-            )
+            prefsStore.updateHidden { current ->
+                if (bucketId in current) current - bucketId else current + bucketId
+            }
         }
     }
 

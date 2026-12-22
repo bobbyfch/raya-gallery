@@ -14,6 +14,7 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -21,6 +22,10 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 internal data class CompressionDimensions(val width: Int, val height: Int)
+
+/** ARGB decode gets at most one quarter of the heap, leaving room for encoders and UI. */
+internal fun compressionPixelBudget(heapBytes: Long): Long =
+    (heapBytes / 16L).coerceIn(1L, 8_000_000L)
 
 internal fun compressionDimensions(
     width: Int,
@@ -56,6 +61,7 @@ internal sealed interface CompressionResult {
     data class Saved(val uri: Uri, val sourceBytes: Long?, val outputBytes: Long) : CompressionResult
     data class NotSmaller(val sourceBytes: Long, val outputBytes: Long) : CompressionResult
     data class TargetMissed(val targetBytes: Long, val outputBytes: Long) : CompressionResult
+    data object Memory : CompressionResult
     data object Unsupported : CompressionResult
     data object Unavailable : CompressionResult
     data object SaveFailed : CompressionResult
@@ -89,6 +95,7 @@ internal object PhotoCompression {
                 context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
             }.getOrNull()?.takeIf { it > 0 }
         }
+        ensureActive()
         CompressionSource(uri, title?.takeIf { it.isNotBlank() } ?: "Photo", size)
     }
 
@@ -112,9 +119,16 @@ internal object PhotoCompression {
                 decoder.isMutableRequired = format == PhotoCompressionFormat.Jpeg
                 // Normalize to SDR/sRGB and bound the decoded allocation, not just the encoded bytes.
                 decoder.setTargetColorSpace(android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB))
-                val bounds = compressionDimensions(info.size.width, info.size.height, maxEdge)
+                val bounds = compressionDimensions(info.size.width, info.size.height, maxEdge,
+                    compressionPixelBudget(Runtime.getRuntime().maxMemory()))
                 decoder.setTargetSize(bounds.width, bounds.height)
             }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: OutOfMemoryError) {
+            return@withContext CompressionResult.Memory
+        } catch (_: IllegalStateException) {
+            return@withContext CompressionResult.Unsupported
         } catch (_: UnsupportedPhoto) {
             return@withContext CompressionResult.Unsupported
         } catch (_: SecurityException) {
@@ -173,18 +187,22 @@ internal object PhotoCompression {
             pending = destination
             val output = resolver.openOutputStream(destination, "w")
                 ?: return@withContext CompressionResult.SaveFailed
-            output.use { sink ->
+            val copiedBytes = output.use { sink ->
                 temp.inputStream().buffered().use { input ->
                     val buffer = ByteArray(64 * 1024)
+                    var written = 0L
                     while (true) {
                         ensureActive()
                         val count = input.read(buffer)
                         if (count < 0) break
                         sink.write(buffer, 0, count)
+                        written += count
                     }
+                    written
                 }
             }
             ensureActive()
+            if (copiedBytes != outputBytes) return@withContext CompressionResult.SaveFailed
             val committed = resolver.update(destination, ContentValues().apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
             }, null, null)
@@ -195,6 +213,12 @@ internal object PhotoCompression {
                 format.mimeType.substringAfter('/').uppercase(java.util.Locale.ROOT),
             )
             CompressionResult.Saved(destination, originalBytes, outputBytes)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: OutOfMemoryError) {
+            CompressionResult.Memory
+        } catch (_: IllegalStateException) {
+            CompressionResult.SaveFailed
         } catch (_: IOException) {
             CompressionResult.SaveFailed
         } catch (_: SecurityException) {

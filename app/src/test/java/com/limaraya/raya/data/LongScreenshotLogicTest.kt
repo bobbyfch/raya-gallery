@@ -25,6 +25,21 @@ class LongScreenshotLogicTest {
         val a=LongShotFrame(24,80,IntArray(24*80){row[it%24]})
         assertEquals(LongShotMatch(0,false),findLongShotOverlap(a,a))
     }
+    @Test fun staleOverlapWorkCanStopBeforeScanningEveryCandidate() {
+        val frame = LongShotFrame(96, 1000, IntArray(96 * 1000))
+        var checks = 0
+        var cancelled = false
+        try {
+            findLongShotOverlap(frame, frame) {
+                if (++checks == 3) throw java.util.concurrent.CancellationException()
+            }
+        } catch (_: java.util.concurrent.CancellationException) {
+            cancelled = true
+        }
+        assertTrue(cancelled)
+        assertEquals(3, checks)
+    }
+
     @Test fun outputUsesTrimAndOverlapWithContiguousSegments() {
         val sizes=List(2){LongShotSize(1000,2000)}
         val result=planLongShot(sizes,LongShotTrim(50,50),listOf(250))
