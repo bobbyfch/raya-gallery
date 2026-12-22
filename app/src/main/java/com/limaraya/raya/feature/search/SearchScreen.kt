@@ -176,10 +176,11 @@ fun SearchScreen(
     val generation = remember(requestItems, requestMeta, requestQuery, requestRevision, visibility, fuzzy) { Any() }
     val latestGeneration by rememberUpdatedState(generation)
     val facetRevision = remember(requestItems, requestMeta, visibility) { Any() }
-    val preparedFacets by produceState<PresentationSnapshot<FacetOptions>?>(null, facetRevision) {
+    val preparedFacets by produceState<PresentationSnapshot<FacetOptions>?>(null, facetRevision, showFilters) {
+        // The menu is the only consumer. Don't scan 100k rows just to open Search.
+        // A completed result stays valid until the source/privacy revision changes.
+        if (!showFilters || value?.currentFor(facetRevision) != null) return@produceState
         value = withContext(Dispatchers.Default) {
-            val pool = requestItems.filter { !it.trashed && it.key !in visibility.archived &&
-                (!visibility.hideHidden || it.bucketId !in visibility.hiddenBuckets) }
             val zone = ZoneId.systemDefault()
             val formats = linkedSetOf<String>()
             val tags = linkedSetOf<String>()
@@ -187,11 +188,16 @@ fun SearchScreen(
             val months = linkedSetOf<String>()
             val formatPattern = Regex("[A-Z0-9]{2,8}")
             val worker = coroutineContext
-            for ((index, item) in pool.withIndex()) {
+            val sourceByFolder = HashMap<Pair<String, String>, SearchMediaSource>()
+            for ((index, item) in requestItems.withIndex()) {
                 if (index % 256 == 0) worker.ensureActive()
+                if (item.trashed || item.key in visibility.archived ||
+                    (visibility.hideHidden && item.bucketId in visibility.hiddenBuckets)) continue
                 item.formatExt.takeIf { it.matches(formatPattern) }?.let(formats::add)
                 requestMeta[item.key]?.tags?.filter { it.none { c -> c == '"' || c.isISOControl() } }?.let(tags::addAll)
-                sources.add(searchMediaSource(item))
+                // Screenshot can be filename-derived, so only cache non-screenshot rows by folder.
+                sources.add(if (item.isScreenshot) SearchMediaSource.Screenshot else
+                    sourceByFolder.getOrPut(item.relativePath to item.bucketName) { searchMediaSource(item) })
                 if (item.sortTimeMs > 0 && months.size < 12) {
                     months.add(YearMonth.from(Instant.ofEpochMilli(item.sortTimeMs).atZone(zone)).toString())
                 }
@@ -355,6 +361,11 @@ fun SearchScreen(
                                     changeQuery(filter.toggle(query, term))
                                 },
                             )
+                        }
+                        if (facets == null) {
+                            Text(t("Loading folder filters…", "Memuat filter folder…"),
+                                Modifier.padding(horizontal = Bloom.gutter, vertical = Bloom.step),
+                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         facets?.let { options ->
                             fun choose(key: String, value: String) {

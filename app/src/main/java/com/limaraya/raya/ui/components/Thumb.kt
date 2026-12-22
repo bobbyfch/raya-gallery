@@ -31,6 +31,7 @@ import coil3.decode.BitmapFactoryDecoder
 import com.limaraya.raya.data.galleryImageModel
 import com.limaraya.raya.data.rawCacheSuffix
 import coil3.request.ImageRequest
+import coil3.request.CachePolicy
 import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Scale
@@ -90,7 +91,7 @@ fun MediaThumb(
     // must never be reused when the user turns animation off.
     val animationSuffix = if (item.isAnimated) (if (animate) "-animated" else "-still") else ""
     val revisionKey = item.thumbnailRevisionKey()
-    val request = remember(item.uri, revisionKey, item.rawCacheSuffix(), sizePx, item.isAnimated, animate) {
+    val request = remember(item.uri, item.id, revisionKey, item.rawCacheSuffix(), sizePx, item.isAnimated, animate) {
         ImageRequest.Builder(context)
             .data(item.galleryImageModel(sizePx.takeIf { it > 0 } ?: 320))
             // Do not extend the visible placeholder after decode completes.
@@ -114,9 +115,16 @@ fun MediaThumb(
                     precision(Precision.INEXACT)
                     val key = thumbMemoryCacheKey(item.uri, sizePx) + revisionKey + item.rawCacheSuffix()
                     memoryCacheKey(key + animationSuffix)
-                    if (animate) placeholderMemoryCacheKey(key + "-still")
+                    if (animate && item.id >= 0) placeholderMemoryCacheKey(key + "-still")
                 } else {
                     memoryCacheKeyExtra("raya-thumb-revision", revisionKey)
+                }
+            }
+            .apply {
+                if (item.id < 0) {
+                    // External URI grants are temporary; never reuse cached pixels from an old grant.
+                    memoryCachePolicy(CachePolicy.DISABLED)
+                    diskCachePolicy(CachePolicy.DISABLED)
                 }
             }
             .build()

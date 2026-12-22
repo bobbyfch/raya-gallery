@@ -52,6 +52,7 @@ import com.limaraya.raya.ui.components.motionSpec
 import com.limaraya.raya.data.t
 
 import android.app.Activity
+import android.widget.Toast
 import android.media.AudioManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -152,11 +153,13 @@ import com.limaraya.raya.data.galleryImageModel
 import com.limaraya.raya.data.rawCacheSuffix
 import coil3.gif.repeatCount
 import coil3.request.ImageRequest
+import coil3.request.CachePolicy
 import coil3.request.crossfade
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.DoubleTapAction
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.saveIncomingCopies
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.fullDateLabel
 import com.limaraya.raya.data.ZOOMED_THRESHOLD
@@ -222,6 +225,7 @@ fun ViewerScreen(
     }
     var showShare by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var savingExternal by remember { mutableStateOf(false) }
     var dismissOffset by remember { mutableFloatStateOf(0f) }
     var dismissReset by remember { mutableStateOf<Job?>(null) }
     val snapshotCurrent = items[pagerState.currentPage.coerceIn(0, items.lastIndex)]
@@ -229,8 +233,11 @@ fun ViewerScreen(
     // snapshot pager sendiri tetap untuk urutan halaman.
     val liveItems by vm.items.collectAsState()
     val liveTrashed by vm.trashed.collectAsState()
-    val current = remember(snapshotCurrent.key, liveItems, liveTrashed) {
-        liveItems.firstOrNull { it.key == snapshotCurrent.key }
+    val current = remember(snapshotCurrent, liveItems, liveTrashed) {
+        // Keep the external grant's read-only identity even if this URI also
+        // appears in MediaStore under broad gallery access.
+        if (snapshotCurrent.id < 0) snapshotCurrent
+        else liveItems.firstOrNull { it.key == snapshotCurrent.key }
             ?: liveTrashed.firstOrNull { it.key == snapshotCurrent.key }
             ?: snapshotCurrent
     }
@@ -292,7 +299,7 @@ fun ViewerScreen(
         val loader = coil3.SingletonImageLoader.get(preloadContext)
         for (index in listOf(pagerState.settledPage - 1, pagerState.settledPage + 1)) {
             val neighbor = items.getOrNull(index) ?: continue
-            if (neighbor.isVideo || neighbor.rawFormat != null) continue
+            if (neighbor.id < 0 || neighbor.isVideo || neighbor.rawFormat != null) continue
             loader.enqueue(
                 ImageRequest.Builder(preloadContext)
                     .data(neighbor.uri)
@@ -504,8 +511,8 @@ fun ViewerScreen(
                         hapticsEnabled = prefs.settings.haptics,
                         hapticIntensity = prefs.settings.hapticIntensity,
                         doubleTapFavorite =
-                            prefs.settings.doubleTapAction == DoubleTapAction.Favorit,
-                        onDoubleTapFavorite = { vm.toggleFavorite(item) },
+                            item.id >= 0 && prefs.settings.doubleTapAction == DoubleTapAction.Favorit,
+                        onDoubleTapFavorite = { if (item.id >= 0) vm.toggleFavorite(item) },
                         onTap = { chromeVisible = !chromeVisible },
                         onZoomChange = { if (isCurrent) zoomed = it },
                         onSwipeUp = { showInfo = true },
@@ -620,7 +627,7 @@ fun ViewerScreen(
                         )
                     }
                 }
-                if (!current.trashed) {
+                if (current.id >= 0 && !current.trashed) {
                     val favorite = current.key in prefs.favorites
                     IconButton(onClick = {
                         if (prefs.settings.haptics) {
@@ -661,7 +668,7 @@ fun ViewerScreen(
                                 onClick = { showMenu = false; showVideoEditor = current },
                             )
                         }
-                        if (current.isVideo) {
+                        if (current.isVideo && current.id >= 0) {
                             if (current.trashed) {
                                 RayaDropdownMenuItem(
                                     text = { Text(t("Restore", "Pulihkan")) },
@@ -720,6 +727,31 @@ fun ViewerScreen(
                                 text = { Text(t("Compress photo", "Kompres foto")) },
                                 leadingIcon = { RayaIcon(R.drawable.ic_raya_arrows_in_light, null, Modifier.size(20.dp)) },
                                 onClick = { showMenu = false; showCompress = current },
+                            )
+                        }
+                        if (current.id < 0 && '*' !in current.mimeType) {
+                            RayaDropdownMenuItem(
+                                text = { Text(if (savingExternal) t("Saving…", "Menyimpan…")
+                                    else t("Save copy", "Simpan salinan")) },
+                                enabled = !savingExternal,
+                                leadingIcon = { RayaIcon(R.drawable.ic_raya_copy_light, null) },
+                                onClick = {
+                                    showMenu = false
+                                    if (!savingExternal) {
+                                        val item = current
+                                        savingExternal = true
+                                        scope.launch {
+                                            try {
+                                                val count = saveIncomingCopies(context, listOf(item))
+                                                if (count > 0) vm.reload()
+                                                Toast.makeText(context,
+                                                    if (count > 0) t("Copy saved", "Salinan disimpan")
+                                                    else t("Could not save copy", "Gagal menyimpan salinan"),
+                                                    Toast.LENGTH_SHORT).show()
+                                            } finally { savingExternal = false }
+                                        }
+                                    }
+                                },
                             )
                         }
                         RayaDropdownMenuItem(
@@ -836,7 +868,7 @@ fun ViewerScreen(
                                 }
                             }
                             ViewerAction(R.drawable.ic_raya_info_regular, t("Info", "Info"), Modifier.weight(1f)) { showInfo = true }
-                            ViewerAction(
+                            if (current.id >= 0) ViewerAction(
                                 if (deletePermanently) R.drawable.ic_delete_forever else R.drawable.ic_raya_trash_regular,
                                 if (deletePermanently) t("Delete", "Hapus") else t("Trash", "Sampah"),
                                 Modifier.weight(1f),
@@ -884,10 +916,10 @@ fun ViewerScreen(
                     onOpenEditor()
                 }
             }),
-            onToggleArchive = { vm.toggleArchived(current) },
+            onToggleArchive = { if (current.id >= 0) vm.toggleArchived(current) },
             onDelete = {
                 showInfo = false
-                deleteItem(listOf(current))
+                if (current.id >= 0) deleteItem(listOf(current))
             },
         )
     }
@@ -1316,10 +1348,17 @@ private fun PhotoPage(
             },
         contentAlignment = Alignment.Center,
     ) {
-        val request = remember(item.uri, item.rawCacheSuffix(), animateGif) {
+        val photoMotion = LocalMotionMode.current
+        val request = remember(item.uri, item.id, item.rawCacheSuffix(), animateGif, photoMotion) {
             ImageRequest.Builder(context)
                 .data(item.galleryImageModel(2560))
-                .crossfade(160)
+                .crossfade(if (item.id >= 0 && photoMotion == MotionMode.Penuh) 100 else 0)
+                .apply {
+                    if (item.id < 0) {
+                        memoryCachePolicy(CachePolicy.DISABLED)
+                        diskCachePolicy(CachePolicy.DISABLED)
+                    }
+                }
                 .apply { if (item.isAnimated && animateGif) repeatCount(-1) }
                 // Decode dibatasi 2560px sisi terpanjang: di layar POCO
                 // (1220px) itu >2x lebar layar sehingga zoom tetap
@@ -1329,6 +1368,15 @@ private fun PhotoPage(
                 .build()
         }
         var loadError by remember(request) { mutableStateOf(false) }
+        var loadingPhoto by remember(request) { mutableStateOf(true) }
+        var showLoadingPhoto by remember(request) { mutableStateOf(false) }
+        LaunchedEffect(loadingPhoto, item.needsExternalDecoder, hdrPhoto != null) {
+            showLoadingPhoto = false
+            if (loadingPhoto && !item.needsExternalDecoder && hdrPhoto == null) {
+                delay(180)
+                showLoadingPhoto = true
+            }
+        }
         val imageModifier = modifier.fillMaxSize().graphicsLayer {
             scaleX = scale.value
             scaleY = scale.value
@@ -1338,12 +1386,17 @@ private fun PhotoPage(
         if (hdrPhoto != null) {
             Image(hdrPhoto.asImageBitmap(), contentDescription = item.name,
                 modifier = imageModifier, contentScale = ContentScale.Fit)
-        } else {
+        } else if (!item.needsExternalDecoder) {
             AsyncImage(
                 model = request, contentDescription = item.name, modifier = imageModifier,
-                contentScale = ContentScale.Fit, onError = { loadError = true }, onSuccess = { loadError = false },
+                contentScale = ContentScale.Fit,
+                onLoading = { loadingPhoto = true; loadError = false },
+                onError = { loadingPhoto = false; loadError = true },
+                onSuccess = { loadingPhoto = false; loadError = false },
             )
         }
+        if (showLoadingPhoto && hdrPhoto == null && !loadError)
+            CircularProgressIndicator(Modifier.align(Alignment.Center).size(24.dp), strokeWidth = 2.dp)
         if (hdrPhoto == null && (loadError || item.needsExternalDecoder)) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1371,30 +1424,16 @@ private fun PhotoPage(
                         )
                     } else {
                         t(
-                            "This photo cannot be opened. The file may have been " +
-                                "deleted or its permission revoked.",
-                            "Foto tidak bisa dibuka. Berkas mungkin sudah " +
-                                "dihapus atau izinnya dicabut.",
+                            "This photo cannot be opened. Its format may be unsupported, " +
+                                "the file may be damaged, or access expired.",
+                            "Foto tidak bisa dibuka. Format mungkin tidak didukung, " +
+                                "berkas rusak, atau akses telah berakhir.",
                         )
                     },
                     color = chromeInk,
                 )
                 Spacer(Modifier.height(14.dp))
-                androidx.compose.material3.Button(onClick = {
-                    val intent = android.content.Intent(
-                        android.content.Intent.ACTION_VIEW,
-                    ).apply {
-                        setDataAndType(item.uri, item.mimeType)
-                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    runCatching {
-                        context.startActivity(
-                            android.content.Intent.createChooser(
-                                intent, t("Open with", "Buka dengan"),
-                            ),
-                        )
-                    }
-                }) {
+                androidx.compose.material3.Button(onClick = { openWith(context, item) }) {
                     Text(t("Open with another app", "Buka dengan aplikasi lain"))
                 }
             }
@@ -1586,6 +1625,7 @@ private fun VideoPage(
     }
     LaunchedEffect(isCurrent, started) {
         if (isCurrent && started && player == null) {
+            playerError = null
             val exo = ExoPlayer.Builder(context)
                 .setAudioAttributes(AudioAttributes.DEFAULT, true)
                 .setHandleAudioBecomingNoisy(true)
@@ -1606,6 +1646,7 @@ private fun VideoPage(
                 override fun onPlaybackStateChanged(state: Int) {
                     buffering = state == Player.STATE_IDLE || state == Player.STATE_BUFFERING
                     if (state == Player.STATE_READY) {
+                        playerError = null
                         durationMs = exo.duration.coerceAtLeast(0)
                     }
                     if (state == Player.STATE_ENDED) {
@@ -1625,6 +1666,7 @@ private fun VideoPage(
                         return
                     }
                     playing = false
+                    buffering = false
                     playerError = t(
                         "This video cannot be played. The file may be " +
                             "damaged, deleted, or in a format this " +
@@ -1862,12 +1904,22 @@ private fun VideoPage(
                 modifier = Modifier.fillMaxSize(),
             )
             playerError?.let { message ->
-                Text(
-                    message,
-                    color = Color.White,
-                    modifier = Modifier.clip(RoundedCornerShape(16.dp))
+                Column(
+                    Modifier.padding(16.dp).clip(RoundedCornerShape(16.dp))
                         .background(Color(0xDE16181D)).padding(16.dp),
-                )
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(message, color = Color.White)
+                    TextButton(onClick = { openWith(context, item) }) {
+                        Text(t("Open with another app", "Buka dengan aplikasi lain"), color = Color.White)
+                    }
+                    TextButton(onClick = {
+                        playerError = null
+                        player?.prepare()
+                        player?.play()
+                    }) { Text(t("Retry", "Coba lagi"), color = Color.White) }
+                }
             }
         }
 
@@ -1911,7 +1963,7 @@ private fun VideoPage(
             val shortViewport = LocalConfiguration.current.screenHeightDp < 380
             val playSize = if (shortViewport) 56.dp else 68.dp
             val navInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
-            if (!scrubbing) Row(
+            if (!scrubbing && playerError == null) Row(
                 Modifier.align(Alignment.Center),
                 horizontalArrangement = Arrangement.spacedBy(if (shortViewport) 10.dp else 18.dp),
                 verticalAlignment = Alignment.CenterVertically,

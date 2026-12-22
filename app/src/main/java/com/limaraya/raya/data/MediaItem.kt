@@ -8,6 +8,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
+private val externalDecoderExtensions = setOf("JXL", "TIFF", "TIF", "SVG")
+
 /**
  * @Immutable: semua field val dan tidak pernah berubah sesudah dibuat, jadi
  * Compose boleh melewati recompose sel grid/album yang itemnya sama.
@@ -52,7 +54,7 @@ data class MediaItem(
     internal val rawFormat: String? = if (isVideo) null else rawImageExtension(name, mimeType)
     /** Formats for which Raya does not attempt a gallery decode. */
     val needsExternalDecoder: Boolean =
-        formatExt in setOf("JXL", "TIFF", "TIF", "SVG")
+        formatExt in externalDecoderExtensions
 }
 
 @Immutable

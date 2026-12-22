@@ -28,12 +28,15 @@ private val rawImageExtensionByMime = rawImageMimeByExtension.entries.associate 
 } + rawAliases
 
 internal val rawImageMimes = rawImageExtensionByMime.keys
+private val genericRawMimeTypes = setOf(
+    "image/*", "image/tiff", "application/octet-stream", "binary/octet-stream", "*/*",
+)
 
 internal fun rawImageExtension(name: String, mime: String?): String? {
     val normalized = mime?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
     rawImageExtensionByMime[normalized]?.let { return it }
     if (normalized != null && normalized.isNotEmpty() &&
-        normalized !in setOf("image/*", "image/tiff", "application/octet-stream", "binary/octet-stream", "*/*")
+        normalized !in genericRawMimeTypes
     ) return null
     return name.substringAfterLast('.', "").uppercase(Locale.ROOT)
             .takeIf { it in rawImageMimeByExtension }

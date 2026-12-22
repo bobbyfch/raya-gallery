@@ -2,6 +2,10 @@ package com.limaraya.raya.ui.components
 
 import android.app.Activity
 import android.content.Context
+import android.content.ClipData
+import android.content.ComponentName
+import android.widget.Toast
+import com.limaraya.raya.MainActivity
 import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
@@ -45,10 +49,18 @@ fun openWith(context: Context, item: MediaItem) {
     val mime = item.mimeType.ifBlank { if (item.isVideo) "video/*" else "image/*" }
     val intent = Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(item.uri, mime)
+        clipData = ClipData.newRawUri("Raya media", item.uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     runCatching {
-        context.startActivity(Intent.createChooser(intent, com.limaraya.raya.data.t("Open with", "Buka dengan")))
+        val chooser = Intent.createChooser(intent, com.limaraya.raya.data.t("Open with", "Buka dengan"))
+            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, MainActivity::class.java)))
+        context.startActivity(chooser)
+    }.onFailure {
+        Toast.makeText(context, com.limaraya.raya.data.t(
+            "No viewer is available, or the file access has expired.",
+            "Tidak ada penampil yang tersedia, atau akses berkas telah berakhir."),
+            Toast.LENGTH_SHORT).show()
     }
 }
 

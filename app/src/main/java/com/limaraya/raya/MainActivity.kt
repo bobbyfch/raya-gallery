@@ -94,6 +94,7 @@ import com.limaraya.raya.data.GalleryLockMethod
 import com.limaraya.raya.data.authenticateGalleryDevice
 import com.limaraya.raya.data.IncomingMedia
 import com.limaraya.raya.data.incomingMedia
+import com.limaraya.raya.data.hasIncomingReadGrant
 import com.limaraya.raya.data.resolve
 import com.limaraya.raya.data.saveIncomingCopies
 import com.limaraya.raya.ui.components.RayaWelcomeHeader
@@ -198,7 +199,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
-            pendingMedia = intent?.let(::incomingMedia)
+            pendingMedia = runCatching { intent?.let(::incomingMedia) }.getOrNull()
             pendingQuickTab = shortcutTab(intent)
         }
         enableEdgeToEdge()
@@ -215,6 +216,7 @@ class MainActivity : ComponentActivity() {
                     RayaApp(
                         vm, pendingMedia, pendingQuickTab,
                         onIncomingHandled = { request -> if (pendingMedia === request) pendingMedia = null },
+                        isIncomingCurrent = { request -> pendingMedia === request },
                         onQuickTabHandled = { target -> if (pendingQuickTab == target) pendingQuickTab = null },
                     )
                 }
@@ -225,7 +227,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        pendingMedia = incomingMedia(intent)
+        pendingMedia = runCatching { incomingMedia(intent) }.getOrNull()
         pendingQuickTab = shortcutTab(intent)
     }
 
@@ -287,6 +289,7 @@ private fun RayaApp(
     incoming: IncomingMedia?,
     quickTab: RayaTab?,
     onIncomingHandled: (IncomingMedia) -> Unit,
+    isIncomingCurrent: (IncomingMedia) -> Boolean,
     onQuickTabHandled: (RayaTab) -> Unit,
 ) {
     val context = LocalContext.current
@@ -300,6 +303,8 @@ private fun RayaApp(
     var reviewingMediaScope by remember { mutableStateOf(false) }
     var scopeReviewNotice by remember { mutableStateOf(false) }
     var navigationGeneration by remember { mutableStateOf(0) }
+    var directExternalOpen by remember { mutableStateOf(false) }
+    var deferredInitialGalleryReload by remember { mutableStateOf(false) }
 
     fun refreshPermissionScope() {
         access = mediaAccess(context)
@@ -327,6 +332,31 @@ private fun RayaApp(
     }
 
     LaunchedEffect(access, refreshTick) {
+        // A cold, direct single-file open should not compete with a full
+        // MediaStore scan. Only defer when there's no previously shown library
+        // or private selection; warm access reviews still run normally.
+        if (incoming?.isShare == false && backStack.size == 1 &&
+            backStack.lastOrNull() == Route.Home && vm.items.value.isEmpty() &&
+            vm.trashed.value.isEmpty() && vm.selected.value.isEmpty() && vm.viewerItems.isEmpty()
+        ) {
+            deferredInitialGalleryReload = access != MediaAccess.None
+            reviewingMediaScope = false
+            return@LaunchedEffect
+        }
+        // An external content grant has a separate lifetime from READ_MEDIA_*.
+        // If it has expired, dispose the viewer even if gallery access is unchanged.
+        val external = vm.viewerItems.takeIf { it.isNotEmpty() && it.all { item -> item.id < 0 } }
+        val externalCurrent = if (Route.Editor in backStack) vm.editorItem
+            else external?.firstOrNull { it.key == vm.viewerCurrentKey } ?: external?.firstOrNull()
+        if (external != null && Route.Viewer in backStack && externalCurrent != null &&
+            !hasIncomingReadGrant(context, externalCurrent.uri)
+        ) {
+            backStack.clear()
+            backStack.add(Route.Home)
+            navigationGeneration++
+            vm.clearRevokedViewer()
+            scopeReviewNotice = true
+        }
         if (reviewingMediaScope) {
             val snapshot = vm.viewerItems
             val reviewViewer = Route.Viewer in backStack || Route.Editor in backStack
@@ -363,6 +393,13 @@ private fun RayaApp(
             // The system can deliver a permission result and resume together.
             delay(100)
             vm.reload()
+        }
+    }
+
+    LaunchedEffect(incoming, backStack.lastOrNull(), deferredInitialGalleryReload) {
+        if (deferredInitialGalleryReload && incoming == null && backStack.lastOrNull() == Route.Home) {
+            deferredInitialGalleryReload = false
+            refreshPermissionScope()
         }
     }
 
@@ -456,32 +493,107 @@ private fun RayaApp(
         backStack.add(Route.Viewer)
     }
 
+    // A new Open with request replaces a previous viewer route rather than
+    // stacking two routes backed by the same mutable viewer snapshot.
+    fun openIncomingViewer(list: List<MediaItem>, item: MediaItem, direct: Boolean = false) {
+        directExternalOpen = direct
+        val previousViewer = backStack.indexOfLast { it == Route.Viewer }
+        if (previousViewer >= 0) {
+            while (backStack.size > previousViewer) backStack.removeAt(backStack.lastIndex)
+            if (backStack.isEmpty()) backStack.add(Route.Home)
+            navigationGeneration++
+            vm.clearRevokedViewer()
+        }
+        openViewer(list, item)
+    }
+
     var received by remember { mutableStateOf<List<MediaItem>?>(null) }
+    var deferredIncoming by remember { mutableStateOf<Pair<Boolean, List<MediaItem>>?>(null) }
     var receivedFailed by remember { mutableStateOf(0) }
     var receivedMessage by remember { mutableStateOf<String?>(null) }
     var savingReceived by remember { mutableStateOf(false) }
     val incomingScope = rememberCoroutineScope()
-    LaunchedEffect(incoming) {
-        val request = incoming ?: return@LaunchedEffect
-        val files = request.resolve(context)
-        received = null
-        receivedFailed = (request.uris.size - files.size).coerceAtLeast(0)
-        if (files.isEmpty()) {
-            receivedMessage = t("Raya couldn't read the shared media.", "Raya tidak bisa membaca media kiriman ini.")
-        } else if (request.isShare) {
+    fun handleIncomingFiles(isShare: Boolean, files: List<MediaItem>) {
+        val first = files.firstOrNull()
+        if (first == null || !isShare && !hasIncomingReadGrant(context, first.uri)) {
+            receivedMessage = t("Raya couldn't read the media. Open it again from the source app.",
+                "Raya tidak dapat membaca media. Buka kembali dari aplikasi asal.")
+        } else if (isShare) {
             received = files
         } else {
-            openViewer(files.take(1), files.first())
+            openIncomingViewer(listOf(first), first, direct = true)
+        }
+    }
+    LaunchedEffect(incoming) {
+        val request = incoming ?: return@LaunchedEffect
+        received = null
+        receivedMessage = null
+        deferredIncoming = null
+        val files = request.resolve(context)
+        if (!isIncomingCurrent(request)) return@LaunchedEffect
+        receivedFailed = (request.uris.size - files.size).coerceAtLeast(0)
+        if (files.isEmpty()) {
+            receivedMessage = t("Raya couldn't read the media. Check access or format.",
+                "Raya tidak dapat membaca media. Periksa akses atau formatnya.")
+        } else if (Route.Editor in backStack) {
+            // Never discard an in-progress edit to satisfy an incoming request.
+            // The existing editor's normal Save draft/Discard flow stays in charge.
+            deferredIncoming = request.isShare to files
+            receivedMessage = t("Finish your current edit first. Raya will open the new media when you leave the editor.",
+                "Selesaikan edit saat ini dahulu. Raya akan membuka media baru saat kamu keluar dari editor.")
+        } else {
+            handleIncomingFiles(request.isShare, files)
         }
         onIncomingHandled(request)
     }
+    LaunchedEffect(backStack.lastOrNull(), deferredIncoming, incoming) {
+        if (incoming != null) return@LaunchedEffect
+        val next = deferredIncoming ?: return@LaunchedEffect
+        if (Route.Editor in backStack) return@LaunchedEffect
+        deferredIncoming = null
+        receivedMessage = null
+        handleIncomingFiles(next.first, next.second)
+    }
+    // Keep the previous editing composition while a slow provider resolves.
+    // For a cold Open with, this replaces a misleading broad-permission prompt.
+    var showIncomingProgress by remember(incoming) { mutableStateOf(false) }
+    LaunchedEffect(incoming) {
+        if (incoming != null) {
+            delay(150)
+            if (isIncomingCurrent(incoming)) showIncomingProgress = true
+        }
+    }
+    if (incoming != null && showIncomingProgress) {
+        Dialog(onDismissRequest = { onIncomingHandled(incoming) }) {
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator()
+                    Text(t("Opening media…", "Membuka media…"), Modifier.padding(top = 12.dp))
+                    TextButton(onClick = { onIncomingHandled(incoming) }) { Text(t("Cancel", "Batal")) }
+                }
+            }
+        }
+    }
     received?.let { files ->
         fun showReceived(edit: Boolean) {
-            received = null
-            openViewer(files, files.first())
-            if (edit) {
-                vm.openEditor(files.first())
-                backStack.add(Route.Editor)
+            if (savingReceived) return
+            savingReceived = true
+            incomingScope.launch {
+                try {
+                    val readable = withContext(Dispatchers.IO) { files.filter { hasIncomingReadGrant(context, it.uri) } }
+                    if (received !== files) return@launch
+                    received = null
+                    if (readable.isEmpty()) {
+                        receivedMessage = t("Access expired. Open the media again from the source app.",
+                            "Akses sudah berakhir. Buka kembali media dari aplikasi asal.")
+                        return@launch
+                    }
+                    openIncomingViewer(readable, readable.first())
+                    if (edit) {
+                        vm.openEditor(readable.first())
+                        backStack.add(Route.Editor)
+                    }
+                } finally { savingReceived = false }
             }
         }
         AlertDialog(
@@ -508,7 +620,7 @@ private fun RayaApp(
                         incomingScope.launch {
                             try {
                                 val count = saveIncomingCopies(context, files)
-                                received = null
+                                if (received === files) received = null
                                 if (count > 0 && access != MediaAccess.None) vm.reload()
                                 receivedMessage = t("$count of ${files.size} copies saved.", "$count dari ${files.size} salinan disimpan.")
                             } finally {
@@ -532,6 +644,28 @@ private fun RayaApp(
     // viewer accessible. An explicitly received URI is a separate grant.
     val externalViewer = (Route.Viewer in backStack || Route.Editor in backStack) &&
         vm.viewerItems.isNotEmpty() && vm.viewerItems.all { it.id < 0 }
+    if (access == MediaAccess.None && !externalViewer && scopeReviewNotice &&
+        incoming == null && received == null && receivedMessage == null) {
+        AlertDialog(
+            onDismissRequest = { scopeReviewNotice = false; if (directExternalOpen) activity.finish() },
+            title = { Text(t("Media access changed", "Akses media berubah")) },
+            text = { Text(t("The media is no longer available. Open it again from the source app.",
+                "Media tidak lagi tersedia. Buka kembali dari aplikasi asal.")) },
+            confirmButton = { TextButton(onClick = {
+                scopeReviewNotice = false
+                if (directExternalOpen) activity.finish()
+            }) { Text(t("Close", "Tutup")) } },
+        )
+        return
+    }
+    if (access == MediaAccess.None && !externalViewer &&
+        (incoming != null || received != null || receivedMessage != null)) {
+        // Opening an explicitly granted file never needs full gallery permission.
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(t("Open in Raya", "Buka di Raya"), style = MaterialTheme.typography.titleLarge)
+        }
+        return
+    }
     if (access == MediaAccess.None && !externalViewer) {
         PermissionScreen(
             askedOnce = askedOnce,
@@ -559,6 +693,13 @@ private fun RayaApp(
         if (backStack.size <= 1) return
         val leaving = backStack.last()
         val below = backStack[backStack.lastIndex - 1]
+        if (leaving == Route.Viewer && directExternalOpen && access == MediaAccess.None && below == Route.Home) {
+            // Returning from a direct file grant must not demand gallery access.
+            vm.clearRevokedViewer()
+            activity.finish()
+            return
+        }
+        if (leaving == Route.Viewer) directExternalOpen = false
         if (leaving == Route.Vault) pendingVaultAlbum = null
         if (leaving == Route.Viewer) {
             // Grid asal scroll ke item yang terakhir dibuka di viewer
@@ -742,7 +883,7 @@ private fun RayaApp(
             )
         }
     }
-    if (reviewingMediaScope) {
+    if (reviewingMediaScope && !externalViewer) {
         Dialog(
             onDismissRequest = {},
             properties = DialogProperties(
@@ -769,7 +910,7 @@ private fun RayaApp(
             confirmButton = { TextButton(onClick = { scopeReviewNotice = false }) { Text(t("OK", "Oke")) } },
         )
     }
-    CompositionLocalProvider(LocalMediaScopeReview provides reviewingMediaScope) {
+    CompositionLocalProvider(LocalMediaScopeReview provides (reviewingMediaScope && !externalViewer)) {
     key(navigationGeneration) {
         NavDisplay(
             backStack = backStack,

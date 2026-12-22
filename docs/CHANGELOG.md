@@ -1,10 +1,15 @@
 # Changelog
 
+## Nightly — External media
+- Android Open with resolves one granted content URI directly, without requiring whole-gallery access or competing with a cold-start library scan. Generic document types use safe filename/MIME aliases; non-media and playlists are rejected. Supported photo/video decoding still depends on the device.
+- Repeated external opens replace stale viewer routes; an incoming request waits until the existing editor closes normally. External previews do not reuse cached pixels from expired grants. Unsupported or damaged video and photo files offer Open with another app, excluding Raya itself.
+- Share review and explicit Save copy remain separate from VIEW. Originals stay untouched.
+
 ## Nightly — Fast Browse
 - Every Tools tile occupies one of two columns, even when its group contains only one tool. Group labels span both columns.
 - Media thumbnails appear immediately after decode, without entrance or crossfade animations. Tab switching and scroll-aware headers no longer animate the full gallery; intentional viewer transitions and touch feedback remain.
 - Animated grid thumbnails are opt-in, and pause while scrolling or selecting. Viewer autoplay remains independent. Idle prefetch and AI/GPS badge scans are bounded; thumbnail cache keys track media revisions.
-- Gallery filtering and album/timeline projections avoid unnecessary full-list copies and inactive work; MediaStore queries support cancellation. Device-level frame timing and startup gains still require measurement.
+- Gallery filtering and album/timeline projections avoid unnecessary full-list copies and inactive work; MediaStore queries support cancellation. Search ranks candidates in one pass and prepares filter facets only on request. Device-level frame timing and startup gains still require measurement.
 
 ## Nightly — Raya Fluid Motion
 - Sky/Langit joins the eight signature icons, paired light/dark; all 36 alias IDs survive upgrades. Five multicolor choices remain.

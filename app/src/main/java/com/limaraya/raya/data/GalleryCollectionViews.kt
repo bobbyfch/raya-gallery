@@ -22,14 +22,16 @@ internal fun aiCollectionGroup(provenance: AiProvenance): AiCollectionGroup = wh
 
 internal enum class GalleryInboxKind { Screenshot, Download, Received }
 
+private val receivedFolders = setOf("received", "bluetooth", "shareme", "whatsapp images", "whatsapp video",
+    "telegram images", "telegram video", "signal", "messenger")
+private val downloadFolders = setOf("download", "downloads")
+
 internal fun galleryInboxKind(screenshot: Boolean, relativePath: String, bucket: String): GalleryInboxKind? {
     if (screenshot) return GalleryInboxKind.Screenshot
     val parts = relativePath.split('/').filter { it.isNotBlank() }.map { it.trim().lowercase(Locale.ROOT) }
     val folder = bucket.trim().lowercase(Locale.ROOT)
-    val receivedFolders = setOf("received", "bluetooth", "shareme", "whatsapp images", "whatsapp video",
-        "telegram images", "telegram video", "signal", "messenger")
     if (parts.any { it in receivedFolders } || folder in receivedFolders) return GalleryInboxKind.Received
-    if (parts.firstOrNull() in setOf("download", "downloads") || folder in setOf("download", "downloads")) {
+    if (parts.firstOrNull() in downloadFolders || folder in downloadFolders) {
         return GalleryInboxKind.Download
     }
     return null

@@ -194,6 +194,8 @@ internal fun InfoSheet(
                         "Ultra HDR".takeIf { confirmedUltraHdr },
                         t("External viewer", "Penampil eksternal").takeIf { item.needsExternalDecoder },
                     )
+                    if (item.id < 0) Text(t("External file · read only", "Berkas eksternal · hanya baca"),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (supported.isNotEmpty()) Text(
                         supported.joinToString(" · "), style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
@@ -212,23 +214,25 @@ internal fun InfoSheet(
                                 actionsOpen = false; leave(edit)
                             }
                         }
-                        HorizontalDivider()
-                        FileMenuItem(R.drawable.ic_native_edit, t("Rename", "Ganti nama")) {
-                            actionsOpen = false; action = FileInfoAction.Rename
-                        }
-                        FileMenuItem(R.drawable.ic_photo_album, t("Move or copy", "Pindah atau salin")) {
-                            actionsOpen = false; action = FileInfoAction.MoveCopy
-                        }
-                        FileMenuItem(R.drawable.ic_native_calendar, t("Set date to today", "Ubah tanggal ke hari ini")) {
-                            actionsOpen = false; action = FileInfoAction.Today
-                        }
-                        HorizontalDivider()
-                        FileMenuItem(R.drawable.ic_archive, if (item.key in prefs.archived)
-                            t("Unarchive", "Keluarkan dari arsip") else t("Archive", "Arsipkan")) {
-                            actionsOpen = false; onToggleArchive()
-                        }
-                        FileMenuItem(R.drawable.ic_delete, t("Move to trash", "Pindah ke sampah"), destructive = true) {
-                            actionsOpen = false; leave(onDelete)
+                        if (item.id >= 0) {
+                            HorizontalDivider()
+                            FileMenuItem(R.drawable.ic_native_edit, t("Rename", "Ganti nama")) {
+                                actionsOpen = false; action = FileInfoAction.Rename
+                            }
+                            FileMenuItem(R.drawable.ic_photo_album, t("Move or copy", "Pindah atau salin")) {
+                                actionsOpen = false; action = FileInfoAction.MoveCopy
+                            }
+                            FileMenuItem(R.drawable.ic_native_calendar, t("Set date to today", "Ubah tanggal ke hari ini")) {
+                                actionsOpen = false; action = FileInfoAction.Today
+                            }
+                            HorizontalDivider()
+                            FileMenuItem(R.drawable.ic_archive, if (item.key in prefs.archived)
+                                t("Unarchive", "Keluarkan dari arsip") else t("Archive", "Arsipkan")) {
+                                actionsOpen = false; onToggleArchive()
+                            }
+                            FileMenuItem(R.drawable.ic_delete, t("Move to trash", "Pindah ke sampah"), destructive = true) {
+                                actionsOpen = false; leave(onDelete)
+                            }
                         }
                     }
                 }
@@ -290,7 +294,7 @@ internal fun InfoSheet(
                 }
             }
 
-            if (!item.trashed) {
+            if (item.id >= 0 && !item.trashed) {
                 InfoDisclosure(t("Organize", "Kelola"), R.drawable.ic_tune, organizing, { organizing = !organizing }) {
                     Text(t("Rating", "Penilaian"), style = MaterialTheme.typography.labelLarge)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -348,7 +352,7 @@ internal fun InfoSheet(
                 }
             }
 
-            PhotoVersionsSection(item, vm)
+            if (item.id >= 0) PhotoVersionsSection(item, vm)
 
             val hasDetails = item.bucketName.isNotBlank() || item.relativePath.isNotBlank() ||
                 item.mimeType.isNotBlank() || exif?.hasDetails() == true

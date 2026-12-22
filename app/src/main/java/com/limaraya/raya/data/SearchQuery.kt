@@ -334,8 +334,11 @@ fun parseQuery(raw: String, nowMs: Long = System.currentTimeMillis()): ParsedQue
 
 /** Skor fuzzy sederhana: substring > awalan kata > subsequence. -1 = tidak cocok. */
 fun fuzzyScore(term: String, target: String): Int {
-    val t = term.lowercase()
-    val s = target.lowercase()
+    return fuzzyScoreLowercase(term.lowercase(), target.lowercase())
+}
+
+/** The search loop normalizes each term/field once, then reuses it. */
+private fun fuzzyScoreLowercase(t: String, s: String): Int {
     if (t.isEmpty()) return 0
     val idx = s.indexOf(t)
     if (idx == 0) return 100
@@ -380,40 +383,63 @@ fun searchMedia(
 ): List<MediaItem> {
     if (raw.isBlank()) return emptyList()
     val parsed = parseQuery(raw)
-    val filtered = items.filterIndexed { index, item ->
-        if (index % 256 == 0) checkCancelled()
-        matchesSearchFilters(item, parsed, meta[item.key])
-    }
+    if (!parsed.valid) return emptyList()
     if (parsed.terms.isEmpty()) {
-        return filtered.sortedByDescending { it.sortTimeMs }
+        val filtered = ArrayList<MediaItem>()
+        var descending = true
+        var previous = Long.MAX_VALUE
+        for ((index, item) in items.withIndex()) {
+            if (index % 256 == 0) checkCancelled()
+            if (!matchesSearchFilters(item, parsed, meta[item.key])) continue
+            if (item.sortTimeMs > previous) descending = false
+            previous = item.sortTimeMs
+            filtered.add(item)
+        }
+        // MediaRepository delivers newest first; avoid re-sorting a monotonic result.
+        if (!descending) filtered.sortByDescending { it.sortTimeMs }
+        return filtered
     }
-    val termsLower = parsed.terms.map { it.lowercase() }
-    return filtered.mapIndexedNotNull { index, item ->
+    val termsLower = parsed.terms
+    val useFuzzy = fuzzy && !parsed.exactMatch
+    val scored = ArrayList<Pair<MediaItem, Int>>()
+    itemLoop@ for ((index, item) in items.withIndex()) {
         if (index % 256 == 0) checkCancelled()
-        // Lowercase nama/album sekali per item, bukan per term.
+        val metadata = meta[item.key]
+        if (!matchesSearchFilters(item, parsed, metadata)) continue
         val nameLower = item.name.lowercase()
         val bucketLower = item.bucketName.lowercase()
+        // Don't allocate normalized tag/caption lists unless a query actually needs them.
+        var metadataFields: List<String>? = null
         var total = 0
-        val metadata = meta[item.key]
-        val metadataFields = metadata?.let { listOf(it.caption.lowercase()) + it.tags.map { tag -> tag.lowercase() } }.orEmpty()
         for (term in termsLower) {
-            val score = if (fuzzy && !parsed.exactMatch) {
-                maxOf(fuzzyScore(term, nameLower), fuzzyScore(term, bucketLower),
-                    metadataFields.maxOfOrNull { fuzzyScore(term, it) } ?: -1)
-            } else {
-                when {
-                    nameLower.contains(term) -> 80
-                    bucketLower.contains(term) -> 60
-                    metadataFields.any { it.contains(term) } -> 50
-                    else -> -1
-                }
+            // A very long subsequence can score above a prefix (40 + 2*len).
+            val maximumScore = maxOf(100, 40 + 2 * term.length)
+            var score = if (useFuzzy) {
+                val nameScore = fuzzyScoreLowercase(term, nameLower)
+                if (nameScore == maximumScore) nameScore else maxOf(nameScore, fuzzyScoreLowercase(term, bucketLower))
+            } else when {
+                nameLower.contains(term) -> 80
+                bucketLower.contains(term) -> 60
+                else -> -1
             }
-            if (score < 0) return@mapIndexedNotNull null
+            if (metadata != null && if (useFuzzy) score < maximumScore else score < 0) {
+                val fields = metadataFields ?: (listOf(metadata.caption.lowercase()) +
+                    metadata.tags.map { it.lowercase() }).also { metadataFields = it }
+                if (useFuzzy) {
+                    for (field in fields) {
+                        score = maxOf(score, fuzzyScoreLowercase(term, field))
+                        if (score == maximumScore) break
+                    }
+                } else if (fields.any { it.contains(term) }) score = 50
+            }
+            if (score < 0) continue@itemLoop
             total += score
         }
-        item to total
-    }.sortedWith(
-        compareByDescending<Pair<MediaItem, Int>> { it.second }
-            .thenByDescending { it.first.sortTimeMs },
-    ).map { it.first }
+        scored.add(item to total)
+    }
+    checkCancelled()
+    scored.sortWith(compareByDescending<Pair<MediaItem, Int>> { it.second }
+        .thenByDescending { it.first.sortTimeMs })
+    checkCancelled()
+    return scored.map { it.first }
 }
