@@ -38,6 +38,8 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import com.limaraya.raya.R
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.RayaDropdownMenu
+import com.limaraya.raya.ui.components.RayaDropdownMenuItem
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,7 +51,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -217,6 +221,8 @@ internal fun BatchRenameDialog(
 
     val results = completed
     val colors = MaterialTheme.colorScheme
+    val selectionStage = results == null && !preview
+    val reviewMaxHeight = (LocalConfiguration.current.screenHeightDp * .88f).dp
     val busyNow by rememberUpdatedState(busy)
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden || !busyNow })
@@ -233,9 +239,10 @@ internal fun BatchRenameDialog(
         containerColor = colors.surface,
     ) {
         Column(
-            Modifier.fillMaxHeight(0.92f).widthIn(max = 680.dp).fillMaxWidth()
+            Modifier.then(if (selectionStage) Modifier.fillMaxHeight(.92f) else Modifier.heightIn(max = reviewMaxHeight))
+                .widthIn(max = 680.dp).fillMaxWidth()
                 .align(Alignment.CenterHorizontally).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -250,14 +257,11 @@ internal fun BatchRenameDialog(
                         preview -> t("New names", "Nama baru")
                         else -> t("Batch rename", "Ganti nama massal")
                     }, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                    Text(when {
-                        results != null -> {
-                            val count = results.count { it.status == BatchFileStatus.Changed }
-                            t("$count of ${submittedDrafts.size} renamed", "$count dari ${submittedDrafts.size} diganti")
-                        }
-                        preview -> t("Review before saving", "Periksa sebelum menyimpan")
-                        else -> t("${selected.size} / $MAX_BATCH_FILE_ITEMS selected", "${selected.size} / $MAX_BATCH_FILE_ITEMS dipilih")
-                    }, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    if (!preview || results != null) Text(if (results != null) {
+                        val count = results.count { it.status == BatchFileStatus.Changed }
+                        t("$count of ${submittedDrafts.size} renamed", "$count dari ${submittedDrafts.size} diganti")
+                    } else t("${selected.size} / $MAX_BATCH_FILE_ITEMS selected", "${selected.size} / $MAX_BATCH_FILE_ITEMS dipilih"),
+                        style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 }
                 IconButton(onClick = { if (!busy) onDismiss() }, enabled = !busy) {
                     RayaIcon(R.drawable.ic_raya_x_regular, t("Close", "Tutup"))
@@ -360,25 +364,27 @@ internal fun BatchRenameDialog(
                             color = colors.onSurfaceVariant)
                 }
                 results == null -> {
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth()) {
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(t("Naming pattern", "Pola nama"), style = MaterialTheme.typography.titleSmall)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    BatchRenamePattern.entries.forEach { option ->
-                                        FilterChip(selected = pattern == option, enabled = !busy,
-                                            onClick = { pattern = option; error = null }, label = { Text(option.label()) })
-                                    }
-                                }
-                                if (pattern == BatchRenamePattern.Sequence) OutlinedTextField(
+                                RenamePatternControl(pattern, !busy) { pattern = it; error = null }
+                                if (pattern == BatchRenamePattern.Sequence) TextField(
                                     value = prefix, onValueChange = { prefix = it.take(64); error = null },
                                     enabled = !busy, singleLine = true, label = { Text(t("Name prefix", "Awalan nama")) },
                                     modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                                    colors = TextFieldDefaults.colors(
+                                        focusedContainerColor = colors.surfaceContainerHigh,
+                                        unfocusedContainerColor = colors.surfaceContainerHigh,
+                                        focusedIndicatorColor = Color.Transparent,
+                                        unfocusedIndicatorColor = Color.Transparent,
+                                    ),
                                 )
-                                if (occupied == null) CircularProgressIndicator()
-                                else Text(t("${ready.size} ready · ${drafts.size - ready.size} skipped",
-                                    "${ready.size} siap · ${drafts.size - ready.size} dilewati"),
-                                    style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                                if (occupied == null) CircularProgressIndicator(Modifier.size(20.dp))
+                                else Text(if (drafts.size == ready.size) t("${ready.size} files ready", "${ready.size} file siap")
+                                    else t("${ready.size} ready · ${drafts.size - ready.size} skipped", "${ready.size} siap · ${drafts.size - ready.size} dilewati"),
+                                    style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 6.dp))
+                                HorizontalDivider(color = colors.outlineVariant)
                             }
                         }
                         items(drafts, key = { it.candidate.key }) { draft ->
@@ -390,12 +396,18 @@ internal fun BatchRenameDialog(
                 }
                 else -> {
                     val reported = remember(results) { results.associateBy { it.item.key } }
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth()) {
                         items(submittedDrafts, key = { it.candidate.key }) { draft ->
                             val outcome = reported[draft.candidate.key]
                             RenamePreviewRow(draft, selectedByKey[draft.candidate.key],
-                                outcome?.status?.label() ?: draft.status.label(),
-                                needsAttention = outcome?.status !in listOf(BatchFileStatus.Changed, BatchFileStatus.Unchanged))
+                                when {
+                                    outcome == null -> draft.status.label()
+                                    outcome.status == BatchFileStatus.Changed -> null
+                                    else -> outcome.status.label()
+                                },
+                                needsAttention = if (outcome != null)
+                                    outcome.status !in listOf(BatchFileStatus.Changed, BatchFileStatus.Unchanged)
+                                else draft.status in listOf(RenameDisposition.Conflict, RenameDisposition.Unsupported))
                         }
                     }
                 }
@@ -448,22 +460,49 @@ internal fun BatchRenameDialog(
 }
 
 @Composable
+private fun RenamePatternControl(pattern: BatchRenamePattern, enabled: Boolean, onSelect: (BatchRenamePattern) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(t("Naming pattern", "Pola nama"), style = MaterialTheme.typography.labelLarge,
+            color = colors.onSurfaceVariant)
+        Box {
+            OutlinedButton(onClick = { expanded = true }, enabled = enabled,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                shape = RoundedCornerShape(12.dp)) {
+                Text(pattern.label(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                RayaIcon(R.drawable.ic_raya_caret_down_regular, null, Modifier.size(18.dp))
+            }
+            RayaDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                BatchRenamePattern.entries.forEach { option ->
+                    RayaDropdownMenuItem(text = { Text(option.label()) },
+                        trailingIcon = if (option == pattern) {
+                            { RayaIcon(R.drawable.ic_raya_check_regular, t("Selected", "Terpilih")) }
+                        } else null,
+                        onClick = { expanded = false; onSelect(option) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun RenamePreviewRow(draft: RenameDraft, item: MediaItem?, status: String?, needsAttention: Boolean) {
     val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.surfaceContainer)
-            .padding(8.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (item != null) MediaThumb(item, Modifier.size(54.dp), contentDescription = null,
-            sizePx = 160, showDurationBadge = false, cornerRadius = 8)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(draft.candidate.name, style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(draft.name ?: "—", style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            status?.let { Text(it, style = MaterialTheme.typography.bodySmall,
-                color = if (needsAttention) colors.error else colors.onSurfaceVariant) }
+    Column {
+        Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (item != null) MediaThumb(item, Modifier.size(48.dp), contentDescription = null,
+                sizePx = 144, showDurationBadge = false, cornerRadius = 6)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(draft.candidate.name, style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("→ " + (draft.name ?: "—"), style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                status?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                    color = if (needsAttention) colors.error else colors.onSurfaceVariant) }
+            }
         }
+        HorizontalDivider(color = colors.outlineVariant.copy(alpha = .6f))
     }
 }

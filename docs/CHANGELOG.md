@@ -17,6 +17,8 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- Tampilan alat lebih ringkas: ganti nama, konversi, dan ekstrak audio lebih mudah digunakan.
+
 - Perbaiki tampilan ganda saat menahan gesture Kembali dari album dan halaman lain.
 - Sambungkan screenshot panjang dengan pratinjau dan koreksi sambungan.
 - Tutup informasi pribadi pada foto dengan sensor permanen di salinan baru.

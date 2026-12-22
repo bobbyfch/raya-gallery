@@ -5,6 +5,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.widthIn
+import com.limaraya.raya.ui.components.RayaDropdownMenu
+import com.limaraya.raya.ui.components.RayaDropdownMenuItem
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -120,15 +126,15 @@ fun CompressPhotoDialog(
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(t("Convert & compress", "Konversi & kompres"), Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.headlineSmall)
+                    style = MaterialTheme.typography.titleLarge)
                 IconButton(onClick = { if (running) job?.cancel() else onDismiss() }) {
-                    RayaIcon(R.drawable.ic_close, if (running) t("Cancel", "Batalkan") else t("Close", "Tutup"), Modifier.size(22.dp))
+                    RayaIcon(R.drawable.ic_raya_x_regular, if (running) t("Cancel", "Batalkan") else t("Close", "Tutup"), Modifier.size(22.dp))
                 }
             }
             Column(
                 Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (switchToVideo != null) MediaCompressionTypeSwitch(false, !running, switchToVideo)
                 if (before == null) {
@@ -150,7 +156,7 @@ fun CompressPhotoDialog(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp))
+                        Box(Modifier.size(60.dp).clip(RoundedCornerShape(12.dp))
                             .background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
                             RayaIcon(R.drawable.ic_photo, null, Modifier.size(21.dp),
                                 tint = MaterialTheme.colorScheme.onSecondaryContainer)
@@ -165,67 +171,38 @@ fun CompressPhotoDialog(
                         }
                         if (item == null && saved == null) {
                             IconButton(onClick = ::choosePhoto, enabled = !running) {
-                                RayaIcon(R.drawable.ic_photo_album, t("Change photo", "Ganti foto"), Modifier.size(23.dp))
+                                RayaIcon(R.drawable.ic_raya_arrows_left_right_light, t("Change photo", "Ganti foto"), Modifier.size(23.dp))
                             }
                         }
                     }
                     if (saved == null) {
-                        CompressionOptions(t("Purpose", "Tujuan")) {
-                            FilterChip(selected = requireSmaller, onClick = {
-                                requireSmaller = true; result = null
-                            }, enabled = !running, label = { Text(t("Smaller copy", "Lebih kecil")) })
-                            FilterChip(selected = !requireSmaller, onClick = {
-                                requireSmaller = false; maxEdge = 4096; targetBytes = null; result = null
-                            }, enabled = !running, label = { Text(t("Convert format", "Ubah format")) })
+                        ExportChoice(t("Mode", "Mode"), requireSmaller, listOf(true, false), !running,
+                            label = { if (it) t("Compress", "Kompres") else t("Convert", "Konversi") }) {
+                            requireSmaller = it
+                            if (!it) { maxEdge = 4096; targetBytes = null }
+                            result = null
                         }
-                        if (!requireSmaller) Text(
-                            t("The converted file may be larger. Photos stay within the selected edge and an 8 MP memory cap.",
-                              "File hasil konversi bisa lebih besar. Sisi foto mengikuti batas pilihan dan maksimum 8 MP."),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        ExportChoice(t("Format", "Format"), format, PhotoCompressionFormat.entries, !running,
+                            label = { it.label }) { format = it; result = null }
+                        ExportChoice(t("Maximum edge", "Sisi terpanjang"), maxEdge, listOf(1080, 2048, 4096), !running,
+                            label = { "$it px" }) { maxEdge = it; result = null }
+                        if (format != PhotoCompressionFormat.Png) ExportChoice(t("Quality", "Kualitas"), quality,
+                            listOf(65, 82, 92), !running, label = { "$it%" }) { quality = it; result = null }
+                        ExportChoice(t("Target size", "Target ukuran"), targetBytes,
+                            listOf<Long?>(null, 512L * 1024, 1024L * 1024, 2L * 1024 * 1024), !running,
+                            label = { it?.let(::formatSize) ?: t("None", "Tanpa target") }) { targetBytes = it; result = null }
                         if (requireSmaller && suggestion != null && (maxEdge != suggestion.maxEdge || quality != suggestion.quality)) {
                             TextButton(enabled = !running, onClick = {
-                                maxEdge = suggestion.maxEdge
-                                quality = suggestion.quality
-                                result = null
-                            }) {
-                                Text(t("Try ${suggestion.maxEdge} px · ${suggestion.quality}%",
-                                    "Coba ${suggestion.maxEdge} px · ${suggestion.quality}%"))
-                            }
-                        }
-                        CompressionOptions(t("Format", "Format")) {
-                            PhotoCompressionFormat.entries.forEach { option ->
-                                FilterChip(selected = format == option,
-                                    onClick = { format = option; result = null }, enabled = !running,
-                                    label = { Text(option.label) })
-                            }
+                                maxEdge = suggestion.maxEdge; quality = suggestion.quality; result = null
+                            }) { Text(t("Use recommended · ${suggestion.maxEdge} px · ${suggestion.quality}%",
+                                "Pakai rekomendasi · ${suggestion.maxEdge} px · ${suggestion.quality}%")) }
                         }
                         if (format == PhotoCompressionFormat.Jpeg) Text(
-                            t("JPEG fills transparent areas with white.", "Bagian transparan jadi putih di JPEG."),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        CompressionOptions(t("Maximum edge", "Sisi terpanjang")) {
-                            listOf(1080, 2048, 4096).forEach { option ->
-                                FilterChip(selected = option == maxEdge,
-                                    onClick = { maxEdge = option; result = null }, enabled = !running,
-                                    label = { Text("$option px") })
-                            }
-                        }
-                        if (format != PhotoCompressionFormat.Png) CompressionOptions(t("Quality", "Kualitas")) {
-                            listOf(65, 82, 92).forEach { option ->
-                                FilterChip(selected = option == quality,
-                                    onClick = { quality = option; result = null }, enabled = !running,
-                                    label = { Text("$option%") })
-                            }
-                        }
-                        CompressionOptions(t("Target size (optional)", "Target ukuran (opsional)")) {
-                            listOf<Long?>(null, 512L * 1024, 1024L * 1024, 2L * 1024 * 1024).forEach { bytes ->
-                                FilterChip(selected = targetBytes == bytes, onClick = {
-                                    targetBytes = bytes; result = null
-                                }, enabled = !running, label = { Text(bytes?.let(::formatSize) ?: t("None", "Tanpa")) })
-                            }
-                        }
+                            t("JPEG replaces transparency with white.", "Transparansi JPEG jadi putih."),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!requireSmaller) Text(
+                            t("Output may be larger; photos limited to 8 MP.", "Hasil bisa lebih besar; foto maksimal 8 MP."),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (targetBytes != null) Text(
                             if (format == PhotoCompressionFormat.Png) t("PNG is lossless. Lower the edge if it misses the target.",
                                 "PNG tanpa penurunan kualitas. Kecilkan sisi jika target belum tercapai.")
@@ -272,8 +249,7 @@ fun CompressPhotoDialog(
                 }
                 if (before != null && saved == null && !running && result == null) {
                     Text(
-                        t("Original stays unchanged. Actual size appears after encoding.",
-                            "Foto asli tidak diubah. Ukuran hasil diketahui setelah diproses."),
+                        t("Original stays unchanged.", "Foto asli tetap aman."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -315,12 +291,44 @@ fun CompressPhotoDialog(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** A single compact, accessible option row. Menus keep the output summary visible. */
 @Composable
-internal fun CompressionOptions(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+internal fun <T> ExportChoice(
+    title: String,
+    selected: T,
+    options: List<T>,
+    enabled: Boolean,
+    label: (T) -> String,
+    optionEnabled: (T) -> Boolean = { true },
+    onSelect: (T) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Column {
+        Box(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, role = Role.Button) { expanded = true }
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant)
+                Text(label(selected), Modifier.widthIn(max = 160.dp), style = MaterialTheme.typography.labelLarge,
+                    color = if (enabled) colors.onSurface else colors.onSurfaceVariant)
+                RayaIcon(R.drawable.ic_raya_caret_down_regular, null, Modifier.size(18.dp),
+                    tint = colors.onSurfaceVariant)
+            }
+            RayaDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { option ->
+                    RayaDropdownMenuItem(text = { Text(label(option)) }, enabled = enabled && optionEnabled(option),
+                        trailingIcon = if (option == selected) {
+                            { RayaIcon(R.drawable.ic_raya_check_regular, t("Selected", "Terpilih")) }
+                        } else null,
+                        onClick = { expanded = false; onSelect(option) })
+                }
+            }
+        }
+        HorizontalDivider(color = colors.outlineVariant.copy(alpha = .55f))
     }
 }
 

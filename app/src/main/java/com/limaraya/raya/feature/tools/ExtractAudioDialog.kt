@@ -7,7 +7,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,9 +34,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,8 +48,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +69,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import coil3.compose.AsyncImage
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import com.limaraya.raya.R
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.formatSize
@@ -126,9 +143,9 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(t("Extract audio", "Ekstrak audio"), Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.headlineSmall)
+                    style = MaterialTheme.typography.titleLarge)
                 IconButton(onClick = { if (running) job?.cancel() else onDismiss() }) {
-                    RayaIcon(R.drawable.ic_close, if (running) t("Cancel", "Batalkan") else t("Close", "Tutup"),
+                    RayaIcon(R.drawable.ic_raya_x_regular, if (running) t("Cancel", "Batalkan") else t("Close", "Tutup"),
                         Modifier.size(22.dp))
                 }
             }
@@ -140,32 +157,47 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit) {
                     inspection == AudioInspection.Unsupported -> t("This is not a supported video.", "Format video ini tidak didukung.")
                     inspection == AudioInspection.Unavailable -> t("Video unavailable. Check access or choose another.",
                         "Video tidak tersedia. Cek akses atau pilih yang lain.")
-                    else -> t("Save the sound of a video as a separate M4A file. Your video stays unchanged.",
-                        "Simpan suara dari video sebagai file M4A terpisah. Video asli tidak berubah.")
+                    else -> t("Choose a video to save its sound.", "Pilih video untuk menyimpan suaranya.")
                 }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val request = remember(source.uri, selectionRevision, context) {
+                            ImageRequest.Builder(context).data(source.uri).size(160, 160)
+                                .memoryCachePolicy(CachePolicy.DISABLED)
+                                .diskCachePolicy(CachePolicy.DISABLED).build()
+                        }
+                        Box(Modifier.size(64.dp).clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center) {
+                            RayaIcon(R.drawable.ic_movie, null, Modifier.size(24.dp))
+                            AsyncImage(model = request, contentDescription = null,
+                                modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(source.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(if (source.durationMs > 0) formatDuration(source.durationMs) + " · M4A / AAC" else "M4A / AAC",
+                            Text(t("Source video", "Video asal") +
+                                (if (source.durationMs > 0) " · " + formatDuration(source.durationMs) else ""),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        TextButton(enabled = !running, onClick = ::chooseVideo) { Text(t("Change", "Ganti")) }
+                        IconButton(enabled = !running, onClick = ::chooseVideo) {
+                            RayaIcon(R.drawable.ic_raya_arrows_left_right_light, t("Replace video", "Ganti video"), Modifier.size(24.dp))
+                        }
                     }
-                    if (source.audioTracks > 1) Text(t("Multiple audio tracks found; the default track will be used.",
-                        "Video memiliki beberapa trek audio; trek bawaan akan digunakan."),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (saved == null) Text(t("Compatible AAC is copied when possible; other codecs are converted to AAC.",
-                        "Trek AAC disalin jika memungkinkan; codec lain dikonversi ke AAC."),
+                    if (source.audioTracks > 1) Text(t("Uses the default audio track.", "Menggunakan trek audio bawaan."),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (previewUri != null && !running) {
-                    if (!previewRequested) OutlinedButton(onClick = { previewRequested = true }, modifier = Modifier.fillMaxWidth()) {
-                        RayaIcon(R.drawable.ic_raya_play_regular, null, Modifier.size(18.dp))
-                        Text(if (saved != null) t("Play saved audio", "Putar audio tersimpan") else t("Preview sound", "Pratinjau suara"),
-                            Modifier.padding(start = 8.dp))
-                    } else AudioExtractionPreview(previewUri)
+                    AudioExtractionPreview(previewUri, source?.durationMs ?: 0L, saved != null,
+                        previewRequested, onRequest = { previewRequested = true })
+                }
+                if (source != null && saved == null && !running) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(t("Audio format", "Format audio"), style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("M4A · AAC", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
                 if (running) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -176,12 +208,11 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 when (val outcome = result) {
                     is AudioExtractionResult.Saved -> CompressionOutcome("M4A · AAC · " + formatSize(outcome.bytes),
-                        t("Saved · Music/Raya · Original video unchanged.", "Tersimpan · Music/Raya · Video asli tetap aman."))
+                        t("Saved in Music/Raya", "Tersimpan di Music/Raya"))
                     AudioExtractionResult.NoAudio -> CompressionOutcome(t("No audio found", "Tidak ada audio"), t("Choose a video with sound.", "Pilih video yang memiliki suara."))
                     AudioExtractionResult.Unavailable -> CompressionOutcome(t("Video unavailable", "Video tidak tersedia"), t("Choose it again or check access.", "Pilih ulang atau cek akses."))
-                    AudioExtractionResult.Unsupported -> CompressionOutcome(t("Couldn't extract AAC", "Audio tidak dapat diekstrak"),
-                        t("The format or encoder may be unsupported. No invalid audio copy was saved.",
-                            "Format atau encoder mungkin tidak didukung. Salinan audio tidak valid tidak disimpan."))
+                    AudioExtractionResult.Unsupported -> CompressionOutcome(t("Couldn't extract audio", "Audio tidak dapat diekstrak"),
+                        t("Unsupported audio format. Try another video.", "Format audio tidak didukung. Coba video lain."))
                     AudioExtractionResult.SaveFailed -> CompressionOutcome(t("Couldn't save audio", "Audio gagal disimpan"),
                         t("Check available storage and retry.", "Periksa ruang penyimpanan lalu coba lagi."))
                     null -> Unit
@@ -231,7 +262,7 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit) {
                             running = false
                         }
                     }
-                }) { Text(t("Save M4A copy", "Simpan salinan M4A")) }
+                }) { Text(t("Save audio copy", "Simpan salinan audio")) }
                 else -> Button(onClick = ::chooseVideo, enabled = !reading, modifier = Modifier.fillMaxWidth()) { Text(t("Choose video", "Pilih video")) }
             }
         }
@@ -240,18 +271,22 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit) {
 
 /** Preview is opt-in. Even a source video plays audio only; no video surface/decoder. */
 @OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AudioExtractionPreview(uri: Uri) {
+private fun AudioExtractionPreview(uri: Uri, sourceDuration: Long, saved: Boolean,
+    requested: Boolean, onRequest: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var player by remember(uri) { mutableStateOf<ExoPlayer?>(null) }
     var ready by remember(uri) { mutableStateOf(false) }
     var playing by remember(uri) { mutableStateOf(false) }
+    var wantsPlayback by remember(uri) { mutableStateOf(false) }
     var error by remember(uri) { mutableStateOf(false) }
     var duration by remember(uri) { mutableLongStateOf(0L) }
     var position by remember(uri) { mutableLongStateOf(0L) }
     var seeking by remember(uri) { mutableStateOf(false) }
-    DisposableEffect(uri, lifecycle) {
+    if (requested) DisposableEffect(uri, lifecycle) {
+        error = false
         val preview = runCatching {
             ExoPlayer.Builder(context).setAudioAttributes(AudioAttributes.DEFAULT, true)
                 .setHandleAudioBecomingNoisy(true).build()
@@ -265,6 +300,10 @@ private fun AudioExtractionPreview(uri: Uri) {
                     ready = state == Player.STATE_READY || state == Player.STATE_ENDED
                     duration = preview.duration.coerceAtLeast(0L)
                     position = preview.currentPosition.coerceAtLeast(0L)
+                    wantsPlayback = preview.playWhenReady && state != Player.STATE_ENDED
+                }
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                    wantsPlayback = playWhenReady && preview.playbackState != Player.STATE_ENDED
                 }
                 override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
                 override fun onPlayerError(cause: PlaybackException) { error = true; ready = false }
@@ -279,6 +318,7 @@ private fun AudioExtractionPreview(uri: Uri) {
                     .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
                 preview.setMediaItem(MediaItem.fromUri(uri))
                 preview.prepare()
+                preview.playWhenReady = true
                 player = preview
             }.onFailure { error = true }
             onDispose {
@@ -286,6 +326,10 @@ private fun AudioExtractionPreview(uri: Uri) {
                 preview.removeListener(listener)
                 preview.release()
                 player = null
+                ready = false
+                playing = false
+                wantsPlayback = false
+                error = false
             }
         }
     }
@@ -297,28 +341,68 @@ private fun AudioExtractionPreview(uri: Uri) {
             delay(200)
         }
     }
-    if (error) Text(t("Preview unavailable. You can still open the saved file in another player.",
-        "Pratinjau tidak tersedia. File tersimpan bisa dibuka dengan pemutar lain."),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    else Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(enabled = ready, onClick = {
-                player?.let {
-                    if (it.isPlaying) it.pause() else {
-                        if (it.playbackState == Player.STATE_ENDED) { it.seekTo(0); position = 0L }
-                        it.play()
+    val colors = MaterialTheme.colorScheme
+    val elapsed = if (requested) position else 0L
+    val total = if (duration > 0) duration else sourceDuration.coerceAtLeast(0L)
+    val progress = (elapsed.toDouble() / total.coerceAtLeast(1L)).toFloat().coerceIn(0f, 1f)
+    if (error) Text(t("Audio preview unavailable.", "Pratinjau audio tidak tersedia."),
+        style = MaterialTheme.typography.bodySmall, color = colors.error)
+    else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+        .background(colors.surfaceContainerHigh).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(if (saved) t("Saved audio", "Audio tersimpan") else t("Preview sound", "Pratinjau suara"),
+            style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            val pauseControl = requested && (playing || wantsPlayback)
+            IconButton(enabled = true, onClick = {
+                if (!requested) onRequest() else player?.let {
+                    when {
+                        it.playbackState == Player.STATE_ENDED -> { it.seekTo(0); position = 0L; it.play() }
+                        it.playWhenReady -> it.pause()
+                        else -> it.play()
                     }
                 }
-            }) {
-                RayaIcon(if (playing) R.drawable.ic_raya_pause_regular else R.drawable.ic_raya_play_regular,
-                    if (playing) t("Pause", "Jeda") else t("Play", "Putar"))
+            }, modifier = Modifier.size(56.dp).clip(CircleShape).background(colors.primary)) {
+                RayaIcon(if (pauseControl) R.drawable.ic_raya_pause_regular else R.drawable.ic_raya_play_regular,
+                    if (pauseControl) t("Pause", "Jeda") else t("Play", "Putar"),
+                    Modifier.size(28.dp), tint = colors.onPrimary)
             }
-            Text(if (ready) formatDuration(position) + " / " + formatDuration(duration)
-                else t("Preparing audio…", "Menyiapkan audio…"), style = MaterialTheme.typography.bodySmall)
+            Column(Modifier.weight(1f)) {
+                val slider = rememberSliderState()
+                SideEffect { slider.value = progress }
+                val canSeek = ready && duration > 0 && player?.isCurrentMediaItemSeekable == true
+                val progressInk = if (canSeek) colors.primary else colors.onSurfaceVariant
+                Slider(state = slider, enabled = canSeek,
+                    onValueChange = { value ->
+                        slider.value = value
+                        seeking = true
+                        position = (duration * value.toDouble()).toLong()
+                    },
+                    onValueChangeFinished = { player?.seekTo(position); seeking = false },
+                    modifier = Modifier.fillMaxWidth().height(48.dp).semantics {
+                        contentDescription = t("Playback position", "Posisi putar")
+                        stateDescription = formatDuration(elapsed) + " / " + formatDuration(total)
+                    },
+                    thumb = { Box(Modifier.size(12.dp).clip(CircleShape).background(progressInk)) },
+                    track = { state ->
+                        Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+                            val center = size.height / 2f
+                            val start = Offset(0f, center)
+                            val stroke = 3.dp.toPx()
+                            drawLine(colors.outlineVariant, start, Offset(size.width, center), stroke, StrokeCap.Round)
+                            if (state.value > 0f) {
+                                drawLine(progressInk, start, Offset(size.width * state.value, center), stroke, StrokeCap.Round)
+                            }
+                        }
+                    })
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(formatDuration(elapsed), style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant)
+                    Text(if (total > 0L) formatDuration(total) else "–:–",
+                        style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                }
+            }
         }
-        Slider(value = (position.toDouble() / duration.coerceAtLeast(1L)).toFloat().coerceIn(0f, 1f),
-            enabled = ready && duration > 0 && player?.isCurrentMediaItemSeekable == true,
-            onValueChange = { seeking = true; position = (duration * it.toDouble()).toLong() },
-            onValueChangeFinished = { player?.seekTo(position); seeking = false })
     }
 }

@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -317,11 +318,14 @@ private fun ToolTile(
     val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(Bloom.panelRadius)
-    val tile = modifier.fillMaxWidth().heightIn(min = 104.dp)
+    val tile = modifier.fillMaxWidth().heightIn(min = 88.dp)
         .pressScale(interaction, pressedScale = 0.985f)
         .clip(shape)
         .background(colors.surfaceContainer)
-        .semantics { if (pinned) stateDescription = t("Pinned", "Disematkan") }
+        .semantics(mergeDescendants = true) {
+            contentDescription = entry.description
+            if (pinned) stateDescription = t("Pinned", "Disematkan")
+        }
         .combinedClickable(
             interactionSource = interaction, indication = ripple(), role = Role.Button,
             onLongClickLabel = t("Manage tool", "Atur alat"),
@@ -339,17 +343,13 @@ private fun ToolTile(
         if (pinned) RayaIcon(R.drawable.ic_raya_push_pin_fill, null,
             Modifier.size(15.dp), tint = colors.primary)
     }
-    val copy: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(Bloom.fine)) {
-            Text(entry.title, style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold, color = colors.onSurface)
-            Text(entry.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-        }
-    }
     Column(tile, verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) { icon(); pin() }
-        copy()
+        // Two baseline lines keep grid rows aligned without forcing a fixed
+        // height or hiding content at larger system font scales.
+        Text(entry.title, style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold, color = colors.onSurface, minLines = 2)
     }
 }
 

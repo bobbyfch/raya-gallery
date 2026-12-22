@@ -175,3 +175,9 @@ Check Nightly with an older officially signed build and with the current build. 
 - Long screenshot: test ordered 2–12 images, matching overlaps and unrelated images, manual seam corrections, large images and cancellation. Output as new PNG; original screenshots remain unchanged.
 - Redact: select a photo, draw and adjust multiple solid boxes, zoom/pan and use accessible controls; undo/clear, inspect saved PNG at full zoom for complete opaque coverage and no source metadata; test oversized, transparent, permission-revoked and animated inputs. User must check coverage before sharing.
 - Extract audio: choose video with AAC, other supported codec, no audio, multiple tracks and revoked access. Verify source/saved preview, actual M4A/AAC audio-only output under Music/Raya, Open/Share, cancel/error cleanup. Capture device codec limitations.
+
+### Compact tool sheets — physical QA
+- Batch rename: select two files, review a short bottom sheet with no forced blank space; choose each naming pattern, verify names before/after; test 100 files, long names, 320 dp, large fonts and keyboard, back to selection and Android refusal without renaming.
+- Convert & compress: photo/video segment, source replacement, each option menu and selected value; review original size, codec availability and actual result. Test 320/360/390 dp, landscape, large fonts and TalkBack. No estimator is shown for still photos before encoding.
+- Audio: tap Play once, confirm no audio starts before the tap; pause/resume, seek near 0/end, background/return, replace source, save, listen to saved M4A; ensure the 48 dp scrub control and elapsed/total labels remain readable. Check Dark/AMOLED/Light.
+- Tool tiles: check two equal-width columns at normal font sizes and the long labels at large font scaling; pin and reorder without changing action behavior.
