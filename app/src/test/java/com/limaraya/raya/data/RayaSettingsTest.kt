@@ -265,7 +265,7 @@ class RayaSettingsTest {
         assertNull(accentSeedArgb(AccentMode.MaterialYou, 0xFF112233))
         assertNull(accentSeedArgb(AccentMode.MaterialYou, 0xFF112233))
         assertEquals(AccentMode.Samudra, RayaPrefs().accentMode)
-        assertEquals(0xFF1477EC, accentSeedArgb(AccentMode.Samudra, 0L))
+        assertEquals(0xFF2948B8, accentSeedArgb(AccentMode.Samudra, 0L))
         assertEquals(AccentMode.Samudra, AccentMode.fromStored("Limaraya"))
         assertEquals(AccentMode.Delima, AccentMode.fromStored("Burgundy"))
         assertEquals(AccentMode.Senja, AccentMode.fromStored("Oranye"))

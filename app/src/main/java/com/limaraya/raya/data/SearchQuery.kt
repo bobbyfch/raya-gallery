@@ -25,6 +25,55 @@ private val sizeRegex =
 private val yearRegex = Regex("""\b(19|20)\d{2}\b""")
 private val whitespaceRegex = Regex("""\s+""")
 
+
+/** Search menu choices edit only recognized, whitespace-delimited query tokens.
+ * Switching an exclusive filter replaces the previous choice instead of adding
+ * an impossible photos+videos conjunction. Tapping the same choice removes it. */
+internal enum class SearchFilterChoice(vararg aliases: String) {
+    Photos("photo", "photos", "picture", "pictures", "foto", "gambar"),
+    Videos("video", "videos", "film"),
+    Screenshots("screenshot", "screenshots", "ss", "tangkapan layar"),
+    Recent("last 7 days", "7 hari terakhir", "this week", "minggu ini"),
+    Large(">50mb", ">=50mb", "50mb"),
+    FourK("res:4k"),
+    Png("format:png");
+
+    private val tokens = Regex(
+        "(?<!\\S)(?:" + aliases.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) } + ")(?!\\S)",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun activeIn(query: String): Boolean = tokens.containsMatchIn(query)
+    private fun removeFrom(query: String): String = tokens.replace(query, " ")
+
+    fun toggle(query: String, term: String): String {
+        if (activeIn(query)) return removeFrom(query).trim().replace(whitespaceRegex, " ")
+        var edited = query
+        when (this) {
+            Photos, Videos, Screenshots -> {
+                for (choice in listOf(Photos, Videos, Screenshots)) edited = choice.removeFrom(edited)
+                if (this != Videos) edited = FourK.removeFrom(edited)
+                edited = Regex("(?<!\\S)gif(?!\\S)", RegexOption.IGNORE_CASE).replace(edited, " ")
+            }
+            FourK -> {
+                edited = Photos.removeFrom(Screenshots.removeFrom(edited))
+                edited = Regex("(?<!\\S)gif(?!\\S)", RegexOption.IGNORE_CASE).replace(edited, " ")
+            }
+            Recent -> {
+                val dateWords = listOf("last 7 days", "7 hari terakhir", "last week", "this week",
+                    "yesterday", "today", "hari ini", "kemarin", "minggu ini", "minggu lalu",
+                    "bulan ini", "bulan lalu", "tahun ini", "tahun lalu")
+                val dates = Regex("(?<!\\S)(?:" + dateWords.joinToString("|") { Regex.escape(it) } +
+                    "|(?:19|20)\\d{2})(?!\\S)", RegexOption.IGNORE_CASE)
+                edited = dates.replace(edited, " ")
+            }
+            Large -> edited = Regex(sizeRegex.pattern, RegexOption.IGNORE_CASE).replace(edited, " ")
+            Png -> Unit
+        }
+        return (edited.trim() + " " + term).trim().replace(whitespaceRegex, " ")
+    }
+}
+
 fun parseQuery(raw: String, nowMs: Long = System.currentTimeMillis()): ParsedQuery {
     var q = " ${raw.lowercase().trim()} "
     var result = ParsedQuery()
@@ -192,15 +241,21 @@ internal fun matchesSearchFilters(item: MediaItem, parsed: ParsedQuery): Boolean
         (parsed.minSize == null || item.sizeBytes >= parsed.minSize) &&
         (parsed.maxSize == null || item.sizeBytes <= parsed.maxSize)
 
-fun searchMedia(items: List<MediaItem>, raw: String, fuzzy: Boolean = true): List<MediaItem> {
+fun searchMedia(
+    items: List<MediaItem>, raw: String, fuzzy: Boolean = true, checkCancelled: () -> Unit = {},
+): List<MediaItem> {
     if (raw.isBlank()) return emptyList()
     val parsed = parseQuery(raw)
-    val filtered = items.filter { matchesSearchFilters(it, parsed) }
+    val filtered = items.filterIndexed { index, item ->
+        if (index % 256 == 0) checkCancelled()
+        matchesSearchFilters(item, parsed)
+    }
     if (parsed.terms.isEmpty()) {
         return filtered.sortedByDescending { it.sortTimeMs }
     }
     val termsLower = parsed.terms.map { it.lowercase() }
-    return filtered.mapNotNull { item ->
+    return filtered.mapIndexedNotNull { index, item ->
+        if (index % 256 == 0) checkCancelled()
         // Lowercase nama/album sekali per item, bukan per term.
         val nameLower = item.name.lowercase()
         val bucketLower = item.bucketName.lowercase()
@@ -218,7 +273,7 @@ fun searchMedia(items: List<MediaItem>, raw: String, fuzzy: Boolean = true): Lis
                     else -> -1
                 }
             }
-            if (score < 0) return@mapNotNull null
+            if (score < 0) return@mapIndexedNotNull null
             total += score
         }
         item to total

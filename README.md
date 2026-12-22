@@ -2,9 +2,9 @@
 
 Galeri dan editor foto Android 11+ dari [Limaraya](https://limaraya.com). Foto tetap di perangkat.
 
-[**Unduh APK Nightly**](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly) · [Catatan rilis](docs/CHANGELOG.md) · [Desain Bloom](docs/BLOOM.md)
+[**Unduh APK Nightly**](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly) · [Catatan rilis](docs/CHANGELOG.md) · [Kala & Bloom](docs/BLOOM.md) · [36 ikon](docs/BRANDING.md) · [QA 2027](docs/QA-2027.md)
 
-![Ilustrasi fitur Raya: galeri foto, pengaturan warna, dan salinan bersih untuk dibagikan.](docs/assets/raya-overview.svg)
+![Raya Bloom — Artistic Blue](docs/assets/social-preview.png)
 
 ## Pasang dan perbarui
 
@@ -19,7 +19,7 @@ Nightly ditandatangani dan masih prarilis. Belum ada Stable.
 - **Momen & Album.** Bilah menempel ke tepi yang bisa menghilang saat scroll. Cari foto dan video, pin album, atau salin dan pindahkan item lewat pemilih album bersampul.
 - **Kamu.** Favorit dan Vault, lalu koleksi biasa atau otomatis. Gabungkan foto, video, dan album utuh tanpa menggandakan file. Sampah dan Arsip ada di menu lainnya.
 - **Editor foto.** Preset, Auto, kurva RGB, HSL, crop dan perspektif, grain, light leaks, dan cap tanggal. Ekspor sebagai salinan. [Panduan editor](docs/EDITOR.md)
-- **Tampilan.** Ubah tema, aksen, dan ikon di Pengaturan → Tampilan. Atur nama dan urutan tab dari Pengaturan, atau tahan dan geser untuk memilih tab lain.
+- **Tampilan.** Ubah tema dan aksen di Pengaturan → Tampilan. Pilih salah satu dari 36 ikon Bloom secara terpisah, tanpa mengubah tema. Atur nama dan urutan tab dari Pengaturan, atau tahan dan geser untuk memilih tab lain.
 - **Alat.** Buat kolase, kompres foto, tempel tone, cek jejak privasi, atau buka Rapikan galeri untuk melihat saran koleksi dan menggabungkan folder. [Panduan pengelolaan](docs/ORGANIZE.md)
 - **Info & Vault.** Lihat [sumber AI](docs/AI-LABELS.md) jika tercantum di metadata, atau simpan foto, video, dan album di Vault lokal.
 

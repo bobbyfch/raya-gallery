@@ -1,6 +1,8 @@
 package com.limaraya.raya.feature.albums
 
 import com.limaraya.raya.ui.components.GalleryLoading
+import com.limaraya.raya.ui.components.PresentationSnapshot
+import com.limaraya.raya.ui.theme.Bloom
 import com.limaraya.raya.ui.components.CenteredGalleryBar
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -48,7 +50,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -121,18 +125,30 @@ fun AlbumsScreen(
     onOpenAlbum: (Long) -> Unit,
     onAddAlbumToVault: ((Album) -> Unit)? = null,
 ) {
-    val albums by vm.albums.collectAsStateWithLifecycle()
+    val snapshot by vm.albumSnapshot.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val allItems by vm.items.collectAsStateWithLifecycle()
+    val prepared = snapshot?.takeIf {
+        it.source === allItems && it.pinned == prefs.pinnedBuckets && it.hidden == prefs.hiddenBuckets
+    }
+    val albums = prepared?.albums.orEmpty()
+    fun liveAlbum(id: Long): Album? {
+        val livePrefs = vm.prefs.value
+        return vm.albumSnapshot.value?.takeIf {
+            it.source === vm.items.value && it.pinned == livePrefs.pinnedBuckets && it.hidden == livePrefs.hiddenBuckets
+        }?.albums?.firstOrNull { it.bucketId == id }
+    }
     val context = LocalContext.current
     val deviceStore = remember(context.applicationContext) { DeviceAlbumsStore(context.applicationContext) }
     val createdFolders by deviceStore.folders.collectAsStateWithLifecycle(initialValue = emptyList())
-    val emptyCreatedFolders = androidx.compose.runtime.produceState(emptyList<SelectionFolder>(), allItems, createdFolders) {
+    val foldersRevision = remember(allItems, createdFolders) { Any() }
+    val preparedFolders by produceState<PresentationSnapshot<List<SelectionFolder>>?>(null, foldersRevision) {
         value = withContext(Dispatchers.Default) {
             val known = selectionFolders(allItems).mapTo(HashSet()) { it.volume to it.path }
-            createdFolders.filterNot { (it.volume to it.path) in known }
+            PresentationSnapshot(foldersRevision, createdFolders.filterNot { (it.volume to it.path) in known })
         }
-    }.value
+    }
+    val emptyCreatedFolders = preparedFolders?.currentFor(foldersRevision).orEmpty()
     var creatingDeviceAlbum by rememberSaveable { mutableStateOf(false) }
     var organizingFolders by rememberSaveable { mutableStateOf(false) }
     var organizerTarget by remember { mutableStateOf<SelectionFolder?>(null) }
@@ -154,9 +170,15 @@ fun AlbumsScreen(
     val gridState = rememberLazyGridState()
     var dragPoint by remember { mutableStateOf<Offset?>(null) }
     var dropTarget by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(prepared?.source) {
+        dragPoint = null
+        dropTarget = null
+    }
 
     fun move(source: Long, target: Long, section: List<Long>) {
-        vm.updatePrefs { it.moveAlbum(section, source, target) }
+        if (liveAlbum(source) != null && liveAlbum(target) != null) {
+            vm.updatePrefs { it.moveAlbum(section, source, target) }
+        }
     }
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
@@ -192,8 +214,12 @@ fun AlbumsScreen(
             flatIndexAt = null,
         )
         // Callback stabil agar AlbumCell yang tak berubah bisa di-skip.
-        val onTogglePin = remember(vm) { { bucketId: Long -> vm.togglePinAlbum(bucketId) } }
-        val onToggleHide = remember(vm) { { bucketId: Long -> vm.toggleHideAlbum(bucketId) } }
+        val openCurrent: (Long) -> Unit = { id -> if (liveAlbum(id) != null) onOpenAlbum(id) }
+        val onTogglePin = remember(vm) { { bucketId: Long -> if (liveAlbum(bucketId) != null) vm.togglePinAlbum(bucketId) } }
+        val onToggleHide = remember(vm) { { bucketId: Long -> if (liveAlbum(bucketId) != null) vm.toggleHideAlbum(bucketId) } }
+        val vaultCurrent = onAddAlbumToVault?.let { action ->
+            { album: Album -> liveAlbum(album.bucketId)?.let(action); Unit }
+        }
 
         val orderedMode = prefs.albumSort == AlbumSort.Custom
         fun keyId(key: Any): Long? = when (key) {
@@ -233,7 +259,7 @@ fun AlbumsScreen(
         var topPx by remember { mutableStateOf(0) }
         val topGap = if (topPx == 0) 74.dp else with(density) { topPx.toDp() } + 6.dp
         Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(header)) {
-            val coldLoading = loading && albums.isEmpty() && emptyCreatedFolders.isEmpty()
+            val coldLoading = prepared == null || (loading && albums.isEmpty() && emptyCreatedFolders.isEmpty())
             if (coldLoading) {
                 GalleryLoading(Modifier.fillMaxSize().padding(top = topGap, bottom = 104.dp),
                     t("Loading albums", "Memuat album"))
@@ -253,12 +279,21 @@ fun AlbumsScreen(
                 ) {
                     if (albums.isEmpty() && emptyCreatedFolders.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "albums-empty") {
-                            Text(
-                                t("No albums yet.", "Belum ada album."),
-                                modifier = Modifier.padding(vertical = 10.dp),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Column(Modifier.fillMaxWidth().padding(Bloom.gutter),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
+                                RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(32.dp),
+                                    tint = MaterialTheme.colorScheme.primary)
+                                Text(t("No albums yet", "Belum ada album"),
+                                    style = MaterialTheme.typography.titleMedium)
+                                Text(t("Albums help keep photos and videos together.", "Album membantu mengelompokkan foto dan video."),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Button(onClick = { creatingDeviceAlbum = true }) {
+                                    Text(t("Create album", "Buat album"))
+                                }
+                            }
                         }
                     }
                     if (orderedMode && albums.size > 1) {
@@ -276,7 +311,7 @@ fun AlbumsScreen(
                         }
                         items(visiblePinned, key = { it.bucketId }) { album ->
                             val section = reorderSections[false to true].orEmpty()
-                            AlbumCell(album, coverSizePx, onOpenAlbum, onTogglePin, onToggleHide, onAddAlbumToVault,
+                            AlbumCell(album, coverSizePx, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
                                 if (orderedMode) AlbumReorder(
                                     section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                                 ) else null)
@@ -289,7 +324,7 @@ fun AlbumsScreen(
                     }
                     items(visibleRest, key = { it.bucketId }) { album ->
                         val section = reorderSections[false to false].orEmpty()
-                        AlbumCell(album, coverSizePx, onOpenAlbum, onTogglePin, onToggleHide, onAddAlbumToVault,
+                        AlbumCell(album, coverSizePx, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
                             if (orderedMode) AlbumReorder(
                                 section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                             ) else null)
@@ -315,7 +350,7 @@ fun AlbumsScreen(
                         }
                         items(hidden, key = { "hidden-${it.bucketId}" }) { album ->
                             val section = reorderSections[true to album.pinned].orEmpty()
-                            AlbumCell(album, coverSizePx, onOpenAlbum, onTogglePin, onToggleHide, onAddAlbumToVault,
+                            AlbumCell(album, coverSizePx, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
                                 if (orderedMode) AlbumReorder(
                                     section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                                 ) else null)
@@ -440,13 +475,13 @@ private fun AlbumCell(
     val latestTargets by rememberUpdatedState(allowedTargets)
     val togglePinLabel = if (album.pinned) t("Unpin", "Lepas sematan") else t("Pin to top", "Sematkan di atas")
     val albumStatus = when {
-        album.pinned && album.hidden -> t("Pinned, hidden from timeline", "Disematkan, disembunyikan dari timeline")
+        album.pinned && album.hidden -> t("Pinned, hidden from Moments", "Disematkan, disembunyikan dari Momen")
         album.pinned -> t("Pinned", "Disematkan")
-        album.hidden -> t("Hidden from timeline", "Disembunyikan dari timeline")
+        album.hidden -> t("Hidden from Moments", "Disembunyikan dari Momen")
         else -> null
     }
-    val toggleHideLabel = if (album.hidden) t("Show in timeline", "Tampilkan di timeline")
-        else t("Hide from timeline", "Sembunyikan dari timeline")
+    val toggleHideLabel = if (album.hidden) t("Show in Moments", "Tampilkan di Momen")
+        else t("Hide from Moments", "Sembunyikan dari Momen")
     val vaultLabel = t("Add album to Vault", "Simpan album ke Brankas")
     val earlierLabel = t("Move earlier", "Pindah lebih awal")
     val laterLabel = t("Move later", "Pindah lebih akhir")
@@ -568,18 +603,31 @@ fun AlbumDetailScreen(
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
-    val albums by vm.albums.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     BackHandler(enabled = selected.isNotEmpty()) { vm.clearSelection() }
-    val album = remember(albums, bucketId) {
-        albums.firstOrNull { it.bucketId == bucketId }
+    // Album cards come from an asynchronous grouping flow. A fresh detail
+    // projection is stamped against the actual source list so removed media
+    // and queued destructive callbacks cannot cross a source refresh.
+    val sourceItems by vm.items.collectAsStateWithLifecycle()
+    val requestItems = sourceItems
+    val presentation = remember(requestItems, bucketId) { Any() }
+    val prepared by produceState<PresentationSnapshot<List<MediaItem>>?>(null, presentation) {
+        value = withContext(Dispatchers.Default) {
+            PresentationSnapshot(presentation, requestItems.filter { it.bucketId == bucketId && !it.trashed })
+        }
     }
-    val items = album?.items.orEmpty()
+    val items = prepared?.currentFor(presentation).orEmpty()
+    val ready = prepared?.currentFor(presentation) != null
+    val currentPresentation by rememberUpdatedState(presentation)
+    fun liveItems(): List<MediaItem>? = items.takeIf {
+        ready && presentation === currentPresentation && vm.items.value === requestItems
+    }
+    fun selectedNow(): List<MediaItem> = liveItems()?.let(vm::selectedItems).orEmpty()
     val photos = remember(items) { items.filterNot(MediaItem::isVideo) }
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     var showAlbumActions by remember { mutableStateOf(false) }
-    var shareItems by remember { mutableStateOf<List<MediaItem>?>(null) }
+    var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
     val deleteItems = rememberGalleryDeletion(prefs.settings, { complete ->
         if (complete) vm.clearSelection()
         vm.reload()
@@ -592,18 +640,19 @@ fun AlbumDetailScreen(
                 .padding(start = 4.dp, end = 16.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = { if (selected.isNotEmpty()) vm.clearSelection() else onBack() }) {
                 RayaIcon(R.drawable.ic_raya_arrow_left_regular, contentDescription = t("Back", "Kembali"))
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    album?.name ?: t("Album", "Album"),
+                    items.firstOrNull()?.bucketName ?: t("Album", "Album"),
                     style = MaterialTheme.typography.titleLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    t("${album?.count ?: 0} items", "${album?.count ?: 0} item"),
+                    if (!ready) t("Loading photos…", "Memuat foto…")
+                    else if (items.size == 1) t("1 item", "1 item") else t("${items.size} items", "${items.size} item"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -617,13 +666,13 @@ fun AlbumDetailScreen(
                         RayaDropdownMenuItem(
                             text = { Text(t("Play slideshow", "Putar tayangan")) },
                             leadingIcon = { RayaIcon(R.drawable.ic_slideshow, null) },
-                            onClick = { showAlbumActions = false; onSlideshow(items) },
+                            onClick = { showAlbumActions = false; liveItems()?.takeIf { it.isNotEmpty() }?.let(onSlideshow) },
                         )
                         if (photos.size >= 2) {
                             RayaDropdownMenuItem(
                                 text = { Text(t("Make collage", "Buat kolase")) },
                                 leadingIcon = { RayaIcon(R.drawable.ic_dashboard, null) },
-                                onClick = { showAlbumActions = false; onCollage(photos) },
+                                onClick = { showAlbumActions = false; liveItems()?.filterNot(MediaItem::isVideo)?.takeIf { it.size >= 2 }?.let(onCollage) },
                             )
                         }
                     }
@@ -636,7 +685,7 @@ fun AlbumDetailScreen(
                 onRefresh = vm::refresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
-            MediaGrid(
+            if (!ready) GalleryLoading(Modifier.fillMaxSize(), t("Loading album", "Memuat album")) else MediaGrid(
                 items = items,
                 columns = prefs.columns,
                 grouped = false,
@@ -645,11 +694,13 @@ fun AlbumDetailScreen(
                     settings = prefs.settings,
                 selected = selected,
                 selectionMode = selected.isNotEmpty(),
-                onOpen = { item -> onOpenViewer(items, item) },
-                onToggleSelect = vm::toggleSelect,
-                onStartSelection = vm::startSelection,
+                interactionScope = presentation,
+                interactionEnabled = ready,
+                onOpen = { item -> liveItems()?.let { onOpenViewer(it, item) } },
+                onToggleSelect = { item -> if (liveItems() != null) vm.toggleSelect(item) },
+                onStartSelection = { item -> if (liveItems() != null) vm.startSelection(item) },
                 onDragSelect = { anchor, current, isStart, forceAdd ->
-                    vm.dragSelect(items, anchor, current, isStart, forceAdd)
+                    liveItems()?.let { vm.dragSelect(it, anchor, current, isStart, forceAdd) }
                 },
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
@@ -676,52 +727,61 @@ fun AlbumDetailScreen(
                 } else {
                     SelectionBarState(
                         count = selectedItems.size,
+                        currentItems = ::selectedNow,
                         onClose = vm::clearSelection,
                         actions = listOf(
                             SelectionAction(
                                 SelectionActionId.Bagikan, R.drawable.ic_raya_share_network_regular,
                                 t("Share", "Bagikan"),
-                            ) { shareItems = selectedItems },
+                            ) { selectedNow().takeIf { it.isNotEmpty() }?.let { shareItems = PresentationSnapshot(presentation, it) } },
                             SelectionAction(
                                 SelectionActionId.Favorit,
                                 R.drawable.ic_raya_heart_fill, t("Favorites", "Favorit"),
                             ) {
-                                vm.setFavoritesFor(selectedItems, favorite = true)
-                                vm.clearSelection()
+                                selectedNow().takeIf { it.isNotEmpty() }?.let {
+                                    vm.setFavoritesFor(it, favorite = true)
+                                    vm.clearSelection()
+                                }
                             },
                             SelectionAction(
                                 SelectionActionId.Arsip, R.drawable.ic_archive,
                                 t("Archive", "Arsip"),
                             ) {
-                                vm.setArchivedFor(selectedItems, archived = true)
-                                vm.clearSelection()
+                                selectedNow().takeIf { it.isNotEmpty() }?.let {
+                                    vm.setArchivedFor(it, archived = true)
+                                    vm.clearSelection()
+                                }
                             },
                             SelectionAction(
                                 SelectionActionId.Hapus, R.drawable.ic_raya_trash_regular,
                                 t("Delete", "Hapus"), destructive = true,
-                            ) { deleteItems(selectedItems) },
+                            ) { selectedNow().takeIf { it.isNotEmpty() }?.let(deleteItems) },
                             SelectionAction(
                                 SelectionActionId.PilihSemua,
                                 R.drawable.ic_done_all, t("Select all", "Pilih semua"),
-                            ) { vm.selectAll(items) },
+                            ) { liveItems()?.let(vm::selectAll) },
                             SelectionAction(
                                 SelectionActionId.PindahSalin,
                                 R.drawable.ic_native_move,
                                 t("Move or save", "Pindah atau simpan"),
-                            ) { onTransfer(selectedItems.toList()) },
+                            ) { selectedNow().takeIf { it.isNotEmpty() }?.let(onTransfer) },
                             SelectionAction(
                                 SelectionActionId.Slideshow,
                                 R.drawable.ic_slideshow, t("Slideshow", "Slideshow"),
                             ) {
-                                onSlideshow(selectedItems)
-                                vm.clearSelection()
+                                selectedNow().takeIf { it.isNotEmpty() }?.let {
+                                    onSlideshow(it)
+                                    vm.clearSelection()
+                                }
                             },
                             SelectionAction(
                                 SelectionActionId.Kolase,
                                 R.drawable.ic_dashboard, t("Collage", "Kolase"),
                             ) {
-                                onCollage(selectedItems.filter { !it.isVideo })
-                                vm.clearSelection()
+                                selectedNow().filterNot(MediaItem::isVideo).takeIf { it.isNotEmpty() }?.let {
+                                    onCollage(it)
+                                    vm.clearSelection()
+                                }
                             },
                         ),
                     )
@@ -732,7 +792,7 @@ fun AlbumDetailScreen(
             )
         }
     }
-    shareItems?.let { chosen ->
+    if (ready) shareItems?.currentFor(presentation)?.let { chosen ->
         ShareSheet(
             items = chosen,
             defaultMode = prefs.shareMode,

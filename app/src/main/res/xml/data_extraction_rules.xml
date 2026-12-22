@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: exclude nonportable Vault data from cloud and device transfer.
+     Cache and no-backup directories are already outside Auto Backup.
+     Keep ordinary settings and the independent gallery lock together. -->
+<data-extraction-rules>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <exclude domain="file" path="vault/" />
+        <exclude domain="sharedpref" path="raya_vault.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="vault/" />
+        <exclude domain="sharedpref" path="raya_vault.xml" />
+    </device-transfer>
+</data-extraction-rules>

@@ -16,6 +16,7 @@ import com.limaraya.raya.data.RawPreviewFetcher
 import com.limaraya.raya.data.RawPreviewKeyer
 import com.limaraya.raya.data.FilmStockLuts
 import com.limaraya.raya.data.ImportedLuts
+import com.limaraya.raya.data.VaultStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -27,6 +28,9 @@ import kotlinx.coroutines.launch
 class RayaApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
+        // Remove abandoned plaintext from a prior process before any new
+        // Vault viewer can start. No user media or encrypted originals touched.
+        VaultStore.clearAbandonedTemp(this)
         ImportedLuts.install(filesDir.resolve("film-cubes"))
         FilmStockLuts.install { path -> assets.open(path).use { it.readBytes() } }
         // Drop only the app-private copy from the withdrawn Nightly. Never touch Downloads.

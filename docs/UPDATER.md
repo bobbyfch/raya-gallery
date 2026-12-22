@@ -13,7 +13,10 @@ old "no internet permission" positioning.
   when GitHub provides it, package name, newer versionCode, signer
   certificate identical to installed app → system install intent.
   Any failure: honest message + manual GitHub Releases path.
-- versionCode: nightly = base*1000 + workflow run number (always
-  increasing); milestone Release = base*1000 + 999 (above nightlies
+- versionCode: nightly = base*1000 + (workflow run number − raya.nightlyRunBase),
+  with offsets 1–998. Bump base and set run base to the last run of the
+  previous base together; never reset within one base; milestone Release = base*1000 + 999 (above nightlies
   of the same base). Build identity stays in versionName
   (`0.5.0-nightly.YYYYMMDD+sha7`) and APK file name.
+
+- Rolling Nightly: compare the prior APK signer/version, upload and verify candidate digest before advancing the lightweight tag by fast-forward. Preserve old APK until promotion succeeds.

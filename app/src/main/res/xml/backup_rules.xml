@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11. A Vault encrypted with this device's non-exportable
+     Keystore key must travel only through the explicit .rayavault export. -->
+<full-backup-content>
+    <exclude domain="file" path="vault/" />
+    <exclude domain="sharedpref" path="raya_vault.xml" />
+</full-backup-content>

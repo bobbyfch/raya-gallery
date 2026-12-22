@@ -88,7 +88,11 @@ jobs:
             exit 1
           }
           BASE_CODE=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
-          VERSION_CODE=$(( BASE_CODE * 1000 + GITHUB_RUN_NUMBER ))
+          RUN_BASE=$(sed -n 's/^raya\.nightlyRunBase=//p' gradle.properties)
+          [[ "$RUN_BASE" =~ ^[0-9]+$ ]] || { echo "::error::Invalid nightly run base"; exit 1; }
+          OFFSET=$(( GITHUB_RUN_NUMBER - 10#$RUN_BASE ))
+          (( OFFSET >= 1 && OFFSET <= 998 )) || { echo "::error::Nightly offset out of range."; exit 1; }
+          VERSION_CODE=$(( BASE_CODE * 1000 + OFFSET ))
           VERSION_NAME="${BASE}-nightly.${DATE}+${SHA7}"
           NIGHTLY_NAME="raya-gallery-nightly-${DATE}-${SHA7}"
           ./gradlew assembleRelease -Praya.versionName="$VERSION_NAME"
@@ -114,17 +118,56 @@ jobs:
             echo "::notice::A newer main commit arrived during the build."
             exit 0
           fi
-          if gh release view nightly >/dev/null 2>&1; then
-            gh release delete nightly --yes --cleanup-tag
-          fi
-          # Release notes = latest user-facing changelog section, so
-          # the Nightly page says what actually changed.
+          # Preserve the previous APK until the new signed file has been uploaded
+          # and checked. The tag advances only by fast-forward.
           NOTES=$(awk '/^## /{if(found) exit; found=1; next} found' docs/CHANGELOG.md)
-          gh release create nightly \
-            --target "$BUILD_SHA" \
-            --prerelease \
-            --title "Nightly ${NIGHTLY_NAME##*-}" \
-            --notes "Automated build from the latest code — great for trying the newest features, but it may contain bugs.
+          APK="${NIGHTLY_NAME}.apk"
+          TITLE="Nightly ${NIGHTLY_NAME##*-}"
+          BODY="Automated build from the latest code (prerelease).
 
-          ${NOTES}" \
-            "${NIGHTLY_NAME}.apk"
+          ${NOTES}"
+          if gh release view nightly >/dev/null 2>&1; then
+            mkdir -p prior-nightly
+            gh release download nightly --pattern '*.apk' --dir prior-nightly
+            TOOLS="$ANDROID_HOME/build-tools/36.1.0"
+            signer() { "$TOOLS/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' | sort; }
+            version_code() { "$TOOLS/aapt2" dump badging "$1" | sed -n "1s/.*versionCode='\([0-9]*\)'.*/\1/p"; }
+            NEW_CERT=$(signer "$APK")
+            NEW_CODE=$(version_code "$APK")
+            [ -n "$NEW_CERT" ] && [[ "$NEW_CODE" =~ ^[0-9]+$ ]] || { echo "::error::Unable to measure candidate signing/version."; exit 1; }
+            for old in prior-nightly/*.apk; do
+              [ -f "$old" ] || { echo "::error::No prior Nightly APK to verify."; exit 1; }
+              OLD_CERT=$(signer "$old")
+              OLD_CODE=$(version_code "$old")
+              [ "$NEW_CERT" = "$OLD_CERT" ] || { echo "::error::Signing identity changed."; exit 1; }
+              [[ "$OLD_CODE" =~ ^[0-9]+$ ]] && (( NEW_CODE >= OLD_CODE )) || { echo "::error::Candidate versionCode regressed."; exit 1; }
+              if (( NEW_CODE == OLD_CODE )); then
+                [ "$(basename "$old")" = "$APK" ] && cmp -s "$old" "$APK" || { echo "::error::Existing versionCode has different APK."; exit 1; }
+              fi
+            done
+            uploaded_new=false
+            promoted=false
+            cleanup_candidate() {
+              if [ "$uploaded_new" = true ] && [ "$promoted" = false ]; then
+                gh release delete-asset nightly "$APK" --yes || echo "::warning::Could not remove interrupted candidate."
+              fi
+            }
+            trap cleanup_candidate EXIT
+            if [ ! -f "prior-nightly/$APK" ]; then
+              gh release upload nightly "$APK"
+              uploaded_new=true
+            fi
+            SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+            REMOTE_SHA=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/nightly" --jq ".assets[] | select(.name == \"$APK\") | .digest")
+            [ "$REMOTE_SHA" = "sha256:$SHA" ] || { echo "::error::Uploaded APK digest mismatch."; exit 1; }
+            HEAD=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+            [ "$BUILD_SHA" = "$HEAD" ] || { echo "::error::Main changed during publication; old APK retained."; exit 1; }
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/nightly" -f sha="$BUILD_SHA" -F force=false
+            promoted=true
+            gh release edit nightly --target "$BUILD_SHA" --title "$TITLE" --notes "$BODY" --prerelease
+            for old in prior-nightly/*.apk; do
+              [ "$(basename "$old")" = "$APK" ] || gh release delete-asset nightly "$(basename "$old")" --yes
+            done
+          else
+            gh release create nightly --target "$BUILD_SHA" --prerelease --title "$TITLE" --notes "$BODY" "$APK"
+          fi

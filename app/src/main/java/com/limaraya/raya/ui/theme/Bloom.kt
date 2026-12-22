@@ -16,8 +16,19 @@ internal object Bloom {
     val toolRadius = 10.dp
     val panelRadius = 16.dp
     val sheetRadius = 24.dp
+    // Gallery chrome uses Kala's production palette; media stages retain neutral,
+    // hue-free backgrounds to avoid changing the perception of photographs.
+    val artisticBlue = Color(0xFF2948B8)
+    val deepBlue = Color(0xFF111B42)
+    val flowerBlue = Color(0xFF8195E7)
+    val paleBlue = Color(0xFFBAC7F4)
+    val mist = Color(0xFFE8EDFC)
+    val paper = Color.White
+    val ink = Color(0xFF111318)
+    val dark = Color(0xFF18191B)
     val mediaDark = Color(0xFF161616)
-    val mediaLight = Color(0xFFFAFAFA)
-    val paper = Color(0xFFFAFAFE) // median of the source Bloom tile backing
-    val ink = Color(0xFF191C24)
+    val mediaLight = Color.White
+    const val motionFeedback = 120
+    const val motionStandard = 200
+    const val motionExpressive = 320
 }

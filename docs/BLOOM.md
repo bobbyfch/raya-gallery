@@ -12,9 +12,9 @@ Baseline: 248429e, [Android CI](https://github.com/bobbyfch/raya-gallery/actions
 
 **Decision:** Editorial hierarchy, native density and interaction, chromatic accents only. The five-petal launcher does not become a layout motif. Different geometry for individual controls, panels and sheets. A card must carry meaning, e.g. identify the actual album being previewed. Neither chrome layer samples or blurs photos. Press, scroll and route motion respect Full, Reduced and Off.
 
-Median samples from the Raya Bloom references: petal **#2284FB**, backing **#FAFAFE**, orchid **#8F5CF5**, coral **#FE7587**, teal **#1EBFAD**, gold **#FEBC2F**, pink **#F95F97**, indigo **#857CF8**, slate **#627189**. These are reference colors, not literal text colors. Existing contrast correction, accent IDs, Wallpaper Material You, custom and monochrome remain. Media workspaces stay neutral. The adaptive launcher, monochrome layer and icon variants remain Android-owned.
+Historical median samples from the original Raya Bloom reference board (not current UI tokens): petal **#2284FB**, backing **#FAFAFE**, orchid **#8F5CF5**, coral **#FE7587**, teal **#1EBFAD**, gold **#FEBC2F**, pink **#F95F97**, indigo **#857CF8**, slate **#627189**. These are reference colors, not literal text colors. Existing contrast correction, accent IDs, Wallpaper Material You, custom and monochrome remain. Media workspaces stay neutral. The adaptive launcher, monochrome layer and icon variants remain Android-owned.
 
-**Typography:** Keep the existing licensed Manrope headings and DM Sans controls, with DM Sans-only and System preferences. Inter and Geist would add another UI font asset without a demonstrated usability improvement. SF Pro is a visual benchmark, not an Android asset. Smaller display roles, medium-weight headings, system and app scaling, readable labels, and clear numeric metadata.
+**Typography (Kala 2027):** Cal Sans headings use two static Latin faces derived from the pinned Kala VF under OFL: display 700/GEOM 100/opsz 32; heading 600/GEOM 50/opsz 20. Dense controls use Android system type for readability and native script fallback; DM Sans-only and System preferences remain. Fraunces italic is a small editorial accent, not body. See `scripts/derive-kala-fonts.py` for reproducible source hashing. Source: [Cal Sans v2.020](https://github.com/calcom/sans/tree/5f316830c1292e726ed2d619621091bd174ea406d0), [Kala typography](https://kala.limaraya.com/tipografi/), [OFL license](licenses/OFL-CalSans.txt).
 
 ## Benchmarks
 
@@ -36,3 +36,9 @@ Median samples from the Raya Bloom references: petal **#2284FB**, backing **#FAF
 ## Device gate
 
 Use the same fixtures and record APK SHA, Android version, density and screen size. Check 320–390dp, phone landscape, wide tablet and foldable; 1× and large system font; TalkBack; light/dark/OLED and custom accents; reduce/off motion. Prioritize onboarding deny/limited/full, Momen fast scroll/drag-select, pinned/reorder, video/subtitles, editor round trip, Void unsupported media and cancel, Vault lock/restore, and Trash vs permanent. Only use synthetic files for destructive testing. Cold/warm startup, battery, 4K playback, HDR, realistic collection sizes, and 100k scrolling require device measurements; a successful build or synthetic emulator library is not that evidence.
+
+
+## Kala 2027 palette and native adaptation
+Artistic Blue #2948B8 is the default accent; white #FFFFFF and ink #111318 are the light foundation. Dark controls use the contrast-safe #BAC7F4 ramp, #18191B dark canvas; OLED remains truly black. Photo backgrounds stay hue-free. Theme choices, custom seed and prior preference keys remain stable. Existing non-signature presets remain intentionally user choices, not forced palettes. Contrast assertions are included in unit fixtures including extreme custom seeds. [Kala colors](https://kala.limaraya.com/warna/).
+
+Motion respects user preference and observes the Android animator-duration setting while the app is running. Navigation height incorporates system + app text scaling. Screen-by-screen screenshot, TalkBack, large-font, orientation and timing measurements require real-device/emulator validation; source-level checks are not a substitute.

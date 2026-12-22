@@ -35,6 +35,28 @@ class EditorPhotoSourceTest {
         assertFalse(decoded)
     }
 
+    @Test fun fallbackPixelDecodeCannotExceedPixelBudget() {
+        val sample = decodeEditorFallback(
+            limit = 1600,
+            maxDecodePixels = 1600L * 1600,
+            readBounds = { EditorPhotoSize(8000, 6000) },
+            readPixels = { it },
+        )
+        assertEquals(8, sample)
+        assertTrue(fallbackPixelCount(8000, 6000, sample!!) <= 1600L * 1600)
+    }
+
+    @Test fun extremePanoramaBoundsCannotOverflowSampling() {
+        val sample = decodeEditorFallback(
+            limit = 1200,
+            maxDecodePixels = 1200L * 1200,
+            readBounds = { EditorPhotoSize(Int.MAX_VALUE, 7) },
+            readPixels = { it },
+        )
+        assertTrue(sample != null && sample > 0)
+        assertTrue(fallbackPixelCount(Int.MAX_VALUE, 7, sample!!) <= 1200L * 1200)
+    }
+
     @Test fun previewKeepsAspectAndNeverUpscalesSmallPhotos() {
         assertEquals(EditorPhotoSize(1600, 1200), editorPhotoSize(8000, 6000, 1600))
         assertEquals(EditorPhotoSize(1200, 1600), editorPhotoSize(6000, 8000, 1600))

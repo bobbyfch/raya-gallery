@@ -25,11 +25,16 @@ android {
         }
         val baseCode = versionParts[0] * 10_000L + versionParts[1] * 100 + versionParts[2]
         val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+        // Run numbers are global to this workflow. A future base bump may
+        // advance the offset to the last run of the previous base.
+        val runBase = providers.gradleProperty("raya.nightlyRunBase").orElse("0").get().toInt()
+        require(runBase >= 0) { "Invalid nightly run base." }
         val computedCode = when {
             runNumber <= 0 -> baseCode
             "-nightly." in buildVersion -> {
-                require(runNumber in 1..998) { "Nightly exhausted its version range; bump raya.baseVersion." }
-                baseCode * 1_000 + runNumber
+                val offsetRun = runNumber - runBase
+                require(offsetRun in 1..998) { "Nightly range exhausted; bump raya.baseVersion and set raya.nightlyRunBase to the last run of the old base." }
+                baseCode * 1_000 + offsetRun
             }
             else -> baseCode * 1_000 + 999
         }
@@ -93,7 +98,7 @@ android {
         compose = true
     }
     lint {
-        checkReleaseBuilds = false
+        checkReleaseBuilds = true
     }
     packaging {
         resources {

@@ -1,5 +1,12 @@
 # Changelog
 
+## Nightly — Kala 2027
+- Kala Artistic Blue, Cal Sans headings, system text and more adaptive controls; 36 Bloom launcher variants with independent icon selection.
+- Media views and album/search selection revalidate refreshed sources; compact and scaled layouts plus reduced-motion handling.
+- Video audio focus, supported audio tracks, background decoder release. Collage uses the Camera Lab tone pipeline for preview and export, with bounded preview decoding.
+- Vault import/restore and file-copy integrity tightened; authentication and original files preserved.
+- Signed Nightly continuity and version range safeguards. [QA and limits](QA-2027.md).
+
 ## Nightly — Tools and You
 - Tools uses aligned two-column tiles, with full-width rows for single-tool categories and narrow windows. Sorting, pins and long-press controls stay in place.
 - You gives Favorites, Vault, Archive and Trash direct access. The empty Collections state has one clear create action; automatic collection options stay available.

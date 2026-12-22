@@ -147,6 +147,7 @@ import com.limaraya.raya.data.rayaAboutBuildLabel
 import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.RayaLauncherArtwork
 import com.limaraya.raya.ui.components.RayaLauncherIcon
+import com.limaraya.raya.ui.components.LauncherIconCategory
 import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.BottomBarOrderDialog
@@ -570,7 +571,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 ),
                 RowDef("ikon-aplikasi", t("App icon", "Ikon aplikasi"),
                     "icon ikon launcher app logo bunga limaraya warna colorful") {
-                    LauncherIconSetting(onAccent = { setAccent(it) })
+                    LauncherIconSetting()
                 },
                 RowDef("tema", t("Theme", "Tema"), "tema gelap terang sistem amoled dark light oled") {
                     ThemePreviewCarousel(effTheme, effAccent, s, onSelect = { setTheme(it) })
@@ -579,7 +580,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     id = "jenis-huruf",
                     title = t("Font family", "Jenis huruf"),
                     keywords = "font typography tipografi manrope dm sans sistem",
-                    desc = t("Limaraya uses Manrope for headings and DM Sans for text.", "Limaraya memakai Manrope untuk judul dan DM Sans untuk teks."),
+                    desc = t("Limaraya uses Cal Sans for headings and system type for reading.", "Limaraya memakai Cal Sans untuk judul dan font sistem untuk bacaan."),
                     options = FontMode.entries.map { it to it.label },
                     selected = s.fontMode,
                     onSelect = { mode -> upd { it.copy(fontMode = mode) } },
@@ -2687,27 +2688,30 @@ private fun readTextCapped(stream: InputStream, maxBytes: Int): String {
 }
 
 @Composable
-private fun LauncherIconSetting(onAccent: (AccentMode) -> Unit) {
+private fun LauncherIconSetting() {
     val context = LocalContext.current
     var active by remember(context) { mutableStateOf(RayaLauncherIcon.current(context)) }
     var failed by remember { mutableStateOf(false) }
     val color = MaterialTheme.colorScheme
     val pick: (RayaLauncherIcon) -> Unit = { icon ->
-        failed = active != icon && !icon.set(context)
+        // Always reconcile all alias states (even when the same tile is
+        // selected). This also makes Reset repair a duplicate launcher entry.
+        failed = !icon.set(context)
         active = RayaLauncherIcon.current(context)
-        if (!failed && active == icon) icon.accent?.let(onAccent)
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Text(t("App icon", "Ikon aplikasi"), style = MaterialTheme.typography.titleSmall)
-        Text(t("These icons match the app accent. You can adjust it separately.", "Seri ini menyamakan warna aksen. Aksennya tetap bisa diganti sendiri."),
+        Text(t("Your icon is independent of theme and color.", "Ikon tidak mengubah tema atau warna aplikasi."),
             style = MaterialTheme.typography.bodySmall, color = color.onSurfaceVariant)
-        LauncherIconCarousel(RayaLauncherIcon.entries.filter { it.accent != null }, active, pick)
-        Text(t("Colorful icons", "Ikon warna-warni"), style = MaterialTheme.typography.titleSmall)
-        Text(t("Changes the icon only.", "Hanya mengganti ikon."),
-            style = MaterialTheme.typography.bodySmall, color = color.onSurfaceVariant)
-        LauncherIconCarousel(RayaLauncherIcon.entries.filter { it.accent == null }, active, pick)
-        if (failed) Text(t("The icon could not be changed.", "Ikon gagal diganti."),
+        LauncherIconCategory.entries.forEach { category ->
+            Text(category.label, style = MaterialTheme.typography.titleSmall)
+            LauncherIconCarousel(RayaLauncherIcon.entries.filter { it.category == category }, active, pick)
+        }
+        TextButton(onClick = { pick(RayaLauncherIcon.Blue) }) {
+            Text(t("Reset to Artistic Blue", "Kembalikan ke Artistic Blue"))
+        }
+        if (failed) Text(t("The icon could not be changed. Try again.", "Ikon gagal diganti. Coba lagi."),
             color = color.error, style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -2719,8 +2723,10 @@ private fun LauncherIconCarousel(
     onSelect: (RayaLauncherIcon) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = icons.indexOf(active).coerceAtLeast(0))
     LazyRow(
-        Modifier.fillMaxWidth().selectableGroup(),
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        state = state,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(icons, key = { it.name }) { icon ->

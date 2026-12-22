@@ -37,7 +37,7 @@ enum class AccentMode {
     val label: String
         get() = when (this) {
             MaterialYou -> "Material You"
-            Samudra -> t("Limaraya blue", "Biru Limaraya")
+            Samudra -> "Artistic Blue"
             Kunyit -> t("Gold", "Emas")
             MerahMuda -> t("Pink", "Merah muda")
             BiruMalam -> t("Midnight blue", "Biru malam")
@@ -49,7 +49,7 @@ enum class AccentMode {
     /** Arti nama untuk subjudul; kosong untuk Material You/Kustom. */
     val meaning: String
         get() = when (this) {
-            Samudra -> t("clear blue", "biru cerah")
+            Samudra -> t("Kala signature blue", "biru khas Kala")
             Rimba -> t("jungle green", "hijau rimba")
             Senja -> t("dusk orange", "oranye senja")
             Anggrek -> t("orchid purple", "ungu anggrek")
@@ -162,7 +162,7 @@ fun isDarkTheme(mode: ThemeMode, systemDark: Boolean): Boolean = when (mode) {
  */
 fun accentSeedArgb(mode: AccentMode, customArgb: Long): Long? = when (mode) {
     AccentMode.MaterialYou -> null
-    AccentMode.Samudra -> 0xFF1477EC
+    AccentMode.Samudra -> 0xFF2948B8
     AccentMode.Rimba -> 0xFF4E7A3A
     AccentMode.Senja -> 0xFFD85C4C
     AccentMode.Anggrek -> 0xFF8E4AE5
@@ -207,7 +207,7 @@ data class RayaSettings(
     val showMotif: Boolean = true,
     val fontScale: Float = 1f,
     val fontMode: FontMode = FontMode.Limaraya,
-    val customAccentArgb: Long = 0xFF3D5A99,
+    val customAccentArgb: Long = 0xFF2948B8,
     val highContrast: Boolean = false,
     val largeTouchTargets: Boolean = false,
     val motion: MotionMode = MotionMode.Penuh,

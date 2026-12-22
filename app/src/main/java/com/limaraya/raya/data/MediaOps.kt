@@ -6,8 +6,10 @@ import android.net.Uri
 import android.provider.MediaStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.security.MessageDigest
 
 /** Operasi file MediaStore: rename, edit tanggal, pindah/salin antar album. */
 object MediaOps {
@@ -86,16 +88,44 @@ object MediaOps {
             try {
                 // return@withContext di sini dulu melewati catch dan
                 // meninggalkan berkas pending yatim; lempar saja.
-                val input = resolver.openInputStream(item.uri)
-                    ?: throw IllegalStateException(t("Cannot read the source file", "Tidak bisa membaca file asal"))
-                val output = resolver.openOutputStream(dest)
-                    ?: throw IllegalStateException(t("Cannot write the destination file", "Tidak bisa menulis file tujuan"))
-                val copied = input.use { ins ->
-                    output.use { outs -> ins.copyTo(outs) }
+                val expected = MessageDigest.getInstance("SHA-256")
+                val buffer = ByteArray(64 * 1024)
+                val copied = resolver.openInputStream(item.uri)?.use { input ->
+                    resolver.openOutputStream(dest, "w")?.use { output ->
+                        var count = 0L
+                        while (true) {
+                            ensureActive()
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            if (read == 0) continue
+                            output.write(buffer, 0, read)
+                            expected.update(buffer, 0, read)
+                            count += read
+                        }
+                        count
+                    } ?: throw IllegalStateException(t("Cannot write the destination file", "Tidak bisa menulis file tujuan"))
+                } ?: throw IllegalStateException(t("Cannot read the source file", "Tidak bisa membaca file asal"))
+                if (copied <= 0L || (item.sizeBytes > 0L && copied != item.sizeBytes)) {
+                    throw IllegalStateException(t("Source size changed or was incomplete", "Ukuran file asal berubah atau tidak lengkap"))
                 }
-                if (copied == 0L && item.sizeBytes > 0) {
-                    throw IllegalStateException(t("Source file read as empty", "File asal terbaca kosong"))
+                val actual = MessageDigest.getInstance("SHA-256")
+                val verified = resolver.openInputStream(dest)?.use { input ->
+                    var count = 0L
+                    while (true) {
+                        ensureActive()
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        if (read == 0) continue
+                        count += read
+                        if (count > copied) throw IllegalStateException("Destination copy exceeds source")
+                        actual.update(buffer, 0, read)
+                    }
+                    count
+                } ?: throw IllegalStateException(t("Cannot verify the copy", "Salinan tidak bisa diverifikasi"))
+                if (verified != copied || !expected.digest().contentEquals(actual.digest())) {
+                    throw IllegalStateException(t("Copy verification failed", "Verifikasi salinan gagal"))
                 }
+                ensureActive()
                 val done = ContentValues().apply {
                     put(MediaStore.MediaColumns.IS_PENDING, 0)
                 }
@@ -168,6 +198,7 @@ object MediaOps {
             stack.add(context.cacheDir to 0)
             while (stack.isNotEmpty()) {
                 val (file, depth) = stack.removeLast()
+                if (java.nio.file.Files.isSymbolicLink(file.toPath())) continue
                 if (file.isDirectory) {
                     if (depth < 12) {
                         file.listFiles()?.forEach { stack.add(it to depth + 1) }

@@ -1,6 +1,7 @@
 package com.limaraya.raya.feature.collections
 
 import com.limaraya.raya.ui.components.GalleryLoading
+import com.limaraya.raya.ui.components.PresentationSnapshot
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.combinedClickable
@@ -15,6 +16,8 @@ import com.limaraya.raya.data.DeleteBehavior
 import com.limaraya.raya.ui.components.CollectionDeleteDialog
 import java.util.UUID
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -52,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -172,22 +176,34 @@ fun CollectionsScreen(
     var selected by remember { mutableStateOf(setOf<String>()) }
     var busy by remember { mutableStateOf(false) }
     val open = collections.firstOrNull { it.id == openId }
-    val libraryRevision = remember(items, prefs.hiddenBuckets, prefs.archived) { Any() }
+    val requestedItems = items
+    val requestedHidden = prefs.hiddenBuckets
+    val requestedArchive = prefs.archived
+    val libraryRevision = remember(requestedItems, requestedHidden, requestedArchive) { Any() }
     val libraryResult by produceState<Pair<Any, List<MediaItem>>?>(null, libraryRevision) {
         value = withContext(Dispatchers.Default) {
-            libraryRevision to items.visibleLibrary(prefs.hiddenBuckets, prefs.archived)
+            libraryRevision to requestedItems.visibleLibrary(requestedHidden, requestedArchive)
         }
     }
-    val library = libraryResult?.takeIf { it.first === libraryRevision }?.second.orEmpty()
-    val cards by produceState(emptyList<CollectionCard>(), collections, library, openId) {
-        if (openId == null) value = withContext(Dispatchers.Default) {
+    val currentLibrary = libraryResult?.takeIf { it.first === libraryRevision }?.second
+    val library = currentLibrary.orEmpty()
+    val libraryReady = currentLibrary != null
+    fun liveLibraryMatches(): Boolean {
+        val latestPrefs = vm.prefs.value
+        return libraryReady && vm.items.value === requestedItems &&
+            latestPrefs.hiddenBuckets == requestedHidden && latestPrefs.archived == requestedArchive
+    }
+    val cardRevision = remember(collections, libraryRevision, libraryReady, openId) { Any() }
+    val preparedCards by produceState<PresentationSnapshot<List<CollectionCard>>?>(null, cardRevision) {
+        if (openId == null && libraryReady) value = withContext(Dispatchers.Default) {
             val index = CollectionLibraryIndex(library)
-            collections.map { CollectionCard(it, index.count(it), index.cover(it)) }
+            PresentationSnapshot(cardRevision, collections.map { CollectionCard(it, index.count(it), index.cover(it)) })
         }
     }
-    val contentRevision = remember(open, library) { Any() }
+    val cards = preparedCards?.currentFor(cardRevision)
+    val contentRevision = remember(open, libraryRevision, libraryReady) { Any() }
     val contents = produceState<Pair<Any, CollectionContents>?>(null, contentRevision) {
-        value = if (open == null) null else withContext(Dispatchers.Default) {
+        value = if (open == null || !libraryReady) null else withContext(Dispatchers.Default) {
             val workspace = collectionWorkspace(open, library, ::collectionMediaRef)
             val albums = albumTiles(library, open.folderKeys)
             contentRevision to CollectionContents(workspace, albums)
@@ -331,7 +347,12 @@ fun CollectionsScreen(
                                 }
                             }
                         }
-                        items(cards, key = { "manual:${it.collection.id}" }) { card ->
+                        if (cards == null && collections.isNotEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "collections-loading") {
+                                GalleryLoading(Modifier.fillMaxWidth().heightIn(min = 96.dp), t("Loading collections", "Memuat koleksi"))
+                            }
+                        }
+                        items(cards.orEmpty(), key = { "manual:${it.collection.id}" }) { card ->
                             CollectionTile(card.collection.name, t("${card.count} items", "${card.count} item"),
                                 card.cover?.takeIf { library.isNotEmpty() }) { selected = emptySet(); openId = card.collection.id }
                         }
@@ -341,12 +362,13 @@ fun CollectionsScreen(
                             }
                         }
                         if (prefs.settings.showSmartAlbums) items(smartAlbums, key = { "smart:${it.id}" }) { entry ->
-                            val cover by produceState<MediaItem?>(null, entry, smartCoverSamples, itemMeta) {
+                            val revision = remember(entry, smartCoverSamples, itemMeta, libraryRevision) { Any() }
+                            val cover by produceState<PresentationSnapshot<MediaItem?>?>(null, revision) {
                                 value = withContext(Dispatchers.Default) {
-                                    evalSmartAlbum(entry.query, smartCoverSamples, itemMeta).firstOrNull()
+                                    PresentationSnapshot(revision, evalSmartAlbum(entry.query, smartCoverSamples, itemMeta).firstOrNull())
                                 }
                             }
-                            CollectionTile(entry.name, t("Automatic", "Otomatis"), cover) { openSmartId = entry.id }
+                            CollectionTile(entry.name, t("Automatic", "Otomatis"), cover?.currentFor(revision)) { openSmartId = entry.id }
                         }
                     }
                 }
@@ -365,12 +387,12 @@ fun CollectionsScreen(
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         pickerScroll.SaveableStateProvider((picker ?: Picker.Media).name) {
-                        if (contents == null || libraryLoading) {
+                        if (contents == null || libraryLoading || !libraryReady) {
                             GalleryLoading(Modifier.fillMaxSize(), t("Loading library", "Memuat galeri"))
                         } else when (picker) {
                             Picker.Folders -> CollectionFolderPicker(
                                 contents.albums, open.folderKeys, draft.albums, busy,
-                            ) { album -> setDraft(vm.collectionSelection.value.toggleAlbum(album)) }
+                            ) { album -> if (liveLibraryMatches()) setDraft(vm.collectionSelection.value.toggleAlbum(album)) }
                             else -> {
                                 val alreadyAdded = contents.directKeys
                                 val fromAlbum = contents.linkedKeys
@@ -378,7 +400,7 @@ fun CollectionsScreen(
                                 var dragBase by remember { mutableStateOf(setOf<String>()) }
                                 var dragAdd by remember { mutableStateOf(true) }
                                 fun toggleItem(item: MediaItem) {
-                                    if (!busy && item.key !in alreadyAdded) setDraft(vm.collectionSelection.value.toggleMedia(item.key))
+                                    if (!busy && liveLibraryMatches() && item.key !in alreadyAdded) setDraft(vm.collectionSelection.value.toggleMedia(item.key))
                                 }
                                 MediaGrid(
                                     items = gridItems,
@@ -395,7 +417,7 @@ fun CollectionsScreen(
                                     onToggleSelect = ::toggleItem,
                                     onStartSelection = { if (it.key !in alreadyAdded && it.key !in draft.media) toggleItem(it) },
                                     onDragSelect = { anchor, current, start, forceAdd ->
-                                        if (!busy && anchor in gridItems.indices && current in gridItems.indices) {
+                                        if (!busy && liveLibraryMatches() && anchor in gridItems.indices && current in gridItems.indices) {
                                             if (start) {
                                                 dragBase = vm.collectionSelection.value.media
                                                 dragAdd = forceAdd || gridItems[anchor].key !in dragBase
@@ -424,7 +446,15 @@ fun CollectionsScreen(
                                     val selection = vm.collectionSelection.value
                                     var rejected = false
                                     persist(action = {
+                                        if (!liveLibraryMatches()) {
+                                            rejected = true
+                                            return@persist false
+                                        }
                                         val batch = withContext(Dispatchers.Default) { library.filter { it.key in selection.media } }
+                                        if (!liveLibraryMatches()) {
+                                            rejected = true
+                                            return@persist false
+                                        }
                                         val visibleAlbums = contents?.albums.orEmpty().mapTo(HashSet()) { it.key }
                                         if (batch.size != selection.media.size || !visibleAlbums.containsAll(selection.albums)) {
                                             setDraft(CollectionSelection(
@@ -458,14 +488,19 @@ fun CollectionsScreen(
                         merged -> members
                         else -> workspace?.direct.orEmpty()
                     }
+                    val visibleKeys = remember(gridItems) { gridItems.mapTo(HashSet()) { it.key } }
+                    LaunchedEffect(contentRevision, visibleKeys) {
+                        if (contents != null) selected = selected.intersect(visibleKeys)
+                    }
+                    val currentVisibleSelected = remember(selected, visibleKeys) { selected.intersect(visibleKeys) }
                     val title = when {
-                        selected.isNotEmpty() -> t("${selected.size} selected", "${selected.size} dipilih")
+                        currentVisibleSelected.isNotEmpty() -> t("${currentVisibleSelected.size} selected", "${currentVisibleSelected.size} dipilih")
                         openedFolder != null -> openedFolder.relativePath.substringAfterLast('/')
                         else -> open.name
                     }
                     CollectionHeader(title, onBack = ::goBack, action = {
                         when {
-                            selected.isNotEmpty() -> {
+                            currentVisibleSelected.isNotEmpty() -> {
                                 var more by remember { mutableStateOf(false) }
                                 Box {
                                     IconButton(onClick = { more = true }, enabled = !busy) {
@@ -477,16 +512,16 @@ fun CollectionsScreen(
                                             leadingIcon = { RayaIcon(R.drawable.ic_native_move, null) },
                                             onClick = {
                                                 more = false
-                                                onTransfer(gridItems.filter { it.key in selected }, open.id)
+                                                if (liveLibraryMatches()) gridItems.filter { it.key in currentVisibleSelected }.takeIf { it.isNotEmpty() }?.let { onTransfer(it, open.id) }
                                             },
                                         )
-                                        if (gridItems.any { it.key in selected && !it.isVideo && !it.isGif }) {
+                                        if (gridItems.any { it.key in currentVisibleSelected && !it.isVideo && !it.isGif }) {
                                             RayaDropdownMenuItem(
                                                 text = { Text(t("Remove metadata", "Bersihkan metadata")) },
                                                 leadingIcon = { RayaIcon(R.drawable.ic_shield, null) },
                                                 onClick = {
                                                     more = false
-                                                    onMetadataCopies(gridItems.filter { it.key in selected })
+                                                    if (liveLibraryMatches()) gridItems.filter { it.key in currentVisibleSelected }.takeIf { it.isNotEmpty() }?.let(onMetadataCopies)
                                                 },
                                             )
                                         }
@@ -510,7 +545,7 @@ fun CollectionsScreen(
                     if (openedFolder == null) {
                         CollectionViewTabs(merged) { merged = it; selected = emptySet() }
                         if (selected.isEmpty()) CollectionRelinkAction(collection = open, library = library, fullLibrary = items,
-                            loading = libraryLoading, modifier = Modifier.padding(horizontal = 16.dp))
+                            loading = libraryLoading || !libraryReady, modifier = Modifier.padding(horizontal = 16.dp))
                         if (!merged && workspace != null) {
                             LinkedAlbumShelf(workspace.byAlbum, editing, onUnlink = { detachAlbum = it }) { folder ->
                                 selected = emptySet()
@@ -521,12 +556,12 @@ fun CollectionsScreen(
                                 t("Selected photos & videos", "Foto & video pilihan"), gridItems.size)
                         }
                     }
-                    if (selected.isNotEmpty()) {
+                    if (currentVisibleSelected.isNotEmpty()) {
                         Button(
                             onClick = { removing = true },
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        ) { Text(t("Remove ${selected.size} from collection", "Keluarkan ${selected.size} dari koleksi")) }
+                        ) { Text(t("Remove ${currentVisibleSelected.size} from collection", "Keluarkan ${currentVisibleSelected.size} dari koleksi")) }
                     } else if (editing && gridItems.isNotEmpty()) {
                         Text(t("Tap photos or videos to select them.", "Ketuk foto atau video untuk memilih."),
                             Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -542,13 +577,15 @@ fun CollectionsScreen(
                         onColumnsChange = vm::setColumns,
                         favorites = prefs.favorites,
                         settings = prefs.settings,
-                        selected = selected,
-                        selectionMode = editing || selected.isNotEmpty(),
-                        onOpen = { onOpenViewer(gridItems, it) },
-                        onToggleSelect = { selected = selected.toggle(it.key) },
-                        onStartSelection = { selected = setOf(it.key) },
+                        selected = currentVisibleSelected,
+                        selectionMode = editing || currentVisibleSelected.isNotEmpty(),
+                        interactionScope = contentRevision,
+                        interactionEnabled = !busy && libraryReady,
+                        onOpen = { if (liveLibraryMatches()) onOpenViewer(gridItems, it) },
+                        onToggleSelect = { if (!busy && liveLibraryMatches()) selected = selected.toggle(it.key) },
+                        onStartSelection = { if (!busy && liveLibraryMatches()) selected = setOf(it.key) },
                         onDragSelect = { anchor, current, start, forceAdd ->
-                            if (anchor in gridItems.indices && current in gridItems.indices) {
+                            if (!busy && liveLibraryMatches() && anchor in gridItems.indices && current in gridItems.indices) {
                                 if (start) {
                                     dragBase = selected
                                     dragAdd = forceAdd || gridItems[anchor].key !in selected
@@ -667,6 +704,11 @@ fun CollectionsScreen(
             "Item terpilih disembunyikan di koleksi ini meski albumnya tertaut. File asli tetap ada.")) },
         confirmButton = { TextButton(onClick = {
             val batch = members.filter { it.key in selected }
+            if (!liveLibraryMatches() || batch.isEmpty()) {
+                removing = false
+                feedback(t("Selection changed. Select the items again.", "Pilihan berubah. Pilih ulang itemnya."))
+                return@TextButton
+            }
             persist({
                 if (removingOnlyDirect) store.removeDirectItems(open.id, batch) else store.removeItems(open.id, batch)
             }) {
@@ -815,7 +857,9 @@ private fun CollectionTile(
 
 @Composable
 private fun CollectionActions(onEdit: () -> Unit, onAddMedia: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
-    TextButton(onClick = onEdit) { Text(t("Edit", "Edit")) }
+    IconButton(onClick = onEdit) {
+        RayaIcon(R.drawable.ic_raya_pencil_simple_light, t("Edit collection", "Edit koleksi"))
+    }
     var more by remember { mutableStateOf(false) }
     FilledTonalIconButton(onClick = onAddMedia) {
         RayaIcon(R.drawable.raya_smart_add, t("Add to collection", "Tambah ke koleksi"))
@@ -840,9 +884,11 @@ private fun collectionSelectionCount(selection: CollectionSelection): String = b
     )
 }.joinToString(" · ").ifEmpty { t("Nothing selected", "Belum ada pilihan") }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CollectionViewTabs(merged: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = Bloom.gutter),
+        horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
         FilterChip(!merged, { onChange(false) }, { Text(t("By section", "Per bagian")) })
         FilterChip(merged, { onChange(true) }, { Text(t("All media", "Semua media")) })
     }
@@ -901,9 +947,11 @@ private fun LinkedAlbumShelf(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CollectionPickerTabs(current: Picker, busy: Boolean, onPick: (Picker) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = Bloom.gutter),
+        horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
         FilterChip(current == Picker.Media, { onPick(Picker.Media) }, { Text(t("Photos & video", "Foto & video")) }, enabled = !busy)
         FilterChip(current == Picker.Folders, { onPick(Picker.Folders) }, { Text(t("Albums", "Album")) }, enabled = !busy)
     }

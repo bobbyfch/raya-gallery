@@ -80,6 +80,35 @@ class SearchQueryTest {
     }
 
     @Test
+    fun menuFiltersReplaceConflictingTokensAndKeepFileNames() {
+        val switched = SearchFilterChoice.Videos.toggle("foto myphoto.jpg kemarin", "video")
+        val parsed = parseQuery(switched, now)
+        assertTrue(parsed.onlyVideo)
+        assertFalse(parsed.onlyPhoto)
+        assertEquals(listOf("myphoto.jpg"), parsed.terms)
+        assertEquals("myphoto.jpg kemarin", SearchFilterChoice.Videos.toggle(switched, "video"))
+        val recent = SearchFilterChoice.Recent.toggle("video kemarin concert", "last 7 days")
+        assertEquals(listOf("concert"), parseQuery(recent, now).terms)
+        assertEquals(parseQuery("last 7 days", now).fromMs, parseQuery(recent, now).fromMs)
+        val screenshot = SearchFilterChoice.Screenshots.toggle("res:4k video birthday", "screenshot")
+        val screenQuery = parseQuery(screenshot, now)
+        assertTrue(screenQuery.onlyScreenshot)
+        assertFalse(screenQuery.only4k)
+        assertFalse(screenQuery.onlyVideo)
+        assertEquals(listOf("birthday"), screenQuery.terms)
+    }
+
+    @Test
+    fun menuFilterMatchesWholeTokenAndReplacesSizeRule() {
+        assertFalse(SearchFilterChoice.Photos.activeIn("myphoto.jpg"))
+        assertTrue(SearchFilterChoice.Screenshots.activeIn("TANGKAPAN LAYAR"))
+        val result = SearchFilterChoice.Large.toggle("video <10mb music", ">=50mb")
+        assertEquals(50_000_000L, parseQuery(result, now).minSize)
+        assertEquals(null, parseQuery(result, now).maxSize)
+        assertEquals(listOf("music"), parseQuery(result, now).terms)
+    }
+
+    @Test
     fun bilingualMediaTemplatesAndExplicitMetadataTokens() {
         val english = parseQuery("screenshots last 7 days", now)
         val indonesia = parseQuery("tangkapan layar 7 hari terakhir", now)

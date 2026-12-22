@@ -64,7 +64,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.limaraya.raya.R
 import com.limaraya.raya.data.BottomBarMode
 import com.limaraya.raya.data.normalizeTabOrder
@@ -88,9 +87,17 @@ val BottomBarHeightLarge: Dp = 70.dp
 
 internal fun bottomChromeHeight(largeTargets: Boolean, labels: Boolean, fontScale: Float): Dp {
     val base = if (largeTargets) BottomBarHeightLarge else BottomBarHeight
-    return if (labels && fontScale > 1.3f) base + ((fontScale - 1.3f) * 12f).coerceAtMost(12f).dp else base
+    // FontScale combines system accessibility and the independent app preference.
+    // Keep enough room for a two-line label at larger settings without growing
+    // an icon-only dock. The device can still scroll/rotate on very short windows.
+    return if (labels && fontScale > 1.3f) base + ((fontScale - 1.3f) * 28f).coerceAtMost(36f).dp else base
 }
 
+
+@Composable
+private fun effectiveChromeFontScale(): Float =
+    androidx.compose.ui.platform.LocalDensity.current.fontScale *
+        (MaterialTheme.typography.labelSmall.fontSize.value / 11f)
 
 /** Satu aksi seleksi: id logika + tampilan + handler permukaan asal. */
 data class SelectionAction(
@@ -159,7 +166,8 @@ fun RayaBottomBar(
     androidx.compose.runtime.LaunchedEffect(selection) {
         if (selection != null) lastSelection = selection
     }
-    val height = bottomChromeHeight(largeTargets, showLabels, androidx.compose.ui.platform.LocalDensity.current.fontScale)
+    val fontScale = effectiveChromeFontScale()
+    val height = bottomChromeHeight(largeTargets, showLabels || mode == BottomBarMode.Seleksi, fontScale)
     DockedActionBar(modifier = modifier, height = height, highContrast = highContrast) {
         AnimatedContent(
             targetState = mode,
@@ -323,7 +331,7 @@ private fun NavRow(
                         option.label, modifier = Modifier.padding(horizontal = 2.dp),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
-                        color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = tint, maxLines = if (effectiveChromeFontScale() > 1.3f) 2 else 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
             } }
@@ -358,7 +366,7 @@ fun SelectionBarContent(
     val byId = actions.associateBy { it.id }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Keep room for the count, and reserve a slot for the overflow on narrow displays.
-        val slots = selectionActionSlots(maxWidth.value, androidx.compose.ui.platform.LocalDensity.current.fontScale)
+        val slots = selectionActionSlots(maxWidth.value, effectiveChromeFontScale())
         val hasOverflow = ids.size > slots || ids.any(SelectionActionId::isOverflowOnly)
         val (primaryIds, overflowIds) = selectionActionLayout(ids, slots - if (hasOverflow) 1 else 0)
         Row(
@@ -369,7 +377,7 @@ fun SelectionBarContent(
                 icon = R.drawable.ic_raya_x_regular,
                 label = t("Close selection", "Tutup seleksi"),
                 showLabel = false,
-                width = 46.dp,
+                width = Bloom.target,
             ) {
                 tick()
                 state.onClose()
@@ -508,8 +516,7 @@ private fun BarIconButton(
         if (showLabel) {
             Text(
                 label,
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
+                style = MaterialTheme.typography.labelSmall,
                 color = tint,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -547,7 +554,7 @@ fun RouteSelectionBar(
         }
         val shown = lastState
         if (shown != null) {
-            DockedActionBar(height = BottomBarHeight) {
+            DockedActionBar(height = bottomChromeHeight(false, true, effectiveChromeFontScale())) {
                 SelectionBarContent(
                     state = shown,
                     hapticsEnabled = hapticsEnabled,

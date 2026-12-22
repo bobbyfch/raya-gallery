@@ -2203,10 +2203,21 @@ private fun VaultViewer(
         if (item.isVideo) {
             // Video diputar dari temp privat hasil dekripsi; dihapus saat
             // viewer ditutup (lihat DisposableEffect di bawah).
-            videoTemp = withContext(Dispatchers.IO) {
-                VaultStore.decryptToTemp(context, item)
+            // Cancellation may discard the result of withContext after IO
+            // has completed. Track ownership inside IO so that abandoned
+            // plaintext is removed even when leaving before the result arrives.
+            var created: File? = null
+            var transferred = false
+            try {
+                withContext(Dispatchers.IO) {
+                    created = VaultStore.decryptToTemp(context, item)
+                }
+                videoTemp = created
+                transferred = true
+                if (videoTemp == null) loadFailed = true
+            } finally {
+                if (!transferred) created?.delete()
             }
-            if (videoTemp == null) loadFailed = true
         }
     }
     DisposableEffect(item.id) {

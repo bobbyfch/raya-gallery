@@ -1,6 +1,9 @@
 package com.limaraya.raya.ui.theme
 
 import android.os.Build
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
@@ -15,6 +18,10 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -45,30 +52,31 @@ internal val LocalBloomMotif = staticCompositionLocalOf { true }
 private fun limarayaLight(): ColorScheme = lightColorScheme(
     background = Bloom.paper, onBackground = Bloom.ink,
     surface = Bloom.paper, onSurface = Bloom.ink,
-    surfaceVariant = Color(0xFFE6E8F0), onSurfaceVariant = Color(0xFF4F5363),
-    surfaceDim = Color(0xFFE3E5ED), surfaceBright = Bloom.paper,
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF3F3F9),
-    surfaceContainer = Color(0xFFEEEDF5), surfaceContainerHigh = Color(0xFFEAEAF2),
-    surfaceContainerHighest = Color(0xFFE6E8F0),
-    outline = Color(0xFF676B7C), outlineVariant = Color(0xFFC0C4D2),
-    inverseSurface = Color(0xFF313542), inverseOnSurface = Color(0xFFF0F1FA),
+    surfaceVariant = Color(0xFFE2E5E9), onSurfaceVariant = Color(0xFF4E5768),
+    surfaceDim = Color(0xFFE2E5E9), surfaceBright = Bloom.paper,
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF6F7F9),
+    surfaceContainer = Color(0xFFF0F2F5), surfaceContainerHigh = Color(0xFFE9ECF1),
+    surfaceContainerHighest = Color(0xFFE2E5E9),
+    outline = Color(0xFF676F80), outlineVariant = Color(0xFFD8DCE2),
+    inverseSurface = Color(0xFF24262B), inverseOnSurface = Color.White,
     error = Color(0xFF9E2934), onError = Color.White,
     errorContainer = Color(0xFFFBDADD), onErrorContainer = Color(0xFF5E111C),
 )
 
 private fun limarayaDark(amoled: Boolean): ColorScheme = darkColorScheme(
-    background = if (amoled) Color.Black else Color(0xFF111218),
-    onBackground = Color(0xFFECECF4),
-    surface = if (amoled) Color.Black else Color(0xFF111218), onSurface = Color(0xFFECECF4),
-    surfaceVariant = if (amoled) Color(0xFF17171E) else Color(0xFF252731),
-    onSurfaceVariant = Color(0xFFBCBFCE),
-    surfaceDim = if (amoled) Color.Black else Color(0xFF111218),
-    surfaceBright = Color(0xFF383C4B),
-    surfaceContainerLowest = if (amoled) Color.Black else Color(0xFF0D0D12),
-    surfaceContainerLow = Color(0xFF191A22), surfaceContainer = Color(0xFF1F202A),
-    surfaceContainerHigh = Color(0xFF272A35), surfaceContainerHighest = Color(0xFF303440),
-    outline = Color(0xFFA0A4B5), outlineVariant = Color(0xFF4A4E60),
-    inverseSurface = Color(0xFFE6E8F0), inverseOnSurface = Color(0xFF2F3542),
+    background = if (amoled) Color.Black else Bloom.dark,
+    onBackground = Color.White,
+    surface = if (amoled) Color.Black else Bloom.dark, onSurface = Color.White,
+    surfaceVariant = if (amoled) Color(0xFF17181A) else Color(0xFF24262B),
+    onSurfaceVariant = Color(0xFFB8BCC4),
+    surfaceDim = if (amoled) Color.Black else Bloom.dark,
+    surfaceBright = Color(0xFF343840),
+    surfaceContainerLowest = if (amoled) Color.Black else Color(0xFF111318),
+    surfaceContainerLow = if (amoled) Color(0xFF121315) else Bloom.dark,
+    surfaceContainer = Color(0xFF24262B),
+    surfaceContainerHigh = Color(0xFF2B2E34), surfaceContainerHighest = Color(0xFF343840),
+    outline = Color(0xFFA1A7B4), outlineVariant = Color(0xFF44464D),
+    inverseSurface = Color(0xFFE2E5E9), inverseOnSurface = Bloom.ink,
     error = Color(0xFFFFB3BA), onError = Color(0xFF5C1020),
     errorContainer = Color(0xFF781B2A), onErrorContainer = Color(0xFFFFDADD),
 )
@@ -82,17 +90,15 @@ private val RayaShapes = Shapes(
 )
 
 /**
- * Font guidelines Limaraya (Ruang 1.0 Final), dibundel lokal OFL 1.1
- * (lisensi di docs/licenses + assets/licenses), subset latin agar APK
- * tetap kecil — total ±350 KB untuk tujuh berkas:
- * - Manrope: display & judul.
- * - DM Sans: body & UI.
- * - Fraunces italic: HANYA aksen kecil (tagline), bukan body.
+ * Kala 2027, local OFL font files. Native role mapping is intentionally
+ * restrained: Cal Sans heads, Android system type for dense media controls.
+ * DM Sans is still an explicit user preference, not a migration casualty.
  */
-val ManropeFamily = FontFamily(
-    Font(R.font.manrope_semibold, FontWeight.SemiBold),
-    Font(R.font.manrope_bold, FontWeight.Bold),
-    Font(R.font.manrope_extrabold, FontWeight.ExtraBold),
+private val KalaDisplayFamily = FontFamily(
+    Font(R.font.cal_sans_display, FontWeight.Bold),
+)
+private val KalaHeadingFamily = FontFamily(
+    Font(R.font.cal_sans_heading, FontWeight.SemiBold),
 )
 
 val DmSansFamily = FontFamily(
@@ -115,7 +121,7 @@ private fun displayStyle(
     lineHeight: Int,
     weight: FontWeight = FontWeight.Bold,
 ) = TextStyle(
-    fontFamily = ManropeFamily,
+    fontFamily = if (size >= 32) KalaDisplayFamily else KalaHeadingFamily,
     fontSize = size.sp,
     lineHeight = lineHeight.sp,
     fontWeight = weight,
@@ -127,19 +133,19 @@ private fun bodyStyle(
     lineHeight: Int,
     weight: FontWeight = FontWeight.Normal,
 ) = TextStyle(
-    fontFamily = DmSansFamily,
+    fontFamily = FontFamily.Default,
     fontSize = size.sp,
     lineHeight = lineHeight.sp,
     fontWeight = weight,
 )
 
 private val RayaTypography = Typography(
-    displayLarge = displayStyle(44, 50),
-    displayMedium = displayStyle(36, 43),
-    displaySmall = displayStyle(32, 39),
-    headlineLarge = displayStyle(30, 37, FontWeight.SemiBold),
-    headlineMedium = displayStyle(27, 34, FontWeight.SemiBold),
-    headlineSmall = displayStyle(23, 30, FontWeight.SemiBold),
+    displayLarge = displayStyle(40, 46),
+    displayMedium = displayStyle(36, 42),
+    displaySmall = displayStyle(32, 38),
+    headlineLarge = displayStyle(28, 34, FontWeight.SemiBold),
+    headlineMedium = displayStyle(24, 30, FontWeight.SemiBold),
+    headlineSmall = displayStyle(22, 28, FontWeight.SemiBold),
     titleLarge = displayStyle(20, 26, FontWeight.SemiBold),
     titleMedium = displayStyle(16, 22, FontWeight.SemiBold),
     titleSmall = bodyStyle(14, 20, FontWeight.Medium),
@@ -155,15 +161,26 @@ private val RayaTypography = Typography(
 @Composable
 fun rememberReducedMotion(): Boolean {
     val context = LocalContext.current
-    return remember {
-        runCatching {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            ) == 0f
-        }.getOrDefault(false)
+    val resolver = context.contentResolver
+    fun readSetting() = runCatching {
+        Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }.getOrDefault(false)
+    var reduced by remember(resolver) { mutableStateOf(readSetting()) }
+    DisposableEffect(resolver) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { reduced = readSetting() }
+        }
+        val registered = runCatching {
+            resolver.registerContentObserver(
+                Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+                false, observer,
+            )
+        }.isSuccess
+        // Read again after registration to close the initial snapshot race.
+        reduced = readSetting()
+        onDispose { if (registered) resolver.unregisterContentObserver(observer) }
     }
+    return reduced
 }
 
 private fun blend(from: Color, toward: Color, amount: Float): Color = Color(
@@ -199,12 +216,17 @@ private fun accentScheme(seed: Color, dark: Boolean, amoled: Boolean): ColorSche
     // background for accent-colored text. It also guarantees the fill/on-fill pair.
     val toughest = if (dark) base.surfaceBright else base.surfaceDim
     fun accent(color: Color) = ensureContrast(color, toughest, toward, 4.5f)
-    val primary = accent(seed)
+    // Use the official light-on-dark ramp for the signature brand while
+    // still adapting arbitrary user-selected accents to the WCAG contrast gate.
+    val brand = seed == Bloom.artisticBlue
+    val primary = accent(if (brand && dark) Bloom.paleBlue else seed)
     val secondary = accent(blend(seed, base.onSurface, 0.25f))
     val tertiary = accent(blend(seed, base.onSurfaceVariant, 0.44f))
     fun container(weight: Float) = blend(base.surface, seed, weight)
     fun containerInk(color: Color) = ensureContrast(blend(seed, toward, 0.50f), color, toward, 4.5f)
-    val primaryContainer = container(if (dark) 0.32f else 0.17f)
+    val primaryContainer = if (brand) {
+        if (dark) Bloom.deepBlue else Bloom.mist
+    } else container(if (dark) 0.32f else 0.17f)
     val secondaryContainer = container(if (dark) 0.23f else 0.11f)
     val tertiaryContainer = container(if (dark) 0.16f else 0.07f)
     return base.copy(
@@ -299,7 +321,7 @@ internal fun rememberRayaColorScheme(
 @Composable
 fun RayaTheme(
     themeMode: ThemeMode = ThemeMode.Sistem,
-    accentMode: AccentMode = AccentMode.MaterialYou,
+    accentMode: AccentMode = AccentMode.Samudra,
     settings: RayaSettings = RayaSettings(),
     content: @Composable () -> Unit,
 ) {

@@ -43,18 +43,28 @@ internal fun editorStraightenCover(width: Float, height: Float, degrees: Float):
 /** [readBounds] only probes dimensions: BitmapFactory deliberately returns no bitmap. */
 internal inline fun <T> decodeEditorFallback(
     limit: Int,
+    maxDecodePixels: Long = Long.MAX_VALUE,
     readBounds: () -> EditorPhotoSize,
     readPixels: (sampleSize: Int) -> T?,
 ): T? {
+    require(limit > 0 && maxDecodePixels > 0)
     val (width, height) = readBounds()
     if (width <= 0 || height <= 0) return null
     var sample = 1
-    val longest = max(width, height)
-    while (longest / (sample * 2) >= limit) sample *= 2
+    val longest = max(width, height).toLong()
+    // Keep the normal quality-first power-of-two choice, but never let
+    // BitmapFactory allocate a larger pixel count than the working budget.
+    while (sample <= Int.MAX_VALUE / 2 &&
+        (longest / (sample.toLong() * 2) >= limit || fallbackPixelCount(width, height, sample) > maxDecodePixels)
+    ) sample *= 2
+    if (fallbackPixelCount(width, height, sample) > maxDecodePixels) return null
     return readPixels(sample)
 }
 
-internal enum class PhotoLoadIssue { Access, Unsupported }
+internal fun fallbackPixelCount(width: Int, height: Int, at: Int): Long =
+    ((width.toLong() + at - 1) / at) * ((height.toLong() + at - 1) / at)
+
+internal enum class PhotoLoadIssue { Access, Unsupported, Memory }
 
 internal class EditorPhotoException(
     val issue: PhotoLoadIssue,
@@ -82,6 +92,7 @@ internal fun decodeEditorPhoto(context: Context, uri: Uri, maxSide: Int): Bitmap
     val raw = try {
         decodeEditorFallback(
             limit = maxSide,
+            maxDecodePixels = maxSide.toLong() * maxSide,
             readBounds = {
                 val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 openPhoto(resolver, uri).use { BitmapFactory.decodeStream(it, null, options) }
@@ -130,8 +141,13 @@ internal fun decodeEditorPhoto(context: Context, uri: Uri, maxSide: Int): Bitmap
         matrix.postScale(size.width.toFloat() / raw.width, size.height.toFloat() / raw.height)
     }
     if (matrix.isIdentity) return raw
-    return Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
-        .also { if (it !== raw) raw.recycle() }
+    return try {
+        Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+            .also { if (it !== raw) raw.recycle() }
+    } catch (error: Throwable) {
+        raw.recycle()
+        throw error
+    }
 }
 
 private fun openPhoto(resolver: ContentResolver, uri: Uri) =

@@ -19,6 +19,21 @@ class PresentationSnapshotTest {
     }
 
     @Test
+    fun oldImagesAppearOnlyForSameSourceAndNeverForRevokedMedia() {
+        val original = listOf("private-media", "public-media")
+        val reduced = listOf("public-media")
+        val first = Any()
+        val next = Any()
+        val snapshot = SourcePresentationSnapshot(original, first, listOf("private-thumbnail"))
+
+        assertEquals(snapshot.value, snapshot.visibleFor(original.toList()))
+        assertEquals(snapshot.value, snapshot.currentFor(original, first))
+        assertNull(snapshot.currentFor(original, next))
+        assertNull(snapshot.visibleFor(reduced))
+        assertNull(snapshot.currentFor(reduced, first))
+    }
+
+    @Test
     fun sameOrderedKeysInDifferentScopesDoNotReuseActionGeneration() {
         data class Scope(val mediaKeys: List<String>)
         val original = Scope(listOf("media-4", "media-9"))

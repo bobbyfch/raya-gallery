@@ -3,16 +3,14 @@ package com.limaraya.raya.feature.memories
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
-import android.graphics.RectF
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -64,24 +62,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
-import coil3.compose.AsyncImage
-import com.limaraya.raya.data.EditAdjustments
 import com.limaraya.raya.data.FilmFilters
-import com.limaraya.raya.data.colorMatrixFor
 import com.limaraya.raya.data.lookPreviewAdjustments
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -96,12 +94,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.exifinterface.media.ExifInterface
 import com.limaraya.raya.R
 import com.limaraya.raya.data.CollageLayout
 import com.limaraya.raya.data.CollageRatio
+import com.limaraya.raya.data.CollagePixelCell
+import com.limaraya.raya.data.collagePhotoFrame
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.collageLayouts
 import com.limaraya.raya.data.collagePixelCells
@@ -110,6 +110,10 @@ import com.limaraya.raya.data.t
 import com.limaraya.raya.data.PhotoCompression
 import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.feature.editor.editorWorkspace
+import com.limaraya.raya.feature.editor.editorPhotoSize
+import com.limaraya.raya.feature.editor.editorExportLimit
+import com.limaraya.raya.feature.editor.decodeEditorPhoto
+import com.limaraya.raya.feature.editor.renderLookTile
 import com.limaraya.raya.feature.tools.openSavedMedia
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.MediaThumb
@@ -127,7 +131,7 @@ import kotlinx.coroutines.withContext
 private val collageBackgrounds = listOf(
     Triple("White", "Putih", Color.White),
     Triple("Black", "Hitam", Color.Black),
-    Triple("Limaraya blue", "Biru Limaraya", Color(0xFF3D5A99)),
+    Triple("Artistic Blue", "Biru Artistik", Color(0xFF2948B8)),
     Triple("Burgundy", "Burgundi", Color(0xFF7A2E3F)),
     Triple("Olive", "Zaitun", Color(0xFF6B7248)),
     Triple("Cream", "Krem", Color(0xFFF3EAD8)),
@@ -228,6 +232,8 @@ fun CollageScreen(
                             onSaved()
                         } catch (e: CancellationException) {
                             throw e
+                        } catch (_: OutOfMemoryError) {
+                            status = t("Not enough memory to save this collage.", "Memori tidak cukup untuk menyimpan kolase.")
                         } catch (_: Exception) {
                             status = t(
                                 "Couldn't save. Check that the photos are still available.",
@@ -363,7 +369,9 @@ fun CollageScreen(
                                                 FilterChip(key !in slotLooks, { slotLooks = HashMap(slotLooks - key) },
                                                     label = { Text("00", Modifier.semantics { contentDescription = t("Original", "Asli") }) }, enabled = !saving)
                                             }
-                                            FilmFilters.collageAnalogIds.forEach { id ->
+                                            // Use the active Camera Lab catalog, retaining a selected historical ID.
+                                            val lookIds = (FilmFilters.activeAnalogIds + listOfNotNull(slotLooks[key])).distinct()
+                                            lookIds.forEach { id ->
                                                 item(key = id) {
                                                     FilterChip(slotLooks[key] == id, { slotLooks = HashMap(slotLooks + (key to id)) },
                                                         label = { Text(FilmFilters.displayCode(id)) }, enabled = !saving)
@@ -688,16 +696,8 @@ private fun CollagePreview(
                         }
                     },
             ) {
-                val id = slotLooks[item.key]
-                val filter = remember(id) { id?.let { ColorFilter.colorMatrix(ColorMatrix(collageLookMatrix(it))) } }
-                if (item.needsExternalDecoder || (item.key !in fitKeys && filter == null)) {
-                    MediaThumb(item, Modifier.fillMaxSize(), contentDescription = null, cornerRadius = 0, animateGif = false)
-                } else AsyncImage(
-                    model = item.uri,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = if (item.key in fitKeys) ContentScale.Fit else ContentScale.Crop,
-                    colorFilter = filter,
+                CollageCellPreview(
+                    item = item, fit = item.key in fitKeys, lookId = slotLooks[item.key],
                 )
                 if (isActive) Box(Modifier.fillMaxSize().border(2.dp, MaterialTheme.colorScheme.primary))
                 NumberBadge(index + 1, Modifier.align(Alignment.BottomEnd).padding(5.dp))
@@ -706,7 +706,80 @@ private fun CollagePreview(
     }
 }
 
-/** Preview and JPEG use the same geometry and center crop. */
+private const val COLLAGE_PREVIEW_EDGE = 512
+private val collagePreviewWorkers = Dispatchers.IO.limitedParallelism(2)
+
+private data class RenderedCollageCell(val bitmap: Bitmap, val destination: CollagePixelCell)
+private data class CollagePreviewResult(val cell: RenderedCollageCell? = null, val failed: Boolean = false)
+
+@Composable
+private fun CollageCellPreview(item: MediaItem, fit: Boolean, lookId: String?) {
+    val context = LocalContext.current.applicationContext
+    var bounds by remember { mutableStateOf(IntSize.Zero) }
+    val frameSize = remember(bounds) {
+        if (bounds.width > 0 && bounds.height > 0) {
+            editorPhotoSize(bounds.width, bounds.height, COLLAGE_PREVIEW_EDGE)
+        } else null
+    }
+    // Don't flash the previous photo/look while the replacement is loading.
+    val preview = key(item.key, item.generationModified, item.dateModifiedSec, frameSize, fit, lookId) {
+        produceState(CollagePreviewResult()) {
+            val size = frameSize ?: return@produceState
+            value = try {
+                CollagePreviewResult(withContext(collagePreviewWorkers) {
+                    renderCollageCell(context, item.uri, size.width, size.height, fit, lookId)
+                })
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: OutOfMemoryError) {
+                CollagePreviewResult(failed = true)
+            } catch (_: Exception) {
+                CollagePreviewResult(failed = true)
+            }
+        }.value
+    }
+    Box(
+        Modifier.fillMaxSize().onSizeChanged { bounds = it }.clipToBounds(),
+        contentAlignment = Alignment.Center,
+    ) {
+        val rendered = preview.cell
+        when {
+            rendered != null -> Image(
+                bitmap = rendered.bitmap.asImageBitmap(),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                // The renderer already cropped or fit the exact source frame.
+                contentScale = ContentScale.Fit,
+            )
+            preview.failed -> Text(t("Preview unavailable", "Pratinjau tidak tersedia"),
+                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.background(MaterialTheme.colorScheme.surface).padding(3.dp))
+            else -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        }
+    }
+}
+
+/** One renderer for preview and export, including the Camera Lab's LUT and finish pass. */
+private suspend fun renderCollageCell(
+    context: Context, uri: Uri, cellWidth: Int, cellHeight: Int, fit: Boolean, lookId: String?,
+): RenderedCollageCell {
+    coroutineContext.ensureActive()
+    val edge = minOf(maxOf(cellWidth, cellHeight) * 2, editorExportLimit(Runtime.getRuntime().maxMemory()))
+    val source = decodeEditorPhoto(context, uri, edge)
+    try {
+        val frame = collagePhotoFrame(source.width, source.height, cellWidth, cellHeight, fit)
+        val crop = Rect(frame.source.left, frame.source.top, frame.source.right, frame.source.bottom)
+        val dest = frame.destination
+        val adjustments = lookPreviewAdjustments(FilmFilters.byId(lookId))
+        val rendered = renderLookTile(source, crop, dest.right - dest.left, dest.bottom - dest.top, adjustments, lutSize = 33)
+        return RenderedCollageCell(rendered, dest)
+    } finally {
+        source.recycle()
+    }
+}
+
+/** Preview and JPEG share exact center-crop/fit geometry and the nonlinear look renderer. */
 private suspend fun renderAndSaveCollage(
     context: Context,
     photos: List<MediaItem>,
@@ -728,25 +801,16 @@ private suspend fun renderAndSaveCollage(
         photos.forEachIndexed { index, item ->
             coroutineContext.ensureActive()
             val region = regions[index]
-            val cellWidth = region.right - region.left
-            val cellHeight = region.bottom - region.top
-            val image = decodeOriented(context, item.uri, cellWidth, cellHeight)
-                ?: error("Couldn't read photo")
+            val cell = renderCollageCell(
+                context, item.uri, region.right - region.left, region.bottom - region.top,
+                fit = item.key in fitKeys, lookId = slotLooks[item.key],
+            )
             try {
-                val fit = item.key in fitKeys
-                val source = if (fit) null else centerCropRect(image.width, image.height, cellWidth, cellHeight)
-                val destination = if (fit) {
-                    val scale = minOf(cellWidth.toFloat() / image.width, cellHeight.toFloat() / image.height)
-                    val width = image.width * scale
-                    val height = image.height * scale
-                    val left = region.left + (cellWidth - width) / 2f
-                    val top = region.top + (cellHeight - height) / 2f
-                    RectF(left, top, left + width, top + height)
-                } else RectF(region.left.toFloat(), region.top.toFloat(), region.right.toFloat(), region.bottom.toFloat())
-                paint.colorFilter = slotLooks[item.key]?.let { android.graphics.ColorMatrixColorFilter(collageLookMatrix(it)) }
-                canvas.drawBitmap(image, source, destination, paint)
+                val dest = cell.destination
+                canvas.drawBitmap(cell.bitmap, (region.left + dest.left).toFloat(),
+                    (region.top + dest.top).toFloat(), paint)
             } finally {
-                image.recycle()
+                cell.bitmap.recycle()
             }
         }
         coroutineContext.ensureActive()
@@ -754,84 +818,6 @@ private suspend fun renderAndSaveCollage(
     } finally {
         bitmap.recycle()
     }
-}
-
-private fun collageLookMatrix(id: String): FloatArray =
-    colorMatrixFor(lookPreviewAdjustments(FilmFilters.byId(id)))
-
-private fun centerCropRect(srcW: Int, srcH: Int, destW: Int, destH: Int): Rect {
-    val srcRatio = srcW.toFloat() / srcH
-    val destRatio = destW.toFloat() / destH
-    return if (srcRatio > destRatio) {
-        val width = (srcH * destRatio).toInt().coerceIn(1, srcW)
-        val left = (srcW - width) / 2
-        Rect(left, 0, left + width, srcH)
-    } else {
-        val height = (srcW / destRatio).toInt().coerceIn(1, srcH)
-        val top = (srcH - height) / 2
-        Rect(0, top, srcW, top + height)
-    }
-}
-
-/**
- * Decode hemat memori (inSampleSize) lalu terapkan orientasi EXIF,
- * supaya foto potret dari kamera tidak tampil miring di kolase.
- */
-private fun decodeOriented(
-    context: Context,
-    uri: Uri,
-    targetW: Int,
-    targetH: Int,
-): Bitmap? {
-    val resolver = context.contentResolver
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    val input = resolver.openInputStream(uri) ?: return null
-    input.use { BitmapFactory.decodeStream(it, null, bounds) }
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-
-    var sample = 1
-    // Cap sisi terpanjang hasil decode: panorama ekstrem dulu
-    // ter-decode utuh (20000x500) karena syarat AND kedua sisi.
-    val maxTarget = maxOf(targetW, targetH) * 2
-    while (sample < 128 &&
-        maxOf(bounds.outWidth, bounds.outHeight) / sample > maxTarget
-    ) {
-        sample *= 2
-    }
-    val options = BitmapFactory.Options().apply { inSampleSize = sample }
-    val decoded = resolver.openInputStream(uri)?.use {
-        BitmapFactory.decodeStream(it, null, options)
-    } ?: return null
-
-    val orientation = runCatching {
-        resolver.openInputStream(uri)?.use { input ->
-            ExifInterface(input).getAttributeInt(
-                ExifInterface.TAG_ORIENTATION,
-                ExifInterface.ORIENTATION_NORMAL,
-            )
-        } ?: ExifInterface.ORIENTATION_NORMAL
-    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-
-    val matrix = Matrix()
-    when (orientation) {
-        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
-        ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
-        ExifInterface.ORIENTATION_TRANSPOSE -> {
-            matrix.postRotate(90f); matrix.postScale(-1f, 1f)
-        }
-        ExifInterface.ORIENTATION_TRANSVERSE -> {
-            matrix.postRotate(270f); matrix.postScale(-1f, 1f)
-        }
-        else -> return decoded
-    }
-    val rotated = Bitmap.createBitmap(
-        decoded, 0, 0, decoded.width, decoded.height, matrix, true,
-    )
-    if (rotated !== decoded) decoded.recycle()
-    return rotated
 }
 
 private suspend fun saveToMediaStore(context: Context, bitmap: Bitmap): Uri {
@@ -883,7 +869,7 @@ private suspend fun saveToMediaStore(context: Context, bitmap: Bitmap): Uri {
             )
         }
         return uri
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
         runCatching { resolver.delete(uri, null, null) }
         throw e
     }

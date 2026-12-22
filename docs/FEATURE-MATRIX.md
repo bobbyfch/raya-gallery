@@ -1,8 +1,8 @@
 # Raya Gallery feature map
 
-## Current product audit · 19 Dec 2026
+## Current product audit · 22 Dec 2026
 
-**Raya stays a local gallery: viewer, editor, presets, grids, and organization.** No automatic media upload, account requirement, or bundled AI model. The GitHub update check uses the network. Default navigation is **Timeline → Albums → Collections → Tools**, with search in Timeline and Favorites/Trash in Collections.
+**Raya stays a local gallery: viewer, editor, presets, grids, and organization.** No automatic media upload, account requirement, or bundled AI model. The GitHub update check uses the network. Default navigation is **Moments → Albums → You → Tools**, with search in Moments and Favorites/Vault/Archive/Trash under You.
 
 | Priority | Gap | Acceptance |
 | --- | --- | --- |
@@ -25,8 +25,8 @@ Gallery lain terbelah tiga kubu, masing-masing mengorbankan sesuatu:
 
 **Jalan tengah Raya:** rasa Google Photos (motion, gesture, search yang pintar),
 privasi Fossify (pemrosesan lokal, tanpa akun), kelengkapan ReFra/Aves
-(editor, vault, metadata), dalam ukuran Iris ke bawah (target ≤6 MB), dengan
-identitas visual Limaraya (bunga lima kelopak dan aksen biru). Bar navigasi dan aksi memakai permukaan solid.
+(editor, vault, metadata), dengan batas APK universal 8 MiB, dengan
+identitas visual Limaraya (bunga lima kelopak dan aksen biru). Bar navigasi memakai permukaan berlapis ringan tanpa sampling foto.
 AI dan sync adalah **paket opsional terpisah**, bukan beban APK inti.
 
 Prinsip penapis setiap fitur:

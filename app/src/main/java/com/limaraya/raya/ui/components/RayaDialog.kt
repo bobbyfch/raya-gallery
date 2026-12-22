@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.limaraya.raya.data.t
+import com.limaraya.raya.ui.theme.Bloom
 
 /** Drop-in styling for simple dialogs. Existing slots and window behavior are retained. */
 @Composable
@@ -52,7 +53,7 @@ internal fun RayaAlertDialog(
             title = title,
             text = text,
             icon = icon,
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(Bloom.sheetRadius),
             containerColor = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp,
             properties = properties,
@@ -74,21 +75,21 @@ internal fun RayaDialog(
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
         Surface(
             modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(Bloom.sheetRadius),
             color = colors.surface,
             contentColor = colors.onSurface,
             border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .48f)),
         ) {
             Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.verticalScroll(rememberScrollState()).padding(Bloom.gutter),
+                verticalArrangement = Arrangement.spacedBy(Bloom.compactGutter),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Bloom.fine)) {
                     contextLabel?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = colors.primary) }
                     Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                 }
                 ProvideTextStyle(MaterialTheme.typography.bodyMedium) { message() }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { actions() }
+                Column(verticalArrangement = Arrangement.spacedBy(Bloom.fine)) { actions() }
             }
         }
     }
@@ -96,7 +97,7 @@ internal fun RayaDialog(
 
 @Composable
 internal fun RayaDialogPrimary(label: String, onClick: () -> Unit, enabled: Boolean = true) {
-    Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+    Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = Bloom.target)) {
         Text(label)
     }
 }
@@ -109,7 +110,7 @@ internal fun RayaDialogSecondary(
     danger: Boolean = false,
 ) {
     TextButton(onClick = onClick, enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        modifier = Modifier.fillMaxWidth().heightIn(min = Bloom.target)) {
         val colors = MaterialTheme.colorScheme
         Text(label, color = if (!enabled) Color.Unspecified else if (danger) colors.error else colors.onSurfaceVariant)
     }
@@ -160,7 +161,7 @@ internal fun RayaEditorExitDialog(
                     )
                     FilledTonalButton(
                         onClick = onKeepEditing, enabled = !saving,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = Bloom.target),
                     ) { Text(t("Keep editing", "Lanjut edit")) }
                 } else {
                     RayaDialogPrimary(t("Keep editing", "Lanjut edit"), onClick = onKeepEditing, enabled = !saving)

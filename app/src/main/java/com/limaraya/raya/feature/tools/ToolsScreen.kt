@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -162,7 +163,10 @@ fun ToolsScreen(
                     NativeIconAction(R.drawable.ic_raya_sort_ascending_light, t("Sort tools", "Urutkan alat"), onClick = { sortMenu = true })
                     RayaDropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                         ToolSort.entries.forEach { option ->
-                            RayaDropdownMenuItem(text = { Text(if (option == sort) "✓  ${option.label}" else option.label) },
+                            RayaDropdownMenuItem(text = { Text(option.label) },
+                                trailingIcon = if (option == sort) {
+                                    { RayaIcon(R.drawable.ic_raya_check_regular, t("Selected", "Terpilih")) }
+                                } else null,
                                 onClick = {
                                     sort = option; sortMenu = false
                                     toolsPrefs.edit().putString("sort", option.name).apply()
@@ -177,11 +181,12 @@ fun ToolsScreen(
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         BoxWithConstraints(Modifier.widthIn(max = 980.dp).weight(1f).fillMaxWidth()) {
-            val columns = when {
-                maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.45f -> 1
-                maxWidth >= 820.dp -> 3
-                else -> 2
-            }
+            // Compact windows shouldn't squeeze action labels. Wide
+            // windows can still show multiple columns at larger text scales.
+            val available = maxWidth.value - Bloom.gutter.value * 2f
+            val minimum = 160f * LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val tentative = ((available + Bloom.step.value) / (minimum + Bloom.step.value)).toInt()
+            val columns = tentative.coerceIn(1, if (maxWidth >= 820.dp) 3 else 2)
             val tileFor: @Composable (ToolEntry, Boolean) -> Unit = { entry, wide ->
                 ToolTile(
                     entry, prefs.settings.haptics, prefs.settings.hapticIntensity,
@@ -321,6 +326,7 @@ private fun ToolTile(
         .pressScale(interaction, pressedScale = 0.985f)
         .clip(shape)
         .background(colors.surfaceContainer)
+        .semantics { if (pinned) stateDescription = t("Pinned", "Disematkan") }
         .combinedClickable(
             interactionSource = interaction, indication = ripple(), role = Role.Button,
             onLongClickLabel = t("Manage tool", "Atur alat"),
@@ -335,7 +341,7 @@ private fun ToolTile(
         RayaIcon(toolIcon(entry), null, Modifier.size(Bloom.icon), tint = colors.primary)
     }
     val pin: @Composable () -> Unit = {
-        if (pinned) RayaIcon(R.drawable.ic_raya_push_pin_fill, t("Pinned", "Disematkan"),
+        if (pinned) RayaIcon(R.drawable.ic_raya_push_pin_fill, null,
             Modifier.size(15.dp), tint = colors.primary)
     }
     val copy: @Composable () -> Unit = {

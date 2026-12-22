@@ -33,6 +33,11 @@ jobs:
         run: |
           bash scripts/ensure-android-sdk.sh
 
+      - name: Icon and Nightly integrity fixtures
+        run: |
+          python3 scripts/check-launcher-icons.py
+          python3 scripts/test-nightly-publish.py
+
       - name: Unit tests, lint, debug APK
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug --stacktrace
 

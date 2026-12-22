@@ -447,6 +447,8 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                     throw e
                 } catch (e: EditorPhotoException) {
                     EditorPhotoLoad.Failed(e.issue)
+                } catch (_: OutOfMemoryError) {
+                    EditorPhotoLoad.Failed(PhotoLoadIssue.Memory)
                 } catch (_: Exception) {
                     EditorPhotoLoad.Failed(PhotoLoadIssue.Unsupported)
                 }
@@ -518,6 +520,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                 Text(
                                     when (load.issue) {
                                         PhotoLoadIssue.Access -> t("Photo access lost", "Akses foto terputus")
+                                        PhotoLoadIssue.Memory -> t("Not enough memory to open photo", "Memori tidak cukup untuk membuka foto")
                                         PhotoLoadIssue.Unsupported -> if (item.rawFormat != null) {
                                             t("Can’t edit this RAW file", "Berkas RAW ini belum bisa diedit")
                                         } else t("Can’t open this photo", "Foto ini tidak bisa dibuka")
@@ -951,6 +954,8 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                     vm.reload()
                 } catch (e: CancellationException) {
                     throw e
+                } catch (_: OutOfMemoryError) {
+                    status = t("Not enough memory to save. Try a smaller size.", "Memori tidak cukup. Coba ukuran lebih kecil.")
                 } catch (_: Exception) {
                     status = t("Couldn’t save the copy.", "Salinan gagal disimpan.")
                 } finally {
@@ -1151,6 +1156,8 @@ private fun EditorPreview(
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: OutOfMemoryError) {
+                null
             } catch (_: Exception) {
                 null
             }
@@ -1407,7 +1414,7 @@ private suspend fun renderAdvancedPreview(
         applyHighlightFinishInPlace(bitmap, state.adj) { coroutine.ensureActive() }
         coroutine.ensureActive()
         return bitmap
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
         bitmap.recycle()
         throw e
     }
@@ -2601,16 +2608,15 @@ private fun saveEdited(
     context: Context, item: MediaItem, state: EditorState, options: EditorExportOptions, checkCancelled: () -> Unit,
 ): Uri {
     checkCancelled()
-    val source = decodeEditorPhoto(
-        context, item.uri, editorExportLimit(Runtime.getRuntime().maxMemory()),
-    )
+    val heapLimit = editorExportLimit(Runtime.getRuntime().maxMemory())
+    val source = decodeEditorPhoto(context, item.uri, heapLimit)
     val crop = editorPixelCrop(source.width, source.height, state.crop, state.pixelAspect, state.rotationQuarters)
     val cropRect = Rect(crop.left, crop.top, crop.right, crop.bottom)
     val cropped = cropRect.width() != source.width || cropRect.height() != source.height
     val width = cropRect.width().coerceAtLeast(1)
     val height = cropRect.height().coerceAtLeast(1)
     val rotated = state.rotationQuarters % 2 != 0
-    val cap = options.maxEdge.takeIf { it > 0 } ?: editorExportLimit(Runtime.getRuntime().maxMemory())
+    val cap = options.maxEdge.takeIf { it > 0 }?.coerceAtMost(heapLimit) ?: heapLimit
     val frame = if (state.fitRatio != null) {
         editorCanvasFit(width, height, state.fitRatio, state.rotationQuarters, maxEdge = cap)
     } else {
@@ -2707,7 +2713,7 @@ private fun saveEdited(
             values.clear()
             values.put(MediaStore.Images.Media.IS_PENDING, 0)
             check(resolver.update(uri, values, null, null) == 1) { "MediaStore publish failed" }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             runCatching { resolver.delete(uri, null, null) }
             throw e
         }

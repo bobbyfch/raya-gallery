@@ -125,7 +125,9 @@ fun TimelineScreen(
     val scope = TimelineScope.from(prefs, filter)
     val prepared = snapshot
     val sourceReady = prepared != null && prepared.source === sourceItems && prepared.scope == scope
-    val items = prepared?.takeIf { it.scope.sameVisibility(scope) }?.items.orEmpty()
+    val items = prepared?.takeIf {
+        it.source === sourceItems && it.scope.sameVisibility(scope)
+    }?.items.orEmpty()
     val countLocale = I18n.locale
     val momentTagline = remember(items.size, sourceReady, countLocale) {
         if (!sourceReady || items.isEmpty()) null else {
@@ -306,8 +308,8 @@ fun TimelineScreen(
     )
 
     val header = rememberHeaderScrollState()
-    val bottomInset = bottomChromeHeight(prefs.settings.largeTouchTargets, prefs.settings.bottomBarLabels,
-        LocalDensity.current.fontScale) + 42.dp
+    val bottomInset = bottomChromeHeight(prefs.settings.largeTouchTargets, prefs.settings.bottomBarLabels || selectedCount > 0,
+        LocalDensity.current.fontScale * prefs.settings.fontScale) + 42.dp
     val refreshState = rememberPullToRefreshState()
     var topPx by remember { mutableStateOf(0) }
     val topGap = if (topPx == 0) 108.dp else with(LocalDensity.current) { topPx.toDp() } + 6.dp
@@ -370,8 +372,10 @@ fun TimelineScreen(
                                 MediaFilter.Favorit ->
                                     t("Mark photos with a heart when you open them, ", "Tandai foto dengan hati saat membukanya, ") +
                                         t("or through multi-select.", "atau lewat seleksi banyak item.")
-                                else ->
+                                MediaFilter.Semua ->
                                     t("Photos and videos on this device will appear here.", "Foto dan video di perangkat ini akan muncul di sini.")
+                                else ->
+                                    t("Try another filter to see more moments.", "Coba filter lain untuk melihat momen lainnya.")
                             },
                         )
                     },

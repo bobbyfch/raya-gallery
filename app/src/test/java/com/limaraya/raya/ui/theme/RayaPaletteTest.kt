@@ -9,12 +9,18 @@ import org.junit.Test
 
 class RayaPaletteTest {
     @Test fun samudraKeepsTheBrandHueInLightModeAndReadsLegacyAlias() {
-        assertEquals(0xFF1477ECL, accentSeedArgb(AccentMode.Samudra, 0))
+        assertEquals(0xFF2948B8L, accentSeedArgb(AccentMode.Samudra, 0))
         assertEquals(AccentMode.Samudra, AccentMode.fromStored("Limaraya"))
         assertEquals(AccentMode.Rimba, AccentMode.fromStored("Olive"))
         assertEquals(AccentMode.Delima, AccentMode.fromStored("Burgundy"))
         val scheme = rayaPresetColors(AccentMode.Samudra, 0, false, false)
-        assertTrue(scheme.primary.blue > scheme.primary.green && scheme.primary.green > scheme.primary.red)
+        assertEquals(Bloom.artisticBlue, scheme.primary)
+        assertEquals(Color.White, scheme.background)
+        assertEquals(Bloom.mist, scheme.primaryContainer)
+        val dark = rayaPresetColors(AccentMode.Samudra, 0, true, false)
+        assertEquals(Bloom.paleBlue, dark.primary)
+        assertEquals(Bloom.deepBlue, dark.primaryContainer)
+        assertEquals(Bloom.dark, dark.background)
         assertTrue(contrastRatio(scheme.primary, scheme.surface) >= 4.5f)
     }
 

@@ -65,12 +65,17 @@ import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.searchMedia
+import com.limaraya.raya.data.SearchFilterChoice
 import com.limaraya.raya.data.matchesSearchFilters
 import com.limaraya.raya.data.parseQuery
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.NativeIconAction
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.PresentationSnapshot
+import com.limaraya.raya.ui.components.SourcePresentationSnapshot
+import com.limaraya.raya.ui.theme.Bloom
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.data.SelectionActionId
 import com.limaraya.raya.ui.components.RegisterSelection
@@ -88,7 +93,7 @@ private data class SearchVisibility(
     val hideHidden: Boolean,
 )
 
-private data class SearchResult(
+private data class SearchSource(
     val visibility: SearchVisibility,
     val items: List<MediaItem>,
 )
@@ -145,7 +150,7 @@ fun SearchScreen(
         vm.clearSelection()
     }
     // Keep the last query visible during debounce, but not across a privacy scope change.
-    var snapshot by remember { mutableStateOf<PresentationSnapshot<SearchResult>?>(null) }
+    var snapshot by remember { mutableStateOf<SourcePresentationSnapshot<SearchSource, List<MediaItem>>?>(null) }
     val visibility = SearchVisibility(prefs.archived, prefs.hiddenBuckets, prefs.settings.hideHiddenFromSearch)
     val fuzzy = prefs.settings.fuzzySearch
     val requestQuery = query
@@ -153,8 +158,9 @@ fun SearchScreen(
     val requestRevision = queryRevision
     val generation = remember(requestItems, requestQuery, requestRevision, visibility, fuzzy) { Any() }
     val latestGeneration by rememberUpdatedState(generation)
-    val results = snapshot?.value?.takeIf { it.visibility == visibility }?.items.orEmpty()
-    val ready = snapshot?.currentFor(generation) != null && requestQuery.isNotBlank()
+    val source = remember(visibility, requestItems) { SearchSource(visibility, requestItems) }
+    val results = snapshot?.visibleFor(source).orEmpty()
+    val ready = snapshot?.currentFor(source, generation) != null && requestQuery.isNotBlank()
 
     fun currentResults(): List<MediaItem>? {
         // Old selection callbacks can outlive a recomposition. Read the actual query
@@ -166,7 +172,7 @@ fun SearchScreen(
             livePrefs.settings.hideHiddenFromSearch != visibility.hideHidden ||
             livePrefs.settings.fuzzySearch != fuzzy
         ) return null
-        return snapshot?.currentFor(generation)?.items
+        return snapshot?.currentFor(source, generation)
     }
 
     LaunchedEffect(generation) {
@@ -176,13 +182,15 @@ fun SearchScreen(
         }
         delay(120)
         val matches = withContext(Dispatchers.Default) {
-            val pool = requestItems.filter { item ->
+            val worker = coroutineContext
+            val pool = requestItems.filterIndexed { index, item ->
+                if (index % 256 == 0) worker.ensureActive()
                 !item.trashed && item.key !in visibility.archived &&
                     (!visibility.hideHidden || item.bucketId !in visibility.hiddenBuckets)
             }
-            searchMedia(pool, requestQuery, fuzzy = fuzzy)
+            searchMedia(pool, requestQuery, fuzzy = fuzzy, checkCancelled = { worker.ensureActive() })
         }
-        snapshot = PresentationSnapshot(generation, SearchResult(visibility, matches))
+        snapshot = SourcePresentationSnapshot(source, generation, matches)
     }
     // IME back is handled by the platform. Inside the page, clear marking
     // first; the next Back leaves Search without resetting the home tab.
@@ -286,18 +294,24 @@ fun SearchScreen(
                     NativeIconAction(R.drawable.ic_raya_sliders_horizontal_regular, t("Filters", "Filter"), onClick = { showFilters = true })
                     RayaDropdownMenu(expanded = showFilters, onDismissRequest = { showFilters = false }) {
                         listOf(
-                            t("Photos", "Foto") to t("photo", "foto"),
-                            t("Videos", "Video") to "video",
-                            t("Screenshots", "Tangkapan layar") to "screenshot",
-                            t("Last 7 days", "7 hari terakhir") to t("last 7 days", "7 hari terakhir"),
-                            t("Over 50 MB", "Di atas 50 MB") to ">50mb",
-                            t("4K video", "Video 4K") to "res:4k",
-                            "PNG" to "format:png",
-                        ).forEach { (label, term) ->
-                            RayaDropdownMenuItem(text = { Text(label) }, onClick = {
-                                showFilters = false
-                                if (!query.contains(term, ignoreCase = true)) changeQuery((query.trim() + " " + term).trim())
-                            })
+                            Triple(SearchFilterChoice.Photos, t("Photos", "Foto"), t("photo", "foto")),
+                            Triple(SearchFilterChoice.Videos, t("Videos", "Video"), "video"),
+                            Triple(SearchFilterChoice.Screenshots, t("Screenshots", "Tangkapan layar"), "screenshot"),
+                            Triple(SearchFilterChoice.Recent, t("Last 7 days", "7 hari terakhir"), t("last 7 days", "7 hari terakhir")),
+                            Triple(SearchFilterChoice.Large, t("At least 50 MB", "Minimal 50 MB"), ">=50mb"),
+                            Triple(SearchFilterChoice.FourK, t("4K video", "Video 4K"), "res:4k"),
+                            Triple(SearchFilterChoice.Png, "PNG", "format:png"),
+                        ).forEach { (filter, label, term) ->
+                            RayaDropdownMenuItem(
+                                text = { Text(label) },
+                                trailingIcon = if (filter.activeIn(query)) {
+                                    { RayaIcon(R.drawable.ic_raya_check_regular, t("Selected", "Terpilih")) }
+                                } else null,
+                                onClick = {
+                                    showFilters = false
+                                    changeQuery(filter.toggle(query, term))
+                                },
+                            )
                         }
                     }
                 }
@@ -327,7 +341,7 @@ fun SearchScreen(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(Bloom.panelRadius),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -404,6 +418,12 @@ fun SearchScreen(
                         Text(t("Try a file name, album, media type, or date.", "Coba nama file, album, jenis media, atau tanggal."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (limitedAccess) {
+                        Spacer(Modifier.size(Bloom.step))
+                        Text(t("Raya can only search the media you allow.", "Raya hanya bisa mencari media yang kamu izinkan."),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = onManageAccess) { Text(t("Manage access", "Kelola akses")) }
                     }
                 }
                 else -> {

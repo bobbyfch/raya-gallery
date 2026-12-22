@@ -19,7 +19,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.media3.common.C
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 
 
@@ -1476,6 +1478,7 @@ private fun VideoPage(
     var controllerInteraction by remember(item.key) { mutableIntStateOf(0) }
     var activeSubtitle by remember(item.key) { mutableStateOf<RayaSubtitle?>(null) }
     var tracks by remember(item.key) { mutableStateOf(Tracks.EMPTY) }
+    var savedTrackParameters by remember(item.key) { mutableStateOf<TrackSelectionParameters?>(null) }
     var subtitleMenu by remember(item.key) { mutableStateOf(false) }
     var subtitleNotice by remember(item.key) { mutableStateOf<String?>(null) }
     var speedMenu by remember(item.key) { mutableStateOf(false) }
@@ -1541,15 +1544,23 @@ private fun VideoPage(
     val openSubtitle = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { selected ->
         if (selected != null && isCurrent) actionScope.launch {
             val subtitle = readRayaSubtitle(context, selected)
+            if (!currentIsCurrent) return@launch
             if (subtitle == null) {
                 subtitleNotice = t("That subtitle is unreadable or unsupported.", "Subtitle tidak bisa dibaca atau formatnya belum didukung.")
             } else {
+                // The document picker can stop this Activity and release the
+                // decoder. Keep the selected subtitle even if no player survives.
+                activeSubtitle = subtitle
+                savedTrackParameters = savedTrackParameters?.buildUpon()
+                    ?.clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                    ?.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    ?.build()
+                playerError = null
                 player?.let { exo ->
                     exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
                         .clearOverridesOfType(C.TRACK_TYPE_TEXT)
                         .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                         .build()
-                    playerError = null
                     setVideoSubtitle(exo, subtitle)
                 }
             }
@@ -1557,12 +1568,15 @@ private fun VideoPage(
     }
     LaunchedEffect(isCurrent, started) {
         if (isCurrent && started && player == null) {
-            val exo = ExoPlayer.Builder(context).build()
+            val exo = ExoPlayer.Builder(context)
+                .setAudioAttributes(AudioAttributes.DEFAULT, true)
+                .setHandleAudioBecomingNoisy(true)
+                .build()
             exo.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     playing = isPlaying
-                    vm.pipVideo =
-                        if (isPlaying && currentIsCurrent) item else null
+                    if (isPlaying && currentIsCurrent) vm.pipVideo = item
+                    else if (vm.pipVideo?.key == item.key) vm.pipVideo = null
                 }
 
                 override fun onPositionDiscontinuity(
@@ -1603,6 +1617,7 @@ private fun VideoPage(
                     )
                 }
             })
+            savedTrackParameters?.let { exo.trackSelectionParameters = it }
             exo.setMediaItem(ExoMediaItem.Builder().setUri(item.uri).apply {
                 activeSubtitle?.let { setSubtitleConfigurations(listOf(it.configuration())) }
             }.build(), positionMs.takeUnless { durationMs > 0 && it >= durationMs } ?: 0)
@@ -1619,21 +1634,28 @@ private fun VideoPage(
             exo.play()
         }
     }
-    DisposableEffect(item.key, isCurrent) {
-        onDispose {
-            if (isCurrent) {
-                val leaving = player
-                player = null
-                if (leaving != null) {
-                    positionMs = leaving.currentPosition
-                    leaving.release()
-                }
-                started = false
-                buffering = false
-                playing = false
-                if (vm.pipVideo?.key == item.key) vm.pipVideo = null
-            }
+    // Releasing on page exit and on host stop gives the decoder back promptly.
+    // The next explicit Play resumes the remembered position, not stale autoplay.
+    fun releaseCurrentPlayer() {
+        val leaving = player
+        player = null
+        if (leaving != null) {
+            positionMs = leaving.currentPosition.coerceAtLeast(0L)
+            savedTrackParameters = leaving.trackSelectionParameters
+            leaving.release()
         }
+        started = false
+        buffering = false
+        playing = false
+        tracks = Tracks.EMPTY
+        scrubbing = false
+        seekFrame = null
+        subtitleMenu = false
+        speedMenu = false
+        if (vm.pipVideo?.key == item.key) vm.pipVideo = null
+    }
+    DisposableEffect(item.key, isCurrent) {
+        onDispose { if (isCurrent) releaseCurrentPlayer() }
     }
     LaunchedEffect(settings.muteVideoStart) {
         volumeOff = settings.muteVideoStart
@@ -1669,6 +1691,12 @@ private fun VideoPage(
                         player?.pause()
                     }
                 }
+                Lifecycle.Event.ON_STOP -> {
+                    // A visible picture-in-picture Activity stays STARTED. Once
+                    // stopped, release media resources and require a new Play.
+                    if (isCurrent) releaseCurrentPlayer()
+                    wasPlayingBeforePause = false
+                }
                 Lifecycle.Event.ON_RESUME -> {
                     if (isCurrent && wasPlayingBeforePause) player?.play()
                     wasPlayingBeforePause = false
@@ -1685,6 +1713,7 @@ private fun VideoPage(
         positionMs = active.currentPosition
         while (playing) {
             delay(250)
+            if (player !== active || !playing || scrubbing) break
             positionMs = active.currentPosition
         }
     }
@@ -1944,9 +1973,9 @@ private fun VideoPage(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         VideoControl(
-                            R.drawable.ic_raya_player_cc, t("Subtitles", "Subtitle"),
+                            R.drawable.ic_raya_player_cc, t("Audio tracks and subtitles", "Trek audio dan subtitle"),
                             enabled = exo != null, onClick = { subtitleMenu = true },
-                            tint = if (activeSubtitle != null || tracks.isTypeSelected(C.TRACK_TYPE_TEXT))
+                            tint = if (tracks.isTypeSelected(C.TRACK_TYPE_TEXT))
                                 Color(0xFFACD5FF) else Color.White,
                         )
                         Box {
@@ -2021,7 +2050,7 @@ private fun VideoPage(
     if (isCurrent && subtitleMenu && subtitlePlayer != null) {
         AlertDialog(
             onDismissRequest = { subtitleMenu = false },
-            title = { Text(t("Subtitles", "Subtitle")) },
+            title = { Text(t("Audio and subtitles", "Audio dan subtitle")) },
             text = {
                 Column(
                     Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
@@ -2031,6 +2060,8 @@ private fun VideoPage(
                     val parameters = subtitlePlayer.trackSelectionParameters
                     val disabled = C.TRACK_TYPE_TEXT in parameters.disabledTrackTypes
                     val manual = parameters.overrides.values.any { it.type == C.TRACK_TYPE_TEXT }
+                    Text(t("Subtitles", "Subtitle"), style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.semantics { heading() })
                     activeSubtitle?.let {
                         Text(
                             t("External subtitle", "Subtitle eksternal"),
@@ -2074,6 +2105,37 @@ private fun VideoPage(
                     if (activeSubtitle != null) {
                         TextButton(onClick = { setVideoSubtitle(subtitlePlayer, null); subtitleMenu = false }) {
                             Text(t("Remove subtitle file", "Lepas file subtitle"))
+                        }
+                    }
+                    val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                    if (audioGroups.any { group -> (0 until group.length).any { group.isTrackSupported(it) } }) {
+                        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        Text(t("Audio tracks", "Trek audio"), style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.semantics { heading() })
+                        val audioManual = parameters.overrides.values.any { it.type == C.TRACK_TYPE_AUDIO }
+                        Column(Modifier.selectableGroup()) {
+                            SubtitleChoice(t("Automatic", "Otomatis"), selected = !audioManual) {
+                                subtitlePlayer.trackSelectionParameters = subtitlePlayer.trackSelectionParameters
+                                    .buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                                    .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false).build()
+                                subtitleMenu = false
+                            }
+                            audioGroups.forEachIndexed { groupIndex, group ->
+                                for (index in 0 until group.length) {
+                                    if (!group.isTrackSupported(index)) continue
+                                    val format = group.getTrackFormat(index)
+                                    val label = format.label?.takeIf(String::isNotBlank)
+                                        ?: format.language?.takeUnless { it == "und" }
+                                            ?.let { java.util.Locale.forLanguageTag(it).displayLanguage.takeIf(String::isNotBlank) }
+                                        ?: t("Track ${groupIndex + 1}.${index + 1}", "Trek ${groupIndex + 1}.${index + 1}")
+                                    SubtitleChoice(label, selected = audioManual && group.isTrackSelected(index)) {
+                                        subtitlePlayer.trackSelectionParameters = subtitlePlayer.trackSelectionParameters
+                                            .buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                                            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, index)).build()
+                                        subtitleMenu = false
+                                    }
+                                }
+                            }
                         }
                     }
                 }

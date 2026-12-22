@@ -26,6 +26,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.ui.theme.LocalMotionMode
+import com.limaraya.raya.ui.theme.Bloom
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -49,7 +50,7 @@ fun RayaIcon(
  *  (LocalMotionMode sudah menggabungkan keduanya di tema). */
 fun <T> motionSpec(mode: MotionMode): FiniteAnimationSpec<T> = when (mode) {
     MotionMode.Mati -> snap()
-    MotionMode.Ringan -> tween(durationMillis = 110)
+    MotionMode.Ringan -> tween(durationMillis = Bloom.motionFeedback)
     MotionMode.Penuh -> spring(
         dampingRatio = 0.82f,
         stiffness = Spring.StiffnessMediumLow,

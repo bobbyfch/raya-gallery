@@ -156,7 +156,7 @@ fun MediaGrid(
     val locale = I18n.locale
     val zone = java.time.ZoneId.systemDefault()
     val mediaEpoch = remember(items, group, locale, zone, interactionScope) { Any() }
-    val prepared by produceState<PresentationSnapshot<List<GridEntry>>?>(null, mediaEpoch) {
+    val prepared by produceState<SourcePresentationSnapshot<List<MediaItem>, List<GridEntry>>?>(null, mediaEpoch) {
         val rows = withContext(Dispatchers.Default) {
             val out = ArrayList<GridEntry>(items.size + 16)
             var lastBucket: Long? = null
@@ -174,12 +174,14 @@ fun MediaGrid(
             }
             out
         }
-        value = PresentationSnapshot(mediaEpoch, rows)
+        value = SourcePresentationSnapshot(items, mediaEpoch, rows)
     }
-    val entries = prepared?.value.orEmpty()
+    // A regroup may reuse the old presentation; an input-list change must
+    // never render removed, trashed, or newly inaccessible thumbnails.
+    val entries = prepared?.visibleFor(items).orEmpty()
     val presentedGeneration = prepared?.generation
     val readyGeneration = mediaEpoch.takeIf {
-        interactionEnabled && prepared?.currentFor(mediaEpoch) != null
+        interactionEnabled && prepared?.currentFor(items, mediaEpoch) != null
     }
     val currentReadyGeneration by rememberUpdatedState(readyGeneration)
     val scrubRequests = remember(readyGeneration) { Channel<Int>(Channel.CONFLATED) }
@@ -358,8 +360,13 @@ fun MediaGrid(
         onDragEdge = { edgeDrag = it },
     )
 
+    val motion = LocalMotionMode.current
     Box(modifier.fillMaxSize()) {
-        LazyVerticalGrid(
+        if (entries.isEmpty()) {
+            // Keep the state remembered so the new presentation can resume at
+            // the last visible item; never animate removed media away.
+            GalleryLoading(Modifier.fillMaxSize().padding(contentPadding))
+        } else LazyVerticalGrid(
             columns = GridCells.Fixed(displayColumns),
             state = gridState,
             modifier = Modifier
@@ -387,9 +394,9 @@ fun MediaGrid(
                 },
             ) { entry ->
                 when (entry) {
-                    is GridEntry.Header -> GridDateHeading(entry.label, Modifier.animateItem())
+                    is GridEntry.Header -> GridDateHeading(entry.label, if (motion == MotionMode.Mati) Modifier else Modifier.animateItem(fadeOutSpec = null))
                     is GridEntry.Cell -> GridCell(
-                        modifier = Modifier.animateItem(),
+                        modifier = if (motion == MotionMode.Mati) Modifier else Modifier.animateItem(fadeOutSpec = null),
                         item = entry.item,
                         stackCount = stackCounts[entry.item.key] ?: 1,
                         isSelected = entry.item.key in selected,

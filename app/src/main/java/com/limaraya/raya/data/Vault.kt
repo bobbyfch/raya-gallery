@@ -21,6 +21,9 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.file.Files
+import java.security.DigestInputStream
+import java.security.DigestOutputStream
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -318,7 +321,33 @@ object VaultStore {
         File(context.cacheDir, "vault_tmp").apply { mkdirs() }
 
     fun clearTemp(context: Context) {
-        runCatching { tempDir(context).listFiles()?.forEach { it.delete() } }
+        runCatching {
+            // A portable import may still be in progress; its staging folder
+            // is cleaned by its own finally block, not by UI lock events.
+            tempDir(context).listFiles()?.filter {
+                it.name.startsWith("view_") && !it.isDirectory
+            }?.forEach { it.delete() }
+        }
+    }
+
+    /** Called synchronously once, before any Vault screen/reader can start. */
+    internal fun clearAbandonedTemp(context: Context) {
+        runCatching {
+            val root = File(context.cacheDir, "vault_tmp")
+            if (!root.exists() || Files.isSymbolicLink(root.toPath())) return@runCatching
+            root.listFiles()?.forEach { child ->
+                // Only our known staging names from earlier process lifetimes.
+                if (child.name.startsWith("view_") && !child.isDirectory) child.delete()
+                else if (child.name.startsWith("import_") && child.isDirectory &&
+                    !Files.isSymbolicLink(child.toPath())
+                ) {
+                    child.listFiles()?.forEach { entry ->
+                        if (!entry.isDirectory) entry.delete()
+                    }
+                    child.delete()
+                }
+            }
+        }
     }
 
     // --- Kunci Keystore ---------------------------------------------------
@@ -472,25 +501,29 @@ object VaultStore {
 
     private fun metaFromJsonBytes(bytes: ByteArray): List<VaultItem> {
         val root = JSONObject(String(bytes, Charsets.UTF_8))
-        val array = root.optJSONArray("items") ?: return emptyList()
-        // Satu entri rusak tidak boleh membuat seluruh metadata tidak
-        // terbaca; entri tanpa id UUID polos dilewati (juga mencegah
-        // path traversal lewat id hasil impor yang dimanipulasi).
-        return (0 until array.length()).mapNotNull { index ->
-            val obj = array.optJSONObject(index) ?: return@mapNotNull null
-            val id = obj.optString("id")
-            if (runCatching { UUID.fromString(id) }.isFailure) {
-                null
-            } else {
-                runCatching { itemFromJson(obj) }.getOrNull()
-            }
+        // Never interpret an unreadable or unexpected index as an empty
+        // Vault: a later save must not silently discard its valid entries.
+        require((root.opt("version") as? Number)?.toDouble() == 1.0) { "Unsupported Vault metadata" }
+        val array = root.getJSONArray("items")
+        val ids = HashSet<String>()
+        return (0 until array.length()).map { index ->
+            val obj = array.getJSONObject(index)
+            val id = obj.getString("id")
+            require(isCanonicalVaultId(id) && ids.add(id)) { "Invalid or duplicate Vault ID" }
+            itemFromJson(obj)
         }
     }
 
     /** Baca metadata; berkas belum ada = vault kosong. Melempar bila rusak. */
     fun list(context: Context): List<VaultItem> = synchronized(lock) {
         val file = metaFile(context)
-        if (!file.exists()) return emptyList()
+        if (!file.exists()) {
+            val entries = file.parentFile?.listFiles() ?: throw IOException("Vault inventory unavailable")
+            if (entries.any { it.name.endsWith(".rayav") || it.name == "meta.tmp" }) {
+                throw IOException("Vault metadata is missing; existing encrypted files retained")
+            }
+            return emptyList()
+        }
         val plain = FileInputStream(file).use { input ->
             val out = ByteArrayOutputStream()
             decryptStream(input, out, vaultKey())
@@ -532,6 +565,7 @@ object VaultStore {
             input.use { stream ->
                 FileOutputStream(tmp).use { out ->
                     encryptStream(stream, out, key)
+                    out.fd.sync()
                 }
             }
             val plainSize = FileInputStream(tmp).use { stream ->
@@ -644,23 +678,27 @@ object VaultStore {
     // --- Dekripsi untuk tampil / keluarkan ---------------------------------
 
     /** Dekripsi ke berkas temp privat; pemanggil wajib menghapusnya. */
-    fun decryptToTemp(context: Context, item: VaultItem): File? = runCatching {
+    fun decryptToTemp(context: Context, item: VaultItem): File? {
         val ext = item.name.substringAfterLast('.', "")
             .filter { it.isLetterOrDigit() }.take(8)
-        // Nama unik per panggilan: thumbnail grid dan viewer bisa
-        // mendekripsi item yang sama bersamaan; nama tetap membuat
-        // satu pihak menghapus temp yang sedang dibaca pihak lain.
-        val tmp = File(
-            tempDir(context),
-            "view_${item.id}_${System.nanoTime()}.${ext.ifBlank { "bin" }}",
-        )
-        FileInputStream(itemFile(context, item.id)).use { input ->
-            FileOutputStream(tmp).use { out ->
-                decryptStream(input, out, vaultKey())
+        if (!isCanonicalVaultId(item.id)) return null
+        val tmp = File(tempDir(context), "view_${item.id}_${System.nanoTime()}.${ext.ifBlank { "bin" }}")
+        var complete = false
+        try {
+            FileInputStream(itemFile(context, item.id)).use { input ->
+                FileOutputStream(tmp).use { out ->
+                    decryptStream(input, out, vaultKey())
+                }
             }
+            complete = true
+            return tmp
+        } catch (_: Exception) {
+            return null
+        } finally {
+            // GCM verification can fail after plaintext has been written.
+            if (!complete) tmp.delete()
         }
-        tmp
-    }.getOrNull()
+    }
 
     /**
      * Thumbnail dari dekripsi memori terbatas: dekripsi ke temp, decode
@@ -790,10 +828,23 @@ object VaultStore {
             }
             val out = resolver.openOutputStream(uri)
                 ?: throw IOException("Tidak bisa menulis ke MediaStore")
-            out.use { stream ->
+            val expectedDigest = MessageDigest.getInstance("SHA-256")
+            val written = DigestOutputStream(out, expectedDigest).use { stream ->
                 FileInputStream(itemFile(context, item.id)).use { input ->
                     decryptStream(input, stream, vaultKey())
                 }
+            }
+            if (written <= 0 || (item.sizeBytes > 0 && written != item.sizeBytes)) {
+                throw IOException("Vault restore plaintext size unverified")
+            }
+            // Check the provider's staged file before publishing. A failed or
+            // partial write may never cause removal of the encrypted original.
+            val actualDigest = MessageDigest.getInstance("SHA-256")
+            val readBack = resolver.openInputStream(uri)?.use { verify ->
+                copyVaultEntryBounded(DigestInputStream(verify, actualDigest), NullSink, written)
+            } ?: throw IOException("Vault restore copy could not be read")
+            if (readBack != written || !expectedDigest.digest().contentEquals(actualDigest.digest())) {
+                throw IOException("Vault restore copy incomplete")
             }
             values.clear()
             values.put(MediaStore.MediaColumns.IS_PENDING, 0)
@@ -932,6 +983,7 @@ object VaultStore {
                     val name = entry.name
                     when {
                         name == "manifest.json" -> {
+                            if (manifest != null || entry.isDirectory) return null
                             val bytes = zip.readBytesLimited(64 * 1024)
                                 ?: return null
                             manifest = runCatching {
@@ -939,24 +991,29 @@ object VaultStore {
                             }.getOrNull() ?: return null
                         }
                         name == "meta.enc" -> {
+                            if (metaEnc != null || entry.isDirectory) return null
                             metaEnc = zip.readBytesLimited(16 * 1024 * 1024)
                                 ?: return null
                         }
-                        name.startsWith("items/") && name.endsWith(".enc") -> {
-                            val id = name.removePrefix("items/")
-                                .removeSuffix(".enc")
-                            // Tolak zip-slip: id harus UUID polos.
-                            if (runCatching { UUID.fromString(id) }.isSuccess) {
-                                val staged = File(staging, "$id.enc")
-                                val copied = FileOutputStream(staged).use { out ->
-                                    zip.copyTo(out, CHUNK)
-                                }
-                                stagedBytes += copied
-                                if (stagedBytes > stagedCap) return null
-                                stagedItems[id] = staged
-                            }
+                        name == "items/" && entry.isDirectory -> {
+                            // Optional ZIP directory marker, no payload accepted.
+                            copyVaultEntryBounded(zip, NullSink, 0)
                         }
-                        // Entri asing diabaikan, tidak pernah ditulis apa adanya.
+                        name.startsWith("items/") && name.endsWith(".enc") -> {
+                            val id = name.removePrefix("items/").removeSuffix(".enc")
+                            if (!isCanonicalVaultId(id) || entry.isDirectory || id in stagedItems) return null
+                            val staged = File(staging, "$id.enc")
+                            val copied = FileOutputStream(staged).use { out ->
+                                val available = (staging.usableSpace - 64L * 1024 * 1024).coerceAtLeast(0L)
+                                // Bound the write itself, not only its eventual size.
+                                copyVaultEntryBounded(zip, out, minOf(stagedCap - stagedBytes, available))
+                            }
+                            stagedBytes += copied
+                            stagedItems[id] = staged
+                        }
+                        // Do not close/skip an unknown entry: ZipInputStream
+                        // would decompress its entire payload before advancing.
+                        else -> return null
                     }
                     zip.closeEntry()
                     entry = zip.nextEntry
@@ -964,11 +1021,14 @@ object VaultStore {
             }
 
             val mf = manifest ?: return null
-            if (mf.optString("format") != "rayavault") return null
+            if (mf.optString("format") != "rayavault" || mf.optInt("version") != 1 ||
+                mf.optString("kdf") != "PBKDF2WithHmacSHA256"
+            ) return null
             val salt = runCatching { unb64(mf.getString("salt")) }.getOrNull()
                 ?: return null
+            if (salt.size != SALT_BYTES) return null
             val iterations = mf.optInt("iterations", PBKDF2_ITERATIONS)
-                .coerceIn(100_000, 2_000_000)
+            if (iterations !in 100_000..2_000_000) return null
             val exportKey = SecretKeySpec(
                 pbkdf2(password.toCharArray(), salt, iterations),
                 "AES",
@@ -986,6 +1046,7 @@ object VaultStore {
                 metaFromJsonBytes(decryptBytes(metaEnc ?: return null, exportKey))
             }.getOrNull() ?: return null
 
+            if (mf.optInt("count", -1) != importedMeta.size) return null
             val existing = list(context)
             val existingIds = existing.map { it.id }.toHashSet()
             val added = ArrayList<VaultItem>()
@@ -996,7 +1057,7 @@ object VaultStore {
                 // Id duplikat di dalam metadata impor: yang kedua
                 // dilewati, bukan menimpa + mendaftar dua kali.
                 if (meta.id in existingIds || meta.id in addedIds ||
-                    staged == null
+                    itemFile(context, meta.id).exists() || staged == null
                 ) {
                     skipped++
                     return@forEach
@@ -1022,6 +1083,7 @@ object VaultStore {
                     try {
                         FileOutputStream(tmp).use { out ->
                             encryptStream(pipeIn, out, vaultKey())
+                            out.fd.sync()
                         }
                     } finally {
                         runCatching { pipeIn.close() }
@@ -1029,10 +1091,15 @@ object VaultStore {
                     }
                     decryptError[0]?.let { throw it }
                     // Verifikasi hasil enkripsi ulang sebelum didaftarkan.
-                    FileInputStream(tmp).use { stream ->
+                    val verifiedBytes = FileInputStream(tmp).use { stream ->
                         decryptStream(stream, NullSink, vaultKey())
                     }
-                    tmp.renameTo(itemFile(context, meta.id))
+                    if (verifiedBytes <= 0 || (meta.sizeBytes > 0 && verifiedBytes != meta.sizeBytes)) {
+                        throw IOException("Imported Vault item size mismatch")
+                    }
+                    // Keep orphaned encrypted items for recovery; never overwrite.
+                    val target = itemFile(context, meta.id)
+                    !target.exists() && tmp.renameTo(target)
                 }.getOrDefault(false)
                 if (ok) {
                     added += meta.copy(originalRemaining = false)

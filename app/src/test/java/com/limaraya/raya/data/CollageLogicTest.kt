@@ -45,6 +45,30 @@ class CollageLogicTest {
     }
 
     @Test
+    fun fitKeepsTheWholePhotoInsideCellAndFillUsesCenteredSourceCrop() {
+        assertEquals(
+            CollagePhotoFrame(CollagePixelCell(0, 0, 4000, 2000), CollagePixelCell(0, 250, 1000, 750)),
+            collagePhotoFrame(4000, 2000, 1000, 1000, true),
+        )
+        assertEquals(
+            CollagePhotoFrame(CollagePixelCell(1000, 0, 3000, 2000), CollagePixelCell(0, 0, 1000, 1000)),
+            collagePhotoFrame(4000, 2000, 1000, 1000, false),
+        )
+    }
+
+    @Test
+    fun portraitFitAndFillRemainBoundedForTinyCells() {
+        for (fit in listOf(false, true)) {
+            val frames = listOf(collagePhotoFrame(1, 8000, 1, 1, fit),
+                collagePhotoFrame(8000, 1, 17, 31, fit), collagePhotoFrame(10, 15, 7, 9, fit))
+            frames.forEach { frame ->
+                assertTrue(frame.source.right > frame.source.left && frame.source.bottom > frame.source.top)
+                assertTrue(frame.destination.right > frame.destination.left && frame.destination.bottom > frame.destination.top)
+            }
+        }
+    }
+
+    @Test
     fun swapOnlyChangesTwoValidSlots() {
         val photos = listOf("a", "b", "c", "d")
         assertEquals(listOf("d", "b", "c", "a"), swapCollageSlots(photos, 0, 3))

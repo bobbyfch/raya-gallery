@@ -47,6 +47,7 @@ import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +56,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +67,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
@@ -85,6 +89,7 @@ import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +112,7 @@ import com.limaraya.raya.data.t
 import com.limaraya.raya.data.DeleteBehavior
 import com.limaraya.raya.data.MediaAccess
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.MediaRepository
 import com.limaraya.raya.data.visibleLibrary
 import com.limaraya.raya.data.resolveMediaAccess
 import com.limaraya.raya.data.MotionMode
@@ -298,19 +304,29 @@ private fun RayaApp(
     var tab by rememberSaveable { mutableStateOf(RayaTab.Timeline) }
     val backStack = remember { mutableStateListOf<Route>(Route.Home) }
     var pendingVaultAlbum by remember { mutableStateOf<VaultAlbumImport?>(null) }
+    var reviewingMediaScope by remember { mutableStateOf(false) }
+    var scopeReviewNotice by remember { mutableStateOf(false) }
+    var navigationGeneration by remember { mutableStateOf(0) }
+
+    fun refreshPermissionScope() {
+        access = mediaAccess(context)
+        // Limited access can change without changing the permission enum. Keep
+        // the editor/viewer composed but covered until the current scope is
+        // checked; do not disturb an explicit incoming URI grant.
+        reviewingMediaScope = access == MediaAccess.Limited
+        refreshTick++
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) {
-        access = mediaAccess(context)
-        refreshTick++
+        refreshPermissionScope()
     }
 
     DisposableEffect(activity) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                access = mediaAccess(context)
-                refreshTick++
+                refreshPermissionScope()
             }
         }
         activity.lifecycle.addObserver(observer)
@@ -318,6 +334,38 @@ private fun RayaApp(
     }
 
     LaunchedEffect(access, refreshTick) {
+        if (reviewingMediaScope) {
+            val snapshot = vm.viewerItems
+            val reviewViewer = Route.Viewer in backStack || Route.Editor in backStack
+            val oldKeys = if (reviewViewer) snapshot.asSequence().filter { it.id >= 0 }.map { it.key }.toSet() else emptySet()
+            val library = try {
+                MediaRepository.loadLibrary(context)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                MediaRepository.Library(emptyList(), emptyList())
+            }
+            val allowedKeys = withContext(Dispatchers.Default) {
+                val keys = library.items.mapTo(HashSet()) { it.key }
+                library.trashed.mapTo(keys) { it.key }
+                keys
+            }
+            // Publish the fresh allowed library before uncovering the screen.
+            // A new explicit incoming grant can replace the old viewer while
+            // this provider query runs; never discard that unrelated request.
+            vm.acceptReviewedScope(library, allowedKeys)
+            if (vm.viewerItems === snapshot && !oldKeys.all { it in allowedKeys }) {
+                // Do not animate old, newly inaccessible media out. Dispose
+                // the navigation composition, keep any persisted edit draft.
+                backStack.clear()
+                backStack.add(Route.Home)
+                navigationGeneration++
+                vm.clearRevokedViewer()
+                scopeReviewNotice = true
+            }
+            reviewingMediaScope = false
+            return@LaunchedEffect
+        }
         if (access != MediaAccess.None) {
             // The system can deliver a permission result and resume together.
             delay(100)
@@ -487,7 +535,10 @@ private fun RayaApp(
         )
     }
 
-    val externalViewer = Route.Viewer in backStack || Route.Editor in backStack
+    // A revoked library permission must not leave an existing MediaStore
+    // viewer accessible. An explicitly received URI is a separate grant.
+    val externalViewer = (Route.Viewer in backStack || Route.Editor in backStack) &&
+        vm.viewerItems.isNotEmpty() && vm.viewerItems.all { it.id < 0 }
     if (access == MediaAccess.None && !externalViewer) {
         PermissionScreen(
             askedOnce = askedOnce,
@@ -617,6 +668,34 @@ private fun RayaApp(
             onCompleted = { vm.reload() },
         )
     }
+    if (reviewingMediaScope) {
+        Dialog(
+            onDismissRequest = {},
+            properties = DialogProperties(
+                dismissOnBackPress = false, dismissOnClickOutside = false,
+                usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
+            ),
+        ) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator()
+                        Text(t("Checking media access…", "Memeriksa akses media…"), Modifier.padding(top = 16.dp))
+                    }
+                }
+            }
+        }
+    }
+    if (scopeReviewNotice) {
+        AlertDialog(
+            onDismissRequest = { scopeReviewNotice = false },
+            title = { Text(t("Media access changed", "Akses media berubah")) },
+            text = { Text(t("Some items are no longer available. Your original files and saved edits are unchanged.",
+                "Sebagian media tidak lagi tersedia. File asli dan edit yang tersimpan tidak berubah.")) },
+            confirmButton = { TextButton(onClick = { scopeReviewNotice = false }) { Text(t("OK", "Oke")) } },
+        )
+    }
+    key(navigationGeneration) {
     SharedTransitionLayout {
         NavDisplay(
             backStack = backStack,
@@ -1042,6 +1121,7 @@ private fun RayaApp(
                 }
             },
         )
+    }
     }
 }
 

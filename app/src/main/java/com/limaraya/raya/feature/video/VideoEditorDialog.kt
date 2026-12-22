@@ -51,6 +51,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem as PlaybackItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -93,14 +94,26 @@ fun VideoEditorDialog(item: MediaItem, onDismiss: () -> Unit, onSaved: () -> Uni
     var status by remember(item.key) { mutableStateOf<String?>(null) }
     val busy = exporting || savingFrame
     val trim = boundedVideoTrim(duration, start, end, true)
+    var hostStarted by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) hostStarted = true
+            if (event == Lifecycle.Event.ON_STOP) hostStarted = false
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
 
-    DisposableEffect(item.key, exporting, lifecycle) {
+    DisposableEffect(item.key, exporting, lifecycle, hostStarted) {
         ready = false
-        if (exporting || !item.isVideo || item.uri.scheme != "content") {
-            if (!exporting) previewError = true
+        if (exporting || !hostStarted || !item.isVideo || item.uri.scheme != "content") {
+            if (!exporting && hostStarted) previewError = true
             onDispose { }
         } else {
-            val preview = ExoPlayer.Builder(context).build()
+            val preview = ExoPlayer.Builder(context)
+                .setAudioAttributes(AudioAttributes.DEFAULT, true)
+                .setHandleAudioBecomingNoisy(true)
+                .build()
             val listener = object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
                     if (state != Player.STATE_READY) return
@@ -120,7 +133,7 @@ fun VideoEditorDialog(item: MediaItem, onDismiss: () -> Unit, onSaved: () -> Uni
                 override fun onPlayerError(error: PlaybackException) { previewError = true; ready = false }
             }
             val observer = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_STOP) preview.pause()
+                if (event == Lifecycle.Event.ON_PAUSE) preview.pause()
             }
             preview.addListener(listener)
             lifecycle.addObserver(observer)
@@ -131,8 +144,9 @@ fun VideoEditorDialog(item: MediaItem, onDismiss: () -> Unit, onSaved: () -> Uni
             onDispose {
                 lifecycle.removeObserver(observer)
                 preview.removeListener(listener)
-                preview.release()
+                position = preview.currentPosition.coerceAtLeast(0L)
                 player = null
+                preview.release()
                 playing = false
             }
         }
@@ -141,7 +155,7 @@ fun VideoEditorDialog(item: MediaItem, onDismiss: () -> Unit, onSaved: () -> Uni
     LaunchedEffect(player, seeking, start, end) {
         val preview = player ?: return@LaunchedEffect
         if (seeking) return@LaunchedEffect
-        while (isActive) {
+        while (isActive && player === preview) {
             position = preview.currentPosition.coerceAtLeast(0L)
             if (preview.playWhenReady && end > start && position >= end) {
                 preview.pause()

@@ -1,0 +1,1194 @@
+{
+  "version": 2027,
+  "default": "Blue",
+  "variants": [
+    {
+      "category": "Chromatic",
+      "label": "Artistic Blue",
+      "id": "Blue",
+      "resource": "ic_launcher",
+      "background": [
+        "2948B8",
+        "111B42"
+      ],
+      "petals": [
+        [
+          "BAC7F4",
+          "8699E8"
+        ],
+        [
+          "B5C3F3",
+          "8699E8"
+        ],
+        [
+          "A9B8F0",
+          "8699E8"
+        ],
+        [
+          "A6B6EF",
+          "8699E8"
+        ],
+        [
+          "B3C1F2",
+          "8699E8"
+        ]
+      ],
+      "default": true
+    },
+    {
+      "category": "Chromatic",
+      "label": "Lavender",
+      "id": "ChromaticLavender",
+      "resource": "ic_launcher_chromatic_lavender",
+      "background": [
+        "7B5CFF",
+        "3A2BA7"
+      ],
+      "petals": [
+        [
+          "E3D9FF",
+          "AF9FEF"
+        ],
+        [
+          "DFD4FE",
+          "AF9FEF"
+        ],
+        [
+          "D2C6FA",
+          "AF9FEF"
+        ],
+        [
+          "CFC3F9",
+          "AF9FEF"
+        ],
+        [
+          "DCD1FD",
+          "AF9FEF"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Chromatic",
+      "label": "Sakura",
+      "id": "ChromaticSakura",
+      "resource": "ic_launcher_chromatic_sakura",
+      "background": [
+        "FF8FB3",
+        "D94F8C"
+      ],
+      "petals": [
+        [
+          "FFE6F0",
+          "FFBCD5"
+        ],
+        [
+          "FFE2EE",
+          "FFBCD5"
+        ],
+        [
+          "FFD8E7",
+          "FFBCD5"
+        ],
+        [
+          "FFD6E6",
+          "FFBCD5"
+        ],
+        [
+          "FFE0ED",
+          "FFBCD5"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Chromatic",
+      "label": "Ocean",
+      "id": "ChromaticOcean",
+      "resource": "ic_launcher_chromatic_ocean",
+      "background": [
+        "2EC4B6",
+        "0F6B7F"
+      ],
+      "petals": [
+        [
+          "B9FBF5",
+          "75DFDB"
+        ],
+        [
+          "B3F9F3",
+          "75DFDB"
+        ],
+        [
+          "A3F2ED",
+          "75DFDB"
+        ],
+        [
+          "9FF0EB",
+          "75DFDB"
+        ],
+        [
+          "B0F7F2",
+          "75DFDB"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Chromatic",
+      "label": "Aomori",
+      "id": "ChromaticAomori",
+      "resource": "ic_launcher_chromatic_aomori",
+      "background": [
+        "8EDC82",
+        "2E7D32"
+      ],
+      "petals": [
+        [
+          "E7FFCA",
+          "AAF08C"
+        ],
+        [
+          "E2FEC5",
+          "AAF08C"
+        ],
+        [
+          "D3FAB6",
+          "AAF08C"
+        ],
+        [
+          "D0F9B3",
+          "AAF08C"
+        ],
+        [
+          "DFFDC2",
+          "AAF08C"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Chromatic",
+      "label": "Sunset",
+      "id": "ChromaticSunset",
+      "resource": "ic_launcher_chromatic_sunset",
+      "background": [
+        "FFB86B",
+        "FF6A7A"
+      ],
+      "petals": [
+        [
+          "FFF2D8",
+          "FFD3AA"
+        ],
+        [
+          "FFEFD4",
+          "FFD3AA"
+        ],
+        [
+          "FFE8C9",
+          "FFD3AA"
+        ],
+        [
+          "FFE6C6",
+          "FFD3AA"
+        ],
+        [
+          "FFEED2",
+          "FFD3AA"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Chromatic",
+      "label": "Ink",
+      "id": "ChromaticInk",
+      "resource": "ic_launcher_chromatic_ink",
+      "background": [
+        "2B2B2B",
+        "000000"
+      ],
+      "petals": [
+        [
+          "F2F3F4",
+          "B3B8C0"
+        ],
+        [
+          "EDEEF0",
+          "B3B8C0"
+        ],
+        [
+          "DEE0E3",
+          "B3B8C0"
+        ],
+        [
+          "DADDE0",
+          "B3B8C0"
+        ],
+        [
+          "EAEBED",
+          "B3B8C0"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Chromatic",
+      "label": "Sky",
+      "id": "ChromaticSky",
+      "resource": "ic_launcher_chromatic_sky",
+      "background": [
+        "B6D7FF",
+        "E8EDFC"
+      ],
+      "petals": [
+        [
+          "FFFFFF",
+          "78A5E2"
+        ],
+        [
+          "F3F7FC",
+          "78A5E2"
+        ],
+        [
+          "D3E2F5",
+          "78A5E2"
+        ],
+        [
+          "CCDDF4",
+          "78A5E2"
+        ],
+        [
+          "EDF3FB",
+          "78A5E2"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Chromatic",
+      "label": "Ivory",
+      "id": "ChromaticIvory",
+      "resource": "ic_launcher_chromatic_ivory",
+      "background": [
+        "FFF7E6",
+        "E8D7C6"
+      ],
+      "petals": [
+        [
+          "FFFCF4",
+          "BBA793"
+        ],
+        [
+          "F9F5EC",
+          "BBA793"
+        ],
+        [
+          "E9E0D4",
+          "BBA793"
+        ],
+        [
+          "E5DCCF",
+          "BBA793"
+        ],
+        [
+          "F6F1E7",
+          "BBA793"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Monochrome",
+      "label": "Artistic Blue",
+      "id": "MonoBlue",
+      "resource": "ic_launcher_mono_blue",
+      "background": [
+        "FFFFFF",
+        "F7F8FC"
+      ],
+      "petals": [
+        [
+          "8195E7",
+          "304EBC"
+        ],
+        [
+          "7A8FE3",
+          "304EBC"
+        ],
+        [
+          "677ED9",
+          "304EBC"
+        ],
+        [
+          "627AD7",
+          "304EBC"
+        ],
+        [
+          "768CE1",
+          "304EBC"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Monochrome",
+      "label": "Lavender",
+      "id": "Spectrum",
+      "resource": "ic_launcher_spectrum",
+      "background": [
+        "FFFFFF",
+        "F7F8FC"
+      ],
+      "petals": [
+        [
+          "C9B7F8",
+          "6F4ACD"
+        ],
+        [
+          "C1AEF4",
+          "6F4ACD"
+        ],
+        [
+          "AC94EA",
+          "6F4ACD"
+        ],
+        [
+          "A78EE8",
+          "6F4ACD"
+        ],
+        [
+          "BDA9F2",
+          "6F4ACD"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Monochrome",
+      "label": "Sakura",
+      "id": "Nebula",
+      "resource": "ic_launcher_nebula",
+      "background": [
+        "FFFFFF",
+        "F7F8FC"
+      ],
+      "petals": [
+        [
+          "FFC9DF",
+          "DB5390"
+        ],
+        [
+          "FCBFD8",
+          "DB5390"
+        ],
+        [
+          "F3A3C5",
+          "DB5390"
+        ],
+        [
+          "F19CC1",
+          "DB5390"
+        ],
+        [
+          "FABAD5",
+          "DB5390"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Monochrome",
+      "label": "Ocean",
+      "id": "Aurora",
+      "resource": "ic_launcher_aurora",
+      "background": [
+        "FFFFFF",
+        "F7F8FC"
+      ],
+      "petals": [
+        [
+          "95F0E9",
+          "11A3A2"
+        ],
+        [
+          "8AE9E3",
+          "11A3A2"
+        ],
+        [
+          "6AD7D2",
+          "11A3A2"
+        ],
+        [
+          "63D3CE",
+          "11A3A2"
+        ],
+        [
+          "84E6E0",
+          "11A3A2"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Monochrome",
+      "label": "Aomori",
+      "id": "MonoAomori",
+      "resource": "ic_launcher_mono_aomori",
+      "background": [
+        "FFFFFF",
+        "F7F8FC"
+      ],
+      "petals": [
+        [
+          "BCF3AE",
+          "35A146"
+        ],
+        [
+          "B0ECA5",
+          "35A146"
+        ],
+        [
+          "90D88C",
+          "35A146"
+        ],
+        [
+          "89D486",
+          "35A146"
+        ],
+        [
+          "AAE8A0",
+          "35A146"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Monochrome",
+      "label": "Sunset",
+      "id": "Coral",
+      "resource": "ic_launcher_coral",
+      "background": [
+        "FFFFFF",
+        "F7F8FC"
+      ],
+      "petals": [
+        [
+          "FFDBB7",
+          "F3657C"
+        ],
+        [
+          "FED1B2",
+          "F3657C"
+        ],
+        [
+          "FBB5A4",
+          "F3657C"
+        ],
+        [
+          "FAAEA1",
+          "F3657C"
+        ],
+        [
+          "FDCCAF",
+          "F3657C"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Monochrome",
+      "label": "Ink",
+      "id": "Ink",
+      "resource": "ic_launcher_ink",
+      "background": [
+        "FFFFFF",
+        "F7F8FC"
+      ],
+      "petals": [
+        [
+          "CAD0D8",
+          "4B525B"
+        ],
+        [
+          "BFC5CD",
+          "4B525B"
+        ],
+        [
+          "A1A7AF",
+          "4B525B"
+        ],
+        [
+          "9AA0A8",
+          "4B525B"
+        ],
+        [
+          "B9C0C8",
+          "4B525B"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Monochrome",
+      "label": "Sky",
+      "id": "Eclipse",
+      "resource": "ic_launcher_eclipse",
+      "background": [
+        "FFFFFF",
+        "F7F8FC"
+      ],
+      "petals": [
+        [
+          "D2E5FF",
+          "5E9CEB"
+        ],
+        [
+          "C8DFFD",
+          "5E9CEB"
+        ],
+        [
+          "ACCDF8",
+          "5E9CEB"
+        ],
+        [
+          "A6C9F7",
+          "5E9CEB"
+        ],
+        [
+          "C3DCFC",
+          "5E9CEB"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Monochrome",
+      "label": "Ivory",
+      "id": "Gold",
+      "resource": "ic_launcher_gold",
+      "background": [
+        "FFFFFF",
+        "F7F8FC"
+      ],
+      "petals": [
+        [
+          "F9F0E5",
+          "CAB49D"
+        ],
+        [
+          "F5EBDF",
+          "CAB49D"
+        ],
+        [
+          "EADCCE",
+          "CAB49D"
+        ],
+        [
+          "E7D9CA",
+          "CAB49D"
+        ],
+        [
+          "F3E8DC",
+          "CAB49D"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Midnight",
+      "label": "01",
+      "id": "Midnight",
+      "resource": "ic_launcher_midnight",
+      "background": [
+        "2948B8",
+        "101C43"
+      ],
+      "petals": [
+        [
+          "C4E5FC",
+          "7FB8F8"
+        ],
+        [
+          "FFC4DA",
+          "F996B9"
+        ],
+        [
+          "BDA1FF",
+          "7954EC"
+        ],
+        [
+          "A8B5FF",
+          "6176E7"
+        ],
+        [
+          "E6C8F9",
+          "AC82EB"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Midnight",
+      "label": "02",
+      "id": "NightColor02",
+      "resource": "ic_launcher_night_color02",
+      "background": [
+        "2948B8",
+        "101C43"
+      ],
+      "petals": [
+        [
+          "FFF0A8",
+          "EAC34B"
+        ],
+        [
+          "FFBAA4",
+          "F27972"
+        ],
+        [
+          "D9B5FA",
+          "9873E3"
+        ],
+        [
+          "B4DDFD",
+          "54A8E9"
+        ],
+        [
+          "C5F9D4",
+          "6DD39B"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Midnight",
+      "label": "03",
+      "id": "NightColor03",
+      "resource": "ic_launcher_night_color03",
+      "background": [
+        "2948B8",
+        "101C43"
+      ],
+      "petals": [
+        [
+          "B8E9FE",
+          "61B9ED"
+        ],
+        [
+          "C8FDD8",
+          "79DD8C"
+        ],
+        [
+          "F5B5F3",
+          "CE68D9"
+        ],
+        [
+          "D0BCFA",
+          "9970E7"
+        ],
+        [
+          "B5F8FB",
+          "5AC9D9"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Midnight",
+      "label": "04",
+      "id": "NightColor04",
+      "resource": "ic_launcher_night_color04",
+      "background": [
+        "2948B8",
+        "101C43"
+      ],
+      "petals": [
+        [
+          "FFD1E1",
+          "EE799E"
+        ],
+        [
+          "FFF2B0",
+          "F6C549"
+        ],
+        [
+          "B3E7FC",
+          "5DABEB"
+        ],
+        [
+          "A8F3D3",
+          "5ACEAA"
+        ],
+        [
+          "FFDBB2",
+          "F59A64"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Midnight",
+      "label": "05",
+      "id": "NightColor05",
+      "resource": "ic_launcher_night_color05",
+      "background": [
+        "2948B8",
+        "101C43"
+      ],
+      "petals": [
+        [
+          "EAD5FC",
+          "AE8CE7"
+        ],
+        [
+          "CAE7FD",
+          "6FB2E8"
+        ],
+        [
+          "B9A6FC",
+          "7763DD"
+        ],
+        [
+          "FFF6E8",
+          "D8C9B9"
+        ],
+        [
+          "FFC8DE",
+          "F09AC1"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Midnight",
+      "label": "06",
+      "id": "NightColor06",
+      "resource": "ic_launcher_night_color06",
+      "background": [
+        "2948B8",
+        "101C43"
+      ],
+      "petals": [
+        [
+          "ABDDFE",
+          "357CEF"
+        ],
+        [
+          "B0F9FB",
+          "27D1DE"
+        ],
+        [
+          "FFF1A8",
+          "F0C94F"
+        ],
+        [
+          "D7FDAF",
+          "70D74E"
+        ],
+        [
+          "DBAEFA",
+          "9457E0"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Midnight",
+      "label": "07",
+      "id": "NightColor07",
+      "resource": "ic_launcher_night_color07",
+      "background": [
+        "2948B8",
+        "101C43"
+      ],
+      "petals": [
+        [
+          "EFF6FC",
+          "BDD3E7"
+        ],
+        [
+          "D7D9F7",
+          "9AA7DE"
+        ],
+        [
+          "F6D2E6",
+          "DA98C0"
+        ],
+        [
+          "BBD7F4",
+          "779DD2"
+        ],
+        [
+          "C5E4FB",
+          "83B4E9"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Midnight",
+      "label": "08",
+      "id": "NightColor08",
+      "resource": "ic_launcher_night_color08",
+      "background": [
+        "2948B8",
+        "101C43"
+      ],
+      "petals": [
+        [
+          "D8FDBB",
+          "79D744"
+        ],
+        [
+          "FFF5D4",
+          "E6D5A9"
+        ],
+        [
+          "FFD1E5",
+          "E989B7"
+        ],
+        [
+          "FFC1AA",
+          "EC8575"
+        ],
+        [
+          "BDE7FD",
+          "70B0EC"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Midnight",
+      "label": "09",
+      "id": "Color09",
+      "resource": "ic_launcher_color09",
+      "background": [
+        "2948B8",
+        "101C43"
+      ],
+      "petals": [
+        [
+          "FBC5F5",
+          "D66BE4"
+        ],
+        [
+          "AAF7FF",
+          "26C9E0"
+        ],
+        [
+          "FFC6AC",
+          "F28269"
+        ],
+        [
+          "FFF1AD",
+          "F1C74D"
+        ],
+        [
+          "E9BFFA",
+          "AA6BE4"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Colorful",
+      "label": "01",
+      "id": "Color01",
+      "resource": "ic_launcher_color01",
+      "background": [
+        "FFFFFF",
+        "F7F8FC"
+      ],
+      "petals": [
+        [
+          "C4E5FC",
+          "74A8E6"
+        ],
+        [
+          "FFC4DA",
+          "E28AAD"
+        ],
+        [
+          "BDA1FF",
+          "6F4EDB"
+        ],
+        [
+          "A8B5FF",
+          "596DD6"
+        ],
+        [
+          "E6C8F9",
+          "9C78DA"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Colorful",
+      "label": "02",
+      "id": "Color02",
+      "resource": "ic_launcher_color02",
+      "background": [
+        "FFFFFF",
+        "F7F8FC"
+      ],
+      "petals": [
+        [
+          "FFF0A8",
+          "D4B24A"
+        ],
+        [
+          "FFBAA4",
+          "DC706D"
+        ],
+        [
+          "D9B5FA",
+          "8A6AD3"
+        ],
+        [
+          "B4DDFD",
+          "4D9AD8"
+        ],
+        [
+          "C5F9D4",
+          "64C192"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Colorful",
+      "label": "03",
+      "id": "Color03",
+      "resource": "ic_launcher_color03",
+      "background": [
+        "FFFFFF",
+        "F7F8FC"
+      ],
+      "petals": [
+        [
+          "B8E9FE",
+          "59A9DC"
+        ],
+        [
+          "C8FDD8",
+          "6FCA85"
+        ],
+        [
+          "F5B5F3",
+          "BB60CA"
+        ],
+        [
+          "D0BCFA",
+          "8B68D6"
+        ],
+        [
+          "B5F8FB",
+          "53B8CA"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Colorful",
+      "label": "04",
+      "id": "Color04",
+      "resource": "ic_launcher_color04",
+      "background": [
+        "FFFFFF",
+        "F7F8FC"
+      ],
+      "petals": [
+        [
+          "FFD1E1",
+          "D87095"
+        ],
+        [
+          "FFF2B0",
+          "DFB448"
+        ],
+        [
+          "B3E7FC",
+          "559DDA"
+        ],
+        [
+          "A8F3D3",
+          "53BCA0"
+        ],
+        [
+          "FFDBB2",
+          "DE8D61"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Colorful",
+      "label": "05",
+      "id": "Color05",
+      "resource": "ic_launcher_color05",
+      "background": [
+        "FFFFFF",
+        "F7F8FC"
+      ],
+      "petals": [
+        [
+          "EAD5FC",
+          "9E81D6"
+        ],
+        [
+          "CAE7FD",
+          "66A3D7"
+        ],
+        [
+          "B9A6FC",
+          "6D5CCE"
+        ],
+        [
+          "FFF6E8",
+          "C4B8AD"
+        ],
+        [
+          "FFC8DE",
+          "DA8DB4"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Colorful",
+      "label": "06",
+      "id": "Color06",
+      "resource": "ic_launcher_color06",
+      "background": [
+        "FFFFFF",
+        "F7F8FC"
+      ],
+      "petals": [
+        [
+          "ABDDFE",
+          "3172DE"
+        ],
+        [
+          "B0F9FB",
+          "25BFCE"
+        ],
+        [
+          "FFF1A8",
+          "DAB84E"
+        ],
+        [
+          "D7FDAF",
+          "66C44D"
+        ],
+        [
+          "DBAEFA",
+          "8751D0"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Colorful",
+      "label": "07",
+      "id": "Color07",
+      "resource": "ic_launcher_color07",
+      "background": [
+        "FFFFFF",
+        "F7F8FC"
+      ],
+      "petals": [
+        [
+          "EFF6FC",
+          "ACC1D6"
+        ],
+        [
+          "D7D9F7",
+          "8C99CE"
+        ],
+        [
+          "F6D2E6",
+          "C68CB3"
+        ],
+        [
+          "BBD7F4",
+          "6D90C4"
+        ],
+        [
+          "C5E4FB",
+          "78A5D8"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Colorful",
+      "label": "08",
+      "id": "Color08",
+      "resource": "ic_launcher_color08",
+      "background": [
+        "FFFFFF",
+        "F7F8FC"
+      ],
+      "petals": [
+        [
+          "D8FDBB",
+          "6FC444"
+        ],
+        [
+          "FFF5D4",
+          "D1C29F"
+        ],
+        [
+          "FFD1E5",
+          "D37EAB"
+        ],
+        [
+          "FFC1AA",
+          "D67A70"
+        ],
+        [
+          "BDE7FD",
+          "66A1DB"
+        ]
+      ],
+      "default": false
+    },
+    {
+      "category": "Colorful",
+      "label": "09",
+      "id": "WhiteColor09",
+      "resource": "ic_launcher_white_color09",
+      "background": [
+        "FFFFFF",
+        "F7F8FC"
+      ],
+      "petals": [
+        [
+          "FBC5F5",
+          "C263D4"
+        ],
+        [
+          "AAF7FF",
+          "24B8D0"
+        ],
+        [
+          "FFC6AC",
+          "DC7865"
+        ],
+        [
+          "FFF1AD",
+          "DBB64C"
+        ],
+        [
+          "E9BFFA",
+          "9B63D4"
+        ]
+      ],
+      "default": false
+    }
+  ]
+}

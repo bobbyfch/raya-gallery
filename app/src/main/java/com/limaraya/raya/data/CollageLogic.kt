@@ -111,3 +111,33 @@ internal fun <T> swapCollageSlots(items: List<T>, from: Int, to: Int): List<T> {
         this[to] = items[from]
     }
 }
+
+/** Pixel framing shared by collage preview and export. Both dimensions stay bounded. */
+internal data class CollagePhotoFrame(val source: CollagePixelCell, val destination: CollagePixelCell)
+
+internal fun collagePhotoFrame(
+    sourceWidth: Int, sourceHeight: Int, cellWidth: Int, cellHeight: Int, fit: Boolean,
+): CollagePhotoFrame {
+    require(minOf(sourceWidth, sourceHeight, cellWidth, cellHeight) > 0)
+    if (fit) {
+        val scale = minOf(cellWidth.toDouble() / sourceWidth, cellHeight.toDouble() / sourceHeight)
+        val width = (sourceWidth * scale).roundToInt().coerceIn(1, cellWidth)
+        val height = (sourceHeight * scale).roundToInt().coerceIn(1, cellHeight)
+        val left = (cellWidth - width) / 2
+        val top = (cellHeight - height) / 2
+        return CollagePhotoFrame(
+            CollagePixelCell(0, 0, sourceWidth, sourceHeight),
+            CollagePixelCell(left, top, left + width, top + height),
+        )
+    }
+    val crop = if (sourceWidth.toLong() * cellHeight > sourceHeight.toLong() * cellWidth) {
+        val width = (sourceHeight.toDouble() * cellWidth / cellHeight).roundToInt().coerceIn(1, sourceWidth)
+        val left = (sourceWidth - width) / 2
+        CollagePixelCell(left, 0, left + width, sourceHeight)
+    } else {
+        val height = (sourceWidth.toDouble() * cellHeight / cellWidth).roundToInt().coerceIn(1, sourceHeight)
+        val top = (sourceHeight - height) / 2
+        CollagePixelCell(0, top, sourceWidth, top + height)
+    }
+    return CollagePhotoFrame(crop, CollagePixelCell(0, 0, cellWidth, cellHeight))
+}

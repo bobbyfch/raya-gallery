@@ -58,6 +58,13 @@ internal data class TimelineScope(
     }
 }
 
+internal data class AlbumSnapshot(
+    val source: List<MediaItem>,
+    val pinned: Set<Long>,
+    val hidden: Set<Long>,
+    val albums: List<Album>,
+)
+
 internal data class TimelineSnapshot(
     val source: List<MediaItem>,
     val scope: TimelineScope,
@@ -150,6 +157,30 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         private set
 
     fun openEditor(item: MediaItem) { editorItem = item }
+
+    /** Reset only the in-memory viewer after a permission-scope revocation. */
+    internal fun clearRevokedViewer() {
+        viewerItems = emptyList()
+        editorItem = null
+        viewerStartIndex = 0
+        viewerCurrentKey = null
+        pendingReturnKey = null
+        pipVideo = null
+    }
+
+    /** A permission review owns the authoritative source snapshot. Cancel any
+     * older in-flight query before revealing a newly restricted library. */
+    internal fun acceptReviewedScope(library: MediaRepository.Library, allowedKeys: Set<String>) {
+        reloadJob?.cancel()
+        reloadJob = null
+        reloadQueued = false
+        manualQueued = false
+        _items.value = library.items
+        _trashed.value = library.trashed
+        _selected.update { it.intersect(allowedKeys) }
+        _loading.value = false
+        _refreshing.value = false
+    }
     var viewerStartIndex: Int = 0
         private set
 
@@ -179,24 +210,30 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     // flowOn(Default): groupBy/filter/sort ribuan item TIDAK boleh jalan di
     // main thread. Sebelumnya combine ini dieksekusi viewModelScope (Main)
     // pada tiap reload dan tiap perubahan prefs — sumber jank utama.
-    val albums: StateFlow<List<Album>> = combine(_items, prefs) { items, p ->
+    private val albumScope = prefs.map { it.pinnedBuckets to it.hiddenBuckets }.distinctUntilChanged()
+    internal val albumSnapshot: StateFlow<AlbumSnapshot?> = combine(_items, albumScope) { items, (pinned, hidden) ->
         // _items selalu urut sortTimeMs menurun dan groupBy mempertahankan
         // urutan dalam grup, jadi isi album tidak perlu di-sort ulang.
-        items.groupBy { it.bucketId }
+        val albums = items.groupBy { it.bucketId }
             .map { (id, list) ->
                 Album(
                     bucketId = id,
                     name = list.first().bucketName,
                     items = list,
-                    pinned = id in p.pinnedBuckets,
-                    hidden = id in p.hiddenBuckets,
+                    pinned = id in pinned,
+                    hidden = id in hidden,
                 )
             }
             .sortedWith(
                 compareByDescending<Album> { it.pinned }
                     .thenByDescending { it.count },
             )
+        AlbumSnapshot(items, pinned, hidden, albums)
     }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    // Existing callers that don't need the revision stamp retain the list API.
+    val albums: StateFlow<List<Album>> = albumSnapshot.map { it?.albums.orEmpty() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Stamp each async result so the UI never acts on rows from the previous scope. */
@@ -327,6 +364,9 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         new: List<MediaItem>,
     ): List<MediaItem> {
         if (old.isEmpty()) return new
+        // Most resumes find the same library. Avoid the temporary key map
+        // and second list entirely when order/content did not change.
+        if (old == new) return old
         val oldByKey = HashMap<String, MediaItem>(old.size * 2)
         for (item in old) oldByKey[item.key] = item
         var identical = old.size == new.size

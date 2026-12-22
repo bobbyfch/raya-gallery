@@ -3,7 +3,7 @@
   <desc id="desc">Tiga ilustrasi, bukan tangkapan layar: menemukan foto, menata warna, dan membuat salinan bersih.</desc>
   <defs>
     <linearGradient id="blue" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox">
-      <stop stop-color="#112647"/><stop offset="1" stop-color="#214A8E"/>
+      <stop stop-color="#111B42"/><stop offset="1" stop-color="#2948B8"/>
     </linearGradient>
     <linearGradient id="sky" x1="0" x2="0" y1="0" y2="1">
       <stop stop-color="#abc8fa"/><stop offset="1" stop-color="#617acb"/>
@@ -17,7 +17,7 @@
     </g>
   </defs>
   <rect x="0" y="0" width="900" height="320" rx="29" fill="url(#blue)"/>
-  <ellipse cx="731" cy="9" rx="300" ry="64" transform="rotate(-14 731 9)" fill="none" stroke="#a8bcf1" opacity=".28"/>
+  <ellipse cx="731" cy="9" rx="300" ry="64" transform="rotate(-14 731 9)" fill="none" stroke="#BAC7F4" opacity=".28"/>
   <circle cx="770" cy="62" r="3" fill="#b6ccff"/>
   <text x="38" y="48" fill="#d1e0ff" font-family="system-ui,sans-serif" font-size="18" font-weight="600">RAYA GALLERY</text>
   <g transform="translate(35 74)">
