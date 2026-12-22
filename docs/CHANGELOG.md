@@ -1,5 +1,10 @@
 # Changelog
 
+## Nightly — Curated Bloom
+- Ten curated launcher icons: seven signature colors on white and three multicolor editions. Artistic Blue on white is the default.
+- Signature selections set the matching interface accent; multicolor selects Material You on Android 12+, while Android 11 retains the current accent. Light/dark/OLED and manual accent choices stay independent.
+- Previously enabled launcher aliases remain valid across updates and can be replaced from Appearance.
+
 ## Nightly — Kala 2027
 - Kala Artistic Blue, Cal Sans headings, system text and more adaptive controls; 36 Bloom launcher variants with independent icon selection.
 - Media views and album/search selection revalidate refreshed sources; compact and scaled layouts plus reduced-motion handling.

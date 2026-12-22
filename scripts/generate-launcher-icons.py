@@ -5,7 +5,7 @@ Python standard library only. Geometry is preserved from the shipped Bloom maste
 Reference grids supply color direction, never cropped production pixels.
 """
 from argparse import ArgumentParser
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import cos, radians, sin
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -94,8 +94,24 @@ def catalog():
         key = f"color{i:02}" if i < 9 else "white_color09"
         deeper = tuple((a,mix(b,"111B42",.10)) for a,b in pairs)
         rows.append(Variant("Colorful",f"{i:02}",alias,key,WHITE,deeper,"porcelain"))
+    # Keep the original default component ID; replace its paint, not its identity.
+    rows[0] = replace(rows[0], category="Monochrome", background=WHITE, petals=uniform(FAMILIES[0][-1]))
     return tuple(rows)
 
+# Order is the picker order. All other aliases stay available only for users
+# who previously selected them; never force-disable an enabled legacy alias.
+CURATED = {
+    "Blue": ("Artistic Blue", "Samudra"),
+    "Spectrum": ("Anggrek", "Anggrek"),
+    "Nebula": ("Sakura", "MerahMuda"),
+    "Aurora": ("Toska", "Toska"),
+    "MonoAomori": ("Rimba", "Rimba"),
+    "Coral": ("Senja", "Senja"),
+    "Ink": ("Ink", "Monokrom"),
+    "Color02": ("Pastel", "MaterialYou"),
+    "Color06": ("Pop", "MaterialYou"),
+    "Midnight": ("Midnight", "MaterialYou"),
+}
 VARIANTS = catalog()
 DEFAULT = VARIANTS[0]
 CATEGORIES = ("Chromatic","Monochrome","Midnight","Colorful")
@@ -160,7 +176,10 @@ def alias_xml(v):
 
 def kt_entry(v, idx):
     comma = ";" if idx==len(VARIANTS)-1 else ","
-    return f'    {v.alias}("{v.alias}", R.drawable.{v.name}_foreground, R.drawable.{v.bg}, LauncherIconCategory.{v.category}, "{v.label}"){comma}'
+    label, accent = CURATED.get(v.alias, (v.label, None))
+    mode = f"AccentMode.{accent}" if accent else "null"
+    rank = list(CURATED).index(v.alias) if accent else 999
+    return f'    {v.alias}("{v.alias}", R.drawable.{v.name}_foreground, R.drawable.{v.bg}, LauncherIconCategory.{v.category}, "{label}", {mode}, {rank}){comma}'
 
 def emit():
     files={}
@@ -177,8 +196,8 @@ def emit():
     put(RES/"drawable/ic_raya_notification.xml",HEADER+f'    <path android:fillColor="#FFFFFFFF" android:pathData="{pattern}" />\n</vector>\n')
     put(MANIFEST,replace_block(MANIFEST.read_text(),"        <!-- BEGIN GENERATED LAUNCHERS -->","        <!-- END GENERATED LAUNCHERS -->","\n\n".join(map(alias_xml,VARIANTS))))
     put(KOTLIN,replace_block(KOTLIN.read_text(),"    // BEGIN GENERATED ICONS","    // END GENERATED ICONS","\n".join(kt_entry(v,i) for i,v in enumerate(VARIANTS))))
-    rows=[dict(category=v.category,label=v.label,id=v.alias,resource=v.name,background=v.background,petals=v.petals,default=v==DEFAULT) for v in VARIANTS]
-    put(DOCS/"raya-icon-catalog.json",json.dumps(dict(version=2027,default=DEFAULT.alias,variants=rows),indent=2)+"\n")
+    rows=[dict(category=v.category,label=CURATED.get(v.alias,(v.label,None))[0],id=v.alias,resource=v.name,background=v.background,petals=v.petals,default=v==DEFAULT,selectable=v.alias in CURATED,accent=CURATED.get(v.alias,(v.label,None))[1]) for v in VARIANTS]
+    put(DOCS/"raya-icon-catalog.json",json.dumps(dict(version=2027,default=DEFAULT.alias,picker=list(CURATED),variants=rows),indent=2)+"\n")
     put(DOCS/"raya-icon.svg",single_svg(DEFAULT))
     put(DOCS/"raya-icon-catalog.svg",preview_svg())
     put(DOCS/"raya-social.svg",social_svg())
@@ -202,29 +221,30 @@ def single_svg(v):
 def social_svg():
     defs,paths=gradients(DEFAULT,0)
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-label="Raya Gallery">
-<defs>{defs}<linearGradient id="canvas" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2948B8"/><stop offset="1" stop-color="#111B42"/></linearGradient></defs>
-<rect width="1280" height="640" fill="url(#canvas)"/>
+<defs>{defs}</defs>
+<rect width="1280" height="640" fill="#FFFFFF"/>
 <g transform="translate(-27,20) scale(5.5)">{paths}</g>
-<text x="560" y="270" fill="#FFFFFF" font-family="sans-serif" font-weight="700" font-size="70">Raya Gallery</text>
-<text x="563" y="330" fill="#E8EDFC" font-family="sans-serif" font-size="31">Your photos stay with you.</text>
-<text x="563" y="407" fill="#BAC7F4" font-family="sans-serif" font-size="26">Local gallery and photo editor</text>
-<text x="563" y="446" fill="#BAC7F4" font-family="sans-serif" font-size="26">Android 11+ · Limaraya</text>
+<text x="560" y="270" fill="#111B42" font-family="sans-serif" font-weight="700" font-size="70">Raya Gallery</text>
+<text x="563" y="330" fill="#2948B8" font-family="sans-serif" font-size="31">Your photos stay with you.</text>
+<text x="563" y="407" fill="#4E5768" font-family="sans-serif" font-size="26">Local gallery and photo editor</text>
+<text x="563" y="446" fill="#4E5768" font-family="sans-serif" font-size="26">Android 11+ · Limaraya</text>
 </svg>\n'''
 
 def preview_svg():
     defs=[];tiles=[]
-    for i,v in enumerate(VARIANTS):
-        group=i//9;within=i%9;col=within%3;row=within//3
-        x=26+(group%2)*660+col*205
-        y=62+(group//2)*665+row*205
+    by_id = {v.alias: v for v in VARIANTS}
+    # Two visual families; the last column is unused for the row of 3 multicolor.
+    for i,alias in enumerate(CURATED):
+        v=by_id[alias];label,accent=CURATED[alias]
+        if i<7:
+            col=i%4;row=i//4;x=40+col*250;y=77+row*238
+        else:
+            col=i-7;x=40+col*250;y=620
         d,p=gradients(v,i);defs.append(d)
-        # Preview only: clipped tile, never included in actual drawable.
         defs.append(f'<clipPath id="tile{i}"><rect x="18" y="18" width="72" height="72" rx="15"/></clipPath>')
-        tiles.append(f'<g transform="translate({x-43.75},{y-43.75}) scale(2.43055556)" clip-path="url(#tile{i})"><rect x="18" y="18" width="72" height="72" fill="url(#b{i})"/>{p}</g>')
-        tiles.append(f'<text x="{x+87.5}" y="{y+192}" text-anchor="middle" fill="#111318" font-family="sans-serif" font-size="15">{escape(v.label)}{" • default" if v==DEFAULT else ""}</text>')
-    for i,label in enumerate(("Chromatic background","White monochrome","Midnight multicolor","White multicolor")):
-        tiles.append(f'<text x="{26+(i%2)*660}" y="{36+(i//2)*665}" fill="#111318" font-size="22" font-weight="600" font-family="sans-serif">{label}</text>')
-    return '<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="1330" viewBox="0 0 1320 1330"><defs>'+"".join(defs)+'</defs><rect width="1320" height="1330" fill="#F4F6FA"/>'+"".join(tiles)+'</svg>\n'
+        tiles.append(f'<g transform="translate({x-50},{y-50}) scale(2.77777778)" clip-path="url(#tile{i})"><rect x="18" y="18" width="72" height="72" fill="url(#b{i})"/>{p}</g>')
+        tiles.append(f'<text x="{x+100}" y="{y+220}" text-anchor="middle" fill="#111318" font-family="sans-serif" font-size="17">{escape(label)}{" • default" if v==DEFAULT else ""}</text>')
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="870" viewBox="0 0 1060 870"><defs>'+"".join(defs)+'</defs><rect width="1060" height="870" fill="#F4F6FA"/><text x="40" y="43" fill="#111318" font-family="sans-serif" font-size="24" font-weight="600">Signature colors</text><text x="40" y="587" fill="#111318" font-family="sans-serif" font-size="24" font-weight="600">Multicolor · Material You</text>'+"".join(tiles)+'</svg>\n'
 
 if __name__ == "__main__":
     p=ArgumentParser();p.add_argument("--check",action="store_true");p.add_argument("--preview",type=Path)
@@ -232,7 +252,7 @@ if __name__ == "__main__":
     if args.check:
         different=[str(path.relative_to(ROOT)) for path,data in files.items() if not path.exists() or path.read_text()!=data]
         if different: raise SystemExit("Regenerate drifted icons: "+", ".join(different))
-        print(f"PASS: {len(VARIANTS)} launcher variants; {len(files)} generated resources/docs match.")
+        print(f"PASS: {len(CURATED)} selectable icons, {len(VARIANTS)} compatible aliases; {len(files)} generated resources/docs match.")
     else:
         for path,data in files.items():
             path.parent.mkdir(parents=True,exist_ok=True);path.write_text(data)

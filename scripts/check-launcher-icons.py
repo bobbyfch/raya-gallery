@@ -15,7 +15,7 @@ RES=ROOT/'app/src/main/res'
 CATALOG=ROOT/'docs/assets/raya-icon-catalog.json'
 MANIFEST=ROOT/'app/src/main/AndroidManifest.xml'
 SETTINGS=ROOT/'app/src/main/java/com/limaraya/raya/feature/settings/SettingsScreen.kt'
-OLD={'Blue','Spectrum','Coral','Aurora','Gold','Nebula','Eclipse','Ink','Midnight',*(f'Color{i:02}' for i in range(1,10))}
+OLD={'Blue','Spectrum','Coral','Aurora','Gold','Nebula','Eclipse','Ink','Midnight',*(f'Color{i:02}' for i in range(1,10)),*(f'Chromatic{x}' for x in ('Lavender','Sakura','Ocean','Aomori','Sunset','Ink','Sky','Ivory')),'MonoBlue','MonoAomori',*(f'NightColor{i:02}' for i in range(2,9)),'WhiteColor09'}
 
 class LauncherIconsTest(unittest.TestCase):
     def setUp(self):
@@ -29,14 +29,19 @@ class LauncherIconsTest(unittest.TestCase):
     def test_catalog_and_manifest(self):
         self.assertEqual(len(self.rows),36)
         self.assertEqual(len(self.aliases),36)
-        self.assertEqual(Counter(v['category'] for v in self.rows),dict(Chromatic=9,Monochrome=9,Midnight=9,Colorful=9))
+        self.assertEqual(Counter(v['category'] for v in self.rows),dict(Chromatic=8,Monochrome=10,Midnight=9,Colorful=9))
         self.assertEqual([x.get(A+'name') for x in self.aliases if x.get(A+'enabled')=='true'],['.RayaLauncherBlue'])
         ids={v['id'] for v in self.rows}
         self.assertEqual(len(ids),36)
-        self.assertTrue(OLD.issubset(ids))
+        self.assertEqual(OLD, ids)
         self.assertEqual(self.catalog['default'],'Blue')
         self.assertEqual([v['id'] for v in self.rows if v['default']],['Blue'])
-        self.assertEqual(self.rows[0]['background'],['2948B8','111B42'])
+        self.assertEqual(self.rows[0]['background'],['FFFFFF','F7F8FC'])
+        picks = self.catalog['picker']
+        self.assertEqual(picks, ['Blue','Spectrum','Nebula','Aurora','MonoAomori','Coral','Ink','Color02','Color06','Midnight'])
+        self.assertEqual({v['id'] for v in self.rows if v['selectable']},set(picks))
+        self.assertEqual(sum(v['accent']=='MaterialYou' for v in self.rows if v['selectable']),3)
+        self.assertEqual(sum(v['accent'] is not None for v in self.rows),10)
         expected=None
         for row,alias in zip(self.rows,self.aliases):
             with self.subTest(id=row['id']):
@@ -59,12 +64,14 @@ class LauncherIconsTest(unittest.TestCase):
                 self.assertLessEqual(max(coords),87)
                 self.assertTrue(all(path.get(A+'strokeColor') is None for path in paths))
 
-    def test_picker_independent_from_theme(self):
-        section=SETTINGS.read_text().split('private fun LauncherIconSetting()')[1].split('private fun ThemePreviewCarousel')[0]
-        self.assertNotIn('onAccent',section)
-        self.assertNotIn('setAccent',section)
+    def test_picker_accent_binding_and_legacy(self):
+        section=SETTINGS.read_text().split('private fun LauncherIconSetting(')[1].split('private fun ThemePreviewCarousel')[0]
+        self.assertIn('RayaLauncherIcon.curatedEntries',section)
+        self.assertIn('if (!failed && active == icon) icon.accentFor',section)
+        self.assertIn('?.let(onAccent)',section)
         self.assertIn('pick(RayaLauncherIcon.Blue)',section)
-        self.assertIn('LauncherIconCategory.entries',section)
+        self.assertNotIn('setTheme(',section)
+        self.assertNotIn('LauncherIconCategory.entries',section)
 
 if __name__=='__main__':
     unittest.main()

@@ -571,7 +571,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 ),
                 RowDef("ikon-aplikasi", t("App icon", "Ikon aplikasi"),
                     "icon ikon launcher app logo bunga limaraya warna colorful") {
-                    LauncherIconSetting()
+                    LauncherIconSetting(onAccent = { setAccent(it) })
                 },
                 RowDef("tema", t("Theme", "Tema"), "tema gelap terang sistem amoled dark light oled") {
                     ThemePreviewCarousel(effTheme, effAccent, s, onSelect = { setTheme(it) })
@@ -2688,7 +2688,7 @@ private fun readTextCapped(stream: InputStream, maxBytes: Int): String {
 }
 
 @Composable
-private fun LauncherIconSetting() {
+private fun LauncherIconSetting(onAccent: (AccentMode) -> Unit) {
     val context = LocalContext.current
     var active by remember(context) { mutableStateOf(RayaLauncherIcon.current(context)) }
     var failed by remember { mutableStateOf(false) }
@@ -2698,16 +2698,25 @@ private fun LauncherIconSetting() {
         // selected). This also makes Reset repair a duplicate launcher entry.
         failed = !icon.set(context)
         active = RayaLauncherIcon.current(context)
+        // Only a successful alias change may synchronize the accent.
+        if (!failed && active == icon) icon.accentFor(android.os.Build.VERSION.SDK_INT)?.let(onAccent)
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Text(t("App icon", "Ikon aplikasi"), style = MaterialTheme.typography.titleSmall)
-        Text(t("Your icon is independent of theme and color.", "Ikon tidak mengubah tema atau warna aplikasi."),
+        Text(t("Signature colors match the accent. Multicolor follows your wallpaper on Android 12+; you can still choose an accent separately.",
+            "Warna khas menyelaraskan aksen. Warna-warni mengikuti wallpaper di Android 12+; aksen tetap bisa diatur sendiri."),
             style = MaterialTheme.typography.bodySmall, color = color.onSurfaceVariant)
-        LauncherIconCategory.entries.forEach { category ->
-            Text(category.label, style = MaterialTheme.typography.titleSmall)
-            LauncherIconCarousel(RayaLauncherIcon.entries.filter { it.category == category }, active, pick)
+        val choices = RayaLauncherIcon.curatedEntries
+        if (active !in choices) {
+            Text(t("Your previous icon is still active. Select a new icon to switch.",
+                "Ikon lamamu masih aktif. Pilih ikon baru untuk menggantinya."),
+                style = MaterialTheme.typography.bodySmall, color = color.onSurfaceVariant)
         }
+        Text(t("Signature colors", "Warna khas"), style = MaterialTheme.typography.titleSmall)
+        LauncherIconCarousel(choices.filter { it.suggestedAccent != AccentMode.MaterialYou }, active, pick)
+        Text(t("Multicolor", "Warna-warni"), style = MaterialTheme.typography.titleSmall)
+        LauncherIconCarousel(choices.filter { it.suggestedAccent == AccentMode.MaterialYou }, active, pick)
         TextButton(onClick = { pick(RayaLauncherIcon.Blue) }) {
             Text(t("Reset to Artistic Blue", "Kembalikan ke Artistic Blue"))
         }

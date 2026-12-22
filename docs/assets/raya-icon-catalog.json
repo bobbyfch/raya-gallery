@@ -1,39 +1,53 @@
 {
   "version": 2027,
   "default": "Blue",
+  "picker": [
+    "Blue",
+    "Spectrum",
+    "Nebula",
+    "Aurora",
+    "MonoAomori",
+    "Coral",
+    "Ink",
+    "Color02",
+    "Color06",
+    "Midnight"
+  ],
   "variants": [
     {
-      "category": "Chromatic",
+      "category": "Monochrome",
       "label": "Artistic Blue",
       "id": "Blue",
       "resource": "ic_launcher",
       "background": [
-        "2948B8",
-        "111B42"
+        "FFFFFF",
+        "F7F8FC"
       ],
       "petals": [
         [
-          "BAC7F4",
-          "8699E8"
+          "8195E7",
+          "304EBC"
         ],
         [
-          "B5C3F3",
-          "8699E8"
+          "7A8FE3",
+          "304EBC"
         ],
         [
-          "A9B8F0",
-          "8699E8"
+          "677ED9",
+          "304EBC"
         ],
         [
-          "A6B6EF",
-          "8699E8"
+          "627AD7",
+          "304EBC"
         ],
         [
-          "B3C1F2",
-          "8699E8"
+          "768CE1",
+          "304EBC"
         ]
       ],
-      "default": true
+      "default": true,
+      "selectable": true,
+      "accent": "Samudra"
     },
     {
       "category": "Chromatic",
@@ -66,7 +80,9 @@
           "AF9FEF"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Chromatic",
@@ -99,7 +115,9 @@
           "FFBCD5"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Chromatic",
@@ -132,7 +150,9 @@
           "75DFDB"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Chromatic",
@@ -165,7 +185,9 @@
           "AAF08C"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Chromatic",
@@ -198,7 +220,9 @@
           "FFD3AA"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Chromatic",
@@ -231,7 +255,9 @@
           "B3B8C0"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Chromatic",
@@ -264,7 +290,9 @@
           "78A5E2"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Chromatic",
@@ -297,7 +325,9 @@
           "BBA793"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Monochrome",
@@ -330,11 +360,13 @@
           "304EBC"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Monochrome",
-      "label": "Lavender",
+      "label": "Anggrek",
       "id": "Spectrum",
       "resource": "ic_launcher_spectrum",
       "background": [
@@ -363,7 +395,9 @@
           "6F4ACD"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": true,
+      "accent": "Anggrek"
     },
     {
       "category": "Monochrome",
@@ -396,11 +430,13 @@
           "DB5390"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": true,
+      "accent": "MerahMuda"
     },
     {
       "category": "Monochrome",
-      "label": "Ocean",
+      "label": "Toska",
       "id": "Aurora",
       "resource": "ic_launcher_aurora",
       "background": [
@@ -429,11 +465,13 @@
           "11A3A2"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": true,
+      "accent": "Toska"
     },
     {
       "category": "Monochrome",
-      "label": "Aomori",
+      "label": "Rimba",
       "id": "MonoAomori",
       "resource": "ic_launcher_mono_aomori",
       "background": [
@@ -462,11 +500,13 @@
           "35A146"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": true,
+      "accent": "Rimba"
     },
     {
       "category": "Monochrome",
-      "label": "Sunset",
+      "label": "Senja",
       "id": "Coral",
       "resource": "ic_launcher_coral",
       "background": [
@@ -495,7 +535,9 @@
           "F3657C"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": true,
+      "accent": "Senja"
     },
     {
       "category": "Monochrome",
@@ -528,7 +570,9 @@
           "4B525B"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": true,
+      "accent": "Monokrom"
     },
     {
       "category": "Monochrome",
@@ -561,7 +605,9 @@
           "5E9CEB"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Monochrome",
@@ -594,11 +640,13 @@
           "CAB49D"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Midnight",
-      "label": "01",
+      "label": "Midnight",
       "id": "Midnight",
       "resource": "ic_launcher_midnight",
       "background": [
@@ -627,7 +675,9 @@
           "AC82EB"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": true,
+      "accent": "MaterialYou"
     },
     {
       "category": "Midnight",
@@ -660,7 +710,9 @@
           "6DD39B"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Midnight",
@@ -693,7 +745,9 @@
           "5AC9D9"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Midnight",
@@ -726,7 +780,9 @@
           "F59A64"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Midnight",
@@ -759,7 +815,9 @@
           "F09AC1"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Midnight",
@@ -792,7 +850,9 @@
           "9457E0"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Midnight",
@@ -825,7 +885,9 @@
           "83B4E9"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Midnight",
@@ -858,7 +920,9 @@
           "70B0EC"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Midnight",
@@ -891,7 +955,9 @@
           "AA6BE4"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Colorful",
@@ -924,11 +990,13 @@
           "9C78DA"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Colorful",
-      "label": "02",
+      "label": "Pastel",
       "id": "Color02",
       "resource": "ic_launcher_color02",
       "background": [
@@ -957,7 +1025,9 @@
           "64C192"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": true,
+      "accent": "MaterialYou"
     },
     {
       "category": "Colorful",
@@ -990,7 +1060,9 @@
           "53B8CA"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Colorful",
@@ -1023,7 +1095,9 @@
           "DE8D61"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Colorful",
@@ -1056,11 +1130,13 @@
           "DA8DB4"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Colorful",
-      "label": "06",
+      "label": "Pop",
       "id": "Color06",
       "resource": "ic_launcher_color06",
       "background": [
@@ -1089,7 +1165,9 @@
           "8751D0"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": true,
+      "accent": "MaterialYou"
     },
     {
       "category": "Colorful",
@@ -1122,7 +1200,9 @@
           "78A5D8"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Colorful",
@@ -1155,7 +1235,9 @@
           "66A1DB"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     },
     {
       "category": "Colorful",
@@ -1188,7 +1270,9 @@
           "9B63D4"
         ]
       ],
-      "default": false
+      "default": false,
+      "selectable": false,
+      "accent": null
     }
   ]
 }
