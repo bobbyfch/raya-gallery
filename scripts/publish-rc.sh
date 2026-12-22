@@ -50,3 +50,4 @@ HEAD=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
 gh release edit "$TAG" --draft=false --prerelease --latest=false
 PUBLISHED=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha')
 [[ "$PUBLISHED" == "$BUILD_SHA" ]]
+bash scripts/hide-older-releases.sh rc "$TAG"

@@ -28,3 +28,5 @@ old "no internet permission" positioning.
 - RC: run **Nightly** manually with `rc_number=1` (then 2, 3, etc.). Uses the same monotonic workflow sequence and signing key. Numbered RC tags are immutable; check the matching Nightly/previous RC before publishing.
 - Stable: deliberately push tag `vX.Y.Z` matching the configured base, after physical-device acceptance and green CI. Do not claim Stable before those checks.
 - After Stable, bump the base and reset the workflow offset together before publishing another prerelease.
+
+- Only the newest public release in each channel is visible. Once a new numbered RC or Stable is published and verified, older releases in that channel become owner-only drafts (tags and Git history remain). Nightly stays a rolling release. The public changelog contains current notes only.

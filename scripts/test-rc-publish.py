@@ -46,6 +46,8 @@ class RcGate(unittest.TestCase):
             for path, contents in [(command / "gh", GH), (tools / "apksigner", SIGNER), (tools / "aapt2", BADGING)]:
                 path.write_text(contents); path.chmod(0o755)
             (root / "docs").mkdir()
+            (root / "scripts").mkdir()
+            (root / "scripts/hide-older-releases.sh").write_text("exit 0\n")
             (root / "docs/CHANGELOG.md").write_text("## v0.5.0-rc.1 — today\nNew\n")
             name="raya-gallery-0.5.0-rc.1"
             (root / (name + ".apk")).write_bytes(b"new")

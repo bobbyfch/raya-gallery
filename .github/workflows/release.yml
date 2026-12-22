@@ -111,3 +111,4 @@ jobs:
             --title "Raya Gallery ${VERSION}" --latest \
             --notes "$NOTES" \
             "raya-gallery-${VERSION}.apk"
+          bash scripts/hide-older-releases.sh stable "$GITHUB_REF_NAME"
