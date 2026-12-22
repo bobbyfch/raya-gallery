@@ -39,6 +39,7 @@ internal fun MetadataCopiesDialog(
     onDismiss: () -> Unit,
     onSaved: () -> Unit,
 ) {
+    if (LocalMediaScopeReview.current) return
     key(items, settings) { MetadataCopiesDialogContent(items, settings, onDismiss, onSaved) }
 }
 

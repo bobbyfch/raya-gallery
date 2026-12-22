@@ -51,6 +51,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -146,6 +147,7 @@ import com.limaraya.raya.feature.viewer.ViewerScreen
 import com.limaraya.raya.feature.viewer.canComparePhotos
 import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.MetadataCopiesDialog
+import com.limaraya.raya.ui.components.LocalMediaScopeReview
 import com.limaraya.raya.ui.components.RayaBottomBar
 import com.limaraya.raya.ui.components.RayaNavigationRail
 import com.limaraya.raya.ui.components.RouteSelectionBar
@@ -720,15 +722,18 @@ private fun RayaApp(
             if (!valid(transferSelection?.items)) transferSelection = null
         }
     }
-    if (showSourcePanels) {
-        // BatchFileEditDialog validates the exact provider snapshot before any
-        // write. Keep its result visible after its own DATE_TAKEN update.
-        batchFileItems?.takeIf { present(it) }?.let { items ->
+    // Keep an exact Android date-write authorization alive while the limited
+    // permission scope is checked; the dialog itself is hidden during review.
+    // Its callback waits for the fresh scope and revalidates each provider row.
+    batchFileItems?.takeIf { reviewingMediaScope || present(it) }?.let { items ->
+        CompositionLocalProvider(LocalMediaScopeReview provides reviewingMediaScope) {
             BatchFileEditDialog(vm, items, onDismiss = { batchFileItems = null }, onApplied = {
                 batchFileItems = null
                 vm.clearSelection()
             })
         }
+    }
+    if (showSourcePanels) {
         batchTagItems?.takeIf { valid(it) }?.let { items ->
             BatchTagDialog(vm, items, onDismiss = { batchTagItems = null }, onApplied = {
                 batchTagItems = null
@@ -785,6 +790,7 @@ private fun RayaApp(
             confirmButton = { TextButton(onClick = { scopeReviewNotice = false }) { Text(t("OK", "Oke")) } },
         )
     }
+    CompositionLocalProvider(LocalMediaScopeReview provides reviewingMediaScope) {
     key(navigationGeneration) {
     SharedTransitionLayout {
         NavDisplay(
@@ -1218,6 +1224,7 @@ private fun RayaApp(
                 }
             },
         )
+    }
     }
     }
 }

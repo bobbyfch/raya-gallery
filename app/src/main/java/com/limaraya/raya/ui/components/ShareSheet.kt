@@ -181,6 +181,7 @@ fun ShareSheet(
     onDismiss: () -> Unit,
     onShared: () -> Unit,
 ) {
+    if (LocalMediaScopeReview.current) return
     key(items, defaultMode, settings) { ShareSheetContent(items, defaultMode, settings, onDismiss, onShared) }
 }
 

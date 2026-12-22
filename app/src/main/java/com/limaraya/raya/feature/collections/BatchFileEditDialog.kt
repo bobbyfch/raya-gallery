@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +30,9 @@ import androidx.compose.ui.unit.dp
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.*
 import com.limaraya.raya.ui.components.RayaAlertDialog
+import com.limaraya.raya.ui.components.LocalMediaScopeReview
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -47,6 +50,8 @@ fun BatchFileEditDialog(
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var pendingDate by remember { mutableStateOf<Long?>(null) }
+    var grantedDate by remember { mutableStateOf<Long?>(null) }
+    val scopeReviewing = LocalMediaScopeReview.current
     var result by remember { mutableStateOf<List<BatchFileOutcome>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val plan = remember(input, requested) {
@@ -68,7 +73,20 @@ fun BatchFileEditDialog(
         if (response.resultCode != Activity.RESULT_OK || agreedDate == null) {
             busy = false
             error = t("Android did not authorize changes. No dates edited.", "Android tidak mengizinkan perubahan. Tanggal tidak diubah.")
-        } else if (!stillSelected()) {
+        } else {
+            // ActivityResult can arrive alongside the resume-triggered limited
+            // permission check. Keep authorization separate from execution.
+            grantedDate = agreedDate
+        }
+    }
+    LaunchedEffect(grantedDate, scopeReviewing) {
+        val agreedDate = grantedDate ?: return@LaunchedEffect
+        if (scopeReviewing) return@LaunchedEffect
+        // Give the resume permission observer its turn. The reviewed scope is
+        // the effect's key, so a new review cancels this delay and restarts it.
+        delay(120)
+        grantedDate = null
+        if (!stillSelected()) {
             busy = false
             error = t("Selection changed. No dates edited.", "Pilihan berubah. Tanggal tidak diubah.")
         } else scope.launch {
@@ -82,6 +100,9 @@ fun BatchFileEditDialog(
             } finally { busy = false }
         }
     }
+    // Hide content while permissions are being reviewed, but do not dispose the
+    // ActivityResult registration, the granted date, or its coroutine scope.
+    if (scopeReviewing) return
     fun close() {
         if (busy) return
         if (result == null) onDismiss() else onApplied()
