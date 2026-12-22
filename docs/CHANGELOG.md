@@ -17,6 +17,8 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- Pilih ikon Otomatis, Terang, atau Gelap. Cocok untuk launcher yang tidak mengikuti mode malam HP.
+
 - Halaman Kamu lebih rapi: enam pintasan dalam dua kolom, ikon seragam, dan koleksi lebih mudah dibuka.
 - Catatan rilis kini lebih singkat dan mudah dibaca.
 - Pilih Nightly untuk mencoba perubahan baru, RC untuk kandidat rilis, atau Stable untuk versi final.

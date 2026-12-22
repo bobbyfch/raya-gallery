@@ -180,12 +180,14 @@ def replace_block(old, start, end, data):
     _, after = tail.split(end,1)
     return before+start+"\n"+data+"\n"+end+after
 
-def alias_xml(v):
+def alias_xml(v, mode=""):
+    suffix = v.alias + mode
+    resource = v.name + ("_fixed_" + mode.lower() if mode else "")
     return f'''        <activity-alias
-            android:name=".RayaLauncher{v.alias}"
-            android:enabled="{str(v == DEFAULT).lower()}"
+            android:name=".RayaLauncher{suffix}"
+            android:enabled="{str(v == DEFAULT and not mode).lower()}"
             android:exported="true"
-            android:icon="@mipmap/{v.name}"
+            android:icon="@mipmap/{resource}"
             android:label="@string/app_name"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -199,7 +201,10 @@ def kt_entry(v, idx):
     label, accent = CURATED.get(v.alias, (v.label, None))
     mode = f"AccentMode.{accent}" if accent else "null"
     rank = list(CURATED).index(v.alias) if accent else 999
-    return f'    {v.alias}("{v.alias}", R.drawable.{v.name}_foreground, R.drawable.{v.bg}, LauncherIconCategory.{v.category}, "{label}", {mode}, {rank}){comma}'
+    fixed = ""
+    if v.alias in CURATED:
+        fixed = ", " + ", ".join(f"R.drawable.{v.name}_fixed_{mode}_{layer}" for mode in ("light", "dark") for layer in ("foreground", "background"))
+    return f'    {v.alias}("{v.alias}", R.drawable.{v.name}_foreground, R.drawable.{v.bg}, LauncherIconCategory.{v.category}, "{label}", {mode}, {rank}{fixed}){comma}'
 
 def emit():
     files={}
@@ -215,18 +220,26 @@ def emit():
             # night-mode receiver, alias change, activity restart or polling.
             put(RES/"drawable-night"/f"{v.bg}.xml", HEADER+fill("M0,0H108V108H0Z",(12,5,96,108),night.background)+"</vector>\n")
             put(RES/"drawable-night"/f"{fg}.xml", HEADER+"".join(fill(path(i),gradient(i),pair) for i,pair in enumerate(night.petals))+"</vector>\n")
+            # Explicit variants are unqualified resources and separate aliases.
+            # They remain fixed regardless of launcher resource configuration.
+            for mode, art in (("light", v), ("dark", night)):
+                name = v.name + "_fixed_" + mode
+                bg_fixed, fg_fixed = name + "_background", name + "_foreground"
+                put(RES/"drawable"/f"{bg_fixed}.xml", HEADER+fill("M0,0H108V108H0Z",(12,5,96,108),art.background)+"</vector>\n")
+                put(RES/"drawable"/f"{fg_fixed}.xml", HEADER+"".join(fill(path(i),gradient(i),pair) for i,pair in enumerate(art.petals))+"</vector>\n")
+                put(RES/"mipmap-anydpi-v26"/f"{name}.xml",adaptive(fg_fixed,bg_fixed))
     put(RES/"mipmap-anydpi-v26/ic_launcher_round.xml",adaptive(DEFAULT.name+"_foreground",DEFAULT.bg))
     pattern = " ".join(map(path, range(5)))
     put(RES/"drawable/ic_launcher_monochrome.xml",HEADER+f'    <path android:fillColor="#FF000000" android:pathData="{pattern}" />\n</vector>\n')
     put(RES/"drawable/ic_splash.xml",HEADER+f'    <path android:fillColor="#BAC7F4" android:pathData="{pattern}" />\n</vector>\n')
     put(RES/"drawable/ic_raya_notification.xml",HEADER+f'    <path android:fillColor="#FFFFFFFF" android:pathData="{pattern}" />\n</vector>\n')
-    put(MANIFEST,replace_block(MANIFEST.read_text(),"        <!-- BEGIN GENERATED LAUNCHERS -->","        <!-- END GENERATED LAUNCHERS -->","\n\n".join(map(alias_xml,VARIANTS))))
+    put(MANIFEST,replace_block(MANIFEST.read_text(),"        <!-- BEGIN GENERATED LAUNCHERS -->","        <!-- END GENERATED LAUNCHERS -->","\n\n".join([alias_xml(v) for v in VARIANTS] + [alias_xml(v, mode) for v in VARIANTS if v.alias in CURATED for mode in ("Light", "Dark")])))
     put(KOTLIN,replace_block(KOTLIN.read_text(),"    // BEGIN GENERATED ICONS","    // END GENERATED ICONS","\n".join(kt_entry(v,i) for i,v in enumerate(VARIANTS))))
     rows=[]
     for v in VARIANTS:
         night = night_art(v)
         rows.append(dict(category=v.category,label=CURATED.get(v.alias,(v.label,None))[0],id=v.alias,resource=v.name,backgroundResource=v.bg,background=v.background,petals=v.petals,default=v==DEFAULT,selectable=v.alias in CURATED,accent=CURATED.get(v.alias,(v.label,None))[1],night=dict(background=night.background,petals=night.petals) if night else None))
-    put(DOCS/"raya-icon-catalog.json",json.dumps(dict(version=2027,default=DEFAULT.alias,picker=list(CURATED),appearance="system",fallback="default light resources; launcher caching and themed icons may override",variants=rows),indent=2)+"\n")
+    put(DOCS/"raya-icon-catalog.json",json.dumps(dict(version=2027,default=DEFAULT.alias,picker=list(CURATED),appearance="system",appearanceModes=["Auto","Light","Dark"],fallback="fixed light/dark aliases; launcher caching and themed icons may override",variants=rows),indent=2)+"\n")
     put(DOCS/"raya-icon.svg",single_svg(DEFAULT))
     put(DOCS/"raya-icon-catalog.svg",preview_svg())
     put(DOCS/"raya-social.svg",social_svg())
@@ -282,7 +295,7 @@ if __name__ == "__main__":
     if args.check:
         different=[str(path.relative_to(ROOT)) for path,data in files.items() if not path.exists() or path.read_text()!=data]
         if different: raise SystemExit("Regenerate drifted icons: "+", ".join(different))
-        print(f"PASS: {len(CURATED)} selectable icons, {len(VARIANTS)} compatible aliases; {len(files)} generated resources/docs match.")
+        print(f"PASS: {len(CURATED)} selectable icons, {len(VARIANTS)+2*len(CURATED)} compatible aliases; {len(files)} generated resources/docs match.")
     else:
         for path,data in files.items():
             path.parent.mkdir(parents=True,exist_ok=True);path.write_text(data)

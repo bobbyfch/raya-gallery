@@ -17,7 +17,12 @@
     "WhiteColor09"
   ],
   "appearance": "system",
-  "fallback": "default light resources; launcher caching and themed icons may override",
+  "appearanceModes": [
+    "Auto",
+    "Light",
+    "Dark"
+  ],
+  "fallback": "fixed light/dark aliases; launcher caching and themed icons may override",
   "variants": [
     {
       "category": "Monochrome",

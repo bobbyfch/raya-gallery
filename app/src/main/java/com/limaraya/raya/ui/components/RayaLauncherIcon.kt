@@ -28,17 +28,50 @@ internal enum class LauncherIconCategory {
     }
 }
 
+internal enum class LauncherIconAppearance {
+    Auto, Light, Dark;
+
+    val label: String get() = when (this) {
+        Auto -> t("Auto", "Otomatis")
+        Light -> t("Light", "Terang")
+        Dark -> t("Dark", "Gelap")
+    }
+}
+
+internal data class LauncherIconSelection(
+    val icon: RayaLauncherIcon,
+    val appearance: LauncherIconAppearance = LauncherIconAppearance.Auto,
+) {
+    val componentSuffix: String get() = icon.componentSuffix +
+        if (appearance == LauncherIconAppearance.Auto) "" else appearance.name
+
+    fun component(context: Context) =
+        ComponentName(context.packageName, "com.limaraya.raya.RayaLauncher" + componentSuffix)
+
+    fun enabled(context: Context): Boolean =
+        when (context.packageManager.getComponentEnabledSetting(component(context))) {
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT ->
+                icon == RayaLauncherIcon.Blue && appearance == LauncherIconAppearance.Auto
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+            else -> false
+        }
+}
+
 internal enum class RayaLauncherIcon(
-    private val componentSuffix: String,
+    val componentSuffix: String,
     val foreground: Int,
     val background: Int,
     val category: LauncherIconCategory,
     private val editionName: String,
     val suggestedAccent: AccentMode?,
     private val pickerRank: Int,
+    private val lightForeground: Int = foreground,
+    private val lightBackground: Int = background,
+    private val darkForeground: Int = foreground,
+    private val darkBackground: Int = background,
 ) {
     // BEGIN GENERATED ICONS
-    Blue("Blue", R.drawable.ic_launcher_foreground, R.drawable.ic_launcher_background, LauncherIconCategory.Monochrome, "Artistic Blue", AccentMode.Samudra, 0),
+    Blue("Blue", R.drawable.ic_launcher_foreground, R.drawable.ic_launcher_background, LauncherIconCategory.Monochrome, "Artistic Blue", AccentMode.Samudra, 0, R.drawable.ic_launcher_fixed_light_foreground, R.drawable.ic_launcher_fixed_light_background, R.drawable.ic_launcher_fixed_dark_foreground, R.drawable.ic_launcher_fixed_dark_background),
     ChromaticLavender("ChromaticLavender", R.drawable.ic_launcher_chromatic_lavender_foreground, R.drawable.ic_launcher_chromatic_lavender_background, LauncherIconCategory.Chromatic, "Lavender", null, 999),
     ChromaticSakura("ChromaticSakura", R.drawable.ic_launcher_chromatic_sakura_foreground, R.drawable.ic_launcher_chromatic_sakura_background, LauncherIconCategory.Chromatic, "Sakura", null, 999),
     ChromaticOcean("ChromaticOcean", R.drawable.ic_launcher_chromatic_ocean_foreground, R.drawable.ic_launcher_chromatic_ocean_background, LauncherIconCategory.Chromatic, "Ocean", null, 999),
@@ -48,13 +81,13 @@ internal enum class RayaLauncherIcon(
     ChromaticSky("ChromaticSky", R.drawable.ic_launcher_chromatic_sky_foreground, R.drawable.ic_launcher_chromatic_sky_background, LauncherIconCategory.Chromatic, "Sky", null, 999),
     ChromaticIvory("ChromaticIvory", R.drawable.ic_launcher_chromatic_ivory_foreground, R.drawable.ic_launcher_chromatic_ivory_background, LauncherIconCategory.Chromatic, "Ivory", null, 999),
     MonoBlue("MonoBlue", R.drawable.ic_launcher_mono_blue_foreground, R.drawable.ic_launcher_porcelain_background, LauncherIconCategory.Monochrome, "Artistic Blue", null, 999),
-    Spectrum("Spectrum", R.drawable.ic_launcher_spectrum_foreground, R.drawable.ic_launcher_spectrum_background, LauncherIconCategory.Monochrome, "Anggrek", AccentMode.Anggrek, 1),
-    Nebula("Nebula", R.drawable.ic_launcher_nebula_foreground, R.drawable.ic_launcher_nebula_background, LauncherIconCategory.Monochrome, "Sakura", AccentMode.MerahMuda, 2),
-    Aurora("Aurora", R.drawable.ic_launcher_aurora_foreground, R.drawable.ic_launcher_aurora_background, LauncherIconCategory.Monochrome, "Toska", AccentMode.Toska, 3),
-    MonoAomori("MonoAomori", R.drawable.ic_launcher_mono_aomori_foreground, R.drawable.ic_launcher_mono_aomori_background, LauncherIconCategory.Monochrome, "Rimba", AccentMode.Rimba, 4),
-    Coral("Coral", R.drawable.ic_launcher_coral_foreground, R.drawable.ic_launcher_coral_background, LauncherIconCategory.Monochrome, "Senja", AccentMode.Senja, 5),
-    Ink("Ink", R.drawable.ic_launcher_ink_foreground, R.drawable.ic_launcher_ink_background, LauncherIconCategory.Monochrome, "Ink", AccentMode.Monokrom, 6),
-    Eclipse("Eclipse", R.drawable.ic_launcher_eclipse_foreground, R.drawable.ic_launcher_eclipse_background, LauncherIconCategory.Monochrome, "Sky", AccentMode.Langit, 7),
+    Spectrum("Spectrum", R.drawable.ic_launcher_spectrum_foreground, R.drawable.ic_launcher_spectrum_background, LauncherIconCategory.Monochrome, "Anggrek", AccentMode.Anggrek, 1, R.drawable.ic_launcher_spectrum_fixed_light_foreground, R.drawable.ic_launcher_spectrum_fixed_light_background, R.drawable.ic_launcher_spectrum_fixed_dark_foreground, R.drawable.ic_launcher_spectrum_fixed_dark_background),
+    Nebula("Nebula", R.drawable.ic_launcher_nebula_foreground, R.drawable.ic_launcher_nebula_background, LauncherIconCategory.Monochrome, "Sakura", AccentMode.MerahMuda, 2, R.drawable.ic_launcher_nebula_fixed_light_foreground, R.drawable.ic_launcher_nebula_fixed_light_background, R.drawable.ic_launcher_nebula_fixed_dark_foreground, R.drawable.ic_launcher_nebula_fixed_dark_background),
+    Aurora("Aurora", R.drawable.ic_launcher_aurora_foreground, R.drawable.ic_launcher_aurora_background, LauncherIconCategory.Monochrome, "Toska", AccentMode.Toska, 3, R.drawable.ic_launcher_aurora_fixed_light_foreground, R.drawable.ic_launcher_aurora_fixed_light_background, R.drawable.ic_launcher_aurora_fixed_dark_foreground, R.drawable.ic_launcher_aurora_fixed_dark_background),
+    MonoAomori("MonoAomori", R.drawable.ic_launcher_mono_aomori_foreground, R.drawable.ic_launcher_mono_aomori_background, LauncherIconCategory.Monochrome, "Rimba", AccentMode.Rimba, 4, R.drawable.ic_launcher_mono_aomori_fixed_light_foreground, R.drawable.ic_launcher_mono_aomori_fixed_light_background, R.drawable.ic_launcher_mono_aomori_fixed_dark_foreground, R.drawable.ic_launcher_mono_aomori_fixed_dark_background),
+    Coral("Coral", R.drawable.ic_launcher_coral_foreground, R.drawable.ic_launcher_coral_background, LauncherIconCategory.Monochrome, "Senja", AccentMode.Senja, 5, R.drawable.ic_launcher_coral_fixed_light_foreground, R.drawable.ic_launcher_coral_fixed_light_background, R.drawable.ic_launcher_coral_fixed_dark_foreground, R.drawable.ic_launcher_coral_fixed_dark_background),
+    Ink("Ink", R.drawable.ic_launcher_ink_foreground, R.drawable.ic_launcher_ink_background, LauncherIconCategory.Monochrome, "Ink", AccentMode.Monokrom, 6, R.drawable.ic_launcher_ink_fixed_light_foreground, R.drawable.ic_launcher_ink_fixed_light_background, R.drawable.ic_launcher_ink_fixed_dark_foreground, R.drawable.ic_launcher_ink_fixed_dark_background),
+    Eclipse("Eclipse", R.drawable.ic_launcher_eclipse_foreground, R.drawable.ic_launcher_eclipse_background, LauncherIconCategory.Monochrome, "Sky", AccentMode.Langit, 7, R.drawable.ic_launcher_eclipse_fixed_light_foreground, R.drawable.ic_launcher_eclipse_fixed_light_background, R.drawable.ic_launcher_eclipse_fixed_dark_foreground, R.drawable.ic_launcher_eclipse_fixed_dark_background),
     Gold("Gold", R.drawable.ic_launcher_gold_foreground, R.drawable.ic_launcher_porcelain_background, LauncherIconCategory.Monochrome, "Ivory", null, 999),
     Midnight("Midnight", R.drawable.ic_launcher_midnight_foreground, R.drawable.ic_launcher_midnight_background, LauncherIconCategory.Midnight, "01", null, 999),
     NightColor02("NightColor02", R.drawable.ic_launcher_night_color02_foreground, R.drawable.ic_launcher_midnight_background, LauncherIconCategory.Midnight, "02", null, 999),
@@ -65,15 +98,15 @@ internal enum class RayaLauncherIcon(
     NightColor07("NightColor07", R.drawable.ic_launcher_night_color07_foreground, R.drawable.ic_launcher_midnight_background, LauncherIconCategory.Midnight, "07", null, 999),
     NightColor08("NightColor08", R.drawable.ic_launcher_night_color08_foreground, R.drawable.ic_launcher_midnight_background, LauncherIconCategory.Midnight, "08", null, 999),
     Color09("Color09", R.drawable.ic_launcher_color09_foreground, R.drawable.ic_launcher_midnight_background, LauncherIconCategory.Midnight, "09", null, 999),
-    Color01("Color01", R.drawable.ic_launcher_color01_foreground, R.drawable.ic_launcher_color01_background, LauncherIconCategory.Colorful, "01", AccentMode.MaterialYou, 8),
-    Color02("Color02", R.drawable.ic_launcher_color02_foreground, R.drawable.ic_launcher_color02_background, LauncherIconCategory.Colorful, "02", AccentMode.MaterialYou, 9),
+    Color01("Color01", R.drawable.ic_launcher_color01_foreground, R.drawable.ic_launcher_color01_background, LauncherIconCategory.Colorful, "01", AccentMode.MaterialYou, 8, R.drawable.ic_launcher_color01_fixed_light_foreground, R.drawable.ic_launcher_color01_fixed_light_background, R.drawable.ic_launcher_color01_fixed_dark_foreground, R.drawable.ic_launcher_color01_fixed_dark_background),
+    Color02("Color02", R.drawable.ic_launcher_color02_foreground, R.drawable.ic_launcher_color02_background, LauncherIconCategory.Colorful, "02", AccentMode.MaterialYou, 9, R.drawable.ic_launcher_color02_fixed_light_foreground, R.drawable.ic_launcher_color02_fixed_light_background, R.drawable.ic_launcher_color02_fixed_dark_foreground, R.drawable.ic_launcher_color02_fixed_dark_background),
     Color03("Color03", R.drawable.ic_launcher_color03_foreground, R.drawable.ic_launcher_porcelain_background, LauncherIconCategory.Colorful, "03", null, 999),
     Color04("Color04", R.drawable.ic_launcher_color04_foreground, R.drawable.ic_launcher_porcelain_background, LauncherIconCategory.Colorful, "04", null, 999),
-    Color05("Color05", R.drawable.ic_launcher_color05_foreground, R.drawable.ic_launcher_color05_background, LauncherIconCategory.Colorful, "05", AccentMode.MaterialYou, 10),
+    Color05("Color05", R.drawable.ic_launcher_color05_foreground, R.drawable.ic_launcher_color05_background, LauncherIconCategory.Colorful, "05", AccentMode.MaterialYou, 10, R.drawable.ic_launcher_color05_fixed_light_foreground, R.drawable.ic_launcher_color05_fixed_light_background, R.drawable.ic_launcher_color05_fixed_dark_foreground, R.drawable.ic_launcher_color05_fixed_dark_background),
     Color06("Color06", R.drawable.ic_launcher_color06_foreground, R.drawable.ic_launcher_porcelain_background, LauncherIconCategory.Colorful, "06", null, 999),
-    Color07("Color07", R.drawable.ic_launcher_color07_foreground, R.drawable.ic_launcher_color07_background, LauncherIconCategory.Colorful, "07", AccentMode.MaterialYou, 11),
+    Color07("Color07", R.drawable.ic_launcher_color07_foreground, R.drawable.ic_launcher_color07_background, LauncherIconCategory.Colorful, "07", AccentMode.MaterialYou, 11, R.drawable.ic_launcher_color07_fixed_light_foreground, R.drawable.ic_launcher_color07_fixed_light_background, R.drawable.ic_launcher_color07_fixed_dark_foreground, R.drawable.ic_launcher_color07_fixed_dark_background),
     Color08("Color08", R.drawable.ic_launcher_color08_foreground, R.drawable.ic_launcher_porcelain_background, LauncherIconCategory.Colorful, "08", null, 999),
-    WhiteColor09("WhiteColor09", R.drawable.ic_launcher_white_color09_foreground, R.drawable.ic_launcher_white_color09_background, LauncherIconCategory.Colorful, "09", AccentMode.MaterialYou, 12);
+    WhiteColor09("WhiteColor09", R.drawable.ic_launcher_white_color09_foreground, R.drawable.ic_launcher_white_color09_background, LauncherIconCategory.Colorful, "09", AccentMode.MaterialYou, 12, R.drawable.ic_launcher_white_color09_fixed_light_foreground, R.drawable.ic_launcher_white_color09_fixed_light_background, R.drawable.ic_launcher_white_color09_fixed_dark_foreground, R.drawable.ic_launcher_white_color09_fixed_dark_background);
     // END GENERATED ICONS
 
     val label: String
@@ -94,40 +127,45 @@ internal enum class RayaLauncherIcon(
         it == AccentMode.MaterialYou && apiLevel < 31
     }
 
-    private fun component(context: Context) =
-        ComponentName(context.packageName, "com.limaraya.raya.RayaLauncher" + componentSuffix)
+    fun foregroundFor(mode: LauncherIconAppearance): Int = when (mode) {
+        LauncherIconAppearance.Auto -> foreground
+        LauncherIconAppearance.Light -> lightForeground
+        LauncherIconAppearance.Dark -> darkForeground
+    }
 
-    private fun enabled(context: Context): Boolean =
-        when (context.packageManager.getComponentEnabledSetting(component(context))) {
-            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> this == Blue
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
-            else -> false
-        }
+    fun backgroundFor(mode: LauncherIconAppearance): Int = when (mode) {
+        LauncherIconAppearance.Auto -> background
+        LauncherIconAppearance.Light -> lightBackground
+        LauncherIconAppearance.Dark -> darkBackground
+    }
 
-    fun set(context: Context): Boolean {
+    fun set(context: Context, appearance: LauncherIconAppearance = LauncherIconAppearance.Auto): Boolean {
+        if (appearance != LauncherIconAppearance.Auto && this !in curatedEntries) return false
+        val selected = LauncherIconSelection(this, appearance)
         val pm = context.packageManager
         val flags = PackageManager.DONT_KILL_APP
-        // Android 11/12 don't have an atomic API; enable first so a switching
-        // error never removes the only entry point from the launcher.
-        val previous = runCatching { current(context) }.getOrDefault(Blue)
+        val previous = currentSelection(context)
         return try {
-            if (Build.VERSION.SDK_INT >= 33) {
-                pm.setComponentEnabledSettings(entries.map { icon ->
+            val changes = selections.filter { it.enabled(context) != (it == selected) }
+            if (Build.VERSION.SDK_INT >= 33 && changes.isNotEmpty()) {
+                pm.setComponentEnabledSettings(changes.map { entry ->
                     PackageManager.ComponentEnabledSetting(
-                        icon.component(context),
-                        if (icon == this) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                        entry.component(context),
+                        if (entry == selected) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                         else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                         flags,
                     )
                 })
-            } else {
-                pm.setComponentEnabledSetting(component(context), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, flags)
-                entries.filterNot { it == this }.forEach {
+            } else if (Build.VERSION.SDK_INT < 33 && changes.isNotEmpty()) {
+                // Enable first: a failed switch must not remove the only launcher entry.
+                pm.setComponentEnabledSetting(selected.component(context), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, flags)
+                changes.filterNot { it == selected }.forEach {
                     pm.setComponentEnabledSetting(it.component(context), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, flags)
                 }
             }
-            val success = entries.singleOrNull { it.enabled(context) } == this
+            val success = selections.singleOrNull { it.enabled(context) } == selected
             if (success) runCatching { com.limaraya.raya.feature.shortcuts.RayaQuickLinks.publish(context) }
+            if (!success) restoreLegacySelection(context, previous)
             success
         } catch (_: IllegalArgumentException) {
             restoreLegacySelection(context, previous)
@@ -138,9 +176,7 @@ internal enum class RayaLauncherIcon(
         }
     }
 
-    private fun restoreLegacySelection(context: Context, previous: RayaLauncherIcon) {
-        // API 33+ is atomic. On 30–32 keep a valid entry available even if
-        // one vendor-specific operation failed midway through the switch.
+    private fun restoreLegacySelection(context: Context, previous: LauncherIconSelection) {
         if (Build.VERSION.SDK_INT >= 33) return
         val pm = context.packageManager
         val flags = PackageManager.DONT_KILL_APP
@@ -148,7 +184,7 @@ internal enum class RayaLauncherIcon(
             pm.setComponentEnabledSetting(previous.component(context), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, flags)
         }.isSuccess
         if (!recovered) return
-        entries.filterNot { it == previous }.forEach {
+        selections.filterNot { it == previous }.forEach {
             runCatching { pm.setComponentEnabledSetting(it.component(context), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, flags) }
         }
     }
@@ -157,20 +193,28 @@ internal enum class RayaLauncherIcon(
         val curatedEntries: List<RayaLauncherIcon> = entries
             .filter { it.suggestedAccent != null }.sortedBy { it.pickerRank }
 
-        // Preserve explicit legacy component states across updates. Theme
-        // changes are user-triggered in Settings, never on process startup.
-        fun current(context: Context) = runCatching {
-            entries.firstOrNull { it.enabled(context) } ?: Blue
-        }.getOrDefault(Blue)
+        // Existing aliases remain valid; explicit variants are opt-in only.
+        val selections: List<LauncherIconSelection> = entries.map { LauncherIconSelection(it) } +
+            curatedEntries.flatMap { icon ->
+                listOf(LauncherIconSelection(icon, LauncherIconAppearance.Light),
+                    LauncherIconSelection(icon, LauncherIconAppearance.Dark))
+            }
+
+        fun currentSelection(context: Context) = runCatching {
+            selections.firstOrNull { it.enabled(context) } ?: LauncherIconSelection(Blue)
+        }.getOrDefault(LauncherIconSelection(Blue))
+
+        fun current(context: Context) = currentSelection(context).icon
     }
+
 }
 
 @Composable
-internal fun RayaLauncherArtwork(icon: RayaLauncherIcon, modifier: Modifier = Modifier) {
+internal fun RayaLauncherArtwork(icon: RayaLauncherIcon, modifier: Modifier = Modifier, appearance: LauncherIconAppearance = LauncherIconAppearance.Auto) {
     Surface(modifier, shape = RoundedCornerShape(17.dp)) {
         androidx.compose.foundation.layout.Box {
-            Image(painterResource(icon.background), contentDescription = null, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.48f; scaleY = 1.48f })
-            Image(painterResource(icon.foreground), contentDescription = null, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.48f; scaleY = 1.48f })
+            Image(painterResource(icon.backgroundFor(appearance)), contentDescription = null, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.48f; scaleY = 1.48f })
+            Image(painterResource(icon.foregroundFor(appearance)), contentDescription = null, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.48f; scaleY = 1.48f })
         }
     }
 }

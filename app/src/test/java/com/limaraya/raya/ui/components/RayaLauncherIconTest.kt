@@ -8,6 +8,21 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class RayaLauncherIconTest {
+    @Test fun fixedModesHaveSeparateComponentIdsAndArtwork() {
+        val choices = RayaLauncherIcon.selections
+        assertEquals(62, choices.size)
+        assertEquals(62, choices.map { it.componentSuffix }.distinct().size)
+        for (icon in RayaLauncherIcon.curatedEntries) {
+            val variants = choices.filter { it.icon == icon }
+            assertEquals(LauncherIconAppearance.entries.toSet(), variants.map { it.appearance }.toSet())
+            assertEquals(3, LauncherIconAppearance.entries.map { icon.foregroundFor(it) }.distinct().size)
+            assertEquals(3, LauncherIconAppearance.entries.map { icon.backgroundFor(it) }.distinct().size)
+        }
+        assertEquals(listOf(LauncherIconAppearance.Auto), choices.filter { it.icon == RayaLauncherIcon.MonoBlue }.map { it.appearance })
+        assertEquals("Blue", LauncherIconSelection(RayaLauncherIcon.Blue).componentSuffix)
+        assertEquals("BlueDark", LauncherIconSelection(RayaLauncherIcon.Blue, LauncherIconAppearance.Dark).componentSuffix)
+    }
+
     @Test fun thirteenCuratedIconsHaveDistinctIntendedRoles() {
         val expected = listOf(
             RayaLauncherIcon.Blue to AccentMode.Samudra,

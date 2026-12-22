@@ -63,7 +63,7 @@ Kunci galeri dengan PIN atau sidik jari, sembunyikan foto dan album di Vault, da
 
 [![13 pilihan Raya Bloom dengan pasangan light dan dark](docs/assets/raya-icon-catalog.webp)](docs/BRANDING.md)
 
-Pilih dari 13 ikon, ubah warna aplikasi, ukuran tulisan, tampilan terang/gelap, dan urutan menu. Raya mengikuti tampilan HP jika didukung. [Identitas Raya Bloom](docs/BRANDING.md) · [Kala](https://kala.limaraya.com/)
+Pilih dari 13 ikon, ubah warna aplikasi, ukuran tulisan, tampilan terang/gelap, dan urutan menu. Ikon bisa mengikuti tampilan HP atau dikunci Terang/Gelap jika launcher tidak mendukung. [Identitas Raya Bloom](docs/BRANDING.md) · [Kala](https://kala.limaraya.com/)
 
 ## Pasang Raya
 

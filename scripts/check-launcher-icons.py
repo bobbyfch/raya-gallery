@@ -28,7 +28,7 @@ class LauncherIconsTest(unittest.TestCase):
 
     def test_catalog_and_manifest(self):
         self.assertEqual(len(self.rows),36)
-        self.assertEqual(len(self.aliases),36)
+        self.assertEqual(len(self.aliases),62)
         self.assertEqual(Counter(v['category'] for v in self.rows),dict(Chromatic=8,Monochrome=10,Midnight=9,Colorful=9))
         self.assertEqual([x.get(A+'name') for x in self.aliases if x.get(A+'enabled')=='true'],['.RayaLauncherBlue'])
         ids={v['id'] for v in self.rows}
@@ -92,12 +92,34 @@ class LauncherIconsTest(unittest.TestCase):
         self.assertEqual(len(expected),26)
         self.assertTrue(all(v['night'] is None for v in self.rows if not v['selectable']))
 
+    def test_fixed_appearance_aliases_are_not_night_qualified(self):
+        chosen = [v for v in self.rows if v['selectable']]
+        fixed = self.aliases[36:]
+        self.assertEqual(len(fixed),26)
+        for v, mode, alias in zip(
+            [v for v in chosen for _ in range(2)], ['Light','Dark']*13, fixed
+        ):
+            with self.subTest(icon=v['id'], mode=mode):
+                self.assertEqual(alias.get(A+'name'),'.RayaLauncher'+v['id']+mode)
+                self.assertEqual(alias.get(A+'enabled'),'false')
+                self.assertEqual(alias.get(A+'targetActivity'),'.MainActivity')
+                name = v['resource']+'_fixed_'+mode.lower()
+                self.assertEqual(alias.get(A+'icon'),'@mipmap/'+name)
+                icon=ElementTree.parse(RES/'mipmap-anydpi-v26'/f'{name}.xml')
+                for layer,auto in [('foreground',v['resource']+'_foreground'),('background',v['backgroundResource'])]:
+                    resource=name+'_'+layer
+                    self.assertEqual(icon.find(layer).get(A+'drawable'),'@drawable/'+resource)
+                    source=RES/('drawable' if mode=='Light' else 'drawable-night')/f'{auto}.xml'
+                    self.assertEqual(source.read_bytes(),(RES/'drawable'/f'{resource}.xml').read_bytes())
+                    self.assertFalse((RES/'drawable-night'/f'{resource}.xml').exists())
+        self.assertEqual(self.catalog['appearanceModes'],['Auto','Light','Dark'])
+
     def test_picker_accent_binding_and_legacy(self):
         section=SETTINGS.read_text().split('private fun LauncherIconSetting(')[1].split('private fun ThemePreviewCarousel')[0]
         self.assertIn('RayaLauncherIcon.curatedEntries',section)
-        self.assertIn('if (!failed && active == icon) icon.accentFor',section)
+        self.assertIn('if (!failed && selection.icon == icon) icon.accentFor',section)
         self.assertIn('?.let(onAccent)',section)
-        self.assertIn('pick(RayaLauncherIcon.Blue)',section)
+        self.assertIn('RayaLauncherIcon.Blue.set(context, LauncherIconAppearance.Auto)',section)
         self.assertNotIn('setTheme(',section)
         self.assertNotIn('LauncherIconCategory.entries',section)
 

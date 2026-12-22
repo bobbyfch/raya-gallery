@@ -128,6 +128,7 @@ Check Nightly with an older officially signed build and with the current build. 
 ### Launcher appearance
 - Fresh install: only one Raya launcher entry, with the blue flower on white. Welcome and About match the default.
 - From Settings → Appearance → App icon, select each option and return home. Wait for the launcher to refresh, then open the app and verify its selection. Repeat after update and reboot.
+- On POCO F6 / HyperOS 3, set system Dark, choose fixed Dark and return Home. Toggle system Light: the icon must stay dark. Choose fixed Light, then Auto; check the selected mode after app restart/reboot, verify one launcher entry and quick links, and confirm changing appearance leaves the app accent alone. Note any launcher refresh delay or pinned shortcut changes. Physical-device verification remains outstanding.
 - Check both Android 11/12 and 13+, HyperOS and an AOSP-style launcher; test round and squircle masks and Android themed icons. Make sure the external photo/video viewer still opens media.
 
 ### Photo metadata, Void, and viewer polish
@@ -141,7 +142,7 @@ Check Nightly with an older officially signed build and with the current build. 
 - Check Crop at 320/360/390 dp, larger system fonts, gesture/three-button navigation and landscape. Rotate, flip, fit, straighten and both perspective sliders remain available; the dock and system navigation never cover the active slider. Screen reader must announce each icon and its selected state.
 - Open Timeline with a cold library and Albums with a fresh/empty scan. Initial loaders should sit in the content center on both axes; manual pull-to-refresh stays at the top. Run a slow search and open smart/custom collections to check the same rule.
 - Timeline Search opens search; the sliders button has sort, group and burst stack only; the hamburger has app Settings and About only. Check no duplicate shortcuts in the local options sheet and Back returns to Timeline.
-- Open Settings → Appearance at 320 dp with font scaling. Swipe all three rows (theme, accent, app icon); choose a tile and verify the selected state and launcher changes persist. Ensure only one Raya entry remains and that all seven variants look correct under the launcher mask.
+- Open Settings → Appearance at 320 dp with font scaling. Swipe all three rows (theme, accent, app icon); choose a tile and verify the selected state and launcher changes persist. Ensure only one Raya entry remains and that all thirteen variants look correct under the launcher mask.
 - Hold each bottom tab and release without moving; only the reorder popup opens. Reorder there and verify it persists. Hold and sweep left/right; the preview follows the finger and release opens the destination without reordering. Cancel a vertical/multi-touch gesture and ensure nothing opens. Return to a visited tab and check the scroll position. Repeat in RTL and with accessibility reorder actions. In reduced motion, ensure route and zoom transitions avoid extra scaling and thumbnails don't fade in continuously while scrolling.
 
 ### You, scroll-away header and deletion
