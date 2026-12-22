@@ -3,10 +3,6 @@ package com.limaraya.raya.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.layout.Box
@@ -28,8 +24,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import com.limaraya.raya.ui.theme.LocalMotionMode
-import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.ui.theme.Bloom
 import kotlin.math.sign
 
@@ -55,7 +49,9 @@ internal class HeaderScrollState(threshold: Float) : NestedScrollConnection {
 
 @Composable
 internal fun rememberHeaderScrollState(): HeaderScrollState {
-    val threshold = with(LocalDensity.current) { 12.dp.toPx() }
+    // Hysteresis prevents tiny direction reversals from repeatedly laying
+    // out toolbars during scrolling. Real reverse travel still reveals it.
+    val threshold = with(LocalDensity.current) { 24.dp.toPx() }
     return remember(threshold) { HeaderScrollState(threshold) }
 }
 
@@ -66,20 +62,13 @@ internal fun ScrollAwayHeader(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val motion = LocalMotionMode.current
+    // Scroll-driven chrome is immediate, not another animation timeline.
+    // Explicit navigation, sheets and controls keep their configured motion.
     AnimatedVisibility(
         visible = forceVisible || state.shown,
         modifier = modifier,
-        enter = when (motion) {
-            MotionMode.Penuh -> slideInVertically(motionSpec(motion)) { -it / 2 } + fadeIn(motionEffectsSpec(motion))
-            MotionMode.Ringan -> fadeIn(motionEffectsSpec(motion))
-            MotionMode.Mati -> EnterTransition.None
-        },
-        exit = when (motion) {
-            MotionMode.Penuh -> slideOutVertically(motionSpec(motion)) { -it / 2 } + fadeOut(motionEffectsSpec(motion))
-            MotionMode.Ringan -> fadeOut(motionEffectsSpec(motion))
-            MotionMode.Mati -> ExitTransition.None
-        },
+        enter = EnterTransition.None,
+        exit = ExitTransition.None,
     ) { content() }
 }
 

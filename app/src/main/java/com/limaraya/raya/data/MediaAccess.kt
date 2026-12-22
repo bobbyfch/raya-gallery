@@ -32,3 +32,14 @@ internal fun List<MediaItem>.visibleLibrary(
 ): List<MediaItem> = filter {
     inVisibleLibrary(it.key, it.bucketId, it.trashed, hiddenBuckets, archivedKeys, includeArchive)
 }
+
+/** The global browse and archive scopes share one ordered projection. */
+internal fun partitionGalleryScope(
+    source: List<MediaItem>, hiddenBuckets: Set<Long>, archivedKeys: Set<String>,
+): Pair<List<MediaItem>, List<MediaItem>> = partitionRetainingSource(source) { item ->
+    when {
+        item.trashed || item.bucketId in hiddenBuckets -> GalleryRowGroup.Excluded
+        item.key in archivedKeys -> GalleryRowGroup.Secondary
+        else -> GalleryRowGroup.Primary
+    }
+}

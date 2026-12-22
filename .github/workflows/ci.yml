@@ -37,6 +37,7 @@ jobs:
         run: |
           python3 scripts/check-launcher-icons.py
           python3 scripts/check-about-content.py
+          python3 scripts/check-fast-browse.py
           python3 scripts/test-nightly-publish.py
 
       - name: Unit tests, lint, debug APK

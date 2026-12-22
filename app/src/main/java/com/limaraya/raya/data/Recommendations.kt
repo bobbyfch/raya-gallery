@@ -35,6 +35,7 @@ fun recommendedSettings(current: RayaSettings, device: DeviceProfile): RayaSetti
     return defaults.copy(
         albumColumns = columns,
         gifAutoplay = !constrained && !avoidAnimation,
+        gifGridAutoplay = false,
         autoplayVideo = !avoidAnimation && !constrained,
         showFilmstrip = !constrained,
         badgeGps = false,

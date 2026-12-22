@@ -12,6 +12,7 @@ import com.limaraya.raya.data.Album
 import com.limaraya.raya.data.MediaFilter
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.inVisibleLibrary
+import com.limaraya.raya.data.filterRetainingSource
 import com.limaraya.raya.data.MediaRepository
 import com.limaraya.raya.data.PrefsStore
 import com.limaraya.raya.data.RayaPrefs
@@ -230,11 +231,11 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
             )
         AlbumSnapshot(items, pinned, hidden, albums)
     }.flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L, 0L), null)
 
     // Existing callers that don't need the revision stamp retain the list API.
     val albums: StateFlow<List<Album>> = albumSnapshot.map { it?.albums.orEmpty() }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L, 0L), emptyList())
 
     /** Stamp each async result so the UI never acts on rows from the previous scope. */
     private val timelineScope = combine(prefs, _filter) { prefs, filter ->
@@ -242,7 +243,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     }.distinctUntilChanged()
     internal val timelineSnapshot: StateFlow<TimelineSnapshot?> =
         combine(_items, timelineScope) { items, scope ->
-            val filtered = items.filter { item ->
+            val filtered = filterRetainingSource(items) { item ->
                 inVisibleLibrary(item.key, item.bucketId, item.trashed, scope.hiddenBuckets, scope.archived) &&
                     when (scope.filter) {
                         MediaFilter.Semua -> true
@@ -254,7 +255,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
             }
             TimelineSnapshot(items, scope, filtered.sortedByMode(scope.sortMode))
         }.flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L, 0L), null)
 
     private var debounceJob: Job? = null
     private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -333,23 +334,19 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         val library = MediaRepository.loadLibrary(app)
         val previousItems = _items.value
         val previousTrashed = _trashed.value
-        val (items, trashed, aliveKeys) = withContext(Dispatchers.Default) {
-            val mergedItems = mergeUnchanged(previousItems, library.items)
-            val mergedTrashed = mergeUnchanged(previousTrashed, library.trashed)
-            val keys = if (mergedItems === previousItems && mergedTrashed === previousTrashed) {
-                null
-            } else {
-                // Include system trash: that screen can also have a selection.
-                mergedItems.mapTo(HashSet()) { it.key }.apply {
-                    mergedTrashed.mapTo(this) { it.key }
-                }
-            }
-            Triple(mergedItems, mergedTrashed, keys)
+        val (items, trashed) = withContext(Dispatchers.Default) {
+            mergeUnchanged(previousItems, library.items) to mergeUnchanged(previousTrashed, library.trashed)
+        }
+        if (items === previousItems && trashed === previousTrashed) return
+        // Startup and ordinary browsing have no selection. Avoid allocating
+        // a second N-key hash table on every changed reload. If there is a
+        // live selection, build the complete allowed-key table off Main,
+        // then prune the CURRENT selection (including taps during the work).
+        val aliveKeys = if (_selected.value.isEmpty()) null else withContext(Dispatchers.Default) {
+            items.mapTo(HashSet()) { it.key }.apply { trashed.mapTo(this) { it.key } }
         }
         if (items !== previousItems) _items.value = items
         if (trashed !== previousTrashed) _trashed.value = trashed
-        // Prune against the CURRENT selection. A tap during the background
-        // query or diff must not be overwritten by an older selection snapshot.
         if (aliveKeys != null) _selected.update { current ->
             if (current.all { it in aliveKeys }) current else current.intersect(aliveKeys)
         }

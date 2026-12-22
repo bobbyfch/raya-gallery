@@ -11,7 +11,6 @@ import com.limaraya.raya.data.monthLabel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -92,8 +91,8 @@ import com.limaraya.raya.data.BadgeFlags
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.scanBadgeFlags
 import com.limaraya.raya.data.RayaSettings
-import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.ui.theme.LocalMotionMode
+import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.TimelineGrouping
 import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.adaptiveGridColumns
@@ -104,6 +103,9 @@ import com.limaraya.raya.data.scrubTargetIndex
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -131,8 +133,8 @@ fun MediaGrid(
     onStartSelection: (MediaItem) -> Unit,
     onDragSelect: (anchorFlatIndex: Int, currentFlatIndex: Int, isStart: Boolean, forceAdd: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    sharedTransitionScope: SharedTransitionScope? = null,
-    animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    @Suppress("UNUSED_PARAMETER") sharedTransitionScope: SharedTransitionScope? = null,
+    @Suppress("UNUSED_PARAMETER") animatedVisibilityScope: AnimatedVisibilityScope? = null,
     contentPadding: PaddingValues = PaddingValues(2.dp),
     settings: RayaSettings = RayaSettings(),
     /** Item tujuan kembali dari viewer; grid scroll ke sana sebelum morph. */
@@ -195,10 +197,8 @@ fun MediaGrid(
         }
     }
     // Kembali dari viewer: pastikan thumbnail item yang terakhir dibuka
-    // terkomposisi (scroll snap bila di luar layar) SEBELUM morph
-    // shared-element berjalan. Dulu grid diam di posisi lama; sesudah
-    // swipe foto di viewer, target morph tidak ada dan foto hilang di
-    // tengah jalan lalu grid muncul melompat (glitch back laporan Bobby).
+    // terkomposisi (scroll snap bila di luar layar) saat viewer ditutup.
+    // Pertahankan posisi foto terakhir meski morph per-thumbnail dihapus.
     LaunchedEffect(returnKey, readyGeneration) {
         val key = returnKey ?: return@LaunchedEffect
         if (!readyGeneration.matchesPresentation(currentReadyGeneration)) return@LaunchedEffect
@@ -272,14 +272,16 @@ fun MediaGrid(
         var reversed = false
         snapshotFlow {
             val visible = gridState.layoutInfo.visibleItemsInfo
-            visible.firstOrNull()?.index to visible.lastOrNull()?.index
-        }.distinctUntilChanged().collectLatest { (first, last) ->
+            Triple(visible.firstOrNull()?.index, visible.lastOrNull()?.index, gridState.isScrollInProgress)
+        }.distinctUntilChanged().collectLatest { (first, last, scrolling) ->
             if (first == null || last == null) return@collectLatest
             if (previousFirst >= 0 && first != previousFirst) reversed = first < previousFirst
             previousFirst = first
-            // Cancel obsolete work during fast flings. Visible tiles load normally.
-            delay(60)
-            val limit = displayColumns.coerceAtMost(8)
+            // Never compete with visible image decoder jobs during a drag or
+            // fling. Prefetch only a small row after browsing becomes idle.
+            if (scrolling) return@collectLatest
+            delay(180)
+            val limit = displayColumns.coerceAtMost(4)
             val window = if (reversed) maxOf(0, first - limit) until first
                 else (last + 1) until minOf(entries.size, last + 1 + limit)
             val loader = SingletonImageLoader.get(context)
@@ -290,13 +292,14 @@ fun MediaGrid(
                 ) null else i to cell.item
             }
             for ((i, item) in queue) {
+                if (!readyGeneration.matchesPresentation(currentReadyGeneration) || gridState.isScrollInProgress) break
                 val request = ImageRequest.Builder(context)
                     .data(item.uri)
                     .size(cellSizePx, cellSizePx)
                     .scale(Scale.FILL)
                     .precision(Precision.INEXACT)
-                    .memoryCacheKey(thumbMemoryCacheKey(item.uri, cellSizePx))
-                    .diskCacheKey("thumb-${item.uri}")
+                    .memoryCacheKey(thumbMemoryCacheKey(item.uri, cellSizePx) + item.thumbnailRevisionKey())
+                    .diskCacheKey("thumb-${item.uri}" + item.thumbnailRevisionKey())
                     .build()
                 if (loader.execute(request) is SuccessResult) {
                     if (prefetched.size >= 128) prefetched.remove(prefetched.first())
@@ -368,7 +371,6 @@ fun MediaGrid(
         onDragEdge = { edgeDrag = it },
     )
 
-    val motion = LocalMotionMode.current
     Box(modifier.fillMaxSize()) {
         if (entries.isEmpty()) {
             // Keep the state remembered so the new presentation can resume at
@@ -402,9 +404,9 @@ fun MediaGrid(
                 },
             ) { entry ->
                 when (entry) {
-                    is GridEntry.Header -> GridDateHeading(entry.label, if (motion == MotionMode.Penuh) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier)
+                    is GridEntry.Header -> GridDateHeading(entry.label)
                     is GridEntry.Cell -> GridCell(
-                        modifier = if (motion == MotionMode.Penuh) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier,
+                        modifier = Modifier,
                         item = entry.item,
                         stackCount = stackCounts[entry.item.key] ?: 1,
                         isSelected = entry.item.key in selected,
@@ -416,8 +418,7 @@ fun MediaGrid(
                         fromLinkedAlbum = entry.item.key in collectionLinked,
                         settings = settings,
                         cellSizePx = cellSizePx,
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = animatedVisibilityScope,
+                        gridState = gridState,
                         onOpen = stableOnOpen,
                         onToggleSelect = stableOnToggleSelect,
                         onStartSelection = stableOnHold,
@@ -452,6 +453,10 @@ fun MediaGrid(
  * boolean, settings data class) sehingga Compose melewati recompose sel
  * yang tidak berubah — mis. saat seleksi bergeser atau item baru masuk.
  */
+// Header/EXIF scanning is ancillary to thumbnail presentation. Keep the
+// total concurrent browse scans small, including when two grids are stacked.
+private val idleBadgeScans = Semaphore(2)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GridCell(
@@ -467,19 +472,12 @@ private fun GridCell(
     fromLinkedAlbum: Boolean,
     settings: RayaSettings,
     cellSizePx: Int,
-    sharedTransitionScope: SharedTransitionScope?,
-    animatedVisibilityScope: AnimatedVisibilityScope?,
+    gridState: LazyGridState,
     onOpen: (MediaItem) -> Unit,
     onToggleSelect: (MediaItem) -> Unit,
     onStartSelection: (MediaItem, Boolean) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    val motionMode = LocalMotionMode.current
-    val selectedScale = animateFloatAsState(
-        if (isSelected) .90f else 1f,
-        animationSpec = motionSpec(motionMode),
-        label = "selectScale",
-    )
     Box(
         modifier
             .aspectRatio(galleryThumbnailAspectRatio(item.id, settings.gridLayout))
@@ -518,59 +516,70 @@ private fun GridCell(
                 },
             ),
     ) {
-        val sharedModifier =
-            if (motionMode == MotionMode.Penuh && sharedTransitionScope != null && animatedVisibilityScope != null) {
-                with(sharedTransitionScope) {
-                    Modifier.sharedBounds(
-                        rememberSharedContentState(key = "media-${item.key}"),
-                        animatedVisibilityScope = animatedVisibilityScope,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                        // ScaleToBounds: konten diskalakan ke bounds,
-                        // bukan di-remeasure (Crop grid vs Fit viewer
-                        // dulu melompat di tengah morph).
-                        resizeMode = SharedTransitionScope.ResizeMode
-                            .scaleToBounds(),
-                        boundsTransform = { _, _ ->
-                            androidx.compose.animation.core.spring(
-                                dampingRatio = 0.9f,
-                                stiffness = androidx.compose.animation.core
-                                    .Spring.StiffnessMediumLow,
-                            )
-                        },
-                    )
+        // Browsing tiles intentionally stay unregistered with the shared
+        // transition engine. A normal route transition handles the viewer
+        // without allocating layout/overlay state for every scroll cell.
+        val playAnimated = if (!selectionMode && settings.gifGridAutoplay && item.isAnimated &&
+            LocalMotionMode.current == MotionMode.Penuh) {
+            val idle by produceState(false, gridState, item.key) {
+                // Optional gallery animation only after settle. During every
+                // scroll event stop playback; a still cached frame remains.
+                snapshotFlow { gridState.isScrollInProgress }.collectLatest { scrolling ->
+                    value = false
+                    if (!scrolling) {
+                        delay(250)
+                        value = true
+                    }
                 }
-            } else {
-                Modifier
             }
+            idle
+        } else false
         MediaThumb(
             item = item,
             modifier = Modifier
                 .fillMaxSize()
-                // Layer only on cells whose selection is changing. Avoid a
-                // per-frame layout/padding animation across a large lazy grid.
-                .then(if (isSelected || selectedScale.value != 1f) Modifier.graphicsLayer {
-                    scaleX = selectedScale.value
-                    scaleY = selectedScale.value
+                // Immediate selected state, with a layer only for selected
+                // cells. No Animatable allocated for every thumbnail.
+                .then(if (isSelected) Modifier.graphicsLayer {
+                    scaleX = .90f
+                    scaleY = .90f
                 } else Modifier)
                 .clip(
                     RoundedCornerShape(
                         if (isSelected) 14.dp else settings.thumbCornerDp.dp,
                     ),
-                )
-                .then(sharedModifier),
+                ),
             cornerRadius = if (isSelected) 14 else settings.thumbCornerDp,
             showDurationBadge = settings.badgeDuration,
             showFormatBadge = settings.badgeFormat,
             sizePx = cellSizePx,
-            animateGif = settings.gifAutoplay,
+            animateGif = playAnimated,
             compactDuration = compactThumbnailBadges,
             thumbnailStackCount = if (selectionMode) 0 else stackCount,
         )
         if (!selectionMode) {
             val flags = if (settings.badgeGps || settings.badgeAi) {
                 val context = LocalContext.current
-                val scanned by produceState(BadgeFlags(), item.key, item.sizeBytes) { value = scanBadgeFlags(context, item) }
+                val scanned by produceState(
+                    BadgeFlags(), item.key, item.sizeBytes, item.generationModified, item.dateModifiedSec, settings.badgeGps, settings.badgeAi,
+                ) {
+                    value = BadgeFlags()
+                    // Read header/EXIF only after this tile survives a short
+                    // idle interval. Off-screen tiles cancel before IO begins.
+                    while (true) {
+                        snapshotFlow { gridState.isScrollInProgress }.first { !it }
+                        delay(280)
+                        if (gridState.isScrollInProgress) continue
+                        val completed = idleBadgeScans.withPermit {
+                            if (gridState.isScrollInProgress) false
+                            else {
+                                value = scanBadgeFlags(context, item, settings.badgeGps, settings.badgeAi)
+                                true
+                            }
+                        }
+                        if (completed) break
+                    }
+                }
                 scanned
             } else BadgeFlags()
             GridIdentityBadges(settings, flags.ai, flags.gps, isFavorite)

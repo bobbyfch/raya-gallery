@@ -221,6 +221,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     }
     val recommendedToggles = mapOf(
         "gif-autoplay" to recommended.gifAutoplay,
+        "gif-grid-autoplay" to recommended.gifGridAutoplay,
         "badge-ai" to recommended.badgeAi,
         "badge-gps" to recommended.badgeGps,
         "badge-durasi" to recommended.badgeDuration,
@@ -828,8 +829,13 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 switchRow(
                     "gif-autoplay", t("Animated GIF autoplay", "GIF animasi diputar otomatis"),
                     "gif animated autoplay loop animasi webp",
-                    t("GIF and animated WebP play and loop in the grid and viewer. Off shows the first frame with a GIF badge.", "GIF dan WebP animasi diputar dan diulang di grid dan viewer. Mati = frame pertama statis dengan badge GIF."), s.gifAutoplay,
+                    t("Play GIF and animated WebP in the full-screen viewer.", "Putar GIF dan WebP animasi di penampil layar penuh."), s.gifAutoplay,
                 ) { v -> upd { it.copy(gifAutoplay = v) } },
+                switchRow(
+                    "gif-grid-autoplay", t("Animate idle grid thumbnails", "Animasikan thumbnail saat diam"),
+                    "gif webp thumbnail grid animasi diam performa scroll",
+                    t("Optional. Animation pauses during scrolling; off keeps thumbnails still.", "Opsional. Animasi berhenti saat menggulir; nonaktif membuat thumbnail statis."), s.gifGridAutoplay,
+                ) { v -> upd { it.copy(gifGridAutoplay = v) } },
                 switchRow(
                     "ulang-video", t("Loop video", "Ulang video (loop)"),
                     "ulang video loop putar terus",

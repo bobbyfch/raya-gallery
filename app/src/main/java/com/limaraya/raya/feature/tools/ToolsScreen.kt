@@ -1,8 +1,5 @@
 package com.limaraya.raya.feature.tools
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import androidx.compose.material3.TextButton
@@ -16,7 +13,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -53,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -65,7 +60,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.MediaItem
-import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.BatchToneClipboard
 import com.limaraya.raya.data.DeviceAlbumsStore
 import com.limaraya.raya.data.PrivacyReport
@@ -83,7 +77,6 @@ import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.hapticType
 import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.theme.Bloom
-import com.limaraya.raya.ui.theme.LocalMotionMode
 
 @DrawableRes
 private fun toolIcon(tool: ToolEntry): Int = when (tool) {
@@ -120,7 +113,6 @@ fun ToolsScreen(
     var organizerSeed by remember { mutableStateOf<Set<OrganizerMediaKey>?>(null) }
     var showPaste by remember { mutableStateOf(false) }
     val hasCopiedTone = copiedTone != null
-    val motion = LocalMotionMode.current
     LaunchedEffect(hasCopiedTone) {
         if (!hasCopiedTone) showPaste = false
     }
@@ -187,72 +179,43 @@ fun ToolsScreen(
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        BoxWithConstraints(Modifier.widthIn(max = 980.dp).weight(1f).fillMaxWidth()) {
-            // Compact windows shouldn't squeeze action labels. Wide
-            // windows can still show multiple columns at larger text scales.
-            val available = maxWidth.value - Bloom.gutter.value * 2f
-            val minimum = 160f * LocalDensity.current.fontScale.coerceAtLeast(1f)
-            val tentative = ((available + Bloom.step.value) / (minimum + Bloom.step.value)).toInt()
-            val columns = tentative.coerceIn(1, if (maxWidth >= 820.dp) 3 else 2)
-            val tileFor: @Composable (ToolEntry, Boolean, Modifier) -> Unit = { entry, wide, itemModifier ->
-                ToolTile(
-                    entry, prefs.settings.haptics, prefs.settings.hapticIntensity,
-                    pinned = entry.name in pinned, wide = wide, onManage = { manage = entry },
-                    onClick = { openTool(entry) }, modifier = itemModifier,
-                )
+        val tileFor: @Composable (ToolEntry) -> Unit = { entry ->
+            ToolTile(entry, prefs.settings.haptics, prefs.settings.hapticIntensity,
+                pinned = entry.name in pinned, onManage = { manage = entry },
+                onClick = { openTool(entry) })
+        }
+        // Every tool occupies exactly one cell, even when it is the only
+        // item in a category. Section headings alone span both columns.
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.widthIn(max = 720.dp).weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 112.dp),
+            horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+            verticalArrangement = Arrangement.spacedBy(Bloom.step),
+        ) {
+            if (pinnedTools.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "group:pinned", contentType = "heading") {
+                    ToolGroupHeading(t("Pinned", "Disematkan"))
+                }
+                items(pinnedTools, key = { it.name }, contentType = { "tool" }) { tileFor(it) }
             }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(columns),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 112.dp),
-                horizontalArrangement = Arrangement.spacedBy(Bloom.step),
-                verticalArrangement = Arrangement.spacedBy(Bloom.step),
-            ) {
-                if (pinnedTools.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "group:pinned") {
-                        ToolGroupHeading(t("Pinned", "Disematkan"))
-                    }
-                    items(pinnedTools, key = { it.name },
-                        span = { GridItemSpan(if (pinnedTools.size == 1) maxLineSpan else 1) }) {
-                        tileFor(it, columns == 1 || pinnedTools.size == 1, Modifier.animateItem(
-                            fadeInSpec = if (motion == MotionMode.Mati) null else tween(120),
-                            placementSpec = if (motion == MotionMode.Penuh) spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = .85f) else null,
-                            fadeOutSpec = if (motion == MotionMode.Mati) null else tween(100),
-                        ))
+            if (sort == ToolSort.Category) {
+                ToolGroup.entries.forEach { group ->
+                    val tools = otherTools.filter { it.group == group }
+                    if (tools.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "group:${group.name}", contentType = "heading") {
+                            ToolGroupHeading(group.label)
+                        }
+                        items(tools, key = { it.name }, contentType = { "tool" }) { tileFor(it) }
                     }
                 }
-                if (sort == ToolSort.Category) {
-                    ToolGroup.entries.forEach { group ->
-                        val tools = otherTools.filter { it.group == group }
-                        if (tools.isNotEmpty()) {
-                            item(span = { GridItemSpan(maxLineSpan) }, key = "group:${group.name}") {
-                                ToolGroupHeading(group.label)
-                            }
-                            items(tools, key = { it.name },
-                                span = { GridItemSpan(if (tools.size == 1) maxLineSpan else 1) }) {
-                                tileFor(it, columns == 1 || tools.size == 1, Modifier.animateItem(
-                            fadeInSpec = if (motion == MotionMode.Mati) null else tween(120),
-                            placementSpec = if (motion == MotionMode.Penuh) spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = .85f) else null,
-                            fadeOutSpec = if (motion == MotionMode.Mati) null else tween(100),
-                        ))
-                            }
-                        }
-                    }
-                } else {
-                    if (pinnedTools.isNotEmpty() && otherTools.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "group:other") {
-                            ToolGroupHeading(t("Other tools", "Alat lain"))
-                        }
-                    }
-                    items(otherTools, key = { it.name },
-                        span = { GridItemSpan(if (otherTools.size == 1) maxLineSpan else 1) }) {
-                        tileFor(it, columns == 1 || otherTools.size == 1, Modifier.animateItem(
-                            fadeInSpec = if (motion == MotionMode.Mati) null else tween(120),
-                            placementSpec = if (motion == MotionMode.Penuh) spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = .85f) else null,
-                            fadeOutSpec = if (motion == MotionMode.Mati) null else tween(100),
-                        ))
+            } else {
+                if (pinnedTools.isNotEmpty() && otherTools.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "group:other", contentType = "heading") {
+                        ToolGroupHeading(t("Other tools", "Alat lain"))
                     }
                 }
+                items(otherTools, key = { it.name }, contentType = { "tool" }) { tileFor(it) }
             }
         }
     }
@@ -330,7 +293,6 @@ private fun ToolTile(
     hapticsEnabled: Boolean,
     hapticIntensity: Int,
     pinned: Boolean,
-    wide: Boolean,
     onManage: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -339,7 +301,7 @@ private fun ToolTile(
     val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(Bloom.panelRadius)
-    val tile = modifier.fillMaxWidth().heightIn(min = if (wide) 64.dp else 104.dp)
+    val tile = modifier.fillMaxWidth().heightIn(min = 104.dp)
         .pressScale(interaction, pressedScale = 0.985f)
         .clip(shape)
         .background(colors.surfaceContainer)
@@ -368,19 +330,10 @@ private fun ToolTile(
             Text(entry.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
-    if (wide) {
-        Row(tile, horizontalArrangement = Arrangement.spacedBy(Bloom.compactGutter),
-            verticalAlignment = Alignment.CenterVertically) {
-            icon()
-            Box(Modifier.weight(1f)) { copy() }
-            pin()
-        }
-    } else {
-        Column(tile, verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically) { icon(); pin() }
-            copy()
-        }
+    Column(tile, verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) { icon(); pin() }
+        copy()
     }
 }
 

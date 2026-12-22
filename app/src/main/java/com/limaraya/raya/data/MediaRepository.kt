@@ -5,8 +5,13 @@ import android.content.ContentUris
 import android.content.Context
 import android.database.Cursor
 import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.OperationCanceledException
 import android.provider.MediaStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlinx.coroutines.withContext
 
 object MediaRepository {
@@ -67,23 +72,21 @@ object MediaRepository {
     suspend fun loadLibrary(context: Context): Library = withContext(Dispatchers.IO) {
         val all = query(context, MediaStore.MATCH_INCLUDE)
         if (all != null) {
-            val items = ArrayList<MediaItem>(all.size)
-            val trashed = ArrayList<MediaItem>()
-            for (item in all) {
-                if (item.trashed) trashed += item else items += item
+            val (items, trashed) = partitionRetainingSource(all) {
+                if (it.trashed) GalleryRowGroup.Secondary else GalleryRowGroup.Primary
             }
             Library(items, trashed)
         } else {
             // Provider menolak MATCH_INCLUDE di perangkat ini: jalur lama.
             Library(
-                query(context, MediaStore.MATCH_EXCLUDE).orEmpty(),
+                filterRetainingSource(query(context, MediaStore.MATCH_EXCLUDE).orEmpty()) { !it.trashed },
                 query(context, MediaStore.MATCH_ONLY).orEmpty().asTrashed(),
             )
         }
     }
 
     suspend fun loadAll(context: Context): List<MediaItem> = withContext(Dispatchers.IO) {
-        query(context, MediaStore.MATCH_EXCLUDE).orEmpty()
+        filterRetainingSource(query(context, MediaStore.MATCH_EXCLUDE).orEmpty()) { !it.trashed }
     }
 
     /** Item di trash sistem (MediaStore). Android menghapus permanen ±30 hari. */
@@ -98,7 +101,22 @@ object MediaRepository {
         else map { if (it.trashed) it else it.copy(trashed = true) }
 
     /** Null bila query gagal (bukan library kosong yang sah). */
-    private fun query(context: Context, matchTrashed: Int): List<MediaItem>? {
+    private suspend fun query(context: Context, matchTrashed: Int): List<MediaItem>? =
+        suspendCancellableCoroutine { continuation ->
+            // A revoked permission scope or superseded reload must stop
+            // background MediaStore work, not merely discard its result.
+            // Called exclusively from Dispatchers.IO by repository methods.
+            val signal = CancellationSignal()
+            continuation.invokeOnCancellation { runCatching { signal.cancel() } }
+            try {
+                signal.throwIfCanceled()
+                continuation.resume(queryBlocking(context, matchTrashed, signal))
+            } catch (cancelled: OperationCanceledException) {
+                continuation.cancel(CancellationException("MediaStore query cancelled").apply { initCause(cancelled) })
+            }
+        }
+
+    private fun queryBlocking(context: Context, matchTrashed: Int, signal: CancellationSignal): List<MediaItem>? {
         val collection = MediaStore.Files.getContentUri("external")
         val args = Bundle().apply {
             putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
@@ -117,20 +135,37 @@ object MediaRepository {
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, matchTrashed)
             putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_EXCLUDE)
         }
-        fun read(columns: Array<String>): List<MediaItem> =
-            context.contentResolver.query(collection, columns, args, null)?.use(::readCursor) ?: emptyList()
+        fun read(columns: Array<String>): List<MediaItem>? {
+            signal.throwIfCanceled()
+            return context.contentResolver.query(collection, columns, args, signal)
+                ?.use { readCursor(it, signal) }
+        }
         return try {
             read(projection)
+        } catch (cancelled: OperationCanceledException) {
+            throw cancelled
         } catch (_: IllegalArgumentException) {
             // Some vendor MediaProviders omit generation data or volume names.
             // Do not guess a volume or persist a versioned check for such rows.
-            runCatching { read(volumeProjection) }.recoverCatching { read(legacyProjection) }.getOrNull()
+            try {
+                read(volumeProjection)
+            } catch (cancelled: OperationCanceledException) {
+                throw cancelled
+            } catch (_: Exception) {
+                try {
+                    read(legacyProjection)
+                } catch (cancelled: OperationCanceledException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            }
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun readCursor(c: Cursor): List<MediaItem> {
+    private fun readCursor(c: Cursor, signal: CancellationSignal): List<MediaItem> {
         // Indeks kolom diselesaikan SEKALI. Sebelumnya getColumnIndex()
         // (scan linear nama kolom) dipanggil ~20x per baris x ribuan baris.
         fun idx(name: String) = c.getColumnIndex(name)
@@ -164,23 +199,30 @@ object MediaRepository {
         fun intern(s: String): String = interned.getOrPut(s) { s }
 
         val result = ArrayList<MediaItem>(c.count.coerceAtLeast(0))
-        while (c.moveToNext()) {
+        val fallbackName = t("Untitled", "Tanpa nama")
+        val fallbackBucket = t("Other", "Lainnya")
+        val fileBase = MediaStore.Files.getContentUri("external")
+        var rows = 0
+        // A cursor may be filled in windows after query() returns. Check
+        // cancellation while walking the rows as well as in the provider.
+        while (true) {
+            if ((rows and 255) == 0) signal.throwIfCanceled()
+            if (!c.moveToNext()) break
+            rows++
             val id = c.longAt(iId)
-            val mime = c.stringAt(iMime, "")
-            val isVideo = c.intAt(iType) ==
-                MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO ||
-                mime.startsWith("video/")
-            val base = when {
-                c.intAt(iType) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO ->
-                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-                c.intAt(iType) == MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE ->
-                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                else -> MediaStore.Files.getContentUri("external")
+            val mimeRaw = if (iMime < 0) null else c.getString(iMime)
+            val mime = mimeRaw.orEmpty()
+            val type = c.intAt(iType)
+            val isVideo = type == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO || mime.startsWith("video/")
+            val base = when (type) {
+                MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                else -> fileBase
             }
             result += MediaItem(
                 id = id,
                 uri = ContentUris.withAppendedId(base, id),
-                name = c.stringAt(iName, t("Untitled", "Tanpa nama")),
+                name = c.stringAt(iName, fallbackName),
                 dateAddedSec = c.longAt(iAdded),
                 dateTakenMs = c.longAt(iTaken),
                 sizeBytes = c.longAt(iSize),
@@ -188,9 +230,9 @@ object MediaRepository {
                 height = c.intAt(iHeight),
                 durationMs = c.longAt(iDuration),
                 bucketId = c.longAt(iBucketId),
-                bucketName = intern(c.stringAt(iBucketName, t("Other", "Lainnya"))),
+                bucketName = intern(c.stringAt(iBucketName, fallbackBucket)),
                 mimeType = intern(
-                    c.stringAt(iMime, if (isVideo) "video/*" else "image/*"),
+                    mimeRaw ?: if (isVideo) "video/*" else "image/*",
                 ),
                 isVideo = isVideo,
                 relativePath = intern(c.stringAt(iPath, "")),
@@ -211,6 +253,7 @@ object MediaRepository {
                 break
             }
         }
+        signal.throwIfCanceled()
         if (!monotonic) result.sortByDescending { it.sortTimeMs }
         return result
     }

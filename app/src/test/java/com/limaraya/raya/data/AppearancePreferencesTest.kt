@@ -4,6 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AppearancePreferencesTest {
+    @Test fun gridAutoplayIsOptInAndIndependentOfViewer() {
+        assertEquals(false, RayaSettings.fromMap(mapOf("gifAutoplay" to "true")).gifGridAutoplay)
+        val settings = RayaSettings(gifAutoplay = false, gifGridAutoplay = true)
+        val restored = RayaSettings.fromMap(settings.toMap())
+        assertEquals(false, restored.gifAutoplay)
+        assertEquals(true, restored.gifGridAutoplay)
+    }
+
     @Test fun fontChoiceRoundTripsAndDefaultsOnLegacyOrUnknownValues() {
         for (font in FontMode.entries) {
             val settings = RayaSettings(fontMode = font, fontScale = 1.25f)

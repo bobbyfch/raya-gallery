@@ -1,17 +1,24 @@
 # Raya Fluid Motion — release acceptance
 
-Scope follows the latest source, Kala identity, Android 11+, and the existing 8 MiB release guard. No network rendering, analytics, cloud media, giant animation engines, or media ownership migration. Full motion favors interruptible native spatial transitions; Reduced uses shorter state feedback, Off snaps automatic state changes. Direct manipulation continues following the user's finger.
+Scope follows the latest source, Kala identity, Android 11+, and the existing 8 MiB release guard. No network rendering, analytics, cloud media, giant animation engines, or media ownership migration. Full motion favors deliberate interaction feedback, not automatic gallery movement; Reduced uses shorter state feedback, Off snaps automatic state changes. Direct manipulation continues following the user's finger.
+
+## Fast Browse changes
+
+- Tools cards always use one of two columns. Only section labels span the grid.
+- Grid thumbnails are static by default, even with viewer autoplay enabled. Optional idle animation stops during scrolling and selection; prefetch and AI/GPS metadata checks are deferred until idle.
+- No per-cell placement animation or thumbnail crossfade; scroll-aware header changes snap and tab changes do not animate the full screen. Cache keys include media revision. MediaStore queries are cancellable and non-current tab projections are inactive.
+- Check cached and cold start on the same 10k/100k library; verify still thumbnails, media revisions, permission changes, labels after settling, and no wide singleton Tools tiles.
 
 ## Device verification (not a build-only check)
 
-Use a dedicated synthetic media library rather than personal files. Compare the same device, refresh rate and data set to Nightly `a317727`:
+Use a dedicated synthetic media library rather than personal files. Compare the same device, refresh rate and data set to Nightly `616d0a1`:
 
 | Journey | Success / guardrail |
 | --- | --- |
 | Open Moments; pinch grid; fast scroll 10k and 100k mixed items | Preserve selected/visible anchor, no stale or blank thumbnails; measure frame timing and peak memory, not subjective 120 Hz claims. |
 | Long-press, drag to select, move to edge, then scroll | Autoscroll speed independent of 60/120 Hz, no accidental deletion, back deselects. |
-| Thumbnail → viewer → swipe → back; close while zoomed | Correct return target or simple fade when hidden; no zoom/pager gesture conflict. |
-| Tabs and rail | Indicator follows scrub, cancel keeps current tab; order persists only on Apply; test RTL. |
+| Thumbnail → viewer → swipe → back; close while zoomed | Correct return target; short viewer fade in Full, no per-thumbnail shared-element registry; no zoom/pager gesture conflict. |
+| Tabs and rail | Content switches immediately; indicator follows scrub, cancel keeps current tab; order persists only on Apply; test RTL. |
 | Theme/motion | Full, Reduced, Off; light/dark/AMOLED/dynamic & Sky, system Animator duration scale zero, 200% text and TalkBack. |
 | Compare, edit, collage and playback | 2–4 actual static photos, synchronized zoom, resume draft, rendered preview consistent with export; playback seek/subtitle and audio focus; 4K/HDR only on capable hardware. |
 | Shortcuts / widget | Open only ordinary tabs through app lock and permissions; no thumbnail or Vault exposure. No silent edit discard. |

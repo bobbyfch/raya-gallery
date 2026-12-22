@@ -16,15 +16,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,10 +66,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -88,7 +82,6 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.Scene
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
@@ -115,14 +108,13 @@ import com.limaraya.raya.data.DeleteBehavior
 import com.limaraya.raya.data.MediaAccess
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.MediaRepository
-import com.limaraya.raya.data.visibleLibrary
+import com.limaraya.raya.data.partitionGalleryScope
 import com.limaraya.raya.data.resolveMediaAccess
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaTab
 import com.limaraya.raya.data.QUICK_TAB_EXTRA
 import com.limaraya.raya.data.quickTabDestination
 import com.limaraya.raya.data.SelectionActionId
-import com.limaraya.raya.data.tabTransitionDirection
 import com.limaraya.raya.feature.albums.AlbumDetailScreen
 import com.limaraya.raya.feature.albums.AlbumsScreen
 import com.limaraya.raya.feature.albums.TrashScreen
@@ -153,7 +145,6 @@ import com.limaraya.raya.ui.components.RayaNavigationRail
 import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.SelectionAction
 import com.limaraya.raya.ui.components.SelectionBarState
-import com.limaraya.raya.ui.components.motionSpec
 import com.limaraya.raya.ui.components.openAppSettings
 import com.limaraya.raya.ui.theme.LocalMotionMode
 import com.limaraya.raya.ui.theme.RayaTheme
@@ -181,36 +172,16 @@ private sealed interface Route : NavKey {
     data object Collage : Route
 }
 
-/**
- * Transisi antar rute. Ke/dari Viewer: fade saja — morph
- * shared-element yang membawa gerak; slide/scale layar penuh bawaan
- * NavDisplay dulu bertarung dengan morph dan bikin kedip/lompat saat
- * back. Rute lain: shared-axis geser+fade halus. Predictive back
- * memakai bentuk yang sama, progresnya digerakkan gestur sistem.
- */
+/** Content becomes usable immediately. Keep a very short optical blend only
+ * when deliberately opening or leaving a media viewer; no slide/scale of a
+ * whole gallery layer, and no double animation with grid placement. */
 private fun routeTransition(
     scope: AnimatedContentTransitionScope<Scene<Route>>,
     motion: MotionMode,
-    pop: Boolean,
 ): ContentTransform {
-    val toViewer = scope.targetState.key == Route.Viewer
-    val fromViewer = scope.initialState.key == Route.Viewer
-    val duration = when (motion) {
-        MotionMode.Mati -> 0
-        MotionMode.Ringan -> 120
-        MotionMode.Penuh -> 220
-    }
-    // The viewer's shared image supplies its own motion; a second transform jitters on Back.
-    if (toViewer || fromViewer || motion != MotionMode.Penuh) {
-        return fadeIn(tween(duration)) togetherWith fadeOut(tween(duration))
-    }
-    val ease = CubicBezierEasing(0.20f, 0.72f, 0.18f, 1f)
-    return (slideInHorizontally(tween(duration, easing = ease)) { if (pop) -it / 12 else it / 10 } +
-        fadeIn(tween(duration, easing = ease)) +
-        scaleIn(tween(duration, easing = ease), initialScale = .985f)).togetherWith(
-        slideOutHorizontally(tween(duration, easing = ease)) { if (pop) it / 9 else -it / 12 } +
-            fadeOut(tween(duration)),
-    )
+    val viewing = scope.targetState.key == Route.Viewer || scope.initialState.key == Route.Viewer
+    return if (viewing && motion == MotionMode.Penuh) fadeIn(tween(90)) togetherWith fadeOut(tween(90))
+    else EnterTransition.None togetherWith ExitTransition.None
 }
 
 class MainActivity : ComponentActivity() {
@@ -603,14 +574,22 @@ private fun RayaApp(
     }
 
     val allItems by vm.items.collectAsState()
-    val scopeRevision = remember(allItems, prefs.hiddenBuckets, prefs.archived) { Any() }
-    val scopedMedia by produceState<Pair<Any, Pair<List<MediaItem>, List<MediaItem>>>?>(null, scopeRevision) {
-        value = withContext(Dispatchers.Default) {
-            scopeRevision to allItems.visibleLibrary(prefs.hiddenBuckets, emptySet()).partition { it.key !in prefs.archived }
+    val restrictedScope = prefs.hiddenBuckets.isNotEmpty() || prefs.archived.isNotEmpty()
+    // The repository's active list excludes Trash. Most users have no hidden
+    // or archived items; reuse that authoritative snapshot immediately, with
+    // no redundant copying, filtering, coroutine hop, or empty intermediate.
+    val currentMedia = if (!restrictedScope) {
+        allItems to emptyList()
+    } else {
+        val scopeRevision = remember(allItems, prefs.hiddenBuckets, prefs.archived) { Any() }
+        val scopedMedia by produceState<Pair<Any, Pair<List<MediaItem>, List<MediaItem>>>?>(null, scopeRevision) {
+            value = withContext(Dispatchers.Default) {
+                scopeRevision to partitionGalleryScope(allItems, prefs.hiddenBuckets, prefs.archived)
+            }
         }
+        // Hidden/archived or revoked source changes must never reveal the old projection.
+        scopedMedia?.takeIf { it.first === scopeRevision }?.second
     }
-    // Do not render an obsolete library scope during a settings or media change.
-    val currentMedia = scopedMedia?.takeIf { it.first === scopeRevision }?.second
     val visibleItems = currentMedia?.first.orEmpty()
     val archivedItems = currentMedia?.second.orEmpty()
     val manageMediaAccess = {
@@ -792,20 +771,18 @@ private fun RayaApp(
     }
     CompositionLocalProvider(LocalMediaScopeReview provides reviewingMediaScope) {
     key(navigationGeneration) {
-    SharedTransitionLayout {
         NavDisplay(
             backStack = backStack,
             entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
             onBack = { pop() },
-            sharedTransitionScope = this,
-            transitionSpec = { routeTransition(this, motion, pop = false) },
-            popTransitionSpec = { routeTransition(this, motion, pop = true) },
+            transitionSpec = { routeTransition(this, motion) },
+            popTransitionSpec = { routeTransition(this, motion) },
             predictivePopTransitionSpec = { _ ->
-                routeTransition(this, motion, pop = true)
+                routeTransition(this, motion)
             },
             entryProvider = entryProvider {
                 entry<Route.Home> {
-                    val animatedScope = LocalNavAnimatedContentScope.current
+
                     // Keep the mounted selection state, including its action scope, not just its count.
                     var selectionState by remember {
                         mutableStateOf<SelectionBarState?>(null)
@@ -832,8 +809,7 @@ private fun RayaApp(
                             tab = RayaTab.Timeline
                         }
                     }
-                    // Transisi antar menu: fade-through + geser shared-axis
-                    // searah urutan tab, tanpa mengkomposisi dua grid.
+                    // Switch content immediately; the navigation indicator owns the feedback.
                     val window = LocalConfiguration.current
                     val useRail = com.limaraya.raya.data.usesGalleryRail(window.screenWidthDp, window.screenHeightDp)
                     val switchTab: (RayaTab) -> Unit = { next ->
@@ -846,25 +822,6 @@ private fun RayaApp(
                     val tabState = rememberSaveableStateHolder()
                     var collectionPickerVisible by remember { mutableStateOf(false) }
                     val hideTabNavigation = tab == RayaTab.Collections && collectionPickerVisible
-                    var previousTab by remember { mutableStateOf(tab) }
-                    val tabAlpha = remember { Animatable(1f) }
-                    val tabOffset = remember { Animatable(0f) }
-                    val tabTravel = with(LocalDensity.current) { 18.dp.toPx() }
-                    LaunchedEffect(tab, motion) {
-                        val changed = previousTab != tab
-                        val direction = tabTransitionDirection(previousTab, tab, prefs.settings.bottomBarOrder)
-                        previousTab = tab
-                        if (changed && motion != MotionMode.Mati) {
-                            tabAlpha.snapTo(if (motion == MotionMode.Penuh) 0.82f else 0.90f)
-                            tabOffset.snapTo(if (motion == MotionMode.Penuh) direction * tabTravel else 0f)
-                            launchTabAnimation(tabAlpha, tabOffset, motion)
-                        } else {
-                            // Cancellation can leave an animation mid-flight, especially
-                            // when the motion preference changes while a tab is opening.
-                            tabAlpha.snapTo(1f)
-                            tabOffset.snapTo(0f)
-                        }
-                    }
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -873,11 +830,7 @@ private fun RayaApp(
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .padding(start = if (useRail && !hideTabNavigation) com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP.dp else 0.dp)
-                                .graphicsLayer {
-                                    alpha = tabAlpha.value
-                                    translationX = tabOffset.value
-                                },
+                                .padding(start = if (useRail && !hideTabNavigation) com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP.dp else 0.dp),
                         ) {
                             MediaScopeContent(
                                 access == MediaAccess.Limited && vmSelected.isEmpty() && tab != RayaTab.Tools,
@@ -895,9 +848,8 @@ private fun RayaApp(
                                         onSelectionChange = onSelectionChange,
                                         onSlideshow = ::openSlideshow,
                                         onCollage = ::openCollage,
-                                        sharedTransitionScope =
-                                            this@SharedTransitionLayout,
-                                        animatedVisibilityScope = animatedScope,
+                                        sharedTransitionScope = null,
+                                        animatedVisibilityScope = null,
                                     )
                                     RayaTab.Album -> AlbumsScreen(
                                         vm = vm,
@@ -988,7 +940,7 @@ private fun RayaApp(
                     }
                 }
                 entry<Route.Search> {
-                    val animatedScope = LocalNavAnimatedContentScope.current
+
                     val selection by vm.selected.collectAsState()
                     var registered by remember { mutableStateOf<SelectionBarState?>(null) }
                     Box(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -1005,8 +957,8 @@ private fun RayaApp(
                                     },
                                     onSlideshow = ::openSlideshow,
                                     onCollage = ::openCollage,
-                                    sharedTransitionScope = this@SharedTransitionLayout,
-                                    animatedVisibilityScope = animatedScope,
+                                    sharedTransitionScope = null,
+                                    animatedVisibilityScope = null,
                                 )
                             }
                         }
@@ -1019,7 +971,7 @@ private fun RayaApp(
                     }
                 }
                 entry<Route.AlbumDetail> { route ->
-                    val animatedScope = LocalNavAnimatedContentScope.current
+
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -1033,8 +985,8 @@ private fun RayaApp(
                             onSlideshow = ::openSlideshow,
                             onCollage = ::openCollage,
                             onTransfer = { openTransfer(it) },
-                            sharedTransitionScope = this@SharedTransitionLayout,
-                            animatedVisibilityScope = animatedScope,
+                            sharedTransitionScope = null,
+                            animatedVisibilityScope = null,
                         )
                     }
                 }
@@ -1052,7 +1004,7 @@ private fun RayaApp(
                     }
                 }
                 entry<Route.Favorites> {
-                    val animatedScope = LocalNavAnimatedContentScope.current
+
                     val items = remember(visibleItems, prefs.favorites) {
                         visibleItems.filter { it.key in prefs.favorites }
                     }
@@ -1082,13 +1034,13 @@ private fun RayaApp(
                             onOpenViewer = ::openViewer,
                             onSlideshow = ::openSlideshow,
                             onCollage = ::openCollage,
-                            sharedTransitionScope = this@SharedTransitionLayout,
-                            animatedVisibilityScope = animatedScope,
+                            sharedTransitionScope = null,
+                            animatedVisibilityScope = null,
                         )
                     }
                 }
                 entry<Route.Archive> {
-                    val animatedScope = LocalNavAnimatedContentScope.current
+
                     // Opening Archive explicitly shows its media, including items archived from hidden albums.
                     val items = remember(allItems, prefs.archived) {
                         allItems.filter { !it.trashed && it.key in prefs.archived }
@@ -1120,19 +1072,19 @@ private fun RayaApp(
                             onOpenViewer = ::openViewer,
                             onSlideshow = ::openSlideshow,
                             onCollage = ::openCollage,
-                            sharedTransitionScope = this@SharedTransitionLayout,
-                            animatedVisibilityScope = animatedScope,
+                            sharedTransitionScope = null,
+                            animatedVisibilityScope = null,
                         )
                     }
                 }
                 entry<Route.Viewer> {
-                    val animatedScope = LocalNavAnimatedContentScope.current
+
                     ViewerScreen(
                         vm = vm,
                         onBack = { pop() },
                         onOpenEditor = { backStack.add(Route.Editor) },
-                        sharedTransitionScope = this@SharedTransitionLayout,
-                        animatedVisibilityScope = animatedScope,
+                        sharedTransitionScope = null,
+                        animatedVisibilityScope = null,
                     )
                 }
                 entry<Route.Editor> {
@@ -1225,18 +1177,6 @@ private fun RayaApp(
             },
         )
     }
-    }
-    }
-}
-
-private suspend fun launchTabAnimation(
-    alpha: Animatable<Float, *>,
-    offset: Animatable<Float, *>,
-    motion: MotionMode,
-) {
-    kotlinx.coroutines.coroutineScope {
-        launch { alpha.animateTo(1f, motionSpec(motion)) }
-        launch { offset.animateTo(0f, motionSpec(motion)) }
     }
 }
 

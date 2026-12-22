@@ -53,8 +53,9 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
         }.getOrNull()
         var aiDetection: AiDetection? = null
         if (header != null) {
-            aiDetection = detectAiSource(header) ?: detectAiSourceFromFileName(item.name)
-            scanHeader(header).forEach { traces[it.label] = it }
+            val headerDetection = detectAiSource(header)
+            aiDetection = headerDetection ?: detectAiSourceFromFileName(item.name)
+            scanHeader(header, aiDetection = headerDetection).forEach { traces[it.label] = it }
         }
 
         // 2) EXIF terstruktur (foto saja).
@@ -163,32 +164,35 @@ private val badgeCache = object : LinkedHashMap<String, BadgeFlags>(128, 0.75f, 
     override fun removeEldestEntry(eldest: Map.Entry<String, BadgeFlags>) = size > 512
 }
 
-suspend fun scanBadgeFlags(context: Context, item: MediaItem): BadgeFlags {
-    val cacheKey = "${item.key}|${item.sizeBytes}|${item.dateAddedSec}|${item.generationModified}|${item.dateModifiedSec}"
+/** Lightweight grid badges, separate from full metadata review. */
+suspend fun scanBadgeFlags(
+    context: Context, item: MediaItem, scanGps: Boolean = true, scanAi: Boolean = true,
+): BadgeFlags {
+    if (!scanGps && !scanAi) return BadgeFlags()
+    val cacheKey = "${item.key}|${item.sizeBytes}|${item.dateAddedSec}|${item.generationModified}|${item.dateModifiedSec}|$scanGps|$scanAi"
     synchronized(badgeCache) { badgeCache[cacheKey]?.let { return it } }
     val flags = withContext(Dispatchers.IO) {
+        // Another cell may have finished this revision while this scan was queued.
+        synchronized(badgeCache) { badgeCache[cacheKey] }?.let { return@withContext it }
         val header = runCatching {
             context.contentResolver.openInputStream(item.uri)?.use { input ->
                 input.readNBytesCompat(128 * 1024)
             }
-        }.getOrNull() ?: return@withContext BadgeFlags()
-        val labels = scanHeader(header).map { it.label }
-        val aiDetection = detectAiSource(header) ?: detectAiSourceFromFileName(item.name)
-        var gps = "Lokasi GPS" in labels
-        if (!gps && !item.isVideo) {
+        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@withContext null
+
+        // Do not run the full trace scanner (XMP/IPTC/AI) for two booleans.
+        // The previous badge path called detectAiSource twice per thumbnail.
+        val aiDetection = if (scanAi) detectAiSource(header) ?: detectAiSourceFromFileName(item.name) else null
+        var gps = scanGps && hasGpsHeaderMarker(header)
+        if (scanGps && !gps && !item.isVideo) {
             gps = runCatching {
                 ExifInterface(java.io.ByteArrayInputStream(header)).latLong != null
             }.getOrDefault(false)
         }
-        // Badge hanya untuk keyakinan cukup; bukti nama file saja
-        // (Rendah) tampil di detail, bukan pill grid.
+        // Filename-only evidence (Low) belongs in detail, not the grid.
         val badgeAi = aiDetection?.takeIf { it.confidence != AiConfidence.Rendah }
-        BadgeFlags(
-            gps = gps,
-            ai = badgeAi != null,
-            aiName = badgeAi?.displayName,
-        )
-    }
+        BadgeFlags(gps = gps, ai = badgeAi != null, aiName = badgeAi?.displayName)
+    } ?: return BadgeFlags() // Failed reads are not a cached "no metadata" result.
     synchronized(badgeCache) { badgeCache[cacheKey] = flags }
     return flags
 }
@@ -231,13 +235,16 @@ suspend fun scanUriTraces(context: Context, uri: Uri): List<Trace> =
         traces.values.toList()
     }
 
-internal fun scanHeader(header: ByteArray, length: Int = header.size): List<Trace> {
+internal fun scanHeader(
+    header: ByteArray,
+    length: Int = header.size,
+    aiDetection: AiDetection? = detectAiSource(header, length),
+): List<Trace> {
     // Pencarian byte ASCII case-insensitive langsung di buffer:
     // tanpa String Latin-1 + lowercase copy (2x alokasi sebesar
     // header per berkas — berat saat dashboard memindai ribuan item).
     val out = ArrayList<Trace>()
     fun has(pattern: String): Boolean = containsAsciiIgnoreCase(header, length, pattern)
-    val aiDetection = detectAiSource(header, length)
     if (aiDetection != null) {
         if (aiDetection.source == AiSource.Generic) {
             out += Trace(
@@ -261,11 +268,17 @@ internal fun scanHeader(header: ByteArray, length: Int = header.size): List<Trac
     // ("exif" + "gps" di mana pun) false-positive dari byte acak
     // data piksel terkompresi; GPS EXIF biner dideteksi terstruktur
     // lewat ExifInterface.latLong oleh pemanggil.
-    if (has("gpslatitude") || has("gpslongitude") || has("gpsposition")) {
+    if (hasGpsHeaderMarker(header, length)) {
         out += Trace("Lokasi GPS", "Penanda GPS ditemukan di metadata file")
     }
     return out
 }
+
+/** Match only explicit textual GPS fields; used by grid and full review. */
+internal fun hasGpsHeaderMarker(header: ByteArray, length: Int = header.size): Boolean =
+    containsAsciiIgnoreCase(header, length, "gpslatitude") ||
+        containsAsciiIgnoreCase(header, length, "gpslongitude") ||
+        containsAsciiIgnoreCase(header, length, "gpsposition")
 
 private fun containsAsciiIgnoreCase(
     haystack: ByteArray,

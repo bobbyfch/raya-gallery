@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.decode.BitmapFactoryDecoder
-import coil3.request.CachePolicy
 import com.limaraya.raya.data.galleryImageModel
 import com.limaraya.raya.data.rawCacheSuffix
 import coil3.request.ImageRequest
@@ -46,11 +45,18 @@ import com.limaraya.raya.data.formatDuration
  * Kunci cache memori thumbnail pada ukuran decode tertentu. Prefetch grid
  * wajib memakai kunci yang sama persis agar hasilnya benar-benar terpakai.
  */
+private val stillThumbnailDecoder = BitmapFactoryDecoder.Factory()
+
 internal fun thumbMemoryCacheKey(uri: android.net.Uri, sizePx: Int): String =
     "thumb-$sizePx-$uri"
 
+/** MediaStore can replace image data at a retained URI. Keep both visible
+ * and idle-prefetch caches aligned with the observed media revision. */
+internal fun MediaItem.thumbnailRevisionKey(): String =
+    "-rev:$generationModified:$dateModifiedSec:$sizeBytes"
+
 /**
- * Thumbnail Coil 3 lokal: cache memori, frame video, crossfade singkat.
+ * Thumbnail Coil 3 lokal: cache memori dan frame video, tampil segera.
  *
  * [sizePx] > 0 (grid/album): decode tepat sebesar sel (bucket px dari
  * pemanggil), bukan resolusi asli. Kunci cache memori menyertakan ukuran —
@@ -71,31 +77,32 @@ fun MediaThumb(
     showDurationBadge: Boolean = true,
     showFormatBadge: Boolean = false,
     sizePx: Int = 0,
-    animateGif: Boolean = true,
+    animateGif: Boolean = false,
     compactDuration: Boolean = false,
     thumbnailStackCount: Int = 0,
 ) {
     val context = LocalContext.current
     val motion = LocalMotionMode.current
-    val fadeMs = if (motion == MotionMode.Penuh) 100 else 0
-    val animate = animateGif && motion == MotionMode.Penuh
+    // Thumbnails are still by default. Only an explicit consumer can ask
+    // for animated playback; the full-size viewer has its own preference.
+    val animate = item.isAnimated && animateGif && motion == MotionMode.Penuh
     // Decoder policy is part of the memory key: an animated cached drawable
     // must never be reused when the user turns animation off.
     val animationSuffix = if (item.isAnimated) (if (animate) "-animated" else "-still") else ""
-    val request = remember(item.uri, item.rawCacheSuffix(), sizePx, item.isAnimated, animate, fadeMs) {
+    val revisionKey = item.thumbnailRevisionKey()
+    val request = remember(item.uri, revisionKey, item.rawCacheSuffix(), sizePx, item.isAnimated, animate) {
         ImageRequest.Builder(context)
             .data(item.galleryImageModel(sizePx.takeIf { it > 0 } ?: 320))
-            // Singkat saja: crossfade panjang terasa seperti lag saat
-            // scroll cepat; dari cache memori Coil melewatinya sendiri.
-            .apply { if (fadeMs > 0) crossfade(fadeMs) else crossfade(false) }
-            .diskCacheKey("thumb-${item.uri}")
+            // Do not extend the visible placeholder after decode completes.
+            .crossfade(false)
+            .diskCacheKey("thumb-${item.uri}" + revisionKey)
             .apply {
                 if (item.isAnimated) {
                     if (animate) repeatCount(-1)
-                    else decoderFactory(BitmapFactoryDecoder.Factory())
-                    // Filmstrip/collage constraints own size resolution. Don't
-                    // reuse an ambiguous auto-size animated/static cache key.
-                    if (sizePx == 0) memoryCachePolicy(CachePolicy.DISABLED)
+                    else decoderFactory(stillThumbnailDecoder)
+                    // Keep auto-sized covers/filmstrips cacheable without
+                    // confusing still and animated decoder output.
+                    if (sizePx == 0) memoryCacheKeyExtra("raya-thumb-animation", animationSuffix)
                 }
             }
             .apply {
@@ -105,7 +112,11 @@ fun MediaThumb(
                     // INEXACT mengizinkan downsample inSampleSize: decode
                     // thumbnail jauh lebih murah daripada presisi piksel.
                     precision(Precision.INEXACT)
-                    memoryCacheKey(thumbMemoryCacheKey(item.uri, sizePx) + item.rawCacheSuffix() + animationSuffix)
+                    val key = thumbMemoryCacheKey(item.uri, sizePx) + revisionKey + item.rawCacheSuffix()
+                    memoryCacheKey(key + animationSuffix)
+                    if (animate) placeholderMemoryCacheKey(key + "-still")
+                } else {
+                    memoryCacheKeyExtra("raya-thumb-revision", revisionKey)
                 }
             }
             .build()

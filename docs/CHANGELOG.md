@@ -1,5 +1,11 @@
 # Changelog
 
+## Nightly — Fast Browse
+- Every Tools tile occupies one of two columns, even when its group contains only one tool. Group labels span both columns.
+- Media thumbnails appear immediately after decode, without entrance or crossfade animations. Tab switching and scroll-aware headers no longer animate the full gallery; intentional viewer transitions and touch feedback remain.
+- Animated grid thumbnails are opt-in, and pause while scrolling or selecting. Viewer autoplay remains independent. Idle prefetch and AI/GPS badge scans are bounded; thumbnail cache keys track media revisions.
+- Gallery filtering and album/timeline projections avoid unnecessary full-list copies and inactive work; MediaStore queries support cancellation. Device-level frame timing and startup gains still require measurement.
+
 ## Nightly — Raya Fluid Motion
 - Sky/Langit joins the eight signature icons, paired light/dark; all 36 alias IDs survive upgrades. Five multicolor choices remain.
 - About keeps release notes, credit records, and licenses offline in searchable native pages. Update checks still use GitHub Releases.
