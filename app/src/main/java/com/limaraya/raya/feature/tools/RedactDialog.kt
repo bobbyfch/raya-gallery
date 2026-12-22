@@ -290,7 +290,8 @@ internal fun RedactDialog(onDismiss: () -> Unit, onSaved: () -> Unit = {}) {
                     }
                 } else {
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                        val wide = maxWidth >= 580.dp && maxWidth > maxHeight
+                        val availableHeight = maxHeight
+                        val wide = maxWidth >= 580.dp && maxWidth > availableHeight
                         if (wide) {
                             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 preview(Modifier.weight(1f).fillMaxHeight())
@@ -299,7 +300,7 @@ internal fun RedactDialog(onDismiss: () -> Unit, onSaved: () -> Unit = {}) {
                         } else {
                             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 preview(Modifier.weight(1f).fillMaxWidth())
-                                if (enabled) controls(Modifier.fillMaxWidth().heightIn(max = maxHeight * .48f)
+                                if (enabled) controls(Modifier.fillMaxWidth().heightIn(max = availableHeight * .48f)
                                     .verticalScroll(rememberScrollState()))
                             }
                         }

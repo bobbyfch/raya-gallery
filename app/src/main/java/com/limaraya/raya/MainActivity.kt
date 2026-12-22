@@ -212,7 +212,7 @@ private fun activeRouteProvider(
     provider: (Route) -> NavEntry<Route>,
 ): (Route) -> NavEntry<Route> = { route ->
     val original = provider(route)
-    NavEntry(original) {
+    NavEntry<Route>(navEntry = original) {
         CompositionLocalProvider(LocalRouteActive provides (stack.lastOrNull() == route)) {
             original.Content()
         }
