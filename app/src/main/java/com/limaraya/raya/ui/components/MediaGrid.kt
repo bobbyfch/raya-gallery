@@ -141,6 +141,7 @@ fun MediaGrid(
     returnKey: String? = null,
     onReturnConsumed: () -> Unit = {},
     stackCounts: Map<String, Int> = emptyMap(),
+    onScrollingChanged: ((Boolean) -> Unit)? = null,
     interactionEnabled: Boolean = true,
     // Distinguishes different scopes even if they contain the same ordered media.
     interactionScope: Any? = null,
@@ -187,6 +188,14 @@ fun MediaGrid(
     val currentReadyGeneration by rememberUpdatedState(readyGeneration)
     val scrubRequests = remember(readyGeneration) { Channel<Int>(Channel.CONFLATED) }
     val gridState = rememberLazyGridState()
+    val currentOnScrollingChanged by rememberUpdatedState(onScrollingChanged)
+    if (onScrollingChanged != null) LaunchedEffect(gridState) {
+        try {
+            snapshotFlow { gridState.isScrollInProgress }.collectLatest { currentOnScrollingChanged?.invoke(it) }
+        } finally {
+            currentOnScrollingChanged?.invoke(false)
+        }
+    }
     LaunchedEffect(scrubRequests) {
         if (readyGeneration == null) return@LaunchedEffect
         for (index in scrubRequests) {
@@ -485,8 +494,8 @@ private fun GridCell(
                 role = Role.Button
                 this.selected = isSelected
                 contentDescription = item.name +
-                    (if (stackCount > 1 && !selectionMode) {
-                        t(", $stackCount burst photos", ", $stackCount foto beruntun")
+                    (if (stackCount > 1) {
+                        t(", cover of $stackCount photos, selection affects cover only", ", sampul $stackCount foto, seleksi hanya sampul")
                     } else "") + when {
                         isSelected -> t(", selected", ", terpilih")
                         alreadyInCollection -> t(", already added", ", sudah ditambahkan")
@@ -555,7 +564,7 @@ private fun GridCell(
             sizePx = cellSizePx,
             animateGif = playAnimated,
             compactDuration = compactThumbnailBadges,
-            thumbnailStackCount = if (selectionMode) 0 else stackCount,
+            thumbnailStackCount = stackCount,
         )
         if (!selectionMode) {
             val flags = if (settings.badgeGps || settings.badgeAi) {

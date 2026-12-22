@@ -17,6 +17,11 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- Konversi dan kompres foto atau video, tanpa mengganti file asli.
+- Tumpuk foto mirip di Momen, pilih sampul, atau tampilkan semua jepretan.
+- Ganti nama banyak foto dan video sekaligus dengan pratinjau.
+- Buat lembar foto berformat A4 untuk dibagikan atau dicetak.
+
 - Pilih ikon Otomatis, Terang, atau Gelap. Cocok untuk launcher yang tidak mengikuti mode malam HP.
 
 - Halaman Kamu lebih rapi: enam pintasan dalam dua kolom, ikon seragam, dan koleksi lebih mudah dibuka.

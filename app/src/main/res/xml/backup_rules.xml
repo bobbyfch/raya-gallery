@@ -4,4 +4,5 @@
 <full-backup-content>
     <exclude domain="file" path="vault/" />
     <exclude domain="sharedpref" path="raya_vault.xml" />
+    <exclude domain="sharedpref" path="raya_stack_covers.xml" />
 </full-backup-content>

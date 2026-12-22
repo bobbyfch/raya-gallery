@@ -52,26 +52,32 @@ enum class ToolEntry(val group: ToolGroup) {
     PasteTone(ToolGroup.Create),
     Cleanup(ToolGroup.Optimize),
     OrganizeFolders(ToolGroup.Optimize),
-    PrivacyScan(ToolGroup.Check);
+    PrivacyScan(ToolGroup.Check),
+    ContactSheet(ToolGroup.Create),
+    BatchRename(ToolGroup.Optimize);
 
     val title: String
         get() = when (this) {
             Collage -> t("Collage", "Kolase")
-            Compress -> t("Compress photo", "Kompres foto")
+            Compress -> t("Convert & compress", "Konversi & kompres")
             PasteTone -> t("Paste tone", "Tempel tone")
             Cleanup -> t("Clean up", "Bersih-bersih")
             OrganizeFolders -> t("Organize library", "Rapikan galeri")
             PrivacyScan -> t("Privacy scan", "Cek privasi")
+            ContactSheet -> t("Contact sheet", "Lembar foto")
+            BatchRename -> t("Batch rename", "Ganti nama massal")
         }
 
     val description: String
         get() = when (this) {
             Collage -> t("Combine photos", "Susun beberapa foto")
-            Compress -> t("Save a smaller copy", "Simpan salinan lebih kecil")
+            Compress -> t("Resize or convert photos and videos", "Ubah ukuran atau format media")
             PasteTone -> t("Apply copied edits to photos", "Terapkan edit yang disalin ke foto")
             Cleanup -> t("Duplicates and large files", "Duplikat dan file besar")
             OrganizeFolders -> t("Group or merge folders", "Kelompokkan atau gabung folder")
             PrivacyScan -> t("Check GPS and AI labels", "Cek GPS dan label AI")
+            ContactSheet -> t("Print or share a photo grid", "Kisi foto untuk cetak atau berbagi")
+            BatchRename -> t("Preview and rename files", "Pratinjau dan ganti nama file")
         }
 }
 

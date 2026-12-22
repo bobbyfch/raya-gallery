@@ -179,3 +179,71 @@ private suspend fun copyOne(context: Context, target: BatchFileTarget, buffer: B
             if (!published) pending?.let { runCatching { resolver.delete(it, null, null) } }
         }
     }
+
+
+/** Request Android consent for actual rename targets; date and rename share identical URI/snapshot checks. */
+internal suspend fun requestBatchRenameWrite(context: Context, targets: List<BatchFileTarget>): PendingIntent? {
+    if (!validRenameBatch(targets)) return null
+    return requestBatchDateWrite(context, targets.map { it.item })
+}
+
+private fun validRenameBatch(targets: List<BatchFileTarget>): Boolean =
+    targets.size in 1..MAX_BATCH_FILE_ITEMS &&
+        targets.distinctBy { it.item.key }.size == targets.size &&
+        targets.all { validRenameTarget(it.item.name, it.name) } &&
+        targets.distinctBy { batchFileConflictKey(it.item.volumeName, it.item.relativePath, it.name) }.size == targets.size
+
+private fun renameTargetOccupied(context: Context, target: BatchFileTarget): Boolean {
+    val item = target.item
+    // Include photos and videos in the destination folder on the same volume.
+    // Partial-read permissions may hide other files. MediaProvider chooses a
+    // unique physical destination; never write a raw path or delete conflicts.
+    val path = item.relativePath.trimEnd('/')
+    return context.contentResolver.query(
+        MediaStore.Files.getContentUri(item.volumeName),
+        arrayOf(MediaStore.MediaColumns._ID),
+        "(${MediaStore.MediaColumns.RELATIVE_PATH} = ? COLLATE NOCASE OR ${MediaStore.MediaColumns.RELATIVE_PATH} = ? COLLATE NOCASE) AND ${MediaStore.MediaColumns.DISPLAY_NAME} = ? COLLATE NOCASE AND ${MediaStore.MediaColumns._ID} != ?",
+        arrayOf(path, "$path/", target.name, item.id.toString()), null,
+    )?.use { it.moveToFirst() } ?: true
+}
+
+/** Change only the MediaStore display name; never copy, overwrite, or delete file bytes. */
+internal suspend fun applyBatchRename(context: Context, targets: List<BatchFileTarget>): List<BatchFileOutcome> =
+    withContext(Dispatchers.IO) {
+        require(validRenameBatch(targets))
+        val occupiedOriginals = targets.mapTo(HashSet()) {
+            batchFileConflictKey(it.item.volumeName, it.item.relativePath, it.item.name)
+        }
+        targets.map { target ->
+            ensureActive()
+            val item = target.item
+            val status = try {
+                val uri = checkedUri(context, item)
+                when {
+                    uri == null -> BatchFileStatus.SourceChanged
+                    target.name == item.name -> BatchFileStatus.Unchanged
+                    batchFileConflictKey(item.volumeName, item.relativePath, target.name) in occupiedOriginals ->
+                        BatchFileStatus.Conflict
+                    renameTargetOccupied(context, target) -> BatchFileStatus.Conflict
+                    context.contentResolver.update(uri, ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, target.name)
+                    }, null, null) != 1 -> BatchFileStatus.Unverified
+                    context.contentResolver.query(uri, arrayOf(
+                        MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH,
+                        MediaStore.MediaColumns.VOLUME_NAME, MediaStore.MediaColumns.SIZE,
+                        MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.IS_TRASHED,
+                        MediaStore.MediaColumns.IS_PENDING,
+                    ), null, null, null)?.use { row ->
+                        row.moveToFirst() && row.getString(0) == target.name &&
+                            row.getString(1).orEmpty().trimEnd('/') == item.relativePath.trimEnd('/') &&
+                            row.getString(2) == item.volumeName && row.getLong(3) == item.sizeBytes &&
+                            row.getString(4).orEmpty().equals(item.mimeType, true) &&
+                            row.getInt(5) == 0 && row.getInt(6) == 0
+                    } == true -> BatchFileStatus.Changed
+                    else -> BatchFileStatus.Unverified
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { BatchFileStatus.Unverified }
+            BatchFileOutcome(item, status)
+        }
+    }

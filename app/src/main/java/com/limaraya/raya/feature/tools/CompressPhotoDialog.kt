@@ -58,6 +58,7 @@ import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.suggestedCompression
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.RayaIcon
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -66,6 +67,7 @@ fun CompressPhotoDialog(
     item: MediaItem?,
     onDismiss: () -> Unit,
     onSaved: () -> Unit = {},
+    switchToVideo: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -75,6 +77,9 @@ fun CompressPhotoDialog(
     var quality by rememberSaveable { mutableIntStateOf(82) }
     var format by rememberSaveable { mutableStateOf(PhotoCompressionFormat.Webp) }
     var running by remember { mutableStateOf(false) }
+    var job by remember { mutableStateOf<Job?>(null) }
+    var requireSmaller by rememberSaveable { mutableStateOf(true) }
+    var targetBytes by rememberSaveable { mutableStateOf<Long?>(null) }
     var result by remember { mutableStateOf<CompressionResult?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { chosen ->
         if (chosen != null) {
@@ -114,10 +119,10 @@ fun CompressPhotoDialog(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(t("Compress photo", "Kompres foto"), Modifier.weight(1f).semantics { heading() },
+                Text(t("Convert & compress", "Konversi & kompres"), Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall)
-                IconButton(enabled = !running, onClick = onDismiss) {
-                    RayaIcon(R.drawable.ic_close, t("Close", "Tutup"), Modifier.size(22.dp))
+                IconButton(onClick = { if (running) job?.cancel() else onDismiss() }) {
+                    RayaIcon(R.drawable.ic_close, if (running) t("Cancel", "Batalkan") else t("Close", "Tutup"), Modifier.size(22.dp))
                 }
             }
             Column(
@@ -125,13 +130,14 @@ fun CompressPhotoDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (switchToVideo != null) MediaCompressionTypeSwitch(false, !running, switchToVideo)
                 if (before == null) {
                     Text(
                         when {
                             item?.isVideo == true -> t("Choose a photo, not a video.", "Pilih foto, bukan video.")
                             uri != null -> t("Reading photo…", "Membaca foto…")
-                            else -> t("Save a smaller copy. The original stays unchanged.",
-                                "Simpan salinan lebih kecil tanpa mengubah foto asli.")
+                            else -> t("Make a smaller or converted copy. The original stays unchanged.",
+                                "Buat salinan lebih kecil atau ubah format. Foto asli tetap aman.")
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -164,7 +170,20 @@ fun CompressPhotoDialog(
                         }
                     }
                     if (saved == null) {
-                        if (suggestion != null && (maxEdge != suggestion.maxEdge || quality != suggestion.quality)) {
+                        CompressionOptions(t("Purpose", "Tujuan")) {
+                            FilterChip(selected = requireSmaller, onClick = {
+                                requireSmaller = true; result = null
+                            }, enabled = !running, label = { Text(t("Smaller copy", "Lebih kecil")) })
+                            FilterChip(selected = !requireSmaller, onClick = {
+                                requireSmaller = false; maxEdge = 4096; targetBytes = null; result = null
+                            }, enabled = !running, label = { Text(t("Convert format", "Ubah format")) })
+                        }
+                        if (!requireSmaller) Text(
+                            t("The converted file may be larger. Photos stay within the selected edge and an 8 MP memory cap.",
+                              "File hasil konversi bisa lebih besar. Sisi foto mengikuti batas pilihan dan maksimum 8 MP."),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (requireSmaller && suggestion != null && (maxEdge != suggestion.maxEdge || quality != suggestion.quality)) {
                             TextButton(enabled = !running, onClick = {
                                 maxEdge = suggestion.maxEdge
                                 quality = suggestion.quality
@@ -193,13 +212,27 @@ fun CompressPhotoDialog(
                                     label = { Text("$option px") })
                             }
                         }
-                        CompressionOptions(t("Quality", "Kualitas")) {
+                        if (format != PhotoCompressionFormat.Png) CompressionOptions(t("Quality", "Kualitas")) {
                             listOf(65, 82, 92).forEach { option ->
                                 FilterChip(selected = option == quality,
                                     onClick = { quality = option; result = null }, enabled = !running,
                                     label = { Text("$option%") })
                             }
                         }
+                        CompressionOptions(t("Target size (optional)", "Target ukuran (opsional)")) {
+                            listOf<Long?>(null, 512L * 1024, 1024L * 1024, 2L * 1024 * 1024).forEach { bytes ->
+                                FilterChip(selected = targetBytes == bytes, onClick = {
+                                    targetBytes = bytes; result = null
+                                }, enabled = !running, label = { Text(bytes?.let(::formatSize) ?: t("None", "Tanpa")) })
+                            }
+                        }
+                        if (targetBytes != null) Text(
+                            if (format == PhotoCompressionFormat.Png) t("PNG is lossless. Lower the edge if it misses the target.",
+                                "PNG tanpa penurunan kualitas. Kecilkan sisi jika target belum tercapai.")
+                            else t("Quality may be lowered to reach the target. If it cannot, no copy is saved.",
+                                "Kualitas dapat diturunkan untuk mencapai target. Jika gagal, salinan tidak disimpan."),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
                 if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -219,6 +252,10 @@ fun CompressPhotoDialog(
                         t("${formatSize(outcome.outputBytes)} wasn't smaller. Try a lower size or quality.",
                             "${formatSize(outcome.outputBytes)} tidak lebih kecil. Turunkan ukuran atau kualitas."),
                     )
+                    is CompressionResult.TargetMissed -> CompressionOutcome(
+                        t("Target not reached", "Target belum tercapai"),
+                        formatSize(outcome.outputBytes) + " · " + t("No copy saved. Reduce the edge or raise the target.", "Salinan tidak disimpan. Kecilkan sisi atau naikkan target."),
+                    )
                     CompressionResult.Unsupported -> CompressionOutcome(
                         t("Couldn't compress", "Tidak bisa dikompres"),
                         t("This format or animation isn't supported.", "Format atau animasi ini tidak didukung."),
@@ -236,13 +273,14 @@ fun CompressPhotoDialog(
                 if (before != null && saved == null && !running && result == null) {
                     Text(
                         t("Original stays unchanged. Actual size appears after encoding.",
-                            "Foto asli tidak diubah. Ukuran hasil diketahui setelah kompresi."),
+                            "Foto asli tidak diubah. Ukuran hasil diketahui setelah diproses."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
             when {
+                running -> TextButton(onClick = { job?.cancel() }, modifier = Modifier.fillMaxWidth()) { Text(t("Cancel", "Batalkan")) }
                 saved != null -> Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -258,9 +296,9 @@ fun CompressPhotoDialog(
                     onClick = {
                         running = true
                         result = null
-                        scope.launch {
+                        job = scope.launch {
                             try {
-                                val output = PhotoCompression.save(context, before, maxEdge, quality, format)
+                                val output = PhotoCompression.save(context, before, maxEdge, quality, format, requireSmaller, targetBytes)
                                 result = output
                                 if (output is CompressionResult.Saved) onSaved()
                             } finally {
@@ -279,7 +317,7 @@ fun CompressPhotoDialog(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CompressionOptions(title: String, content: @Composable () -> Unit) {
+internal fun CompressionOptions(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
@@ -287,7 +325,7 @@ private fun CompressionOptions(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun CompressionOutcome(title: String, detail: String) {
+internal fun CompressionOutcome(title: String, detail: String) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
         .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {

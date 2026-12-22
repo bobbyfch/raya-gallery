@@ -119,7 +119,7 @@ private suspend fun transformVideo(
     }
 }
 
-private suspend fun publishVideo(context: Context, staged: File): VideoEditResult =
+internal suspend fun publishVideo(context: Context, staged: File, namePrefix: String = "raya-video"): VideoEditResult =
     withContext(Dispatchers.IO) {
         if (staged.length() <= 0) return@withContext VideoEditResult.SaveFailed
         val resolver = context.contentResolver
@@ -127,7 +127,7 @@ private suspend fun publishVideo(context: Context, staged: File): VideoEditResul
         var published = false
         try {
             val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, "raya-video-${UUID.randomUUID().toString().take(8)}.mp4")
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "${namePrefix}-${UUID.randomUUID().toString().take(8)}.mp4")
                 put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
                 put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Raya")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)

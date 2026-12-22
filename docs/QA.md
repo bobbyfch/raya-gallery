@@ -157,3 +157,10 @@ Check Nightly with an older officially signed build and with the current build. 
 - Select photos on Timeline, album detail, Search, Favorites, and Cleanup. The selection bar touches the bottom safe area without a gap or glass. Tap More and scroll to the last action on a 320dp phone and in landscape. Back/outside touch only dismisses the menu. Destructive actions remain labelled and open their expected confirmation.
 - In forced Light, open a tall photo and a letterboxed video: fitted background is white. Pinch photo in, pan, and pinch out; only the fitted state returns to white. Tap to enter and exit fullscreen and verify nav icon contrast. Recheck Dark and AMOLED, rotate with the filmstrip hidden, then Back to the original thumbnail.
 - Compare fast fling and entry/exit on a 10,000-item library before/after on device. There should be no backdrop capture or blur on any bar; code removal alone is not an FPS measurement.
+
+
+### Media tools — Nightly
+- Convert & compress: JPG/PNG/WebP, MP4/H.264 or HEVC when encoder available; test a target size, cancellation, low disk, invalid URI, transparency, rotation, and preserved originals. See [compression QA](MEDIA-COMPRESSION.md).
+- Batch rename: 1–100 visible files; preview all patterns, confirm Android consent, test denial, stale source, case-insensitive conflicts, identical file names in separate folders, and partial success. Only rename, never overwrite.
+- Contact sheet: 1–24 photos, 2–4 columns, A4 portrait/landscape JPEG, optional captions, preview/export match, denied URI and cancellation. Test large and rotated photos, and open/share result. A4 proportion is not a physical print proof.
+- Moments: optional Stack similar shots, newest-relative 14-day window and 192 candidate cap; compare on/off, choose cover, expand/unstack in view, selection cover-only until expanded; no file moves or deletions. Verify fast scroll remains responsive with 10,000+ items.

@@ -1,0 +1,277 @@
+package com.limaraya.raya.feature.tools
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.limaraya.raya.R
+import com.limaraya.raya.data.formatSize
+import com.limaraya.raya.data.t
+import com.limaraya.raya.feature.video.VideoCompressionCodec
+import com.limaraya.raya.feature.video.VideoCompressionResult
+import com.limaraya.raya.feature.video.VideoCompressionSource
+import com.limaraya.raya.feature.video.availableVideoCompressionCodecs
+import com.limaraya.raya.feature.video.describeVideoCompression
+import com.limaraya.raya.feature.video.planVideoCompression
+import com.limaraya.raya.feature.video.saveVideoCompression
+import com.limaraya.raya.ui.components.RayaIcon
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+/** One Tools tile, two media workflows. Viewer photo compression remains directly accessible. */
+@Composable
+internal fun CompressMediaDialog(onDismiss: () -> Unit, onSaved: () -> Unit = {}) {
+    var video by rememberSaveable { mutableStateOf(false) }
+    if (video) CompressVideoDialog(onDismiss, onSaved, switchToPhoto = { video = false })
+    else CompressPhotoDialog(item = null, onDismiss = onDismiss, onSaved = onSaved, switchToVideo = { video = true })
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun MediaCompressionTypeSwitch(video: Boolean, enabled: Boolean, switchType: () -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = !video, enabled = enabled, onClick = { if (video) switchType() },
+            label = { Text(t("Photo", "Foto")) })
+        FilterChip(selected = video, enabled = enabled, onClick = { if (!video) switchType() },
+            label = { Text(t("Video", "Video")) })
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CompressVideoDialog(
+    onDismiss: () -> Unit,
+    onSaved: () -> Unit = {},
+    switchToPhoto: (() -> Unit)? = null,
+    initialUri: Uri? = null,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var uri by rememberSaveable(initialUri) { mutableStateOf(initialUri) }
+    var source by remember { mutableStateOf<VideoCompressionSource?>(null) }
+    var reading by remember { mutableStateOf(false) }
+    var codecs by remember { mutableStateOf<List<VideoCompressionCodec>?>(null) }
+    var codec by rememberSaveable { mutableStateOf(VideoCompressionCodec.Avc) }
+    var shortSide by rememberSaveable { mutableIntStateOf(720) }
+    var targetBytes by rememberSaveable { mutableStateOf<Long?>(null) }
+    var requireSmaller by rememberSaveable { mutableStateOf(true) }
+    var running by remember { mutableStateOf(false) }
+    var job by remember { mutableStateOf<Job?>(null) }
+    var result by remember { mutableStateOf<VideoCompressionResult?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { selected ->
+        if (selected != null) {
+            if (uri != selected) source = null
+            uri = selected
+            result = null
+        }
+    }
+    fun chooseVideo() {
+        runCatching {
+            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+        }.onFailure { result = VideoCompressionResult.Unavailable }
+    }
+    LaunchedEffect(Unit) {
+        val available = availableVideoCompressionCodecs()
+        codecs = available
+        if (codec !in available) available.firstOrNull()?.let { codec = it }
+    }
+    LaunchedEffect(uri) {
+        val selected = uri
+        reading = selected != null
+        source = null
+        try {
+            if (selected != null) source = describeVideoCompression(context, selected)
+        } finally {
+            reading = false
+        }
+    }
+    val before = source
+    val plan = before?.let {
+        planVideoCompression(it.width, it.height, it.durationMs, it.size,
+            shortSide, codec, targetBytes, requireSmaller, it.hasAudio)
+    }
+    val saved = result as? VideoCompressionResult.Saved
+    ModalBottomSheet(
+        onDismissRequest = { if (!running) onDismiss() },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+        sheetGesturesEnabled = !running,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !running),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(t("Convert & compress", "Konversi & kompres"),
+                    Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                IconButton(onClick = { if (running) job?.cancel() else onDismiss() }) {
+                    RayaIcon(R.drawable.ic_close, if (running) t("Cancel", "Batalkan") else t("Close", "Tutup"), Modifier.size(22.dp))
+                }
+            }
+            Column(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (switchToPhoto != null) MediaCompressionTypeSwitch(true, !running, switchToPhoto)
+                if (before == null) {
+                    Text(when {
+                        reading -> t("Reading video…", "Membaca video…")
+                        uri != null -> t("Can't read this video. Check access or choose another.", "Video tidak terbaca. Cek akses atau pilih yang lain.")
+                        else -> t("Keep the original and export an MP4 copy on this device.", "Video asli tetap aman. Ekspor salinan MP4 di perangkat ini.")
+                    }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(before.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                            val size = before.size?.let(::formatSize) ?: t("Size unknown", "Ukuran tidak diketahui")
+                            Text(size + " · " + before.width + " × " + before.height + " · " + videoDurationLabel(before.durationMs),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (saved == null) TextButton(enabled = !running, onClick = ::chooseVideo) { Text(t("Change", "Ganti")) }
+                    }
+                    if (saved == null) {
+                        CompressionOptions(t("Purpose", "Tujuan")) {
+                            FilterChip(selected = requireSmaller, enabled = !running, onClick = {
+                                requireSmaller = true; result = null
+                            }, label = { Text(t("Smaller copy", "Lebih kecil")) })
+                            FilterChip(selected = !requireSmaller, enabled = !running, onClick = {
+                                requireSmaller = false; result = null
+                            }, label = { Text(t("Convert format", "Ubah format")) })
+                        }
+                        CompressionOptions(t("MP4 codec", "Codec MP4")) {
+                            VideoCompressionCodec.entries.forEach { option ->
+                                FilterChip(selected = codec == option, enabled = !running && codecs?.contains(option) == true,
+                                    onClick = { codec = option; result = null }, label = { Text(option.label) })
+                            }
+                        }
+                        Text(when {
+                            codecs == null -> t("Checking encoders…", "Memeriksa encoder…")
+                            codecs?.isEmpty() == true -> t("No compatible video encoder found.", "Encoder video kompatibel tidak ditemukan.")
+                            else -> t("H.264 is widely compatible. H.265 may be smaller; the actual codec depends on your device.",
+                                "H.264 lebih kompatibel. H.265 bisa lebih kecil; codec hasil bergantung pada perangkat.")
+                        }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        CompressionOptions(t("Maximum short side", "Sisi pendek maksimum")) {
+                            listOf(480, 720, 1080).forEach { option ->
+                                FilterChip(selected = option == shortSide, enabled = !running,
+                                    onClick = { shortSide = option; result = null }, label = { Text(option.toString() + "p") })
+                            }
+                        }
+                        CompressionOptions(t("Approximate target size", "Perkiraan target ukuran")) {
+                            listOf<Long?>(null, 10L * 1024 * 1024, 25L * 1024 * 1024, 50L * 1024 * 1024).forEach { option ->
+                                FilterChip(selected = targetBytes == option, enabled = !running,
+                                    onClick = { targetBytes = option; result = null },
+                                    label = { Text(option?.let(::formatSize) ?: t("Auto", "Otomatis")) })
+                            }
+                        }
+                        if (plan != null) {
+                            val estimate = formatSize(plan.estimatedBytes)
+                            val target = targetBytes
+                            CompressionOutcome(t("Estimate · " + estimate, "Perkiraan · " + estimate),
+                                if (target != null && plan.estimatedBytes > target)
+                                    t("This target is too small for the minimum bitrate at this duration. Raise the target.",
+                                        "Target terlalu kecil untuk durasi dan bitrate minimum. Naikkan target.")
+                                else t("The actual size may vary. No upscaling. Audio is retained; HDR support depends on device.",
+                                    "Ukuran hasil dapat berbeda. Tidak memperbesar resolusi. Audio tetap ada; dukungan HDR bergantung perangkat."))
+                        }
+                    }
+                }
+                if (running) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(t("Encoding locally… You can cancel.", "Memproses di perangkat… Bisa dibatalkan."),
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                when (val done = result) {
+                    is VideoCompressionResult.Saved -> {
+                        val target = targetBytes
+                        val targetMiss = target != null && done.bytes > target
+                        CompressionOutcome("MP4 · " + done.codec.label + " · " + formatSize(done.bytes),
+                            if (targetMiss) t("Saved above target · Movies/Raya · Original unchanged.",
+                                "Tersimpan melebihi target · Movies/Raya · Asli tetap aman.")
+                            else t("Saved · Movies/Raya · Original unchanged.", "Tersimpan · Movies/Raya · Asli tetap aman."))
+                    }
+                    is VideoCompressionResult.NotSmaller -> CompressionOutcome(
+                        t("No copy saved", "Tidak ada salinan"),
+                        formatSize(done.outputBytes) + " · " + t("Not smaller. Try a lower resolution or target.",
+                            "Tidak lebih kecil. Coba resolusi atau target lebih rendah."))
+                    VideoCompressionResult.Unavailable -> CompressionOutcome(t("Video unavailable", "Video tidak tersedia"),
+                        t("Choose it again or check access.", "Pilih lagi atau cek akses."))
+                    VideoCompressionResult.Unsupported -> CompressionOutcome(t("Couldn't encode", "Gagal memproses"),
+                        t("Try H.264 or a lower resolution. This input or codec may be unsupported.", "Coba H.264 atau resolusi lebih kecil. Format atau codec mungkin tidak didukung."))
+                    VideoCompressionResult.SaveFailed -> CompressionOutcome(t("Couldn't save", "Gagal menyimpan"),
+                        t("Check free storage.", "Cek ruang penyimpanan."))
+                    null -> Unit
+                }
+            }
+            when {
+                running -> TextButton(onClick = { job?.cancel() }, modifier = Modifier.fillMaxWidth()) { Text(t("Cancel", "Batalkan")) }
+                saved != null -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    TextButton(onClick = onDismiss) { Text(t("Done", "Selesai")) }
+                    Button(onClick = { openSavedMedia(context, saved.uri, "video/mp4") }) {
+                        Text(t("Open copy", "Buka salinan"))
+                    }
+                }
+                before != null && plan != null -> Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = codecs?.contains(codec) == true,
+                    onClick = {
+                        result = null
+                        running = true
+                        job = scope.launch {
+                            try {
+                                val output = saveVideoCompression(context.applicationContext, before, plan, codec, requireSmaller)
+                                result = output
+                                if (output is VideoCompressionResult.Saved) onSaved()
+                            } finally {
+                                running = false
+                            }
+                        }
+                    },
+                ) { Text(t("Save copy", "Simpan salinan")) }
+                else -> Button(onClick = ::chooseVideo, modifier = Modifier.fillMaxWidth(), enabled = !reading) {
+                    Text(t("Choose video", "Pilih video"))
+                }
+            }
+        }
+    }
+}
+
+private fun videoDurationLabel(ms: Long): String {
+    val seconds = ms / 1000
+    val minutes = seconds / 60
+    return minutes.toString() + ":" + (seconds % 60).toString().padStart(2, '0')
+}

@@ -60,6 +60,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,6 +68,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,12 +77,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.TimelineScope
 import com.limaraya.raya.data.BurstFrame
 import com.limaraya.raya.data.findBurstStacks
+import com.limaraya.raya.data.findSimilarPhotoStacks
+import com.limaraya.raya.data.similarStackCandidates
+import com.limaraya.raya.data.cachedStackSignature
+import com.limaraya.raya.data.PhotoSignature
+import com.limaraya.raya.data.STACK_SCAN_LIMIT
 import com.limaraya.raya.data.MediaFilter
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.SortMode
@@ -103,8 +111,15 @@ import com.limaraya.raya.ui.components.rememberGalleryDeletion
 import java.time.ZoneId
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+
+private data class TimelineStackPlan(
+    val epoch: Any,
+    val frames: List<BurstFrame>,
+    val bursts: List<IntRange>,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -143,27 +158,50 @@ fun TimelineScreen(
     var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
     var sortMenu by remember { mutableStateOf(false) }
     var openStack by remember { mutableStateOf<PresentationSnapshot<String>?>(null) }
-
+    var timelineScrolling by remember { mutableStateOf(false) }
     val dateSorted = prefs.sortMode == SortMode.TanggalBaru || prefs.sortMode == SortMode.TanggalLama
     val effectiveGroup = galleryDateGrouping(dateSorted, prefs.timelineGrouping, prefs.settings.dateHeader,
         prefs.columns, prefs.settings.groupByMonthPinchOut)
     androidx.compose.runtime.LaunchedEffect(filter) {
         if (filter == MediaFilter.Favorit) vm.setFilter(MediaFilter.Semua)
     }
-    val burstEnabled = prefs.settings.stackBursts && dateSorted &&
-        filter in listOf(MediaFilter.Semua, MediaFilter.Foto)
+    val stackingAvailable = dateSorted && filter in listOf(MediaFilter.Semua, MediaFilter.Foto)
+    val burstEnabled = prefs.settings.stackBursts && stackingAvailable
+    val similarEnabled = prefs.settings.stackSimilarPhotos && stackingAvailable
+    val context = LocalContext.current.applicationContext
+    val coverPrefs = remember(context, burstEnabled, similarEnabled) {
+        if (burstEnabled || similarEnabled) context.getSharedPreferences("raya_stack_covers", 0) else null
+    }
+    var coverOverrides by remember(coverPrefs) {
+        mutableStateOf(coverPrefs?.all.orEmpty().mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap())
+    }
+    fun setCover(stack: List<MediaItem>, frame: MediaItem) {
+        val id = stack.minOf { it.key }
+        if (stack.none { it.key == frame.key }) return
+        val next = (coverOverrides.filterKeys { it != id }.toList().takeLast(127) + (id to frame.key)).toMap()
+        val editor = coverPrefs?.edit()?.clear() ?: return
+        next.forEach { (k, v) -> editor.putString(k, v) }
+        editor.apply()
+        coverOverrides = next
+    }
+
     val zone = ZoneId.systemDefault()
-    val stackEpoch = remember(items, burstEnabled, effectiveGroup, zone) { Any() }
-    val stackSnapshot by produceState<Pair<Any, List<List<MediaItem>>>?>(null, stackEpoch) {
-        value = stackEpoch to if (burstEnabled) withContext(Dispatchers.Default) {
+    val stackEpoch = remember(items, burstEnabled, similarEnabled, effectiveGroup, zone) { Any() }
+    var manuallyExpanded by remember(stackEpoch) { mutableStateOf<Set<String>>(emptySet()) }
+    androidx.compose.runtime.LaunchedEffect(stackEpoch) {
+        openStack = null
+        if (!similarEnabled) timelineScrolling = false
+    }
+    val stackPlan by produceState<TimelineStackPlan?>(null, stackEpoch) {
+        value = if (burstEnabled || similarEnabled) withContext(Dispatchers.Default) {
             val frames = items.mapIndexed { index, item ->
                 if (index % 256 == 0) coroutineContext.ensureActive()
                 BurstFrame(
                     name = item.name,
                     folder = if (item.relativePath.isNotBlank()) {
-                        "${item.bucketId}:${item.relativePath}"
+                        "${item.volumeName}:${item.bucketId}:${item.relativePath}"
                     } else if (item.bucketId != 0L) {
-                        item.bucketId.toString()
+                        "${item.volumeName}:${item.bucketId}"
                     } else "",
                     sortTimeMs = item.sortTimeMs,
                     capturedMs = item.dateTakenMs,
@@ -174,25 +212,57 @@ fun TimelineScreen(
                     isPhoto = !item.isVideo && !item.isScreenshot && !item.isAnimated && !item.trashed,
                 )
             }
-            findBurstStacks(frames).map { range -> items.subList(range.first, range.last + 1) }
-        } else emptyList()
+            TimelineStackPlan(stackEpoch, frames, if (burstEnabled) findBurstStacks(frames) else emptyList())
+        } else TimelineStackPlan(stackEpoch, emptyList(), emptyList())
     }
-    val stacks = stackSnapshot?.takeIf { it.first === stackEpoch }?.second.orEmpty()
-    val stackLookup = remember(stacks) {
-        stacks.associateBy { it.first().key }
+    val plan = stackPlan?.takeIf { it.epoch === stackEpoch }
+    // The optional thumbnail scan is deliberately separate from the normal browse path.
+    // One small thumbnail at a time; no full-library decode or new dependency.
+    val visualSnapshot by produceState<Pair<Any, List<IntRange>>?>(null, stackEpoch, plan, sourceReady) {
+        value = if (similarEnabled && sourceReady && plan != null) withContext(Dispatchers.Default) {
+            val candidates = similarStackCandidates(plan.frames, plan.bursts)
+            val signatures = mutableMapOf<Int, PhotoSignature>()
+            for (index in candidates) {
+                coroutineContext.ensureActive()
+                // Let the existing visible-thumbnail path win during scrolling and selection.
+                snapshotFlow { !timelineScrolling && selected.isEmpty() && openStack == null }.first { it }
+                val item = items[index]
+                if (item.rawFormat == null && !item.needsExternalDecoder) {
+                    cachedStackSignature(context.contentResolver, item)?.let { signatures[index] = it }
+                }
+            }
+            stackEpoch to findSimilarPhotoStacks(plan.frames, signatures)
+        } else null
     }
-    val coverForHidden = remember(stacks) {
+    var appliedVisual by remember(stackEpoch) { mutableStateOf<List<IntRange>>(emptyList()) }
+    androidx.compose.runtime.LaunchedEffect(visualSnapshot, stackEpoch, timelineScrolling, selected.isEmpty(), openStack, sortMenu, shareItems) {
+        // Defer any projection change until scrolling, dialog and selection have ended.
+        if (!timelineScrolling && selected.isEmpty() && openStack == null && !sortMenu && shareItems == null) {
+            visualSnapshot?.takeIf { it.first === stackEpoch }?.let { appliedVisual = it.second }
+        }
+    }
+    val scanningSimilar = similarEnabled && sourceReady && visualSnapshot?.first !== stackEpoch
+    val stacks = remember(items, plan, appliedVisual) {
+        (plan?.bursts.orEmpty() + appliedVisual).sortedBy { it.first }
+            .map { range -> items.subList(range.first, range.last + 1) }
+    }
+    val stackLookup = remember(stacks, coverOverrides) {
+        stacks.associateBy { stack ->
+            val preferred = coverOverrides[stack.minOf { it.key }]
+            stack.firstOrNull { it.key == preferred }?.key ?: stack.first().key
+        }
+    }
+    val coverForHidden = remember(stackLookup) {
         buildMap {
-            stacks.forEach { stack ->
-                val cover = stack.first().key
-                for (index in 1..stack.lastIndex) put(stack[index].key, cover)
+            stackLookup.forEach { (cover, stack) ->
+                stack.forEach { frame -> if (frame.key != cover) put(frame.key, cover) }
             }
         }
     }
     // Never hide a photo already marked before stacking (e.g. when a
     // MediaStore refresh adds another shot at the start of a sequence).
-    val exposed = remember(selected, coverForHidden) {
-        if (selected.isEmpty()) emptySet() else selected.mapNotNullTo(mutableSetOf(), coverForHidden::get)
+    val exposed = remember(selected, coverForHidden, manuallyExpanded) {
+        manuallyExpanded + selected.mapNotNull(coverForHidden::get)
     }
     val collapsedStacks = remember(stackLookup, exposed) { stackLookup.filterKeys { it !in exposed } }
     val collapsedCounts = remember(collapsedStacks) { collapsedStacks.mapValues { it.value.size } }
@@ -202,8 +272,12 @@ fun TimelineScreen(
             cover == null || cover in exposed
         }
     }
-    val interactionsReady = sourceReady && (!burstEnabled || stackSnapshot?.first === stackEpoch)
-    val presentation = remember(prepared, scope, stackEpoch) { Any() }
+    val interactionsReady = sourceReady && (!burstEnabled || plan != null)
+    val presentation = remember(prepared, scope, stackEpoch, stacks, coverOverrides, exposed) { Any() }
+    androidx.compose.runtime.LaunchedEffect(presentation) {
+        if (openStack?.currentFor(presentation) == null) openStack = null
+        if (shareItems?.currentFor(presentation) == null) shareItems = null
+    }
     val returnKey = vm.pendingReturnKey?.takeIf { interactionsReady }
         ?.let { key -> coverForHidden[key]?.takeUnless { it in exposed } ?: key }
 
@@ -267,7 +341,7 @@ fun TimelineScreen(
             },
             SelectionAction(
                 SelectionActionId.PilihSemua, R.drawable.ic_done_all,
-                t("Select all", "Pilih semua"),
+                if (collapsedCounts.isNotEmpty()) t("Select visible", "Pilih yang tampil") else t("Select all", "Pilih semua"),
             ) { currentItems()?.let(vm::selectAll) },
             SelectionAction(
                 SelectionActionId.Slideshow, R.drawable.ic_slideshow,
@@ -356,6 +430,7 @@ fun TimelineScreen(
                     returnKey = returnKey,
                     onReturnConsumed = { vm.pendingReturnKey = null },
                     stackCounts = collapsedCounts,
+                    onScrollingChanged = if (similarEnabled) ({ scrolling: Boolean -> timelineScrolling = scrolling }) else null,
                     contentPadding = PaddingValues(
                         start = 2.dp, end = 2.dp, top = topGap, bottom = bottomInset,
                     ),
@@ -444,6 +519,11 @@ fun TimelineScreen(
                 sort = prefs.sortMode,
                 group = effectiveGroup,
                 stackBursts = prefs.settings.stackBursts,
+                stackSimilar = prefs.settings.stackSimilarPhotos,
+                stackingAvailable = stackingAvailable,
+                scanningSimilar = scanningSimilar,
+                hasExpandedStacks = manuallyExpanded.isNotEmpty(),
+                onCollapseStacks = { manuallyExpanded = emptySet() },
                 onSort = vm::setSortMode,
                 onGroup = { group ->
                     if (group != TimelineGrouping.None && !dateSorted) vm.setSortMode(SortMode.TanggalBaru)
@@ -453,6 +533,7 @@ fun TimelineScreen(
                     vm.setTimelineGrouping(group)
                 },
                 onStack = { enabled -> vm.updateSettings { it.copy(stackBursts = enabled) } },
+                onSimilar = { enabled -> vm.updateSettings { it.copy(stackSimilarPhotos = enabled) } },
                 onDismiss = { sortMenu = false },
             )
         }
@@ -461,7 +542,18 @@ fun TimelineScreen(
     openStack?.currentFor(presentation)?.let { key ->
         val stack = collapsedStacks[key]
         if (interactionsReady && stack != null) {
-            BurstStackDialog(stack, onDismiss = { openStack = null }) { chosen ->
+            PhotoStackDialog(
+                stack, coverKey = key,
+                onDismiss = { openStack = null },
+                onExpand = {
+                    if (currentItems() != null) manuallyExpanded = manuallyExpanded + key
+                    openStack = null
+                },
+                onCover = { frame ->
+                    if (currentItems() != null) setCover(stack, frame)
+                    openStack = null
+                },
+            ) { chosen ->
                 openStack = null
                 if (currentItems() != null) onOpenViewer(stack, chosen)
             }
@@ -480,36 +572,55 @@ fun TimelineScreen(
 }
 
 @Composable
-private fun BurstStackDialog(
+private fun PhotoStackDialog(
     stack: List<MediaItem>,
+    coverKey: String,
     onDismiss: () -> Unit,
+    onExpand: () -> Unit,
+    onCover: (MediaItem) -> Unit,
     onOpen: (MediaItem) -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(t("Burst photos", "Foto beruntun")) },
+        title = { Text(t("${stack.size} photos in stack", "${stack.size} foto dalam tumpukan")) },
         confirmButton = { TextButton(onClick = onDismiss) { Text(t("Done", "Selesai")) } },
+        dismissButton = { TextButton(onClick = onExpand) { Text(t("Expand in Moments", "Buka di Momen")) } },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    t("Choose a photo to view or favorite.", "Pilih foto untuk dilihat atau difavoritkan."),
+                    t("Open a photo or pick the stack cover. Selection affects only visible photos.",
+                        "Buka foto atau pilih sampul. Seleksi hanya berlaku pada foto yang tampil."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(72.dp),
-                    modifier = Modifier.fillMaxWidth().height(if (stack.size <= 3) 90.dp else 220.dp),
+                    columns = GridCells.Adaptive(96.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 290.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     items(stack, key = { it.key }) { frame ->
-                        MediaThumb(
-                            frame,
-                            Modifier.aspectRatio(1f).clip(RoundedCornerShape(8.dp))
-                                .clickable(onClickLabel = t("Open photo", "Buka foto")) { onOpen(frame) },
-                            contentDescription = frame.name,
-                            animateGif = false,
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            MediaThumb(
+                                frame,
+                                Modifier.aspectRatio(1f).clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClickLabel = t("Open photo", "Buka foto")) { onOpen(frame) },
+                                contentDescription = frame.name,
+                                animateGif = false,
+                            )
+                            Row(
+                                Modifier.fillMaxWidth().selectable(
+                                    selected = frame.key == coverKey,
+                                    role = Role.RadioButton,
+                                    onClick = { onCover(frame) },
+                                ).semantics { contentDescription = t("Cover: ${frame.name}", "Sampul: ${frame.name}") }.heightIn(min = 48.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = frame.key == coverKey, onClick = null)
+                                Text(t("Cover", "Sampul"), style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
             }
@@ -522,8 +633,10 @@ private fun BurstStackDialog(
 @Composable
 private fun TimelineOptions(
     sort: SortMode, group: TimelineGrouping, stackBursts: Boolean,
+    stackSimilar: Boolean, stackingAvailable: Boolean, scanningSimilar: Boolean,
+    hasExpandedStacks: Boolean, onCollapseStacks: () -> Unit,
     onSort: (SortMode) -> Unit, onGroup: (TimelineGrouping) -> Unit,
-    onStack: (Boolean) -> Unit, onDismiss: () -> Unit,
+    onStack: (Boolean) -> Unit, onSimilar: (Boolean) -> Unit, onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -557,6 +670,33 @@ private fun TimelineOptions(
                     style = MaterialTheme.typography.bodyMedium)
                 Switch(checked = stackBursts, onCheckedChange = onStack,
                     modifier = Modifier.semantics { contentDescription = t("Stack burst photos", "Tumpuk foto beruntun") })
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(t("Stack similar shots", "Tumpuk foto mirip"), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        t("Recent shots taken together · up to $STACK_SCAN_LIMIT photos, on device",
+                            "Jepretan berdekatan terbaru · hingga $STACK_SCAN_LIMIT foto, di perangkat"),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = stackSimilar, onCheckedChange = onSimilar,
+                    modifier = Modifier.semantics { contentDescription = t("Stack similar shots", "Tumpuk foto mirip") })
+            }
+            if ((stackBursts || stackSimilar) && !stackingAvailable) {
+                Text(t("Stacks appear in Moments when sorted by date.", "Tumpukan tampil di Momen saat diurutkan menurut tanggal."),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (scanningSimilar) {
+                Text(t("Finding similar shots…", "Mencari foto mirip…"), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (hasExpandedStacks) TextButton(onClick = onCollapseStacks) {
+                Text(t("Collapse expanded stacks", "Tutup kembali tumpukan"))
+            }
+            if (stackBursts || stackSimilar) {
+                Text(t("Tap a stack to see all photos. Selection affects only visible photos.", "Ketuk tumpukan untuk melihat semua foto. Seleksi hanya foto yang tampil."),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
         }

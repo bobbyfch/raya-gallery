@@ -41,6 +41,13 @@ internal fun compressionDimensions(
 internal enum class PhotoCompressionFormat(val label: String, val extension: String, val mimeType: String) {
     Webp("WebP", "webp", "image/webp"),
     Jpeg("JPEG", "jpg", "image/jpeg"),
+    Png("PNG", "png", "image/png"),
+}
+
+/** Target retries are bounded and never claim exact size; lossless PNG has one pass. */
+internal fun photoQualityAttempts(quality: Int, format: PhotoCompressionFormat, targetBytes: Long?): List<Int> {
+    if (targetBytes == null || format == PhotoCompressionFormat.Png) return listOf(quality)
+    return generateSequence(quality) { previous -> if (previous <= 30) null else (previous - 15).coerceAtLeast(30) }.toList()
 }
 
 internal data class CompressionSource(val uri: Uri, val displayName: String, val size: Long?)
@@ -48,6 +55,7 @@ internal data class CompressionSource(val uri: Uri, val displayName: String, val
 internal sealed interface CompressionResult {
     data class Saved(val uri: Uri, val sourceBytes: Long?, val outputBytes: Long) : CompressionResult
     data class NotSmaller(val sourceBytes: Long, val outputBytes: Long) : CompressionResult
+    data class TargetMissed(val targetBytes: Long, val outputBytes: Long) : CompressionResult
     data object Unsupported : CompressionResult
     data object Unavailable : CompressionResult
     data object SaveFailed : CompressionResult
@@ -90,8 +98,10 @@ internal object PhotoCompression {
         maxEdge: Int,
         quality: Int,
         format: PhotoCompressionFormat = PhotoCompressionFormat.Webp,
+        requireSmaller: Boolean = true,
+        targetBytes: Long? = null,
     ): CompressionResult = withContext(Dispatchers.IO) {
-        if (source.uri.scheme != "content" || quality !in 1..100 || maxEdge !in 1..4096) {
+        if (source.uri.scheme != "content" || quality !in 1..100 || maxEdge !in 1..4096 || (targetBytes != null && targetBytes <= 0)) {
             return@withContext CompressionResult.Unsupported
         }
         val resolver = context.contentResolver
@@ -124,27 +134,35 @@ internal object PhotoCompression {
             staged = temp
             val encoder = when (format) {
                 PhotoCompressionFormat.Webp -> Bitmap.CompressFormat.WEBP_LOSSY
+                PhotoCompressionFormat.Png -> Bitmap.CompressFormat.PNG
                 PhotoCompressionFormat.Jpeg -> {
                     // JPEG needs a solid background. Reuse the bounded decoded bitmap.
                     if (bitmap.hasAlpha()) Canvas(bitmap).drawColor(Color.WHITE, PorterDuff.Mode.DST_OVER)
                     Bitmap.CompressFormat.JPEG
                 }
             }
-            val encoded = temp.outputStream().buffered().use { output ->
-                bitmap.compress(encoder, quality, output)
+            var outputBytes = 0L
+            for (attempt in photoQualityAttempts(quality, format, targetBytes)) {
+                ensureActive()
+                val encoded = temp.outputStream().buffered().use { output ->
+                    bitmap.compress(encoder, attempt, output)
+                }
+                ensureActive()
+                outputBytes = temp.length()
+                if (!encoded || outputBytes <= 0) return@withContext CompressionResult.SaveFailed
+                if (targetBytes == null || outputBytes <= targetBytes) break
             }
-            ensureActive()
-            val outputBytes = temp.length()
-            if (!encoded || outputBytes <= 0) return@withContext CompressionResult.SaveFailed
+            if (targetBytes != null && outputBytes > targetBytes)
+                return@withContext CompressionResult.TargetMissed(targetBytes, outputBytes)
             val originalBytes = source.size
-            if (originalBytes != null && outputBytes >= originalBytes) {
+            if (requireSmaller && originalBytes != null && outputBytes >= originalBytes) {
                 return@withContext CompressionResult.NotSmaller(originalBytes, outputBytes)
             }
             val stem = source.displayName.substringBeforeLast('.')
                 .replace(Regex("[^\\p{L}\\p{N}._ -]"), "_").trim(' ', '.')
                 .take(80).ifBlank { "photo" }
             val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, "${stem}-compressed-${UUID.randomUUID().toString().take(8)}.${format.extension}")
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "${stem}-${if (requireSmaller) "compressed" else "converted"}-${UUID.randomUUID().toString().take(8)}.${format.extension}")
                 put(MediaStore.MediaColumns.MIME_TYPE, format.mimeType)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Raya")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
@@ -180,6 +198,8 @@ internal object PhotoCompression {
         } catch (_: IOException) {
             CompressionResult.SaveFailed
         } catch (_: SecurityException) {
+            CompressionResult.SaveFailed
+        } catch (_: IllegalArgumentException) {
             CompressionResult.SaveFailed
         } finally {
             bitmap.recycle()

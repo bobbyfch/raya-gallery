@@ -12,6 +12,19 @@ class PhotoCompressionTest {
         assertEquals("image/jpeg", PhotoCompressionFormat.Jpeg.mimeType)
     }
 
+    @Test fun pngHasCoherentFileTypeAndDoesNotChangeQuality() {
+        assertEquals("png", PhotoCompressionFormat.Png.extension)
+        assertEquals("image/png", PhotoCompressionFormat.Png.mimeType)
+        assertEquals(listOf(82), photoQualityAttempts(82, PhotoCompressionFormat.Png, 500_000))
+    }
+
+    @Test fun optionalPhotoTargetUsesBoundedQualityRetries() {
+        assertEquals(listOf(82, 67, 52, 37, 30),
+            photoQualityAttempts(82, PhotoCompressionFormat.Webp, 500_000))
+        assertEquals(listOf(65), photoQualityAttempts(65, PhotoCompressionFormat.Jpeg, null))
+        assertEquals(listOf(20), photoQualityAttempts(20, PhotoCompressionFormat.Jpeg, 500_000))
+    }
+
     @Test fun smallImagesNeverUpscale() {
         assertEquals(CompressionDimensions(640, 480), compressionDimensions(640, 480, 1080))
     }

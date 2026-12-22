@@ -5,8 +5,6 @@ import com.limaraya.raya.data.t
 
 import android.content.ContentResolver
 import android.content.Context
-import android.graphics.Bitmap
-import android.util.Size
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.selectable
@@ -63,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.photoDifferenceHash
 import com.limaraya.raya.data.dayLabel
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.formatSize
@@ -1079,7 +1078,7 @@ private suspend fun computeHashes(
             async {
                 semaphore.withPermit {
                     currentCoroutineContext().ensureActive()
-                    val hash = dHash(resolver, item)
+                    val hash = photoDifferenceHash(resolver, item)?.hash
                     onProgress(doneCounter.incrementAndGet(), photos.size)
                     if (hash != null) item to hash else null
                 }
@@ -1088,37 +1087,6 @@ private suspend fun computeHashes(
     }
     val hashes = results.filterNotNull()
     return hashes to (photos.size - hashes.size)
-}
-
-private fun dHash(resolver: ContentResolver, item: MediaItem): Long? {
-    val thumb: Bitmap = runCatching {
-        resolver.loadThumbnail(item.uri, Size(64, 64), null)
-    }.getOrNull() ?: return null
-    val small = Bitmap.createScaledBitmap(thumb, 9, 8, true)
-    try {
-        var hash = 0L
-        var bit = 0
-        for (y in 0 until 8) {
-            var previous = gray(small.getPixel(0, y))
-            for (x in 1 until 9) {
-                val current = gray(small.getPixel(x, y))
-                if (previous > current) hash = hash or (1L shl bit)
-                bit++
-                previous = current
-            }
-        }
-        return hash
-    } finally {
-        if (small !== thumb) small.recycle()
-        thumb.recycle()
-    }
-}
-
-private fun gray(pixel: Int): Int {
-    val r = (pixel shr 16) and 0xFF
-    val g = (pixel shr 8) and 0xFF
-    val b = pixel and 0xFF
-    return (r * 299 + g * 587 + b * 114) / 1000
 }
 
 /**
