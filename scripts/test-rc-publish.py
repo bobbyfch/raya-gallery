@@ -41,6 +41,12 @@ printf "package: name='com.limaraya.raya' versionCode='%s' versionName='0.5.0'\n
 '''
 
 class RcGate(unittest.TestCase):
+    def test_stable_workflow_ignores_prerelease_tags(self):
+        workflow = SCRIPT.parent.parent / ".github/workflows/release.yml"
+        text = workflow.read_text()
+        self.assertIn('!v*.*.*-*', text)
+        self.assertIn("!contains(github.ref_name, '-')", text)
+
     def run_scenario(self, scenario):
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)
