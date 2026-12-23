@@ -123,6 +123,9 @@ internal fun InfoSheet(
     onShowInTimeline: ((MediaItem) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val reviewingWidgetScope = com.limaraya.raya.ui.components.LocalMediaScopeReview.current
+    var showPhotoWidget by remember(item.key) { mutableStateOf(false) }
+    LaunchedEffect(reviewingWidgetScope) { if (reviewingWidgetScope) showPhotoWidget = false }
     val scope = rememberCoroutineScope()
     val store = remember(context.applicationContext) { OrganizeStore(context.applicationContext) }
     val prefs by vm.prefs.collectAsStateWithLifecycle()
@@ -288,6 +291,32 @@ internal fun InfoSheet(
                         } else status = t("Photo is no longer available.", "Media tidak lagi tersedia.")
                     }
                 }
+            }
+
+            if (!reviewingWidgetScope && item.isRelatedMomentVisible(prefs.hiddenBuckets, prefs.archived) &&
+                item.id >= 0 && !item.isVideo && !item.isAnimated && !item.needsExternalDecoder && item.rawFormat == null &&
+                item.mimeType.startsWith("image/")) {
+                fun sourceCurrent(): Boolean {
+                    val p = vm.prefs.value
+                    return !reviewingWidgetScope && vm.items.value.any {
+                        it == item && it.isRelatedMomentVisible(p.hiddenBuckets, p.archived)
+                    }
+                }
+                NativeActionRow(R.drawable.ic_wallpaper, t("Home screen photo widget", "Widget foto layar utama")) {
+                    if (sourceCurrent()) showPhotoWidget = true
+                }
+                NativeActionRow(R.drawable.ic_wallpaper, t("Crop and set wallpaper", "Crop dan jadikan wallpaper")) {
+                    if (sourceCurrent()) runCatching {
+                        val intent = android.app.WallpaperManager.getInstance(context).getCropAndSetWallpaperIntent(item.uri)
+                            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        context.startActivity(intent)
+                    }.onFailure {
+                        status = t("Wallpaper picker is unavailable on this device.", "Pemilih wallpaper tidak tersedia di perangkat ini.")
+                    }
+                }
+                if (showPhotoWidget) com.limaraya.raya.feature.shortcuts.PhotoWidgetDialog(
+                    item = item, onDismiss = { showPhotoWidget = false }, isSourceCurrent = ::sourceCurrent,
+                )
             }
 
             val exif = info
@@ -460,6 +489,10 @@ internal fun InfoSheet(
                         ) { Text(if (saving) t("Saving…", "Menyimpan…") else t("Save", "Simpan")) }
                     }
                 }
+            }
+
+            if (!item.isVideo && item.isRelatedMomentVisible(prefs.hiddenBuckets, prefs.archived)) {
+                VoiceStorySection(item, vm)
             }
 
             if (onOpenRelated != null && item.isRelatedMomentVisible(prefs.hiddenBuckets, prefs.archived)) {

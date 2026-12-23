@@ -117,7 +117,7 @@ internal fun decodeEditorDraft(raw: String, source: EditorDraftSource, nowMs: Lo
     }.getOrNull()
 }
 
-private fun EditorState.toDraftJson() = JSONObject().apply {
+internal fun EditorState.toDraftJson() = JSONObject().apply {
     put("look", encodeEditorLook(adj))
     put("timestamp", adj.timestamp)
     put("stampDate", adj.timestampText?.let(::editorFilmDate) ?: JSONObject.NULL)
@@ -132,7 +132,7 @@ private fun EditorState.toDraftJson() = JSONObject().apply {
     put("v", verticalPerspective.toDouble())
 }
 
-private fun JSONObject.toEditorState(): EditorState {
+internal fun JSONObject.toEditorState(): EditorState {
     val a = getJSONArray("crop")
     fun JSONArray.unit(index: Int): Float = getDouble(index).toFloat().apply { require(this in 0f..1f) }
     val crop = NormalizedCrop(a.unit(0), a.unit(1), a.unit(2), a.unit(3))

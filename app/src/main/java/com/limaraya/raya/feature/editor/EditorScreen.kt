@@ -234,6 +234,9 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
     var confirmRemoveLut by remember(item.key) { mutableStateOf<String?>(null) }
     var importOpenOnSelect by remember(item.key) { mutableStateOf(0) }
     var showRecipes by rememberSaveable(item.key) { mutableStateOf(false) }
+    var showVariants by rememberSaveable(item.key) { mutableStateOf(false) }
+    val reviewingVariantScope = com.limaraya.raya.ui.components.LocalMediaScopeReview.current
+    LaunchedEffect(reviewingVariantScope) { if (reviewingVariantScope) showVariants = false }
     var showExport by rememberSaveable(item.key) { mutableStateOf(false) }
     var saving by remember(item.key) { mutableStateOf(false) }
     var savedState by remember(item.key) { mutableStateOf<EditorState?>(null) }
@@ -256,6 +259,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
         draftCandidate = recoveredDraft
         if (recoveredDraft != null) {
             showRecipes = false
+            showVariants = false
             showExport = false
         }
         draftReady = true
@@ -846,6 +850,14 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                 enabled = bitmap != null,
                                 onClick = { showMore = false; showRecipes = true },
                             )
+                            if (draftSession?.verifiedSource != null && item.id >= 0) {
+                                RayaDropdownMenuItem(
+                                    text = { Text(t("Edit variations", "Variasi edit")) },
+                                    leadingIcon = { RayaIcon(R.drawable.ic_raya_stack_light, null) },
+                                    enabled = bitmap != null && draftReady && draftCandidate == null && !reviewingVariantScope,
+                                    onClick = { showMore = false; showVariants = true },
+                                )
+                            }
                             RayaDropdownMenuItem(
                                 text = { Text(t("Import LUT", "Impor LUT")) },
                                 leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null) },
@@ -989,6 +1001,23 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
         },
         onDismiss = { showRecipes = false },
     )
+    val variantSource = draftSession?.verifiedSource
+    if (showVariants && bitmap != null && variantSource != null && item.id >= 0 &&
+        draftReady && draftCandidate == null && !reviewingVariantScope && !closing && !saving) {
+        SavedLookVariantsDialog(
+            item = item, source = variantSource, current = state,
+            onApply = { snapshot ->
+                // Explicit Apply is a normal, undoable edit. Never clear or
+                // replace a separate pending recovery draft silently.
+                if (draftSession?.verifiedSource == variantSource && draftReady &&
+                    draftCandidate == null && !reviewingVariantScope && !closing && !saving) {
+                    commit(snapshot)
+                    showVariants = false
+                }
+            },
+            onDismiss = { showVariants = false },
+        )
+    }
     draftCandidate?.takeIf { decodedBitmap != null }?.let { draft ->
         RayaAlertDialog(
             editor = true,

@@ -5,7 +5,7 @@ internal data class CollectionFolderKey(val volume: String, val relativePath: St
 
 /** A template is a user-chosen collection label, never a separate archive or physical folder. */
 internal enum class CollectionKind {
-    General, Chapter, Journey, Exhibition, Inspiration, People
+    General, Chapter, Journey, Exhibition, Inspiration, People, PhotoWalk
 }
 
 internal data class RayaCollection(

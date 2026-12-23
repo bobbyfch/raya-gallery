@@ -17,6 +17,11 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- 🌼 Rangkuman tahun dan tanggal istimewa dalam Kenangan, serta Photo Walk untuk koleksi.
+- 📖 Satu menu berkarya: kartu, jurnal foto ZIP, film biasa atau satu detik dari setiap hari yang memiliki foto.
+- 🎨 Simpan variasi edit, lampirkan cerita audio, dan pilih satu foto untuk widget atau wallpaper.
+- 🎁 Simpan paket koleksi dengan pilihan salinan foto tanpa metadata atau media asli.
+
 - 🌼 Kenang momen 1 atau 3 bulan lalu, rangkum bulan, dan lihat cerita dari tempat yang kamu tandai. Simpan kenangan sebagai koleksi atau sembunyikan periode yang tak ingin dikenang.
 - 🗓️ Jelajahi kalender visual, lompat ke tanggal, atau temukan Momen terkait dari Info. Tambahkan nama orang, tempat dan perkiraan tahun/bulan pada foto lama.
 - 📚 Beri koleksi cerita, kategori dan sampul pilihan; tumpuk foto manual; cadangkan dan pulihkan koleksi tanpa menggandakan media.

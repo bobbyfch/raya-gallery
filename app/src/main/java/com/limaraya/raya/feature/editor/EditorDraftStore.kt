@@ -18,6 +18,9 @@ internal object EditorDraftStore {
     private const val suffix = ".draft.json"
 
     internal class Session(private val dir: File, private val source: EditorDraftSource) {
+        // Read-only identity for separate virtual edit variants; no draft
+        // recovery, discard or autosave is invoked by that feature.
+        internal val verifiedSource: EditorDraftSource get() = source
         private val file = File(dir, source.key + suffix)
         private val atomic = AtomicFile(file)
         private var closed = false

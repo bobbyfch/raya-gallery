@@ -1,0 +1,253 @@
+package com.limaraya.raya.feature.collections
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.semantics.Role
+import android.text.format.Formatter
+import com.limaraya.raya.data.CollectionPackageMode
+import com.limaraya.raya.data.CollectionPackageProgress
+import com.limaraya.raya.data.CollectionPackageStale
+import com.limaraya.raya.data.ItemMeta
+import com.limaraya.raya.data.MAX_KEEPSAKE_ITEMS
+import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.RayaCollection
+import com.limaraya.raya.data.RayaSettings
+import com.limaraya.raya.data.exportCollectionPackage
+import com.limaraya.raya.data.packageOriginalBytes
+import com.limaraya.raya.data.supportsVoid
+import com.limaraya.raya.data.t
+import com.limaraya.raya.ui.components.RayaDialog
+import com.limaraya.raya.ui.components.RayaDialogPrimary
+import com.limaraya.raya.ui.components.RayaDialogSecondary
+import com.limaraya.raya.ui.theme.Bloom
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+
+private data class PendingPackage(
+    val collection: RayaCollection,
+    val items: List<MediaItem>,
+    val captions: Map<String, String>,
+    val settings: RayaSettings,
+    val mode: CollectionPackageMode,
+    val includeStory: Boolean,
+)
+
+/** Open ONLY from a current, explicit collection media selection. The caller must
+ * keep the selection's projection revision and deny if any selected media falls
+ * outside the current visible library/membership. */
+@Composable
+internal fun CollectionPackageDialog(
+    collection: RayaCollection,
+    selectedMedia: List<MediaItem>,
+    itemMeta: Map<String, ItemMeta>,
+    settings: RayaSettings,
+    sourceReady: Boolean,
+    sourceStillCurrent: () -> Boolean,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val currentReady by rememberUpdatedState(sourceReady)
+    val currentCollection by rememberUpdatedState(collection)
+    val currentSettings by rememberUpdatedState(settings)
+    val currentScope by rememberUpdatedState(sourceStillCurrent)
+    var mode by remember { mutableStateOf(CollectionPackageMode.VoidStills) }
+    var includeStory by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<PendingPackage?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf<CollectionPackageProgress?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var work by remember { mutableStateOf<Job?>(null) }
+
+    val items = remember(selectedMedia) { selectedMedia.distinctBy { it.key } }
+    val selectedCaptions = remember(items, itemMeta) {
+        items.mapNotNull { item -> itemMeta[item.key]?.caption?.takeIf { it.isNotBlank() }
+            ?.let { item.key to it } }.toMap()
+    }
+    // Reuse immutable derived lists/maps at each streaming scope check instead
+    // of rebuilding them thousands of times for large original videos.
+    val currentItems by rememberUpdatedState(items)
+    val currentCaptions by rememberUpdatedState(selectedCaptions)
+    val safeCount = remember(items) { items.count(::supportsVoid) }
+    val originalBytes = remember(items) { packageOriginalBytes(items.map { it.sizeBytes }) }
+    val estimatedSize = Formatter.formatFileSize(context, originalBytes)
+    val validSelection = items.size in 1..MAX_KEEPSAKE_ITEMS && items.none {
+        it.trashed || it.uri.scheme != "content" || it.uri.authority != "media"
+    }
+    fun stillCurrent(snapshot: PendingPackage): Boolean =
+        currentScope() && snapshot.collection == currentCollection &&
+            snapshot.items == currentItems &&
+            (!snapshot.includeStory || snapshot.captions == currentCaptions) &&
+            (snapshot.mode == CollectionPackageMode.Originals || snapshot.settings == currentSettings)
+    fun stale() {
+        status = t("Selection or access changed. Select the media again.",
+            "Pilihan atau akses berubah. Pilih ulang medianya.")
+    }
+
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val request = pending
+        pending = null
+        if (uri != null && request != null) {
+            busy = true
+            status = null
+            progress = null
+            work = scope.launch {
+                try {
+                    // Activity results can arrive before ON_RESUME. Wait for the
+                    // resumed permission review and its refreshed projection, not
+                    // the old library that happened to exist before SAF.
+                    val ready = withTimeoutOrNull(15_000L) {
+                        lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+                        withFrameNanos { }
+                        snapshotFlow { currentReady }.first { it }
+                    } == true
+                    if (!ready || !stillCurrent(request)) { stale(); return@launch }
+                    val result = exportCollectionPackage(context, uri, request.collection, request.items,
+                        request.captions, request.includeStory, request.mode, request.settings,
+                        stillCurrent = { withContext(Dispatchers.Main.immediate) { stillCurrent(request) } },
+                        onProgress = { next ->
+                            if (next.processed % 5 == 0 || next.processed == next.total)
+                                scope.launch { progress = next }
+                        })
+                    done = true
+                    status = t("Package saved: ${result.written} items, ${result.skipped} skipped. Originals untouched.",
+                        "Paket tersimpan: ${result.written} item, ${result.skipped} dilewati. Berkas asli tetap utuh.")
+                } catch (error: CancellationException) {
+                    status = t("Export cancelled. An incomplete ZIP may remain; do not use it.",
+                        "Ekspor dibatalkan. ZIP belum lengkap mungkin tersisa; jangan gunakan.")
+                    throw error
+                } catch (_: CollectionPackageStale) {
+                    status = t("Library access changed. Export stopped; an incomplete ZIP may remain.",
+                        "Akses galeri berubah. Ekspor dihentikan; ZIP belum lengkap mungkin tersisa.")
+                } catch (_: Exception) {
+                    status = t("Couldn’t finish the package. An incomplete ZIP may remain.",
+                        "Paket gagal diselesaikan. ZIP belum lengkap mungkin tersisa.")
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+
+    RayaDialog(
+        title = t("Keepsake package", "Titip Kenangan"),
+        onDismissRequest = { if (!busy) onDismiss() },
+        message = {
+            Column(verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
+                if (!sourceReady || !currentScope()) {
+                    Text(status ?: if (!sourceReady) t("Checking current media access…", "Memeriksa akses media…")
+                        else t("Selection or access changed. Select the media again.",
+                            "Pilihan atau akses berubah. Pilih ulang medianya."))
+                    return@Column
+                }
+                Text(collection.name, style = MaterialTheme.typography.titleMedium)
+                Text(t("${items.size} selected · $estimatedSize original size",
+                    "${items.size} dipilih · $estimatedSize ukuran asli"))
+                if (!validSelection) Text(t("Select 1–2,000 visible items for a package.", "Pilih 1–2.000 item yang terlihat untuk satu paket."),
+                    color = MaterialTheme.colorScheme.error)
+                if (!done) {
+                    Row(Modifier.fillMaxWidth().selectable(selected = mode == CollectionPackageMode.VoidStills,
+                        enabled = !busy, role = Role.RadioButton, onClick = { mode = CollectionPackageMode.VoidStills }),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = mode == CollectionPackageMode.VoidStills, onClick = null, enabled = !busy)
+                        Column(Modifier.weight(1f)) {
+                            Text(t("Privacy-first photos", "Foto lebih privat"))
+                            Text(t("Up to $safeCount photos; Void removes supported metadata. Videos, animations and failed copies are skipped.",
+                                "Hingga $safeCount foto; Void menghapus metadata yang didukung. Video, animasi dan salinan gagal dilewati."),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().selectable(selected = mode == CollectionPackageMode.Originals,
+                        enabled = !busy, role = Role.RadioButton, onClick = { mode = CollectionPackageMode.Originals }),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = mode == CollectionPackageMode.Originals, onClick = null, enabled = !busy)
+                        Column(Modifier.weight(1f)) {
+                            Text(t("Original media", "Media asli"))
+                            Text(t("Includes selected videos and animations. GPS, device data, audio and other embedded metadata remain in the files.",
+                                "Menyertakan video dan animasi pilihan. GPS, data perangkat, audio dan metadata tertanam lainnya tetap ada."),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().toggleable(value = includeStory, enabled = !busy,
+                        role = Role.Checkbox, onValueChange = { includeStory = it }),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = includeStory, onCheckedChange = null, enabled = !busy)
+                        Text(t("Include collection name, story and written captions in the manifest",
+                            "Sertakan nama koleksi, cerita dan keterangan tulisan di manifest"))
+                    }
+                    Text(
+                        if (mode == CollectionPackageMode.VoidStills)
+                            t("Final ZIP size may differ because photos are resized and re-encoded. Visible text and watermarks remain.",
+                                "Ukuran akhir ZIP bisa berbeda karena foto diubah ukuran dan dikodekan ulang. Teks dan watermark di gambar tetap ada.")
+                        else t("Only ZIP entry names are neutral. Original embedded metadata is not removed.",
+                            "Hanya nama berkas di ZIP yang dinetralisasi. Metadata tertanam asli tidak dihapus."),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(t("Saved to the location you choose. Raya does not upload files; your storage provider may sync them.",
+                        "Disimpan ke lokasi pilihanmu. Raya tidak mengunggah berkas; penyedia penyimpananmu dapat menyinkronkannya."),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (busy) {
+                    val state = progress
+                    if (state == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    else {
+                        LinearProgressIndicator(progress = { state.processed.toFloat() / state.total.coerceAtLeast(1) },
+                            modifier = Modifier.fillMaxWidth())
+                        Text(t("${state.processed}/${state.total} checked · ${state.written} saved · ${state.skipped} skipped",
+                            "${state.processed}/${state.total} diperiksa · ${state.written} tersimpan · ${state.skipped} dilewati"),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                status?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        },
+        actions = {
+            if (!done) RayaDialogPrimary(t("Choose where to save ZIP", "Pilih lokasi simpan ZIP"),
+                enabled = !busy && sourceReady && validSelection && currentScope() &&
+                    (mode == CollectionPackageMode.Originals || safeCount > 0),
+                onClick = {
+                    val request = PendingPackage(collection, items,
+                        if (includeStory) selectedCaptions else emptyMap(), settings, mode, includeStory)
+                    if (!stillCurrent(request)) stale()
+                    else {
+                        pending = request
+                        save.launch("Raya-keepsake.zip")
+                    }
+                })
+            if (busy) RayaDialogSecondary(t("Cancel export", "Batal ekspor"), onClick = { work?.cancel() })
+            RayaDialogSecondary(t("Close", "Tutup"), enabled = !busy, onClick = onDismiss)
+        },
+    )
+}

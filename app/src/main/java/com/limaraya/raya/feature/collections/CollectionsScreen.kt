@@ -91,6 +91,7 @@ import com.limaraya.raya.data.CollectionKind
 import com.limaraya.raya.data.MAX_COLLECTION_DESCRIPTION
 import com.limaraya.raya.data.normalizedCollectionDescription
 import com.limaraya.raya.data.CollectionLibraryIndex
+import com.limaraya.raya.feature.memories.canCreateStory
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.RayaCollection
 import com.limaraya.raya.data.RayaCollectionsStore
@@ -126,6 +127,8 @@ fun CollectionsScreen(
     visibleLibraryItems: List<MediaItem>,
     partialMediaAccess: Boolean,
     onOpenSlideshow: (List<MediaItem>) -> Unit,
+    onPresent: ((List<MediaItem>) -> Unit)? = null,
+    onCreateStory: ((List<MediaItem>) -> Unit)? = null,
     onOpenCollage: ((List<MediaItem>) -> Unit)? = null,
     onCompare: ((List<MediaItem>) -> Unit)? = null,
     onOpenSettings: () -> Unit,
@@ -189,6 +192,7 @@ fun CollectionsScreen(
     var removing by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
+    var packageItems by remember { mutableStateOf<Pair<RayaCollection, List<MediaItem>>?>(null) }
     var tagItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var fileEditItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -200,7 +204,7 @@ fun CollectionsScreen(
     val rootVisible = openId == null && picker == null && openSmartId == null &&
         smartDraft == null && deleteSmartId == null && openedUtility == null &&
         !categoryMenu && !createMenu && !naming && !deleting && !removing && !discardDraft && !busy &&
-        shareItems == null && tagItems == null && fileEditItems == null
+        shareItems == null && packageItems == null && tagItems == null && fileEditItems == null
     val rootVisibilityCallback by rememberUpdatedState(onRootVisibilityChanged)
     DisposableEffect(rootVisible) {
         rootVisibilityCallback(rootVisible)
@@ -608,6 +612,16 @@ fun CollectionsScreen(
                                             onClick = { more = false; currentSelection().takeIf { it.isNotEmpty() }?.let { shareItems = PresentationSnapshot(libraryRevision, it) } },
                                         )
                                         RayaDropdownMenuItem(
+                                            text = { Text(t("Export keepsake ZIP", "Ekspor paket kenangan ZIP")) },
+                                            leadingIcon = { RayaIcon(R.drawable.ic_archive, null) },
+                                            onClick = {
+                                                more = false
+                                                currentSelection().takeIf { it.isNotEmpty() }?.let { batch ->
+                                                    packageItems = open to batch
+                                                }
+                                            },
+                                        )
+                                        RayaDropdownMenuItem(
                                             text = { Text(t("Archive", "Arsip")) },
                                             leadingIcon = { RayaIcon(R.drawable.ic_archive, null) },
                                             onClick = {
@@ -630,6 +644,16 @@ fun CollectionsScreen(
                                                 more = false
                                                 currentSelection().takeIf { it.isNotEmpty() }?.let { selected = emptySet(); onOpenSlideshow(it) }
                                             },
+                                        )
+                                        if (onPresent != null) RayaDropdownMenuItem(
+                                            text = { Text(t("Show selected", "Tunjukkan pilihan")) },
+                                            leadingIcon = { RayaIcon(R.drawable.ic_slideshow, null) },
+                                            onClick = { more = false; currentSelection().takeIf { it.isNotEmpty() }?.let { selected = emptySet(); onPresent(it) } },
+                                        )
+                                        if (onCreateStory != null && canCreateStory(selectedMedia)) RayaDropdownMenuItem(
+                                            text = { Text(t("Create from moments", "Berkarya dari momen")) },
+                                            leadingIcon = { RayaIcon(R.drawable.ic_dashboard, null) },
+                                            onClick = { more = false; currentSelection().takeIf { it.isNotEmpty() }?.let { selected = emptySet(); onCreateStory(it) } },
                                         )
                                         if (onOpenCollage != null && selectedMedia.any { !it.isVideo }) {
                                             RayaDropdownMenuItem(
@@ -698,6 +722,12 @@ fun CollectionsScreen(
                                 onEdit = { editing = true },
                                 onAddMedia = { beginPick(Picker.Media) },
                                 onDetails = { naming = true },
+                                onPresent = if (onPresent != null && members.isNotEmpty()) {
+                                    { if (liveLibraryMatches()) onPresent(members) }
+                                } else null,
+                                onCreate = if (onCreateStory != null && canCreateStory(members)) {
+                                    { if (liveLibraryMatches()) onCreateStory(members) }
+                                } else null,
                                 onResetCover = if (open.preferredCoverKey != null) {
                                     { persist({ store.setCover(open.id, null) }) {} }
                                 } else null,
@@ -807,7 +837,35 @@ fun CollectionsScreen(
     tagItems?.let { batch ->
         BatchTagDialog(vm, batch, onDismiss = { tagItems = null }, onApplied = { tagItems = null; selected = emptySet() })
     }
-    LaunchedEffect(reviewingScope) { if (reviewingScope && openedUtility == "backup") openedUtility = null }
+    LaunchedEffect(reviewingScope) {
+        if (reviewingScope) {
+            if (openedUtility == "backup") openedUtility = null
+        }
+    }
+    packageItems?.let { (source, batch) ->
+        // Keep the SAF launcher/request alive across ON_RESUME permission review.
+        // A projection revision can change on refresh without changing any selected
+        // media. Revalidate exact current MediaItem rows and collection membership.
+        val scopeReady = !reviewingScope && !libraryLoading && liveLibraryMatches() &&
+            (open == null || contents != null)
+        val expectedKeys = remember(batch) { batch.mapTo(HashSet()) { it.key } }
+        val currentRowsMatch = remember(members, batch, scopeReady) {
+            if (!scopeReady) false else {
+                val currentRows = members.asSequence().filter { it.key in expectedKeys }.associateBy { it.key }
+                batch.all { currentRows[it.key] == it }
+            }
+        }
+        CollectionPackageDialog(
+            collection = source, selectedMedia = batch, itemMeta = itemMeta, settings = prefs.settings,
+            sourceReady = scopeReady,
+            sourceStillCurrent = {
+                scopeReady && liveLibraryMatches() && open == source &&
+                    currentRowsMatch && selected == expectedKeys
+            },
+            onDismiss = { packageItems = null },
+        )
+    }
+
     when (openedUtility?.takeUnless { it == "backup" && reviewingScope }) {
         "backup" -> CollectionBackupDialog(
             collections = collections, visibleLibrary = library, isLibraryCurrent = ::liveLibraryMatches,
@@ -1061,6 +1119,8 @@ private fun CollectionActions(
     onEdit: () -> Unit,
     onAddMedia: () -> Unit,
     onDetails: () -> Unit,
+    onPresent: (() -> Unit)?,
+    onCreate: (() -> Unit)?,
     onResetCover: (() -> Unit)?,
     onDelete: () -> Unit,
 ) {
@@ -1075,6 +1135,16 @@ private fun CollectionActions(
         IconButton(onClick = { more = true }) { RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Collection options", "Opsi koleksi")) }
         RayaDropdownMenu(expanded = more, onDismissRequest = { more = false }) {
             RayaDropdownMenuItem(text = { Text(t("Collection details", "Detail koleksi")) }, onClick = { more = false; onDetails() })
+            onPresent?.let { present -> RayaDropdownMenuItem(
+                text = { Text(t("Show collection", "Tunjukkan koleksi")) },
+                leadingIcon = { RayaIcon(R.drawable.ic_slideshow, null) },
+                onClick = { more = false; present() },
+            ) }
+            onCreate?.let { create -> RayaDropdownMenuItem(
+                text = { Text(t("Create from collection", "Berkarya dari koleksi")) },
+                leadingIcon = { RayaIcon(R.drawable.ic_dashboard, null) },
+                onClick = { more = false; create() },
+            ) }
             if (onResetCover != null) RayaDropdownMenuItem(
                 text = { Text(t("Automatic cover", "Sampul otomatis")) },
                 onClick = { more = false; onResetCover() },
@@ -1240,6 +1310,7 @@ private fun collectionKindLabel(kind: CollectionKind): String = when (kind) {
     CollectionKind.Exhibition -> t("Exhibition", "Pameran")
     CollectionKind.Inspiration -> t("Inspiration", "Inspirasi")
     CollectionKind.People -> t("Loved ones", "Orang tersayang")
+    CollectionKind.PhotoWalk -> t("Photo walk", "Jelajah foto")
 }
 
 @Composable
@@ -1287,6 +1358,26 @@ private fun CollectionNameDialog(
                                 trailingIcon = if (kind == option) ({ RayaIcon(R.drawable.ic_raya_check_regular, null) }) else null,
                                 onClick = { kind = option; kindMenu = false })
                         }
+                    }
+                }
+                if (kind == CollectionKind.PhotoWalk && collection == null) {
+                    Text(t("Pick a photo walk brief", "Pilih tema jelajah foto"), style = MaterialTheme.typography.labelLarge)
+                    val briefs = listOf(
+                        t("Color hunt", "Berburu warna") to t(
+                            "Find five scenes with a color you love, from objects to architecture.",
+                            "Temukan lima pemandangan dengan satu warna kesukaanmu, dari benda hingga arsitektur."),
+                        t("Reflections", "Pantulan") to t(
+                            "Explore windows, puddles and surprising reflections.",
+                            "Jelajahi pantulan di jendela, genangan air dan benda sehari-hari."),
+                        t("Little ordinary things", "Hal kecil sehari-hari") to t(
+                            "Photograph five overlooked details close to home.",
+                            "Abadikan lima detail yang sering terlewat di sekitar rumah."),
+                    )
+                    briefs.forEach { (brief, prompt) ->
+                        TextButton(enabled = !busy, onClick = {
+                            if (value.isBlank()) value = brief
+                            if (description.isBlank() || briefs.any { it.second == description }) description = prompt
+                        }) { Text(brief) }
                     }
                 }
                 Text(t("Photos stay in their original folders.", "Foto tetap di folder asal."),

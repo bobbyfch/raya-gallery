@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.IconButton
@@ -49,7 +50,7 @@ import com.limaraya.raya.data.MemoryGroupSpec
 import com.limaraya.raya.data.MemoryInput
 import com.limaraya.raya.data.MemoryKind
 import com.limaraya.raya.data.MemoryMatch
-import com.limaraya.raya.data.buildMemoryGroups
+import com.limaraya.raya.data.buildMemoryTimeline
 import com.limaraya.raya.data.memoryPlaybackKeys
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.CenteredGalleryBar
@@ -62,6 +63,7 @@ import com.limaraya.raya.ui.components.RayaDropdownMenu
 import com.limaraya.raya.ui.components.RayaDropdownMenuItem
 import java.time.Duration
 import java.time.LocalDate
+import java.time.MonthDay
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -78,6 +80,8 @@ private data class MemoryPresentation(
     val revision: Any,
     val groups: List<MemoryGroup>,
     val playback: List<MediaItem>,
+    val yearly: List<YearMemoryUi>,
+    val captureDays: Map<MonthDay, List<MediaItem>>,
 )
 
 @Composable
@@ -108,6 +112,8 @@ fun MemoriesScreen(
     itemMeta: Map<String, ItemMeta> = emptyMap(),
     onCreateFilm: ((String, List<MediaItem>) -> Unit)? = null,
     onCreatePostcard: ((List<MediaItem>) -> Unit)? = null,
+    onCreateStory: ((List<MediaItem>) -> Unit)? = null,
+    onPresent: ((List<MediaItem>) -> Unit)? = null,
 ) {
     val context = LocalContext.current.applicationContext
     // Small local preference only: group kind + date, not files or locations.
@@ -148,16 +154,25 @@ fun MemoriesScreen(
                     // place annotation on a different photo.
                     val meta = itemMeta[item.key]?.forMedia(item)
                     inputs += MemoryInput(item.key, item.dateTakenMs, item.dateAddedSec,
-                        placeLabel = meta?.placeLabel.orEmpty(), tags = meta?.tags.orEmpty())
+                        placeLabel = meta?.placeLabel.orEmpty(), tags = meta?.tags.orEmpty(), isVideo = item.isVideo)
                 }
             }
             val job = coroutineContext
-            val specs = buildMemoryGroups(inputs, today, zone, memoryExclusions(exclusionKeys)) { job.ensureActive() }
-                .filterNot { it.visibilityKey in hiddenGroups }
+            val timeline = buildMemoryTimeline(inputs, today, zone, memoryExclusions(exclusionKeys)) { job.ensureActive() }
+            val specs = timeline.groups.filterNot { it.visibilityKey in hiddenGroups }
             val groups = specs.map { spec ->
                 MemoryGroup(spec, spec.members.mapNotNull { index[it.key] })
             }.filter { it.items.isNotEmpty() }
-            MemoryPresentation(revision, groups, memoryPlaybackKeys(specs).mapNotNull(index::get))
+            val yearly = timeline.yearly.map { recap ->
+                job.ensureActive()
+                YearMemoryUi(recap, recap.members.mapNotNull { index[it.key] },
+                    recap.monthPicks.mapNotNull { (month, entry) -> index[entry.key]?.let { month to it } }.toMap())
+            }.filter { it.items.isNotEmpty() }
+            val days = timeline.captureDays.mapValues { (_, rows) ->
+                job.ensureActive()
+                rows.sortedByDescending { it.timestamp }.mapNotNull { index[it.key] }
+            }
+            MemoryPresentation(revision, groups, memoryPlaybackKeys(specs).mapNotNull(index::get), yearly, days)
         }
     }
     val current = result?.takeIf { it.revision === revision }
@@ -201,19 +216,9 @@ fun MemoriesScreen(
             Text(t("Memories", "Kenangan"), style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.semantics { heading() })
         }
-        if (!reviewing) TimeCapsulesSection(items = items, onOpenViewer = onOpenViewer)
         when {
             current == null -> GalleryLoading(Modifier.weight(1f).fillMaxWidth(),
                 t("Finding memories", "Mencari kenangan"))
-            groups.isEmpty() -> EmptyState(
-                title = t("No memories yet", "Belum ada kenangan"),
-                message = if (hiddenGroups.isNotEmpty() || exclusionKeys.isNotEmpty()) t("Hidden memories can be restored from the options menu.",
-                    "Kenangan tersembunyi bisa ditampilkan kembali lewat menu opsi.")
-                else t("Memories appear when photos or videos have usable dates.",
-                    "Kenangan muncul saat foto atau video memiliki tanggal yang dapat digunakan."),
-                modifier = Modifier.weight(1f),
-                icon = R.drawable.ic_memories,
-            )
             else -> LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 320.dp),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -221,6 +226,33 @@ fun MemoriesScreen(
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
                 verticalArrangement = Arrangement.spacedBy(26.dp),
             ) {
+                item(key = "raya-day", span = { GridItemSpan(maxLineSpan) }) {
+                    RayaDaysSection(today, current.captureDays,
+                        onOpen = { rows, item -> if (latestRevision === current.revision) onOpenViewer(rows, item) },
+                        onPlay = { rows -> if (latestRevision === current.revision) onSlideshow(rows) })
+                }
+                item(key = "capsules", span = { GridItemSpan(maxLineSpan) }) {
+                    TimeCapsulesSection(items = items, onOpenViewer = onOpenViewer)
+                }
+                if (current.yearly.isNotEmpty()) item(key = "year-recap", span = { GridItemSpan(maxLineSpan) }) {
+                    YearMemoryCard(current.yearly, today.year,
+                        onOpen = { rows, item -> if (latestRevision === current.revision) onOpenViewer(rows, item) },
+                        onPlay = { rows -> if (latestRevision === current.revision) onSlideshow(rows) },
+                        onCreate = onCreateStory?.let { callback ->
+                            { rows -> if (latestRevision === current.revision) callback(rows) }
+                        },
+                    )
+                }
+                if (groups.isEmpty() && current.yearly.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                    EmptyState(
+                        title = t("No memories yet", "Belum ada kenangan"),
+                        message = if (hiddenGroups.isNotEmpty() || exclusionKeys.isNotEmpty())
+                            t("Hidden memories can be restored from the options menu.", "Kenangan tersembunyi bisa ditampilkan kembali lewat menu opsi.")
+                        else t("Memories appear when photos or videos have usable dates.", "Kenangan muncul saat foto atau video memiliki tanggal yang dapat digunakan."),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp),
+                        icon = R.drawable.ic_memories,
+                    )
+                }
                 items(groups, key = { it.spec.key }) { group ->
                     MemoryCard(
                         group = group,
@@ -237,11 +269,17 @@ fun MemoriesScreen(
                         onSave = onSaveCollection?.let { callback ->
                             { if (latestRevision === current.revision) callback(group.spec.title(today), group.items) }
                         },
-                        onPostcard = onCreatePostcard?.takeIf { canCreateMemoryPostcard(group.items) }?.let { callback ->
+                        onPostcard = onCreatePostcard?.takeIf { onCreateStory == null && canCreateMemoryPostcard(group.items) }?.let { callback ->
                             { if (latestRevision === current.revision) callback(group.items) }
                         },
-                        onFilm = onCreateFilm?.takeIf { canCreateMemoryFilm(group.items) }?.let { callback ->
+                        onFilm = onCreateFilm?.takeIf { onCreateStory == null && canCreateMemoryFilm(group.items) }?.let { callback ->
                             { if (latestRevision === current.revision) callback(group.spec.title(today), group.items) }
+                        },
+                        onCreate = onCreateStory?.takeIf { canCreateStory(group.items) }?.let { callback ->
+                            { if (latestRevision === current.revision) callback(group.items) }
+                        },
+                        onPresent = onPresent?.let { callback ->
+                            { if (latestRevision === current.revision) callback(group.items) }
                         },
                         onExcludeDates = {
                             if (latestRevision === current.revision) pendingExclusion = PendingMemoryExclusion(
@@ -263,10 +301,10 @@ fun MemoriesScreen(
     pendingExclusion?.let { exclusion ->
         RayaAlertDialog(
             onDismissRequest = { pendingExclusion = null },
-            title = { Text(t("Hide from all memories?", "Sembunyikan dari semua kenangan?")) },
+            title = { Text(t("Hide from automatic memories?", "Sembunyikan dari kenangan otomatis?")) },
             text = { Text(t(
-                "Media matching ${exclusion.description} will no longer appear in any memory. Your original files and other albums stay unchanged. Restore from Memories options.",
-                "Media yang cocok dengan ${exclusion.description} tidak akan tampil di kenangan mana pun. File asli dan album lain tetap utuh. Pulihkan lewat opsi Kenangan.",
+                "Media matching ${exclusion.description} will no longer appear in automatic memories, annual recaps or Raya Days. Manually created capsules and original files stay unchanged. Restore from Memories options.",
+                "Media yang cocok dengan ${exclusion.description} tidak akan tampil di kenangan otomatis, rangkuman tahun atau Hari Raya. Kapsul manual dan file asli tetap utuh. Pulihkan lewat opsi Kenangan.",
             )) },
             confirmButton = { TextButton(onClick = {
                 setExclusions(exclusionKeys + exclusion.key)
@@ -336,6 +374,8 @@ private fun MemoryCard(
     onSave: (() -> Unit)?,
     onFilm: (() -> Unit)?,
     onPostcard: (() -> Unit)?,
+    onCreate: (() -> Unit)?,
+    onPresent: (() -> Unit)?,
     onExcludeDates: () -> Unit,
     onExcludePlace: (() -> Unit)?,
     onExcludeTag: (String) -> Unit,
@@ -369,6 +409,16 @@ private fun MemoryCard(
                         text = { Text(t("Save as collection", "Simpan sebagai koleksi")) },
                         leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null) },
                         onClick = { menu = false; save() },
+                    ) }
+                    onCreate?.let { create -> RayaDropdownMenuItem(
+                        text = { Text(t("Create", "Buat")) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_dashboard, null) },
+                        onClick = { menu = false; create() },
+                    ) }
+                    onPresent?.let { present -> RayaDropdownMenuItem(
+                        text = { Text(t("Present", "Presentasikan")) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_play_arrow, null) },
+                        onClick = { menu = false; present() },
                     ) }
                     onPostcard?.let { create -> RayaDropdownMenuItem(
                         text = { Text(t("Create postcard", "Buat kartu kenangan")) },

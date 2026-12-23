@@ -1,0 +1,6 @@
+<resources>
+    <string name="raya_photo_widget_label">Foto Raya</string>
+    <string name="raya_photo_widget_photo">Foto pilihan untuk layar utama</string>
+    <string name="raya_photo_widget_empty">Pilih foto di Raya</string>
+    <string name="raya_photo_widget_description">Satu foto pilihan yang tampil di luar aplikasi.</string>
+</resources>

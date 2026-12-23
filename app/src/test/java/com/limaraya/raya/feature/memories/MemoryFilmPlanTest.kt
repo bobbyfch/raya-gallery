@@ -1,5 +1,7 @@
 package com.limaraya.raya.feature.memories
 
+import java.time.Instant
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -32,6 +34,26 @@ class MemoryFilmPlanTest {
         assertNull(memoryFilmDurationMs(1, 3))
         assertNull(memoryFilmDurationMs(13, 3))
         assertNull(memoryFilmDurationMs(12, 60))
+    }
+
+    @Test fun dailyUsesCaptureDatesAndKeepsOnePerDayInLocalZone() {
+        fun captured(key: String, iso: String) = photo(key).copy(capturedMs = Instant.parse(iso).toEpochMilli())
+        val rows = listOf(captured("late", "2026-12-01T19:30:00Z"),
+            captured("first", "2026-12-01T17:05:00Z"), captured("previous", "2026-12-01T16:55:00Z"),
+            photo("undated"), captured("video", "2026-12-03T01:00:00Z").copy(video = true))
+        assertEquals(listOf("previous", "first"), memoryDailyFilmSelection(rows, ZoneId.of("Asia/Jakarta")))
+    }
+
+    @Test fun dailyKeepsLatest31DistinctDaysAndOnlyOneSecondPerFrame() {
+        val rows = (1..100).map { day -> photo(day.toString()).copy(capturedMs = day * 86_400_000L) }.reversed()
+        val keys = memoryDailyFilmSelection(rows, ZoneId.of("UTC"))
+        assertEquals(31, keys.size)
+        assertEquals("70", keys.first())
+        assertEquals("100", keys.last())
+        assertEquals(31_000L, memoryFilmDurationMs(31, 1, daily = true))
+        assertNull(memoryFilmDurationMs(32, 1, daily = true))
+        assertNull(memoryFilmDurationMs(15, 2, daily = true))
+        assertNull(memoryFilmDurationMs(12, 1))
     }
 
     @Test fun fitPreservesPortraitAndLandscapeWithoutCropping() {

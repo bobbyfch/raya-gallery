@@ -17,6 +17,7 @@ internal data class MemoryInput(
     val addedAtSec: Long,
     val placeLabel: String = "",
     val tags: Set<String> = emptySet(),
+    val isVideo: Boolean = false,
 )
 
 internal enum class MemoryKind { YearAgo, MonthAgo, ThreeMonthsAgo, ThisMonth, LastMonth, DateStory, Place }
@@ -30,6 +31,7 @@ internal data class MemoryEntry(
     val basis: MemoryDateBasis,
     val placeLabel: String = "",
     val tags: Set<String> = emptySet(),
+    val isVideo: Boolean = false,
 )
 
 /** The dates describe the actual members, not a guessed scene/location. */
@@ -108,7 +110,47 @@ internal fun buildMemoryGroups(
     zone: ZoneId,
     exclusions: MemoryExclusions = MemoryExclusions(),
     checkActive: () -> Unit = {},
-): List<MemoryGroupSpec> {
+): List<MemoryGroupSpec> = buildMemoryTimeline(inputs, today, zone, exclusions, checkActive).groups
+
+internal data class YearMemoryRecap(
+    val year: Int,
+    val members: List<MemoryEntry>,
+    val monthPicks: Map<Int, MemoryEntry>,
+    val captureDays: Int,
+) {
+    val videoCount: Int = members.count(MemoryEntry::isVideo)
+    val photoCount: Int = members.size - videoCount
+}
+
+internal data class MemoryTimeline(
+    val groups: List<MemoryGroupSpec>,
+    val yearly: List<YearMemoryRecap>,
+    val captureDays: Map<MonthDay, List<MemoryEntry>>,
+)
+
+/** One captured item per represented month, deterministic midpoint with
+ * preference for photos. The picks are not rankings, and the full year
+ * remains accessible. Added/import dates are deliberately excluded. */
+internal fun yearMemoryRecaps(entries: List<MemoryEntry>, checkActive: () -> Unit = {}): List<YearMemoryRecap> =
+    entries.asSequence().filter { it.basis == MemoryDateBasis.Captured }
+        .groupBy { it.localDate.year }.entries.sortedByDescending { it.key }.map { (year, rows) ->
+            checkActive()
+            val ordered = rows.sortedWith(compareBy<MemoryEntry> { it.localDate }.thenBy { it.timestamp }.thenBy { it.key })
+            val picks = ordered.groupBy { it.localDate.monthValue }.mapValues { (_, month) ->
+                val photos = month.filterNot(MemoryEntry::isVideo)
+                val candidates = photos.ifEmpty { month }
+                candidates[(candidates.size - 1) / 2]
+            }
+            YearMemoryRecap(year, ordered, picks, ordered.mapTo(HashSet(), MemoryEntry::localDate).size)
+        }
+
+internal fun buildMemoryTimeline(
+    inputs: List<MemoryInput>,
+    today: LocalDate,
+    zone: ZoneId,
+    exclusions: MemoryExclusions = MemoryExclusions(),
+    checkActive: () -> Unit = {},
+): MemoryTimeline {
     fun validDate(ms: Long): LocalDate? = if (ms <= 0L) null else
         runCatching { Instant.ofEpochMilli(ms).atZone(zone).toLocalDate() }
             .getOrNull()?.takeUnless { it > today }
@@ -127,8 +169,8 @@ internal fun buildMemoryGroups(
         if (exclusions.dateRanges.any { date in it } ||
             place.isNotEmpty() && exclusions.placeKeys.isNotEmpty() && digest(place) in exclusions.placeKeys ||
             exclusions.tagKeys.isNotEmpty() && input.tags.any { digest(it) in exclusions.tagKeys }) return@forEachIndexed
-        val entry = if (captured != null) MemoryEntry(input.key, captured, input.capturedAtMs, MemoryDateBasis.Captured, place, input.tags)
-            else MemoryEntry(input.key, date, requireNotNull(addedMs), MemoryDateBasis.Added, place, input.tags)
+        val entry = if (captured != null) MemoryEntry(input.key, captured, input.capturedAtMs, MemoryDateBasis.Captured, place, input.tags, input.isVideo)
+            else MemoryEntry(input.key, date, requireNotNull(addedMs), MemoryDateBasis.Added, place, input.tags, input.isVideo)
         dated += entry
     }
     fun group(kind: MemoryKind, anchor: LocalDate, match: MemoryMatch, entries: List<MemoryEntry>,
@@ -239,7 +281,11 @@ internal fun buildMemoryGroups(
             flush()
         }
     groups += namedGroups.sortedByDescending { it.lastDate }
-    return groups
+    checkActive()
+    val yearly = yearMemoryRecaps(dated, checkActive)
+    val captureDays = dated.asSequence().filter { it.basis == MemoryDateBasis.Captured }
+        .groupBy { MonthDay.from(it.localDate) }
+    return MemoryTimeline(groups, yearly, captureDays)
 }
 
 /** Groups overlap intentionally (anniversary and a monthly recap). Play all

@@ -298,6 +298,9 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     fun backAbout() { aboutTrail = aboutTrail.substringBeforeLast('|', "") }
 
     var showAppLockInfo by rememberSaveable { mutableStateOf(false) }
+    var showWidgetManager by remember { mutableStateOf(false) }
+    var askClearVoiceStories by remember { mutableStateOf(false) }
+    var voiceUsageRefresh by remember { mutableStateOf(0) }
     var updateInfo by remember { mutableStateOf<ReleaseInfo?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
 
@@ -581,6 +584,14 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 setColumnsLocal(3)
             },
             rows = listOf(
+                RowDef("photo-widget", t("Photo widget", "Widget foto"), "widget foto home screen layar utama wallpaper") {
+                    ActionRow(
+                        title = t("Home screen photo", "Foto layar utama"),
+                        desc = t("Manage the separate photo copy used by the launcher.", "Kelola salinan foto terpisah untuk launcher."),
+                        buttonLabel = t("Manage", "Kelola"), enabled = true, destructive = false,
+                        minHeight = rowMinHeight, onClick = { showWidgetManager = true },
+                    )
+                },
                 choiceRow(
                     id = "bahasa",
                     title = t("Language", "Bahasa"),
@@ -1233,6 +1244,21 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         LibraryStats(ready)
                     }
                 },
+                RowDef("voice-stories", t("Voice stories", "Cerita suara"), "audio cerita suara penyimpanan hapus") {
+                    val usage by produceState<com.limaraya.raya.data.VoiceStoryUsage?>(null, voiceUsageRefresh) {
+                        value = com.limaraya.raya.data.VoiceStoryStore.usage(context)
+                    }
+                    val current = usage
+                    ActionRow(
+                        title = t("Voice stories", "Cerita suara"),
+                        desc = current?.let { "${it.count} · ${formatSize(it.bytes)}" }
+                            ?: t("Calculating…", "Menghitung…"),
+                        buttonLabel = t("Clear", "Bersihkan"),
+                        enabled = current?.let { it.count > 0 || it.bytes > 0L } == true,
+                        destructive = true, minHeight = rowMinHeight,
+                        onClick = { askClearVoiceStories = true },
+                    )
+                },
                 RowDef(
                     "cache-thumbnail",
                     t("Thumbnail cache", "Cache thumbnail"),
@@ -1768,6 +1794,25 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         )
     }
 
+    if (showWidgetManager) com.limaraya.raya.feature.shortcuts.PhotoWidgetDialog(
+        item = null, onDismiss = { showWidgetManager = false },
+    )
+    if (askClearVoiceStories) AlertDialog(
+        onDismissRequest = { askClearVoiceStories = false },
+        title = { Text(t("Clear voice stories?", "Bersihkan cerita suara?")) },
+        text = { Text(t("All Raya voice-story copies will be removed. Your photos and original audio stay untouched.",
+            "Seluruh salinan cerita suara Raya akan dihapus. Foto dan audio asli tetap utuh.")) },
+        confirmButton = { TextButton(onClick = {
+            askClearVoiceStories = false
+            scope.launch {
+                val ok = com.limaraya.raya.data.VoiceStoryStore.clear(context)
+                voiceUsageRefresh++
+                status = if (ok) t("Voice stories cleared.", "Cerita suara dibersihkan.")
+                    else t("Couldn't clear every story. Try again.", "Tidak semua cerita berhasil dibersihkan. Coba lagi.")
+            }
+        }) { Text(t("Clear", "Bersihkan"), color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { askClearVoiceStories = false }) { Text(t("Cancel", "Batal")) } },
+    )
     if (showAppLockInfo) {
         GalleryLockControls(
             settings = s,

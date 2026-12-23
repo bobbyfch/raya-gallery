@@ -54,15 +54,15 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val postcardRenderWorker = Dispatchers.IO.limitedParallelism(1)
+internal val postcardRenderWorker = Dispatchers.IO.limitedParallelism(1)
 
-private fun MediaItem.postcardEligible(): Boolean = uri.scheme == "content" && !trashed && !isVideo &&
+internal fun MediaItem.postcardEligible(): Boolean = uri.scheme == "content" && !trashed && !isVideo &&
     !isAnimated && rawFormat == null && !needsExternalDecoder &&
     mimeType.lowercase() in setOf("image/jpeg", "image/png", "image/heic", "image/heif")
 
 internal fun canCreateMemoryPostcard(items: List<MediaItem>): Boolean = items.any { it.postcardEligible() }
 
-private data class PostcardSpec(
+internal data class PostcardSpec(
     val photos: List<MediaItem>,
     val ratio: MemoryPostcardRatio,
     val text: MemoryPostcardText,
@@ -125,7 +125,7 @@ private fun drawPostcardText(canvas: Canvas, geometry: MemoryPostcardGeometry, t
     }
 }
 
-private suspend fun renderPostcard(context: Context, spec: PostcardSpec, longEdge: Int,
+internal suspend fun renderPostcard(context: Context, spec: PostcardSpec, longEdge: Int,
     stillAvailable: suspend () -> Boolean = { true }): Bitmap {
     val geometry = requireNotNull(postcardGeometry(spec.ratio, spec.photos.size, longEdge))
     val result = Bitmap.createBitmap(geometry.width, geometry.height, Bitmap.Config.ARGB_8888)

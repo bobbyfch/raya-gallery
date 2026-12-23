@@ -27,7 +27,10 @@
 - **Kenangan** dari 1 bulan, 3 bulan, tahun sebelumnya dan recap bulanan.
 - **Kalender visual** serta cari momen terkait dari detail foto.
 - **Koleksi bercerita** dengan kategori, sampul pilihan, dan cadangan portabel.
-- **Kapsul waktu**, kartu foto, dan film kenangan dari foto pilihan.
+- **Kapsul waktu, Hari Raya dan recap tahunan.** Rayakan lagi tanggal istimewa, lihat perjalanan setahun.
+- **Berkarya dari momen.** Kartu, jurnal foto ZIP, film kenangan atau satu detik dari tiap hari yang punya foto.
+- **Cerita foto pribadi.** Lampirkan audio, simpan variasi edit tanpa menyalin foto, buat widget foto pilihan atau atur wallpaper.
+- **Titip kenangan.** Paket koleksi dengan pilihan salinan foto tanpa metadata atau media asli.
 - **Geser antar tab**, tumpukan manual, dan bagikan resep warna sebagai file.
 
 - **Ganti nama** banyak foto sekaligus dengan pratinjau nama baru.

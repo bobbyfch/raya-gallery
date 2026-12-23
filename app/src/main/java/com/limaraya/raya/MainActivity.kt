@@ -157,8 +157,7 @@ import com.limaraya.raya.feature.collections.BatchFileEditDialog
 import com.limaraya.raya.feature.collections.SelectionTransferDialog
 import com.limaraya.raya.feature.editor.EditorScreen
 import com.limaraya.raya.feature.memories.CollageScreen
-import com.limaraya.raya.feature.memories.MemoryFilmDialog
-import com.limaraya.raya.feature.memories.MemoryPostcardDialog
+import com.limaraya.raya.feature.memories.StoryCreationHub
 import com.limaraya.raya.feature.memories.SaveMemoryCollectionDialog
 import com.limaraya.raya.feature.memories.MemoriesScreen
 import com.limaraya.raya.feature.memories.SlideshowScreen
@@ -939,6 +938,23 @@ private fun RayaApp(
     }
     val visibleItems = currentMedia?.first.orEmpty()
     val archivedItems = currentMedia?.second.orEmpty()
+    var storyItems by remember { mutableStateOf<List<MediaItem>?>(null) }
+    val storySources = remember(storyItems, visibleItems, reviewingMediaScope) {
+        storyItems?.takeUnless { reviewingMediaScope }?.let { group ->
+            val keys = group.mapTo(HashSet()) { it.key }
+            val available = visibleItems.asSequence().filter { it.key in keys }.associateBy { it.key }
+            group.mapNotNull { expected -> available[expected.key]?.takeIf { item -> item == expected } }
+                .takeIf { it.size == group.size }
+        }.orEmpty()
+    }
+    LaunchedEffect(reviewingMediaScope, activeRoute, tab) {
+        // Navigation or revoked scope is never allowed to keep a creation open.
+        storyItems = null
+    }
+    fun createStory(rows: List<MediaItem>) {
+        if (!reviewingMediaScope && rows.isNotEmpty()) storyItems = rows.distinctBy { it.key }
+    }
+
     val manageMediaAccess = {
         if (Build.VERSION.SDK_INT >= 34) permissionLauncher.launch(requiredPermissions())
         else openAppSettings(context)
@@ -1038,7 +1054,8 @@ private fun RayaApp(
     }
     val motion = LocalMotionMode.current
     val hasTransientPanel = received != null || receivedMessage != null || metadataSelection != null ||
-        compareItems != null || batchTagItems != null || batchFileItems != null || transferSelection != null
+        compareItems != null || batchTagItems != null || batchFileItems != null || transferSelection != null ||
+        storyItems != null
     val atHome = backStack.lastOrNull() == Route.Home
     val selectedNow by vm.selected.collectAsState()
     // Shortcut is an ordinary Home-tab request, never an authorization. Do not
@@ -1054,6 +1071,13 @@ private fun RayaApp(
     // Dispose any potentially stale preview synchronously during permission
     // review, not just after a LaunchedEffect. Match the source revision as
     // well as its key, so overwritten media cannot reuse old approvals.
+    if (!reviewingMediaScope && storyItems != null) {
+        StoryCreationHub(
+            items = storySources,
+            onDismiss = { storyItems = null },
+            onSaved = { storyItems = null; vm.reload() },
+        )
+    }
     val hasSourcePanel = compareItems != null || batchTagItems != null || batchFileItems != null || metadataSelection != null || transferSelection != null
     val currentByKey = remember(allItems, hasSourcePanel) {
         if (hasSourcePanel) allItems.associateBy(MediaItem::key) else emptyMap()
@@ -1285,6 +1309,8 @@ private fun RayaApp(
                                         visibleLibraryItems = visibleItems,
                                         partialMediaAccess = access != MediaAccess.Full,
                                         onOpenSlideshow = ::openSlideshow,
+                                        onPresent = ::showSelected,
+                                        onCreateStory = ::createStory,
                                         onOpenCollage = ::openCollage,
                                         onCompare = { compareItems = it },
                                         onOpenSettings = { backStack.add(Route.Settings) },
@@ -1591,31 +1617,8 @@ private fun RayaApp(
                 }
                 entry<Route.Memories> {
                     var saveMemory by remember { mutableStateOf<Pair<String, List<MediaItem>>?>(null) }
-                    var filmMemory by remember { mutableStateOf<List<MediaItem>?>(null) }
-                    var postcardMemory by remember { mutableStateOf<List<MediaItem>?>(null) }
                     val memoryMeta by vm.itemMeta.collectAsState()
-                    LaunchedEffect(reviewingMediaScope) {
-                        if (reviewingMediaScope) {
-                            saveMemory = null
-                            filmMemory = null
-                            postcardMemory = null
-                        }
-                    }
-                    // Revalidate selection against current visible projection, never external/archived/Vault.
-                    val filmSources = remember(filmMemory, visibleItems, reviewingMediaScope) {
-                        filmMemory?.takeUnless { reviewingMediaScope }?.let { group ->
-                            val keys = group.mapTo(HashSet()) { it.key }
-                            val available = visibleItems.asSequence().filter { it.key in keys }.associateBy { it.key }
-                            group.mapNotNull { available[it.key]?.takeIf { item -> item == it } }
-                        }.orEmpty()
-                    }
-                    val postcardSources = remember(postcardMemory, visibleItems, reviewingMediaScope) {
-                        postcardMemory?.takeUnless { reviewingMediaScope }?.let { group ->
-                            val keys = group.mapTo(HashSet()) { it.key }
-                            val available = visibleItems.asSequence().filter { it.key in keys }.associateBy { it.key }
-                            group.mapNotNull { available[it.key]?.takeIf { item -> item == it } }
-                        }.orEmpty()
-                    }
+                    LaunchedEffect(reviewingMediaScope) { if (reviewingMediaScope) saveMemory = null }
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -1628,20 +1631,8 @@ private fun RayaApp(
                             onSlideshow = ::openSlideshow,
                             onSaveCollection = { title, rows -> saveMemory = title to rows },
                             itemMeta = memoryMeta,
-                            onCreateFilm = { _, rows -> filmMemory = rows },
-                            onCreatePostcard = { rows -> postcardMemory = rows },
-                        )
-                        if (!reviewingMediaScope && filmMemory != null) MemoryFilmDialog(
-                            items = filmSources, onDismiss = { filmMemory = null },
-                            onSaved = {
-                                filmMemory = null
-                                vm.reload()
-                            },
-                        )
-                        if (!reviewingMediaScope && postcardMemory != null) MemoryPostcardDialog(
-                            items = postcardSources,
-                            onDismiss = { postcardMemory = null },
-                            onSaved = { postcardMemory = null; vm.reload() },
+                            onCreateStory = ::createStory,
+                            onPresent = ::showSelected,
                         )
                         saveMemory?.takeUnless { reviewingMediaScope }?.let { (title, rows) ->
                             SaveMemoryCollectionDialog(
