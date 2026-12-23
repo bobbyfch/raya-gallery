@@ -98,6 +98,18 @@ def check_bounds(node, width, height, density, click=False):
     return x1, y1, x2, y2
 
 
+def form_scroll_bounds(root, width, height, density):
+    candidates = [n for n in root.iter("node")
+                  if n.get("package") == PKG and n.get("scrollable") == "true"
+                  and n.get("class") == "android.widget.ScrollView"]
+    if len(candidates) != 1:
+        raise SmokeError("Expected exactly one visible app form ScrollView")
+    rect = check_bounds(candidates[0], width, height, density)
+    if (rect[3] - rect[1]) * 160 / density < 72:
+        raise SmokeError("Form viewport too short to safely scroll")
+    return rect
+
+
 def display_config():
     sizes = re.findall(r"(?:Physical|Override) size: (\d+)x(\d+)", adb("shell", "wm", "size"))
     densities = re.findall(r"(?:Physical|Override) density: (\d+)", adb("shell", "wm", "density"))
@@ -149,6 +161,32 @@ class Reporter:
         w, h, _ = display_config()
         adb("shell", "input", "swipe", str(w//2), str(h*72//100), str(w//2), str(h*32//100), "300")
         time.sleep(.5)
+
+    def reveal_in_form(self, *labels, attempts=5):
+        # A short modal can contain a perfectly functional scrolling form.
+        # Only swipe the one visible app ScrollView, never the sheet handle,
+        # OS bar, or an underlying gallery. Re-check the exact target after
+        # each movement and require a fully actionable accessibility bound.
+        for attempt in range(attempts):
+            try:
+                node, _ = self.wait(*labels, click=True, seconds=7)
+                return check_bounds(node, *display_config(), click=True)
+            except SmokeError:
+                if attempt + 1 == attempts or self.last_xml is None:
+                    raise
+                root = ET.fromstring(self.last_xml)
+                box = form_scroll_bounds(root, *display_config())
+                x1, y1, x2, y2 = box
+                x = (x1 + x2) // 2
+                travel = y2 - y1
+                adb("shell", "input", "swipe", str(x), str(y1 + travel*4//5), str(x), str(y1 + travel//5), "450")
+                time.sleep(.5)
+        raise SmokeError(f"Could not reveal form target: {labels}")
+
+    def tap_in_form(self, *labels):
+        x1, y1, x2, y2 = self.reveal_in_form(*labels)
+        adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
+        time.sleep(.6)
 
     def capture(self, name, *labels):
         target, _ = self.wait(*labels)
@@ -271,16 +309,17 @@ def run_layout(out, name, focused=False):
         day = dt.date.fromisoformat(adb("shell", "date", "+%Y-%m-%d").strip()) + dt.timedelta(days=1)
         english = f"{day.strftime('%b')} {day.day}, {day.year}"
         indonesian = f"{day.day} {MONTHS_ID[day.month-1]} {day.year}"
-        reporter.tap(english, indonesian)
+        reporter.tap_in_form(english, indonesian)
         # The native date picker may choose a system-language title; confirm
         # against the app's explicit localized action rather than a guessed text.
         reporter.capture("09-native-date-picker", "Choose", "Pilih")
         reporter.tap("Choose", "Pilih")
-        reporter.assert_label("Create capsule", "Buat kapsul waktu")
-        reporter.tap(english, indonesian)
+        # The draft may remain scrolled below its heading. Verify the date
+        # field instead of requiring the non-sticky heading to be onscreen.
+        reporter.tap_in_form(english, indonesian)
         reporter.tap("Cancel", "Batal")
-        reporter.assert_label("Create capsule", "Buat kapsul waktu")
-        reporter.tap("Cancel", "Batal")
+        reporter.reveal_in_form(english, indonesian)
+        reporter.tap_in_form("Cancel", "Batal")
         reporter.capture("10-cancelled-capsule", "Time capsules", "Kapsul waktu")
         smoke_tools_and_favorites(reporter, "11")
         return reporter.steps
@@ -342,6 +381,13 @@ def self_test():
     try:
         parse_night_mode("Night mode: custom")
         raise AssertionError("unsupported restore mode should fail")
+    except SmokeError:
+        pass
+    form = ET.fromstring('<hierarchy><node package="com.limaraya.raya" class="android.widget.ScrollView" scrollable="true" bounds="[32,160][1104,528]"/></hierarchy>')
+    assert form_scroll_bounds(form, 1136, 640, 320) == (32,160,1104,528)
+    try:
+        form_scroll_bounds(root, 640, 1136, 320)
+        raise AssertionError("unverified scroll target must fail")
     except SmokeError:
         pass
     from unittest.mock import patch, call

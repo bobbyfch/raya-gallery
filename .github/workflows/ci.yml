@@ -46,6 +46,7 @@ jobs:
           python3 scripts/test-apk-license.py
           python3 scripts/check-asset-notices.py
           python3 scripts/test-runtime-license-notices.py
+          python3 scripts/test-bundled-runtime-evidence.py
           python3 scripts/test-hide-older-releases.py
           python3 scripts/test-apk-size-report.py
 
@@ -56,6 +57,7 @@ jobs:
         run: |
           ./gradlew --no-configuration-cache -I scripts/runtime-license-inventory.init.gradle :app:rayaRuntimeLicenseInventory
           python3 scripts/collect-runtime-license-notices.py app/build/reports/raya-license-review/resolved-input.json app/build/reports/raya-license-review/evidence
+          python3 scripts/verify-bundled-runtime-evidence.py app/build/reports/raya-license-review/evidence/inventory.json
 
       - name: Upload runtime license evidence
         uses: actions/upload-artifact@v4

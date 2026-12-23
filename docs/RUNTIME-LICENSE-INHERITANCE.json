@@ -1,0 +1,56 @@
+{
+  "exact_Maven_parent_26.0-android": {
+    "license": "Apache-2.0",
+    "sha256": "f8698ab46ca996ce889c1afc8ca4f25eb8ac6b034dc898d4583742360016cc04",
+    "url": "https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/26.0-android/guava-parent-26.0-android.pom"
+  },
+  "exact_Maven_parent_33.3.1-android": {
+    "license": "Apache-2.0",
+    "sha256": "6e11986ea7250b51f847157e2dc937f32a306804dfce0007a5e81ddb9b95c579",
+    "url": "https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/33.3.1-android/guava-parent-33.3.1-android.pom"
+  },
+  "status": "source-evidence-not-approval",
+  "upstream_sources": [
+    {
+      "path": "license/LICENSE.txt",
+      "ref": "v2.5.0",
+      "repo": "JetBrains/kotlin",
+      "sha": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "bundled_equivalent": "Kotlin-2.5.0-Apache-2.0.txt",
+      "path": "LICENSE",
+      "ref": "v33.3.1",
+      "repo": "google/guava",
+      "sha": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "licenses": [
+        {
+          "name": "Apache License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "path": "pom.xml",
+      "ref": "v33.3.1",
+      "repo": "google/guava",
+      "sha": "12c82a046ff012bb99e41e40789f7b4c9f77fef0",
+      "sha256": "55441db27e8869dfefe053059bdf478bdc7e95585642bf391f0023345fd56287"
+    },
+    {
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "path": "pom.xml",
+      "ref": "v26.0",
+      "repo": "google/guava",
+      "sha": "39a28f16cc309a69e51d53b5790a675396da1438",
+      "sha256": "bb7d5cd417c0d7def5e3e27092fdd23522d3fc251ad8a07956c13ce0573aeaa3"
+    }
+  ]
+}

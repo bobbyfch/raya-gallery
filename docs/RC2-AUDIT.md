@@ -4,7 +4,11 @@
 
 ## Round-one result
 
-Commit a5bad369d4b3fdf8ebb69136ab37a875af1f930d: Android unit tests, lint and debug assembly passed in CI 51296096019. Gradle inventory resolved 121 artifacts; the new collector failed because duplicate coordinate/name observations were treated as ambiguous. The second candidate keys review evidence by coordinate, name and actual archive SHA; truly identical observations deduplicate, conflicting evidence fails, and distinct bytes remain independently reviewed. Synthetic APK license checks and the release-equivalent APK build passed in emulator workflow 51296095917; visual navigation is still pending at this checkpoint.
+Commit a5bad369d4b3fdf8ebb69136ab37a875af1f930d: Android unit tests, lint and debug assembly passed in CI 51296096019. Gradle inventory resolved 121 artifacts; the new collector failed because duplicate coordinate/name observations were treated as ambiguous. The second candidate keys review evidence by coordinate, name and actual archive SHA; truly identical observations deduplicate, conflicting evidence fails, and distinct bytes remain independently reviewed. Synthetic APK license checks and the release-equivalent APK build passed in emulator workflow 51296095917; visual navigation failed in landscape because the harness waited for an offscreen date instead of scrolling the app form. Exact failure screenshot/XML showed the form is scrollable; the harness now scrolls within the verified viewport and retains all target bounds checks. Runtime rerun remains required.
+
+## Round-two result
+
+Commit 01cad2e9a750a60cf34175a8772396581b2cb15f: CI 51298022957 passed Android unit tests, lint, debug assembly, and resolved runtime license evidence. Signed Nightly 51299199897 published 9,088,720 bytes and SHA-256 7a8216acae5b94801e683623cb56c1df74340dfced83320fb2fad6d05985e019. Exact graph review: 120 artifacts, 118 Apache-2.0, one BSD-3-Clause, one MIT; no declared GPL/LGPL. Exact embedded notice bytes and sanitized inventory now staged for distribution. 47 artifact archives lack embedded notices and shaded protobuf version remains unconfirmed.
 
 ## Findings and required gates
 
