@@ -516,7 +516,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
 
     val lookPreviews = remember(decodedBitmap) { EditorLookPreviews(decodedBitmap) }
 
-    CompositionLocalProvider(LocalEditorHaptics provides editorPrefs.haptics) {
+    CompositionLocalProvider(LocalEditorHaptics provides editorPrefs.settings.haptics) {
     BoxWithConstraints(Modifier.fillMaxSize().background(EditCanvas).navigationBarsPadding()) {
         val fontScale = LocalDensity.current.fontScale
         val baseLayout = editorWorkspace(maxWidth.value, maxHeight.value, fontScale)
