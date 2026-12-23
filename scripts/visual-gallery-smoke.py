@@ -234,11 +234,34 @@ def smoke_tools_and_favorites(reporter, prefix):
     reporter.assert_label("You", "Kamu")
 
 
+def tap_synthetic_photo(reporter, exclude=()):
+    # Compose publishes the name on a nonclickable child; find_node resolves
+    # the actual actionable ancestor, exactly as for other merged semantics.
+    for attempt in range(5):
+        root = reporter.dump()
+        names = dict.fromkeys(label for node in root.iter("node")
+                              if node.get("package") == PKG
+                              for label in exact_labels(node)
+                              if re.fullmatch(r"Photo-\d{6}\.png", label) and label not in exclude)
+        for name in names:
+            node = find_node(root, (name,), click=True)
+            if node is None:
+                continue
+            try:
+                x1,y1,x2,y2 = check_bounds(node, *display_config(), click=True)
+            except SmokeError:
+                continue
+            adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
+            return name
+        time.sleep(1)
+    raise SmokeError("No selectable synthetic photo")
+
+
 def smoke_local_pickers(reporter):
     # The only files in the QA emulator are synthetic corpus rows.
-    for label, localized, picker, picker_id, maximum in (
-        ("Collage", "Kolase", "Choose photos", "Pilih foto", 9),
-        ("Long screenshot", "Screenshot panjang", "Choose screenshots", "Pilih screenshot", 12),
+    for label, localized, picker, picker_id in (
+        ("Collage", "Kolase", "Choose photos", "Pilih foto"),
+        ("Long screenshot", "Screenshot panjang", "Choose screenshots", "Pilih screenshot"),
     ):
         start_moments(reporter)
         reporter.tap("Tools", "Alat")
@@ -253,22 +276,18 @@ def smoke_local_pickers(reporter):
                 reporter.swipe()
         reporter.tap(label, localized)
         reporter.capture(f"12-{label.split()[0].lower()}-picker", picker, picker_id)
-        reporter.tap("All photos", "Semua foto") if label != "Collage" else None
-        # Use a real visible synthetic photo ID, not a fixed coordinate.
-        root = reporter.dump()
-        photo = next((n for n in root.iter("node") if n.get("package") == PKG
-                      and n.get("clickable") == "true"
-                      and any(re.fullmatch(r"Photo-\d{6}\.png", x) for x in exact_labels(n))), None)
-        if photo is None:
-            raise SmokeError("No selectable synthetic photo")
-        x1,y1,x2,y2 = check_bounds(photo, *display_config(), click=True)
-        adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
+        if label != "Collage":
+            reporter.tap("All photos", "Semua foto")
+        first = tap_synthetic_photo(reporter)
+        reporter.assert_label("Use 1 photo", "Gunakan 1 foto")
         reporter.tap("Albums", "Album")
         reporter.capture(f"13-{label.split()[0].lower()}-albums", "Album-000")
         reporter.tap("Album-000")
-        reporter.capture(f"14-{label.split()[0].lower()}-album", "Use 1 photos", "Gunakan 1 foto")
-        reporter.tap("Cancel", "Batal")
-        reporter.back() if label == "Collage" else None
+        reporter.capture(f"14-{label.split()[0].lower()}-album", "Use 1 photo", "Gunakan 1 foto")
+        tap_synthetic_photo(reporter, exclude=(first,))
+        reporter.tap("Use 2 photos", "Gunakan 2 foto")
+        reporter.capture(f"15-{label.split()[0].lower()}-selected", label, localized)
+        reporter.back()
 
 
 def run_layout(out, name, focused=False):

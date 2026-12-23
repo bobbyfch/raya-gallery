@@ -167,7 +167,7 @@ internal fun RayaPhotoPicker(
                 Button(enabled = selection.size in minimum..maximum, modifier = Modifier.weight(1f), onClick = {
                     val chosen = pickerSelection(draft, byIdentity.keys, maximum).mapNotNull(byIdentity::get)
                     if (chosen.size in minimum..maximum) onApply(chosen)
-                }) { Text(t("Use ${selection.size} photos", "Gunakan ${selection.size} foto")) }
+                }) { Text(t(if (selection.size == 1) "Use 1 photo" else "Use ${selection.size} photos", "Gunakan ${selection.size} foto")) }
             }
         }
     }

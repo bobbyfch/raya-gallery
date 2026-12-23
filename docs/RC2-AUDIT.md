@@ -14,6 +14,10 @@ Commit 01cad2e9a750a60cf34175a8772396581b2cb15f: CI 51298022957 passed Android u
 
 Exact 4d089495df5ef9f5714031da13a79e6f2742c76e passed CI 51300712239, signed Nightly 51301868933 (9,112,173 bytes), and executed visual smoke 51300712220 attempt 2. Forty-eight screenshots were inspected across five display configurations. Reported limitations: 200% labels, landscape system inset overlap, portrait/landscape date presentation, and picker interaction gaps. New candidate unifies local ordered pickers for collage/long screenshot, scroll-to-top, date/header controls, memories/capsule/slideshow, empty collection and popup layout, and adaptive chrome. It also adds scoped document result handling for Settings backup and Collection package/backup; this is not a blanket fix for every external picker. New source revision checks run before media export publication. Exact candidate CI and visual verification pending; physical device remains unverified.
 
+### Candidate 4dd2ef9
+
+CI 51307113302 passed unit tests, lint, APK assembly and runtime evidence. Visual run 51307113458 failed in the new Collage selection assertion: actual screenshot/XML show synthetic photo grid correctly present, with name on nonclickable child of clickable tile. Harness now resolves the actionable ancestor using the established exact-label helper, and verifies two selections across tabs before opening the respective editor. Portrait screenshots up to that point were reviewed; the new picker has no clipping. Remaining viewport configurations and actual picker flows still need the rerun.
+
 ## Findings and required gates
 
 | Area | Evidence and status |
