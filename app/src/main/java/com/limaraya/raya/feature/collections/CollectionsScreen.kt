@@ -284,9 +284,8 @@ fun CollectionsScreen(
             when {
                 openId == null -> {
                     val noCollections = collections.isEmpty() && (smartAlbums.isEmpty() || !prefs.settings.showSmartAlbums)
-                    val createControl: @Composable (Boolean) -> Unit = { showLabel ->
+                    val createControl: @Composable () -> Unit = {
                         CollectionCreateAction(
-                            showLabel = showLabel,
                             allowAutomatic = prefs.settings.showSmartAlbums,
                             onMenuVisibilityChanged = { createMenu = it },
                             onRegular = { naming = true },
@@ -376,7 +375,7 @@ fun CollectionsScreen(
                                     IconButton(onClick = { openedUtility = "backup" }, enabled = libraryReady) {
                                         RayaIcon(R.drawable.ic_archive, t("Back up or restore collections", "Cadangkan atau pulihkan koleksi"))
                                     }
-                                    if (!noCollections) createControl(false)
+                                    createControl()
                                 }
                             }
                             if (activeCategory != null) item(span = { GridItemSpan(maxLineSpan) },
@@ -407,7 +406,6 @@ fun CollectionsScreen(
                                             "Kelompokkan foto dan album tanpa memindahkan file."),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        createControl(true)
                                     }
                                 }
                             }
@@ -1043,7 +1041,6 @@ private fun CollectionHeader(title: String, onBack: (() -> Unit)? = null, action
 
 @Composable
 private fun CollectionCreateAction(
-    showLabel: Boolean,
     allowAutomatic: Boolean,
     onMenuVisibilityChanged: (Boolean) -> Unit,
     onRegular: () -> Unit,
@@ -1057,12 +1054,8 @@ private fun CollectionCreateAction(
     }
     val create = { if (allowAutomatic) expanded = true else onRegular() }
     Box {
-        if (showLabel) {
-            Button(onClick = create) { Text(t("New collection", "Buat koleksi")) }
-        } else {
-            IconButton(onClick = create) {
-                RayaIcon(R.drawable.ic_raya_plus_light, t("New collection", "Koleksi baru"))
-            }
+        IconButton(onClick = create) {
+            RayaIcon(R.drawable.ic_raya_plus_light, t("New collection", "Koleksi baru"))
         }
         RayaDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             RayaDropdownMenuItem(text = { Text(t("Regular collection", "Koleksi biasa")) },

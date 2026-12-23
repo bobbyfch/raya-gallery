@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -140,11 +141,11 @@ internal fun TimeCapsulesSection(
     }
 
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(16.dp))
+        modifier.fillMaxWidth().heightIn(min = 64.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(role = Role.Button) { panel = CapsulePanel.List; problem = null }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -160,7 +161,7 @@ internal fun TimeCapsulesSection(
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        RayaIcon(R.drawable.ic_raya_caret_down_regular, null, Modifier.size(20.dp))
+        RayaIcon(R.drawable.ic_native_chevron_right, null, Modifier.size(20.dp))
     }
 
     if (panel != null) {
@@ -170,7 +171,7 @@ internal fun TimeCapsulesSection(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
-                Modifier.fillMaxWidth().heightIn(max = availableHeight).padding(horizontal = 16.dp),
+                Modifier.fillMaxWidth().navigationBarsPadding().heightIn(max = availableHeight).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 when (panel) {
@@ -344,7 +345,13 @@ internal fun TimeCapsulesSection(
             }
         }
     }
-    if (showDate) {
+    if (showDate && (LocalConfiguration.current.screenWidthDp < 400 || LocalConfiguration.current.screenHeightDp < 560 ||
+        LocalDensity.current.fontScale > 1.2f)) {
+        CompactCapsuleDateDialog(date, today, onDismiss = { showDate = false }, onChoose = { selected ->
+            date = selected
+            showDate = false
+        })
+    } else if (showDate) {
         val utcDay = today.toEpochDay()
         val state = rememberDatePickerState(
             initialSelectedDateMillis = date.toEpochDay() * 86_400_000L,

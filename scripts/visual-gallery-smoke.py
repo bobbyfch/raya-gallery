@@ -212,6 +212,7 @@ def run_layout(out, name):
                     raise
                 reporter.swipe()
         reporter.capture("05-collections-root", "Collections", "Koleksi")
+        reporter.assert_label("New collection", "Koleksi baru")
         # Return to the top via force-stop/restart so the personal shortcut
         # can be found regardless of where the collections header was.
         start_moments(reporter)
@@ -240,6 +241,9 @@ def run_layout(out, name):
         # The native date picker may choose a system-language title; confirm
         # against the app's explicit localized action rather than a guessed text.
         reporter.capture("09-native-date-picker", "Choose", "Pilih")
+        reporter.tap("Choose", "Pilih")
+        reporter.assert_label("Create capsule", "Buat kapsul waktu")
+        reporter.tap(english, indonesian)
         reporter.tap("Cancel", "Batal")
         reporter.assert_label("Create capsule", "Buat kapsul waktu")
         reporter.tap("Cancel", "Batal")
@@ -310,7 +314,7 @@ def main():
     ensure_disposable(args.count)
     args.output.mkdir(parents=True, exist_ok=False)
     try:
-        for name, width, height, density in [("phone-320dp",640,1136,320),("tablet-1280dp",1600,1200,200)]:
+        for name, width, height, density in [("phone-320dp",640,1136,320),("landscape-320dp",1136,640,320),("tablet-1280dp",1600,1200,200)]:
             adb("shell", "wm", "size", f"{width}x{height}")
             adb("shell", "wm", "density", str(density))
             # Require the same display configuration on two separated reads,
