@@ -2396,6 +2396,46 @@
       "review": "manual-review-required"
     },
     {
+      "artifact_name": "backdrop.aar",
+      "artifact_sha256": "d4a83e9a5303345321ba7c2c09bf1cabed611f17726532bfacb7cd890733b095",
+      "coordinate": "io.github.kyant0:backdrop-android:2.0.2",
+      "notices": [],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache License, Version 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://github.com/Kyant0/AndroidLiquidGlass",
+        "sha256": "19ae4bee8fdb949cfeb2f443098c6d8ca91b0d9e354e18bf8b84d828b1830115",
+        "url": "https://github.com/Kyant0/AndroidLiquidGlass"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
+      "artifact_name": "shapes.aar",
+      "artifact_sha256": "93d3f62b2c0c801122d15fa18a29b3f23950dcdb224b0ce1d9db6fc8332e08ae",
+      "coordinate": "io.github.kyant0:shapes-android:1.2.1",
+      "notices": [],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache License, Version 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://github.com/Kyant0/Shapes",
+        "sha256": "2ca4dea97656212225fcc4e8c988c57adf3406e9fa546a52169be4c5132e8797",
+        "url": "https://github.com/Kyant0/Shapes"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
       "artifact_name": "checker-qual-3.43.0.jar",
       "artifact_sha256": "3fbc2e98f05854c3df16df9abaa955b91b15b3ecac33623208ed6424640ef0f6",
       "coordinate": "org.checkerframework:checker-qual:3.43.0",
@@ -2854,9 +2894,9 @@
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "annotations-23.0.0.jar",
-      "artifact_sha256": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
-      "coordinate": "org.jetbrains:annotations:23.0.0",
+      "artifact_name": "annotations-26.1.0.jar",
+      "artifact_sha256": "ebc7aec252ed0c7d2d04c039d7f00e69f7b86b1f493c741d67b3ef31b986b054",
+      "coordinate": "org.jetbrains:annotations:26.1.0",
       "notices": [],
       "pom": {
         "licenses": [
@@ -2867,7 +2907,7 @@
         ],
         "parent": null,
         "scm": "https://github.com/JetBrains/java-annotations",
-        "sha256": "c9490f655132328df2cfbcfdf743f53fc3916d6c1d10437175a6ca6e3a67771c",
+        "sha256": "f8dc50cf3aac4bcec740a90955f2800e41251e9c403630b75b752d3b6ef5bee2",
         "url": "https://github.com/JetBrains/java-annotations"
       },
       "pom_error": null,
@@ -2895,11 +2935,34 @@
     }
   ],
   "exact_duplicate_count": 1,
-  "resolved_input_count": 121,
+  "resolved_input_count": 123,
   "review_summary": {
+    "additional_upstream_sources": [
+      {
+        "git_blob_sha1": "e29d7cc03d2595fe32466a3ff9f3d7bc75d56339",
+        "path": "LICENSE",
+        "ref": "2.0.2",
+        "repo": "Kyant0/AndroidLiquidGlass",
+        "sha256": "4b9f7e7c2821a5a1822a6cf1e4a34e877bba48a99b9bba1f03e5e2eccf6dec56"
+      },
+      {
+        "git_blob_sha1": "856f53e45203e83acd58f7bb3acb93a79a65522a",
+        "path": "LICENSE",
+        "ref": "1.2.1",
+        "repo": "Kyant0/Shapes",
+        "sha256": "16a47a85a8cb1e113fb45f7cde7cd9df4846d5f3dc5dd216f7109e9991fee7f7"
+      },
+      {
+        "git_blob_sha1": "4c4a741bfd6103cc173315b0c699ea93bfe71383",
+        "path": "LICENSE.txt",
+        "ref": "26.1.0",
+        "repo": "JetBrains/java-annotations",
+        "sha256": "8c1e966c7855fb54027bcaf6ebe7a43abe4785791e8cf9148c363761d493d097"
+      }
+    ],
     "embedded_notice_artifact_count": 73,
     "explicit_license_counts": {
-      "Apache-2.0": 115,
+      "Apache-2.0": 117,
       "BSD-3-Clause": 1,
       "MIT": 1,
       "no_direct_POM_license": 3
@@ -2908,7 +2971,7 @@
       "Apache-2.0": 3
     },
     "license_classification_counts": {
-      "Apache-2.0": 118,
+      "Apache-2.0": 120,
       "BSD-3-Clause": 1,
       "MIT": 1
     },
@@ -2919,7 +2982,7 @@
       "Exact DataStore shaded protobuf version remains unresolved.",
       "All review flags remain unapproved."
     ],
-    "no_embedded_notice_artifact_count": 47,
+    "no_embedded_notice_artifact_count": 49,
     "parent_evidence": {
       "exact_Maven_parent_26.0-android": {
         "license": "Apache-2.0",
@@ -2979,10 +3042,10 @@
     "status": "evidence-reviewed-no-compliance-claim"
   },
   "source": {
-    "artifact_id": 17647652130,
-    "artifact_sha256": "954b3c8466e9b663474c7d447fb8c58f6900ed7cf359b3157742eda6de7728ba",
-    "head_sha": "01cad2e9a750a60cf34175a8772396581b2cb15f",
-    "workflow_run": 51298022957
+    "artifact_id": 17678527548,
+    "artifact_sha256": "10a565b3243b35ee6a3fe51da6e0fb71da5a12b04ec2dcbb0dad30a0aeaa9f39",
+    "head_sha": "68c639c446abb53f07d0d5adaf0985277915759c",
+    "workflow_run": 51366947595
   },
   "status": "unreviewed",
   "variant": "release"

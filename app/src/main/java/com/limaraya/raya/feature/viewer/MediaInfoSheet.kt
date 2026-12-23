@@ -59,6 +59,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
@@ -211,7 +212,12 @@ internal fun InfoSheet(
         }
     }
     val confirmState = remember { { next: SheetValue -> next != SheetValue.Hidden || canHide() } }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false, confirmValueChange = confirmState)
+    // A half-height peek on short phones or landscape leaves only the
+    // filename/actions visible. Open the entire scrollable inspector there.
+    val shortViewport = LocalConfiguration.current.screenHeightDp < 650
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = shortViewport || largeText, confirmValueChange = confirmState,
+    )
     fun saveDraft() {
         if (saving || !estimateValid || !dirty) return
         saving = true

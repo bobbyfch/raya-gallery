@@ -543,7 +543,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             }
         }
         val recommendation = suggested?.let { (target, label) -> SettingRecommendation(label) { onSelect(target) } }
-        if (options.size > 3 || id in setOf("bahasa", "kepala-tanggal", "batas-cache", "kanal-update", "jenis-huruf", "gerak-antarmuka", "kurangi-gerak", "gallery-performance", "navigation-glass")) {
+        if (options.size > 3 || id in setOf("bahasa", "kepala-tanggal", "batas-cache", "kanal-update", "jenis-huruf", "gerak-antarmuka", "kurangi-gerak", "gallery-performance")) {
             CompactChoiceRow(title, desc, options, selected, enabled, onSelect, recommendation)
         } else {
             ChoiceRow(title, desc, options, selected, enabled, onSelect, recommendation)

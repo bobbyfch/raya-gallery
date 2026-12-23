@@ -28,10 +28,9 @@ def tap(reporter, *labels):
     adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
     time.sleep(.6)
 
-def tap_editor_tab(reporter, *labels):
-    # Compact/large-font editors expose a horizontally scrollable dock.
-    dock_labels = {"Presets", "Preset", "Light", "Cahaya", "Color", "Warna",
-                   "Effects", "Efek", "Crop", "Potong"}
+def tap_editor_strip(reporter, strip_labels, *labels):
+    # Locate the actual horizontally scrolling strip by its semantic children.
+    dock_labels = set(strip_labels)
     for attempt in range(5):
         try:
             node, _ = reporter.wait(*labels, click=True, seconds=5)
@@ -58,6 +57,13 @@ def tap_editor_tab(reporter, *labels):
                 str(x1+(x2-x1)//5), str(y), "350")
             time.sleep(.5)
     raise SmokeError(f"Could not access editor tab {labels}")
+
+def tap_editor_tab(reporter, *labels):
+    tap_editor_strip(reporter, {"Presets", "Preset", "Light", "Cahaya", "Color", "Warna",
+                                "Effects", "Efek", "Crop", "Potong"}, *labels)
+
+def tap_grade_tab(reporter, *labels):
+    tap_editor_strip(reporter, {"Balance", "Keseimbangan", "Split tone", "Rona terpisah", "HSL"}, *labels)
 
 def assert_action(reporter, *labels):
     node, _ = reporter.wait(*labels, click=True, seconds=10)
@@ -102,9 +108,9 @@ def editor(reporter, full):
     tap_editor_tab(reporter, "Color", "Warna")
     reporter.capture("06-color", "Color", "Warna")
     # Direct grading tabs replace nested Color grading -> Split tone/HSL.
-    tap(reporter, "Split tone", "Rona terpisah")
+    tap_grade_tab(reporter, "Split tone", "Rona terpisah")
     reporter.capture("07-color-grading", "Shadows", "Bayangan")
-    tap(reporter, "HSL")
+    tap_grade_tab(reporter, "HSL")
     reporter.capture("08-hsl", "Red", "Merah")
     tap_editor_tab(reporter, "Effects", "Efek")
     reporter.capture("09-effects", "Effects", "Efek")
@@ -178,22 +184,31 @@ def glass_probe(out):
     smoke.set_display(780, 1688, 320)
     smoke.set_appearance("no", 1.0)
     reporter = Reporter(out / "glass-mode")
-    for mode, label in [("Solid", "solid"), ("Liquid Glass", "liquid"), ("Auto", "auto")]:
-        smoke.start_moments(reporter)
-        tap(reporter, "You", "Kamu")
-        tap(reporter, "Settings", "Pengaturan")
-        tap(reporter, "Search settings…", "Cari pengaturan…")
-        adb("shell", "input", "text", "Navigation%smaterial")
-        time.sleep(.6)
-        tap(reporter, "Navigation material", "Material navigasi")
-        tap(reporter, mode)
-        reporter.capture(f"{label}-setting", mode)
-        smoke.start_moments(reporter)
-        reporter.capture(f"{label}-moments", "Moments", "Momen")
-        w, h, _ = smoke.display_config()
-        adb("shell", "input", "swipe", str(w//2), str(h*72//100), str(w//2), str(h*35//100), "300")
-        time.sleep(.4)
-        reporter.capture(f"{label}-scroll", "Albums", "Album")
+    try:
+        for mode, label in [("Solid", "solid"), ("Liquid Glass", "liquid"), ("Auto", "auto")]:
+            smoke.start_moments(reporter)
+            tap(reporter, "You", "Kamu")
+            tap(reporter, "Settings", "Pengaturan")
+            tap(reporter, "Search settings…", "Cari pengaturan…")
+            adb("shell", "input", "text", "Navigation%smaterial")
+            time.sleep(.6)
+            reporter.capture(f"{label}-choices", "Navigation material", "Material navigasi")
+            # Navigation material uses three real selectable chips; do not tap the heading.
+            tap(reporter, mode)
+            reporter.capture(f"{label}-setting", mode)
+            tree = reporter.dump()
+            selected = smoke.find_node(tree, (mode,), click=True)
+            if selected is None or selected.get("selected") != "true":
+                raise SmokeError(f"Navigation material selection not confirmed: {mode}")
+            smoke.start_moments(reporter)
+            reporter.capture(f"{label}-moments", "Moments", "Momen")
+            w, h, _ = smoke.display_config()
+            adb("shell", "input", "swipe", str(w//2), str(h*72//100), str(w//2), str(h*35//100), "300")
+            time.sleep(.4)
+            reporter.capture(f"{label}-scroll", "Albums", "Album")
+    except Exception as exc:
+        write_issue(reporter, "glass-mode", exc)
+        raise
     (reporter.out/"note.txt").write_text("User setting exercised and restored to Auto; device policy may select solid/frosted and this is not physical GPU performance proof.")
 
 def source_hash(path):
