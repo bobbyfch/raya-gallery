@@ -1,5 +1,8 @@
 package com.limaraya.raya.data
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
@@ -17,7 +20,43 @@ import kotlinx.coroutines.withContext
 object MediaRepository {
 
     /** Hasil satu pemindaian MediaStore: library aktif + sampah sistem. */
-    class Library(val items: List<MediaItem>, val trashed: List<MediaItem>)
+    class Library(val items: List<MediaItem>, val trashed: List<MediaItem>) {
+        // In-memory checkpoint only; never persist media scope across sessions.
+        internal var checkpoint: LibraryCheckpoint? = null
+    }
+
+    internal data class LibraryCheckpoint(val volume: String, val version: String, val generation: Long)
+
+    private fun hasFullAccess(context: Context): Boolean {
+        fun granted(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        return if (Build.VERSION.SDK_INT >= 33)
+            granted(Manifest.permission.READ_MEDIA_IMAGES) && granted(Manifest.permission.READ_MEDIA_VIDEO)
+        else granted(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+
+    private fun checkpoint(context: Context): LibraryCheckpoint? {
+        if (!hasFullAccess(context)) return null
+        return try {
+            // The existing aggregate URI identity is not volume-qualified.
+            // Multiple mounted volumes must use the established full path.
+            val volume = MediaStore.getExternalVolumeNames(context).singleOrNull() ?: return null
+            val version = MediaStore.getVersion(context, volume) ?: return null
+            val generation = MediaStore.getGeneration(context, volume)
+            if (version.isBlank() || generation < 0) null
+            else LibraryCheckpoint(volume, version, generation)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun MediaItem.stamp() = LibraryRowStamp(id, key, volumeName, generationModified, dateModifiedSec, trashed)
+
+    private fun libraryFrom(all: List<MediaItem>): Library {
+        val (items, trashed) = partitionRetainingSource(all) {
+            if (it.trashed) GalleryRowGroup.Secondary else GalleryRowGroup.Primary
+        }
+        return Library(items, trashed)
+    }
 
     // Proyeksi minimal: hanya kolom yang benar-benar dipakai UI/operasi.
     private val legacyProjection = arrayOf(
@@ -70,20 +109,102 @@ object MediaRepository {
      * chunk pertama bisa ditambah di sini tanpa mengubah pemanggil.
      */
     suspend fun loadLibrary(context: Context): Library = withContext(Dispatchers.IO) {
+        val before = checkpoint(context)
         val all = query(context, MediaStore.MATCH_INCLUDE)
         if (all != null) {
-            val (items, trashed) = partitionRetainingSource(all) {
-                if (it.trashed) GalleryRowGroup.Secondary else GalleryRowGroup.Primary
+            libraryFrom(all).apply {
+                if (before != null && MediaRepository.checkpoint(context) == before &&
+                    all.all { it.volumeName == before.volume && it.generationModified > 0 }) {
+                    checkpoint = before
+                }
             }
-            Library(items, trashed)
         } else {
-            // Provider menolak MATCH_INCLUDE di perangkat ini: jalur lama.
+            // Fallback rows do not establish a trustworthy delta checkpoint.
             Library(
                 filterRetainingSource(query(context, MediaStore.MATCH_EXCLUDE).orEmpty()) { !it.trashed },
                 query(context, MediaStore.MATCH_ONLY).orEmpty().asTrashed(),
             )
         }
     }
+
+    /** Only observer-triggered reloads may use this path. Permission reviews,
+     * manual refresh and ambiguous providers always perform the full query. */
+    suspend fun loadIncrementalLibrary(context: Context, previous: Library?): Library =
+        withContext(Dispatchers.IO) {
+            val old = previous?.checkpoint
+            val now = checkpoint(context)
+            if (previous == null || old == null || now == null ||
+                old.volume != now.volume || old.version != now.version || now.generation < old.generation)
+                return@withContext loadLibrary(context)
+
+            val inventory = readInventory(context) ?: return@withContext loadLibrary(context)
+            val previousRows = if (previous.trashed.isEmpty()) previous.items else previous.items + previous.trashed
+            val plan = planLibraryDelta(previousRows.map { it.stamp() }, inventory, now.volume)
+                ?: return@withContext loadLibrary(context)
+            // Large changes are more efficiently handled by one full query.
+            if (plan.changedIds.size > 512 ||
+                (plan.changedIds.size > 32 && plan.changedIds.size > inventory.size / 4))
+                return@withContext loadLibrary(context)
+
+            val changed = ArrayList<MediaItem>(plan.changedIds.size)
+            for (chunk in plan.changedIds.chunked(128)) {
+                val rows = query(context, MediaStore.MATCH_INCLUDE, chunk)
+                    ?: return@withContext loadLibrary(context)
+                changed.addAll(rows)
+            }
+            // Only changed rows need a second full stamp check: the planner
+            // already proved retained rows equal to the inventory. Avoid
+            // allocating two more full-library hash sets on ordinary reload.
+            val expectedChanged = inventory.asSequence().filter { it.id in plan.changedIds }.toSet()
+            if (changed.size != expectedChanged.size ||
+                changed.map { it.stamp() }.toSet() != expectedChanged ||
+                checkpoint(context) != now)
+                return@withContext loadLibrary(context)
+            if (changed.isEmpty() && plan.retainedIds.size == previousRows.size) {
+                return@withContext Library(previous.items, previous.trashed).apply { checkpoint = now }
+            }
+            val next = previousRows.filterTo(ArrayList(inventory.size)) { it.id in plan.retainedIds }
+            next.addAll(changed)
+            if (next.size != inventory.size) return@withContext loadLibrary(context)
+            // Equal timestamps: keep provider-independent deterministic tie
+            // order by ID for identical full/delta output.
+            next.sortWith(compareByDescending<MediaItem> { it.sortTimeMs }.thenByDescending { it.id })
+            libraryFrom(next).apply { checkpoint = now }
+        }
+
+    private suspend fun readInventory(context: Context): List<LibraryRowStamp>? =
+        cancellableQuery { signal ->
+            try {
+                val columns = arrayOf(
+                    MediaStore.Files.FileColumns._ID,
+                    MediaStore.Files.FileColumns.MEDIA_TYPE,
+                    MediaStore.MediaColumns.VOLUME_NAME,
+                    MediaStore.MediaColumns.GENERATION_MODIFIED,
+                    MediaStore.MediaColumns.DATE_MODIFIED,
+                    MediaStore.Files.FileColumns.IS_TRASHED,
+                )
+                context.contentResolver.query(
+                    MediaStore.Files.getContentUri("external"), columns,
+                    queryArgs(MediaStore.MATCH_INCLUDE, sort = false), signal,
+                )?.use { cursor ->
+                    val indices = columns.map { cursor.getColumnIndexOrThrow(it) }
+                    val result = ArrayList<LibraryRowStamp>(cursor.count.coerceAtLeast(0))
+                    while (cursor.moveToNext()) {
+                        if ((result.size and 255) == 0) signal.throwIfCanceled()
+                        if (indices.any { cursor.isNull(it) }) return@use null
+                        val id = cursor.getLong(indices[0])
+                        result += LibraryRowStamp(id, rowUri(cursor.getInt(indices[1]), id).toString(),
+                            cursor.getString(indices[2]), cursor.getLong(indices[3]),
+                            cursor.getLong(indices[4]), cursor.getInt(indices[5]) != 0)
+                    }
+                    result
+                }
+            } catch (cancelled: OperationCanceledException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        }
 
     suspend fun loadAll(context: Context): List<MediaItem> = withContext(Dispatchers.IO) {
         filterRetainingSource(query(context, MediaStore.MATCH_EXCLUDE).orEmpty()) { !it.trashed }
@@ -101,7 +222,10 @@ object MediaRepository {
         else map { if (it.trashed) it else it.copy(trashed = true) }
 
     /** Null bila query gagal (bukan library kosong yang sah). */
-    private suspend fun query(context: Context, matchTrashed: Int): List<MediaItem>? =
+    private suspend fun query(context: Context, matchTrashed: Int, ids: List<Long>? = null): List<MediaItem>? =
+        cancellableQuery { signal -> queryBlocking(context, matchTrashed, signal, ids) }
+
+    private suspend fun <T> cancellableQuery(read: (CancellationSignal) -> T): T =
         suspendCancellableCoroutine { continuation ->
             // A revoked permission scope or superseded reload must stop
             // background MediaStore work, not merely discard its result.
@@ -110,31 +234,38 @@ object MediaRepository {
             continuation.invokeOnCancellation { runCatching { signal.cancel() } }
             try {
                 signal.throwIfCanceled()
-                continuation.resume(queryBlocking(context, matchTrashed, signal))
+                continuation.resume(read(signal))
             } catch (cancelled: OperationCanceledException) {
                 continuation.cancel(CancellationException("MediaStore query cancelled").apply { initCause(cancelled) })
             }
         }
 
-    private fun queryBlocking(context: Context, matchTrashed: Int, signal: CancellationSignal): List<MediaItem>? {
-        val collection = MediaStore.Files.getContentUri("external")
-        val args = Bundle().apply {
-            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
-            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs)
-            putStringArray(
-                ContentResolver.QUERY_ARG_SORT_COLUMNS,
-                arrayOf(
-                    MediaStore.Files.FileColumns.DATE_TAKEN,
-                    MediaStore.Files.FileColumns.DATE_ADDED,
-                ),
-            )
-            putInt(
-                ContentResolver.QUERY_ARG_SORT_DIRECTION,
-                ContentResolver.QUERY_SORT_DIRECTION_DESCENDING,
-            )
-            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, matchTrashed)
-            putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_EXCLUDE)
+    private fun rowUri(type: Int, id: Long) = ContentUris.withAppendedId(when (type) {
+        MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        else -> MediaStore.Files.getContentUri("external")
+    }, id)
+
+    private fun queryArgs(matchTrashed: Int, ids: List<Long>? = null, sort: Boolean = true) = Bundle().apply {
+        val clause = if (ids == null) selection else
+            "$selection AND ${MediaStore.Files.FileColumns._ID} IN (${ids.joinToString(",") { "?" }})"
+        putString(ContentResolver.QUERY_ARG_SQL_SELECTION, clause)
+        putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
+            if (ids == null) selectionArgs else selectionArgs + ids.map { it.toString() })
+        if (sort) {
+            putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(
+                MediaStore.Files.FileColumns.DATE_TAKEN,
+                MediaStore.Files.FileColumns.DATE_ADDED,
+            ))
+            putInt(ContentResolver.QUERY_ARG_SORT_DIRECTION, ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
         }
+        putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, matchTrashed)
+        putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_EXCLUDE)
+    }
+
+    private fun queryBlocking(context: Context, matchTrashed: Int, signal: CancellationSignal, ids: List<Long>?): List<MediaItem>? {
+        val collection = MediaStore.Files.getContentUri("external")
+        val args = queryArgs(matchTrashed, ids)
         fun read(columns: Array<String>): List<MediaItem>? {
             signal.throwIfCanceled()
             return context.contentResolver.query(collection, columns, args, signal)
@@ -145,6 +276,7 @@ object MediaRepository {
         } catch (cancelled: OperationCanceledException) {
             throw cancelled
         } catch (_: IllegalArgumentException) {
+            if (ids != null) return null
             // Some vendor MediaProviders omit generation data or volume names.
             // Do not guess a volume or persist a versioned check for such rows.
             try {
@@ -201,7 +333,6 @@ object MediaRepository {
         val result = ArrayList<MediaItem>(c.count.coerceAtLeast(0))
         val fallbackName = t("Untitled", "Tanpa nama")
         val fallbackBucket = t("Other", "Lainnya")
-        val fileBase = MediaStore.Files.getContentUri("external")
         var rows = 0
         // A cursor may be filled in windows after query() returns. Check
         // cancellation while walking the rows as well as in the provider.
@@ -214,14 +345,9 @@ object MediaRepository {
             val mime = mimeRaw.orEmpty()
             val type = c.intAt(iType)
             val isVideo = type == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO || mime.startsWith("video/")
-            val base = when (type) {
-                MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-                MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                else -> fileBase
-            }
             result += MediaItem(
                 id = id,
-                uri = ContentUris.withAppendedId(base, id),
+                uri = rowUri(type, id),
                 name = c.stringAt(iName, fallbackName),
                 dateAddedSec = c.longAt(iAdded),
                 dateTakenMs = c.longAt(iTaken),
@@ -248,13 +374,14 @@ object MediaRepository {
         // keluar urutan. Sort ulang hanya bila memang belum monoton.
         var monotonic = true
         for (i in 1 until result.size) {
-            if (result[i].sortTimeMs > result[i - 1].sortTimeMs) {
+            if (result[i].sortTimeMs > result[i - 1].sortTimeMs ||
+                (result[i].sortTimeMs == result[i - 1].sortTimeMs && result[i].id > result[i - 1].id)) {
                 monotonic = false
                 break
             }
         }
         signal.throwIfCanceled()
-        if (!monotonic) result.sortByDescending { it.sortTimeMs }
+        if (!monotonic) result.sortWith(compareByDescending<MediaItem> { it.sortTimeMs }.thenByDescending { it.id })
         return result
     }
 }

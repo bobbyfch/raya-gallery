@@ -106,6 +106,7 @@ import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.LanguageMode
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaSettings
+import com.limaraya.raya.data.GalleryPerformanceMode
 import com.limaraya.raya.data.recommendedSettings
 import com.limaraya.raya.data.recommendedMomentColumns
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -498,6 +499,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 "gerak-antarmuka", "kurangi-gerak" -> candidate == recommended.motion
                 "amanplus-sisi" -> candidate == recommended.amanPlusMaxSide
                 "batas-cache" -> candidate == recommended.thumbCacheLimitMb
+                "gallery-performance" -> candidate == recommended.galleryPerformance
                 "kepala-tanggal" -> candidate == recommended.dateHeader
                 "lompatan-seek" -> candidate == recommended.seekStepSeconds
                 "amanplus-format" -> candidate == recommended.amanPlusFormat
@@ -506,7 +508,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             }
         }
         val recommendation = suggested?.let { (target, label) -> SettingRecommendation(label) { onSelect(target) } }
-        if (options.size > 3 || id in setOf("bahasa", "kepala-tanggal", "batas-cache", "kanal-update", "jenis-huruf", "gerak-antarmuka", "kurangi-gerak")) {
+        if (options.size > 3 || id in setOf("bahasa", "kepala-tanggal", "batas-cache", "kanal-update", "jenis-huruf", "gerak-antarmuka", "kurangi-gerak", "gallery-performance")) {
             CompactChoiceRow(title, desc, options, selected, enabled, onSelect, recommendation)
         } else {
             ChoiceRow(title, desc, options, selected, enabled, onSelect, recommendation)
@@ -1154,12 +1156,21 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         SectionDef(
             id = "penyimpanan",
             title = t("Storage", "Penyimpanan"),
-            subtitle = t("Thumbnail cache, statistics, and settings backup", "Cache thumbnail, statistik, dan cadangan pengaturan"),
+            subtitle = t("Performance, cache, and backup", "Performa, cache, dan cadangan"),
             icon = R.drawable.ic_history,
-            resetNote = t("Thumbnail cache limit returns to 256 MB. ", "Batas cache thumbnail kembali ke 256 MB. ") +
+            resetNote = t("Performance returns to Automatic and cache limit to 256 MB. ", "Performa kembali ke Otomatis dan batas cache ke 256 MB. ") +
                 t("The existing cache is not cleared.", "Cache yang ada tidak ikut dibersihkan."),
             onReset = { upd { it.resetSection(SettingsSection.Penyimpanan) } },
             rows = listOf(
+                choiceRow(
+                    id = "gallery-performance",
+                    title = t("Gallery performance", "Performa galeri"),
+                    keywords = "performance battery speed quality thumbnail adaptive baterai cepat kualitas hemat",
+                    desc = t("Automatic adapts thumbnails to scrolling and battery. Battery saver uses smaller previews; High quality keeps full grid detail. Originals are unchanged.", "Otomatis menyesuaikan thumbnail dengan scroll dan baterai. Hemat baterai menampilkan preview ringan; Kualitas tinggi mempertahankan detail grid. Foto asli tetap utuh."),
+                    options = GalleryPerformanceMode.entries.map { it to it.label },
+                    selected = s.galleryPerformance,
+                    onSelect = { v -> upd { it.copy(galleryPerformance = v) } },
+                ),
                 RowDef(
                     "statistik-library",
                     t("Library statistics", "Statistik library"),
@@ -1799,7 +1810,7 @@ private fun settingGroups(section: SectionDef): List<Pair<String?, List<RowDef>>
                 else -> t("Labels and navigation", "Label dan navigasi")
             }
             "penyimpanan" -> when (row.id) {
-                "statistik-library" -> null
+                "statistik-library", "gallery-performance" -> null
                 "cache-thumbnail", "batas-cache" -> t("Cache", "Cache")
                 else -> t("Settings backup", "Cadangan pengaturan")
             }

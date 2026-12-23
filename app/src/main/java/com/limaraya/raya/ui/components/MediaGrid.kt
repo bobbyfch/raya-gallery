@@ -87,7 +87,12 @@ import com.limaraya.raya.R
 import com.limaraya.raya.data.BadgeFlags
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.scanBadgeFlags
+import com.limaraya.raya.data.badgeRevisionKey
+import com.limaraya.raya.data.cachedBadgeFlags
 import com.limaraya.raya.data.RayaSettings
+import com.limaraya.raya.data.GalleryPreviewPolicy
+import com.limaraya.raya.data.GroupedGridIndex
+import com.limaraya.raya.data.GalleryPerformanceMode
 import com.limaraya.raya.ui.theme.LocalMotionMode
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.TimelineGrouping
@@ -100,7 +105,6 @@ import com.limaraya.raya.data.scrubTargetIndex
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -108,6 +112,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+
+private interface IndexedGridRows {
+    fun rowForFlat(index: Int): Int
+}
 
 private sealed interface GridEntry {
     data class Header(val label: String, val beforeKey: String) : GridEntry
@@ -157,7 +165,8 @@ fun MediaGrid(
     val mediaEpoch = remember(items, group, locale, zone, interactionScope) { Any() }
     val flatPresentation = remember(items, mediaEpoch, group) {
         if (group == TimelineGrouping.None) SourcePresentationSnapshot<List<MediaItem>, List<GridEntry>>(items, mediaEpoch,
-            object : AbstractList<GridEntry>() {
+            object : AbstractList<GridEntry>(), IndexedGridRows {
+                override fun rowForFlat(index: Int): Int = index
                 override val size: Int get() = items.size
                 override fun get(index: Int): GridEntry = GridEntry.Cell(items[index], index)
             }) else null
@@ -167,22 +176,28 @@ fun MediaGrid(
             value = null
             return@produceState
         }
-        val rows = withContext(Dispatchers.Default) {
-            val out = ArrayList<GridEntry>(items.size + 16)
+        val rows: List<GridEntry> = withContext(Dispatchers.Default) {
+            val starts = ArrayList<Int>()
             var lastBucket: Long? = null
             items.forEachIndexed { index, item ->
                 if (index % 256 == 0) coroutineContext.ensureActive()
-                if (group != TimelineGrouping.None) {
-                    val bucket = group.bucket(item.sortTimeMs, zone)
-                    if (bucket != lastBucket) {
-                        lastBucket = bucket
-                        val label = group.headerLabel(item.sortTimeMs, zone)
-                        out += GridEntry.Header(label, item.key)
-                    }
+                val bucket = group.bucket(item.sortTimeMs, zone)
+                if (bucket != lastBucket) {
+                    lastBucket = bucket
+                    starts += index
                 }
-                out += GridEntry.Cell(item, index)
             }
-            out
+            val index = GroupedGridIndex(items.size, starts.toIntArray())
+            object : AbstractList<GridEntry>(), IndexedGridRows {
+                override fun rowForFlat(flat: Int): Int = index.rowOfFlatIndex(flat)
+                override val size: Int get() = index.size
+                override fun get(row: Int): GridEntry {
+                    val flat = index.flatIndexAt(row)
+                    if (flat >= 0) return GridEntry.Cell(items[flat], flat)
+                    val item = items[-flat - 1]
+                    return GridEntry.Header(group.headerLabel(item.sortTimeMs, zone), item.key)
+                }
+            }
         }
         value = SourcePresentationSnapshot(items, mediaEpoch, rows)
     }
@@ -220,9 +235,11 @@ fun MediaGrid(
     LaunchedEffect(returnKey, readyGeneration) {
         val key = returnKey ?: return@LaunchedEffect
         if (!readyGeneration.matchesPresentation(currentReadyGeneration)) return@LaunchedEffect
-        val entryIndex = entries.indexOfFirst {
-            it is GridEntry.Cell && it.item.key == key
+        val entryIndex = withContext(Dispatchers.Default) {
+            val flat = items.indexOfFirst { it.key == key }
+            if (flat < 0) -1 else (entries as? IndexedGridRows)?.rowForFlat(flat) ?: -1
         }
+        if (!readyGeneration.matchesPresentation(currentReadyGeneration)) return@LaunchedEffect
         if (entryIndex >= 0) {
             val visible = gridState.layoutInfo.visibleItemsInfo
                 .any { it.index == entryIndex && it.key == key }
@@ -258,6 +275,13 @@ fun MediaGrid(
         (ceil(tileWidthDp * density.density / 64f) * 64).toInt().coerceIn(128, 1024)
     }
 
+    val powerSave = rememberGalleryPowerSave()
+    val activeRoute = LocalRouteActive.current
+    val previewPolicy = remember(settings.galleryPerformance, powerSave, cellSizePx) {
+        GalleryPreviewPolicy.resolve(settings.galleryPerformance, powerSave, cellSizePx)
+    }
+    val settled = rememberGallerySettled(gridState)
+
     // Callback stabil untuk sel: lambda pemanggil berubah tiap recompose
     // (menangkap daftar item), trampoline ini tidak, sehingga GridCell
     // yang parameternya sama bisa di-skip Compose.
@@ -283,8 +307,8 @@ fun MediaGrid(
             }
         }
     }
-    LaunchedEffect(gridState, entries, readyGeneration, displayColumns, cellSizePx) {
-        if (readyGeneration == null) return@LaunchedEffect
+    LaunchedEffect(gridState, entries, readyGeneration, displayColumns, previewPolicy, activeRoute) {
+        if (readyGeneration == null || !previewPolicy.prefetch || !activeRoute) return@LaunchedEffect
         val prefetched = LinkedHashSet<Int>()
         var previousFirst = -1
         var reversed = false
@@ -312,7 +336,7 @@ fun MediaGrid(
             for ((i, item) in queue) {
                 if (!readyGeneration.matchesPresentation(currentReadyGeneration) || gridState.isScrollInProgress) break
                 // Identical request: no duplicate decode caused by a different prefetch backend.
-                val request = buildMediaThumbRequest(context, item, cellSizePx, false)
+                val request = buildMediaThumbRequest(context, item, previewPolicy.settledSize, false)
                 if (loader.execute(request) is SuccessResult) {
                     if (prefetched.size >= 128) prefetched.remove(prefetched.first())
                     prefetched += i
@@ -429,7 +453,9 @@ fun MediaGrid(
                         alreadyInCollection = entry.item.key in collectionAdded,
                         fromLinkedAlbum = entry.item.key in collectionLinked,
                         settings = settings,
-                        cellSizePx = cellSizePx,
+                        previewPolicy = previewPolicy,
+                        settled = settled,
+                        allowBackgroundWork = activeRoute && !powerSave && settings.galleryPerformance != GalleryPerformanceMode.BatterySaver,
                         gridState = gridState,
                         onOpen = stableOnOpen,
                         onToggleSelect = stableOnToggleSelect,
@@ -468,6 +494,7 @@ fun MediaGrid(
 // Header/EXIF scanning is ancillary to thumbnail presentation. Keep the
 // total concurrent browse scans small, including when two grids are stacked.
 private val idleBadgeScans = Semaphore(2)
+private val powerSaveBadgeScans = Semaphore(1)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -483,7 +510,9 @@ private fun GridCell(
     alreadyInCollection: Boolean,
     fromLinkedAlbum: Boolean,
     settings: RayaSettings,
-    cellSizePx: Int,
+    previewPolicy: GalleryPreviewPolicy,
+    settled: Boolean,
+    allowBackgroundWork: Boolean,
     gridState: LazyGridState,
     onOpen: (MediaItem) -> Unit,
     onToggleSelect: (MediaItem) -> Unit,
@@ -531,7 +560,8 @@ private fun GridCell(
         // Browsing tiles intentionally stay unregistered with the shared
         // transition engine. A normal route transition handles the viewer
         // without allocating layout/overlay state for every scroll cell.
-        val playAnimated = if (!selectionMode && settings.gifGridAutoplay && item.isAnimated &&
+        val previewSize = rememberGalleryPreviewSize(item.key, previewPolicy, settled)
+        val playAnimated = if (allowBackgroundWork && !selectionMode && settings.gifGridAutoplay && item.isAnimated &&
             LocalMotionMode.current == MotionMode.Penuh) {
             val idle by produceState(false, gridState, item.key) {
                 // Optional gallery animation only after settle. During every
@@ -564,7 +594,8 @@ private fun GridCell(
             cornerRadius = if (isSelected) 14 else settings.thumbCornerDp,
             showDurationBadge = settings.badgeDuration,
             showFormatBadge = settings.badgeFormat,
-            sizePx = cellSizePx,
+            sizePx = previewSize,
+            placeholderSizePx = previewPolicy.movingSize.takeIf { it < previewSize } ?: 0,
             animateGif = playAnimated,
             compactDuration = compactThumbnailBadges,
             thumbnailStackCount = stackCount,
@@ -572,27 +603,30 @@ private fun GridCell(
         if (!selectionMode) {
             val flags = if (settings.badgeGps || settings.badgeAi) {
                 val context = LocalContext.current
-                val scanned by produceState(
-                    BadgeFlags(), item.key, item.sizeBytes, item.generationModified, item.dateModifiedSec, settings.badgeGps, settings.badgeAi,
-                ) {
-                    value = BadgeFlags()
-                    // Read header/EXIF only after this tile survives a short
-                    // idle interval. Off-screen tiles cancel before IO begins.
-                    while (true) {
-                        snapshotFlow { gridState.isScrollInProgress }.first { !it }
-                        delay(280)
-                        if (gridState.isScrollInProgress) continue
-                        val completed = idleBadgeScans.withPermit {
-                            if (gridState.isScrollInProgress) false
-                            else {
-                                value = scanBadgeFlags(context, item, settings.badgeGps, settings.badgeAi)
-                                true
+                val revision = remember(item.key, item.sizeBytes, item.dateAddedSec, item.generationModified,
+                    item.dateModifiedSec, item.isVideo, settings.badgeGps, settings.badgeAi) {
+                    badgeRevisionKey(item, settings.badgeGps, settings.badgeAi)
+                }
+                val routeActive = LocalRouteActive.current
+                androidx.compose.runtime.key(revision) {
+                    val scanned by produceState(cachedBadgeFlags(revision) ?: BadgeFlags(),
+                        allowBackgroundWork, interactionEnabled, routeActive) {
+                        value = cachedBadgeFlags(revision) ?: BadgeFlags()
+                        if (cachedBadgeFlags(revision) != null || !interactionEnabled || !routeActive) return@produceState
+                        snapshotFlow { gridState.isScrollInProgress }.collectLatest { scrolling ->
+                            if (scrolling) return@collectLatest
+                            cachedBadgeFlags(revision)?.let { value = it; return@collectLatest }
+                            delay(if (allowBackgroundWork) 280L else 1200L)
+                            val permits = if (allowBackgroundWork) idleBadgeScans else powerSaveBadgeScans
+                            permits.withPermit {
+                                if (!gridState.isScrollInProgress) {
+                                    value = scanBadgeFlags(context, item, settings.badgeGps, settings.badgeAi)
+                                }
                             }
                         }
-                        if (completed) break
                     }
+                    scanned
                 }
-                scanned
             } else BadgeFlags()
             GridIdentityBadges(settings, flags.ai, flags.gps, isFavorite)
         }

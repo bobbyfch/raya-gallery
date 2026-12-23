@@ -195,6 +195,8 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         reloadJob = null
         reloadQueued = false
         manualQueued = false
+        fullReloadQueued = false
+        previousLibrary = null
         _items.value = library.items
         _trashed.value = library.trashed
         _selected.update { it.intersect(allowedKeys) }
@@ -288,7 +290,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
             debounceJob?.cancel()
             debounceJob = viewModelScope.launch {
                 delay(350)
-                reload()
+                requestReload(manual = false, observerOnly = true)
             }
         }
     }
@@ -318,15 +320,18 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     private var reloadJob: Job? = null
     private var reloadQueued = false
     private var manualQueued = false
+    private var fullReloadQueued = false
+    private var previousLibrary: MediaRepository.Library? = null
 
     fun reload() = requestReload(manual = false)
 
     /** Pull-to-refresh manual: sama seperti reload, plus indikator tarik. */
     fun refresh() = requestReload(manual = true)
 
-    private fun requestReload(manual: Boolean) {
+    private fun requestReload(manual: Boolean, observerOnly: Boolean = false) {
         if (reloadJob?.isActive == true) {
             reloadQueued = true
+            if (!observerOnly) fullReloadQueued = true
             if (manual) {
                 manualQueued = true
                 _refreshing.value = true
@@ -335,29 +340,38 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         }
         reloadJob = viewModelScope.launch {
             var manualRun = manual
+            var observerRun = observerOnly
             do {
                 reloadQueued = false
                 manualQueued = false
+                fullReloadQueued = false
                 _loading.value = true
                 if (manualRun) _refreshing.value = true
                 try {
-                    doReload()
+                    doReload(observerRun)
                 } finally {
                     _loading.value = false
                     if (!manualQueued) _refreshing.value = false
                 }
                 manualRun = manualQueued
+                observerRun = !fullReloadQueued
             } while (reloadQueued)
         }
     }
 
-    private suspend fun doReload() {
+    private suspend fun doReload(observerOnly: Boolean) {
         val app = getApplication<Application>()
-        val library = MediaRepository.loadLibrary(app)
+        val library = if (observerOnly) MediaRepository.loadIncrementalLibrary(app, previousLibrary)
+            else MediaRepository.loadLibrary(app)
         val previousItems = _items.value
         val previousTrashed = _trashed.value
         val (items, trashed) = withContext(Dispatchers.Default) {
             mergeUnchanged(previousItems, library.items) to mergeUnchanged(previousTrashed, library.trashed)
+        }
+        // Keep only the VM-owned gallery lists and latest provider checkpoint.
+        // Incoming URI viewer/editor snapshots never enter this cache.
+        previousLibrary = MediaRepository.Library(items, trashed).apply {
+            checkpoint = library.checkpoint
         }
         if (items === previousItems && trashed === previousTrashed) return
         // Startup and ordinary browsing have no selection. Avoid allocating
@@ -405,6 +419,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openViewer(list: List<MediaItem>, item: MediaItem) {
+        if (item.id < 0) previousLibrary = null
         viewerItems = list
         viewerStartIndex = list.indexOfFirst { it.key == item.key }.coerceAtLeast(0)
         viewerCurrentKey = item.key

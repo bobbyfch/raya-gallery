@@ -28,6 +28,7 @@
 - **Konversi & kompres** foto dan video, tanpa menimpa file asli.
 - **Screenshot panjang**, sensor informasi pribadi dan ekstrak audio M4A dari video.
 - **Tumpuk jepretan mirip** untuk membuat Momen lebih ringkas.
+- **Performa adaptif** supaya galeri tetap nyaman saat banyak foto, dengan pilihan otomatis, hemat baterai, dan kualitas tinggi.
 
 ## 🌈 Pilih tampilannya
 

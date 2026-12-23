@@ -61,6 +61,7 @@ internal fun MediaItem.thumbnailRevisionKey(): String =
 /** The visible cell and idle prefetch must use exactly the same backend and cache key. */
 internal fun buildMediaThumbRequest(
     context: android.content.Context, item: MediaItem, sizePx: Int, animate: Boolean,
+    placeholderSizePx: Int = 0,
 ): ImageRequest {
     val revisionKey = item.thumbnailRevisionKey()
     val animationSuffix = if (item.isAnimated) (if (animate) "-animated" else "-still") else ""
@@ -94,6 +95,9 @@ internal fun buildMediaThumbRequest(
                 val key = thumbMemoryCacheKey(item.uri, sizePx) + revisionKey + item.rawCacheSuffix()
                 memoryCacheKey(key + animationSuffix)
                 if (animate && item.id >= 0) placeholderMemoryCacheKey(key + "-still")
+                else if (placeholderSizePx > 0 && item.id >= 0 && !item.isAnimated) {
+                    placeholderMemoryCacheKey(thumbMemoryCacheKey(item.uri, placeholderSizePx) + revisionKey + item.rawCacheSuffix())
+                }
             } else {
                 memoryCacheKeyExtra("raya-thumb-revision", revisionKey)
             }
@@ -133,6 +137,7 @@ fun MediaThumb(
     animateGif: Boolean = false,
     compactDuration: Boolean = false,
     thumbnailStackCount: Int = 0,
+    placeholderSizePx: Int = 0,
 ) {
     val context = LocalContext.current
     val motion = LocalMotionMode.current
@@ -140,8 +145,8 @@ fun MediaThumb(
     // for animated playback; the full-size viewer has its own preference.
     val animate = item.isAnimated && animateGif && motion == MotionMode.Penuh
     val revisionKey = item.thumbnailRevisionKey()
-    val request = remember(item.uri, item.id, revisionKey, item.rawCacheSuffix(), sizePx, item.isAnimated, animate) {
-        buildMediaThumbRequest(context, item, sizePx, animate)
+    val request = remember(item.uri, item.id, revisionKey, item.rawCacheSuffix(), sizePx, item.isAnimated, animate, placeholderSizePx) {
+        buildMediaThumbRequest(context, item, sizePx, animate, placeholderSizePx)
     }
     Box(
         modifier

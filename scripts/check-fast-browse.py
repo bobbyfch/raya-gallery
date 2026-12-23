@@ -24,7 +24,7 @@ assert "SharedTransitionLayout(" not in main and ".sharedBounds(" not in grid
 assert ".crossfade(false)" in thumb
 assert "val gifGridAutoplay: Boolean = false" in prefs
 assert "settings.gifGridAutoplay" in grid and "gridState.isScrollInProgress" in grid
-assert "buildMediaThumbRequest(context, item, cellSizePx, false)" in grid and "thumbnailRevisionKey()" in thumb
+assert "buildMediaThumbRequest(context, item, previewPolicy.settledSize, false)" in grid and "thumbnailRevisionKey()" in thumb
 rename = (root / "feature/tools/BatchRenameDialog.kt").read_text()
 assert "ModalBottomSheet(" in rename and "LazyVerticalGrid(" in rename
 assert "GridCells.Adaptive" in rename and "GridItemSpan(maxLineSpan)" in rename
@@ -44,11 +44,12 @@ assert "LocalRouteActive provides (stack.lastOrNull() == route)" in main
 assert "LocalRouteActive.current && enabled" in (root / "ui/components/RouteBackHandler.kt").read_text()
 vm = (root / "RayaViewModel.kt").read_text()
 album = (root / "feature/albums/AlbumsScreen.kt").read_text()
-assert "buildMediaThumbRequest(context, item, sizePx, animate)" in thumb
-assert "buildMediaThumbRequest(context, item, cellSizePx, false)" in grid
+assert "buildMediaThumbRequest(context, item, sizePx, animate, placeholderSizePx)" in thumb
+assert "buildMediaThumbRequest(context, item, previewPolicy.settledSize, false)" in grid
 assert "MediaStoreThumbnailFactory" in thumb
 assert "SharingStarted.WhileSubscribed(5_000L, 0L)" not in vm
-assert "val flatPresentation" in grid and "object : AbstractList<GridEntry>()" in grid
+assert "val flatPresentation" in grid and "object : AbstractList<GridEntry>(), IndexedGridRows" in grid
+assert "GroupedGridIndex" in grid and "GalleryPreviewPolicy.resolve" in grid
 assert "val albumSnapshot by vm.albumSnapshot" in album
 assert "createdFolders.isEmpty()" in album
 

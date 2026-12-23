@@ -3,7 +3,11 @@ package com.limaraya.raya.data
 import android.content.Context
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -160,40 +164,62 @@ data class BadgeFlags(
 // dan item yang sama tidak dibaca ulang saat scroll bolak-balik.
 // Kunci menyertakan ukuran+tanggal ubah supaya file yang diganti
 // (edit eksternal) tidak memakai hasil lama.
-private val badgeCache = object : LinkedHashMap<String, BadgeFlags>(128, 0.75f, true) {
-    override fun removeEldestEntry(eldest: Map.Entry<String, BadgeFlags>) = size > 512
+internal data class BadgeRevisionKey(
+    val uri: String,
+    val bytes: Long,
+    val added: Long,
+    val generation: Long,
+    val modified: Long,
+    val video: Boolean,
+    val gps: Boolean,
+    val ai: Boolean,
+)
+
+internal fun badgeRevisionKey(item: MediaItem, scanGps: Boolean, scanAi: Boolean) =
+    BadgeRevisionKey(item.key, item.sizeBytes, item.dateAddedSec, item.generationModified,
+        item.dateModifiedSec, item.isVideo, scanGps, scanAi)
+
+private val badgeCache = object : LinkedHashMap<BadgeRevisionKey, BadgeFlags>(128, 0.75f, true) {
+    override fun removeEldestEntry(eldest: Map.Entry<BadgeRevisionKey, BadgeFlags>) = size > 512
 }
+
+/** Cache lookup has no I/O; safe even while scrolling or saving power. */
+internal fun cachedBadgeFlags(key: BadgeRevisionKey): BadgeFlags? =
+    synchronized(badgeCache) { badgeCache[key] }
 
 /** Lightweight grid badges, separate from full metadata review. */
 suspend fun scanBadgeFlags(
     context: Context, item: MediaItem, scanGps: Boolean = true, scanAi: Boolean = true,
 ): BadgeFlags {
     if (!scanGps && !scanAi) return BadgeFlags()
-    val cacheKey = "${item.key}|${item.sizeBytes}|${item.dateAddedSec}|${item.generationModified}|${item.dateModifiedSec}|$scanGps|$scanAi"
-    synchronized(badgeCache) { badgeCache[cacheKey]?.let { return it } }
-    val flags = withContext(Dispatchers.IO) {
-        // Another cell may have finished this revision while this scan was queued.
-        synchronized(badgeCache) { badgeCache[cacheKey] }?.let { return@withContext it }
-        val header = runCatching {
+    val key = badgeRevisionKey(item, scanGps, scanAi)
+    cachedBadgeFlags(key)?.let { return it }
+    val flags = runInterruptible(Dispatchers.IO) {
+        // Another cell may have finished while this scan was queued.
+        cachedBadgeFlags(key)?.let { return@runInterruptible it }
+        val header = try {
             context.contentResolver.openInputStream(item.uri)?.use { input ->
                 input.readNBytesCompat(128 * 1024)
             }
-        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@withContext null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }?.takeIf { it.isNotEmpty() } ?: return@runInterruptible null
 
-        // Do not run the full trace scanner (XMP/IPTC/AI) for two booleans.
-        // The previous badge path called detectAiSource twice per thumbnail.
-        val aiDetection = if (scanAi) detectAiSource(header) ?: detectAiSourceFromFileName(item.name) else null
+        // Filename-only evidence is never a grid badge. No second detection pass.
+        val aiDetection = if (scanAi) detectAiSource(header) else null
         var gps = scanGps && hasGpsHeaderMarker(header)
         if (scanGps && !gps && !item.isVideo) {
             gps = runCatching {
                 ExifInterface(java.io.ByteArrayInputStream(header)).latLong != null
             }.getOrDefault(false)
         }
-        // Filename-only evidence (Low) belongs in detail, not the grid.
         val badgeAi = aiDetection?.takeIf { it.confidence != AiConfidence.Rendah }
         BadgeFlags(gps = gps, ai = badgeAi != null, aiName = badgeAi?.displayName)
-    } ?: return BadgeFlags() // Failed reads are not a cached "no metadata" result.
-    synchronized(badgeCache) { badgeCache[cacheKey] = flags }
+    } ?: return BadgeFlags() // Failed reads are never cached as negative findings.
+    currentCoroutineContext().ensureActive()
+    synchronized(badgeCache) { badgeCache[key] = flags }
     return flags
 }
 

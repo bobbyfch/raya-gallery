@@ -44,3 +44,11 @@ References: [APK Analyzer](https://developer.android.com/studio/debug/apk-analyz
 - Source finding: album/timeline projections discarded replay after 5 seconds without a subscriber; opening an album then filtered every library row again. Flat grids also allocated a Cell per photo before first render. Keep the two projections current in the ViewModel on Default, reuse the stamped album list, and represent flat cells on demand. Inaccessible/changed sources remain rejected.
 - Grid and album previews now opt into the Android MediaStore thumbnail provider for bounded, non-animated ordinary local media, with cancellable limited parallelism and Coil fallback for unsupported OEM responses or thumbnails too small for the tile. Visible and prefetch requests share the same builder, key and revision. RAW, animated, original-size, external URI and full viewer/export paths are unchanged.
 - Source assertions plus JVM policy tests; exact-commit CI and signed Nightly are separate gates. No claim of measured speedup, battery or scroll FPS until a physical device or Android emulator can run the existing profile script with a representative library.
+
+
+### Adaptive browsing and library sync — 23 December
+- Full-authorized single-volume MediaStore observer refreshes use a minimal deletion-aware inventory and query only changed rows in bounded batches, conditional on stable provider version/generation and exact changed-row validation. Partial grants, manual refresh, ambiguous providers, and volume changes use full queries. No persistent library index.
+- Grouped grids retain a compact header index and create rows on demand. Returning from a viewer locates the item off Main.
+- Automatic preview mode uses a lightweight initial size during movement and upgrades after settling without downgrading already loaded cells. Battery Saver limits size and prefetch; High Quality keeps full grid size. System saver/low battery defer optional work. Viewer and export unaffected.
+- Badge metadata cache is revision-aware; similarity scanning pauses between interactions and saves power. Explicit tools run on demand.
+- Manual baseline rule now points to the current suspend loadLibrary signature. No claim of captured ART profile or measured FPS. See [gallery performance QA](GALLERY-PERFORMANCE.md) for opt-in synthetic corpus benchmark.

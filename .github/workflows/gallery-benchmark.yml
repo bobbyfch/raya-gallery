@@ -1,0 +1,84 @@
+name: Gallery benchmark (opt-in)
+on:
+  workflow_dispatch:
+    inputs:
+      media_count:
+        description: "Synthetic PNG count (emulator smoke or scale run)"
+        required: true
+        type: choice
+        default: "10000"
+        options:
+          - "100"
+          - "10000"
+          - "100000"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gallery-benchmark
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Prepare SDK and emulator
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          bash scripts/ensure-android-sdk.sh
+          sdkmanager "platform-tools" "emulator" "system-images;android-35;default;x86_64"
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          echo no | avdmanager create avd --name raya-qa --package "system-images;android-35;default;x86_64" --device pixel_6
+      - name: Build release-equivalent APK
+        run: |
+          ./gradlew assembleRelease --stacktrace
+          # Ephemeral QA signature only, never an official release credential.
+          keytool -genkeypair -keystore "$RUNNER_TEMP/qa.jks" -storepass qa-debug-pass -keypass qa-debug-pass -alias qa -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Disposable Raya QA"
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" sign --ks "$RUNNER_TEMP/qa.jks" --ks-pass pass:qa-debug-pass --key-pass pass:qa-debug-pass --out "$RUNNER_TEMP/qa.apk" app/build/outputs/apk/release/app-release-unsigned.apk
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify "$RUNNER_TEMP/qa.apk"
+      - name: Boot dedicated emulator
+        run: |
+          mkdir -p "$RUNNER_TEMP/qa-results"
+          "$ANDROID_HOME/emulator/emulator" -avd raya-qa -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -partition-size 8192 > "$RUNNER_TEMP/qa-results/emulator.log" 2>&1 &
+          echo "ANDROID_SERIAL=emulator-5554" >> "$GITHUB_ENV"
+          export ANDROID_SERIAL=emulator-5554
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 5; done'
+          adb shell input keyevent 82
+          adb install -g "$RUNNER_TEMP/qa.apk"
+      - name: Seed and index synthetic gallery
+        env:
+          MEDIA_COUNT: ${{ inputs.media_count }}
+        run: |
+          python3 scripts/generate-gallery-corpus.py "$RUNNER_TEMP/RayaSynthetic" --count "$MEDIA_COUNT" > "$RUNNER_TEMP/qa-results/corpus.json"
+          adb shell mkdir -p /sdcard/Pictures
+          timeout 1800 adb push "$RUNNER_TEMP/RayaSynthetic" /sdcard/Pictures/
+          # Android platform MediaStore scan API, plus explicit validation.
+          # If the call is unsupported, the benchmark fails the count guard.
+          timeout 900 adb shell content call --uri content://media --method scan_volume --arg external_primary > "$RUNNER_TEMP/qa-results/scanner.txt" || true
+          timeout 900 bash -c 'until [[ "$(adb shell "content query --uri content://media/external/images/media --projection _id --where \"relative_path LIKE '\''Pictures/RayaSynthetic/%'\''\"" | grep -c "^Row:" || true)" == "$MEDIA_COUNT" ]]; do sleep 15; done'
+      - name: Run unattended startup and scroll benchmark
+        env:
+          MEDIA_COUNT: ${{ inputs.media_count }}
+          RAYA_QA_DEVICE: disposable
+          RAYA_QA_AUTOMATION: emulator
+        run: |
+          timeout 600 bash scripts/benchmark-gallery-device.sh "$MEDIA_COUNT" "$RUNNER_TEMP/qa-results/run"
+      - name: Collect diagnostics and stop emulator
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/qa-results"
+          timeout 30 adb logcat -d -t 2000 > "$RUNNER_TEMP/qa-results/logcat.txt" || true
+          adb emu kill || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: raya-benchmark-${{ github.sha }}-${{ inputs.media_count }}
+          path: ${{ runner.temp }}/qa-results
+          retention-days: 7

@@ -36,6 +36,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import com.limaraya.raya.data.GalleryPreviewPolicy
+import com.limaraya.raya.ui.components.rememberGalleryPowerSave
+import com.limaraya.raya.ui.components.rememberGallerySettled
+import com.limaraya.raya.ui.components.rememberGalleryPreviewSize
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -209,6 +213,11 @@ fun AlbumsScreen(
                 albumColumns
             (ceil(cellDp * density.density / 64f) * 64).toInt().coerceIn(128, 1024)
         }
+        val powerSave = rememberGalleryPowerSave()
+        val coverPolicy = remember(prefs.settings.galleryPerformance, powerSave, coverSizePx) {
+            GalleryPreviewPolicy.resolve(prefs.settings.galleryPerformance, powerSave, coverSizePx)
+        }
+        val settled = rememberGallerySettled(gridState)
         // Limit the displayed columns without overwriting the saved preference on resize.
         val haptics = LocalHapticFeedback.current
         val albumPinchModifier = rememberGridGestureModifier(
@@ -325,7 +334,7 @@ fun AlbumsScreen(
                         }
                         items(visiblePinned, key = { it.bucketId }) { album ->
                             val section = reorderSections[false to true].orEmpty()
-                            AlbumCell(album, coverSizePx, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
+                            AlbumCell(album, coverPolicy, settled, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
                                 if (orderedMode) AlbumReorder(
                                     section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                                 ) else null)
@@ -336,7 +345,7 @@ fun AlbumsScreen(
                             AlbumSectionTitle(t("Common albums", "Album utama"))
                         }
                         items(essentials, key = { it.bucketId }) { album ->
-                            AlbumCell(album, coverSizePx, openCurrent, onTogglePin, onToggleHide, vaultCurrent, null)
+                            AlbumCell(album, coverPolicy, settled, openCurrent, onTogglePin, onToggleHide, vaultCurrent, null)
                         }
                     }
                     if ((visiblePinned.isNotEmpty() || essentials.isNotEmpty()) && (otherAlbums.isNotEmpty() || emptyCreatedFolders.isNotEmpty())) {
@@ -346,7 +355,7 @@ fun AlbumsScreen(
                     }
                     items(otherAlbums, key = { it.bucketId }) { album ->
                         val section = reorderSections[false to false].orEmpty()
-                        AlbumCell(album, coverSizePx, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
+                        AlbumCell(album, coverPolicy, settled, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
                             if (orderedMode) AlbumReorder(
                                 section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                             ) else null)
@@ -372,7 +381,7 @@ fun AlbumsScreen(
                         }
                         items(hidden, key = { "hidden-${it.bucketId}" }) { album ->
                             val section = reorderSections[true to album.pinned].orEmpty()
-                            AlbumCell(album, coverSizePx, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
+                            AlbumCell(album, coverPolicy, settled, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
                                 if (orderedMode) AlbumReorder(
                                     section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                                 ) else null)
@@ -481,7 +490,8 @@ private class AlbumReorder(
 @Composable
 private fun AlbumCell(
     album: Album,
-    coverSizePx: Int,
+    coverPolicy: GalleryPreviewPolicy,
+    settled: Boolean,
     onOpen: (Long) -> Unit,
     onTogglePin: (Long) -> Unit,
     onToggleHide: (Long) -> Unit,
@@ -549,12 +559,14 @@ private fun AlbumCell(
             if (cover == null) {
                 RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(25.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
+                val previewSize = rememberGalleryPreviewSize(cover.key, coverPolicy, settled)
                 MediaThumb(
                     item = cover,
                     modifier = Modifier.fillMaxSize(),
                     contentDescription = null,
                     cornerRadius = ALBUM_COVER_CORNER_DP,
-                    sizePx = coverSizePx,
+                    sizePx = previewSize,
+                    placeholderSizePx = coverPolicy.movingSize.takeIf { it < previewSize } ?: 0,
                 )
             }
             if (reorder?.dropHere == true) {

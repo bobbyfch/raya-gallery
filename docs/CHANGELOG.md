@@ -17,6 +17,10 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- Pilih performa galeri Otomatis, Hemat baterai atau Kualitas tinggi. Pratinjau lebih ringan saat menjelajah cepat; foto asli dan hasil edit tetap sama.
+- Saat foto berubah, galeri memeriksa inventaris ringan dan memuat ulang detail yang berubah jika perangkat mendukungnya. Foto yang dihapus atau masuk Sampah tidak tertinggal.
+- Analisis foto mirip dan label metadata memberi prioritas pada interaksi; pengujian skala galeri kini punya alat QA khusus.
+
 - Foto dan sampul album memakai pratinjau Android yang ringan jika tersedia; buka album tanpa memindai ulang semua foto. Galeri tidak perlu memuat ulang tampilan setiap berganti tab.
 
 - Alat lebih jelas fungsinya. Kompresi jujur soal ukuran asli, saran koleksi bisa dicoba ulang, dan cek privasi menunjukkan file yang belum terbaca.

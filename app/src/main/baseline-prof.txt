@@ -5,6 +5,6 @@ HSPLcom/limaraya/raya/MainActivity;-><init>()V
 HSPLcom/limaraya/raya/MainActivity;->onCreate(Landroid/os/Bundle;)V
 HSPLcom/limaraya/raya/RayaApplication;-><init>()V
 HSPLcom/limaraya/raya/RayaViewModel;-><init>(Landroid/app/Application;)V
-HSPLcom/limaraya/raya/data/MediaRepository;->loadAll(Landroid/content/Context;)Ljava/lang/Object;
+HSPLcom/limaraya/raya/data/MediaRepository;->loadLibrary(Landroid/content/Context;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 Lcom/limaraya/raya/data/MediaItem;
 Lcom/limaraya/raya/data/PrefsStore;

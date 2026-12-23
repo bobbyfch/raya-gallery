@@ -261,6 +261,7 @@ data class RayaSettings(
     val saveSearchHistory: Boolean = true,
     val fuzzySearch: Boolean = true,
     val thumbCacheLimitMb: Int = 256,
+    val galleryPerformance: GalleryPerformanceMode = GalleryPerformanceMode.Automatic,
 ) {
     internal val skipTrashPrompt: Boolean get() = deleteBehavior.skipTrashPrompt(confirmMoveToTrash)
 
@@ -339,6 +340,7 @@ data class RayaSettings(
         "saveSearchHistory" to saveSearchHistory.toString(),
         "fuzzySearch" to fuzzySearch.toString(),
         "thumbCacheLimitMb" to thumbCacheLimitMb.toString(),
+        "galleryPerformance" to galleryPerformance.name,
     )
 
     fun serialize(): String = toMap().entries.joinToString("\n") { "${it.key}=${it.value}" }
@@ -447,6 +449,7 @@ data class RayaSettings(
                 groupByMonthPinchOut = b("groupByMonthPinchOut", d.groupByMonthPinchOut),
                 saveSearchHistory = b("saveSearchHistory", d.saveSearchHistory),
                 fuzzySearch = b("fuzzySearch", d.fuzzySearch),
+                galleryPerformance = e("galleryPerformance", d.galleryPerformance, GalleryPerformanceMode.entries.toTypedArray()),
                 thumbCacheLimitMb = i("thumbCacheLimitMb", d.thumbCacheLimitMb)
                     .coerceIn(32, 2048),
             )
@@ -643,7 +646,7 @@ enum class SettingsSection(val keys: Set<String>) {
         ),
     ),
     Sampah(setOf("trashShowDaysLeft", "confirmPermanentDelete", "confirmMoveToTrash", "deleteBehavior")),
-    Penyimpanan(setOf("thumbCacheLimitMb")),
+    Penyimpanan(setOf("thumbCacheLimitMb", "galleryPerformance")),
     Pembaruan(setOf("updateChannel", "updateAutoCheck"));
 
     val label: String

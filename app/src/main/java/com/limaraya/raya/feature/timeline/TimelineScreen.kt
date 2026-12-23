@@ -111,7 +111,10 @@ import com.limaraya.raya.ui.components.rememberGalleryDeletion
 import java.time.ZoneId
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
+import com.limaraya.raya.data.GalleryPerformanceMode
+import com.limaraya.raya.ui.components.rememberGalleryPowerSave
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
@@ -218,21 +221,42 @@ fun TimelineScreen(
     val plan = stackPlan?.takeIf { it.epoch === stackEpoch }
     // The optional thumbnail scan is deliberately separate from the normal browse path.
     // One small thumbnail at a time; no full-library decode or new dependency.
+    val powerSave = rememberGalleryPowerSave() ||
+        prefs.settings.galleryPerformance == GalleryPerformanceMode.BatterySaver
+    val latestPowerSave by androidx.compose.runtime.rememberUpdatedState(powerSave)
+    val activeRoute by androidx.compose.runtime.rememberUpdatedState(com.limaraya.raya.ui.components.LocalRouteActive.current)
     val visualSnapshot by produceState<Pair<Any, List<IntRange>>?>(null, stackEpoch, plan, sourceReady) {
-        value = if (similarEnabled && sourceReady && plan != null) withContext(Dispatchers.Default) {
-            val candidates = similarStackCandidates(plan.frames, plan.bursts)
-            val signatures = mutableMapOf<Int, PhotoSignature>()
-            for (index in candidates) {
+        value = null
+        if (!similarEnabled || !sourceReady || plan == null) return@produceState
+        val candidates = withContext(Dispatchers.Default) {
+            similarStackCandidates(plan.frames, plan.bursts).toList()
+        }
+        // Retain only completed signatures across scroll/power interruptions.
+        // A new source revision cancels this whole effect and starts fresh.
+        val signatures = mutableMapOf<Int, PhotoSignature>()
+        var cursor = 0
+        var finished = false
+        snapshotFlow {
+            activeRoute && !latestPowerSave && !timelineScrolling && selected.isEmpty() &&
+                openStack == null && !sortMenu && shareItems == null
+        }.collectLatest { allowed ->
+            if (!allowed || finished) return@collectLatest
+            delay(400)
+            while (cursor < candidates.size) {
                 coroutineContext.ensureActive()
-                // Let the existing visible-thumbnail path win during scrolling and selection.
-                snapshotFlow { !timelineScrolling && selected.isEmpty() && openStack == null }.first { it }
+                val index = candidates[cursor]
                 val item = items[index]
                 if (item.rawFormat == null && !item.needsExternalDecoder) {
                     cachedStackSignature(context.contentResolver, item)?.let { signatures[index] = it }
                 }
+                cursor++
             }
-            stackEpoch to findSimilarPhotoStacks(plan.frames, signatures)
-        } else null
+            val found = withContext(Dispatchers.Default) {
+                findSimilarPhotoStacks(plan.frames, signatures)
+            }
+            value = stackEpoch to found
+            finished = true
+        }
     }
     var appliedVisual by remember(stackEpoch) { mutableStateOf<List<IntRange>>(emptyList()) }
     androidx.compose.runtime.LaunchedEffect(visualSnapshot, stackEpoch, timelineScrolling, selected.isEmpty(), openStack, sortMenu, shareItems) {
@@ -242,6 +266,7 @@ fun TimelineScreen(
         }
     }
     val scanningSimilar = similarEnabled && sourceReady && visualSnapshot?.first !== stackEpoch
+    val similarPaused = scanningSimilar && powerSave
     val stacks = remember(items, plan, appliedVisual) {
         (plan?.bursts.orEmpty() + appliedVisual).sortedBy { it.first }
             .map { range -> items.subList(range.first, range.last + 1) }
@@ -522,6 +547,7 @@ fun TimelineScreen(
                 stackSimilar = prefs.settings.stackSimilarPhotos,
                 stackingAvailable = stackingAvailable,
                 scanningSimilar = scanningSimilar,
+                similarPaused = similarPaused,
                 hasExpandedStacks = manuallyExpanded.isNotEmpty(),
                 onCollapseStacks = { manuallyExpanded = emptySet() },
                 onSort = vm::setSortMode,
@@ -633,7 +659,7 @@ private fun PhotoStackDialog(
 @Composable
 private fun TimelineOptions(
     sort: SortMode, group: TimelineGrouping, stackBursts: Boolean,
-    stackSimilar: Boolean, stackingAvailable: Boolean, scanningSimilar: Boolean,
+    stackSimilar: Boolean, stackingAvailable: Boolean, scanningSimilar: Boolean, similarPaused: Boolean,
     hasExpandedStacks: Boolean, onCollapseStacks: () -> Unit,
     onSort: (SortMode) -> Unit, onGroup: (TimelineGrouping) -> Unit,
     onStack: (Boolean) -> Unit, onSimilar: (Boolean) -> Unit, onDismiss: () -> Unit,
@@ -688,7 +714,8 @@ private fun TimelineOptions(
                 Text(t("Stacks appear in Moments when sorted by date.", "Tumpukan tampil di Momen saat diurutkan menurut tanggal."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (scanningSimilar) {
-                Text(t("Finding similar shots…", "Mencari foto mirip…"), style = MaterialTheme.typography.bodySmall,
+                Text(if (similarPaused) t("Similar-shot scan paused to save power.", "Pencarian foto mirip dijeda untuk hemat daya.")
+                    else t("Similar-shot scan resumes after browsing.", "Pencarian foto mirip dilanjutkan setelah menjelajah."), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (hasExpandedStacks) TextButton(onClick = onCollapseStacks) {
