@@ -159,3 +159,37 @@ internal fun shouldDismissPinch(scale: Float, eligible: Boolean, releasedNormall
 internal fun samePinchPair(first: Long, second: Long, currentFirst: Long, currentSecond: Long): Boolean =
     (first == currentFirst && second == currentSecond) ||
         (first == currentSecond && second == currentFirst)
+
+
+/** A below-fit close belongs only to a pinch that started and stayed at fit.
+ * Zooming in and out in a single contact is still image editing, not navigation. */
+internal fun pinchDismissStillEligible(eligible: Boolean, scale: Float): Boolean =
+    eligible && scale.isFinite() && scale > 0f && scale <= ZOOMED_THRESHOLD
+
+/** Use distance or a deliberate fling, not the first event after touch slop.
+ * Signed caller values keep a reversal on the same contact cancellable. */
+internal fun shouldCommitVerticalPhotoAction(
+    distancePx: Float,
+    velocityPxPerSecond: Float,
+    distanceThresholdPx: Float,
+    velocityThresholdPx: Float,
+    minimumFlingDistancePx: Float,
+): Boolean =
+    distancePx.isFinite() && distancePx > 0f &&
+        distanceThresholdPx.isFinite() && distanceThresholdPx > 0f &&
+        (distancePx >= distanceThresholdPx ||
+            (minimumFlingDistancePx.isFinite() && minimumFlingDistancePx > 0f &&
+                velocityThresholdPx.isFinite() && velocityThresholdPx > 0f &&
+                distancePx >= minimumFlingDistancePx && velocityPxPerSecond.isFinite() &&
+                velocityPxPerSecond >= velocityThresholdPx))
+
+/** Keep captions above the measured controls, including any browse strip.
+ * While controls are not measured, retain the former safe fallback. */
+internal fun videoCaptionBottomFraction(
+    viewportHeightPx: Int, controlHeightPx: Int, marginPx: Float, chromeVisible: Boolean,
+): Float {
+    if (!chromeVisible) return .085f
+    if (viewportHeightPx <= 0 || controlHeightPx <= 0) return .24f
+    return ((controlHeightPx + marginPx.coerceAtLeast(0f)) / viewportHeightPx)
+        .coerceIn(.085f, .65f)
+}

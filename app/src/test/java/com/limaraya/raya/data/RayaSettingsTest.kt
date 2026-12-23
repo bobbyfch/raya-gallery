@@ -26,6 +26,7 @@ class RayaSettingsTest {
             badgeFavorite = false,
             badgeFormat = true,
             bottomBarLabels = false,
+            galleryGlassMode = GalleryGlassMode.Solid,
             showMotif = false,
             fontScale = 1.2f,
             customAccentArgb = 0xFFB03A5B,
@@ -79,6 +80,18 @@ class RayaSettingsTest {
         )
         assertEquals(original, RayaSettings.deserialize(original.serialize()))
         assertEquals(original, RayaSettings.fromMap(original.toMap()))
+    }
+
+    @Test
+    fun glassModeDefaultsAndRoundTripsWithoutChangingOtherPreferences() {
+        assertEquals(GalleryGlassMode.Auto, RayaSettings.fromMap(emptyMap()).galleryGlassMode)
+        assertEquals(GalleryGlassMode.Auto, RayaSettings.fromMap(mapOf("galleryGlassMode" to "unknown")).galleryGlassMode)
+        GalleryGlassMode.entries.forEach { mode ->
+            val settings = RayaSettings(galleryGlassMode = mode, albumColumns = 4)
+            assertEquals(settings, RayaSettings.deserialize(settings.serialize()))
+            assertEquals(mode, RayaSettings.parseExport(settings.toJson())!!.settings.galleryGlassMode)
+            assertEquals(GalleryGlassMode.Auto, settings.resetSection(SettingsSection.Tampilan).galleryGlassMode)
+        }
     }
 
     @Test

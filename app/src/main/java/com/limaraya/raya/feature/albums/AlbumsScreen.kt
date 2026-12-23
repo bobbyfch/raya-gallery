@@ -108,6 +108,9 @@ import com.limaraya.raya.data.ALBUM_GRID_GAP_DP
 import com.limaraya.raya.data.adaptiveAlbumColumnLimit
 import com.limaraya.raya.data.adaptiveAlbumColumns
 import com.limaraya.raya.ui.components.AlbumCoverStatusBadge
+import com.limaraya.raya.ui.components.galleryGlassSource
+import com.limaraya.raya.ui.components.galleryGlassTopOverlap
+import com.limaraya.raya.ui.components.galleryGlassTopInset
 import com.limaraya.raya.ui.components.AlbumGridCaption
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
@@ -203,6 +206,7 @@ fun AlbumsScreen(
     }
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
+    val glassInset = galleryGlassTopInset()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Ukuran decode cover album = lebar sel album (bucket 64px).
         val albumWidth = maxWidth.value
@@ -210,7 +214,10 @@ fun AlbumsScreen(
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val handleWidthPx = with(density) { 48.dp.roundToPx() }
         val maxAlbumColumns = adaptiveAlbumColumnLimit(albumWidth.toInt())
-        val albumColumns = adaptiveAlbumColumns(prefs.settings.albumColumns, albumWidth.toInt())
+        val minAlbumColumns = adaptiveAlbumColumns(2, albumWidth.toInt(), maxHeight.value.toInt(), density.fontScale * prefs.settings.fontScale)
+        val albumColumns = adaptiveAlbumColumns(
+            prefs.settings.albumColumns, albumWidth.toInt(), maxHeight.value.toInt(), density.fontScale * prefs.settings.fontScale,
+        )
         val coverSizePx = remember(albumColumns, albumWidth, density.density) {
             val cellDp = (albumWidth - ALBUM_GRID_EDGE_DP * 2 - ALBUM_GRID_GAP_DP * (albumColumns - 1)) /
                 albumColumns
@@ -225,7 +232,7 @@ fun AlbumsScreen(
         val haptics = LocalHapticFeedback.current
         val albumPinchModifier = rememberGridGestureModifier(
             columns = albumColumns,
-            minColumns = 1,
+            minColumns = minAlbumColumns,
             maxColumns = maxAlbumColumns,
             selectionMode = false,
             onColumnsChange = vm::setAlbumColumns,
@@ -307,7 +314,7 @@ fun AlbumsScreen(
                     }
                 }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.weight(1f).fillMaxWidth().galleryGlassTopOverlap().galleryGlassSource()) {
                 if (coldLoading) {
                     GalleryLoading(Modifier.fillMaxSize().padding(bottom = if (bottomDockVisible) 104.dp else 8.dp),
                         t("Loading albums", "Memuat album"))
@@ -321,7 +328,7 @@ fun AlbumsScreen(
                         state = gridState,
                         userScrollEnabled = dragPoint == null,
                         modifier = Modifier.fillMaxSize().then(albumPinchModifier),
-                        contentPadding = PaddingValues(start = ALBUM_GRID_EDGE_DP.dp, end = ALBUM_GRID_EDGE_DP.dp, top = 6.dp, bottom = if (bottomDockVisible) 104.dp else 8.dp),
+                        contentPadding = PaddingValues(start = ALBUM_GRID_EDGE_DP.dp, end = ALBUM_GRID_EDGE_DP.dp, top = 6.dp + glassInset, bottom = if (bottomDockVisible) 104.dp else 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(ALBUM_GRID_GAP_DP.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -981,10 +988,11 @@ fun TrashScreen(
                     EmptyState(
                         title = t("Trash is empty", "Sampah kosong"),
                         message = if (prefs.settings.deleteBehavior == DeleteBehavior.AndroidTrash) {
-                            t("Items moved to Trash can be restored here before they expire.",
-                                "Item yang dipindah ke Sampah bisa dipulihkan sebelum masa simpannya habis.")
-                        } else t("New deletions are permanent. Items already in Trash would still appear here.",
-                            "Penghapusan baru bersifat permanen. Item lama yang masih tersimpan di Sampah tetap muncul di sini."),
+                            t("Restore deleted items here before Android removes them.",
+                                "Pulihkan item di sini sebelum Android menghapusnya.")
+                        } else t("New deletions are permanent. Older items in Trash can still be restored.",
+                            "Penghapusan baru bersifat permanen. Item lama di Sampah masih bisa dipulihkan."),
+                        icon = R.drawable.ic_raya_trash_light,
                     )
                 },
             )

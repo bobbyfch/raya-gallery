@@ -19,10 +19,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
@@ -124,14 +125,25 @@ internal fun SmartReorganizeSheet(
         confirmValueChange = { target -> target != SheetValue.Hidden || !currentBusy })
     val thumb = with(LocalDensity.current) { 100.dp.roundToPx() }
     BackHandler(enabled = busy) { }
-    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, sheetState = sheetState) {
-        LazyColumn(
-            Modifier.fillMaxWidth().fillMaxHeight(.80f).imePadding().padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                Text(t("Suggested collections", "Saran koleksi"), Modifier.semantics { heading() },
+    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, sheetState = sheetState,
+        dragHandle = null, sheetGesturesEnabled = !busy) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight().imePadding().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (chosen != null && savedName.isEmpty()) IconButton(enabled = !busy, onClick = { chosenId = null; error = false }) {
+                    RayaIcon(R.drawable.ic_raya_arrow_left_regular, t("Back to suggestions", "Kembali ke saran"))
+                }
+                Text(t("Suggested collections", "Saran koleksi"), Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.titleLarge)
+                IconButton(enabled = !busy, onClick = onDismiss) {
+                    RayaIcon(R.drawable.ic_raya_x_regular, t("Close", "Tutup"))
+                }
+            }
+            LazyColumn(
+                Modifier.fillMaxWidth().weight(1f).clipToBounds(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+            item {
                 Text(t("Groups photos and videos without moving or deleting originals.",
                     "Kelompokkan foto dan video tanpa memindahkan atau menghapus file asli."),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -148,7 +160,6 @@ internal fun SmartReorganizeSheet(
                     }
                     Text(t("Collection created: $savedName", "Koleksi dibuat: $savedName"),
                         style = MaterialTheme.typography.titleMedium)
-                    Button(onClick = onDismiss) { Text(t("Done", "Selesai")) }
                 }
             } else if (scanFailed) {
                 item {
@@ -162,6 +173,11 @@ internal fun SmartReorganizeSheet(
                 item {
                     Text(chosen.suggestionTitle(), style = MaterialTheme.typography.titleLarge)
                     Text(chosen.evidence())
+                    OutlinedTextField(name, { name = it.take(64); error = false }, enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        singleLine = true, label = { Text(t("Collection name", "Nama koleksi")) })
+                    if (error) Text(t("Could not save. Check the name or try another.", "Gagal menyimpan. Cek atau ganti nama lalu coba lagi."),
+                        color = MaterialTheme.colorScheme.error)
                     OrganizeFlow(chosen, scan.items, thumb, showSourceLabels = true)
                     val previews = chosen.keys.take(6).mapNotNull(scan.items::get)
                     for (row in previews.chunked(3)) Row(
@@ -172,38 +188,6 @@ internal fun SmartReorganizeSheet(
                             MediaThumb(item, Modifier.weight(1f).aspectRatio(1f), sizePx = thumb, animateGif = false)
                         }
                         repeat(3 - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
-                    }
-                    OutlinedTextField(name, { name = it.take(64); error = false }, enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                        singleLine = true, label = { Text(t("Collection name", "Nama koleksi")) })
-                    if (error) Text(t("Could not save. Check the name or try another.", "Gagal menyimpan. Cek atau ganti nama lalu coba lagi."),
-                        color = MaterialTheme.colorScheme.error)
-                    Button(
-                        enabled = !busy && normalizedCollectionName(name) != null,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        onClick = {
-                            val title = name.trim()
-                            busy = true
-                            scope.launch {
-                                try {
-                                    val media = withContext(Dispatchers.Default) { chosen.keys.mapNotNull(scan.items::get) }
-                                    if (store.createWithItems(title, media) == null) error = true
-                                    else {
-                                        savedSuggestion = chosen
-                                        savedName = title
-                                    }
-                                } catch (cancel: CancellationException) {
-                                    throw cancel
-                                } catch (_: Exception) {
-                                    error = true
-                                } finally {
-                                    busy = false
-                                }
-                            }
-                        },
-                    ) { Text(t("Create collection", "Buat koleksi")) }
-                    OutlinedButton(enabled = !busy, onClick = { chosenId = null; error = false }) {
-                        Text(t("Back to suggestions", "Kembali ke saran"))
                     }
                 }
             } else if (scan.suggestions.isEmpty()) {
@@ -225,6 +209,37 @@ internal fun SmartReorganizeSheet(
                         }
                     }
                 }
+            }
+            }
+            // Persistent action for review/receipt; it no longer hides below
+            // the generated preview or behind the keyboard.
+            if (savedName.isNotEmpty()) {
+                Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text(t("Done", "Selesai")) }
+            } else if (scan != null && chosen != null) {
+                Button(
+                    enabled = !busy && normalizedCollectionName(name) != null,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        val title = name.trim()
+                        busy = true
+                        scope.launch {
+                            try {
+                                val media = withContext(Dispatchers.Default) { chosen.keys.mapNotNull(scan.items::get) }
+                                if (store.createWithItems(title, media) == null) error = true
+                                else {
+                                    savedSuggestion = chosen
+                                    savedName = title
+                                }
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (_: Exception) {
+                                error = true
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                ) { Text(if (busy) t("Creating…", "Membuat…") else t("Create collection", "Buat koleksi")) }
             }
         }
     }

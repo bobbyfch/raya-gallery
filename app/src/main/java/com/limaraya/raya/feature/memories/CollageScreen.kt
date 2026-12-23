@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -224,7 +225,7 @@ fun CollageScreen(
         status = null
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -382,7 +383,7 @@ fun CollageScreen(
                         CollageModeBar(tab, saving, onSelect = { tab = it })
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Column(
-                            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                            Modifier.fillMaxWidth().weight(1f).clipToBounds().verticalScroll(rememberScrollState())
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
@@ -393,46 +394,6 @@ fun CollageScreen(
                                         onRatio = { ratio = it; status = null },
                                         onLayout = { layoutId = it.id; status = null },
                                     )
-                                    // Reapply ratio, layout, gap and background only. Photo order,
-                                    // crops and looks remain exactly as selected in this session.
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        TextButton(
-                                            enabled = !saving && !recipeBusy && recipeReady,
-                                            modifier = Modifier.weight(1f),
-                                            onClick = {
-                                                val recipe = CollageRecipe(selected.size, ratio, layout.id, gap,
-                                                    collageBackgroundIds[backgroundIndex.coerceIn(0, collageBackgroundIds.lastIndex)])
-                                                recipeBusy = true
-                                                scope.launch {
-                                                    try {
-                                                        val ok = withContext(Dispatchers.IO) { recipeStore.save(recipe) }
-                                                        if (latestCount == recipe.count) {
-                                                            if (ok) savedRecipe = recipe
-                                                            recipeNotice = if (ok) t("Layout saved for ${recipe.count} photos", "Tata letak disimpan untuk ${recipe.count} foto")
-                                                            else t("Could not save layout", "Gagal menyimpan tata letak")
-                                                        }
-                                                    } finally { recipeBusy = false }
-                                                }
-                                            },
-                                        ) {
-                                            Text(if (savedRecipe == null) t("Save layout", "Simpan tata letak")
-                                                else t("Update saved layout", "Perbarui tata letak"))
-                                        }
-                                        TextButton(
-                                            enabled = !saving && !recipeBusy && recipeReady && savedRecipe != null,
-                                            modifier = Modifier.weight(1f),
-                                            onClick = {
-                                                savedRecipe?.takeIf { it.count == selected.size }?.let { recipe ->
-                                                    ratio = recipe.ratio
-                                                    layoutId = recipe.layoutId
-                                                    gap = recipe.gap
-                                                    backgroundIndex = collageBackgroundIds.indexOf(recipe.backgroundId).coerceAtLeast(0)
-                                                    recipeNotice = t("Saved layout applied", "Tata letak tersimpan diterapkan")
-                                                    status = null
-                                                }
-                                            },
-                                        ) { Text(t("Use saved layout", "Pakai tata letak")) }
-                                    }
                                     recipeNotice?.let {
                                         Text(it, style = MaterialTheme.typography.labelSmall,
                                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -495,6 +456,54 @@ fun CollageScreen(
                                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                             }
                         }
+                        if (tab == CollageTab.Layout) {
+                            // Persistent recipe actions belong outside the scrolling inspector.
+                            // They must remain above the OS navigation bar, even on short windows.
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            // Reapply ratio, layout, gap and background only. Photo order,
+                            // crops and looks remain exactly as selected in this session.
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(
+                                    enabled = !saving && !recipeBusy && recipeReady,
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 8.dp),
+                                    onClick = {
+                                        val recipe = CollageRecipe(selected.size, ratio, layout.id, gap,
+                                            collageBackgroundIds[backgroundIndex.coerceIn(0, collageBackgroundIds.lastIndex)])
+                                        recipeBusy = true
+                                        scope.launch {
+                                            try {
+                                                val ok = withContext(Dispatchers.IO) { recipeStore.save(recipe) }
+                                                if (latestCount == recipe.count) {
+                                                    if (ok) savedRecipe = recipe
+                                                    recipeNotice = if (ok) t("Layout saved for ${recipe.count} photos", "Tata letak disimpan untuk ${recipe.count} foto")
+                                                    else t("Could not save layout", "Gagal menyimpan tata letak")
+                                                }
+                                            } finally { recipeBusy = false }
+                                        }
+                                    },
+                                ) {
+                                    Text(if (savedRecipe == null) t("Save layout", "Simpan tata letak")
+                                        else t("Update layout", "Perbarui tata letak"), textAlign = TextAlign.Center)
+                                }
+                                TextButton(
+                                    enabled = !saving && !recipeBusy && recipeReady && savedRecipe != null,
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 8.dp),
+                                    onClick = {
+                                        savedRecipe?.takeIf { it.count == selected.size }?.let { recipe ->
+                                            ratio = recipe.ratio
+                                            layoutId = recipe.layoutId
+                                            gap = recipe.gap
+                                            backgroundIndex = collageBackgroundIds.indexOf(recipe.backgroundId).coerceAtLeast(0)
+                                            recipeNotice = t("Saved layout applied", "Tata letak tersimpan diterapkan")
+                                            status = null
+                                        }
+                                    },
+                                ) { Text(t("Use saved layout", "Pakai tata letak"), textAlign = TextAlign.Center) }
+                            }
+                        }
                     }
                 }
                 val layoutPolicy = editorWorkspace(maxWidth.value, maxHeight.value, LocalDensity.current.fontScale)
@@ -507,7 +516,7 @@ fun CollageScreen(
                 } else {
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         preview(Modifier.weight(1f).fillMaxWidth())
-                        val controlsHeight = layoutPolicy.controlsHeight(if (tab == CollageTab.Photo) 285f else 235f)
+                        val controlsHeight = layoutPolicy.controlsHeight(if (tab == CollageTab.Photo) 285f else 268f)
                         controls(Modifier.fillMaxWidth().height(controlsHeight.dp))
                     }
                 }

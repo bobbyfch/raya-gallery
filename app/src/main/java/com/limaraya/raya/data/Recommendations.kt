@@ -30,7 +30,7 @@ fun recommendedSettings(current: RayaSettings, device: DeviceProfile): RayaSetti
     val largeUi = device.systemFontScale >= 1.25f || device.touchExploration ||
         current.fontScale >= 1.25f || current.largeTouchTargets
     val columnWidth = if (largeUi) 152 else 116
-    val columns = ((device.screenWidthDp.coerceAtLeast(0) - 16) / (columnWidth + 16)).coerceIn(1, 5)
+    val columns = ((device.screenWidthDp.coerceAtLeast(0) - 16) / (columnWidth + 16)).coerceIn(2, 5)
     val avoidAnimation = device.reduceMotion || device.touchExploration
     return defaults.copy(
         albumColumns = columns,

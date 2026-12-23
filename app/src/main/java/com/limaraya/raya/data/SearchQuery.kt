@@ -57,7 +57,7 @@ internal enum class SearchFilterChoice(vararg aliases: String) {
     )
 
     fun activeIn(query: String): Boolean = tokens.containsMatchIn(facetRegex.replace(query, " "))
-    private fun removeFrom(query: String): String = tokens.replace(query, " ")
+    internal fun removeFrom(query: String): String = tokens.replace(query, " ")
 
     fun toggle(query: String, term: String): String {
         val preserved = facetRegex.findAll(query).filterNot {
@@ -116,6 +116,46 @@ internal fun searchMediaSource(item: MediaItem): SearchMediaSource {
 
 private val facetRegex = Regex("""(?<!\S)(tag|person|place|estimate|rating|source|date|after|before|added|changed|match):("[^"]*"|[^\s]+)""",
     RegexOption.IGNORE_CASE)
+
+private val naturalDateFilters = Regex(
+    "(?<!\\S)(?:" + listOf("last 7 days", "7 hari terakhir", "last week", "this week",
+        "yesterday", "today", "hari ini", "kemarin", "minggu ini", "minggu lalu",
+        "bulan ini", "bulan lalu", "tahun ini", "tahun lalu").joinToString("|") { Regex.escape(it) } +
+        "|(?:19|20)\\d{2})(?!\\S)",
+    RegexOption.IGNORE_CASE,
+)
+
+/** Replace the capture date group without modifying phrases inside tags. */
+internal fun toggleSearchMonth(query: String, month: String): String {
+    if (runCatching { YearMonth.parse(month) }.isFailure) return query
+    val dateKeys = setOf("date", "after", "before")
+    val fields = facetRegex.findAll(query).toList()
+    val already = fields.any { it.groupValues[1].equals("date", true) &&
+        it.groupValues[2].trim('"') == month }
+    val preserved = fields.filterNot { it.groupValues[1].lowercase() in dateKeys }.map { it.value }
+    val freeText = naturalDateFilters.replace(facetRegex.replace(query, " "), " ")
+        .trim().replace(whitespaceRegex, " ")
+    return (listOf(freeText) + preserved + (if (already) emptyList() else listOf("date:$month")))
+        .filter(String::isNotBlank).joinToString(" ")
+}
+
+/**
+ * Clear recognized media/facet filters while keeping the user's free text
+ * (including its original casing). Quoted facet values are discarded whole,
+ * so their words cannot leak into the remaining name search.
+ */
+internal fun clearSearchFilters(query: String): String {
+    var text = facetRegex.replace(query, " ")
+    text = Regex("""(?i)\bformat:[a-z0-9]{2,8}\b""").replace(text, " ")
+    text = Regex(sizeRegex.pattern, RegexOption.IGNORE_CASE).replace(text, " ")
+    for (choice in SearchFilterChoice.entries) text = choice.removeFrom(text)
+    text = naturalDateFilters.replace(text, " ")
+    return Regex("(?<!\\S)gif(?!\\S)", RegexOption.IGNORE_CASE)
+        .replace(text, " ").trim().replace(whitespaceRegex, " ")
+}
+
+internal fun hasSearchFilters(query: String): Boolean =
+    clearSearchFilters(query) != query.trim().replace(whitespaceRegex, " ")
 
 /** Quote values with spaces; selecting the same exact token removes it. */
 internal fun toggleSearchFacet(query: String, key: String, value: String): String {

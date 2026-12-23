@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
@@ -138,9 +139,10 @@ fun CompressPhotoDialog(
         containerColor = MaterialTheme.colorScheme.surface,
         sheetGesturesEnabled = !running,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !running),
+        dragHandle = null,
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -151,7 +153,7 @@ fun CompressPhotoDialog(
                 }
             }
             Column(
-                Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp)
+                Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 520.dp).clipToBounds()
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {

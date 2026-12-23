@@ -1,11 +1,20 @@
 package com.limaraya.raya.feature.viewer
 
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,11 +24,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.TextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.CircularProgressIndicator
 import com.limaraya.raya.ui.components.RayaDropdownMenu
 import com.limaraya.raya.ui.components.RayaDropdownMenuItem
@@ -46,21 +60,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.ItemMeta
+import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.MediaInfo
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.MediaOps
@@ -107,7 +125,7 @@ import kotlinx.coroutines.launch
 
 private enum class FileInfoAction { Rename, MoveCopy, Today }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun InfoSheet(
     vm: RayaViewModel,
@@ -123,6 +141,7 @@ internal fun InfoSheet(
     onShowInTimeline: ((MediaItem) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val largeText = LocalDensity.current.fontScale > 1.45f
     val reviewingWidgetScope = com.limaraya.raya.ui.components.LocalMediaScopeReview.current
     var showPhotoWidget by remember(item.key) { mutableStateOf(false) }
     LaunchedEffect(reviewingWidgetScope) { if (reviewingWidgetScope) showPhotoWidget = false }
@@ -137,13 +156,15 @@ internal fun InfoSheet(
     LaunchedEffect(reported, committed) {
         if (reported == committed) committed = null
     }
-    var tagsText by rememberSaveable(item.key) { mutableStateOf<String?>(null) }
-    var noteText by rememberSaveable(item.key) { mutableStateOf<String?>(null) }
-    var rating by rememberSaveable(item.key) { mutableStateOf<Int?>(null) }
+    var tagsText by rememberSaveable(item.key, contextIdentity?.dateAddedSec, contextIdentity?.volume) { mutableStateOf<String?>(null) }
+    var noteText by rememberSaveable(item.key, contextIdentity?.dateAddedSec, contextIdentity?.volume) { mutableStateOf<String?>(null) }
+    var rating by rememberSaveable(item.key, contextIdentity?.dateAddedSec, contextIdentity?.volume) { mutableStateOf<Int?>(null) }
     var estimateYearText by rememberSaveable(item.key, contextIdentity?.dateAddedSec, contextIdentity?.volume) { mutableStateOf<String?>(null) }
     var estimateMonthText by rememberSaveable(item.key, contextIdentity?.dateAddedSec, contextIdentity?.volume) { mutableStateOf<String?>(null) }
     var placeText by rememberSaveable(item.key, contextIdentity?.dateAddedSec, contextIdentity?.volume) { mutableStateOf<String?>(null) }
     var peopleText by rememberSaveable(item.key, contextIdentity?.dateAddedSec, contextIdentity?.volume) { mutableStateOf<String?>(null) }
+    var pendingTag by rememberSaveable(item.key, contextIdentity?.dateAddedSec, contextIdentity?.volume) { mutableStateOf("") }
+    var pendingPerson by rememberSaveable(item.key, contextIdentity?.dateAddedSec, contextIdentity?.volume) { mutableStateOf("") }
     val visibleTags = tagsText ?: saved.tags.joinToString(", ")
     val visibleNote = noteText ?: saved.caption
     val visibleRating = rating ?: saved.rating
@@ -151,10 +172,17 @@ internal fun InfoSheet(
     val visibleMonth = estimateMonthText ?: saved.captureEstimate?.month?.toString().orEmpty()
     val visiblePlace = placeText ?: saved.placeLabel
     val visiblePeople = peopleText ?: saved.people.joinToString(", ")
+    var tagsEditBaseline by rememberSaveable(item.key, contextIdentity?.dateAddedSec, contextIdentity?.volume) {
+        mutableStateOf<String?>(null)
+    }
+    var peopleEditBaseline by rememberSaveable(item.key, contextIdentity?.dateAddedSec, contextIdentity?.volume) {
+        mutableStateOf<String?>(null)
+    }
     val estimate = remember(visibleYear, visibleMonth) { parseCaptureDateEstimate(visibleYear, visibleMonth) }
     val estimateValid = (visibleYear.isBlank() && visibleMonth.isBlank()) || estimate != null
-    val draft = remember(visibleTags, visibleNote, visibleRating, estimate, visiblePlace, visiblePeople) {
-        mediaInfoEdits(visibleTags, visibleRating, visibleNote, estimate, visiblePlace, visiblePeople)
+    val draft = remember(visibleTags, pendingTag, visibleNote, visibleRating, estimate, visiblePlace, visiblePeople, pendingPerson) {
+        mediaInfoEdits(inspectorLabelText(visibleTags, pendingTag), visibleRating, visibleNote, estimate,
+            visiblePlace, inspectorLabelText(visiblePeople, pendingPerson, ignoreCase = true))
     }
     val dirty = !estimateValid || draft.asItemMeta().copy(contextIdentity = saved.contextIdentity) != saved
     var saving by remember(item.key) { mutableStateOf(false) }
@@ -183,27 +211,67 @@ internal fun InfoSheet(
         }
     }
     val confirmState = remember { { next: SheetValue -> next != SheetValue.Hidden || canHide() } }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false, confirmValueChange = confirmState)
+    fun saveDraft() {
+        if (saving || !estimateValid || !dirty) return
+        saving = true
+        scope.launch {
+            try {
+                val live = vm.items.value.firstOrNull { it.key == item.key }
+                if (live == null || live.trashed || live.localContextIdentity() != contextIdentity) {
+                    status = t("Media access changed. Try again.", "Akses media berubah. Coba lagi.")
+                    return@launch
+                }
+                val baseline = saved.copy(
+                    tags = tagsEditBaseline?.takeIf { tagsText != null || pendingTag.isNotBlank() }
+                        ?.let { inspectorLabels(it).toSet() } ?: saved.tags,
+                    people = peopleEditBaseline?.takeIf { peopleText != null || pendingPerson.isNotBlank() }
+                        ?.let { inspectorLabels(it, ignoreCase = true).toSet() } ?: saved.people,
+                )
+                val next = store.applyInfoEdits(item.key, baseline, draft.asItemMeta(), contextIdentity)
+                committed = next
+                status = t("Saved", "Tersimpan")
+                tagsText = null; noteText = null; rating = null
+                estimateYearText = null; estimateMonthText = null
+                placeText = null; peopleText = null
+                pendingTag = ""; pendingPerson = ""
+                tagsEditBaseline = null; peopleEditBaseline = null
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                status = t("Couldn't save. Try again.", "Gagal menyimpan. Coba lagi.")
+            } finally {
+                saving = false
+            }
+        }
+    }
     ModalBottomSheet(
         onDismissRequest = { leave(onDismiss) },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = confirmState),
+        sheetState = sheetState,
         sheetMaxWidth = 560.dp,
     ) {
-        Column(
-            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
-                .padding(start = 18.dp, end = 18.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.fillMaxWidth().imePadding()) {
+          Column(
+            Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
+                .padding(start = 18.dp, end = 18.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+          ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!reviewingWidgetScope && !largeText) MediaThumb(
+                    item, Modifier.size(68.dp), contentDescription = null, cornerRadius = 12,
+                    showDurationBadge = false, animateGif = false,
+                )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         item.name,
                         modifier = Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.bodyLarge,
                         maxLines = 2,
                         overflow = TextOverflow.MiddleEllipsis,
                     )
                     if (item.sortTimeMs > 0L) Text(
-                        if (item.dateTakenMs > 0L) fullDateLabel(item.dateTakenMs)
+                        if (item.dateTakenMs > 0L) t("Captured", "Diambil") + " · " + fullDateLabel(item.dateTakenMs)
                             else t("Added", "Ditambahkan") + " · " + fullDateLabel(item.sortTimeMs),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -227,9 +295,13 @@ internal fun InfoSheet(
                         if (item.isVideo && item.durationMs > 0) formatDuration(item.durationMs) else null,
                     )
                     if (technical.isNotBlank()) Text(
-                        technical, style = MaterialTheme.typography.bodyMedium,
+                        technical, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    info?.camera?.takeIf(String::isNotBlank)?.let { camera ->
+                        Text(camera, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     // Evidence comes from the viewer’s actual local probe, not an extension guess.
                     val supported = listOfNotNull(
                         item.rawFormat?.let { "$it · RAW" },
@@ -249,6 +321,17 @@ internal fun InfoSheet(
                         RayaIcon(R.drawable.ic_more_vert, t("File actions", "Tindakan berkas"))
                     }
                     RayaDropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
+                        FileMenuItem(R.drawable.ic_native_copy, t("Copy file name", "Salin nama berkas")) {
+                            actionsOpen = false
+                            runCatching {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText(t("File name", "Nama berkas"), item.name))
+                            }.onSuccess {
+                                status = t("File name copied", "Nama berkas disalin")
+                            }.onFailure {
+                                status = t("Couldn't copy the name.", "Nama tidak dapat disalin.")
+                            }
+                        }
                         FileMenuItem(R.drawable.ic_share, t("Share", "Bagikan")) {
                             actionsOpen = false; leave(onShare)
                         }
@@ -281,8 +364,16 @@ internal fun InfoSheet(
                 }
             }
 
-            if (onShowInTimeline != null && item.isRelatedMomentVisible(prefs.hiddenBuckets, prefs.archived)) {
-                NativeActionRow(R.drawable.ic_native_calendar, t("Show in Moments", "Lihat di Momen")) {
+            val showMomentAction = onShowInTimeline != null && item.isRelatedMomentVisible(prefs.hiddenBuckets, prefs.archived)
+            val showImageActions = !reviewingWidgetScope && item.isRelatedMomentVisible(prefs.hiddenBuckets, prefs.archived) &&
+                item.id >= 0 && !item.isVideo && !item.isAnimated && !item.needsExternalDecoder && item.rawFormat == null &&
+                item.mimeType.startsWith("image/")
+            if (showMomentAction || showImageActions) {
+              FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (onShowInTimeline != null && showMomentAction) {
+                InspectorQuickAction(R.drawable.ic_native_calendar, t("Moments", "Momen"),
+                    t("Show in Moments", "Lihat di Momen"), enabled = !saving) {
                     leave {
                         val livePrefs = vm.prefs.value
                         val live = vm.items.value.firstOrNull { it.key == item.key }
@@ -293,19 +384,19 @@ internal fun InfoSheet(
                 }
             }
 
-            if (!reviewingWidgetScope && item.isRelatedMomentVisible(prefs.hiddenBuckets, prefs.archived) &&
-                item.id >= 0 && !item.isVideo && !item.isAnimated && !item.needsExternalDecoder && item.rawFormat == null &&
-                item.mimeType.startsWith("image/")) {
+            if (showImageActions) {
                 fun sourceCurrent(): Boolean {
                     val p = vm.prefs.value
                     return !reviewingWidgetScope && vm.items.value.any {
                         it == item && it.isRelatedMomentVisible(p.hiddenBuckets, p.archived)
                     }
                 }
-                NativeActionRow(R.drawable.ic_wallpaper, t("Home screen photo widget", "Widget foto layar utama")) {
+                InspectorQuickAction(R.drawable.ic_raya_squares_four_light, t("Widget", "Widget"),
+                    t("Home screen photo widget", "Widget foto layar utama"), enabled = !saving) {
                     if (sourceCurrent()) showPhotoWidget = true
                 }
-                NativeActionRow(R.drawable.ic_wallpaper, t("Crop and set wallpaper", "Crop dan jadikan wallpaper")) {
+                InspectorQuickAction(R.drawable.ic_wallpaper, t("Wallpaper", "Wallpaper"),
+                    t("Crop and set wallpaper", "Potong dan jadikan wallpaper"), enabled = !saving) {
                     if (sourceCurrent()) runCatching {
                         val intent = android.app.WallpaperManager.getInstance(context).getCropAndSetWallpaperIntent(item.uri)
                             .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -318,6 +409,8 @@ internal fun InfoSheet(
                     item = item, onDismiss = { showPhotoWidget = false }, isSourceCurrent = ::sourceCurrent,
                 )
             }
+              }
+            }
 
             val exif = info
             if (exif == null) {
@@ -328,9 +421,10 @@ internal fun InfoSheet(
             } else {
                 val provenance = exif.aiProvenance
                 if (provenance != null) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Surface(shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        Modifier.fillMaxWidth().padding(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -347,26 +441,32 @@ internal fun InfoSheet(
                             )
                         }
                     }
-                }
-                exif.editAttribution?.let { declared ->
-                    declared.editedBy?.let { editor ->
-                        InfoField(t("Edit noted in XMP history", "Edit tercatat di riwayat XMP"), editor)
-                    }
-                    if (declared.software.isNotEmpty()) {
-                        InfoField(t("Software recorded", "Aplikasi tercatat"), declared.software.joinToString(" · "))
                     }
                 }
                 InfoDisclosure(
                     t("Source & privacy", "Sumber dan privasi"),
                     R.drawable.ic_shield, privacyOpen, { privacyOpen = !privacyOpen },
+                    summary = if (!exif.sourceHeaderReadable) t("Metadata unavailable", "Metadata tidak tersedia")
+                        else if (exif.traces.isEmpty() && provenance == null && exif.editAttribution == null) t("No readable traces", "Tidak ada jejak yang terbaca")
+                        else t("Metadata signals found", "Jejak metadata ditemukan"),
                 ) {
+                    exif.editAttribution?.let { declared ->
+                        declared.editedBy?.let { editor ->
+                            InfoField(t("Edit noted in XMP history", "Edit tercatat di riwayat XMP"), editor)
+                        }
+                        if (declared.software.isNotEmpty()) {
+                            InfoField(t("Software recorded", "Aplikasi tercatat"), declared.software.joinToString(" · "))
+                        }
+                    }
                     val traces = if (provenance == null) exif.traces else exif.traces.filterNot {
                         it.label.startsWith("AI", ignoreCase = true) ||
                             it.label.startsWith("Label AI", ignoreCase = true)
                     }
                     traces.forEach { TraceBadge(it, Modifier.fillMaxWidth()) }
-                    if (traces.isEmpty() && provenance == null) Text(
-                        t("No metadata traces found.", "Tidak ada jejak metadata yang terbaca."),
+                    if (traces.isEmpty() && provenance == null && exif.editAttribution == null) Text(
+                        if (exif.sourceHeaderReadable) t("No readable metadata traces found. This is not proof of origin.",
+                            "Tidak ada jejak metadata yang terbaca. Ini bukan bukti asal berkas.")
+                        else t("Couldn't read the file header.", "Header berkas tidak dapat dibaca."),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(t("Doesn't verify C2PA or read visual watermarks.",
@@ -376,15 +476,74 @@ internal fun InfoSheet(
             }
 
             if (item.id >= 0 && !item.trashed) {
-                InfoDisclosure(t("Organize", "Kelola"), R.drawable.ic_tune, organizing, { organizing = !organizing }) {
+                val storySummary = saved.caption.takeIf(String::isNotBlank)
+                    ?: listOfNotNull(
+                        saved.tags.takeIf { it.isNotEmpty() }?.let { t("${it.size} tags", "${it.size} tag") },
+                        saved.people.takeIf { it.isNotEmpty() }?.let { t("${it.size} names", "${it.size} nama") },
+                        saved.rating.takeIf { it > 0 }?.let { "$it/5" },
+                    ).joinToString(" · ").ifBlank { t("Add a note, tags or context", "Tambah catatan, tag, atau cerita") }
+                InfoDisclosure(if (item.isVideo) t("Video story", "Cerita video") else t("Photo story", "Cerita foto"), R.drawable.ic_raya_notebook_light,
+                    organizing, {
+                        organizing = !organizing
+                        if (organizing) scope.launch { sheetState.expand() }
+                    }, summary = if (organizing) null else storySummary,
+                ) {
+                    if (contextIdentity != null) Text(
+                        t("Saved in Raya only; the original file is unchanged.", "Hanya di Raya; berkas asli tetap utuh."),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextField(
+                        value = visibleNote, onValueChange = { noteText = it.take(2000); status = null },
+                        label = { Text(t("Note", "Catatan")) }, maxLines = 4,
+                        enabled = !saving, modifier = Modifier.fillMaxWidth(),
+                    )
+                    InspectorLabels(
+                        title = t("Tags", "Tag"), addLabel = t("Add a tag", "Tambah tag"),
+                        value = visibleTags, pending = pendingTag, enabled = !saving,
+                        onPending = {
+                            if (tagsEditBaseline == null) tagsEditBaseline = saved.tags.joinToString(", ")
+                            pendingTag = it; status = null
+                        },
+                        onChange = {
+                            if (tagsEditBaseline == null) tagsEditBaseline = saved.tags.joinToString(", ")
+                            tagsText = it; status = null
+                        },
+                    )
+                    if (contextIdentity != null) {
+                        InspectorLabels(
+                            title = t("People", "Orang"), addLabel = t("Add a name", "Tambah nama"),
+                            value = visiblePeople, pending = pendingPerson, enabled = !saving,
+                            onPending = {
+                                if (peopleEditBaseline == null) peopleEditBaseline = saved.people.joinToString(", ")
+                                pendingPerson = it; status = null
+                            },
+                            onChange = {
+                                if (peopleEditBaseline == null) peopleEditBaseline = saved.people.joinToString(", ")
+                                peopleText = it; status = null
+                            }, ignoreCase = true,
+                        )
+                        TextField(
+                            value = visiblePlace, onValueChange = { placeText = it.take(120); status = null },
+                            label = { Text(t("Place label", "Label tempat")) },
+                            singleLine = true, enabled = !saving, modifier = Modifier.fillMaxWidth(),
+                        )
+                        InspectorDateEstimate(
+                            year = visibleYear, month = visibleMonth, valid = estimateValid, enabled = !saving,
+                            onYear = { estimateYearText = it; status = null },
+                            onMonth = { estimateMonthText = it; status = null },
+                            onClear = { estimateYearText = ""; estimateMonthText = ""; status = null },
+                        )
+                    }
                     Text(t("Rating", "Penilaian"), style = MaterialTheme.typography.labelLarge)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    FlowRow(
+                        Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
                         (1..5).forEach { star ->
                             IconButton(
                                 onClick = { rating = if (visibleRating == star) 0 else star; status = null },
                                 enabled = !saving,
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                                    .semantics { selected = visibleRating == star },
+                                modifier = Modifier.size(48.dp).semantics { selected = visibleRating == star },
                             ) {
                                 RayaIcon(
                                     if (star <= visibleRating) R.drawable.ic_star_fill else R.drawable.ic_star_outline,
@@ -396,97 +555,6 @@ internal fun InfoSheet(
                                 )
                             }
                         }
-                    }
-                    OutlinedTextField(
-                        value = visibleTags, onValueChange = { tagsText = it.take(4096); status = null },
-                        label = { Text(t("Tags (comma-separated)", "Tag (pisahkan dengan koma)")) },
-                        singleLine = true, enabled = !saving, modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = visibleNote, onValueChange = { noteText = it.take(2000); status = null },
-                        label = { Text(t("Note", "Catatan")) }, maxLines = 4,
-                        enabled = !saving, modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (contextIdentity != null) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Text(t("Photo context", "Cerita foto"), style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            t("Optional labels, saved only in Raya. Original dates, GPS and file contents stay unchanged.",
-                                "Label opsional, hanya tersimpan di Raya. Tanggal asli, GPS, dan isi berkas tidak berubah."),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        OutlinedTextField(
-                            value = visiblePeople,
-                            onValueChange = { peopleText = it.take(2300); status = null },
-                            label = { Text(t("People (comma separated)", "Orang (pisahkan dengan koma)")) },
-                            singleLine = true, enabled = !saving, modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = visiblePlace, onValueChange = { placeText = it.take(120); status = null },
-                            label = { Text(t("Place label", "Label tempat")) },
-                            singleLine = true, enabled = !saving, modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text(t("Estimated capture date", "Perkiraan waktu foto"),
-                            style = MaterialTheme.typography.labelLarge)
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            OutlinedTextField(
-                                value = visibleYear,
-                                onValueChange = { estimateYearText = it.filter { c -> c in '0'..'9' }.take(4); status = null },
-                                label = { Text(t("Year", "Tahun")) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                isError = !estimateValid,
-                                singleLine = true, enabled = !saving, modifier = Modifier.weight(1f),
-                            )
-                            OutlinedTextField(
-                                value = visibleMonth,
-                                onValueChange = { estimateMonthText = it.filter { c -> c in '0'..'9' }.take(2); status = null },
-                                label = { Text(t("Month", "Bulan")) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                isError = !estimateValid,
-                                singleLine = true, enabled = !saving, modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Text(
-                            if (!estimateValid) t("Enter a four-digit year and an optional month from 1 to 12.",
-                                "Isi tahun empat angka dan bulan opsional 1 sampai 12.")
-                            else t("Month is optional. Leave both blank if you don't know.",
-                                "Bulan opsional. Kosongkan keduanya jika tidak tahu."),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (estimateValid) MaterialTheme.colorScheme.onSurfaceVariant
-                                else MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    if (dirty || saving) {
-                        Button(
-                            onClick = {
-                                saving = true
-                                scope.launch {
-                                    try {
-                                        val live = vm.items.value.firstOrNull { it.key == item.key }
-                                        if (live == null || live.trashed || live.localContextIdentity() != contextIdentity) {
-                                            status = t("Media access changed. Try again.", "Akses media berubah. Coba lagi.")
-                                            return@launch
-                                        }
-                                        val next = store.applyInfoEdits(item.key, saved, draft.asItemMeta(), contextIdentity)
-                                        committed = next
-                                        status = t("Saved", "Tersimpan")
-                                        tagsText = null; noteText = null; rating = null
-                                        estimateYearText = null; estimateMonthText = null
-                                        placeText = null; peopleText = null
-                                    } catch (cancel: CancellationException) {
-                                        throw cancel
-                                    } catch (_: Exception) {
-                                        status = t("Couldn't save. Try again.", "Gagal menyimpan. Coba lagi.")
-                                    } finally {
-                                        saving = false
-                                    }
-                                }
-                            },
-                            enabled = !saving && estimateValid, modifier = Modifier.align(Alignment.End),
-                        ) { Text(if (saving) t("Saving…", "Menyimpan…") else t("Save", "Simpan")) }
                     }
                 }
             }
@@ -522,6 +590,9 @@ internal fun InfoSheet(
             if (hasDetails) {
                 InfoDisclosure(t("File & camera", "Berkas dan kamera"), R.drawable.ic_info,
                     detailsOpen, { detailsOpen = !detailsOpen }) {
+                    if (item.dateTakenMs > 0L && item.dateAddedSec > 0L) InfoField(
+                        t("Added to device", "Ditambahkan ke perangkat"), fullDateLabel(item.dateAddedSec * 1000L),
+                    )
                     if (item.bucketName.isNotBlank()) InfoField(t("Album", "Album"), item.bucketName)
                     if (item.relativePath.isNotBlank()) InfoField(t("File location", "Lokasi berkas"), item.relativePath)
                     if (item.rawFormat != null) {
@@ -564,10 +635,27 @@ internal fun InfoSheet(
                     }
                 }
             }
-            status?.let { message ->
-                Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+          }
+          if (dirty || saving || status != null) {
+              Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                  Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                      verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                      status?.let { message ->
+                          Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                              style = MaterialTheme.typography.bodySmall,
+                              color = MaterialTheme.colorScheme.onSurfaceVariant)
+                      }
+                      if (dirty || saving) {
+                          if (!estimateValid) Text(t("Check the estimated date", "Periksa perkiraan tanggal"),
+                              style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                          Button(onClick = ::saveDraft, enabled = !saving && estimateValid,
+                              modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                              Text(if (saving) t("Saving…", "Menyimpan…") else t("Save details", "Simpan detail"))
+                          }
+                      }
+                  }
+              }
+          }
         }
     }
 
@@ -604,11 +692,117 @@ private fun FileMenuItem(icon: Int, title: String, destructive: Boolean = false,
 }
 
 @Composable
+private fun InspectorQuickAction(icon: Int, label: String, description: String, enabled: Boolean, onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, enabled = enabled,
+        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = description },
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        RayaIcon(icon, null, Modifier.size(18.dp), tint = androidx.compose.material3.LocalContentColor.current)
+        Text(label, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** Display committed labels as removable chips. A pending value is also included
+ * in the save draft so pressing Save without tapping Add never loses a word. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun InspectorLabels(
+    title: String, addLabel: String, value: String, pending: String, enabled: Boolean,
+    onPending: (String) -> Unit, onChange: (String) -> Unit, ignoreCase: Boolean = false,
+) {
+    val labels = remember(value, ignoreCase) { inspectorLabels(value, ignoreCase) }
+    val combined = remember(value, pending, ignoreCase) { inspectorLabelText(value, pending, ignoreCase) }
+    val addable = combined != labels.joinToString(", ")
+    fun add() {
+        if (!enabled || !addable) return
+        onChange(combined)
+        onPending("")
+    }
+    Text(title, style = MaterialTheme.typography.labelLarge)
+    if (labels.isNotEmpty()) FlowRow(Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        labels.forEach { label ->
+            InputChip(selected = false, enabled = enabled,
+                onClick = { onChange(labels.filterNot { it == label }.joinToString(", ")) },
+                modifier = Modifier.heightIn(min = 48.dp).semantics {
+                    contentDescription = t("Remove $label", "Lepas $label")
+                },
+                label = { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                trailingIcon = { RayaIcon(R.drawable.ic_close, null, Modifier.size(16.dp)) },
+            )
+        }
+    }
+    if (labels.size < 32) TextField(
+        value = pending,
+        onValueChange = { onPending(it.take(4096)) },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(addLabel) },
+        enabled = enabled,
+        singleLine = true,
+        trailingIcon = {
+            IconButton(onClick = ::add, enabled = enabled && addable) {
+                RayaIcon(R.drawable.ic_raya_plus_regular, addLabel)
+            }
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { add() }),
+    ) else Text(t("32 labels maximum", "Maksimal 32 label"),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun InspectorDateEstimate(
+    year: String, month: String, valid: Boolean, enabled: Boolean,
+    onYear: (String) -> Unit, onMonth: (String) -> Unit, onClear: () -> Unit,
+) {
+    val locale = I18n.locale
+    val monthNames = remember(locale) { java.text.DateFormatSymbols(locale).months.take(12) }
+    var monthMenu by remember { mutableStateOf(false) }
+    Text(t("Estimated capture date", "Perkiraan waktu foto"), style = MaterialTheme.typography.labelLarge)
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        TextField(
+            value = year, onValueChange = { onYear(it.filter { c -> c in '0'..'9' }.take(4)) },
+            label = { Text(t("Year", "Tahun")) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            isError = !valid, singleLine = true, enabled = enabled, modifier = Modifier.widthIn(min = 112.dp, max = 156.dp),
+        )
+        Box {
+            FilledTonalButton(onClick = { monthMenu = true }, enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp).semantics {
+                    contentDescription = t("Choose optional month", "Pilih bulan opsional")
+                }) {
+                Text(month.toIntOrNull()?.let { monthNames.getOrNull(it - 1) } ?: t("Month (optional)", "Bulan (opsional)"))
+                RayaIcon(R.drawable.ic_keyboard_arrow_down, null, Modifier.size(20.dp),
+                    tint = androidx.compose.material3.LocalContentColor.current)
+            }
+            RayaDropdownMenu(expanded = monthMenu, onDismissRequest = { monthMenu = false }) {
+                RayaDropdownMenuItem(text = { Text(t("No month", "Tanpa bulan")) },
+                    onClick = { onMonth(""); monthMenu = false }, isSelected = month.isBlank())
+                monthNames.forEachIndexed { index, name ->
+                    RayaDropdownMenuItem(text = { Text(name) },
+                        onClick = { onMonth((index + 1).toString()); monthMenu = false },
+                        isSelected = month.toIntOrNull() == index + 1)
+                }
+            }
+        }
+        if (year.isNotBlank() || month.isNotBlank()) TextButton(onClick = onClear, enabled = enabled) {
+            Text(t("Clear", "Kosongkan"))
+        }
+    }
+    if (!valid) Text(t("Enter a four-digit year. Month is optional.", "Isi tahun empat angka. Bulan opsional."),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+}
+
+@Composable
 private fun InfoDisclosure(
     title: String,
     icon: Int,
     expanded: Boolean,
     toggle: () -> Unit,
+    summary: String? = null,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     val state = if (expanded) t("Expanded", "Terbuka") else t("Collapsed", "Tertutup")
@@ -622,7 +816,13 @@ private fun InfoDisclosure(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RayaIcon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                summary?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             RayaIcon(if (expanded) R.drawable.ic_native_expand_less else R.drawable.ic_keyboard_arrow_down,
                 null, Modifier.size(20.dp))
         }
@@ -692,7 +892,9 @@ private fun RelatedMomentsSection(
             )
             else -> {
                 val choices = remember(matches) { matches.map { it.item } }
-                matches.forEach { match ->
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(end = 8.dp)) {
+                  items(matches, key = { it.item.key }) { match ->
                     val reasons = match.reasons.joinToString(" · ") { reason ->
                         when (reason) {
                             RelatedMomentReason.SharedTag -> t("Shared tag", "Tag sama")
@@ -703,25 +905,21 @@ private fun RelatedMomentsSection(
                             RelatedMomentReason.SamePlaceLabel -> t("Shared place label", "Label tempat sama")
                         }
                     }
-                    Row(
-                        Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button) {
+                    Column(
+                        Modifier.widthIn(min = 116.dp, max = 148.dp).clickable(enabled = enabled, role = Role.Button) {
                             onOpen(choices, match.item)
-                        }.padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        }.padding(bottom = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        MediaThumb(match.item, modifier = Modifier.size(60.dp),
-                            contentDescription = null, cornerRadius = 9, animateGif = false)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(match.item.name, style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
-                            Text(reasons, style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        MediaThumb(match.item, modifier = Modifier.size(116.dp),
+                            contentDescription = null, cornerRadius = 12, animateGif = false)
+                        Text(match.item.name, style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
+                        Text(reasons, style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                  }
                 }
-                Text(t("Based on time, albums, collections and your labels.", "Berdasarkan waktu, album, koleksi, dan labelmu."),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

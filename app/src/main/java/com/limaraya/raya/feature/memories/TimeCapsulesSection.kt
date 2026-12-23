@@ -8,7 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -50,7 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -142,15 +143,15 @@ internal fun TimeCapsulesSection(
     }
 
     Row(
-        modifier.fillMaxWidth().heightIn(min = 60.dp)
+        modifier.fillMaxWidth().heightIn(min = 56.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(role = Role.Button) { panel = CapsulePanel.List; problem = null }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        RayaIcon(R.drawable.ic_raya_notebook_light, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+        RayaIcon(R.drawable.ic_raya_notebook_light, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
         Column(Modifier.weight(1f)) {
             Text(t("Time capsules", "Kapsul waktu"), style = MaterialTheme.typography.titleSmall)
             Text(
@@ -166,37 +167,59 @@ internal fun TimeCapsulesSection(
     }
 
     if (panel != null) {
-        val availableHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
+        val configuration = LocalConfiguration.current
+        val compactHeight = configuration.screenHeightDp < 480
+        val wideLayout = configuration.screenWidthDp >= 540
+        val busyNow by rememberUpdatedState(busy)
         ModalBottomSheet(
             onDismissRequest = ::close,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true,
+                confirmValueChange = { it != androidx.compose.material3.SheetValue.Hidden || !busyNow }),
+            sheetGesturesEnabled = !busy,
+            // Keep the familiar drag handle in list mode; creation/picking
+            // have explicit close/back controls and need the vertical space.
+            dragHandle = if (panel == CapsulePanel.List && !compactHeight) ({ androidx.compose.material3.BottomSheetDefaults.DragHandle() }) else null,
+            sheetMaxWidth = if (wideLayout) 760.dp else 560.dp,
         ) {
             Column(
-                Modifier.fillMaxWidth().heightIn(max = availableHeight).navigationBarsPadding().imePadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth().then(
+                    if (panel != CapsulePanel.List || compactHeight) Modifier.fillMaxHeight()
+                    else Modifier.heightIn(max = (configuration.screenHeightDp * .85f).dp),
+                ).navigationBarsPadding().imePadding()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 when (panel) {
                     CapsulePanel.List -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(t("Time capsules", "Kapsul waktu"), Modifier.weight(1f).semantics { heading() },
                                 style = MaterialTheme.typography.titleLarge)
-                            IconButton(onClick = ::startDraft, enabled = loaded && capsules != null &&
-                                capsules.orEmpty().size < MAX_CAPSULES && items.isNotEmpty() && !busy) {
+                            // One primary action in the empty state, not an
+                            // identical action in both the heading and body.
+                            if (capsules.orEmpty().isNotEmpty()) IconButton(onClick = ::startDraft,
+                                enabled = loaded && capsules != null &&
+                                    capsules.orEmpty().size < MAX_CAPSULES && items.isNotEmpty() && !busy) {
                                 RayaIcon(R.drawable.ic_raya_plus_regular, t("Create time capsule", "Buat kapsul waktu"))
                             }
-                        }
-                        if (!loaded) CircularProgressIndicator(Modifier.size(28.dp))
-                        else if (capsules == null) Text(t("Saved capsules could not be read. Existing data was not changed.",
-                            "Kapsul tersimpan tidak bisa dibaca. Data lama tidak diubah."), color = MaterialTheme.colorScheme.error)
-                        else if (capsules.orEmpty().isEmpty()) {
-                            Text(t("Choose photos and a date to revisit them.", "Pilih foto dan tanggal untuk melihatnya lagi."))
-                            Button(onClick = ::startDraft, enabled = items.isNotEmpty() && !busy) {
-                                Text(t("Create capsule", "Buat kapsul"))
+                            IconButton(onClick = ::close, enabled = !busy) {
+                                RayaIcon(R.drawable.ic_raya_x_regular, t("Close", "Tutup"))
                             }
                         }
-                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = availableHeight * 0.63f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).clipToBounds(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!loaded) item { CircularProgressIndicator(Modifier.size(28.dp)) }
+                            else if (capsules == null) item {
+                                Text(t("Saved capsules could not be read. Existing data was not changed.",
+                                    "Kapsul tersimpan tidak bisa dibaca. Data lama tidak diubah."), color = MaterialTheme.colorScheme.error)
+                            } else if (capsules.orEmpty().isEmpty()) item {
+                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(t("Choose photos and a date to revisit them.", "Pilih foto dan tanggal untuk melihatnya lagi."),
+                                        style = MaterialTheme.typography.bodyMedium)
+                                    Button(onClick = ::startDraft, enabled = items.isNotEmpty() && !busy) {
+                                        Text(t("Create capsule", "Buat kapsul"))
+                                    }
+                                }
+                            }
                             items(capsules.orEmpty(), key = { it.id }) { capsule ->
                                 val due = capsule.isDue(today)
                                 Row(
@@ -220,14 +243,16 @@ internal fun TimeCapsulesSection(
                                     }
                                 }
                             }
+                            item {
+                                Text(t("Photos stay where they are. A capsule is a reminder, not a locked vault.",
+                                    "Foto tetap di tempatnya. Kapsul adalah pengingat, bukan vault terkunci."),
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 8.dp))
+                            }
                         }
-                        Text(t("Photos stay where they are. A capsule is a reminder, not a locked vault.",
-                            "Foto tetap di tempatnya. Kapsul adalah pengingat, bukan vault terkunci."),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 16.dp))
                     }
                     CapsulePanel.Draft -> Column(
-                        Modifier.fillMaxWidth().weight(1f, fill = false),
+                        Modifier.fillMaxWidth().weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -242,13 +267,16 @@ internal fun TimeCapsulesSection(
                             if (refs.isNotEmpty()) value = CapsuleResolved(items, resolveCapsule(refs.take(3), items))
                         }
                         val selectedPreviews = preview?.takeIf { it.source === items }?.media.orEmpty()
-                        Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val titleField: @Composable () -> Unit = {
                             CapsuleTextField(title, { if (it.length <= MAX_CAPSULE_TITLE) title = it },
                                 t("Title", "Judul"), Modifier.fillMaxWidth(), enabled = !busy)
+                        }
+                        val messageField: @Composable () -> Unit = {
                             CapsuleTextField(message, { if (it.length <= MAX_CAPSULE_MESSAGE) message = it },
                                 t("Message (optional)", "Pesan (opsional)"), Modifier.fillMaxWidth(),
-                                enabled = !busy, singleLine = false, minLines = 2, maxLines = 4)
+                                enabled = !busy, singleLine = false, minLines = 1, maxLines = 4)
+                        }
+                        val requiredChoices: @Composable () -> Unit = {
                             CapsuleChoiceRow(R.drawable.ic_raya_calendar_blank_regular, t("Opens on", "Dibuka pada"),
                                 date.format(dateFormatter), enabled = !busy, onClick = { showDate = true })
                             CapsuleChoiceRow(R.drawable.ic_raya_images_light, t("Photos & videos", "Foto & video"),
@@ -258,7 +286,26 @@ internal fun TimeCapsulesSection(
                             if (selectedPreviews.isNotEmpty()) Row(Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 selectedPreviews.forEach { media ->
-                                    MediaThumb(media, Modifier.size(52.dp), cornerRadius = 8, sizePx = 128, animateGif = false)
+                                    MediaThumb(media, Modifier.size(48.dp), cornerRadius = 8, sizePx = 128, animateGif = false)
+                                }
+                            }
+                        }
+                        Column(Modifier.fillMaxWidth().weight(1f).clipToBounds().verticalScroll(rememberScrollState())
+                            .padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                if (maxWidth >= 500.dp && LocalDensity.current.fontScale <= 1.5f) {
+                                    // Short landscape & tablet: both required choices next to
+                                    // the title rather than below a full-height optional field.
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            titleField(); messageField()
+                                        }
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            requiredChoices()
+                                        }
+                                    }
+                                } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    titleField(); requiredChoices(); messageField()
                                 }
                             }
                             // This is a local reference reminder, not a vault.
@@ -300,7 +347,7 @@ internal fun TimeCapsulesSection(
                             TextButton(onClick = { panel = CapsulePanel.Draft }) { Text(t("Done", "Selesai")) }
                         }
                         LazyVerticalGrid(GridCells.Adaptive(minSize = 84.dp),
-                            Modifier.fillMaxWidth().heightIn(max = availableHeight * 0.72f),
+                            Modifier.fillMaxWidth().weight(1f).clipToBounds(),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
@@ -340,7 +387,7 @@ internal fun TimeCapsulesSection(
                                 TextButton(onClick = { panel = CapsulePanel.List; active = null }) { Text(t("Back", "Kembali")) }
                             }
                             if (verified == null) CircularProgressIndicator(Modifier.size(28.dp))
-                            else LazyColumn(Modifier.fillMaxWidth().heightIn(max = availableHeight * 0.75f),
+                            else LazyColumn(Modifier.fillMaxWidth().weight(1f).clipToBounds(),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (capsule.message.isNotBlank()) item { Text(capsule.message) }
                                 if (verified.media.size < capsule.refs.size) item {
@@ -421,15 +468,15 @@ private fun CapsuleChoiceRow(
     icon: Int, label: String, value: String, enabled: Boolean, onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp))
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp))
         .background(colors.surfaceContainerHigh)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        .padding(horizontal = 12.dp, vertical = 8.dp),
+        .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         RayaIcon(icon, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(label, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-            Text(value, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+            Text(value, style = MaterialTheme.typography.bodyMedium)
         }
         RayaIcon(R.drawable.ic_native_chevron_right, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
     }

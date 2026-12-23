@@ -4,6 +4,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.CenteredGalleryBar
 import com.limaraya.raya.ui.components.galleryChrome
+import com.limaraya.raya.ui.components.galleryGlassSource
+import com.limaraya.raya.ui.components.galleryGlassTopOverlap
+import com.limaraya.raya.ui.components.galleryGlassTopInset
 import com.limaraya.raya.data.I18n
 import java.text.NumberFormat
 import androidx.compose.ui.semantics.heading
@@ -23,6 +26,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -135,7 +140,7 @@ private data class TimelineStackPlan(
     val bursts: List<IntRange>,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TimelineScreen(
     vm: RayaViewModel,
@@ -168,6 +173,12 @@ fun TimelineScreen(
             val english = if (items.size == 1) "$count little moment worth celebrating"
             else "$count little moments worth celebrating"
             t(english, "$count momen yang patut dirayakan")
+        }
+    }
+    val compactMomentCount = remember(items.size, sourceReady, countLocale) {
+        if (!sourceReady || items.isEmpty()) null else {
+            val count = NumberFormat.getIntegerInstance(countLocale).format(items.size)
+            t(if (items.size == 1) "$count moment" else "$count moments", "$count momen")
         }
     }
     val selected by vm.selected.collectAsStateWithLifecycle()
@@ -510,6 +521,7 @@ fun TimelineScreen(
             LocalDensity.current.fontScale * prefs.settings.fontScale) + 42.dp
     } else 8.dp // rail-only Home consumes the system navigation inset
     val refreshState = rememberPullToRefreshState()
+    val glassInset = galleryGlassTopInset()
     // The header and grid share real layout space. There is no stale lazy-grid
     // top padding: a short swipe that hides the chrome releases its entire height.
     Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(header)) {
@@ -521,17 +533,18 @@ fun TimelineScreen(
                 ) {
                     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Bloom.gutter)) {
                         val largeType = LocalDensity.current.fontScale * prefs.settings.fontScale
-                        // Title and count must remain readable while actions retain 48dp
-                        // targets. On compact/large-type panes use a separate action row.
-                        val stacked = maxWidth.value < 156f + 118f * largeType
+                        val stacked = maxWidth.value < 132f + 102f * largeType
+                        val compact = maxWidth.value < 420f || largeType > 1.3f
                         val title: @Composable () -> Unit = {
-                            Column(Modifier.padding(vertical = Bloom.step)) {
-                                Text(t("Moments", "Momen"), Modifier.semantics { heading() },
-                                    style = MaterialTheme.typography.headlineSmall)
-                                momentTagline?.let { tagline ->
-                                    Text(tagline, style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                            Text(t("Moments", "Momen"), Modifier.semantics { heading() },
+                                style = if (compact) MaterialTheme.typography.titleLarge
+                                else MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.SemiBold)
+                        }
+                        val count: @Composable () -> Unit = {
+                            (if (compact) compactMomentCount else momentTagline)?.let { tagline ->
+                                Text(tagline, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         val actions: @Composable () -> Unit = {
@@ -554,23 +567,30 @@ fun TimelineScreen(
                             }
                         }
                         if (stacked) {
-                            Column(Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(top = Bloom.fine)) {
                                 title()
-                                Box(Modifier.align(Alignment.End)) { actions() }
+                                if (maxWidth.value < 200f) {
+                                    count()
+                                    Box(Modifier.align(Alignment.End)) { actions() }
+                                } else {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.weight(1f)) { count() }
+                                        actions()
+                                    }
+                                }
                             }
                         } else {
-                            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.weight(1f)) { title() }
+                                Column(Modifier.weight(1f).padding(vertical = Bloom.fine)) {
+                                    title()
+                                    count()
+                                }
                                 actions()
                             }
                         }
                     }
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
-                            .padding(horizontal = Bloom.compactGutter),
-                        horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
-                    ) {
+                    val filterItems: @Composable () -> Unit = {
                         MediaFilter.entries.filterNot { it == MediaFilter.Favorit }.forEach { option ->
                             val active = filter == option
                             Box(
@@ -591,9 +611,22 @@ fun TimelineScreen(
                             }
                         }
                     }
+                    if (LocalDensity.current.fontScale * prefs.settings.fontScale > 1.3f) {
+                        // Large type needs whole labels, not a partly visible string at the edge.
+                        FlowRow(
+                            Modifier.fillMaxWidth().selectableGroup().padding(horizontal = Bloom.compactGutter),
+                            horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
+                        ) { filterItems() }
+                    } else {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
+                                .padding(horizontal = Bloom.compactGutter),
+                            horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
+                        ) { filterItems() }
+                    }
                 }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.weight(1f).fillMaxWidth().galleryGlassTopOverlap().galleryGlassSource()) {
                 if ((loading || !sourceReady) && items.isEmpty()) {
                     GalleryLoading(Modifier.fillMaxSize().padding(bottom = bottomInset))
                 } else {
@@ -639,7 +672,7 @@ fun TimelineScreen(
                         showBackToTop = true,
                         onTopReached = header::reveal,
                         contentPadding = PaddingValues(
-                            start = 2.dp, end = 2.dp, top = 6.dp, bottom = bottomInset,
+                            start = 2.dp, end = 2.dp, top = 6.dp + glassInset, bottom = bottomInset,
                         ),
                         emptyContent = {
                             EmptyState(

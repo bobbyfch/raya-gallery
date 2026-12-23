@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -235,19 +235,22 @@ fun MemoriesScreen(
                 columns = GridCells.Adaptive(minSize = 320.dp),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 item(key = "memory-utilities", span = { GridItemSpan(maxLineSpan) }) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val cardWidth = if (maxWidth >= 600.dp) (maxWidth - 12.dp) / 2 else maxWidth
-                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val sideBySide = maxWidth >= 560.dp && LocalDensity.current.fontScale <= 1.5f
+                        // Weighted children avoid a one-pixel overflow wrapping the second
+                        // shortcut to another row on otherwise wide displays.
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            maxItemsInEachRow = if (sideBySide) 2 else 1) {
                             RayaDaysSection(today, current.captureDays,
                                 onOpen = { rows, item -> if (latestRevision === current.revision) onOpenViewer(rows, item) },
                                 onPlay = { rows -> if (latestRevision === current.revision) onSlideshow(rows) },
-                                modifier = Modifier.width(cardWidth))
-                            TimeCapsulesSection(items = items, onOpenViewer = onOpenViewer, modifier = Modifier.width(cardWidth))
+                                modifier = Modifier.weight(1f))
+                            TimeCapsulesSection(items = items, onOpenViewer = onOpenViewer, modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -475,7 +478,7 @@ private fun MemoryCard(
             2 -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 previews.forEach { item -> MemoryPreview(item, Modifier.weight(1f).aspectRatio(1f), onOpen) }
             }
-            else -> Row(Modifier.fillMaxWidth().aspectRatio(1.5f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            else -> Row(Modifier.fillMaxWidth().aspectRatio(1.65f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 MemoryPreview(previews[0], Modifier.weight(2f).fillMaxSize(), onOpen)
                 Column(Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     MemoryPreview(previews[1], Modifier.weight(1f).fillMaxWidth(), onOpen)

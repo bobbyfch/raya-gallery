@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -105,6 +106,9 @@ import com.limaraya.raya.data.collectionWorkspace
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.visibleLibrary
 import com.limaraya.raya.ui.components.EmptyState
+import com.limaraya.raya.ui.components.galleryGlassSource
+import com.limaraya.raya.ui.components.galleryGlassTopOverlap
+import com.limaraya.raya.ui.components.galleryGlassTopInset
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
@@ -285,8 +289,9 @@ fun CollectionsScreen(
             when {
                 openId == null -> {
                     val noCollections = collections.isEmpty()
-                    val createControl: @Composable () -> Unit = {
+                    val createControl: @Composable (Boolean) -> Unit = { showLabel ->
                         CollectionCreateAction(
+                            showLabel = showLabel,
                             allowAutomatic = prefs.settings.showSmartAlbums,
                             onMenuVisibilityChanged = { createMenu = it },
                             onRegular = { naming = true },
@@ -312,9 +317,10 @@ fun CollectionsScreen(
                             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    val glassInset = galleryGlassTopInset()
                     BoxWithConstraints(
                         Modifier.weight(1f).align(Alignment.CenterHorizontally)
-                            .widthIn(max = 780.dp).fillMaxWidth(),
+                            .widthIn(max = 780.dp).fillMaxWidth().galleryGlassTopOverlap(),
                     ) {
                         val columns = youGridColumns(
                             contentWidthDp = maxWidth.value - 2 * Bloom.gutter.value,
@@ -322,9 +328,9 @@ fun CollectionsScreen(
                         )
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(columns),
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().galleryGlassSource(),
                             contentPadding = PaddingValues(
-                                start = Bloom.gutter, end = Bloom.gutter, top = Bloom.step,
+                                start = Bloom.gutter, end = Bloom.gutter, top = Bloom.step + glassInset,
                                 bottom = if (bottomDockVisible) 104.dp else Bloom.gutter,
                             ),
                             verticalArrangement = Arrangement.spacedBy(Bloom.step),
@@ -381,7 +387,7 @@ fun CollectionsScreen(
                                     IconButton(onClick = { openedUtility = "backup" }, enabled = libraryReady) {
                                         RayaIcon(R.drawable.ic_archive, t("Back up or restore collections", "Cadangkan atau pulihkan koleksi"))
                                     }
-                                    createControl()
+                                    if (!noCollections) createControl(false)
                                 }
                             }
                             if (activeCategory != null) item(span = { GridItemSpan(maxLineSpan) },
@@ -395,18 +401,25 @@ fun CollectionsScreen(
                             }
                             if (noCollections) {
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "collections-empty", contentType = "empty") {
-                                    Row(
+                                    Column(
                                         Modifier.fillMaxWidth().padding(vertical = Bloom.step),
-                                        horizontalArrangement = Arrangement.spacedBy(Bloom.step),
-                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalAlignment = Alignment.Start,
+                                        verticalArrangement = Arrangement.spacedBy(Bloom.fine),
                                     ) {
-                                        RayaIcon(R.drawable.ic_raya_stack_light, null, Modifier.size(Bloom.smallIcon),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text(if (prefs.settings.showSmartAlbums && smartAlbums.isNotEmpty())
-                                            t("No regular collections yet. Tap + to start.", "Belum ada koleksi biasa. Ketuk + untuk mulai.")
-                                            else t("No collections yet. Tap + to start.", "Belum ada koleksi. Ketuk + untuk mulai."),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            if (prefs.settings.showSmartAlbums && smartAlbums.isNotEmpty())
+                                                t("No regular collections yet", "Belum ada koleksi biasa")
+                                            else t("Keep related moments together", "Simpan momen terkait"),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            t("Choose photos and folders without moving the original files.",
+                                                "Pilih foto dan folder tanpa memindahkan file asli."),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        createControl(true)
                                     }
                                 }
                             }
@@ -1057,6 +1070,7 @@ private fun CollectionHeader(title: String, onBack: (() -> Unit)? = null, action
 
 @Composable
 private fun CollectionCreateAction(
+    showLabel: Boolean = false,
     allowAutomatic: Boolean,
     onMenuVisibilityChanged: (Boolean) -> Unit,
     onRegular: () -> Unit,
@@ -1070,8 +1084,16 @@ private fun CollectionCreateAction(
     }
     val create = { if (allowAutomatic) expanded = true else onRegular() }
     Box {
-        IconButton(onClick = create) {
-            RayaIcon(R.drawable.ic_raya_plus_light, t("New collection", "Koleksi baru"))
+        if (showLabel) {
+            TextButton(onClick = create) {
+                RayaIcon(R.drawable.ic_raya_plus_light, null, Modifier.size(Bloom.smallIcon))
+                Spacer(Modifier.width(Bloom.fine))
+                Text(t("New collection", "Koleksi baru"))
+            }
+        } else {
+            IconButton(onClick = create) {
+                RayaIcon(R.drawable.ic_raya_plus_light, t("New collection", "Koleksi baru"))
+            }
         }
         RayaDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             RayaDropdownMenuItem(text = { Text(t("Regular collection", "Koleksi biasa")) },

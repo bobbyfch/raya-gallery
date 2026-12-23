@@ -21,6 +21,15 @@ class GalleryGridParityTest {
         assertEquals(1, adaptiveAlbumColumns(5, 60))
     }
 
+    @Test fun albumDensityUsesAvailableWindowAndKeepsCaptionVisible() {
+        assertEquals(2, adaptiveAlbumColumns(1, 320, 568))
+        assertEquals(2, adaptiveAlbumColumns(2, 390, 840))
+        assertEquals(3, adaptiveAlbumColumns(2, 484, 288))
+        assertEquals(5, adaptiveAlbumColumns(2, 1196, 840))
+        assertTrue(adaptiveAlbumColumns(2, 484, 288, 2f) >= adaptiveAlbumColumns(2, 484, 288))
+        assertEquals(1, adaptiveAlbumColumns(2, 60, 200))
+    }
+
     @Test fun dateHeadersRespectSortExplicitGroupingAndEverySetting() {
         assertEquals(TimelineGrouping.None, galleryDateGrouping(false, TimelineGrouping.Year, DateHeaderStyle.Lengkap, 4, false))
         assertEquals(TimelineGrouping.None, galleryDateGrouping(true, TimelineGrouping.Year, DateHeaderStyle.Sembunyi, 4, false))

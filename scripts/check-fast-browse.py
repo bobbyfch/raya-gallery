@@ -11,7 +11,8 @@ prefs = (root / "data/Prefs.kt").read_text()
 main = (root / "MainActivity.kt").read_text()
 
 assert "columns = GridCells.Fixed(columns)" in tools
-assert "toolGridColumns(maxWidth.value, LocalDensity.current.fontScale)" in tools
+assert "val fontScale = LocalDensity.current.fontScale" in tools
+assert "toolGridColumns(maxWidth.value, fontScale)" in tools
 assert not re.search(r"items\([^\n]*span\s*=", tools)
 assert all('contentType = "heading"' in line for line in tools.splitlines() if "GridItemSpan(maxLineSpan)" in line)
 # Personal shortcuts use the same lazy grid, never a full-width last row.
@@ -72,4 +73,4 @@ assert "GroupedGridIndex" in grid and "GalleryPreviewPolicy.resolve" in grid
 assert "val albumSnapshot by vm.albumSnapshot" in album
 assert "createdFolders.isEmpty()" in album
 
-print("PASS: adaptive two-column Tools and You; instantaneous thumbnails; idle-only optional gallery animation; revision-aware cache.")
+print("PASS: adaptive Tools/You; instantaneous thumbnails; idle-only optional gallery animation; revision-aware cache.")

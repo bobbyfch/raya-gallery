@@ -36,7 +36,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -49,6 +52,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -82,6 +86,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -107,6 +117,7 @@ import com.limaraya.raya.data.DoubleTapAction
 import com.limaraya.raya.data.GridLayoutMode
 import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.LanguageMode
+import com.limaraya.raya.data.GalleryGlassMode
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.SlideshowStyle
 import com.limaraya.raya.data.RayaSettings
@@ -520,6 +531,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         val suggested = options.firstOrNull { (candidate, _) ->
             enabled && candidate != selected && when (id) {
                 "gerak-antarmuka", "kurangi-gerak" -> candidate == recommended.motion
+                "navigation-glass" -> candidate == recommended.galleryGlassMode
                 "amanplus-sisi" -> candidate == recommended.amanPlusMaxSide
                 "batas-cache" -> candidate == recommended.thumbCacheLimitMb
                 "gallery-performance" -> candidate == recommended.galleryPerformance
@@ -531,7 +543,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             }
         }
         val recommendation = suggested?.let { (target, label) -> SettingRecommendation(label) { onSelect(target) } }
-        if (options.size > 3 || id in setOf("bahasa", "kepala-tanggal", "batas-cache", "kanal-update", "jenis-huruf", "gerak-antarmuka", "kurangi-gerak", "gallery-performance")) {
+        if (options.size > 3 || id in setOf("bahasa", "kepala-tanggal", "batas-cache", "kanal-update", "jenis-huruf", "gerak-antarmuka", "kurangi-gerak", "gallery-performance", "navigation-glass")) {
             CompactChoiceRow(title, desc, options, selected, enabled, onSelect, recommendation)
         } else {
             ChoiceRow(title, desc, options, selected, enabled, onSelect, recommendation)
@@ -658,6 +670,21 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         },
                     )
                 },
+                choiceRow(
+                    id = "navigation-glass",
+                    title = t("Navigation material", "Material navigasi"),
+                    keywords = "glass liquid frosted solid transparansi kaca navigasi blur",
+                    desc = t("Auto adapts to the device. Solid keeps the bars opaque.", "Otomatis menyesuaikan perangkat. Solid membuat bilah tidak transparan."),
+                    options = GalleryGlassMode.entries.map { mode ->
+                        mode to when (mode) {
+                            GalleryGlassMode.Auto -> t("Auto", "Otomatis")
+                            GalleryGlassMode.Liquid -> "Liquid Glass"
+                            GalleryGlassMode.Solid -> t("Solid", "Solid")
+                        }
+                    },
+                    selected = s.galleryGlassMode,
+                    onSelect = { mode -> upd { it.copy(galleryGlassMode = mode) } },
+                ),
                 switchRow(
                     "label-navigasi", t("Tab names", "Nama tab"),
                     "navigation labels bottom bar rail nama tab bilah navigasi",
@@ -685,9 +712,10 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     id = "kolom-album",
                     title = t("Album columns", "Kolom album"),
                     keywords = "kolom album daftar jumlah",
-                    desc = null,
-                    options = (1..5).map { it to it.toString() },
-                    selected = s.albumColumns,
+                    desc = t("More columns appear automatically on wider or shorter screens.",
+                        "Kolom menyesuaikan otomatis di layar lebar atau pendek."),
+                    options = (2..5).map { it to it.toString() },
+                    selected = s.albumColumns.coerceAtLeast(2),
                     onSelect = { v -> upd { it.copy(albumColumns = v) } },
                 ),
                 segmentedRow(
@@ -1603,7 +1631,18 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
 
     val openSection = sections.firstOrNull { it.id == openSectionId }
     val subpage = openSection != null && !searching
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    val categoryScroll = rememberLazyListState()
+    val searchScroll = rememberLazyListState()
+    val sectionScroll = key(openSectionId) { rememberLazyListState() }
+    val settingsScroll = when {
+        searching -> searchScroll
+        subpage -> sectionScroll
+        else -> categoryScroll
+    }
+    LaunchedEffect(query) { if (searching) searchScroll.requestScrollToItem(0) }
+    val thumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (s.highContrast) .72f else .38f)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
             // Kepala + pencarian tetap terlihat saat daftar digeser.
             Row(
@@ -1700,8 +1739,24 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             }
 
             LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 14.dp, bottom = 40.dp),
+                Modifier.weight(1f).fillMaxWidth().drawWithContent {
+                    drawContent()
+                    // Read scroll metrics in drawing, not composition. This is
+                    // a passive affordance and does not consume vertical gestures.
+                    val info = settingsScroll.scrollIndicatorState ?: return@drawWithContent
+                    val total = info.contentSize.toFloat()
+                    val viewport = info.viewportSize.toFloat()
+                    if (viewport <= 0f || total <= viewport) return@drawWithContent
+                    val track = (size.height - 12.dp.toPx()).coerceAtLeast(1f)
+                    val thumb = (track * viewport / total).coerceIn(minOf(28.dp.toPx(), track), track)
+                    val offset = (info.scrollOffset.toFloat() / (total - viewport)).coerceIn(0f, 1f) * (track - thumb)
+                    val stroke = 3.dp.toPx()
+                    drawRoundRect(thumbColor,
+                        topLeft = Offset(if (rtl) 3.dp.toPx() else size.width - 6.dp.toPx(), 6.dp.toPx() + offset),
+                        size = Size(stroke, thumb), cornerRadius = CornerRadius(stroke / 2, stroke / 2))
+                },
+                state = settingsScroll,
+                contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(if (searching) Bloom.step else if (subpage) 0.dp else Bloom.fine),
             ) {
                 if (searching) {
@@ -2314,6 +2369,7 @@ private fun <T> ChoiceRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> SegmentedRow(
     title: String,
@@ -2333,23 +2389,33 @@ private fun <T> SegmentedRow(
             RecommendationIcon(title, recommendation)
         }
         Spacer(Modifier.height(10.dp))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, (value, label) ->
-                SegmentedButton(
-                    selected = value == selected,
-                    onClick = { onSelect(value) },
-                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val font = MaterialTheme.typography.labelLarge.fontSize.value * LocalDensity.current.fontScale
+            val widest = options.maxOfOrNull { it.second.length } ?: 0
+            val compactCell = maxWidth.value / options.size.coerceAtLeast(1)
+            if (font > 19f || compactCell < 44f + widest * font * .40f) {
+                FlowRow(
+                    Modifier.fillMaxWidth().selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    // Satu baris selalu: label pendek (Sistem/Terang/Gelap/AMOLED)
-                    // tidak boleh patah seperti cacat v0.2.
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
+                    options.forEach { (value, label) ->
+                        FilterChip(selected = value == selected, onClick = { onSelect(value) },
+                            label = { Text(label) })
+                    }
+                }
+            } else {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    options.forEachIndexed { index, (value, label) ->
+                        SegmentedButton(
+                            selected = value == selected,
+                            onClick = { onSelect(value) },
+                            shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                        }
+                    }
                 }
             }
         }
@@ -2366,39 +2432,41 @@ private fun ActionRow(
     minHeight: Dp,
     onClick: () -> Unit,
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = minHeight)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) { RowTitle(title, desc, enabled) }
-        Spacer(Modifier.width(14.dp))
-        val buttonInteraction = remember(title) {
-            androidx.compose.foundation.interaction.MutableInteractionSource()
-        }
+    val buttonInteraction = remember(title) {
+        androidx.compose.foundation.interaction.MutableInteractionSource()
+    }
+    val control: @Composable () -> Unit = {
         if (destructive) {
             OutlinedButton(
                 onClick = onClick,
                 enabled = enabled,
                 interactionSource = buttonInteraction,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .pressScale(buttonInteraction),
-            ) {
-                Text(buttonLabel, color = MaterialTheme.colorScheme.error, maxLines = 1)
-            }
+                modifier = Modifier.heightIn(min = 48.dp).pressScale(buttonInteraction),
+            ) { Text(buttonLabel, color = MaterialTheme.colorScheme.error) }
         } else {
-            Button(
+            FilledTonalButton(
                 onClick = onClick,
                 enabled = enabled,
                 interactionSource = buttonInteraction,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .pressScale(buttonInteraction),
-            ) {
-                Text(buttonLabel, maxLines = 1)
+                modifier = Modifier.heightIn(min = 48.dp).pressScale(buttonInteraction),
+            ) { Text(buttonLabel) }
+        }
+    }
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().heightIn(min = minHeight)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+    ) {
+        val font = MaterialTheme.typography.bodyLarge.fontSize.value * LocalDensity.current.fontScale
+        if (maxWidth.value < 220f || (maxWidth.value < 420f && font > 21f)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                RowTitle(title, desc, enabled)
+                Box(Modifier.align(Alignment.End)) { control() }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { RowTitle(title, desc, enabled) }
+                Spacer(Modifier.width(14.dp))
+                control()
             }
         }
     }
@@ -2657,7 +2725,10 @@ private fun SettingsGridPreview(
 ) {
     val config = LocalConfiguration.current
     val contentWidth = galleryContentWidthDp(config.screenWidthDp, config.screenHeightDp)
-    val count = if (album) adaptiveAlbumColumns(columns, contentWidth) else adaptiveGridColumns(columns, contentWidth)
+    val count = if (album) adaptiveAlbumColumns(
+        columns, contentWidth, (config.screenHeightDp - 24).coerceAtLeast(1),
+        LocalDensity.current.fontScale * s.fontScale,
+    ) else adaptiveGridColumns(columns, contentWidth)
     val edge = if (album) ALBUM_GRID_EDGE_DP else 2
     val gap = if (album) ALBUM_GRID_GAP_DP else s.thumbSpacingDp
     val galleryTileWidth = galleryTileWidthDp(contentWidth.toFloat(), edge * 2f, gap, count)

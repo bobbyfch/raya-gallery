@@ -162,4 +162,24 @@ class SearchQueryTest {
         assertEquals(setOf("family trip"), parseQuery(tag, now).requiredTags)
         assertTrue(parseQuery(toggleSearchFacet(tag, "tag", "Family Trip"), now).requiredTags.isEmpty())
     }
+
+    @Test fun resetFiltersKeepsNameAndRemovesOnlyRecognizedFilters() {
+        val raw = "Holiday DSC_2026.jpg photo tag:\"Family video source:camera\" >50mb source:download res:4k date:2026-12 format:jpg"
+        assertEquals("Holiday DSC_2026.jpg", clearSearchFilters(raw))
+        assertTrue(hasSearchFilters(raw))
+        assertFalse(hasSearchFilters("  Holiday   DSC_2026.jpg "))
+        assertEquals("myphoto.jpg", clearSearchFilters("last 7 days myphoto.jpg screenshot"))
+    }
+
+    @Test fun monthSelectionReplacesNaturalDateButPreservesQuotedLabels() {
+        val changed = toggleSearchMonth("Sunset last 7 days tag:\"Family 2024\"", "2025-04")
+        val parsed = parseQuery(changed, now)
+        val expected = parseQuery("date:2025-04", now)
+        assertTrue(parsed.valid)
+        assertEquals(expected.fromMs, parsed.fromMs)
+        assertEquals(expected.toMs, parsed.toMs)
+        assertEquals(setOf("family 2024"), parsed.requiredTags)
+        assertEquals(listOf("sunset"), parsed.terms)
+        assertEquals("Sunset tag:\"Family 2024\"", toggleSearchMonth(changed, "2025-04"))
+    }
 }

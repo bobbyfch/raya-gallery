@@ -1,16 +1,24 @@
 package com.limaraya.raya.feature.viewer
 
 import android.net.Uri
+import android.media.MediaMetadataRetriever
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +31,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -31,18 +42,25 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
+import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.VoiceStoryStore
 import com.limaraya.raya.data.VoiceImportResult
 import com.limaraya.raya.data.inVisibleLibrary
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.voiceStorySource
 import com.limaraya.raya.ui.components.LocalMediaScopeReview
+import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import java.io.File
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun VoiceStorySection(item: MediaItem, vm: RayaViewModel) {
     val source = item.voiceStorySource() ?: return
@@ -72,10 +90,35 @@ internal fun VoiceStorySection(item: MediaItem, vm: RayaViewModel) {
     var confirmRemove by remember(source) { mutableStateOf(false) }
     var player by remember(source) { mutableStateOf<ExoPlayer?>(null) }
     var playing by remember(source) { mutableStateOf(false) }
+    var duration by remember(attachment) { mutableStateOf<Long?>(null) }
+    var position by remember(source) { mutableStateOf(0L) }
+    LaunchedEffect(attachment) {
+        duration = attachment?.let { file ->
+            withContext(Dispatchers.IO) {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(file.absolutePath)
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull()?.takeIf { it > 0 }
+                } catch (_: Exception) { null }
+                finally { runCatching { retriever.release() } }
+            }
+        }
+    }
+    LaunchedEffect(player, playing) {
+        val active = player ?: return@LaunchedEffect
+        if (!playing) return@LaunchedEffect
+        while (player === active && playing) {
+            position = active.currentPosition.coerceAtLeast(0L)
+            active.duration.takeIf { it > 0 }?.let { duration = it }
+            delay(250)
+        }
+    }
     fun stop() {
         player?.release()
         player = null
         playing = false
+        position = 0L
     }
     DisposableEffect(source, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
@@ -121,21 +164,49 @@ internal fun VoiceStorySection(item: MediaItem, vm: RayaViewModel) {
         }
     }
     if (!visible || reviewing) return
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(t("Voice story", "Cerita suara"), style = MaterialTheme.typography.titleSmall)
-        Text(t("Audio stays on this device, separate from the photo and sharing.", "Audio tersimpan di perangkat ini, terpisah dari foto dan hasil berbagi."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+      Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            RayaIcon(R.drawable.ic_raya_player_volume, null, Modifier.size(24.dp),
+                tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(t("Voice story", "Cerita suara"), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (attachment == null) t("Add a local audio memory", "Tambahkan kenangan suara lokal")
+                    else t("Only on this device", "Hanya di perangkat ini"),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            duration?.takeIf { attachment != null }?.let {
+                Text(formatDuration(it), style = MaterialTheme.typography.labelMedium)
+            }
+        }
         if (loading) Text(t("Checking attachment…", "Memeriksa lampiran…"), style = MaterialTheme.typography.bodySmall)
-        else if (attachment == null) TextButton(
-            onClick = { if (authorized()) launchAudio.launch("audio/*") },
-            enabled = !busy,
-        ) { Text(if (busy) t("Attaching…", "Melampirkan…") else t("Attach audio", "Lampirkan audio")) }
-        else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = {
-                if (!authorized()) return@TextButton
-                val file = attachment ?: return@TextButton
-                if (player != null) { stop(); return@TextButton }
+        else if (attachment == null) FilledTonalButton(
+            onClick = { if (authorized()) launchAudio.launch("audio/*") }, enabled = !busy,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            RayaIcon(R.drawable.ic_raya_plus_regular, null, Modifier.size(18.dp),
+                tint = androidx.compose.material3.LocalContentColor.current)
+            Text(if (busy) t("Attaching…", "Melampirkan…") else t("Attach audio", "Lampirkan audio"),
+                Modifier.padding(start = 6.dp))
+        }
+        else {
+            val total = duration
+            if (playing && total != null && total > 0) {
+                LinearProgressIndicator(
+                    progress = { (position.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("${formatDuration(position)} / ${formatDuration(total)}",
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = {
+                if (!authorized()) return@FilledTonalButton
+                val file = attachment ?: return@FilledTonalButton
+                if (player != null) { stop(); return@FilledTonalButton }
                 try {
                     val active = ExoPlayer.Builder(context).build()
                     active.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true)
@@ -160,12 +231,22 @@ internal fun VoiceStorySection(item: MediaItem, vm: RayaViewModel) {
                     stop()
                     status = t("Audio couldn't be played.", "Audio tidak dapat diputar.")
                 }
-            }, enabled = !busy) { Text(if (playing) t("Stop", "Hentikan") else t("Play audio", "Putar audio")) }
-            TextButton(onClick = { confirmRemove = true }, enabled = !busy) {
+            }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                if (!playing) RayaIcon(R.drawable.ic_play_arrow, null, Modifier.size(18.dp).padding(end = 2.dp),
+                    tint = androidx.compose.material3.LocalContentColor.current)
+                Text(if (playing) t("Stop", "Hentikan") else t("Play audio", "Putar audio"))
+            }
+            TextButton(onClick = { confirmRemove = true }, enabled = !busy,
+                modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(t("Remove audio", "Lepas audio"), color = MaterialTheme.colorScheme.error)
             }
+            }
         }
-        status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (attachment != null) Text(t("Not included when sharing the photo.", "Tidak ikut saat foto dibagikan."),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        status?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      }
     }
     if (confirmRemove) AlertDialog(
         onDismissRequest = { confirmRemove = false },

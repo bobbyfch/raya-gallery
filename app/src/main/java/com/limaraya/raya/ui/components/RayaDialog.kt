@@ -1,6 +1,12 @@
 package com.limaraya.raya.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +29,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -30,6 +38,26 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.theme.Bloom
+
+/** The subtle, stationary thumb shows when content continues, without adding
+ * an animation, overlaying actions, or creating a second scrollable container. */
+internal fun Modifier.rayaScrollCue(scroll: ScrollState, color: Color): Modifier = drawWithContent {
+    drawContent()
+    val range = scroll.maxValue
+    val viewport = scroll.viewportSize
+    if (range > 0 && range != Int.MAX_VALUE && viewport > 0) {
+        val inset = 6.dp.toPx()
+        val track = (size.height - inset * 2f).coerceAtLeast(0f)
+        if (track > 0f) {
+            val width = 3.dp.toPx()
+            val thumb = (track * viewport.toFloat() / (viewport.toFloat() + range))
+                .coerceIn(minOf(18.dp.toPx(), track), track)
+            val top = inset + (track - thumb) * (scroll.value.toFloat() / range).coerceIn(0f, 1f)
+            val x = if (layoutDirection == LayoutDirection.Rtl) inset else size.width - width - inset
+            drawRoundRect(color, Offset(x, top), Size(width, thumb), CornerRadius(width / 2))
+        }
+    }
+}
 
 /** Drop-in styling for simple dialogs. Existing slots and window behavior are retained. */
 @Composable
@@ -76,24 +104,51 @@ internal fun RayaDialog(
     actions: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val scroll = rememberScrollState()
+    val screenHeight = LocalConfiguration.current.screenHeightDp
+    val generous = screenHeight >= 520 && LocalDensity.current.fontScale <= 1.3f
+    val titleAndMessage: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(Bloom.compactGutter)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Bloom.fine)) {
+                contextLabel?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = colors.primary) }
+                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            }
+            ProvideTextStyle(MaterialTheme.typography.bodyMedium) { message() }
+        }
+    }
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
         Surface(
-            modifier = Modifier.widthIn(max = 392.dp).fillMaxWidth(),
+            modifier = Modifier.widthIn(max = 392.dp).fillMaxWidth()
+                .heightIn(max = (screenHeight - 56).coerceAtLeast(160).dp),
             shape = RoundedCornerShape(Bloom.sheetRadius),
             color = colors.surface,
             contentColor = colors.onSurface,
             border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .48f)),
         ) {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(Bloom.gutter),
-                verticalArrangement = Arrangement.spacedBy(Bloom.compactGutter),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(Bloom.fine)) {
-                    contextLabel?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = colors.primary) }
-                    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            if (generous) {
+                // Leave enough room for the action group on standard phones.
+                // The body can scroll independently, keeping decisions available.
+                Column(Modifier.padding(Bloom.gutter),
+                    verticalArrangement = Arrangement.spacedBy(Bloom.compactGutter)) {
+                    Column(
+                        Modifier.fillMaxWidth().weight(1f, fill = false)
+                            .rayaScrollCue(scroll, colors.onSurfaceVariant.copy(alpha = .62f))
+                            .verticalScroll(scroll)
+                    ) { titleAndMessage() }
+                    Column(verticalArrangement = Arrangement.spacedBy(Bloom.fine)) { actions() }
                 }
-                ProvideTextStyle(MaterialTheme.typography.bodyMedium) { message() }
-                Column(verticalArrangement = Arrangement.spacedBy(Bloom.fine)) { actions() }
+            } else {
+                // At 200% font or in short windows, several action rows might
+                // not fit either. One clearly scrollable surface avoids clipping
+                // decisions and respects platform font scaling.
+                Column(
+                    Modifier.rayaScrollCue(scroll, colors.onSurfaceVariant.copy(alpha = .62f))
+                        .verticalScroll(scroll).padding(Bloom.gutter),
+                    verticalArrangement = Arrangement.spacedBy(Bloom.compactGutter),
+                ) {
+                    titleAndMessage()
+                    Column(verticalArrangement = Arrangement.spacedBy(Bloom.fine)) { actions() }
+                }
             }
         }
     }

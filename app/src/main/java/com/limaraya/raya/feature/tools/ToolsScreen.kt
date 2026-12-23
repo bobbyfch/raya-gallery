@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -75,6 +76,9 @@ import com.limaraya.raya.feature.albums.OrganizeFoldersSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.limaraya.raya.ui.components.CenteredGalleryBar
+import com.limaraya.raya.ui.components.galleryGlassSource
+import com.limaraya.raya.ui.components.galleryGlassTopInset
+import com.limaraya.raya.ui.components.galleryGlassTopOverlap
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.hapticType
 import com.limaraya.raya.ui.components.pressScale
@@ -194,19 +198,23 @@ fun ToolsScreen(
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        BoxWithConstraints(Modifier.widthIn(max = 720.dp).weight(1f).fillMaxWidth()) {
-            val columns = toolGridColumns(maxWidth.value, LocalDensity.current.fontScale)
+        BoxWithConstraints(Modifier.widthIn(max = 960.dp).weight(1f).fillMaxWidth()) {
+            val fontScale = LocalDensity.current.fontScale
+            val columns = toolGridColumns(maxWidth.value, fontScale)
+            val cellWidth = (maxWidth.value - 32f - (columns - 1) * 8f) / columns
+            val horizontalTiles = cellWidth >= 210f * fontScale.coerceAtLeast(1f)
+            val narrowTiles = columns > 1 && !horizontalTiles
             val tileFor: @Composable (ToolEntry) -> Unit = { entry ->
                 ToolTile(entry, prefs.settings.haptics, prefs.settings.hapticIntensity,
                     pinned = entry.name in pinned, onManage = { manage = entry },
-                    onClick = { openTool(entry) }, twoColumns = columns == 2)
+                    onClick = { openTool(entry) }, narrowTile = narrowTiles, horizontalTile = horizontalTiles)
             }
             // Every tool occupies exactly one cell, even alone in its group.
             // A large text or narrow-window fallback uses a single readable column.
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = if (bottomDockVisible) 112.dp else 16.dp),
+                modifier = Modifier.fillMaxSize().galleryGlassTopOverlap().galleryGlassSource(),
+                contentPadding = PaddingValues(start = 16.dp, top = 10.dp + galleryGlassTopInset(), end = 16.dp, bottom = if (bottomDockVisible) 112.dp else 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(Bloom.step),
                 verticalArrangement = Arrangement.spacedBy(Bloom.step),
             ) {
@@ -301,8 +309,16 @@ fun ToolsScreen(
 
 /** Preserve two columns at ordinary phone sizes; never force narrow text cells. */
 internal fun toolGridColumns(widthDp: Float, fontScale: Float): Int {
-    val cellWidth = (widthDp.coerceAtMost(720f) - 40f) / 2f
-    return if (cellWidth >= 134f * fontScale.coerceAtLeast(1f)) 2 else 1
+    val width = widthDp.coerceAtMost(960f)
+    val scale = fontScale.coerceAtLeast(1f)
+    // Mobile remains two-up. Expanded windows gain columns, but only if each
+    // cell can still carry the actual scaled label and description.
+    val expanded = width >= 600f
+    val minCell = if (expanded) 212f * scale else 134f * scale
+    val maxColumns = if (expanded) 4 else 2
+    return (maxColumns downTo 2).firstOrNull { count ->
+        (width - 32f - (count - 1) * 8f) / count >= minCell
+    } ?: if (expanded && (width - 40f) / 2f >= 134f * scale) 2 else 1
 }
 
 @Composable
@@ -324,13 +340,14 @@ private fun ToolTile(
     onManage: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    twoColumns: Boolean = true,
+    narrowTile: Boolean = true,
+    horizontalTile: Boolean = false,
 ) {
     val interaction = remember(entry) { MutableInteractionSource() }
     val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(Bloom.panelRadius)
-    val tile = modifier.fillMaxWidth().heightIn(min = 88.dp)
+    val tile = modifier.fillMaxWidth().heightIn(min = if (horizontalTile) 84.dp else 88.dp)
         .pressScale(interaction, pressedScale = 0.985f)
         .clip(shape)
         .background(colors.surfaceContainer)
@@ -354,15 +371,29 @@ private fun ToolTile(
         if (pinned) RayaIcon(R.drawable.ic_raya_push_pin_fill, null,
             Modifier.size(15.dp), tint = colors.primary)
     }
-    Column(tile, verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically) { icon(); pin() }
-        // Describe the user job, not only the icon/name. Keep both texts
-        // scalable (no maxLines), even when the layout falls back to one column.
+    val copy: @Composable () -> Unit = {
+        // Keep all labels scalable; only compact two-up cards reserve a
+        // second title line for adjacent labels. Wide cards do not pad with
+        // invisible lines, so more of the tool grid fits on tablets.
         Text(entry.title, style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold, color = colors.onSurface, minLines = if (twoColumns) 2 else 1)
+            fontWeight = FontWeight.SemiBold, color = colors.onSurface,
+            minLines = if (narrowTile) 2 else 1)
         Text(entry.description, style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant, minLines = if (twoColumns) 2 else 1)
+            color = colors.onSurfaceVariant)
+    }
+    if (horizontalTile) {
+        Row(tile, verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
+            icon()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { copy() }
+            pin()
+        }
+    } else {
+        Column(tile, verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) { icon(); pin() }
+            copy()
+        }
     }
 }
 
@@ -390,8 +421,9 @@ fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = null,
     ) {
-        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -402,7 +434,7 @@ fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
                 IconButton(onClick = onDismiss) { RayaIcon(R.drawable.ic_raya_x_regular, close, Modifier.size(22.dp)) }
             }
             Column(
-                Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 520.dp).clipToBounds().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
@@ -426,9 +458,15 @@ fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
                         )
                         if (result.readable > 0) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PrivacyMetric(t("GPS traces found", "Jejak GPS ditemukan"), result.withGps, Modifier.weight(1f))
-                                PrivacyMetric(t("AI / C2PA labels found", "Label AI / C2PA ditemukan"), result.withAiLabel, Modifier.weight(1f))
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                val sideBySide = maxWidth >= 280.dp && LocalDensity.current.fontScale <= 1.3f
+                                if (sideBySide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    PrivacyMetric(t("GPS traces", "Jejak GPS"), result.withGps, Modifier.weight(1f))
+                                    PrivacyMetric(t("AI / C2PA labels", "Label AI / C2PA"), result.withAiLabel, Modifier.weight(1f))
+                                } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    PrivacyMetric(t("GPS traces", "Jejak GPS"), result.withGps, Modifier.fillMaxWidth())
+                                    PrivacyMetric(t("AI / C2PA labels", "Label AI / C2PA"), result.withAiLabel, Modifier.fillMaxWidth())
+                                }
                             }
                         } else {
                             Text(t("No file could be inspected. Check media access and retry.",

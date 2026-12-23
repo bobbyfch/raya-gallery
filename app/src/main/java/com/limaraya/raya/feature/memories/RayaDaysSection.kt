@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -78,13 +77,13 @@ internal fun RayaDaysSection(
         }
     }
     val due = records.orEmpty().count { it.date == MonthDay.from(today) }
-    Row(modifier.fillMaxWidth().heightIn(min = 60.dp)
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp)
         .clip(RoundedCornerShape(12.dp))
         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         .clickable(role = Role.Button) { open = true; editing = false }
-        .padding(horizontal = 14.dp, vertical = 10.dp),
+        .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        RayaIcon(R.drawable.ic_raya_sun_regular, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+        RayaIcon(R.drawable.ic_raya_sun_regular, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
         Column(Modifier.weight(1f)) {
             Text("Raya Day", style = MaterialTheme.typography.titleSmall)
             Text(when {
@@ -104,8 +103,7 @@ internal fun RayaDaysSection(
                 if (editing) {
                     Text(t("Repeats every year. Only captures on this exact date appear.",
                         "Berulang setiap tahun. Hanya jepretan pada tanggal persis ini yang ditampilkan."))
-                    OutlinedTextField(title, { title = it.take(64) }, Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text(t("Name", "Nama")) })
+                    CapsuleTextField(title, { title = it.take(64) }, t("Name", "Nama"), Modifier.fillMaxWidth())
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.weight(1f)) {
                             TextButton(onClick = { chooseMonth = true }) {

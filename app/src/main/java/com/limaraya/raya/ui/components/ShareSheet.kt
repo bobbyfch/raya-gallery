@@ -7,6 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -213,6 +220,7 @@ private fun ShareSheetContent(
         mutableStateOf<Pair<List<Uri>, List<String>>?>(null)
     }
     val hasUnsupported = items.any { it.isVideo || it.isGif }
+    val scrollState = rememberScrollState()
 
     // Pindai SEMUA item (dulu hanya 24 pertama, item ke-25 ber-GPS
     // lolos dari peringatan) dengan paralelisme terbatas.
@@ -257,7 +265,8 @@ private fun ShareSheetContent(
         Column(
             Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .rayaScrollCue(scrollState, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .62f))
+                .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
         ) {
@@ -307,31 +316,53 @@ private fun ShareSheetContent(
                 Text(t("$unreadable source headers could not be read.", "$unreadable header sumber tidak terbaca."), color = MaterialTheme.colorScheme.error)
             }
             Spacer(Modifier.height(18.dp))
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                ShareMode.entries.forEachIndexed { index, option ->
-                    SegmentedButton(
-                        selected = mode == option,
-                        enabled = !busy,
-                        onClick = {
-                            mode = option
-                            confirmOriginal = false
-                            prepared = null
-                            status = null
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index, ShareMode.entries.size,
-                        ),
-                        icon = {
-                            RayaIcon(
-                                if (option == ShareMode.Asli) R.drawable.ic_photo
-                                else R.drawable.ic_shield,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        },
-                    ) {
-                        Text(option.label)
+            // A fixed three-way segmented control clips labels at large system
+            // fonts. Keep all privacy choices readable instead of reducing type.
+            val chooseMode: (ShareMode) -> Unit = { option ->
+                mode = option
+                confirmOriginal = false
+                prepared = null
+                status = null
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val stack = maxWidth < 290.dp || LocalDensity.current.fontScale > 1.3f
+                if (stack) {
+                    Column(Modifier.fillMaxWidth().selectableGroup(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        ShareMode.entries.forEach { option ->
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .selectable(
+                                        selected = mode == option, enabled = !busy,
+                                        role = Role.RadioButton, onClick = { chooseMode(option) },
+                                    ).padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                RadioButton(selected = mode == option, onClick = null, enabled = !busy)
+                                Text(option.label, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                } else {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        ShareMode.entries.forEachIndexed { index, option ->
+                            SegmentedButton(
+                                selected = mode == option, enabled = !busy,
+                                onClick = { chooseMode(option) },
+                                shape = SegmentedButtonDefaults.itemShape(index, ShareMode.entries.size),
+                                icon = {
+                                    RayaIcon(
+                                        if (option == ShareMode.Asli) R.drawable.ic_photo
+                                        else R.drawable.ic_shield,
+                                        contentDescription = null, modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                },
+                            ) { Text(option.label) }
+                        }
                     }
                 }
             }

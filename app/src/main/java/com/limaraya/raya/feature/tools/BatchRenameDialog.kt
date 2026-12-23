@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -222,7 +223,8 @@ internal fun BatchRenameDialog(
     val results = completed
     val colors = MaterialTheme.colorScheme
     val selectionStage = results == null && !preview
-    val reviewMaxHeight = (LocalConfiguration.current.screenHeightDp * .88f).dp
+    val screenHeight = LocalConfiguration.current.screenHeightDp
+    val reviewMaxHeight = (screenHeight * .88f).dp
     val busyNow by rememberUpdatedState(busy)
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden || !busyNow })
@@ -237,11 +239,13 @@ internal fun BatchRenameDialog(
         sheetState = sheet,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !busy),
         containerColor = colors.surface,
+        sheetGesturesEnabled = !busy,
+        dragHandle = null,
     ) {
         Column(
-            Modifier.then(if (selectionStage) Modifier.fillMaxHeight(.92f) else Modifier.heightIn(max = reviewMaxHeight))
+            Modifier.then(if (selectionStage || screenHeight < 480) Modifier.fillMaxHeight() else Modifier.heightIn(max = reviewMaxHeight))
                 .widthIn(max = 680.dp).fillMaxWidth()
-                .align(Alignment.CenterHorizontally).padding(horizontal = 16.dp),
+                .align(Alignment.CenterHorizontally).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -276,7 +280,7 @@ internal fun BatchRenameDialog(
                     }
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = 92.dp),
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -364,7 +368,7 @@ internal fun BatchRenameDialog(
                             color = colors.onSurfaceVariant)
                 }
                 results == null -> {
-                    LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                    LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().clipToBounds()) {
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 RenamePatternControl(pattern, !busy) { pattern = it; error = null }
@@ -396,7 +400,7 @@ internal fun BatchRenameDialog(
                 }
                 else -> {
                     val reported = remember(results) { results.associateBy { it.item.key } }
-                    LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                    LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().clipToBounds()) {
                         items(submittedDrafts, key = { it.candidate.key }) { draft ->
                             val outcome = reported[draft.candidate.key]
                             RenamePreviewRow(draft, selectedByKey[draft.candidate.key],

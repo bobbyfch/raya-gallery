@@ -7,15 +7,12 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Velocity
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,6 +21,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -124,7 +122,7 @@ internal fun ScrollAwayHeader(
     }
     Layout(
         content = { Box(Modifier.fillMaxWidth().onSizeChanged { state.setMeasuredHeight(it.height) }) { content() } },
-        modifier = modifier.clipToBounds(),
+        modifier = modifier.zIndex(1f).clipToBounds(),
     ) { measurables, constraints ->
         val child = measurables.single().measure(constraints.copy(minHeight = 0))
         val offset = if (forceVisible) 0 else state.collapsedPx.roundToInt().coerceIn(0, child.height)
@@ -144,7 +142,7 @@ internal fun CenteredGalleryBar(
     title: @Composable () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth()
+        Modifier.fillMaxWidth().zIndex(1f)
             .then(if (frosted) Modifier.galleryChrome(top = true, highContrast = highContrast) else Modifier)
             .heightIn(min = 56.dp).padding(horizontal = Bloom.fine),
         verticalAlignment = Alignment.CenterVertically,
@@ -155,21 +153,7 @@ internal fun CenteredGalleryBar(
     }
 }
 
-/** Edge-attached chrome without runtime blur; opaque for high contrast. */
+/** Edge-attached, real backdrop chrome where the active Home body underlays it. */
 @Composable
-internal fun Modifier.galleryChrome(top: Boolean, highContrast: Boolean): Modifier {
-    val palette = MaterialTheme.colorScheme
-    val wash = if (highContrast) palette.surface else palette.surface.copy(alpha = if (top) .965f else .985f)
-    val edge = palette.onSurface.copy(alpha = if (highContrast) .28f else .10f)
-    return drawWithCache {
-        onDrawBehind {
-            drawRect(wash)
-            // Top bars stay borderless unless the user asks for high contrast.
-            if (size.height >= 1f && (!top || highContrast)) drawRect(
-                edge,
-                topLeft = Offset(0f, if (top) size.height - 1f else 0f),
-                size = Size(size.width, 1f),
-            )
-        }
-    }
-}
+internal fun Modifier.galleryChrome(top: Boolean, highContrast: Boolean): Modifier =
+    renderGalleryGlass(top, highContrast)

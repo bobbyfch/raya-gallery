@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -108,10 +109,18 @@ val BottomBarHeightLarge: Dp = 70.dp
 internal fun bottomChromeHeight(largeTargets: Boolean, labels: Boolean, fontScale: Float): Dp {
     val base = if (largeTargets) BottomBarHeightLarge else BottomBarHeight
     // FontScale combines system accessibility and the independent app preference.
-    // Keep enough room for a two-line label at larger settings without growing
-    // an icon-only dock. The device can still scroll/rotate on very short windows.
-    return if (labels && fontScale > 1.3f) base + ((fontScale - 1.3f) * 28f).coerceAtMost(36f).dp else base
+    // On extreme compact docks reserve a full active label line without
+    // shrinking the four independently tappable icon targets below 48dp.
+    if (!labels || fontScale <= 1.3f) return base
+    val scaled = base + ((fontScale - 1.3f) * 28f).coerceAtMost(36f).dp
+    return if (fontScale >= 1.6f) maxOf(scaled, 56.dp + compactDockLabelHeight(fontScale)) else scaled
 }
+
+internal fun compactDockLabels(itemWidthDp: Float, fontScale: Float): Boolean =
+    fontScale >= 1.6f && itemWidthDp < 46f * fontScale
+
+private fun compactDockLabelHeight(fontScale: Float): Dp =
+    (16f * fontScale).coerceIn(24f, 42f).dp
 
 
 @Composable
@@ -264,6 +273,9 @@ private fun NavRow(
     val shownTab = hovered ?: tab
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val itemWidth = maxWidth / tabs.size
+        val fontScale = effectiveChromeFontScale()
+        val compactLabels = showLabels && compactDockLabels(itemWidth.value, fontScale)
+        val labelLine = if (compactLabels) compactDockLabelHeight(fontScale) else 0.dp
         val indicatorOffset by animateDpAsState(
             itemWidth * (dragPosition ?: tabs.indexOf(shownTab).coerceAtLeast(0).toFloat()),
             if (dragPosition != null) snap() else motionSpec(motion), label = "tabIndicator",
@@ -276,7 +288,7 @@ private fun NavRow(
                 .background(if (highContrast) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary))
         }
         Row(
-            Modifier.fillMaxSize().selectableGroup().pointerInput(tabs, rtl) {
+            Modifier.fillMaxSize().padding(bottom = labelLine).selectableGroup().pointerInput(tabs, rtl) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
@@ -351,7 +363,7 @@ private fun NavRow(
                         .semantics {
                             role = Role.Tab
                             selected = selectedTab
-                            if (!showLabels) contentDescription = option.label
+                            if (!showLabels || compactLabels) contentDescription = option.label
                             customActions = listOf(CustomAccessibilityAction(t("Reorder tabs", "Atur urutan tab")) {
                                 onEditOrder()
                                 true
@@ -376,7 +388,7 @@ private fun NavRow(
                             tint = tint,
                         )
                     }
-                    if (showLabels) Text(
+                    if (showLabels && !compactLabels) Text(
                         option.label, modifier = Modifier.padding(horizontal = 2.dp),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
@@ -390,6 +402,25 @@ private fun NavRow(
                     )
                 }
             } }
+        }
+        if (compactLabels) {
+            // TalkBack gets each tab's full accessible name above; this is
+            // a visual label of the current/previewed tab, not another action.
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(labelLine)
+                    .clearAndSetSemantics { },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    shownTab.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (highContrast) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }

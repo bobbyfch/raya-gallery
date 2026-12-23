@@ -71,10 +71,17 @@ fun setWallpaper(context: Context, item: MediaItem) {
     val intent = Intent(Intent.ACTION_ATTACH_DATA).apply {
         setDataAndType(item.uri, mime)
         putExtra("mimeType", mime)
+        // Carry the narrowly scoped read grant to the wallpaper provider.
+        clipData = ClipData.newRawUri("Raya photo", item.uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     runCatching {
-        context.startActivity(Intent.createChooser(intent, "Jadikan wallpaper"))
+        context.startActivity(Intent.createChooser(intent, com.limaraya.raya.data.t("Set as wallpaper", "Jadikan wallpaper")))
+    }.onFailure {
+        Toast.makeText(context, com.limaraya.raya.data.t(
+            "Wallpaper picker is unavailable, or the photo cannot be read.",
+            "Pemilih wallpaper tidak tersedia, atau fotonya tidak dapat dibaca."),
+            Toast.LENGTH_SHORT).show()
     }
 }
 

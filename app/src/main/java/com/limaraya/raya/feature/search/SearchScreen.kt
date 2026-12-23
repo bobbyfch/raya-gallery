@@ -31,14 +31,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.platform.LocalConfiguration
 import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.text.style.TextOverflow
 import com.limaraya.raya.data.SmartAlbum
 import com.limaraya.raya.ui.components.CenteredGalleryBar
-import com.limaraya.raya.ui.components.RayaDropdownMenu
-import com.limaraya.raya.ui.components.RayaDropdownMenuItem
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
@@ -68,6 +73,9 @@ import com.limaraya.raya.data.ItemMeta
 import com.limaraya.raya.data.SearchMediaSource
 import com.limaraya.raya.data.searchMediaSource
 import com.limaraya.raya.data.toggleSearchFacet
+import com.limaraya.raya.data.toggleSearchMonth
+import com.limaraya.raya.data.clearSearchFilters
+import com.limaraya.raya.data.hasSearchFilters
 import java.time.Instant
 import java.time.ZoneId
 import java.time.YearMonth
@@ -135,6 +143,7 @@ fun SearchScreen(
         mutableStateOf("")
     }
     var showFilters by remember { mutableStateOf(false) }
+    var filterDraft by remember { mutableStateOf("") }
     var saveQuery by remember { mutableStateOf<String?>(null) }
     var collectionName by remember { mutableStateOf("") }
     var savedLabel by remember { mutableStateOf(false) }
@@ -209,7 +218,7 @@ fun SearchScreen(
         }
     }
     val facets = preparedFacets?.currentFor(facetRevision)
-    val parsedQuery = remember(query) { parseQuery(query) }
+    val activeFilters = remember(query) { hasSearchFilters(query) }
     val source = remember(visibility, requestItems, requestMeta) { SearchSource(visibility, requestItems, requestMeta) }
     val results = snapshot?.visibleFor(source).orEmpty()
     val ready = snapshot?.currentFor(source, generation) != null && requestQuery.isNotBlank()
@@ -340,95 +349,31 @@ fun SearchScreen(
     )
 
     val keyboard = LocalSoftwareKeyboardController.current
+    if (showFilters) SearchFilterPanel(
+        draft = filterDraft,
+        onDraftChange = { filterDraft = it },
+        facets = facets,
+        onDismiss = { showFilters = false },
+        onApply = {
+            showFilters = false
+            changeQuery(filterDraft)
+        },
+    )
     Column(Modifier.fillMaxSize().imePadding()) {
         CenteredGalleryBar(
             highContrast = prefs.settings.highContrast,
             start = { NativeIconAction(R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali"), onClick = ::handleBack) },
             end = {
-                Box {
-                    NativeIconAction(R.drawable.ic_raya_sliders_horizontal_regular, t("Filters", "Filter"), onClick = { showFilters = true })
-                    RayaDropdownMenu(expanded = showFilters, onDismissRequest = { showFilters = false }) {
-                        listOf(
-                            Triple(SearchFilterChoice.Photos, t("Photos", "Foto"), t("photo", "foto")),
-                            Triple(SearchFilterChoice.Videos, t("Videos", "Video"), "video"),
-                            Triple(SearchFilterChoice.Screenshots, t("Screenshots", "Tangkapan layar"), "screenshot"),
-                            Triple(SearchFilterChoice.Recent, t("Last 7 days", "7 hari terakhir"), t("last 7 days", "7 hari terakhir")),
-                            Triple(SearchFilterChoice.Large, t("At least 50 MB", "Minimal 50 MB"), ">=50mb"),
-                            Triple(SearchFilterChoice.FourK, t("4K video", "Video 4K"), "res:4k"),
-                        ).forEach { (filter, label, term) ->
-                            RayaDropdownMenuItem(
-                                text = { Text(label) },
-                                trailingIcon = if (filter.activeIn(query)) {
-                                    { RayaIcon(R.drawable.ic_raya_check_regular, t("Selected", "Terpilih")) }
-                                } else null,
-                                onClick = {
-                                    showFilters = false
-                                    changeQuery(filter.toggle(query, term))
-                                },
-                            )
-                        }
-                        if (facets == null) {
-                            Text(t("Loading folder filters…", "Memuat filter folder…"),
-                                Modifier.padding(horizontal = Bloom.gutter, vertical = Bloom.step),
-                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        facets?.let { options ->
-                            fun choose(key: String, value: String) {
-                                showFilters = false
-                                changeQuery(toggleSearchFacet(query, key, value))
-                            }
-                            if (options.sources.isNotEmpty()) {
-                                Text(t("Folder source", "Asal folder"), Modifier.padding(horizontal = Bloom.gutter, vertical = Bloom.step),
-                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                options.sources.forEach { origin ->
-                                    val title = when (origin) {
-                                        SearchMediaSource.Camera -> t("Camera folder", "Folder kamera")
-                                        SearchMediaSource.Screenshot -> t("Screenshots", "Tangkapan layar")
-                                        SearchMediaSource.Download -> t("Downloads", "Unduhan")
-                                        SearchMediaSource.Received -> t("Received", "Diterima")
-                                        SearchMediaSource.Other -> t("Other folders", "Folder lain")
-                                    }
-                                    RayaDropdownMenuItem(text = { Text(title) },
-                                        trailingIcon = if (parsedQuery.source == origin) {
-                                            { RayaIcon(R.drawable.ic_raya_check_regular, t("Selected", "Terpilih")) }
-                                        } else null,
-                                        onClick = { choose("source", origin.token) })
-                                }
-                            }
-                            if (options.months.isNotEmpty()) {
-                                Text(t("Capture month", "Bulan pengambilan"), Modifier.padding(horizontal = Bloom.gutter, vertical = Bloom.step),
-                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                options.months.forEach { month ->
-                                    val display = runCatching { YearMonth.parse(month).format(
-                                        java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", com.limaraya.raya.data.I18n.locale)) }.getOrDefault(month)
-                                    RayaDropdownMenuItem(text = { Text(display) }, onClick = { choose("date", month) })
-                                }
-                            }
-                            if (options.formats.isNotEmpty()) {
-                                Text(t("File format", "Format file"), Modifier.padding(horizontal = Bloom.gutter, vertical = Bloom.step),
-                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                options.formats.forEach { format ->
-                                    RayaDropdownMenuItem(text = { Text(format) },
-                                        trailingIcon = if (format.lowercase() in parsedQuery.extensions) {
-                                            { RayaIcon(R.drawable.ic_raya_check_regular, t("Selected", "Terpilih")) }
-                                        } else null,
-                                        onClick = { choose("format", format.lowercase()) })
-                                }
-                            }
-                            if (options.tags.isNotEmpty()) {
-                                Text(t("Your tags", "Tag kamu"), Modifier.padding(horizontal = Bloom.gutter, vertical = Bloom.step),
-                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                options.tags.forEach { tag ->
-                                    RayaDropdownMenuItem(text = { Text(tag, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                        trailingIcon = if (tag.lowercase() in parsedQuery.requiredTags) {
-                                            { RayaIcon(R.drawable.ic_raya_check_regular, t("Selected", "Terpilih")) }
-                                        } else null,
-                                        onClick = { choose("tag", tag) })
-                                }
-                            }
-                        }
-                    }
-                }
+                NativeIconAction(
+                    R.drawable.ic_raya_sliders_horizontal_regular,
+                    if (activeFilters) t("Filters active", "Filter aktif") else t("Filters", "Filter"),
+                    onClick = {
+                        keyboard?.hide()
+                        filterDraft = query
+                        showFilters = true
+                    },
+                    tonal = activeFilters,
+                )
             },
         ) {
             Text(t("Search", "Cari"), style = MaterialTheme.typography.titleLarge,
@@ -649,4 +594,142 @@ fun SearchScreen(
             onShared = { vm.clearSelection() },
         )
     }
+}
+
+/** Facets are edited as a single draft, then applied once. The main query and
+ * result selection are not mutated if the user dismisses the panel. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun SearchFilterPanel(
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    facets: FacetOptions?,
+    onDismiss: () -> Unit,
+    onApply: () -> Unit,
+) {
+    val parsed = remember(draft) { parseQuery(draft) }
+    val active = remember(draft) { hasSearchFilters(draft) }
+    val sheetHeight = (LocalConfiguration.current.screenHeightDp - 76).coerceAtLeast(120).dp
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = sheetHeight)
+                .padding(horizontal = Bloom.gutter),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(t("Filters", "Filter"), Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge)
+                NativeIconAction(R.drawable.ic_raya_x_regular, t("Close filters", "Tutup filter"), onClick = onDismiss)
+            }
+            Column(
+                Modifier.fillMaxWidth().weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SearchFilterGroup(t("Media type", "Jenis media")) {
+                    listOf(
+                        Triple(SearchFilterChoice.Photos, t("Photos", "Foto"), t("photo", "foto")),
+                        Triple(SearchFilterChoice.Videos, t("Videos", "Video"), "video"),
+                        Triple(SearchFilterChoice.Screenshots, t("Screenshots", "Tangkapan layar"), "screenshot"),
+                    ).forEach { (filter, label, term) ->
+                        SearchFacetChip(label, filter.activeIn(draft)) { onDraftChange(filter.toggle(draft, term)) }
+                    }
+                }
+                SearchFilterGroup(t("Date", "Tanggal")) {
+                    SearchFacetChip(t("Last 7 days", "7 hari terakhir"), SearchFilterChoice.Recent.activeIn(draft)) {
+                        onDraftChange(SearchFilterChoice.Recent.toggle(draft, t("last 7 days", "7 hari terakhir")))
+                    }
+                    facets?.months.orEmpty().forEach { month ->
+                        val display = runCatching {
+                            YearMonth.parse(month).format(java.time.format.DateTimeFormatter.ofPattern(
+                                "MMMM yyyy", com.limaraya.raya.data.I18n.locale))
+                        }.getOrDefault(month)
+                        val range = remember(month) { parseQuery("date:$month") }
+                        val chosen = parsed.fromMs == range.fromMs && parsed.toMs == range.toMs
+                        SearchFacetChip(display, chosen) { onDraftChange(toggleSearchMonth(draft, month)) }
+                    }
+                }
+                SearchFilterGroup(t("Size & quality", "Ukuran & kualitas")) {
+                    SearchFacetChip(t("At least 50 MB", "Minimal 50 MB"), SearchFilterChoice.Large.activeIn(draft)) {
+                        onDraftChange(SearchFilterChoice.Large.toggle(draft, ">=50mb"))
+                    }
+                    SearchFacetChip(t("4K video", "Video 4K"), SearchFilterChoice.FourK.activeIn(draft)) {
+                        onDraftChange(SearchFilterChoice.FourK.toggle(draft, "res:4k"))
+                    }
+                }
+                if (facets == null) {
+                    Text(t("Loading library filters…", "Memuat filter galeri…"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    if (facets.sources.isNotEmpty()) SearchFilterGroup(t("Folder source", "Asal folder")) {
+                        facets.sources.forEach { origin ->
+                            val title = when (origin) {
+                                SearchMediaSource.Camera -> t("Camera folder", "Folder kamera")
+                                SearchMediaSource.Screenshot -> t("Screenshots", "Tangkapan layar")
+                                SearchMediaSource.Download -> t("Downloads", "Unduhan")
+                                SearchMediaSource.Received -> t("Received", "Diterima")
+                                SearchMediaSource.Other -> t("Other folders", "Folder lain")
+                            }
+                            SearchFacetChip(title, parsed.source == origin) { onDraftChange(toggleSearchFacet(draft, "source", origin.token)) }
+                        }
+                    }
+                    if (facets.formats.isNotEmpty()) SearchFilterGroup(t("File format", "Format file")) {
+                        facets.formats.forEach { format ->
+                            SearchFacetChip(format, format.lowercase() in parsed.extensions) {
+                                onDraftChange(toggleSearchFacet(draft, "format", format.lowercase()))
+                            }
+                        }
+                    }
+                    if (facets.tags.isNotEmpty()) SearchFilterGroup(t("Your tags", "Tag kamu")) {
+                        facets.tags.forEach { tag ->
+                            SearchFacetChip(tag, tag.lowercase() in parsed.requiredTags) {
+                                onDraftChange(toggleSearchFacet(draft, "tag", tag))
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = Bloom.fine),
+                horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = { onDraftChange(clearSearchFilters(draft)) }, enabled = active,
+                    modifier = Modifier.weight(1f)) {
+                    Text(t("Reset filters", "Reset filter"))
+                }
+                Button(onClick = onApply, modifier = Modifier.weight(1f)) {
+                    Text(t("Apply", "Terapkan"))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SearchFilterGroup(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
+            verticalArrangement = Arrangement.spacedBy(0.dp)) { content() }
+    }
+}
+
+@Composable
+private fun SearchFacetChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        leadingIcon = if (selected) ({
+            RayaIcon(R.drawable.ic_raya_check_regular, null, Modifier.size(Bloom.smallIcon))
+        }) else null,
+    )
 }

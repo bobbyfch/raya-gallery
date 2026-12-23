@@ -7,7 +7,7 @@ import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -19,10 +19,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -156,9 +160,10 @@ internal fun LongScreenshotDialog(items: List<MediaItem>, onDismiss:()->Unit,onS
         confirmValueChange={it!=SheetValue.Hidden || !busyNow})
     ModalBottomSheet(onDismissRequest={if(!busy)onDismiss()},sheetState=sheet,
         containerColor=colors.surface,sheetGesturesEnabled=!busy,
+        dragHandle=null, // dedicated accessible close control, no extra bar consuming short-window height
         properties=ModalBottomSheetProperties(shouldDismissOnBackPress=!busy)) {
-        Column(Modifier.fillMaxHeight(.9f).widthIn(max=680.dp).fillMaxWidth().align(Alignment.CenterHorizontally)
-            .padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxHeight().widthIn(max=740.dp).fillMaxWidth().align(Alignment.CenterHorizontally)
+            .padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Text(t("Long screenshot","Screenshot panjang"),Modifier.weight(1f).semantics{heading()},
                     style=MaterialTheme.typography.titleLarge)
@@ -166,8 +171,8 @@ internal fun LongScreenshotDialog(items: List<MediaItem>, onDismiss:()->Unit,onS
                     RayaIcon(R.drawable.ic_raya_x_regular,t("Close","Tutup"))
                 }
             }
-            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth().weight(1f).clipToBounds().verticalScroll(rememberScrollState()),
+                verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(photos.size<2) {
                     Text(t("Join overlapping screenshots into one image. Reorder and adjust each seam.",
                         "Sambungkan tangkapan layar. Atur urutan dan sesuaikan sambungan."),
@@ -178,29 +183,57 @@ internal fun LongScreenshotDialog(items: List<MediaItem>, onDismiss:()->Unit,onS
                             Modifier.weight(1f),style=MaterialTheme.typography.titleSmall)
                         if(receipt==null)TextButton(enabled=enabled,onClick=::choose){Text(t("Change","Ganti"))}
                     }
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        photos.forEachIndexed{i,uri->
-                            val shape=RoundedCornerShape(10.dp)
-                            val selected=selectedShot==i
-                            val request=remember(context,uri){ImageRequest.Builder(context).data(uri).size(112).diskCachePolicy(CachePolicy.DISABLED).build()}
-                            Column(Modifier.widthIn(max=72.dp).clip(shape)
-                                .clickable(enabled=enabled,role=Role.Button){selectedShot=i}
-                                .border(if(selected)2.dp else 0.dp,if(selected)colors.primary else colors.outlineVariant,shape).padding(5.dp),
-                                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                                AsyncImage(model=request,contentDescription=t("Screenshot "+(i+1),"Screenshot "+(i+1)),
-                                    modifier=Modifier.size(56.dp,86.dp).clip(RoundedCornerShape(6.dp)),contentScale=ContentScale.Crop)
-                                Text((i+1).toString(),style=MaterialTheme.typography.labelMedium)
+                    // One compact order strip leaves the first trim controls visible on small phones.
+                    // The move buttons act on the selected image; they stay outside the horizontal scroll.
+                    Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                            horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            photos.forEachIndexed{i,uri->
+                                val shape=RoundedCornerShape(10.dp)
+                                val selected=selectedShot==i
+                                val request=remember(context,uri){ImageRequest.Builder(context).data(uri).size(112).diskCachePolicy(CachePolicy.DISABLED).build()}
+                                Box(Modifier.size(54.dp,72.dp).clip(shape)
+                                    .selectable(selected=selected,enabled=enabled,role=Role.RadioButton){selectedShot=i}
+                                    .border(if(selected)2.dp else 0.dp,if(selected)colors.primary else colors.outlineVariant,shape).padding(4.dp)) {
+                                    AsyncImage(model=request,contentDescription=t("Screenshot "+(i+1),"Screenshot "+(i+1)),
+                                        modifier=Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)),contentScale=ContentScale.Crop)
+                                    Surface(Modifier.align(Alignment.BottomEnd).padding(2.dp), shape=RoundedCornerShape(8.dp),
+                                        color=if(selected)colors.primary else colors.surfaceContainerHigh,
+                                        contentColor=if(selected)colors.onPrimary else colors.onSurface) {
+                                        Text((i+1).toString(),Modifier.padding(horizontal=6.dp,vertical=2.dp),
+                                            style=MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                        if(receipt==null) {
+                            IconButton(enabled=enabled && selectedShot>0,onClick={move(-1)}) {
+                                RayaIcon(R.drawable.ic_raya_arrow_left_regular,t("Move earlier","Majukan"))
+                            }
+                            IconButton(enabled=enabled && selectedShot<photos.lastIndex,onClick={move(1)}) {
+                                RayaIcon(R.drawable.ic_raya_arrow_left_regular,t("Move later","Mundurkan"),
+                                    modifier=Modifier.size(24.dp).graphicsLayer{ rotationZ=180f })
                             }
                         }
                     }
                     if(receipt==null) {
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                            TextButton(enabled=enabled && selectedShot>0,onClick={move(-1)}){Text(t("Move earlier","Majukan"))}
-                            TextButton(enabled=enabled && selectedShot<photos.lastIndex,onClick={move(1)}){Text(t("Move later","Mundurkan"))}
-                        }
                         Text(t("Trim repeated bars","Potong bilah berulang"),style=MaterialTheme.typography.titleSmall)
-                        LongShotSlider(t("Top","Atas"),trimTop,250,enabled,"top"){trimTop=it;manual=arrayListOf()}
-                        LongShotSlider(t("Bottom","Bawah"),trimBottom,250,enabled,"bottom"){trimBottom=it;manual=arrayListOf()}
+                        val trimTopControl: @Composable () -> Unit = {
+                            LongShotSlider(t("Top","Atas"),trimTop,250,enabled,"top"){trimTop=it;manual=arrayListOf()}
+                        }
+                        val trimBottomControl: @Composable () -> Unit = {
+                            LongShotSlider(t("Bottom","Bawah"),trimBottom,250,enabled,"bottom"){trimBottom=it;manual=arrayListOf()}
+                        }
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            if (maxWidth >= 264.dp && LocalDensity.current.fontScale <= 1.25f) {
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                                    Column(Modifier.weight(1f)) { trimTopControl() }
+                                    Column(Modifier.weight(1f)) { trimBottomControl() }
+                                }
+                            } else Column(Modifier.fillMaxWidth()) {
+                                trimTopControl(); trimBottomControl()
+                            }
+                        }
                         Text(t("Seams","Sambungan"),style=MaterialTheme.typography.titleSmall)
                         analysisError?.let{Text(it,color=colors.error,style=MaterialTheme.typography.bodySmall)}
                         if(current==null && analysisError==null) {
@@ -313,11 +346,13 @@ internal fun LongScreenshotDialog(items: List<MediaItem>, onDismiss:()->Unit,onS
 @Composable
 private fun LongShotSlider(label:String,value:Int,maximum:Int,enabled:Boolean,identity:Any,onCommit:(Int)->Unit) {
     var draft by remember(value,identity){mutableStateOf(value.toFloat())}
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),
+        verticalAlignment=Alignment.CenterVertically) {
         Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
         val n=draft.roundToInt()
         Text((n/10).toString()+"."+(n%10)+"%",style=MaterialTheme.typography.labelMedium)
     }
     Slider(value=draft,onValueChange={draft=it},enabled=enabled,valueRange=0f..maximum.toFloat(),
+        modifier=Modifier.semantics { contentDescription=label },
         onValueChangeFinished={onCommit(draft.roundToInt())})
 }

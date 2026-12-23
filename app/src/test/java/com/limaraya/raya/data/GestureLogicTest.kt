@@ -173,4 +173,33 @@ class GestureLogicTest {
         assertEquals(false, samePinchPair(1, 2, 1, 3))
         assertEquals(false, samePinchPair(1, 2, 3, 4))
     }
+
+    @Test
+    fun pinchFromZoomOrAfterZoomNeverClosesViewer() {
+        assertEquals(false, pinchDismissStillEligible(true, 2f))
+        assertEquals(false, pinchDismissStillEligible(false, .65f))
+        assertEquals(false, pinchDismissStillEligible(true, Float.NaN))
+        assertTrue(pinchDismissStillEligible(true, 1f))
+        assertTrue(shouldDismissPinch(.68f, pinchDismissStillEligible(true, .68f), true))
+    }
+
+    @Test
+    fun infoSwipeAndDismissOnlyCommitDeliberateRelease() {
+        fun release(distance: Float, velocity: Float) =
+            shouldCommitVerticalPhotoAction(distance, velocity, 64f, 600f, 24f)
+        assertEquals(false, release(9f, 1200f))
+        assertEquals(false, release(-30f, 1800f))
+        assertEquals(false, release(42f, 300f))
+        assertEquals(false, release(Float.NaN, 1200f))
+        assertTrue(release(64f, 0f))
+        assertTrue(release(25f, 750f))
+    }
+
+    @Test
+    fun captionsUseMeasuredControlsAndFallBackWhenHidden() {
+        assertEquals(.085f, videoCaptionBottomFraction(1000, 350, 16f, false), .001f)
+        assertEquals(.24f, videoCaptionBottomFraction(0, 350, 16f, true), .001f)
+        assertEquals(.366f, videoCaptionBottomFraction(1000, 350, 16f, true), .001f)
+        assertEquals(.65f, videoCaptionBottomFraction(320, 260, 16f, true), .001f)
+    }
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -25,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -84,21 +86,26 @@ internal fun YearMemoryCard(
                     }
                 }
             }
-            (1..12).chunked(4).forEach { months ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    months.forEach { month ->
-                        val photo = selected.picks[month]
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .then(if (photo != null) Modifier.clickable(role = Role.Button) {
-                                    onOpen(selected.items, photo)
-                                } else Modifier), contentAlignment = Alignment.Center) {
-                                if (photo != null) MediaThumb(photo, Modifier.fillMaxSize(), cornerRadius = 8, animateGif = false)
-                                else Text("–", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val columns = yearRecapColumns(maxWidth.value, LocalDensity.current.fontScale)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (1..12).chunked(columns).forEach { months ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            months.forEach { month ->
+                                val photo = selected.picks[month]
+                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .then(if (photo != null) Modifier.clickable(role = Role.Button) {
+                                            onOpen(selected.items, photo)
+                                        } else Modifier), contentAlignment = Alignment.Center) {
+                                        if (photo != null) MediaThumb(photo, Modifier.fillMaxSize(), cornerRadius = 8, animateGif = false)
+                                        else Text("–", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text(Month.of(month).getDisplayName(TextStyle.SHORT, I18n.locale),
+                                        style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 3.dp))
+                                }
                             }
-                            Text(Month.of(month).getDisplayName(TextStyle.SHORT, I18n.locale),
-                                style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 3.dp))
                         }
                     }
                 }
@@ -128,4 +135,12 @@ private fun YearRecapAction(icon: Int, label: String, onClick: () -> Unit, modif
             Text(label, style = MaterialTheme.typography.labelLarge)
         }
     }
+}
+
+// Every month stays visible; tablet uses a compact contact sheet, while
+// large text on a narrow phone has enough room for localized month labels.
+internal fun yearRecapColumns(widthDp: Float, fontScale: Float): Int = when {
+    widthDp >= 540f * fontScale.coerceAtLeast(1f) -> 6
+    widthDp >= 220f * fontScale.coerceAtLeast(1f) -> 4
+    else -> 3
 }

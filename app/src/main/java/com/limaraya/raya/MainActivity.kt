@@ -21,6 +21,7 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import com.limaraya.raya.ui.components.GalleryGlassHost
 import com.limaraya.raya.ui.components.LocalGalleryMorphKey
 import com.limaraya.raya.ui.components.homeTabSwipe
 import com.limaraya.raya.data.isRelatedMomentVisible
@@ -1398,6 +1399,11 @@ private fun RayaApp(
                     var collectionPickerVisible by remember { mutableStateOf(false) }
                     var collectionRootVisible by remember { mutableStateOf(false) }
                     val hideTabNavigation = tab == RayaTab.Collections && collectionPickerVisible
+                    GalleryGlassHost(
+                        highContrast = prefs.settings.highContrast,
+                        mode = if (prefs.settings.galleryPerformance == com.limaraya.raya.data.GalleryPerformanceMode.BatterySaver)
+                            com.limaraya.raya.data.GalleryGlassMode.Solid else prefs.settings.galleryGlassMode,
+                    ) {
                     BoxWithConstraints(
                         Modifier
                             .fillMaxSize()
@@ -1545,6 +1551,7 @@ private fun RayaApp(
                             modifier = Modifier.align(Alignment.BottomCenter).padding(
                                 start = if (useRail) com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP.dp else 0.dp),
                         )
+                    }
                     }
                 }
                 entry<Route.Search> {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -157,8 +158,9 @@ internal fun CompressVideoDialog(
         containerColor = MaterialTheme.colorScheme.surface,
         sheetGesturesEnabled = !running,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !running),
+        dragHandle = null,
     ) {
-        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(t("Convert & compress", "Konversi & kompres"),
@@ -167,7 +169,7 @@ internal fun CompressVideoDialog(
                     RayaIcon(R.drawable.ic_raya_x_regular, if (running) t("Cancel", "Batalkan") else t("Close", "Tutup"), Modifier.size(22.dp))
                 }
             }
-            Column(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp)
+            Column(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 520.dp).clipToBounds()
                 .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (switchToPhoto != null) MediaCompressionTypeSwitch(true, !running, switchToPhoto)
                 if (before == null) {

@@ -3,6 +3,7 @@ import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.WindowInsets
@@ -81,7 +82,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -107,6 +112,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -118,11 +124,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -171,6 +190,9 @@ import com.limaraya.raya.data.fullDateLabel
 import com.limaraya.raya.data.PhotoGestureOwner
 import com.limaraya.raya.data.photoGestureOwner
 import com.limaraya.raya.data.shouldDismissPinch
+import com.limaraya.raya.data.pinchDismissStillEligible
+import com.limaraya.raya.data.shouldCommitVerticalPhotoAction
+import com.limaraya.raya.data.videoCaptionBottomFraction
 import com.limaraya.raya.data.PINCH_DISMISS_THRESHOLD
 import com.limaraya.raya.data.ZOOMED_THRESHOLD
 import com.limaraya.raya.data.ZOOM_SNAP_BACK_THRESHOLD
@@ -212,6 +234,7 @@ fun ViewerScreen(
     val context = LocalContext.current
     val items = remember { vm.viewerItems }
     val prefs by vm.prefs.collectAsState()
+    val routeActive = LocalRouteActive.current
     if (items.isEmpty()) {
         LaunchedEffect(Unit) { onBack() }
         return
@@ -255,7 +278,7 @@ fun ViewerScreen(
             ?: snapshotCurrent
     }
     val motionUri = current.uri.takeIf {
-        !current.isVideo && current.mimeType.equals("image/jpeg", ignoreCase = true) &&
+        routeActive && !current.isVideo && current.mimeType.equals("image/jpeg", ignoreCase = true) &&
             pagerState.currentPage == pagerState.settledPage
     }
     val confirmedMotion by produceState<android.net.Uri?>(null, motionUri, current.thumbnailRevisionKey()) {
@@ -271,10 +294,19 @@ fun ViewerScreen(
         ThemeMode.Terang -> false
         ThemeMode.Gelap, ThemeMode.Amoled -> true
     }
-    val landscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    // A short wide viewport loses most of the image to stacked chrome. Use a
+    // side rail rather than shrinking the photo or its touch targets.
+    val shortLandscape = landscape && configuration.screenHeightDp < 440
+    val compactHeader = shortLandscape || configuration.screenWidthDp < 360 ||
+        LocalDensity.current.fontScale >= 1.5f
+    val keyboardConnected = configuration.keyboard == android.content.res.Configuration.KEYBOARD_QWERTY
+    val keyboardMode = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    val sideRailWidth = if (prefs.settings.showFilmstrip) 118.dp else 56.dp
     var cinemaOverride by remember(current.key) { mutableStateOf<Boolean?>(null) }
     val videoCinema = current.isVideo && (cinemaOverride ?: landscape)
-    val overlayOpen = showInfo || showShare || showMenu || showVideoEditor != null
+    val overlayOpen = showInfo || showShare || showMenu || showVideoEditor != null || showCompress != null
     BackHandler(enabled = videoCinema && !overlayOpen) {
         cinemaOverride = false
         chromeVisible = true
@@ -295,6 +327,7 @@ fun ViewerScreen(
     val density = LocalDensity.current
     val fittedTop = with(density) { topChromePx.toDp() }
     val fittedBottom = with(density) { bottomChromePx.toDp() }
+    val photoFocus = remember { FocusRequester() }
     // Pindah halaman (filmstrip/geser) selalu melepas kunci zoom;
     // dulu zoomed bisa nyangkut true dan pager tidak bisa digeser.
     LaunchedEffect(pagerState.currentPage) {
@@ -322,7 +355,7 @@ fun ViewerScreen(
     // Probe only the settled photo. JPEG/R gain-map presence, a capable display,
     // and Android 14+ are all required; Coil remains the SDR fallback.
     val hdrSource = current.takeIf {
-        prefs.settings.photoHdr && !it.isVideo && !it.isAnimated &&
+        routeActive && prefs.settings.photoHdr && !it.isVideo && !it.isAnimated &&
             (it.mimeType.equals("image/jpeg", true) || it.formatExt.lowercase() in setOf("jpg", "jpeg", "jpe")) &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
             activity?.display?.isHdr == true && pagerState.currentPage == pagerState.settledPage
@@ -346,7 +379,10 @@ fun ViewerScreen(
             if (hdrPhoto != null && previous != null) window?.colorMode = previous
         }
     }
-    val routeActive = LocalRouteActive.current
+    LaunchedEffect(routeActive, current.isVideo, overlayOpen, keyboardConnected, keyboardMode) {
+        if (routeActive && !current.isVideo && !overlayOpen && keyboardConnected && keyboardMode)
+            photoFocus.requestFocus()
+    }
     LaunchedEffect(routeActive, chromeVisible, appearanceLightBars, videoCinema, overlayOpen) {
         if (!routeActive) return@LaunchedEffect
         val window = activity?.window ?: return@LaunchedEffect
@@ -388,23 +424,55 @@ fun ViewerScreen(
 
     // Drag distance and thresholds are physical dp, not raw density-dependent pixels.
     val dismissDistance = with(density) { 270.dp.toPx() }
-    val bgAlpha = (1f - dismissOffset / dismissDistance.coerceAtLeast(1f)).coerceIn(0.25f, 1f)
-    val contentScale = if (motion == MotionMode.Penuh)
-        (1f - dismissOffset / (dismissDistance * 3.2f).coerceAtLeast(1f)).coerceIn(0.82f, 1f)
-    else 1f
+    val dismissInProgress by remember { derivedStateOf { dismissOffset != 0f } }
+    // The draw/layer lambdas observe pixel progress directly: dragging at
+    // 120 Hz does not need to recompose the pager and both chrome bars.
+    val photoKeys = if (keyboardConnected && !current.isVideo) {
+        Modifier.focusRequester(photoFocus).onKeyEvent { event ->
+            if (!routeActive || overlayOpen || event.type != KeyEventType.KeyUp ||
+                event.isCtrlPressed || event.isAltPressed || event.isMetaPressed
+            ) return@onKeyEvent false
+            when (event.key) {
+                Key.DirectionLeft, Key.DirectionRight -> {
+                    if (zoomed || photoGestureLocked || playMotion) return@onKeyEvent false
+                    val delta = if (event.key == Key.DirectionLeft) -1 else 1
+                    val target = (pagerState.currentPage + delta).coerceIn(0, items.lastIndex)
+                    scope.launch { pagerState.scrollToPage(target) }
+                    true
+                }
+                Key.Spacebar -> { chromeVisible = !chromeVisible; true }
+                Key.I -> {
+                    if (!playMotion) showInfo = true
+                    true
+                }
+                Key.Escape -> {
+                    if (playMotion) playMotion = false else onBack()
+                    true
+                }
+                else -> false
+            }
+        }.focusable()
+    } else Modifier
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(stageColor.copy(alpha = bgAlpha)),
+            .drawBehind {
+                val alpha = (1f - dismissOffset / dismissDistance.coerceAtLeast(1f)).coerceIn(.25f, 1f)
+                drawRect(stageColor.copy(alpha = alpha))
+            }
+            .then(photoKeys),
     ) {
         Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     translationY = dismissOffset
-                    scaleX = contentScale
-                    scaleY = contentScale
+                    val scale = if (motion == MotionMode.Penuh)
+                        (1f - dismissOffset / (dismissDistance * 3.2f).coerceAtLeast(1f)).coerceIn(.82f, 1f)
+                    else 1f
+                    scaleX = scale
+                    scaleY = scale
                     // Tanpa alpha di sini: shared-element dirender di
                     // overlay lepas dari alpha induk, jadi foto dulu
                     // berkedip kembali pekat saat morph mulai. Alpha
@@ -414,10 +482,14 @@ fun ViewerScreen(
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize().then(
-                    if (chromeVisible && !current.isVideo) Modifier.padding(top = fittedTop, bottom = fittedBottom)
-                    else Modifier,
+                    if (chromeVisible && !current.isVideo) {
+                        if (shortLandscape) Modifier.padding(top = fittedTop, end = sideRailWidth)
+                            .navigationBarsPadding()
+                        else Modifier.padding(top = fittedTop, bottom = fittedBottom)
+                    } else Modifier,
                 ),
-                userScrollEnabled = !zoomed && !photoGestureLocked && !videoCinema && !playMotion,
+                userScrollEnabled = routeActive && !overlayOpen && !zoomed &&
+                    !photoGestureLocked && !videoCinema && !playMotion,
                 key = { items[it].key },
                 beyondViewportPageCount = 1,
             ) { page ->
@@ -431,7 +503,7 @@ fun ViewerScreen(
                     !item.isVideo && !item.isAnimated && item.rawFormat == null &&
                     !item.needsExternalDecoder && hdrProbeReady && hdrPhoto == null &&
                     !motionAvailable && !playMotion && !videoCinema &&
-                    !photoGestureLocked && !photoPinchClosing && dismissOffset == 0f && !overlayOpen &&
+                    !photoGestureLocked && !photoPinchClosing && !dismissInProgress && !overlayOpen &&
                     viewerSharedElementEnabled(isSettledPage = true, isVideo = false, zoomed = zoomed)
                 val sharedModifier =
                     if (sharedEnabled && sharedTransitionScope != null &&
@@ -454,8 +526,8 @@ fun ViewerScreen(
                     VideoPage(
                         vm = vm,
                         item = item,
-                        isCurrent = isCurrent && showVideoEditor == null,
-                        autoplayEligible = isCurrent && isSettled && showVideoEditor == null,
+                        isCurrent = isCurrent && routeActive && showVideoEditor == null,
+                        autoplayEligible = isCurrent && isSettled && routeActive && showVideoEditor == null,
                         chromeVisible = chromeVisible,
                         presentationFullscreen = videoCinema,
                         browseInset = if (prefs.settings.showFilmstrip && !videoCinema) with(density) { videoStripPx.toDp() } else 0.dp,
@@ -500,18 +572,27 @@ fun ViewerScreen(
                             dismissReset?.cancel()
                             dismissOffset = 0f
                         },
-                        onSwipeUp = { showInfo = true },
+                        onSwipeUp = {
+                            if (isCurrent && routeActive && !overlayOpen && !playMotion) showInfo = true
+                        },
                         onDismissDrag = { delta ->
                             dismissReset?.cancel()
                             dismissOffset = (dismissOffset + delta).coerceAtLeast(0f)
                         },
-                        onDismissRelease = { velocity ->
+                        onDismissRelease = release@{ velocity ->
+                            if (!routeActive || overlayOpen || playMotion) {
+                                dismissReset?.cancel()
+                                dismissOffset = 0f
+                                return@release
+                            }
                             val sensitivity =
                                 prefs.settings.swipeDownSensitivity.coerceAtLeast(0.2f)
                             val dragThreshold = with(density) { 112.dp.toPx() } / sensitivity
                             val velocityThreshold = with(density) { 760.dp.toPx() } / sensitivity
-                            if (dismissOffset > dragThreshold ||
-                                (dismissOffset > with(density) { 24.dp.toPx() } && velocity > velocityThreshold)
+                            if (shouldCommitVerticalPhotoAction(
+                                    dismissOffset, velocity, dragThreshold, velocityThreshold,
+                                    with(density) { 24.dp.toPx() },
+                                )
                             ) {
                                 if (prefs.settings.haptics) {
                                     haptics.performHapticFeedback(
@@ -539,7 +620,7 @@ fun ViewerScreen(
             }
         }
 
-        if (playMotion && motionAvailable) {
+        if (routeActive && playMotion && motionAvailable) {
             MotionPhotoPlayer(current.uri, onStop = { playMotion = false })
         }
 
@@ -562,7 +643,9 @@ fun ViewerScreen(
                     )
                     .onSizeChanged { if (!current.isVideo) topChromePx = it.height }
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 8.dp),
+                    .padding(start = 4.dp, end = 4.dp,
+                        top = if (shortLandscape) 0.dp else 6.dp,
+                        bottom = if (shortLandscape) 0.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = {
@@ -579,7 +662,15 @@ fun ViewerScreen(
                 }
                 Column(Modifier.weight(1f)) {
                     val hasDate = current.sortTimeMs > 0L
-                    val headline = if (hasDate && !current.isVideo) fullDateLabel(current.sortTimeMs) else current.name
+                    val headline = if (hasDate && !current.isVideo) {
+                        if (compactHeader) {
+                            val locale = com.limaraya.raya.data.I18n.locale
+                            remember(current.sortTimeMs, locale) {
+                                java.text.SimpleDateFormat("d MMM yyyy", locale)
+                                    .format(java.util.Date(current.sortTimeMs))
+                            }
+                        } else fullDateLabel(current.sortTimeMs)
+                    } else current.name
                     Text(
                         headline,
                         modifier = Modifier.semantics { heading() },
@@ -588,7 +679,7 @@ fun ViewerScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (hasDate && !current.isVideo) Text(
+                    if (hasDate && !current.isVideo && !shortLandscape) Text(
                         current.name,
                         maxLines = 1,
                         overflow = TextOverflow.MiddleEllipsis,
@@ -772,6 +863,13 @@ fun ViewerScreen(
             }
         }
 
+        val selectPage: (Int) -> Unit = { index ->
+            if (routeActive && !overlayOpen) scope.launch {
+                if (motion == MotionMode.Penuh && abs(index - pagerState.currentPage) <= 3)
+                    pagerState.animateScrollToPage(index)
+                else pagerState.scrollToPage(index)
+            }
+        }
         if (current.isVideo && chromeVisible && prefs.settings.showFilmstrip && !videoCinema && !overlayOpen) {
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -779,87 +877,101 @@ fun ViewerScreen(
                     .onSizeChanged { videoStripPx = it.height }
                     .navigationBarsPadding(),
             ) {
-                Filmstrip(items, pagerState.currentPage, browseStripState, animate = motion == MotionMode.Penuh) { index ->
-                    scope.launch {
-                        if (motion == MotionMode.Penuh) pagerState.animateScrollToPage(index)
-                        else pagerState.scrollToPage(index)
+                Filmstrip(items, pagerState.currentPage, browseStripState,
+                    animate = motion == MotionMode.Penuh, onSelect = selectPage)
+            }
+        }
+        // A single action definition serves bottom and side chrome. Compact
+        // landscape intentionally uses icon-only 48dp targets with labels
+        // in semantics; portrait retains visible text.
+        val photoActions: @Composable (Modifier, Boolean) -> Unit = { actionModifier, labels ->
+            if (current.trashed) {
+                ViewerAction(R.drawable.ic_raya_arrow_counter_clockwise_regular, t("Restore", "Pulihkan"),
+                    actionModifier, showLabel = labels) {
+                    launchRequest(trashRequest(context, listOf(current), trash = false))
+                }
+                ViewerAction(R.drawable.ic_raya_info_regular, t("Info", "Info"),
+                    actionModifier, showLabel = labels) { showInfo = true }
+                ViewerAction(R.drawable.ic_delete_forever, t("Delete", "Hapus"), actionModifier,
+                    actionLabel = t("Delete forever", "Hapus permanen"),
+                    tint = MaterialTheme.colorScheme.error, showLabel = labels) {
+                    deleteItem(listOf(current))
+                }
+            } else {
+                ViewerAction(R.drawable.ic_raya_share_network_regular, t("Share", "Bagikan"),
+                    actionModifier, showLabel = labels) { showShare = true }
+                ViewerAction(R.drawable.ic_raya_sliders_horizontal_regular, t("Edit", "Edit"),
+                    actionModifier, showLabel = labels) {
+                    vm.openEditor(current)
+                    onOpenEditor()
+                }
+                ViewerAction(R.drawable.ic_raya_info_regular, t("Info", "Info"),
+                    actionModifier, showLabel = labels) { showInfo = true }
+                if (current.id >= 0) ViewerAction(
+                    if (deletePermanently) R.drawable.ic_delete_forever else R.drawable.ic_raya_trash_regular,
+                    if (deletePermanently) t("Delete", "Hapus") else t("Trash", "Sampah"),
+                    actionModifier,
+                    actionLabel = if (deletePermanently) t("Delete permanently", "Hapus permanen")
+                        else t("Move to Trash", "Pindahkan ke Sampah"),
+                    showLabel = labels,
+                ) { deleteItem(listOf(current)) }
+            }
+        }
+        if (!current.isVideo && shortLandscape) {
+            AnimatedVisibility(
+                visible = chromeVisible,
+                enter = fadeIn(tween(chromeMs)), exit = fadeOut(tween(chromeMs)),
+                modifier = Modifier.align(Alignment.CenterEnd).padding(top = fittedTop)
+                    .navigationBarsPadding().width(sideRailWidth).fillMaxHeight(),
+            ) {
+                Row(
+                    Modifier.fillMaxSize().background(stageColor),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (prefs.settings.showFilmstrip) Filmstrip(
+                        items, pagerState.currentPage, browseStripState,
+                        animate = motion == MotionMode.Penuh, vertical = true, onSelect = selectPage,
+                    )
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.compose.material3.LocalContentColor provides chromeInk,
+                    ) {
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) { photoActions(Modifier.fillMaxWidth(), false) }
                     }
                 }
             }
-        }
-        // Chrome bawah: filmstrip + aksi
-        AnimatedVisibility(
-            visible = chromeVisible && !current.isVideo,
-            enter = fadeIn(tween(chromeMs)) + if (motion == MotionMode.Penuh)
-                slideInVertically(tween(chromeMs)) { it / 3 } else androidx.compose.animation.EnterTransition.None,
-            exit = fadeOut(tween(chromeMs)) + if (motion == MotionMode.Penuh)
-                slideOutVertically(tween(chromeMs)) { it / 3 } else androidx.compose.animation.ExitTransition.None,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(stageColor)
-                    .onSizeChanged { bottomChromePx = it.height }
-                    .navigationBarsPadding(),
+        } else if (!current.isVideo) {
+            AnimatedVisibility(
+                visible = chromeVisible,
+                enter = fadeIn(tween(chromeMs)) + if (motion == MotionMode.Penuh)
+                    slideInVertically(tween(chromeMs)) { it / 3 } else androidx.compose.animation.EnterTransition.None,
+                exit = fadeOut(tween(chromeMs)) + if (motion == MotionMode.Penuh)
+                    slideOutVertically(tween(chromeMs)) { it / 3 } else androidx.compose.animation.ExitTransition.None,
+                modifier = Modifier.align(Alignment.BottomCenter),
             ) {
-                if (prefs.settings.showFilmstrip) Filmstrip(
-                    items = items,
-                    currentPage = pagerState.currentPage,
-                    listState = browseStripState,
-                    animate = motion == MotionMode.Penuh,
-                    onSelect = { index ->
-                        scope.launch {
-                            if (motion == MotionMode.Penuh) pagerState.animateScrollToPage(index)
-                            else pagerState.scrollToPage(index)
-                        }
-                    },
-                )
-                HorizontalDivider(color = chromeEdge)
-                androidx.compose.runtime.CompositionLocalProvider(
-                    androidx.compose.material3.LocalContentColor provides chromeInk,
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(stageColor)
+                        .onSizeChanged { bottomChromePx = it.height }
+                        .navigationBarsPadding(),
                 ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
+                    if (prefs.settings.showFilmstrip) Filmstrip(
+                        items, pagerState.currentPage, browseStripState,
+                        animate = motion == MotionMode.Penuh, onSelect = selectPage,
+                    )
+                    HorizontalDivider(color = chromeEdge)
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.compose.material3.LocalContentColor provides chromeInk,
                     ) {
-                        if (current.trashed) {
-                            ViewerAction(R.drawable.ic_raya_arrow_counter_clockwise_regular, t("Restore", "Pulihkan"), Modifier.weight(1f)) {
-                                launchRequest(
-                                    trashRequest(context, listOf(current), trash = false),
-                                )
-                            }
-                            ViewerAction(R.drawable.ic_raya_info_regular, t("Info", "Info"), Modifier.weight(1f)) { showInfo = true }
-                            ViewerAction(
-                                R.drawable.ic_delete_forever,
-                                t("Delete", "Hapus"),
-                                Modifier.weight(1f),
-                                actionLabel = t("Delete forever", "Hapus permanen"),
-                                tint = MaterialTheme.colorScheme.error,
-                            ) {
-                                deleteItem(listOf(current))
-                            }
-                        } else {
-                            ViewerAction(R.drawable.ic_raya_share_network_regular, t("Share", "Bagikan"), Modifier.weight(1f)) {
-                                showShare = true
-                            }
-                            ViewerAction(R.drawable.ic_raya_sliders_horizontal_regular, t("Edit", "Edit"), Modifier.weight(1f)) {
-                                if (current.isVideo) {
-                                    showVideoEditor = current
-                                } else {
-                                    vm.openEditor(current)
-                                    onOpenEditor()
-                                }
-                            }
-                            ViewerAction(R.drawable.ic_raya_info_regular, t("Info", "Info"), Modifier.weight(1f)) { showInfo = true }
-                            if (current.id >= 0) ViewerAction(
-                                if (deletePermanently) R.drawable.ic_delete_forever else R.drawable.ic_raya_trash_regular,
-                                if (deletePermanently) t("Delete", "Hapus") else t("Trash", "Sampah"),
-                                Modifier.weight(1f),
-                                actionLabel = if (deletePermanently) t("Delete permanently", "Hapus permanen") else t("Move to Trash", "Pindahkan ke Sampah"),
-                            ) { deleteItem(listOf(current)) }
-                        }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) { photoActions(Modifier.weight(1f), true) }
                     }
                 }
             }
@@ -923,6 +1035,7 @@ private fun ViewerAction(
     modifier: Modifier,
     actionLabel: String = label,
     tint: Color = androidx.compose.material3.LocalContentColor.current,
+    showLabel: Boolean = true,
     onClick: () -> Unit,
 ) {
     val interaction = remember(label) {
@@ -942,8 +1055,10 @@ private fun ViewerAction(
             .padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        RayaIcon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = tint)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        RayaIcon(icon, contentDescription = if (showLabel) null else label, modifier = Modifier.size(24.dp), tint = tint)
+        if (showLabel) Text(label, style = MaterialTheme.typography.labelSmall, color = tint,
+            maxLines = if (LocalDensity.current.fontScale >= 1.5f) 2 else 1,
+            overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -953,24 +1068,20 @@ private fun Filmstrip(
     currentPage: Int,
     listState: androidx.compose.foundation.lazy.LazyListState,
     animate: Boolean,
+    vertical: Boolean = false,
     onSelect: (Int) -> Unit,
 ) {
-    LaunchedEffect(currentPage, animate) {
+    LaunchedEffect(currentPage, animate, vertical) {
         val visible = listState.layoutInfo.visibleItemsInfo
             .any { it.index == currentPage }
         if (!visible) {
             val firstIndex = (currentPage - 3).coerceAtLeast(0)
-            if (animate) listState.animateScrollToItem(firstIndex) else listState.scrollToItem(firstIndex)
+            if (animate && abs(listState.firstVisibleItemIndex - firstIndex) <= 12)
+                listState.animateScrollToItem(firstIndex)
+            else listState.scrollToItem(firstIndex)
         }
     }
-    LazyRow(
-        state = listState,
-        modifier = Modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            horizontal = 16.dp,
-        ),
-    ) {
+    val thumbnails: LazyListScope.() -> Unit = {
         itemsIndexed(items, key = { _, item -> item.key }) { index, item ->
             val isCurrent = index == currentPage
             Box(
@@ -1001,6 +1112,19 @@ private fun Filmstrip(
             }
         }
     }
+    if (vertical) LazyColumn(
+        state = listState,
+        modifier = Modifier.width(62.dp).fillMaxHeight().selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 4.dp),
+        content = thumbnails,
+    ) else LazyRow(
+        state = listState,
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+        content = thumbnails,
+    )
 }
 
 /**
@@ -1156,10 +1280,14 @@ private fun PhotoPage(
                     }
                     currentOnZoomChange(scale.floatValue > ZOOMED_THRESHOLD)
                     var owner = PhotoGestureOwner.Pending
+                    val startScale = scale.floatValue
+                    val startOffset = offset.value
                     var lastDistance = 0f
                     var lastCentroid = Offset.Zero
                     var pair = emptyList<Long>()
-                    var pinchEligible = true
+                    var pinchEligible = pinchDismissStillEligible(true, startScale)
+                    var infoEligible = true
+                    var infoDistance = 0f
                     var pinchPairEnded = false
                     var hitZoomLimit = false
                     var pinchHaptic = false
@@ -1208,6 +1336,7 @@ private fun PhotoPage(
                                     val raw = oldScale * (distance / lastDistance)
                                     val maxScale = currentMaxZoom.coerceAtLeast(1.5f)
                                     val newScale = raw.coerceIn(0.5f, maxScale)
+                                    pinchEligible = pinchDismissStillEligible(pinchEligible, newScale)
                                     if (raw > maxScale && !hitZoomLimit && currentHapticsEnabled) {
                                         hitZoomLimit = true
                                         haptics.performHapticFeedback(com.limaraya.raya.ui.components.hapticType(
@@ -1239,12 +1368,20 @@ private fun PhotoPage(
                             }
 
                             if (owner == PhotoGestureOwner.Pinch || owner == PhotoGestureOwner.Info) {
-                                // The last finger after a pinch stays locked
-                                // until all fingers lift: no tap/swipe/pager.
+                                // The last finger after a pinch stays locked.
+                                // An Info swipe also stays owned, but only
+                                // opens when released after a deliberate drag.
                                 if (owner == PhotoGestureOwner.Pinch) {
                                     pair = emptyList()
                                     lastDistance = 0f
                                     pinchPairEnded = true
+                                } else {
+                                    val infoFinger = pressed.singleOrNull()?.takeIf { it.id == down.id }
+                                    if (infoFinger == null) infoEligible = false
+                                    else {
+                                        infoDistance = down.position.y - infoFinger.position.y
+                                        velocityTracker.addPosition(infoFinger.uptimeMillis, infoFinger.position)
+                                    }
                                 }
                                 event.changes.forEach { it.consume() }
                                 continue
@@ -1265,7 +1402,7 @@ private fun PhotoPage(
                                     }
                                     PhotoGestureOwner.Info -> {
                                         currentOnGestureLock(true)
-                                        currentOnSwipeUp()
+                                        infoDistance = -total.y
                                         change.consume()
                                         continue
                                     }
@@ -1295,10 +1432,19 @@ private fun PhotoPage(
                             PhotoGestureOwner.Dismiss -> if (released && currentIsCurrent)
                                 currentOnDismissRelease(velocityTracker.calculateVelocity().y)
                             else currentOnDismissCancel()
+                            PhotoGestureOwner.Info -> {
+                                if (released && currentIsCurrent && infoEligible &&
+                                    shouldCommitVerticalPhotoAction(
+                                        infoDistance, -velocityTracker.calculateVelocity().y,
+                                        64.dp.toPx(), 640.dp.toPx(), 24.dp.toPx(),
+                                    )
+                                ) currentOnSwipeUp()
+                            }
                             PhotoGestureOwner.Pinch -> {
                                 val closed = shouldDismissPinch(scale.floatValue, pinchEligible && currentIsCurrent, released) &&
                                     currentOnPinchDismiss()
-                                if (!closed && scale.floatValue < ZOOM_SNAP_BACK_THRESHOLD) snapBackToFit()
+                                if (released && !closed && scale.floatValue < ZOOM_SNAP_BACK_THRESHOLD)
+                                    snapBackToFit()
                             }
                             PhotoGestureOwner.Pan -> if (released && currentIsCurrent && zoomMotion == MotionMode.Penuh) {
                                 val velocity = velocityTracker.calculateVelocity()
@@ -1314,7 +1460,8 @@ private fun PhotoPage(
                         }
                     } finally {
                         if (!released && owner == PhotoGestureOwner.Dismiss) currentOnDismissCancel()
-                        if (!released && owner == PhotoGestureOwner.Pinch && scale.floatValue < 1f) snapBackToFit()
+                        if (!released && owner == PhotoGestureOwner.Pinch && currentIsCurrent)
+                            animateTransform(startScale, startOffset)
                         currentOnGestureLock(false)
                     }
                 }
@@ -1787,11 +1934,12 @@ private fun VideoPage(
     }
     DisposableEffect(isCurrent, playing, settings.keepScreenOnVideo) {
         val window = activity?.window
-        if (isCurrent && playing && settings.keepScreenOnVideo) {
-            window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
+        val ownsKeepScreen = isCurrent && playing && settings.keepScreenOnVideo
+        if (ownsKeepScreen) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
-            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            // Neighbor pages do not own this flag and cannot clear the
+            // active video's request when a pager composition is recycled.
+            if (ownsKeepScreen) window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
     var wasPlayingBeforePause by remember(item.key) { mutableStateOf(false) }
@@ -1861,13 +2009,85 @@ private fun VideoPage(
         }
     }
 
+    fun nudge(delta: Long) {
+        val active = player ?: return
+        if (durationMs <= 0L) return
+        active.seekTo((active.currentPosition + delta).coerceIn(0L, durationMs))
+        controllerInteraction++
+    }
+    fun togglePlay() {
+        val active = player ?: run {
+            if (!started) {
+                autoPlayConsumed = true
+                started = true
+                controllerInteraction++
+            }
+            return
+        }
+        if (active.playWhenReady && active.playbackState != Player.STATE_ENDED) {
+            active.pause()
+        } else {
+            if (active.playbackState == Player.STATE_ENDED) active.seekTo(0)
+            if (playerError != null) { playerError = null; active.prepare() }
+            active.play()
+        }
+        controllerInteraction++
+    }
+    val videoFocus = remember { FocusRequester() }
+    val keyboardConnected =
+        LocalConfiguration.current.keyboard == android.content.res.Configuration.KEYBOARD_QWERTY
+    val keyboardMode = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    LaunchedEffect(keyboardConnected, keyboardMode, isCurrent, overlayOpen, subtitleMenu, speedMenu, subtitleNotice) {
+        if (keyboardConnected && keyboardMode && isCurrent && !overlayOpen &&
+            !subtitleMenu && !speedMenu && subtitleNotice == null
+        )
+            videoFocus.requestFocus()
+    }
+    val videoKeys = if (keyboardConnected) Modifier.focusRequester(videoFocus).onKeyEvent { event ->
+        if (!isCurrent || overlayOpen || subtitleMenu || speedMenu || subtitleNotice != null ||
+            event.type != KeyEventType.KeyUp || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed
+        ) return@onKeyEvent false
+        when (event.key) {
+            Key.Spacebar, Key.K -> { togglePlay(); true }
+            Key.DirectionLeft, Key.J -> {
+                nudge(-settings.seekStepSeconds * 1000L)
+                true
+            }
+            Key.DirectionRight, Key.L -> {
+                nudge(settings.seekStepSeconds * 1000L)
+                true
+            }
+            Key.F -> { onFullscreen(); true }
+            Key.M -> {
+                player?.let { active ->
+                    volumeOff = !volumeOff
+                    active.volume = if (volumeOff) 0f else 1f
+                    controllerInteraction++
+                }
+                true
+            }
+            else -> false
+        }
+    }.focusable() else Modifier
+    val currentVideoTap by rememberUpdatedState(onTap)
+    var viewportPx by remember { mutableIntStateOf(0) }
+    var bottomControlsPx by remember { mutableIntStateOf(0) }
+    val captionMarginPx = with(LocalDensity.current) { 8.dp.toPx() }
+    val subtitleInset = videoCaptionBottomFraction(
+        viewportPx, bottomControlsPx, captionMarginPx, chromeVisible && !overlayOpen,
+    )
+
     Box(
         Modifier
             .fillMaxSize()
+            .onSizeChanged { viewportPx = it.height }
+            .then(videoKeys)
             .pointerInput(item.key) {
                 detectTapGestures(
-                    onTap = { onTap() },
+                    onTap = { if (currentIsCurrent) currentVideoTap() },
                     onDoubleTap = { tap ->
+                        if (!currentIsCurrent || player == null || durationMs <= 0L)
+                            return@detectTapGestures
                         val stepMs = currentSettings.seekStepSeconds * 1000L
                         val delta = if (tap.x < size.width / 2) -stepMs else stepMs
                         player?.seekTo(
@@ -1955,11 +2175,17 @@ private fun VideoPage(
         // ikut shared-element. Dulu modifier shared menempel di
         // AndroidView/PlayerView: surface tidak bisa morph, hasilnya
         // frame hitam berkedip saat back dari video.
+        // Provider thumbnails are bounded and can be center-cropped by
+        // the provider itself. Keep the presentation box at the video's
+        // known aspect ratio so it no longer stretches/crops to the screen.
+        val posterAspect = if (item.width > 0 && item.height > 0)
+            (item.width.toFloat() / item.height).coerceIn(.1f, 10f) else 16f / 9f
         MediaThumb(
             item = item,
-            modifier = modifier.fillMaxSize(),
+            modifier = modifier.aspectRatio(posterAspect),
             contentDescription = item.name,
             cornerRadius = 0,
+            showDurationBadge = false,
             sizePx = 720,
         )
         if (isCurrent && player != null) {
@@ -1971,7 +2197,7 @@ private fun VideoPage(
                     }
                 },
                 update = { view ->
-                    view.applyVideoPresentation(stageColor.toArgb(), if (chromeVisible) 0.24f else 0.085f)
+                    view.applyVideoPresentation(stageColor.toArgb(), subtitleInset)
                     view.player = player
                 },
                 onRelease = { view -> view.player = null },
@@ -2018,27 +2244,6 @@ private fun VideoPage(
         if (isCurrent && chromeVisible && !overlayOpen) {
             val exo = player
             val stepMs = settings.seekStepSeconds * 1000L
-            fun nudge(delta: Long) {
-                val active = exo ?: return
-                active.seekTo((active.currentPosition + delta).coerceIn(0L, durationMs.coerceAtLeast(0L)))
-                controllerInteraction++
-            }
-            fun togglePlay() {
-                val active = exo ?: run {
-                    autoPlayConsumed = true
-                    started = true
-                    controllerInteraction++
-                    return
-                }
-                if (active.playWhenReady && active.playbackState != Player.STATE_ENDED) {
-                    active.pause()
-                } else {
-                    if (active.playbackState == Player.STATE_ENDED) active.seekTo(0)
-                    if (playerError != null) { playerError = null; active.prepare() }
-                    active.play()
-                }
-                controllerInteraction++
-            }
             val shortViewport = LocalConfiguration.current.screenHeightDp < 380
             val playSize = if (shortViewport) 56.dp else 68.dp
             val navInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
@@ -2071,6 +2276,7 @@ private fun VideoPage(
 
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .onSizeChanged { bottomControlsPx = it.height }
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000), Color(0xEF000000))))
                     .then(if (browseInset > 0.dp) Modifier.padding(bottom = browseInset) else Modifier.windowInsetsPadding(navInsets))
                     .padding(horizontal = if (shortViewport) 18.dp else 12.dp, vertical = 2.dp),

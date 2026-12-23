@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -1425,213 +1426,187 @@ private fun PinGate(
         }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 28.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                RayaIcon(
-                    R.drawable.ic_arrow_back,
-                    t("Back", "Kembali"),
-                )
-            }
-            Spacer(Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(8.dp))
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(16.dp),
-        ) {
-            Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-                RayaIcon(R.drawable.ic_raya_lock_key_light, null, Modifier.size(27.dp), MaterialTheme.colorScheme.primary)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            when {
-                setup && firstPin == null -> t(
-                    "Create a Vault PIN",
-                    "Buat PIN Vault",
-                )
-                setup -> t("Repeat the Vault PIN", "Ulangi PIN Vault")
-                else -> t("Vault locked", "Vault terkunci")
-            },
-            modifier = Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            if (setup) {
-                t(
-                    "Choose a 4–8 digit PIN. Items in the vault are encrypted on this device.",
-                    "Pilih PIN 4–8 angka. Isi Vault dienkripsi di perangkat ini.",
-                )
-            } else {
-                t(
-                    "Enter your PIN to open the vault.",
-                    "Masukkan PIN untuk membuka vault.",
-                )
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(20.dp))
+    BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding()) {
+        val split = maxWidth >= 480.dp && maxHeight < 460.dp
+        val compact = maxHeight < 600.dp
+        val keySize = if (compact) 50.dp else 60.dp
+        val keyGap = if (compact) 6.dp else 12.dp
 
-        // Masked indicators only; do not expose PIN digits as semantics.
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            repeat(8) { index ->
+        val intro: @Composable () -> Unit = {
+            if (!split) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Box(Modifier.size(if (compact) 40.dp else 52.dp), contentAlignment = Alignment.Center) {
+                        RayaIcon(R.drawable.ic_raya_lock_key_light, null,
+                            Modifier.size(if (compact) 22.dp else 26.dp), MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+            Text(
+                when {
+                    setup && firstPin == null -> t("Create a Vault PIN", "Buat PIN Vault")
+                    setup -> t("Repeat the Vault PIN", "Ulangi PIN Vault")
+                    else -> t("Vault locked", "Vault terkunci")
+                },
+                modifier = Modifier.semantics { heading() },
+                style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                when {
+                    setup && firstPin == null -> t(
+                        "Choose a 4–8 digit PIN. Vault items stay encrypted on this device.",
+                        "Pilih PIN 4–8 angka. Isi Vault tetap dienkripsi di perangkat ini.",
+                    )
+                    setup -> t("Enter the same PIN again.", "Masukkan PIN yang sama sekali lagi.")
+                    else -> t("Enter your PIN to open the vault.", "Masukkan PIN untuk membuka vault.")
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            // Visual dots only; never put entered digits in accessibility semantics.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(8) { index ->
+                    Box(Modifier.size(10.dp).clip(CircleShape)
+                        .background(if (index < pin.length) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceVariant)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
+                }
+            }
+            if (checking || error != null || (!setup && lockoutMs > 0L)) {
                 Box(
-                    Modifier
-                        .size(11.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (index < pin.length) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
+                    Modifier.widthIn(max = 360.dp).heightIn(min = 18.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        checking -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        lockoutMs > 0 && !setup -> Text(
+                            t("Locked for now, try again in ", "Terkunci sementara, coba lagi dalam ") +
+                                I18n.count((lockoutMs / 1000).coerceAtLeast(1).toInt(), "second", "seconds", "detik") + ".",
+                            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
                         )
-                        .border(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant,
-                            CircleShape,
-                        ),
-                )
+                        error != null -> Text(error!!, color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(14.dp))
-        Box(
-            Modifier.widthIn(max = 360.dp).heightIn(min = 24.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite },
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                checking -> CircularProgressIndicator(
-                    Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                )
-                lockoutMs > 0 && !setup -> Text(
-                    t(
-                        "Locked for now, try again in ",
-                        "Terkunci sementara, coba lagi dalam ",
-                    ) + I18n.count(
-                        (lockoutMs / 1000).coerceAtLeast(1).toInt(),
-                        "second",
-                        "seconds",
-                        "detik",
-                    ) + ".",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                error != null -> Text(
-                    error!!,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
-        Spacer(Modifier.height(10.dp))
 
-        // Papan angka
-        val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫")
-        keys.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                row.forEach { key ->
-                    Box(
-                        Modifier
-                            .size(66.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(
-                                if (key.isEmpty()) {
-                                    Color.Transparent
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                },
-                            )
-                            .clickable(enabled = key.isNotEmpty() && !checking, role = Role.Button) {
-                                error = null
-                                pin = when (key) {
-                                    "⌫" -> pin.dropLast(1)
-                                    else -> if (pin.length < 8) pin + key else pin
-                                }
-                            }
-                            .semantics {
-                                contentDescription = when (key) {
-                                    "⌫" -> t("Delete digit", "Hapus angka")
-                                    "" -> ""
-                                    else -> t("Digit $key", "Angka $key")
-                                }
+        val controls: @Composable () -> Unit = {
+            Button(
+                onClick = { submit() },
+                enabled = pin.length >= 4 && !checking && (setup || lockoutMs <= 0),
+                modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text(when {
+                    setup && firstPin == null -> t("Continue", "Lanjut")
+                    setup -> t("Save PIN & open vault", "Simpan PIN & buka vault")
+                    else -> t("Open vault", "Buka vault")
+                })
+            }
+            if (!setup && biometricAvailable) {
+                OutlinedButton(
+                    onClick = {
+                        biometricSignal?.cancel()
+                        val signal = android.os.CancellationSignal()
+                        biometricSignal = signal
+                        promptBiometric(
+                            context,
+                            onSuccess = { if (!signal.isCanceled) onUnlocked() },
+                            onError = {
+                                if (!signal.isCanceled) error = t(
+                                    "Biometrics unavailable. Use your PIN.",
+                                    "Biometrik tidak tersedia. Pakai PIN.",
+                                )
                             },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (key.isNotEmpty()) {
-                            Text(key, style = MaterialTheme.typography.headlineSmall)
+                            signal = signal,
+                        )
+                    },
+                    enabled = !checking && lockoutMs <= 0,
+                    modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    RayaIcon(R.drawable.ic_verified_user, null, Modifier.size(20.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text(t("Use biometrics", "Pakai biometrik"))
+                }
+            }
+        }
+
+        val keypad: @Composable () -> Unit = {
+            val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫")
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(keyGap),
+            ) {
+                keys.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(keyGap + 4.dp)) {
+                        row.forEach { key ->
+                            if (key.isEmpty()) {
+                                Spacer(Modifier.size(keySize))
+                            } else Box(
+                                Modifier.size(keySize)
+                                    .clip(RoundedCornerShape(if (compact) 14.dp else 18.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .clickable(enabled = !checking && (setup || lockoutMs <= 0), role = Role.Button) {
+                                        error = null
+                                        pin = when (key) {
+                                            "⌫" -> pin.dropLast(1)
+                                            else -> if (pin.length < 8) pin + key else pin
+                                        }
+                                    }
+                                    .semantics {
+                                        contentDescription = if (key == "⌫") t("Delete digit", "Hapus angka")
+                                            else t("Digit $key", "Angka $key")
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(key, style = MaterialTheme.typography.titleLarge)
+                            }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
         }
 
-        Button(
-            onClick = { submit() },
-            enabled = pin.length >= 4 && !checking && (setup || lockoutMs <= 0),
-            modifier = Modifier
-                .widthIn(max = 360.dp)
-                .fillMaxWidth()
-                .heightIn(min = 52.dp),
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = if (compact) 16.dp else 28.dp, vertical = if (compact) 4.dp else 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
         ) {
-            Text(
-                when {
-                    setup && firstPin == null -> t("Continue", "Lanjut")
-                    setup -> t(
-                        "Save PIN & open vault",
-                        "Simpan PIN & buka vault",
-                    )
-                    else -> t("Open vault", "Buka vault")
-                },
-            )
-        }
-
-        if (!setup && biometricAvailable) {
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = {
-                    biometricSignal?.cancel()
-                    val signal = android.os.CancellationSignal()
-                    biometricSignal = signal
-                    promptBiometric(
-                        context,
-                        onSuccess = { if (!signal.isCanceled) onUnlocked() },
-                        onError = {
-                            if (!signal.isCanceled) error = t(
-                                "Biometrics unavailable. Use your PIN.",
-                                "Biometrik tidak tersedia. Pakai PIN.",
-                            )
-                        },
-                        signal = signal,
-                    )
-                },
-                enabled = !checking && lockoutMs <= 0,
-                modifier = Modifier
-                    .widthIn(max = 360.dp)
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp),
-            ) {
-                RayaIcon(
-                    R.drawable.ic_verified_user,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.size(8.dp))
-                Text(t("Use biometrics", "Pakai biometrik"))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    RayaIcon(R.drawable.ic_arrow_back, t("Back", "Kembali"))
+                }
+                Spacer(Modifier.weight(1f))
+            }
+            if (split) {
+                // Landscape keeps both the protected PIN prompts and all keypad
+                // controls in view. The whole route remains scrollable for large type.
+                Row(
+                    Modifier.widthIn(max = 860.dp).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        intro()
+                        controls()
+                    }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        keypad()
+                    }
+                }
+            } else {
+                intro()
+                keypad()
+                controls()
             }
         }
     }

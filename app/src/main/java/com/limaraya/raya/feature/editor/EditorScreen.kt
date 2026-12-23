@@ -23,8 +23,12 @@ import com.limaraya.raya.data.ImportedLutLimit
 import com.limaraya.raya.data.editorInputColorMatrix
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -48,10 +52,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -60,6 +66,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -69,6 +76,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.rememberModalBottomSheetState
 import com.limaraya.raya.ui.components.RayaDropdownMenu
@@ -82,6 +90,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,9 +119,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -176,6 +189,7 @@ private val EditBorder = Color(0xFF333333)
 private val EditInk = Color(0xFFF5F5F5)
 private val EditMuted = Color(0xFFB2B2B2)
 private val EditBlue = Color(0xFFBACBFF)
+private val LocalEditorHaptics = staticCompositionLocalOf { false }
 
 private sealed interface EditFocus {
     data object Strength : EditFocus
@@ -219,7 +233,9 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
     val editorPrefs by vm.prefs.collectAsState()
     var tab by rememberSaveable(item.key) { mutableStateOf(EditorTab.Preset) }
     var lightCurves by rememberSaveable(item.key) { mutableStateOf(false) }
-    var richColor by rememberSaveable(item.key) { mutableStateOf(false) }
+    var gradeMode by rememberSaveable(item.key) { mutableStateOf(GradeMode.Balance) }
+    var portraitAnchor by rememberSaveable { mutableStateOf(EditorWorkspaceAnchor.Balanced) }
+    var landscapeAnchor by rememberSaveable { mutableStateOf(EditorWorkspaceAnchor.Balanced) }
     var filmEffects by rememberSaveable(item.key) { mutableStateOf(true) }
     var focus by remember(item.key) { mutableStateOf<EditFocus?>(null) }
     var baseline by remember(item.key) { mutableStateOf<EditorState?>(null) }
@@ -500,16 +516,30 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
 
     val lookPreviews = remember(decodedBitmap) { EditorLookPreviews(decodedBitmap) }
 
+    CompositionLocalProvider(LocalEditorHaptics provides editorPrefs.haptics) {
     BoxWithConstraints(Modifier.fillMaxSize().background(EditCanvas).navigationBarsPadding()) {
-        val layout = editorWorkspace(maxWidth.value, maxHeight.value, LocalDensity.current.fontScale)
+        val fontScale = LocalDensity.current.fontScale
+        val baseLayout = editorWorkspace(maxWidth.value, maxHeight.value, fontScale)
+        val activeAnchor = if (baseLayout.sideBySide) landscapeAnchor else portraitAnchor
+        val layout = editorWorkspace(maxWidth.value, maxHeight.value, fontScale, activeAnchor)
+        val workspaceWidth = maxWidth.value
+        val workspaceHeight = maxHeight.value
+        val density = LocalDensity.current.density
+        val canResizeInspector = layout.sideBySide && !layout.shortLandscape && workspaceWidth >= 840f && focus == null
+        val minInspector = editorWorkspace(workspaceWidth, workspaceHeight, fontScale, EditorWorkspaceAnchor.Image).inspectorWidth
+        val maxInspector = editorWorkspace(workspaceWidth, workspaceHeight, fontScale, EditorWorkspaceAnchor.Tools).inspectorWidth
+        var dividerOffset by remember(workspaceWidth, workspaceHeight, activeAnchor) { mutableFloatStateOf(0f) }
+        val shownInspector = if (canResizeInspector)
+            (layout.inspectorWidth - dividerOffset).coerceIn(minInspector, maxInspector)
+            else layout.inspectorWidth
         val controlsHeight = layout.controlsHeight(
-            if (focus != null) 166f else when (tab) {
-                EditorTab.Crop -> 308f
-                EditorTab.Film -> 280f
-                EditorTab.Adjust -> if (lightCurves) 402f else 260f
-                EditorTab.Grade -> if (richColor) 324f else 260f
-                EditorTab.Preset -> 236f
-            },
+            (if (focus != null) 166f else when (tab) {
+                EditorTab.Crop -> 296f
+                EditorTab.Film -> 316f
+                EditorTab.Adjust -> if (lightCurves) 364f else 268f
+                EditorTab.Grade -> 288f
+                EditorTab.Preset -> 264f
+            }) + (fontScale - 1f).coerceAtLeast(0f) * 36f,
         ).dp
         val previewPane: @Composable (Modifier) -> Unit = { pane ->
             Column(pane, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -619,20 +649,21 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                 }
             }
         }
+        val selectTab: (EditorTab) -> Unit = {
+            pickingWhiteBalance = false
+            whiteBalanceHint = null
+            comparing = false
+            holdingOriginal = false
+            tab = it
+        }
         val toolsPane: @Composable (Modifier) -> Unit = { pane ->
-            val panelScroll = androidx.compose.runtime.key(tab, focus) { rememberScrollState() }
+            val panelScroll = androidx.compose.runtime.key(tab, focus, lightCurves, gradeMode, filmEffects) { rememberScrollState() }
             Column(
                 pane.background(EditPanel),
                 verticalArrangement = Arrangement.Bottom,
             ) {
                 if (!layout.sideBySide) HorizontalDivider(color = EditBorder)
-                if (focus == null) EditorDock(tab = tab, onSelect = {
-                    pickingWhiteBalance = false
-                    whiteBalanceHint = null
-                    comparing = false
-                    holdingOriginal = false
-                    tab = it
-                })
+                if (focus == null && !layout.shortLandscape) EditorDock(tab = tab, onSelect = selectTab)
                 Column(
                     Modifier.fillMaxWidth().weight(1f)
                         .verticalScroll(panelScroll),
@@ -676,8 +707,10 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                     state = state.adj,
                                     onPreview = { preview(state.copy(adj = it)) },
                                     onCommit = { commit(state.copy(adj = it)) },
+                                    spacious = layout.spaciousInspector,
                                 ) else AdjustPanel(
                                     adj = state.adj, group = AdjustmentGroup.Detail,
+                                    spacious = layout.spaciousInspector,
                                     onPreview = { preview(state.copy(adj = it)) },
                                     onCommit = { commit(state.copy(adj = it)) },
                                     onPickNeutral = {},
@@ -689,12 +722,14 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                 }
                                 if (lightCurves) GradePanel(
                                     grade = state.adj.colorGrade,
-                                    curvesOnly = true,
+                                    mode = GradeMode.Curves,
+                                    shortLandscape = layout.shortLandscape,
                                     onPreview = { preview(state.copy(adj = state.adj.copy(colorGrade = it))) },
                                     onCommit = { commit(state.copy(adj = state.adj.copy(colorGrade = it))) },
                                 ) else AdjustPanel(
                                     group = AdjustmentGroup.Tone,
                                     adj = state.adj,
+                                    spacious = layout.spaciousInspector,
                                     onPreview = { preview(state.copy(adj = it)) },
                                     onCommit = { commit(state.copy(adj = it)) },
                                     onPickNeutral = {
@@ -705,12 +740,13 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                 )
                             }
                             EditorTab.Grade -> panelState.SaveableStateProvider("grade") {
-                                EditorPanelSwitch(t("Balance", "Keseimbangan"), R.drawable.ic_raya_sliders_horizontal_regular, t("Color grading", "Olah warna"), R.drawable.ic_raya_palette_light, richColor) {
+                                EditorGradeSwitch(gradeMode) {
                                     pickingWhiteBalance = false
-                                    richColor = it
+                                    gradeMode = it
                                 }
-                                if (!richColor) AdjustPanel(
+                                if (gradeMode == GradeMode.Balance) AdjustPanel(
                                     adj = state.adj, group = AdjustmentGroup.Color,
+                                    spacious = layout.spaciousInspector,
                                     onPreview = { preview(state.copy(adj = it)) },
                                     onCommit = { commit(state.copy(adj = it)) },
                                     onPickNeutral = {
@@ -720,6 +756,9 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                     },
                                 ) else GradePanel(
                                     grade = state.adj.colorGrade,
+                                    mode = gradeMode,
+                                    shortLandscape = layout.shortLandscape,
+                                    spacious = layout.spaciousInspector,
                                     onPreview = { preview(state.copy(adj = state.adj.copy(colorGrade = it))) },
                                     onCommit = { commit(state.copy(adj = state.adj.copy(colorGrade = it))) },
                                 )
@@ -732,6 +771,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                     adj = state.adj,
                                     shelf = shelf,
                                     openImported = importOpenOnSelect,
+                                    spacious = layout.spaciousInspector,
                                     onToggleFavorite = { id -> shelf = shelfStore.toggleFavorite(id) },
                                     onStrength = { openFocus(EditFocus.Strength) },
                                     onSelect = { filter, strength ->
@@ -845,6 +885,21 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                 )
                             }
                             RayaDropdownMenuItem(
+                                text = { Text(
+                                    t("Workspace", "Area kerja") + " · " + when (activeAnchor) {
+                                        EditorWorkspaceAnchor.Balanced -> t("Balanced", "Seimbang")
+                                        EditorWorkspaceAnchor.Image -> t("Photo", "Foto")
+                                        EditorWorkspaceAnchor.Tools -> t("Tools", "Alat")
+                                    }
+                                ) },
+                                leadingIcon = { RayaIcon(R.drawable.ic_raya_sliders_horizontal_regular, null) },
+                                onClick = {
+                                    showMore = false
+                                    val next = EditorWorkspaceAnchor.entries[(activeAnchor.ordinal + 1) % EditorWorkspaceAnchor.entries.size]
+                                    if (layout.sideBySide) landscapeAnchor = next else portraitAnchor = next
+                                },
+                            )
+                            RayaDropdownMenuItem(
                                 text = { Text(t("Saved recipes", "Resep tersimpan")) },
                                 leadingIcon = { RayaIcon(R.drawable.ic_raya_notebook_light, null) },
                                 enabled = bitmap != null,
@@ -917,7 +972,16 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                         }
                     }
                     val canSave = bitmap != null && !saving && !closing && focus == null
-                    FilledTonalButton(
+                    val exportLabel = if (saving) t("Saving…", "Menyimpan…") else t("Export", "Ekspor")
+                    if (layout.iconOnlyExport) IconButton(
+                        enabled = canSave,
+                        onClick = { showExport = true },
+                        modifier = Modifier.semantics { contentDescription = exportLabel },
+                    ) {
+                        if (saving) CircularProgressIndicator(Modifier.size(14.dp), color = EditBlue, strokeWidth = 2.dp)
+                        else RayaIcon(R.drawable.ic_raya_copy_light, null, Modifier.size(22.dp),
+                            if (canSave) EditBlue else EditMuted.copy(alpha = .45f))
+                    } else FilledTonalButton(
                         enabled = canSave,
                         contentPadding = PaddingValues(horizontal = 10.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
@@ -940,7 +1004,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                         }
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            if (saving) t("Saving…", "Menyimpan…") else t("Export", "Ekspor"),
+                            exportLabel,
                             maxLines = 1,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -952,9 +1016,45 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                 previewPane(Modifier.weight(1f).fillMaxWidth())
             } else if (layout.sideBySide) {
                 Row(Modifier.weight(1f).fillMaxWidth()) {
-                    previewPane(Modifier.weight(1f).fillMaxHeight())
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(EditBorder))
-                    toolsPane(Modifier.width(layout.inspectorWidth.dp).fillMaxHeight())
+                    if (layout.shortLandscape && focus == null) {
+                        // A horizontal dock below the image leaves the inspector's
+                        // scarce vertical area for adjustments rather than navigation.
+                        Column(Modifier.weight(1f).fillMaxHeight()) {
+                            previewPane(Modifier.weight(1f).fillMaxWidth())
+                            EditorDock(tab = tab, iconOnly = true, onSelect = selectTab)
+                        }
+                    } else previewPane(Modifier.weight(1f).fillMaxHeight())
+                    if (canResizeInspector) {
+                        Box(Modifier.width(48.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                            Box(Modifier.width(1.dp).fillMaxHeight().background(EditBorder))
+                            val drag = rememberDraggableState { delta ->
+                                dividerOffset = (dividerOffset + delta / density).coerceIn(
+                                    layout.inspectorWidth - maxInspector, layout.inspectorWidth - minInspector,
+                                )
+                            }
+                            Box(
+                                Modifier.size(width = 48.dp, height = 72.dp)
+                                    .draggable(
+                                        state = drag, orientation = Orientation.Horizontal,
+                                        onDragStopped = {
+                                            landscapeAnchor = editorInspectorAnchor(workspaceWidth, workspaceHeight, fontScale,
+                                                layout.inspectorWidth - dividerOffset)
+                                            dividerOffset = 0f
+                                        },
+                                    )
+                                    .clickable(role = Role.Button) {
+                                        landscapeAnchor = EditorWorkspaceAnchor.entries[
+                                            (activeAnchor.ordinal + 1) % EditorWorkspaceAnchor.entries.size]
+                                    }
+                                    .semantics { contentDescription = t("Resize editor workspace", "Ubah ukuran area kerja editor") },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(Modifier.size(width = 6.dp, height = 30.dp)
+                                    .clip(RoundedCornerShape(6.dp)).background(EditMuted))
+                            }
+                        }
+                    } else Box(Modifier.width(1.dp).fillMaxHeight().background(EditBorder))
+                    toolsPane(Modifier.width(shownInspector.dp).fillMaxHeight())
                 }
             } else {
                 previewPane(Modifier.weight(1f).fillMaxWidth())
@@ -964,6 +1064,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                 )
             }
         }
+    }
     }
     if (showExport && bitmap != null) EditorExportSheet(
         onDismiss = { showExport = false },
@@ -1063,37 +1164,57 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
 }
 
 @Composable
-private fun EditorDock(tab: EditorTab, onSelect: (EditorTab) -> Unit) {
-    Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 8.dp)) {
-        listOf(
-            Triple(EditorTab.Preset, R.drawable.ic_raya_images_light, t("Presets", "Preset")),
-            Triple(EditorTab.Adjust, R.drawable.ic_raya_sun_regular, t("Light", "Cahaya")),
-            Triple(EditorTab.Grade, R.drawable.ic_raya_palette_light, t("Color", "Warna")),
-            Triple(EditorTab.Film, R.drawable.ic_raya_image_regular, t("Effects", "Efek")),
-            Triple(EditorTab.Crop, R.drawable.ic_raya_crop_regular, t("Crop", "Potong")),
-        ).forEach { (value, icon, label) ->
+private fun EditorDock(tab: EditorTab, iconOnly: Boolean = false, onSelect: (EditorTab) -> Unit) {
+    val tabs = listOf(
+        Triple(EditorTab.Preset, R.drawable.ic_raya_images_light, t("Presets", "Preset")),
+        Triple(EditorTab.Adjust, R.drawable.ic_raya_sun_regular, t("Light", "Cahaya")),
+        Triple(EditorTab.Grade, R.drawable.ic_raya_palette_light, t("Color", "Warna")),
+        Triple(EditorTab.Film, R.drawable.ic_raya_image_regular, t("Effects", "Efek")),
+        Triple(EditorTab.Crop, R.drawable.ic_raya_crop_regular, t("Crop", "Potong")),
+    )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val fontScale = LocalDensity.current.fontScale
+        val fits = if (iconOnly) maxWidth >= 248.dp else maxWidth >= (304 * fontScale.coerceAtLeast(1f)).dp
+        val tile: @Composable (Triple<EditorTab, Int, String>, Modifier) -> Unit = { item, modifier ->
+            val (value, icon, label) = item
             val selected = value == tab
             Column(
-                Modifier.weight(1f).heightIn(min = 52.dp).padding(top = 3.dp)
-                    .semantics { contentDescription = label }
-                    .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(value) }),
+                modifier.heightIn(min = if (iconOnly) 48.dp else 52.dp)
+                    .padding(horizontal = if (fits) 1.dp else 8.dp, vertical = 3.dp)
+                    .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(value) })
+                    .semantics { contentDescription = label },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Box(
-                    Modifier.size(width = 42.dp, height = 27.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    RayaIcon(icon, contentDescription = null, tint = if (selected) EditBlue else EditMuted,
-                        modifier = Modifier.size(22.dp))
-                }
-                Text(
-                    label, style = MaterialTheme.typography.labelSmall, color = if (selected) EditBlue else EditMuted,
-                    modifier = Modifier.clearAndSetSemantics {}, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                RayaIcon(icon, null, Modifier.size(22.dp), if (selected) EditBlue else EditMuted)
+                if (!iconOnly) Text(
+                    label, style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) EditBlue else EditMuted,
+                    modifier = Modifier.clearAndSetSemantics {},
+                    maxLines = 1, softWrap = false,
                 )
                 Box(Modifier.padding(top = 4.dp).height(2.dp).width(16.dp)
                     .background(if (selected) EditBlue else Color.Transparent))
+            }
+        }
+        if (fits) {
+            Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 4.dp)) {
+                tabs.forEach { item -> tile(item, Modifier.weight(1f)) }
+            }
+        } else {
+            // Natural-width labels at 200% text scale instead of splitting or clipping
+            // one word across five fixed-width columns.
+            val strip = rememberLazyListState()
+            LaunchedEffect(tab) {
+                val index = tabs.indexOfFirst { it.first == tab }
+                if (index >= 0 && strip.layoutInfo.visibleItemsInfo.none { it.index == index && it.offset >= 0 &&
+                        it.offset + it.size <= strip.layoutInfo.viewportEndOffset }) {
+                    strip.scrollToItem(index)
+                }
+            }
+            LazyRow(Modifier.fillMaxWidth().selectableGroup(), state = strip,
+                contentPadding = PaddingValues(horizontal = 4.dp)) {
+                items(tabs, key = { it.first.name }) { item -> tile(item, Modifier.widthIn(min = 48.dp)) }
             }
         }
     }
@@ -1121,13 +1242,13 @@ private fun EditorToolIcon(
     glyph: @Composable (Color) -> Unit,
 ) {
     Box(
-        Modifier.height(48.dp).widthIn(min = 48.dp)
+        Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.height(36.dp).widthIn(min = 38.dp).clip(RoundedCornerShape(10.dp))
+            Modifier.heightIn(min = 36.dp).widthIn(min = 38.dp).clip(RoundedCornerShape(10.dp))
                 .background(if (selected) EditBlue.copy(alpha = .16f) else Color.Transparent)
                 .padding(horizontal = if (showLabel) 10.dp else 0.dp),
             horizontalArrangement = Arrangement.Center,
@@ -1137,7 +1258,7 @@ private fun EditorToolIcon(
             if (showLabel) {
                 Spacer(Modifier.width(5.dp))
                 Text(label, style = MaterialTheme.typography.labelMedium,
-                    color = if (selected) EditBlue else EditMuted, maxLines = 1,
+                    color = if (selected) EditBlue else EditMuted, maxLines = 1, softWrap = false,
                     modifier = Modifier.clearAndSetSemantics {})
             }
         }
@@ -1151,7 +1272,7 @@ private fun EditorToolIcon(
 @Composable
 private fun ToolUnderline(label: String, selected: Boolean, modified: Boolean = false, onClick: () -> Unit) {
     Column(
-        Modifier.height(48.dp)
+        Modifier.heightIn(min = 48.dp)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1162,6 +1283,8 @@ private fun ToolUnderline(label: String, selected: Boolean, modified: Boolean = 
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) EditBlue else EditMuted,
+            maxLines = 1,
+            softWrap = false,
         )
         Spacer(Modifier.height(4.dp))
         Box(Modifier.width(14.dp).height(2.dp).background(if (selected) EditBlue else Color.Transparent))
@@ -1384,15 +1507,28 @@ private fun AdjustSlider(
     onCommit: (Float) -> Unit,
     valueText: (Float) -> String = { "${(it * 100).roundToInt()}%" },
     neutral: Float = 0f,
+    displayScale: Float = 100f,
 ) {
     var dragValue by remember { mutableFloatStateOf(value) }
     var dragging by remember { mutableStateOf(false) }
+    var exactInput by remember(label) { mutableStateOf<String?>(null) }
+    val enabledHaptics = LocalEditorHaptics.current
+    val haptics = LocalHapticFeedback.current
     LaunchedEffect(value) { if (!dragging) dragValue = value }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = EditInk,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(valueText(dragValue), style = MaterialTheme.typography.labelMedium, color = EditBlue)
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = EditInk)
+            TextButton(
+                onClick = {
+                    val number = dragValue * displayScale
+                    exactInput = if (number == number.roundToInt().toFloat()) number.roundToInt().toString()
+                        else String.format(java.util.Locale.ROOT, "%.3f", number).trimEnd('0').trimEnd('.')
+                },
+                contentPadding = PaddingValues(horizontal = 4.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = EditBlue),
+                modifier = Modifier.semantics { contentDescription =
+                    t("Set $label precisely", "Atur $label dengan presisi") + " · " + valueText(dragValue) },
+            ) { Text(valueText(dragValue), style = MaterialTheme.typography.labelMedium, color = EditBlue) }
             IconButton(
                 enabled = dragValue != neutral,
                 onClick = { dragging = false; dragValue = neutral; onCommit(neutral) },
@@ -1405,8 +1541,14 @@ private fun AdjustSlider(
             value = dragValue,
             onValueChange = {
                 dragging = true
-                dragValue = it
-                onPreview(it)
+                val snapped = editorNeutralSnap(it, range, neutral)
+                if (enabledHaptics && snapped == neutral && dragValue != neutral) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                if (snapped != dragValue) {
+                    dragValue = snapped
+                    onPreview(snapped)
+                }
             },
             onValueChangeFinished = {
                 dragging = false
@@ -1415,6 +1557,36 @@ private fun AdjustSlider(
             valueRange = range,
             colors = SliderDefaults.colors(thumbColor = EditBlue, activeTrackColor = EditBlue, inactiveTrackColor = EditBorder),
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+        )
+    }
+    exactInput?.let { input ->
+        val valid = editorPrecisionValue(input, displayScale, range)
+        RayaAlertDialog(
+            editor = true,
+            onDismissRequest = { exactInput = null },
+            title = { Text(label) },
+            text = {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { exactInput = it.take(16) },
+                    label = { Text(t("Exact value", "Nilai presisi")) },
+                    supportingText = { Text(valueText(range.start) + " – " + valueText(range.endInclusive)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    isError = input.isNotBlank() && valid == null,
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = valid != null, onClick = {
+                    valid?.let { next ->
+                        dragging = false
+                        dragValue = next
+                        onCommit(next)
+                        exactInput = null
+                    }
+                }) { Text(t("Apply", "Terapkan")) }
+            },
+            dismissButton = { TextButton(onClick = { exactInput = null }) { Text(t("Cancel", "Batal")) } },
         )
     }
 }
@@ -1556,6 +1728,7 @@ private fun FilmPanel(
     state: EditAdjustments,
     onPreview: (EditAdjustments) -> Unit,
     onCommit: (EditAdjustments) -> Unit,
+    spacious: Boolean = false,
 ) {
     var groupName by rememberSaveable { mutableStateOf(FilmGroup.Grain.name) }
     var controlName by rememberSaveable(groupName) { mutableStateOf("") }
@@ -1589,7 +1762,7 @@ private fun FilmPanel(
         return
     }
     val selected = controls.firstOrNull { it.name == controlName } ?: controls.first()
-    if (controls.size > 1 || group == FilmGroup.Leak) {
+    if (!spacious && (controls.size > 1 || group == FilmGroup.Leak)) {
         LazyRow(
             Modifier.fillMaxWidth().selectableGroup(),
             contentPadding = PaddingValues(horizontal = 12.dp),
@@ -1618,16 +1791,27 @@ private fun FilmPanel(
             }
         }
     }
-    androidx.compose.runtime.key(selected) {
-        AdjustSlider(
-            label = selected.label(),
-            value = selected.value(state),
-            range = selected.range,
-            valueText = { "${(it * 100).roundToInt()}%" },
-            neutral = if (selected == FilmControl.GrainSize || selected == FilmControl.GrainRoughness) .5f else 0f,
-            onPreview = { onPreview(selected.change(state, it)) },
-            onCommit = { onCommit(selected.change(state, it)) },
-        )
+    val activeControls = if (spacious) controls else listOf(selected)
+    activeControls.forEach { control ->
+        androidx.compose.runtime.key(control) {
+            AdjustSlider(
+                label = control.label(),
+                value = control.value(state),
+                range = control.range,
+                valueText = { "${(it * 100).roundToInt()}%" },
+                neutral = if (control == FilmControl.GrainSize || control == FilmControl.GrainRoughness) .5f else 0f,
+                onPreview = { onPreview(control.change(state, it)) },
+                onCommit = { onCommit(control.change(state, it)) },
+            )
+        }
+    }
+    if (spacious && group == FilmGroup.Leak) TextButton(onClick = {
+        onCommit(state.copy(lightLeakSide = if (state.lightLeakSide > 0f) -1f else 1f))
+    }, modifier = Modifier.padding(horizontal = 12.dp)) {
+        RayaIcon(R.drawable.ic_raya_flip_horizontal_regular, null, Modifier.size(20.dp), EditBlue)
+        Spacer(Modifier.width(6.dp))
+        Text(if (state.lightLeakSide > 0f) t("Switch light leak to left", "Pindahkan bocor cahaya ke kiri")
+            else t("Switch light leak to right", "Pindahkan bocor cahaya ke kanan"), color = EditBlue)
     }
 }
 
@@ -1735,13 +1919,14 @@ private enum class AdjustmentGroup(val tools: List<AdjustmentTool>) {
 
 @Composable
 private fun EditorPanelSwitch(first: String, firstIcon: Int, second: String, secondIcon: Int, secondSelected: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.Center) {
-        EditorToolIcon(first, !secondSelected, showLabel = true, onClick = { onChange(false) }) { tint ->
-            RayaIcon(firstIcon, null, Modifier.size(20.dp), tint)
-        }
-        EditorToolIcon(second, secondSelected, showLabel = true, onClick = { onChange(true) }) { tint ->
-            RayaIcon(secondIcon, null, Modifier.size(20.dp), tint)
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = 8.dp)) {
+            EditorToolIcon(first, !secondSelected, showLabel = true, onClick = { onChange(false) }) { tint ->
+                RayaIcon(firstIcon, null, Modifier.size(20.dp), tint)
+            }
+            EditorToolIcon(second, secondSelected, showLabel = true, onClick = { onChange(true) }) { tint ->
+                RayaIcon(secondIcon, null, Modifier.size(20.dp), tint)
+            }
         }
     }
 }
@@ -1753,10 +1938,20 @@ private fun AdjustPanel(
     onPreview: (EditAdjustments) -> Unit,
     onCommit: (EditAdjustments) -> Unit,
     onPickNeutral: () -> Unit,
+    spacious: Boolean = false,
 ) {
     var toolName by rememberSaveable(group) { mutableStateOf(group.tools.first().name) }
     val active = group.tools.firstOrNull { it.name == toolName } ?: group.tools.first()
-    LazyRow(
+    if (spacious) {
+        if (group == AdjustmentGroup.Color) TextButton(
+            onClick = onPickNeutral,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        ) {
+            RayaIcon(R.drawable.ic_raya_pipette, null, Modifier.size(20.dp), EditBlue)
+            Spacer(Modifier.width(6.dp))
+            Text(t("White balance picker", "Pipet keseimbangan putih"), color = EditBlue)
+        }
+    } else LazyRow(
         Modifier.fillMaxWidth().selectableGroup(),
         contentPadding = PaddingValues(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -1774,82 +1969,135 @@ private fun AdjustPanel(
             }
         }
     }
-    androidx.compose.runtime.key(active) {
-        AdjustSlider(
-            label = active.label(),
-            value = active.value(adj),
-            range = active.range,
-            valueText = {
-                if (active == AdjustmentTool.Exposure) String.format(java.util.Locale.getDefault(), "%+.2f EV", it)
-                else {
-                    val value = (it * 100).roundToInt()
-                    if (value > 0) "+$value" else value.toString()
-                }
-            },
-            onPreview = { onPreview(active.update(adj, it)) },
-            onCommit = { onCommit(active.update(adj, it)) },
-        )
+    (if (spacious) group.tools else listOf(active)).forEach { tool ->
+        androidx.compose.runtime.key(tool) {
+            AdjustSlider(
+                label = tool.label(),
+                value = tool.value(adj),
+                range = tool.range,
+                displayScale = if (tool == AdjustmentTool.Exposure) 1f else 100f,
+                valueText = {
+                    if (tool == AdjustmentTool.Exposure) String.format(java.util.Locale.getDefault(), "%+.2f EV", it)
+                    else {
+                        val value = (it * 100).roundToInt()
+                        if (value > 0) "+$value" else value.toString()
+                    }
+                },
+                neutral = 0f,
+                onPreview = { onPreview(tool.update(adj, it)) },
+                onCommit = { onCommit(tool.update(adj, it)) },
+            )
+        }
     }
 }
 
-private enum class GradeMode { Split, Hsl, Curves }
+private enum class GradeMode { Balance, Split, Hsl, Curves }
+
+@Composable
+private fun EditorGradeSwitch(mode: GradeMode, onSelect: (GradeMode) -> Unit) {
+    // Balance, split tone and HSL are peer tools. No intermediary "Color grading"
+    // navigation level is required before selecting the actual color tool.
+    val groups = listOf(
+        Triple(GradeMode.Balance, R.drawable.ic_raya_sliders_horizontal_regular, t("Balance", "Keseimbangan")),
+        Triple(GradeMode.Split, R.drawable.ic_raya_light_leak, t("Split tone", "Rona terpisah")),
+        Triple(GradeMode.Hsl, R.drawable.ic_raya_palette_light, "HSL"),
+    )
+    val strip = rememberLazyListState()
+    LaunchedEffect(mode) {
+        val index = groups.indexOfFirst { it.first == mode }
+        if (index >= 0 && strip.layoutInfo.visibleItemsInfo.none { it.index == index && it.offset >= 0 &&
+                it.offset + it.size <= strip.layoutInfo.viewportEndOffset }) {
+            strip.scrollToItem(index)
+        }
+    }
+    LazyRow(Modifier.fillMaxWidth().selectableGroup(), state = strip,
+        contentPadding = PaddingValues(horizontal = 8.dp)) {
+        items(groups, key = { it.first.name }) { (value, icon, label) ->
+            EditorToolIcon(label, mode == value, showLabel = true, onClick = { onSelect(value) }) { tint ->
+                RayaIcon(icon, null, Modifier.size(18.dp), tint)
+            }
+        }
+    }
+}
 
 @Composable
 private fun GradePanel(
     grade: ColorGrade,
-    curvesOnly: Boolean = false,
+    mode: GradeMode,
     onPreview: (ColorGrade) -> Unit,
     onCommit: (ColorGrade) -> Unit,
+    shortLandscape: Boolean = false,
+    spacious: Boolean = false,
 ) {
-    var modeIndex by rememberSaveable { mutableStateOf(0) }
-    val mode = if (curvesOnly) GradeMode.Curves else GradeMode.entries[modeIndex.coerceIn(0, 1)]
+    if (mode == GradeMode.Balance) return
     var targetIndex by rememberSaveable(mode) { mutableStateOf(0) }
-    var field by rememberSaveable(mode) { mutableStateOf(0) }
+    var selectedField by rememberSaveable(mode) { mutableStateOf(0) }
+    var fieldMenu by remember { mutableStateOf(false) }
     val targetLabels = when (mode) {
         GradeMode.Split -> listOf(t("Shadows", "Bayangan"), t("Midtones", "Tengah"), t("Highlights", "Sorotan"))
         GradeMode.Hsl -> listOf(t("Red", "Merah"), t("Yellow", "Kuning"), t("Green", "Hijau"),
             "Cyan", t("Blue", "Biru"), "Magenta")
         GradeMode.Curves -> listOf("RGB", "R", "G", "B")
+        GradeMode.Balance -> emptyList()
     }
     val target = targetIndex.coerceIn(targetLabels.indices)
     val fields = when (mode) {
         GradeMode.Split -> listOf(t("Amount", "Intensitas"), t("Hue", "Rona"))
         GradeMode.Hsl -> listOf(t("Hue", "Rona"), t("Saturation", "Saturasi"), t("Lightness", "Terang"))
-        GradeMode.Curves -> listOf("0", "64", "128", "192", "255")
+        else -> emptyList()
     }
-    if (!curvesOnly) LazyRow(
-        Modifier.fillMaxWidth().selectableGroup(),
-        contentPadding = PaddingValues(horizontal = 12.dp),
-    ) {
-        items(listOf(t("Split tone", "Rona terpisah"), "HSL"), key = { it }) { label ->
-            val index = if (label == "HSL") 1 else 0
-            EditorToolIcon(label, modeIndex == index, showLabel = true, onClick = { modeIndex = index }) { tint ->
-                RayaIcon(if (index == 0) R.drawable.ic_raya_light_leak else R.drawable.ic_raya_palette_light,
-                    null, Modifier.size(20.dp), tint)
-            }
+    val field = if (fields.isEmpty()) 0 else selectedField.coerceIn(fields.indices)
+    val targetStrip = rememberLazyListState()
+    LaunchedEffect(mode, target) {
+        if (targetStrip.layoutInfo.visibleItemsInfo.none { it.index == target && it.offset >= 0 &&
+                it.offset + it.size <= targetStrip.layoutInfo.viewportEndOffset }) {
+            targetStrip.scrollToItem(target)
         }
     }
-    LazyRow(
-        Modifier.fillMaxWidth().selectableGroup(),
-        contentPadding = PaddingValues(horizontal = 12.dp),
-    ) {
-        items(targetLabels, key = { it }) { label ->
-            val index = targetLabels.indexOf(label)
-            if (mode == GradeMode.Hsl) {
-                val swatch = listOf(0xFFEF7474, 0xFFF2D15E, 0xFF7BC488, 0xFF63C7C8, 0xFF7B9BEF, 0xFFD889CC)[index]
-                EditorToolIcon(label, index == target, onClick = { targetIndex = index }) {
-                    Box(Modifier.size(17.dp).clip(CircleShape).background(Color(swatch)))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        LazyRow(
+            Modifier.weight(1f).selectableGroup(), state = targetStrip,
+            contentPadding = PaddingValues(horizontal = 4.dp),
+        ) {
+            items(targetLabels, key = { it }) { label ->
+                val index = targetLabels.indexOf(label)
+                if (mode == GradeMode.Hsl) {
+                    val swatch = listOf(0xFFEF7474, 0xFFF2D15E, 0xFF7BC488, 0xFF63C7C8, 0xFF7B9BEF, 0xFFD889CC)[index]
+                    EditorToolIcon(label, index == target, onClick = { targetIndex = index }) {
+                        Box(Modifier.size(17.dp).clip(CircleShape).background(Color(swatch)))
+                    }
+                } else if (mode == GradeMode.Split) {
+                    val icon = when (index) {
+                        0 -> AdjustmentTool.Shadows
+                        1 -> AdjustmentTool.Contrast
+                        else -> AdjustmentTool.Highlights
+                    }
+                    EditorToolIcon(label, index == target, onClick = { targetIndex = index }) { tint ->
+                        AdjustmentGlyph(icon, tint)
+                    }
+                } else ToolUnderline(label, selected = index == target) { targetIndex = index }
+            }
+        }
+        // On compact windows, combine channel and parameter selection on one
+        // rail so the actual adjustment is immediately below it.
+        if (!spacious && mode != GradeMode.Curves) Box {
+            TextButton(
+                onClick = { fieldMenu = true },
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.widthIn(max = 128.dp).heightIn(min = 48.dp)
+                    .semantics { contentDescription = t("Color parameter", "Parameter warna") + ": " + fields[field] },
+                colors = ButtonDefaults.textButtonColors(contentColor = EditBlue),
+            ) {
+                Text(fields[field], style = MaterialTheme.typography.labelMedium, maxLines = 2)
+            }
+            RayaDropdownMenu(expanded = fieldMenu, onDismissRequest = { fieldMenu = false }) {
+                fields.forEachIndexed { index, label ->
+                    RayaDropdownMenuItem(
+                        text = { Text(label) },
+                        onClick = { selectedField = index; fieldMenu = false },
+                    )
                 }
-            } else if (mode == GradeMode.Split) {
-                val icon = when (index) {
-                    0 -> AdjustmentTool.Shadows
-                    1 -> AdjustmentTool.Contrast
-                    else -> AdjustmentTool.Highlights
-                }
-                EditorToolIcon(label, index == target, onClick = { targetIndex = index }) { tint ->
-                    AdjustmentGlyph(icon, tint)
-                }
-            } else ToolUnderline(label, selected = index == target) { targetIndex = index }
+            }
         }
     }
     if (mode == GradeMode.Curves) {
@@ -1861,72 +2109,55 @@ private fun GradePanel(
             else -> grade.copy(blue = value)
         }
         androidx.compose.runtime.key(target) {
-            PointCurvePanel(curve, target, { onPreview(update(it)) }, { onCommit(update(it)) })
+            PointCurvePanel(curve, target, { onPreview(update(it)) }, { onCommit(update(it)) }, shortLandscape)
         }
         return
-    }
-    LazyRow(
-        Modifier.fillMaxWidth().selectableGroup(),
-        contentPadding = PaddingValues(horizontal = 12.dp),
-    ) {
-        items(fields, key = { it }) { label ->
-            val index = fields.indexOf(label)
-            val icon = when {
-                mode == GradeMode.Split && index == 0 -> null
-                mode == GradeMode.Split || index == 0 -> AdjustmentTool.Tint
-                index == 1 -> AdjustmentTool.Color
-                else -> AdjustmentTool.Light
-            }
-            EditorToolIcon(label, index == field, onClick = { field = index }) { tint ->
-                if (icon != null) AdjustmentGlyph(icon, tint)
-                else RayaIcon(R.drawable.ic_raya_sliders_horizontal_regular, null, Modifier.size(20.dp), tint)
-            }
-        }
     }
     val wheel = when (target) { 0 -> grade.shadows; 1 -> grade.midtones; else -> grade.highlights }
     val band = GradeBand.entries[target.coerceIn(0, GradeBand.entries.lastIndex)]
     val bandGrade = grade.band(band)
-    val value = when (mode) {
-        GradeMode.Split -> if (field == 0) wheel.amount else wheel.hue
-        GradeMode.Hsl -> when (field) { 0 -> bandGrade.hueShift; 1 -> bandGrade.saturation; else -> bandGrade.lightness }
-        GradeMode.Curves -> 0f
-    }
-    val range = when (mode) {
-        GradeMode.Split -> if (field == 0) 0f..1f else 0f..359f
-        GradeMode.Hsl -> if (field == 0) -180f..180f else -1f..1f
-        GradeMode.Curves -> 0f..1f
-    }
-    fun update(value: Float): ColorGrade = when (mode) {
+    fun update(parameter: Int, value: Float): ColorGrade = when (mode) {
         GradeMode.Split -> {
-            val updated = if (field == 0) wheel.copy(amount = value) else wheel.copy(hue = value)
+            val updated = if (parameter == 0) wheel.copy(amount = value) else wheel.copy(hue = value)
             when (target) {
                 0 -> grade.copy(shadows = updated)
                 1 -> grade.copy(midtones = updated)
                 else -> grade.copy(highlights = updated)
             }
         }
-        GradeMode.Hsl -> grade.withBand(band, when (field) {
+        GradeMode.Hsl -> grade.withBand(band, when (parameter) {
             0 -> bandGrade.copy(hueShift = value)
             1 -> bandGrade.copy(saturation = value)
             else -> bandGrade.copy(lightness = value)
         })
-        GradeMode.Curves -> grade
+        else -> grade
     }
-    androidx.compose.runtime.key(mode, target, field) {
-        AdjustSlider(
-            label = "${targetLabels[target]} · ${fields[field]}",
-            value = value,
-            range = range,
-            valueText = {
-                when {
-                    mode == GradeMode.Split && field == 1 || mode == GradeMode.Hsl && field == 0 -> "${it.roundToInt()}°"
-                    else -> "${(it * 100).roundToInt()}%"
-                }
-            },
-            neutral = 0f,
-            onPreview = { onPreview(update(it)) },
-            onCommit = { onCommit(update(it)) },
-        )
+    (if (spacious) fields.indices.toList() else listOf(field)).forEach { parameter ->
+        val value = when (mode) {
+            GradeMode.Split -> if (parameter == 0) wheel.amount else wheel.hue
+            GradeMode.Hsl -> when (parameter) {
+                0 -> bandGrade.hueShift; 1 -> bandGrade.saturation; else -> bandGrade.lightness
+            }
+            else -> 0f
+        }
+        val range = when (mode) {
+            GradeMode.Split -> if (parameter == 0) 0f..1f else 0f..359f
+            GradeMode.Hsl -> if (parameter == 0) -180f..180f else -1f..1f
+            else -> 0f..1f
+        }
+        val degrees = mode == GradeMode.Split && parameter == 1 || mode == GradeMode.Hsl && parameter == 0
+        androidx.compose.runtime.key(mode, target, parameter) {
+            AdjustSlider(
+                label = "${targetLabels[target]} · ${fields[parameter]}",
+                value = value,
+                range = range,
+                displayScale = if (degrees) 1f else 100f,
+                valueText = { if (degrees) "${it.roundToInt()}°" else "${(it * 100).roundToInt()}%" },
+                neutral = 0f,
+                onPreview = { onPreview(update(parameter, it)) },
+                onCommit = { onCommit(update(parameter, it)) },
+            )
+        }
     }
 }
 
@@ -1936,6 +2167,7 @@ private fun PointCurvePanel(
     channel: Int,
     onPreview: (GradeCurve) -> Unit,
     onCommit: (GradeCurve) -> Unit,
+    shortLandscape: Boolean = false,
 ) {
     var selected by rememberSaveable { mutableStateOf(0) }
     val latestCurve by rememberUpdatedState(curve)
@@ -1950,7 +2182,7 @@ private fun PointCurvePanel(
         else -> EditBlue
     }
     val point = points.firstOrNull { it.input == selected } ?: points.first()
-    Canvas(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(126.dp)
+    Canvas(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(if (shortLandscape) 88.dp else 140.dp)
         .background(EditPanel, RoundedCornerShape(8.dp))
         .semantics { contentDescription = t("Tone curve; use point controls below", "Kurva nada; kontrol titik ada di bawah") }
         .pointerInput(channel) {
@@ -2054,6 +2286,7 @@ private fun PointCurvePanel(
         AdjustSlider(
             label = t("Point output", "Keluaran titik"),
             value = point.output.toFloat(), range = 0f..255f,
+            displayScale = 1f,
             valueText = { it.roundToInt().toString() }, neutral = point.input.toFloat(),
             onPreview = { onPreview(curve.withPoint(point.input, it.roundToInt())) },
             onCommit = { onCommit(curve.withPoint(point.input, it.roundToInt())) },
@@ -2163,6 +2396,7 @@ private fun FiltersPanel(
     onToggleFavorite: (String) -> Unit,
     onStrength: () -> Unit,
     onSelect: (FilmFilter?, Float) -> Unit,
+    spacious: Boolean = false,
 ) {
     val imports by ImportedLuts.filters.collectAsState()
     val primary = remember(smartEditorSuggestions, imports.isNotEmpty()) {
@@ -2188,32 +2422,28 @@ private fun FiltersPanel(
         filtersForShelf(family, shelf, suggested.orEmpty().map(SmartLookRecommendation::filterId))
     }
     val brandSelected = family != PRESET_ALL && family !in primary
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        // Keep the full catalog one tap away, even while the small secondary rail scrolls.
-        Row(Modifier.selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
-            ToolUnderline(t("All", "Semua"), selected = family == PRESET_ALL) { savedFamily = PRESET_ALL }
+    val shelfStrip = rememberLazyListState()
+    val visibleShelves = listOf(PRESET_ALL) + primary
+    LaunchedEffect(family, visibleShelves) {
+        val index = visibleShelves.indexOf(family)
+        if (index >= 0 && shelfStrip.layoutInfo.visibleItemsInfo.none { it.index == index && it.offset >= 0 &&
+                it.offset + it.size <= shelfStrip.layoutInfo.viewportEndOffset }) {
+            shelfStrip.scrollToItem(index)
         }
-        LazyRow(Modifier.weight(1f).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
-            items(primary, key = { it }) { shelfId ->
-                ToolUnderline(presetFamilyLabel(shelfId), selected = family == shelfId) { savedFamily = shelfId }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        LazyRow(Modifier.weight(1f).selectableGroup(), state = shelfStrip,
+            verticalAlignment = Alignment.CenterVertically) {
+            items(visibleShelves, key = { it }) { shelfId ->
+                ToolUnderline(if (shelfId == PRESET_ALL) t("All", "Semua") else presetFamilyLabel(shelfId),
+                    selected = family == shelfId) { savedFamily = shelfId }
             }
         }
-        TextButton(
-            onClick = { familyMenu = true },
-            modifier = Modifier.heightIn(min = 48.dp).widthIn(max = 112.dp)
-                .semantics { contentDescription = t("Browse and search presets", "Jelajahi dan cari preset") },
-            contentPadding = PaddingValues(horizontal = 6.dp),
-            colors = ButtonDefaults.textButtonColors(contentColor = if (brandSelected) EditBlue else EditInk),
-        ) {
-            Text(
-                if (brandSelected) presetFamilyLabel(family) else t("Browse", "Jelajahi"),
-                modifier = Modifier.weight(1f, fill = false),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelMedium,
-            )
-            Spacer(Modifier.width(4.dp))
-            RayaIcon(R.drawable.ic_raya_magnifying_glass_light, null, Modifier.size(17.dp),
+        // A fixed-width icon leaves the complete secondary rail scrollable at
+        // every text scale. Its semantic name remains the catalog action.
+        IconButton(onClick = { familyMenu = true }) {
+            RayaIcon(R.drawable.ic_raya_magnifying_glass_light,
+                t("Browse and search presets", "Jelajahi dan cari preset"), Modifier.size(21.dp),
                 if (brandSelected) EditBlue else EditInk)
         }
     }
@@ -2236,44 +2466,74 @@ private fun FiltersPanel(
         )
     }
     androidx.compose.runtime.key(family) {
-        val strip = rememberLazyListState()
-        LaunchedEffect(targetPreset, prints) {
-            val target = targetPreset ?: return@LaunchedEffect
-            val index = prints.indexOfFirst { it.id == target }
-            if (index >= 0) strip.scrollToItem(index)
-            targetPreset = null
-        }
-        Row(
-            Modifier.fillMaxWidth().selectableGroup().padding(start = 12.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            FilterThumb(bitmap, lookPreviews, null, adj.filterId == null, "00") { onSelect(null, 1f) }
-            if (prints.isEmpty()) {
-                Text(
-                    when (family) {
-                        PRESET_FAVORITES -> t("No favorite filters", "Belum ada filter favorit")
-                        PRESET_RECENT -> t("No filters used yet", "Belum ada filter dipakai")
-                        PRESET_IMPORTED -> t("No imported LUTs", "Belum ada LUT impor")
-                        PRESET_SUGGESTED -> if (suggested == null) t("Reading photo…", "Membaca foto…")
-                            else t("The original works best.", "Foto asli lebih cocok.")
-                        else -> t("No filters", "Tidak ada filter")
-                    },
-                    Modifier.align(Alignment.CenterVertically).padding(horizontal = 8.dp),
-                    color = EditMuted,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            } else {
-                LazyRow(
-                    Modifier.weight(1f),
-                    state = strip,
-                    contentPadding = PaddingValues(end = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    items(prints, key = { it.id }) { filter ->
-                        val selected = adj.filterId == filter.id
-                        val strength = if (family == PRESET_SUGGESTED) recommendation[filter.id]?.strength ?: 1f else 1f
-                        FilterThumb(bitmap, lookPreviews, filter, selected, FilmFilters.displayCode(filter.id),
-                            if (selected) adj.filterIntensity else strength) { onSelect(filter, strength) }
+        if (spacious && prints.isNotEmpty()) {
+            val grid = rememberLazyGridState()
+            LaunchedEffect(targetPreset, prints) {
+                val target = targetPreset ?: return@LaunchedEffect
+                val index = prints.indexOfFirst { it.id == target }
+                if (index >= 0) grid.scrollToItem(index + 1)
+                targetPreset = null
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(92.dp),
+                state = grid,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item("original") {
+                    FilterThumb(bitmap, lookPreviews, null, adj.filterId == null, "00",
+                        referenceLabel = t("Original", "Asli"), gridTile = true) { onSelect(null, 1f) }
+                }
+                gridItems(prints, key = { it.id }) { filter ->
+                    val selected = adj.filterId == filter.id
+                    val strength = if (family == PRESET_SUGGESTED) recommendation[filter.id]?.strength ?: 1f else 1f
+                    FilterThumb(bitmap, lookPreviews, filter, selected, FilmFilters.displayCode(filter.id),
+                        if (selected) adj.filterIntensity else strength,
+                        referenceLabel = presetReferenceLabel(filter), gridTile = true) { onSelect(filter, strength) }
+                }
+            }
+        } else {
+            val strip = rememberLazyListState()
+            LaunchedEffect(targetPreset, prints) {
+                val target = targetPreset ?: return@LaunchedEffect
+                val index = prints.indexOfFirst { it.id == target }
+                if (index >= 0) strip.scrollToItem(index)
+                targetPreset = null
+            }
+            Row(
+                Modifier.fillMaxWidth().selectableGroup().padding(start = 12.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                FilterThumb(bitmap, lookPreviews, null, adj.filterId == null, "00") { onSelect(null, 1f) }
+                if (prints.isEmpty()) {
+                    Text(
+                        when (family) {
+                            PRESET_FAVORITES -> t("No favorite filters", "Belum ada filter favorit")
+                            PRESET_RECENT -> t("No filters used yet", "Belum ada filter dipakai")
+                            PRESET_IMPORTED -> t("No imported LUTs", "Belum ada LUT impor")
+                            PRESET_SUGGESTED -> if (suggested == null) t("Reading photo…", "Membaca foto…")
+                                else t("The original works best.", "Foto asli lebih cocok.")
+                            else -> t("No filters", "Tidak ada filter")
+                        },
+                        Modifier.align(Alignment.CenterVertically).padding(horizontal = 8.dp),
+                        color = EditMuted,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                } else {
+                    LazyRow(
+                        Modifier.weight(1f),
+                        state = strip,
+                        contentPadding = PaddingValues(end = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        items(prints, key = { it.id }) { filter ->
+                            val selected = adj.filterId == filter.id
+                            val strength = if (family == PRESET_SUGGESTED) recommendation[filter.id]?.strength ?: 1f else 1f
+                            FilterThumb(bitmap, lookPreviews, filter, selected, FilmFilters.displayCode(filter.id),
+                                if (selected) adj.filterIntensity else strength) { onSelect(filter, strength) }
+                        }
                     }
                 }
             }
@@ -2346,34 +2606,21 @@ private fun PresetFamilySheet(
         if (needle.isNotEmpty()) searchPresetCatalog(needle, ::presetFamilyLabel)
         else filtersForShelf(browsing, PresetShelf(), emptyList())
     }
-    val listHeight = (LocalConfiguration.current.screenHeightDp * .53f).coerceIn(145f, 560f).dp
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = EditPanel,
-        contentColor = EditInk,
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(t("Camera Lab", "Lab Kamera"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Medium)
-            IconButton(onClick = onDismiss) {
-                RayaIcon(R.drawable.ic_raya_x_regular, t("Close presets", "Tutup preset"),
-                    Modifier.size(20.dp), EditMuted)
-            }
-        }
+    val config = LocalConfiguration.current
+    val compact = config.screenHeightDp < 420 && config.screenWidthDp >= 500
+    val fontScale = LocalDensity.current.fontScale
+    val listHeight = (config.screenHeightDp * if (compact) .76f else .61f).coerceIn(145f, 560f).dp
+    val search: @Composable (Modifier) -> Unit = { modifier ->
         TextField(
             value = query,
             onValueChange = { query = it.take(60) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            modifier = modifier,
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
             leadingIcon = {
                 RayaIcon(R.drawable.ic_raya_magnifying_glass_light, null, Modifier.size(19.dp), EditMuted)
             },
-            placeholder = { Text(t("Code, brand, or model", "Kode, merek, atau model"), maxLines = 1) },
+            placeholder = { Text(t("Code, brand, or model", "Kode, merek, atau model"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingIcon = if (query.isNotEmpty()) {
                 {
                     if (matchedBrand != null) {
@@ -2396,46 +2643,89 @@ private fun PresetFamilySheet(
                 focusedPlaceholderColor = EditMuted, unfocusedPlaceholderColor = EditMuted,
             ),
         )
-        if (needle.isEmpty()) LazyRow(
-            modifier = Modifier.fillMaxWidth().selectableGroup(),
-            state = categoryStrip,
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            items(groups, key = { it }) { group ->
-                FilterChip(
-                    selected = browsing == group,
-                    onClick = { browsing = group },
-                    border = null,
-                    shape = RoundedCornerShape(18.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = EditCanvas, labelColor = EditMuted,
-                        selectedContainerColor = EditBlue.copy(alpha = .19f), selectedLabelColor = EditInk,
-                    ),
-                    label = { Text(if (group == PRESET_ALL) t("All", "Semua") else presetFamilyLabel(group)) },
-                )
-            }
+    }
+    val closeButton: @Composable () -> Unit = {
+        IconButton(onClick = onDismiss) {
+            RayaIcon(R.drawable.ic_raya_x_regular, t("Close presets", "Tutup preset"),
+                Modifier.size(20.dp), EditMuted)
         }
-        if (results.isEmpty()) {
-            Text(
-                if (needle.isEmpty() && browsing == PRESET_IMPORTED)
-                    t("Import a .cube file from the editor menu.", "Impor file .cube lewat menu editor.")
-                else t("No matching presets", "Preset tidak ditemukan"),
-                Modifier.padding(20.dp), color = EditMuted,
-            )
-        } else androidx.compose.runtime.key(needle, browsing) {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(88.dp),
-                modifier = Modifier.fillMaxWidth().heightIn(max = listHeight),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                gridItems(results, key = { it.id }) { filter ->
-                    val selected = filter.id == currentFilterId
-                    FilterThumb(bitmap, lookPreviews, filter, selected, FilmFilters.displayCode(filter.id),
-                        strength = if (selected) currentStrength else 1f,
-                        referenceLabel = presetReferenceLabel(filter), gridTile = true) { onFilter(filter) }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetMaxWidth = if (compact) 640.dp else 680.dp,
+        containerColor = EditPanel,
+        contentColor = EditInk,
+        dragHandle = if (compact) null else ({ BottomSheetDefaults.DragHandle() }),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().heightIn(max = minOf(maxHeight, config.screenHeightDp.dp))) {
+                if (compact && fontScale < 1.5f) {
+                    // The old title/search/category stack consumed nearly the entire
+                    // 320dp landscape window. Keep the title and search on one line.
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(t("Camera Lab", "Lab Kamera"), color = EditInk,
+                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        search(Modifier.weight(1f))
+                        closeButton()
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(t("Camera Lab", "Lab Kamera"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                            color = EditInk, fontWeight = FontWeight.Medium)
+                        closeButton()
+                    }
+                    search(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+                }
+                if (needle.isEmpty()) LazyRow(
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    state = categoryStrip,
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(groups, key = { it }) { group ->
+                        FilterChip(
+                            selected = browsing == group,
+                            onClick = { browsing = group },
+                            border = null,
+                            shape = RoundedCornerShape(18.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = EditCanvas, labelColor = EditMuted,
+                                selectedContainerColor = EditBlue.copy(alpha = .19f), selectedLabelColor = EditInk,
+                            ),
+                            label = { Text(if (group == PRESET_ALL) t("All", "Semua") else presetFamilyLabel(group)) },
+                        )
+                    }
+                }
+                if (results.isEmpty()) {
+                    Text(
+                        if (needle.isEmpty() && browsing == PRESET_IMPORTED)
+                            t("Import a .cube file from the editor menu.", "Impor file .cube lewat menu editor.")
+                        else t("No matching presets", "Preset tidak ditemukan"),
+                        Modifier.padding(20.dp), color = EditMuted,
+                    )
+                } else androidx.compose.runtime.key(needle, browsing) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive((88f * fontScale.coerceIn(1f, 1.8f)).dp),
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = listHeight),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        gridItems(results, key = { it.id }) { filter ->
+                            val selected = filter.id == currentFilterId
+                            FilterThumb(bitmap, lookPreviews, filter, selected, FilmFilters.displayCode(filter.id),
+                                strength = if (selected) currentStrength else 1f,
+                                referenceLabel = presetReferenceLabel(filter), gridTile = true) { onFilter(filter) }
+                        }
+                    }
                 }
             }
         }
@@ -2498,6 +2788,8 @@ private fun FilterThumb(
         if (selected && !gridTile) t("$label, tap again for strength", "$label, ketuk lagi untuk intensitas") else label
     }
     val size = if (gridTile) 128 else 80
+    val fontScale = LocalDensity.current.fontScale
+    val tileWidth = maxOf(50f, (code.length.coerceAtLeast(5) * 7f + 12f) * fontScale.coerceAtLeast(1f)).dp
     val frame = androidx.compose.runtime.key(lookPreviews, bitmap, filter?.id, strength, size) {
         val cached = remember { lookPreviews.cachedTile(filter, strength, size) }
         produceState(cached) {
@@ -2512,7 +2804,7 @@ private fun FilterThumb(
     }
     val previewImage = remember(frame) { frame?.asImageBitmap() }
     Column(
-        modifier = (if (gridTile) Modifier.fillMaxWidth() else Modifier.width(50.dp)).clip(edge)
+        modifier = (if (gridTile) Modifier.fillMaxWidth() else Modifier.width(tileWidth)).clip(edge)
             .background(EditCanvas)
             .then(if (selected) Modifier.border(1.dp, EditBlue, edge) else Modifier)
             .semantics { contentDescription = description }
@@ -2536,7 +2828,7 @@ private fun FilterThumb(
         ) {
             Text(code, modifier = Modifier.clearAndSetSemantics { },
                 style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
-                color = if (selected) EditBlue else EditInk, maxLines = 1)
+                color = if (selected) EditBlue else EditInk, maxLines = 1, softWrap = false)
             // Reserve the same scalable two-line caption slot even when a tile has only a code.
             if (gridTile) Text(referenceLabel.orEmpty(),
                 modifier = Modifier.clearAndSetSemantics { },
@@ -2581,11 +2873,25 @@ private fun CropPanel(
             }
         }
     }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+        .padding(horizontal = 8.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+        listOf("angle" to t("Straighten", "Luruskan"),
+            "h" to t("Horizontal perspective", "Perspektif mendatar"),
+            "v" to t("Vertical perspective", "Perspektif tegak")).forEach { (tool, label) ->
+            val selected = geometryTool == tool
+            Box(
+                Modifier.size(48.dp).semantics { contentDescription = label }
+                    .selectable(selected, role = Role.Tab, onClick = { geometryTool = tool }),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(width = 42.dp, height = 32.dp).clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) EditBlue.copy(alpha = .15f) else Color.Transparent),
+                    contentAlignment = Alignment.Center) {
+                    CropGeometryGlyph(tool, if (selected) EditBlue else EditInk)
+                }
+            }
+        }
+        Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(24.dp).background(EditBorder))
         IconButton(onClick = {
             val rotated = (state.rotationQuarters + 1) % 4
             onCommit(
@@ -2635,24 +2941,6 @@ private fun CropPanel(
             RayaIcon(R.drawable.ic_raya_arrow_counter_clockwise_regular, t("Reset crop", "Atur ulang potongan"), tint = if (adjusted) EditInk else EditMuted.copy(alpha = 0.45f))
         }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).selectableGroup()) {
-        listOf("angle" to t("Straighten", "Luruskan"),
-            "h" to t("Horizontal perspective", "Perspektif mendatar"),
-            "v" to t("Vertical perspective", "Perspektif tegak")).forEach { (tool, label) ->
-            val selected = geometryTool == tool
-            Box(
-                Modifier.weight(1f).height(48.dp).semantics { contentDescription = label }
-                    .selectable(selected, role = Role.Tab, onClick = { geometryTool = tool }),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(width = 42.dp, height = 32.dp).clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) EditBlue.copy(alpha = .15f) else Color.Transparent),
-                    contentAlignment = Alignment.Center) {
-                    CropGeometryGlyph(tool, if (selected) EditBlue else EditInk)
-                }
-            }
-        }
-    }
     when (geometryTool) {
         "h" -> AdjustSlider(t("Horizontal perspective", "Perspektif mendatar"), state.horizontalPerspective, -1f..1f,
             onPreview = { onPreview(state.copy(horizontalPerspective = it)) },
@@ -2661,6 +2949,7 @@ private fun CropPanel(
             onPreview = { onPreview(state.copy(verticalPerspective = it)) },
             onCommit = { onCommit(state.copy(verticalPerspective = it)) })
         else -> AdjustSlider(t("Straighten", "Luruskan"), state.straightenDeg / 15f, -1f..1f,
+            displayScale = 15f,
             valueText = { "${(it * 15f).roundToInt()}°" },
             onPreview = { onPreview(state.copy(straightenDeg = it * 15f)) },
             onCommit = { onCommit(state.copy(straightenDeg = it * 15f)) })

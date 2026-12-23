@@ -27,6 +27,13 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- 🫧 Pilih tampilan bilah navigasi: Otomatis, Liquid Glass, atau Solid.
+- 🎨 Editor lebih lega di HP kecil, landscape dan tablet, dengan kontrol warna yang lebih mudah dijangkau dan tombol simpan terlihat.
+- 📷 Detail foto lebih ringkas: info berkas, tag, cerita, dan audio tanpa formulir panjang.
+- 🖼️ Album, koleksi, pencarian, Kenangan dan alat-alat lebih rapi, termasuk saat huruf diperbesar.
+- 👆 Gestur foto, layar video dan navigasi lebih konsisten; efek mengikuti kemampuan perangkat.
+
+
 - 🖼️ Pemilih foto dan album Raya untuk Kolase dan Screenshot panjang.
 - 🌼 Kenangan, slideshow, koleksi kosong dan menu lebih ringkas; pintasan kembali ke atas Momen.
 - 🔒 Periksa ulang akses saat membuat kolase atau screenshot panjang; cadangan pengaturan tidak membuka isi sebelum autentikasi.

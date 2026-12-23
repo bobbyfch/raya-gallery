@@ -2,6 +2,8 @@ package com.limaraya.raya.data
 
 import java.time.Instant
 import java.time.ZoneId
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 enum class TimelineGrouping {
     Day, Month, Year, None;
@@ -47,8 +49,27 @@ internal const val ALBUM_COVER_CORNER_DP = 18
 internal fun adaptiveAlbumColumnLimit(widthDp: Int): Int =
     ((widthDp - ALBUM_GRID_EDGE_DP) / 64).coerceIn(1, 5)
 
-internal fun adaptiveAlbumColumns(preferred: Int, widthDp: Int): Int =
-    preferred.coerceIn(1, adaptiveAlbumColumnLimit(widthDp))
+/**
+ * The preference is a phone density, not a request to stretch two album
+ * covers across a tablet. Keep a useful caption below the cover in short
+ * windows. Tiny split panes are the only one-column fallback.
+ */
+internal fun adaptiveAlbumColumns(
+    preferred: Int,
+    widthDp: Int,
+    heightDp: Int = Int.MAX_VALUE,
+    fontScale: Float = 1f,
+): Int {
+    val maximum = adaptiveAlbumColumnLimit(widthDp)
+    val minimum = if (widthDp >= 200) 2 else 1
+    val maxCover = if (heightDp < 440) {
+        // Reserve space for chrome, caption, and scrolling, including large text.
+        (heightDp - 110 - (fontScale.coerceAtLeast(1f) * 24f).roundToInt()).coerceIn(96, 180)
+    } else 240
+    val available = widthDp - ALBUM_GRID_EDGE_DP * 2 + ALBUM_GRID_GAP_DP
+    val needed = ceil(available.toDouble() / (maxCover + ALBUM_GRID_GAP_DP)).toInt()
+    return maxOf(preferred, minimum, needed).coerceIn(1, maximum)
+}
 
 internal fun galleryThumbnailAspectRatio(stableId: Long, layout: GridLayoutMode): Float =
     if (layout == GridLayoutMode.Mosaic) mosaicAspectRatio((stableId % 5).toInt()) else 1f
