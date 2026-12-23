@@ -234,6 +234,43 @@ def smoke_tools_and_favorites(reporter, prefix):
     reporter.assert_label("You", "Kamu")
 
 
+def smoke_local_pickers(reporter):
+    # The only files in the QA emulator are synthetic corpus rows.
+    for label, localized, picker, picker_id, maximum in (
+        ("Collage", "Kolase", "Choose photos", "Pilih foto", 9),
+        ("Long screenshot", "Screenshot panjang", "Choose screenshots", "Pilih screenshot", 12),
+    ):
+        start_moments(reporter)
+        reporter.tap("Tools", "Alat")
+        for attempt in range(6):
+            try:
+                tile, _ = reporter.wait(label, localized, click=True, seconds=5)
+                check_bounds(tile, *display_config(), click=True)
+                break
+            except SmokeError:
+                if attempt == 5:
+                    raise
+                reporter.swipe()
+        reporter.tap(label, localized)
+        reporter.capture(f"12-{label.split()[0].lower()}-picker", picker, picker_id)
+        reporter.tap("All photos", "Semua foto") if label != "Collage" else None
+        # Use a real visible synthetic photo ID, not a fixed coordinate.
+        root = reporter.dump()
+        photo = next((n for n in root.iter("node") if n.get("package") == PKG
+                      and n.get("clickable") == "true"
+                      and any(re.fullmatch(r"Photo-\d{6}\.png", x) for x in exact_labels(n))), None)
+        if photo is None:
+            raise SmokeError("No selectable synthetic photo")
+        x1,y1,x2,y2 = check_bounds(photo, *display_config(), click=True)
+        adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
+        reporter.tap("Albums", "Album")
+        reporter.capture(f"13-{label.split()[0].lower()}-albums", "Album-000")
+        reporter.tap("Album-000")
+        reporter.capture(f"14-{label.split()[0].lower()}-album", "Use 1 photos", "Gunakan 1 foto")
+        reporter.tap("Cancel", "Batal")
+        reporter.back() if label == "Collage" else None
+
+
 def run_layout(out, name, focused=False):
     reporter = Reporter(out / name)
     try:
@@ -319,9 +356,11 @@ def run_layout(out, name, focused=False):
         reporter.tap_in_form(english, indonesian)
         reporter.tap("Cancel", "Batal")
         reporter.reveal_in_form(english, indonesian)
-        reporter.tap_in_form("Cancel", "Batal")
+        reporter.tap("Cancel draft", "Batalkan draf")
         reporter.capture("10-cancelled-capsule", "Time capsules", "Kapsul waktu")
         smoke_tools_and_favorites(reporter, "11")
+        if name == "phone-320dp":
+            smoke_local_pickers(reporter)
         return reporter.steps
     except Exception as error:
         if reporter.last_xml:

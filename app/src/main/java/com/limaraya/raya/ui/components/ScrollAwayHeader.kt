@@ -80,6 +80,13 @@ internal class HeaderScrollState : NestedScrollConnection {
         return Offset(0f, before - collapsedPx)
     }
 
+    /** Explicit return to the top invalidates an interrupted settle animation. */
+    fun reveal() {
+        epoch++
+        gesture = false
+        collapsedPx = 0f
+    }
+
     internal fun settleTarget(): Float = if (collapsedPx >= heightPx * .5f) heightPx else 0f
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {

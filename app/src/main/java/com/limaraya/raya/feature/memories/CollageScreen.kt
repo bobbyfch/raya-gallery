@@ -105,6 +105,10 @@ import com.limaraya.raya.data.CollageRecipe
 import com.limaraya.raya.data.collageBackgroundIds
 import com.limaraya.raya.data.CollagePixelCell
 import com.limaraya.raya.data.collagePhotoFrame
+import com.limaraya.raya.data.photoPickerIdentity
+import com.limaraya.raya.data.pickerSourcesCurrent
+import com.limaraya.raya.ui.components.LocalMediaScopeReview
+import com.limaraya.raya.data.pickerSelection
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.collageLayouts
 import com.limaraya.raya.data.collagePixelCells
@@ -119,6 +123,7 @@ import com.limaraya.raya.feature.editor.decodeEditorPhoto
 import com.limaraya.raya.feature.editor.renderLookTile
 import com.limaraya.raya.feature.tools.openSavedMedia
 import com.limaraya.raya.ui.components.EmptyState
+import com.limaraya.raya.ui.components.RayaPhotoPicker
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
 import java.text.SimpleDateFormat
@@ -127,6 +132,7 @@ import java.util.Locale
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -151,21 +157,22 @@ fun CollageScreen(
     onBack: () -> Unit,
     onSaved: () -> Unit,
     archivedItems: List<MediaItem> = emptyList(),
+    initialPhotos: List<MediaItem> = emptyList(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var includeArchive by rememberSaveable { mutableStateOf(false) }
     val availableArchive = remember(archivedItems) { archivedItems.filterNot { it.isVideo || it.trashed } }
-    val photos = remember(items, availableArchive, includeArchive) {
-        (items.asSequence() + if (includeArchive) availableArchive.asSequence() else emptySequence())
-            .filterNot { it.isVideo || it.trashed }.distinctBy { it.key }.toList()
+    val photos = remember(items, initialPhotos, availableArchive, includeArchive) {
+        (items.asSequence() + initialPhotos.asSequence() + if (includeArchive) availableArchive.asSequence() else emptySequence())
+            .filterNot { it.isVideo || it.trashed }.distinctBy { it.photoPickerIdentity() }.toList()
     }
-    val photosByKey = remember(photos) { photos.associateBy { it.key } }
-    var selectedKeys by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    val photosByKey = remember(photos) { photos.associateBy { it.photoPickerIdentity() } }
+    var selectedKeys by rememberSaveable { mutableStateOf(ArrayList(initialPhotos.take(MAX_PHOTOS).map { it.photoPickerIdentity() })) }
     var fitKeys by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var slotLooks by rememberSaveable { mutableStateOf(hashMapOf<String, String>()) }
     var previousOrder by remember { mutableStateOf<CollageOrder?>(null) }
-    val selected = remember(selectedKeys, photosByKey) { selectedKeys.mapNotNull(photosByKey::get) }
+    val selected = remember(selectedKeys, photosByKey) { pickerSelection(selectedKeys, photosByKey.keys, MAX_PHOTOS).mapNotNull(photosByKey::get) }
     var ratio by rememberSaveable { mutableStateOf(CollageRatio.Square) }
     var layoutId by rememberSaveable(selected.size) { mutableStateOf<String?>(null) }
     val templates = remember(selected.size, ratio) { collageLayouts(selected.size, ratio) }
@@ -175,8 +182,9 @@ fun CollageScreen(
     var backgroundIndex by rememberSaveable { mutableIntStateOf(0) }
     val background = collageBackgrounds[backgroundIndex.coerceIn(0, collageBackgrounds.lastIndex)].third
     var tab by rememberSaveable { mutableStateOf(CollageTab.Layout) }
-    var showingPhotos by rememberSaveable { mutableStateOf(false) }
+    var showingPhotos by rememberSaveable { mutableStateOf(selected.size < 2 && photos.size >= 2) }
     var saving by remember { mutableStateOf(false) }
+    var exportJob by remember { mutableStateOf<Job?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var receipt by remember { mutableStateOf<CollageReceipt?>(null) }
     val recipeStore = remember(context.applicationContext) { CollageRecipeStore(context) }
@@ -184,17 +192,34 @@ fun CollageScreen(
     var recipeNotice by remember(selected.size) { mutableStateOf<String?>(null) }
     var recipeBusy by remember { mutableStateOf(false) }
     var recipeReady by remember(selected.size) { mutableStateOf(false) }
+    val scopeReview = LocalMediaScopeReview.current
+    val latestSelected by rememberUpdatedState(selected)
+    val latestReview by rememberUpdatedState(scopeReview)
+    LaunchedEffect(scopeReview) { if (scopeReview) exportJob?.cancel() }
+    LaunchedEffect(photosByKey, selectedKeys) {
+        val valid = pickerSelection(selectedKeys, photosByKey.keys, MAX_PHOTOS)
+        if (valid != selectedKeys) {
+            exportJob?.cancel()
+            previousOrder = null
+            val keys = valid.mapNotNull(photosByKey::get).mapTo(hashSetOf()) { it.key }
+            fitKeys = ArrayList(fitKeys.filter { it in keys })
+            slotLooks = HashMap(slotLooks.filterKeys { it in keys })
+            selectedKeys = ArrayList(valid)
+            status = t("Some photos are no longer available.", "Beberapa foto tidak lagi tersedia.")
+        }
+    }
     val latestCount by rememberUpdatedState(selected.size)
     LaunchedEffect(recipeStore, selected.size) {
         savedRecipe = withContext(Dispatchers.IO) { recipeStore.load(selected.size) }
         recipeReady = true
     }
     BackHandler(enabled = saving) {}
+    if (scopeReview) return
 
     fun swap(from: Int, to: Int) {
         if (saving || from !in selected.indices || to !in selected.indices || from == to) return
         previousOrder = CollageOrder(ArrayList(selectedKeys), activePhoto)
-        selectedKeys = ArrayList(swapCollageSlots(selected.map { it.key }, from, to))
+        selectedKeys = ArrayList(swapCollageSlots(selected.map { it.photoPickerIdentity() }, from, to))
         activePhoto = to
         status = null
     }
@@ -236,10 +261,13 @@ fun CollageScreen(
                     val format = ratio
                     val border = gap
                     val color = background
-                    scope.launch {
+                    exportJob = scope.launch {
                         try {
                             val uri = withContext(Dispatchers.IO) {
-                                renderAndSaveCollage(context, export, template, format, border, color, exportedFit, exportedLooks)
+                                renderAndSaveCollage(context, export, template, format, border, color, exportedFit, exportedLooks) {
+                                    !latestReview && export.map { it.photoPickerIdentity() } == latestSelected.map { it.photoPickerIdentity() } &&
+                                        pickerSourcesCurrent(context, export)
+                                }
                             }
                             receipt = CollageReceipt(uri, PhotoCompression.describe(context, uri).size)
                             onSaved()
@@ -273,7 +301,8 @@ fun CollageScreen(
                 selected = includeArchive,
                 onClick = {
                     if (includeArchive) {
-                        val archivedKeys = availableArchive.mapTo(hashSetOf(), MediaItem::key)
+                        val seeded = initialPhotos.mapTo(hashSetOf()) { it.photoPickerIdentity() }
+                        val archivedKeys = availableArchive.map { it.photoPickerIdentity() }.filterNot { it in seeded }.toSet()
                         previousOrder = null
                         selectedKeys = ArrayList(selectedKeys.filterNot { it in archivedKeys })
                     }
@@ -454,7 +483,7 @@ fun CollageScreen(
                             if (tab == CollageTab.Photo && previousOrder != null) {
                                 TextButton(onClick = {
                                     previousOrder?.let {
-                                        selectedKeys = ArrayList(it.keys)
+                                        selectedKeys = ArrayList(pickerSelection(it.keys, photosByKey.keys, MAX_PHOTOS))
                                         activePhoto = it.active
                                         previousOrder = null
                                         status = null
@@ -485,14 +514,18 @@ fun CollageScreen(
             }
         }
     }
-    if (showingPhotos) CollagePhotoSheet(
+    if (showingPhotos) RayaPhotoPicker(
         photos = photos,
-        existing = selected.map { it.key },
+        existing = selected.map { it.photoPickerIdentity() },
+        title = t("Choose photos", "Pilih foto"),
+        minimum = 2,
+        maximum = MAX_PHOTOS,
         onDismiss = { showingPhotos = false },
         onApply = { chosen ->
-            selectedKeys = ArrayList(chosen)
-            fitKeys = ArrayList(fitKeys.filter { it in chosen })
-            slotLooks = HashMap(slotLooks.filterKeys { it in chosen })
+            val keys = chosen.mapTo(hashSetOf()) { it.key }
+            selectedKeys = ArrayList(chosen.map { it.photoPickerIdentity() })
+            fitKeys = ArrayList(fitKeys.filter { it in keys })
+            slotLooks = HashMap(slotLooks.filterKeys { it in keys })
             previousOrder = null
             showingPhotos = false
             status = null
@@ -593,77 +626,6 @@ private fun CollageStylesPanel(
                     R.drawable.ic_check, null, Modifier.size(20.dp),
                     tint = if (color == Color.White || color == collageBackgrounds.last().third) Color.Black else Color.White,
                 )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CollagePhotoSheet(
-    photos: List<MediaItem>,
-    existing: List<String>,
-    onDismiss: () -> Unit,
-    onApply: (List<String>) -> Unit,
-) {
-    var draft by rememberSaveable { mutableStateOf(ArrayList(existing)) }
-    val orderByKey = remember(draft) { draft.withIndex().associate { (order, key) -> key to order } }
-    val photosByKey = remember(photos) { photos.associateBy { it.key } }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(.88f).padding(horizontal = 12.dp)) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(t("Photos", "Foto"), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                    Text(t("${draft.size}/$MAX_PHOTOS selected · min. 2", "${draft.size}/$MAX_PHOTOS dipilih · min. 2"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                }
-                TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) }
-                Button(onClick = { onApply(draft) }, enabled = draft.size >= 2) { Text(t("Done", "Selesai")) }
-            }
-            if (draft.isNotEmpty()) LazyRow(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(draft.size, key = { draft[it] }) { position ->
-                    val key = draft[position]
-                    val item = photosByKey[key]
-                    if (item != null) {
-                        val shape = MaterialTheme.shapes.small
-                        Box(Modifier.size(54.dp).clip(shape).clickable(
-                            role = Role.Button,
-                            onClickLabel = t("Remove from collage", "Keluarkan dari kolase"),
-                        ) { draft = ArrayList(draft - key) }.semantics { contentDescription = item.name }) {
-                            MediaThumb(item, Modifier.fillMaxSize(), contentDescription = null, animateGif = false)
-                            RayaIcon(R.drawable.ic_close, null, Modifier.align(Alignment.TopEnd).padding(2.dp)
-                                .background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp).size(14.dp))
-                        }
-                    }
-                }
-            }
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(84.dp), modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(photos, key = { it.key }) { item ->
-                    val order = orderByKey[item.key]
-                    val shape = MaterialTheme.shapes.small
-                    Box(
-                        Modifier.aspectRatio(1f).clip(shape)
-                            .selectable(order != null, enabled = order != null || draft.size < MAX_PHOTOS, role = Role.Checkbox) {
-                                draft = ArrayList(if (order != null) draft - item.key else draft + item.key)
-                            }.semantics { contentDescription = item.name },
-                    ) {
-                        MediaThumb(item, Modifier.fillMaxSize(), contentDescription = null, animateGif = false)
-                        if (order != null) {
-                            Box(Modifier.fillMaxSize().border(2.dp, MaterialTheme.colorScheme.primary, shape))
-                            NumberBadge(order + 1, Modifier.align(Alignment.TopEnd).padding(5.dp))
-                        }
-                    }
-                }
             }
         }
     }
@@ -861,6 +823,7 @@ private suspend fun renderAndSaveCollage(
     background: Color,
     fitKeys: Set<String>,
     slotLooks: Map<String, String>,
+    authorizePublish: suspend () -> Boolean,
 ): Uri {
     check(layout.cells.size == photos.size)
     val (width, height) = ratio.outputSize()
@@ -886,7 +849,7 @@ private suspend fun renderAndSaveCollage(
             }
         }
         coroutineContext.ensureActive()
-        return saveToMediaStore(context, bitmap)
+        return saveToMediaStore(context, bitmap, authorizePublish = authorizePublish)
     } finally {
         bitmap.recycle()
     }
@@ -894,6 +857,7 @@ private suspend fun renderAndSaveCollage(
 
 internal suspend fun saveToMediaStore(
     context: Context, bitmap: Bitmap, namePrefix: String = "Raya-Kolase",
+    authorizePublish: suspend () -> Boolean = { true },
 ): Uri {
     require(namePrefix.matches(Regex("[A-Za-z0-9-]{1,40}")))
     val resolver = context.contentResolver
@@ -931,6 +895,8 @@ internal suspend fun saveToMediaStore(
                 )
             }
         }
+        coroutineContext.ensureActive()
+        check(authorizePublish()) { "Source photos changed" }
         coroutineContext.ensureActive()
         val done = ContentValues().apply {
             put(MediaStore.Images.Media.IS_PENDING, 0)

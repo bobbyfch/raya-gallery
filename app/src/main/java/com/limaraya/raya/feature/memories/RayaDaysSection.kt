@@ -78,19 +78,19 @@ internal fun RayaDaysSection(
         }
     }
     val due = records.orEmpty().count { it.date == MonthDay.from(today) }
-    Row(modifier.fillMaxWidth().heightIn(min = 64.dp)
+    Row(modifier.fillMaxWidth().heightIn(min = 60.dp)
         .clip(RoundedCornerShape(12.dp))
-        .background(MaterialTheme.colorScheme.surfaceVariant)
+        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         .clickable(role = Role.Button) { open = true; editing = false }
         .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        RayaIcon(R.drawable.ic_native_calendar, null, Modifier.size(25.dp), tint = MaterialTheme.colorScheme.primary)
+        RayaIcon(R.drawable.ic_raya_sun_regular, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
         Column(Modifier.weight(1f)) {
-            Text("Raya Day", style = MaterialTheme.typography.titleMedium)
+            Text("Raya Day", style = MaterialTheme.typography.titleSmall)
             Text(when {
                 due > 0 -> t("$due special days today", "$due hari istimewa hari ini")
                 records.orEmpty().isNotEmpty() -> I18n.count(records!!.size, "special day", "special days", "hari istimewa")
-                else -> t("Remember the same day every year", "Kenang tanggal yang sama setiap tahun")
+                else -> t("Recurring special dates", "Tanggal istimewa tahunan")
             }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         RayaIcon(R.drawable.ic_native_chevron_right, null, Modifier.size(20.dp))

@@ -10,8 +10,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -20,6 +25,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.ui.theme.Bloom
+
+internal data class RayaMenuBounds(val minWidth: Int, val maxWidth: Int, val maxHeight: Int)
+
+internal fun rayaMenuBounds(screenWidthDp: Int, screenHeightDp: Int): RayaMenuBounds {
+    val width = minOf(320, (screenWidthDp - 32).coerceAtLeast(120))
+    return RayaMenuBounds(minOf(184, width), width, minOf(360, (screenHeightDp - 72).coerceAtLeast(96)))
+}
 
 /**
  * Shared menu chrome. Keep the Material popup's anchoring, outside/back dismiss,
@@ -35,11 +47,15 @@ internal fun RayaDropdownMenu(
 ) {
     val palette = MaterialTheme.colorScheme
     val scroll = rememberScrollState()
+    val window = LocalConfiguration.current
+    // Preserve the platform's anchor and insets; wider content can wrap instead of
+    // forcing two-column labels into a fixed 244dp menu at large text sizes.
+    val bounds = rayaMenuBounds(window.screenWidthDp, window.screenHeightDp)
     val indicator = palette.onSurfaceVariant.copy(alpha = 0.65f)
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = modifier.widthIn(min = 176.dp, max = 244.dp).heightIn(max = 300.dp)
+        modifier = modifier.widthIn(min = bounds.minWidth.dp, max = bounds.maxWidth.dp).heightIn(max = bounds.maxHeight.dp)
             .drawWithContent {
                 drawContent()
                 val range = scroll.maxValue
@@ -77,13 +93,20 @@ internal fun RayaDropdownMenuItem(
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
     enabled: Boolean = true,
+    isSelected: Boolean? = null,
 ) {
+    val nativeLeadingIcon: @Composable (() -> Unit)? = if (leadingIcon != null) {
+        { CompositionLocalProvider(LocalRayaIconTint provides LocalContentColor.current) { leadingIcon() } }
+    } else null
+    val nativeTrailingIcon: @Composable (() -> Unit)? = if (trailingIcon != null) {
+        { CompositionLocalProvider(LocalRayaIconTint provides LocalContentColor.current) { trailingIcon() } }
+    } else null
     DropdownMenuItem(
         text = text,
         onClick = onClick,
-        modifier = modifier,
-        leadingIcon = leadingIcon,
-        trailingIcon = trailingIcon,
+        modifier = if (isSelected == null) modifier else modifier.semantics { selected = isSelected },
+        leadingIcon = nativeLeadingIcon,
+        trailingIcon = nativeTrailingIcon,
         enabled = enabled,
         contentPadding = PaddingValues(horizontal = Bloom.compactGutter),
     )

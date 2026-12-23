@@ -55,7 +55,7 @@ internal object LongScreenshots {
         LongShotPreview(render(context,photos,sizes,layout),layout)
     }
 
-    suspend fun save(context:Context,photos:List<Uri>,sizes:List<LongShotSize>,trim:LongShotTrim,overlaps:List<Int>,stopped:()->Boolean,onProgress:suspend (Int)->Unit):LongShotSaved=withContext(longShotWorker) {
+    suspend fun save(context:Context,photos:List<Uri>,sizes:List<LongShotSize>,trim:LongShotTrim,overlaps:List<Int>,stopped:()->Boolean,authorizePublish:suspend ()->Boolean={true},onProgress:suspend (Int)->Unit):LongShotSaved=withContext(longShotWorker) {
         val layout=planLongShot(sizes,trim,overlaps)
         val bitmap=render(context,photos,sizes,layout,stopped,onProgress)
         val resolver=context.contentResolver
@@ -74,6 +74,8 @@ internal object LongScreenshots {
             resolver.openOutputStream(destination,"w")?.use {
                 if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,it))throw IOException("PNG encoding failed")
             }?:throw IOException("No output stream")
+            checkRunning(stopped)
+            if(!authorizePublish())throw LongShotCancelled()
             checkRunning(stopped)
             if(resolver.update(destination,ContentValues().apply{put(MediaStore.MediaColumns.IS_PENDING,0)},null,null)!=1)
                 throw IOException("Publication failed")

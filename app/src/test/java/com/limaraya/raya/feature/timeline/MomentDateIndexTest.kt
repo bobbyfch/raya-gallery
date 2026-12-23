@@ -52,6 +52,8 @@ class MomentDateIndexTest {
         assertTrue(useMomentCalendarGrid(336f, 1f))
         assertTrue(useMomentCalendarGrid(448f, 1.3f))
         assertFalse(useMomentCalendarGrid(448f, 1.5f))
+        assertFalse(useMomentCalendarGrid(448f, 1f, 320f))
+        assertTrue(useMomentCalendarGrid(448f, 1f, 640f))
     }
 
     @Test fun yearRowsAreBoundedAndChronological() {

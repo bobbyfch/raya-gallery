@@ -182,6 +182,9 @@ import com.limaraya.raya.feature.viewer.canComparePhotos
 import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.MetadataCopiesDialog
 import com.limaraya.raya.ui.components.LocalMediaScopeReview
+import com.limaraya.raya.ui.components.rememberRayaDocumentPickerHost
+import com.limaraya.raya.ui.components.RayaDocumentInterruptionNotice
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import com.limaraya.raya.ui.components.RayaBottomBar
 import com.limaraya.raya.ui.components.RayaNavigationRail
 import com.limaraya.raya.ui.components.RouteSelectionBar
@@ -696,6 +699,14 @@ private fun RayaApp(
         }
     }
 
+    val documentPicker = rememberRayaDocumentPickerHost(
+        origin = { if (latestIncomingForMaker == null) "${backStack.lastOrNull()}|${tab}|${navigationGeneration}" else null },
+        authorized = {
+            val current = latestLockSettings
+            current != null && (!current.appLock || unlocked ||
+                (current.galleryLockMethod == GalleryLockMethod.LegacyVaultPin && !AppLock.hasPin(context)))
+        },
+    )
     if (lockSettings == null) return
     if (lockSettings.appLock && !unlocked &&
         (lockSettings.galleryLockMethod != GalleryLockMethod.LegacyVaultPin || AppLock.hasPin(context))
@@ -713,6 +724,8 @@ private fun RayaApp(
         )
         return
     }
+
+    RayaDocumentInterruptionNotice(documentPicker)
 
     fun openViewer(list: List<MediaItem>, item: MediaItem) {
         morphEpoch++
@@ -1320,7 +1333,7 @@ private fun RayaApp(
             confirmButton = { TextButton(onClick = { scopeReviewNotice = false }) { Text(t("OK", "Oke")) } },
         )
     }
-    CompositionLocalProvider(LocalMediaScopeReview provides (reviewingMediaScope && !externalViewer)) {
+    CompositionLocalProvider(LocalMediaScopeReview provides (reviewingMediaScope && !externalViewer), LocalRayaDocumentPicker provides documentPicker) {
     key(navigationGeneration) {
         SharedTransitionLayout {
         val morphScope = this
@@ -1391,10 +1404,13 @@ private fun RayaApp(
                             .statusBarsPadding(),
                     ) {
                         val useRail = com.limaraya.raya.data.usesGalleryRail(maxWidth.value.toInt(), window.screenHeightDp)
+                        val bottomDockVisible = !useRail || vmSelected.isNotEmpty()
+                        val railOnly = useRail && !hideTabNavigation && vmSelected.isEmpty()
                         Box(
                             Modifier
                                 .fillMaxSize()
                                 .padding(start = if (useRail && !hideTabNavigation) com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP.dp else 0.dp)
+                                .then(if (railOnly) Modifier.navigationBarsPadding() else Modifier)
                                 .homeTabSwipe(
                                     enabled = prefs.settings.swipeBetweenTabs && atHome && !hasTransientPanel && !reviewingMediaScope && incoming == null &&
                                         vmSelected.isEmpty() && !hideTabNavigation &&
@@ -1410,6 +1426,7 @@ private fun RayaApp(
                                 when (tab) {
                                     RayaTab.Timeline -> TimelineScreen(
                                         vm = vm,
+                                        bottomDockVisible = bottomDockVisible,
                                         onOpenViewer = ::openViewer,
                                         onOpenSearch = {
                                             vm.clearSelection()
@@ -1433,6 +1450,7 @@ private fun RayaApp(
                                     )
                                     RayaTab.Album -> AlbumsScreen(
                                         vm = vm,
+                                        bottomDockVisible = bottomDockVisible,
                                         onOpenAlbum = { bucketId ->
                                             vm.clearSelection()
                                             backStack.add(
@@ -1450,6 +1468,7 @@ private fun RayaApp(
                                     )
                                     RayaTab.Tools -> ToolsScreen(
                                         vm = vm,
+                                        bottomDockVisible = bottomDockVisible,
                                         onOpenCollage = {
                                             vm.clearSelection()
                                             openCollage(emptyList())
@@ -1462,6 +1481,7 @@ private fun RayaApp(
                                     )
                                     RayaTab.Collections -> CollectionsScreen(
                                         vm = vm,
+                                        bottomDockVisible = bottomDockVisible,
                                         visibleLibraryItems = visibleItems,
                                         partialMediaAccess = access != MediaAccess.Full,
                                         onOpenSlideshow = ::openSlideshow,
@@ -1830,8 +1850,13 @@ private fun RayaApp(
                             .statusBarsPadding(),
                     ) {
                         CollageScreen(
-                            items = vm.collageItems.ifEmpty { visibleItems },
-                            archivedItems = if (vm.collageItems.isEmpty()) archivedItems else emptyList(),
+                            items = visibleItems,
+                            initialPhotos = remember(vm.collageItems, allItems) {
+                                val wanted = vm.collageItems.mapTo(HashSet()) { it.key }
+                                val live = allItems.asSequence().filter { !it.trashed && it.key in wanted }.associateBy { it.key }
+                                vm.collageItems.mapNotNull { expected -> live[expected.key]?.takeIf { it == expected } }
+                            },
+                            archivedItems = archivedItems,
                             onBack = { pop() },
                             onSaved = { vm.reload() },
                         )

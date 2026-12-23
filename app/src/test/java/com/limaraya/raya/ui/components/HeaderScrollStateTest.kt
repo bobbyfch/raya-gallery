@@ -27,6 +27,16 @@ class HeaderScrollStateTest {
         assertEquals(0f, header.collapsedPx, .001f)
     }
 
+    @Test fun explicitJumpToTopRestoresHeaderAndIgnoresOldFling() {
+        val header = measured()
+        header.onPreScroll(Offset(0f,-150f), NestedScrollSource.UserInput)
+        assertEquals(120f, header.collapsedPx, .001f)
+        header.reveal()
+        assertEquals(0f, header.collapsedPx, .001f)
+        assertEquals(Offset.Zero, header.onPreScroll(Offset(0f,-30f), NestedScrollSource.SideEffect))
+        assertEquals(Offset(0f,-30f), header.onPreScroll(Offset(0f,-30f), NestedScrollSource.UserInput))
+    }
+
     @Test fun partialHeaderSettlesAndPreservesFractionOnResize() {
         val header = measured()
         header.onPreScroll(Offset(0f,-30f), NestedScrollSource.UserInput)

@@ -4,6 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
 import com.limaraya.raya.data.I18n
@@ -103,6 +108,7 @@ private fun rememberLocalToday(): LocalDate {
  * Visible MediaStore library only (scope supplied by the caller).
  * Date grouping never decodes images, infers a location, or uploads data.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MemoriesScreen(
     items: List<MediaItem>,
@@ -194,12 +200,16 @@ fun MemoriesScreen(
                     RayaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         if (current?.playback?.isNotEmpty() == true) RayaDropdownMenuItem(
                             text = { Text(t("Play all memories", "Putar semua kenangan")) },
-                            leadingIcon = { RayaIcon(R.drawable.ic_play_arrow, null) },
+                            leadingIcon = { RayaIcon(R.drawable.ic_raya_play_regular, null) },
                             onClick = { menu = false; if (latestRevision === current.revision) onSlideshow(current.playback) },
                         )
                         RayaDropdownMenuItem(
                             text = { Text(t("Include screenshots", "Sertakan tangkapan layar")) },
-                            leadingIcon = { if (includeScreenshots) RayaIcon(R.drawable.ic_check, null) },
+                            modifier = Modifier.semantics {
+                                stateDescription = if (includeScreenshots) t("Included", "Disertakan") else t("Excluded", "Tidak disertakan")
+                            },
+                            leadingIcon = { RayaIcon(R.drawable.ic_screenshot_monitor, null) },
+                            trailingIcon = if (includeScreenshots) ({ RayaIcon(R.drawable.ic_raya_check_regular, null) }) else null,
                             onClick = {
                                 includeScreenshots = !includeScreenshots
                                 privacyPrefs.edit().putBoolean("include_screenshots", includeScreenshots).apply()
@@ -207,7 +217,8 @@ fun MemoriesScreen(
                             },
                         )
                         if (hiddenGroups.isNotEmpty() || exclusionKeys.isNotEmpty()) RayaDropdownMenuItem(
-                            text = { Text(t("Restore all hidden memories", "Tampilkan lagi semua kenangan tersembunyi")) },
+                            text = { Text(t("Restore hidden memories", "Pulihkan kenangan tersembunyi")) },
+                            leadingIcon = { RayaIcon(R.drawable.ic_raya_arrow_counter_clockwise_regular, null) },
                             onClick = { menu = false; setHidden(emptySet()); setExclusions(emptySet()) },
                         )
                     }
@@ -225,15 +236,20 @@ fun MemoriesScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
-                verticalArrangement = Arrangement.spacedBy(26.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                item(key = "raya-day", span = { GridItemSpan(maxLineSpan) }) {
-                    RayaDaysSection(today, current.captureDays,
-                        onOpen = { rows, item -> if (latestRevision === current.revision) onOpenViewer(rows, item) },
-                        onPlay = { rows -> if (latestRevision === current.revision) onSlideshow(rows) })
-                }
-                item(key = "capsules", span = { GridItemSpan(maxLineSpan) }) {
-                    TimeCapsulesSection(items = items, onOpenViewer = onOpenViewer)
+                item(key = "memory-utilities", span = { GridItemSpan(maxLineSpan) }) {
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val cardWidth = if (maxWidth >= 600.dp) (maxWidth - 12.dp) / 2 else maxWidth
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RayaDaysSection(today, current.captureDays,
+                                onOpen = { rows, item -> if (latestRevision === current.revision) onOpenViewer(rows, item) },
+                                onPlay = { rows -> if (latestRevision === current.revision) onSlideshow(rows) },
+                                modifier = Modifier.width(cardWidth))
+                            TimeCapsulesSection(items = items, onOpenViewer = onOpenViewer, modifier = Modifier.width(cardWidth))
+                        }
+                    }
                 }
                 if (current.yearly.isNotEmpty()) item(key = "year-recap", span = { GridItemSpan(maxLineSpan) }) {
                     YearMemoryCard(current.yearly, today.year,
@@ -357,7 +373,7 @@ private fun MemoryGroupSpec.dateLabel(): String {
 private fun MemoryGroupSpec.countLabel(): String {
     val total = I18n.count(members.size, "item", "items", "item")
     return when {
-        addedCount == 0 -> total + " · " + t("Date taken", "Tanggal pengambilan")
+        addedCount == 0 -> total
         capturedCount == 0 -> total + " · " + t("Date added only", "Hanya tanggal ditambahkan")
         else -> total + " · " + t("$addedCount by date added", "$addedCount berdasar tanggal ditambahkan")
     }
@@ -433,18 +449,22 @@ private fun MemoryCard(
                     ) }
                     RayaDropdownMenuItem(
                         text = { Text(t("Hide these dates from memories", "Sembunyikan tanggal ini dari kenangan")) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_raya_calendar_blank_regular, null) },
                         onClick = { menu = false; onExcludeDates() },
                     )
                     onExcludePlace?.let { exclude -> RayaDropdownMenuItem(
                         text = { Text(t("Hide this place from memories", "Sembunyikan tempat ini dari kenangan")) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_visibility_off, null) },
                         onClick = { menu = false; exclude() },
                     ) }
                     spec.commonTags.sorted().take(4).forEach { tag -> RayaDropdownMenuItem(
                         text = { Text(t("Hide tag: $tag", "Sembunyikan tag: $tag")) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_raya_funnel_simple_light, null) },
                         onClick = { menu = false; onExcludeTag(tag) },
                     ) }
                     RayaDropdownMenuItem(
                         text = { Text(t("Hide this memory group", "Sembunyikan grup kenangan ini")) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_visibility_off, null) },
                         onClick = { menu = false; onHide() },
                     )
                 }

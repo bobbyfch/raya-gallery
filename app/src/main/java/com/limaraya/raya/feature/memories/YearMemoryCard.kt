@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,30 +65,25 @@ internal fun YearMemoryCard(
         Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(t("Year in photos", "Setahun dalam foto"), style = MaterialTheme.typography.titleLarge,
+                    Text(if (recap.year == todayYear) t("This year in photos", "Tahun ini dalam foto") else t("Year in photos", "Setahun dalam foto"), style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.semantics { heading() })
-                    Text(if (recap.year == todayYear) t("Year so far", "Tahun berjalan") else t("Year recap", "Rangkuman tahun"),
+                    Text(t("${recap.photoCount} photos · ${recap.videoCount} videos", "${recap.photoCount} foto · ${recap.videoCount} video"),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Box {
-                    TextButton(onClick = { choosing = true }) { Text(recap.year.toString()) }
+                    TextButton(onClick = { choosing = true }) {
+                        Text(recap.year.toString())
+                        RayaIcon(R.drawable.ic_raya_caret_down_light, null, Modifier.size(16.dp).padding(start = 2.dp))
+                    }
                     RayaDropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
                         years.forEach { entry ->
                             RayaDropdownMenuItem(text = { Text(entry.recap.year.toString()) },
+                                trailingIcon = if (entry.recap.year == recap.year) ({ RayaIcon(R.drawable.ic_raya_check_regular, null) }) else null,
                                 onClick = { preferredYear = entry.recap.year; choosing = false })
                         }
                     }
                 }
-                IconButton(onClick = { onPlay(selected.items) }) {
-                    RayaIcon(R.drawable.ic_play_arrow, t("Play this year", "Putar tahun ini"))
-                }
             }
-            Text(t("${recap.photoCount} photos · ${recap.videoCount} videos · ${recap.captureDays} capture days",
-                "${recap.photoCount} foto · ${recap.videoCount} video · ${recap.captureDays} hari pengambilan"),
-                style = MaterialTheme.typography.bodyMedium)
-            Text(t("${recap.monthPicks.size}/12 months · one captured item per month, not a ranking",
-                "${recap.monthPicks.size}/12 bulan · satu item berdasarkan tanggal pengambilan per bulan, bukan peringkat"),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             (1..12).chunked(4).forEach { months ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     months.forEach { month ->
@@ -109,14 +103,29 @@ internal fun YearMemoryCard(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { selected.items.firstOrNull()?.let { onOpen(selected.items, it) } }) {
-                    Text(t("View full year", "Lihat setahun"))
-                }
+            Text(t("${recap.monthPicks.size} months captured · ${recap.captureDays} days",
+                "${recap.monthPicks.size} bulan terabadikan · ${recap.captureDays} hari"),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                YearRecapAction(R.drawable.ic_raya_images_light, t("View", "Lihat"),
+                    { selected.items.firstOrNull()?.let { onOpen(selected.items, it) } }, Modifier.weight(1f))
+                YearRecapAction(R.drawable.ic_raya_play_regular, t("Play", "Putar"),
+                    { onPlay(selected.items) }, Modifier.weight(1f))
                 onCreate?.takeIf { canCreateStory(selected.items) }?.let { create ->
-                    TextButton(onClick = { create(selected.items) }) { Text(t("Create", "Buat")) }
+                    YearRecapAction(R.drawable.ic_raya_plus_regular, t("Create", "Buat"),
+                        { create(selected.items) }, Modifier.weight(1f))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun YearRecapAction(icon: Int, label: String, onClick: () -> Unit, modifier: Modifier) {
+    TextButton(onClick = onClick, modifier = modifier) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            RayaIcon(icon, null, Modifier.size(22.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

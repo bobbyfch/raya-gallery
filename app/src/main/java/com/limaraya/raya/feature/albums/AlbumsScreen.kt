@@ -134,6 +134,7 @@ fun AlbumsScreen(
     vm: RayaViewModel,
     onOpenAlbum: (Long) -> Unit,
     onAddAlbumToVault: ((Album) -> Unit)? = null,
+    bottomDockVisible: Boolean = true,
 ) {
     val snapshot by vm.albumSnapshot.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
@@ -308,7 +309,7 @@ fun AlbumsScreen(
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (coldLoading) {
-                    GalleryLoading(Modifier.fillMaxSize().padding(bottom = 104.dp),
+                    GalleryLoading(Modifier.fillMaxSize().padding(bottom = if (bottomDockVisible) 104.dp else 8.dp),
                         t("Loading albums", "Memuat album"))
                 } else PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh,
                     modifier = Modifier.fillMaxSize(), state = refreshState,
@@ -320,7 +321,7 @@ fun AlbumsScreen(
                         state = gridState,
                         userScrollEnabled = dragPoint == null,
                         modifier = Modifier.fillMaxSize().then(albumPinchModifier),
-                        contentPadding = PaddingValues(start = ALBUM_GRID_EDGE_DP.dp, end = ALBUM_GRID_EDGE_DP.dp, top = 6.dp, bottom = 104.dp),
+                        contentPadding = PaddingValues(start = ALBUM_GRID_EDGE_DP.dp, end = ALBUM_GRID_EDGE_DP.dp, top = 6.dp, bottom = if (bottomDockVisible) 104.dp else 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(ALBUM_GRID_GAP_DP.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {

@@ -100,11 +100,13 @@ internal fun JumpToDateSheet(
         value = DateSheetSnapshot(items, zone, index)
     }
     val index = prepared?.takeIf { it.source === items && it.zone == zone }?.index
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.78f).dp
+    val screenHeight = LocalConfiguration.current.screenHeightDp
+    val shortWindow = screenHeight < 440
+    val maxHeight = (screenHeight * if (shortWindow) 0.88f else 0.78f).dp
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp), contentAlignment = Alignment.TopCenter) {
             BoxWithConstraints(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
-                val calendar = useMomentCalendarGrid(maxWidth.value, LocalDensity.current.fontScale)
+                val calendar = useMomentCalendarGrid(maxWidth.value, LocalDensity.current.fontScale, screenHeight.toFloat())
                 when {
                     index == null -> Column(
                         Modifier.fillMaxWidth().padding(24.dp),
@@ -205,7 +207,7 @@ private fun DateSheetContent(index: MomentDateIndex, source: List<MediaItem>, ca
                                 .clickable(role = Role.Button) {
                                     month = row.month
                                     yearOverview = false
-                                }.padding(top = 12.dp, bottom = 4.dp),
+                                }.padding(top = if (maxHeight < 400f) 2.dp else 12.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(row.month.format(monthFormatter), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)

@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -80,6 +81,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextAlign
 import com.limaraya.raya.R
 import com.limaraya.raya.data.BottomBarMode
 import com.limaraya.raya.data.normalizeTabOrder
@@ -378,7 +381,12 @@ private fun NavRow(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (highlighted && !highContrast) MaterialTheme.colorScheme.primary else tint,
-                        maxLines = if (effectiveChromeFontScale() > 1.3f) 2 else 1, overflow = TextOverflow.Ellipsis,
+                        autoSize = if (effectiveChromeFontScale() > 1.3f)
+                            TextAutoSize.StepBased(minFontSize = 9.sp,
+                                maxFontSize = MaterialTheme.typography.labelSmall.fontSize.value.coerceAtLeast(9f).sp,
+                                stepSize = .5.sp) else null,
+                        textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             } }

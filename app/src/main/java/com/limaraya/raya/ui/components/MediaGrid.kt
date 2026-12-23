@@ -46,6 +46,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -163,6 +165,8 @@ fun MediaGrid(
     interactionScope: Any? = null,
     collectionAdded: Set<String> = emptySet(),
     collectionLinked: Set<String> = emptySet(),
+    showBackToTop: Boolean = false,
+    onTopReached: () -> Unit = {},
     emptyContent: @Composable () -> Unit,
 ) {
     val returnReady = LocalGalleryReturnReady.current
@@ -426,6 +430,40 @@ fun MediaGrid(
         onDragEdge = { edgeDrag = it },
     )
 
+    // Only Moments opts in. A binary derived state avoids recomposing the grid
+    // at every pixel of scroll; the idle delay keeps the action away from gestures.
+    val motion = LocalMotionMode.current
+    val farFromTop by remember(gridState, showBackToTop) {
+        derivedStateOf {
+            showBackToTop && gridState.firstVisibleItemIndex >= maxOf(12, gridState.layoutInfo.visibleItemsInfo.size * 2)
+        }
+    }
+    var showTopAction by remember { mutableStateOf(false) }
+    var topRequested by remember(readyGeneration) { mutableStateOf(false) }
+    val currentOnTopReached by rememberUpdatedState(onTopReached)
+    var scrubbing by remember { mutableStateOf(false) }
+    LaunchedEffect(showBackToTop, activeRoute, readyGeneration, selectionMode, returnKey,
+        farFromTop, settled, scrubbing, topRequested) {
+        showTopAction = false
+        if (showBackToTop && activeRoute && readyGeneration != null && !selectionMode &&
+            returnKey == null && farFromTop && settled && !scrubbing && !topRequested) {
+            delay(800)
+            showTopAction = true
+        }
+    }
+    LaunchedEffect(topRequested, readyGeneration, selectionMode, returnKey, activeRoute, motion, scrubbing) {
+        if (!topRequested) return@LaunchedEffect
+        try {
+            if (!activeRoute || readyGeneration == null || selectionMode || returnKey != null || scrubbing) return@LaunchedEffect
+            // Animate a short distance only. Jump directly across long libraries to
+            // avoid a flood of thumbnail requests, and always snap in Reduced/Off.
+            if (motion == MotionMode.Penuh &&
+                gridState.firstVisibleItemIndex <= gridState.layoutInfo.visibleItemsInfo.size * 3) {
+                gridState.animateScrollToItem(0)
+            } else gridState.scrollToItem(0)
+            if (readyGeneration.matchesPresentation(currentReadyGeneration)) currentOnTopReached()
+        } finally { topRequested = false }
+    }
     Box(modifier.fillMaxSize()) {
         if (entries.isEmpty()) {
             // Keep the state remembered so the new presentation can resume at
@@ -491,6 +529,7 @@ fun MediaGrid(
             FastScrollHandle(
                 gridState = gridState,
                 entries = entries,
+                onDraggingChanged = { scrubbing = it },
                 onScrub = { targetIndex ->
                     if (readyGeneration.matchesPresentation(currentReadyGeneration)) {
                         scrubRequests.trySend(targetIndex)
@@ -504,6 +543,23 @@ fun MediaGrid(
                     }
                 },
             )
+        }
+        val topActionFits = showBackToTop && showTopAction && with(density) {
+            gridState.layoutInfo.viewportSize.height >=
+                (contentPadding.calculateBottomPadding() + 56.dp).roundToPx()
+        }
+        if (showBackToTop && showTopAction && farFromTop && topActionFits && settled &&
+            !selectionMode && !topRequested && !scrubbing && !gridState.isScrollInProgress &&
+            activeRoute && returnKey == null && readyGeneration != null) {
+            FilledTonalIconButton(
+                onClick = { topRequested = true },
+                modifier = Modifier.align(Alignment.BottomStart)
+                    .padding(start = 12.dp, bottom = contentPadding.calculateBottomPadding() + 8.dp)
+                    .size(48.dp),
+            ) {
+                RayaIcon(R.drawable.ic_raya_caret_down_regular, t("Go to top", "Ke paling atas"),
+                    Modifier.size(24.dp).rotate(180f), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
         }
     }
 }
@@ -889,6 +945,7 @@ private fun FastScrollHandle(
     gridState: LazyGridState,
     entries: List<GridEntry>,
     onScrub: (entryIndex: Int) -> Unit,
+    onDraggingChanged: (Boolean) -> Unit = {},
     onMonthChange: () -> Unit = {},
 ) {
     val density = LocalDensity.current
@@ -896,6 +953,11 @@ private fun FastScrollHandle(
     val thumbHeight = 56.dp
     val thumbHeightPx = with(density) { thumbHeight.toPx() }
     var dragging by remember { mutableStateOf(false) }
+    val currentOnDraggingChanged by rememberUpdatedState(onDraggingChanged)
+    LaunchedEffect(dragging) { currentOnDraggingChanged(dragging) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { currentOnDraggingChanged(false) }
+    }
     var keepVisible by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
     var containerHeightPx by remember { mutableStateOf(0f) }

@@ -4,9 +4,6 @@ import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,6 +32,8 @@ import coil3.request.ImageRequest
 import com.limaraya.raya.R
 import com.limaraya.raya.data.*
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.RayaPhotoPicker
+import com.limaraya.raya.ui.components.LocalMediaScopeReview
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -43,17 +42,27 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class ShotInputs(val photos:List<Uri>,val trim:LongShotTrim)
+private data class ShotInputs(val photos:List<Uri>,val trim:LongShotTrim,val revisions:List<Pair<Long,Long>>)
 private data class AnalyzedShot(val inputs:ShotInputs,val analysis:LongShotAnalysis)
 private data class ShotPreviewState(val analyzed:AnalyzedShot,val overlaps:List<Int>,val output:LongShotPreview)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LongScreenshotDialog(onDismiss:()->Unit,onSaved:()->Unit={}) {
+internal fun LongScreenshotDialog(items: List<MediaItem>, onDismiss:()->Unit,onSaved:()->Unit={}) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val colors=MaterialTheme.colorScheme
-    var photos by rememberSaveable { mutableStateOf(arrayListOf<Uri>()) }
+    val available = remember(items) { items.filterNot { it.isVideo || it.trashed || it.isGif || it.needsExternalDecoder }
+        .filter { it.uri.scheme == "content" }.associateBy { it.photoPickerIdentity() } }
+    var selectedIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    val rows = remember(selectedIds, available) {
+        pickerSelection(selectedIds, available.keys, LONG_SHOT_LIMIT).mapNotNull(available::get)
+    }
+    val photos = remember(rows) { rows.map { it.uri } }
+    val scopeReview = LocalMediaScopeReview.current
+    val latestRows by rememberUpdatedState(rows)
+    val latestReview by rememberUpdatedState(scopeReview)
+    var showingPicker by rememberSaveable { mutableStateOf(true) }
     var selectedShot by rememberSaveable { mutableIntStateOf(0) }
     var activeSeam by rememberSaveable { mutableIntStateOf(0) }
     var trimTop by rememberSaveable { mutableIntStateOf(0) }
@@ -70,7 +79,8 @@ internal fun LongScreenshotDialog(onDismiss:()->Unit,onSaved:()->Unit={}) {
     var progress by remember { mutableIntStateOf(0) }
     var showWhole by rememberSaveable { mutableStateOf(false) }
     val stop=remember{AtomicBoolean(false)}
-    val inputs=ShotInputs(photos.toList(),LongShotTrim(trimTop,trimBottom))
+    val inputs=ShotInputs(photos.toList(),LongShotTrim(trimTop,trimBottom),
+        selectedIds.mapNotNull(available::get).map { it.generationModified to it.dateModifiedSec })
     val current=analyzed?.takeIf{it.inputs==inputs}
     val matches=current?.analysis?.matches.orEmpty()
     val overlaps=matches.mapIndexed{i,m->manual.getOrNull(i)?.takeIf{it>=0}?:m.permille}
@@ -78,31 +88,30 @@ internal fun LongScreenshotDialog(onDismiss:()->Unit,onSaved:()->Unit={}) {
     val outputLayout=remember(current,overlaps) {
         current?.let{runCatching{planLongShot(it.analysis.sizes,inputs.trim,overlaps)}.getOrNull()}
     }
-    val picker=rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(LONG_SHOT_LIMIT)){result->
-        if(result.isNotEmpty()) {
-            val chosen=result.distinct()
-            if(chosen.size !in 2..LONG_SHOT_LIMIT)message=t("Choose 2–12 still screenshots.","Pilih 2–12 tangkapan layar diam.")
-            else {
-                photos=ArrayList(chosen);manual=arrayListOf();selectedShot=0;activeSeam=0;saved=null;message=null
-            }
+    fun choose(){ showingPicker=true }
+    LaunchedEffect(available, selectedIds) {
+        val valid=pickerSelection(selectedIds, available.keys, LONG_SHOT_LIMIT)
+        if(valid!=selectedIds){
+            stop.set(true)
+            selectedIds=ArrayList(valid)
+            manual=arrayListOf();selectedShot=0;activeSeam=0;saved=null
+            message=t("Some screenshots are no longer available.","Beberapa screenshot tidak lagi tersedia.")
+            if(!running && valid.size<2) showingPicker=true
         }
-    }
-    fun choose(){
-        runCatching{picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))}
-            .onFailure{message=t("Couldn't open the photo picker.","Pemilih foto tidak bisa dibuka.")}
     }
     fun explain(e:LongShotInputError)=t("Screenshot "+(e.index+1)+" can't be read. Choose accessible still images.",
         "Tangkapan layar "+(e.index+1)+" tidak dapat dibuka. Pilih foto diam yang bisa diakses.")
     fun move(delta:Int) {
         val destination=selectedShot+delta
         if(destination !in photos.indices || selectedShot !in photos.indices)return
-        photos=ArrayList(photos).apply{add(destination,removeAt(selectedShot))}
+        selectedIds=ArrayList(pickerSelection(selectedIds,available.keys,LONG_SHOT_LIMIT)).apply{add(destination,removeAt(selectedShot))}
         selectedShot=destination;manual=arrayListOf()
         activeSeam=activeSeam.coerceIn(0,(photos.size-2).coerceAtLeast(0))
         saved=null;message=null
     }
-    LaunchedEffect(inputs) {
+    LaunchedEffect(inputs, scopeReview) {
         analyzed=null;analysisError=null
+        if(scopeReview){stop.set(true);return@LaunchedEffect}
         if(inputs.photos.size in 2..LONG_SHOT_LIMIT)try{
             delay(100)
             analyzed=AnalyzedShot(inputs,LongScreenshots.analyze(context.applicationContext,inputs.photos,inputs.trim))
@@ -111,8 +120,9 @@ internal fun LongScreenshotDialog(onDismiss:()->Unit,onSaved:()->Unit={}) {
         catch(_:OutOfMemoryError){analysisError=t("Not enough memory. Try fewer screenshots.","Memori kurang. Coba lebih sedikit tangkapan layar.")}
         catch(_:Exception){analysisError=t("Couldn't analyze screenshots.","Tangkapan layar tidak dapat dianalisis.")}
     }
-    LaunchedEffect(current,overlaps) {
+    LaunchedEffect(current,overlaps,scopeReview) {
         previewState=null;previewError=null
+        if(scopeReview)return@LaunchedEffect
         val request=current?:return@LaunchedEffect
         try {
             delay(120)
@@ -125,6 +135,19 @@ internal fun LongScreenshotDialog(onDismiss:()->Unit,onSaved:()->Unit={}) {
     // Release obsolete bitmap references when preview changes or sheet closes.
     val previewBitmap=previewState?.output?.bitmap
     DisposableEffect(previewBitmap){onDispose{previewBitmap?.recycle()}}
+    if(scopeReview)return
+    if(showingPicker && !running){
+        RayaPhotoPicker(
+            photos=available.values.toList(), existing=selectedIds, title=t("Choose screenshots","Pilih screenshot"),
+            minimum=2,maximum=LONG_SHOT_LIMIT,preferScreenshots=true,
+            onDismiss={showingPicker=false;if(photos.size<2)onDismiss()},
+            onApply={ chosen->
+                selectedIds=ArrayList(chosen.map{it.photoPickerIdentity()})
+                manual=arrayListOf();selectedShot=0;activeSeam=0;saved=null;message=null;showingPicker=false
+            }
+        )
+        return
+    }
     val receipt=saved
     val busy=running
     val enabled=!busy && receipt==null
@@ -145,7 +168,7 @@ internal fun LongScreenshotDialog(onDismiss:()->Unit,onSaved:()->Unit={}) {
             }
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                if(photos.isEmpty()) {
+                if(photos.size<2) {
                     Text(t("Join overlapping screenshots into one image. Reorder and adjust each seam.",
                         "Sambungkan tangkapan layar. Atur urutan dan sesuaikan sambungan."),
                         style=MaterialTheme.typography.bodyMedium,color=colors.onSurfaceVariant)
@@ -260,14 +283,17 @@ internal fun LongScreenshotDialog(onDismiss:()->Unit,onSaved:()->Unit={}) {
                     }){Text(t("Share","Bagikan"))}
                 }
                 busy->Button(onClick={stop.set(true);stopping=true},enabled=!stopping,modifier=Modifier.fillMaxWidth()){Text(t("Cancel export","Batalkan ekspor"))}
-                photos.isEmpty()->Button(onClick=::choose,modifier=Modifier.fillMaxWidth()){Text(t("Choose screenshots","Pilih screenshot"))}
-                else->Button(enabled=ready!=null && outputLayout!=null && current!=null,modifier=Modifier.fillMaxWidth(),onClick=save@{
+                photos.size<2->Button(onClick=::choose,modifier=Modifier.fillMaxWidth()){Text(t("Choose screenshots","Pilih screenshot"))}
+                else->Button(enabled=ready!=null && photos.size>=2 && outputLayout!=null && current!=null,modifier=Modifier.fillMaxWidth(),onClick=save@{
                     val request=current?:return@save
                     val seamValues=overlaps.toList()
                     stop.set(false);stopping=false;running=true;progress=0;message=null
                     scope.launch {
                         try {
-                            saved=LongScreenshots.save(context.applicationContext,request.inputs.photos,request.analysis.sizes,request.inputs.trim,seamValues,stop::get){
+                            saved=LongScreenshots.save(context.applicationContext,request.inputs.photos,request.analysis.sizes,request.inputs.trim,seamValues,stop::get,authorizePublish={
+                                !latestReview && rows.map { it.photoPickerIdentity() } == latestRows.map { it.photoPickerIdentity() } &&
+                                    pickerSourcesCurrent(context,rows)
+                            }){
                                 count->withContext(Dispatchers.Main.immediate){progress=count}
                             }
                             onSaved()

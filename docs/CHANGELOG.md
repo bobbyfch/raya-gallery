@@ -1,5 +1,15 @@
 # Yang baru di Raya Gallery
 
+## v0.5.0-rc.2 — Kandidat rilis kedua
+
+- 🖼️ Pilih foto untuk kolase dan screenshot panjang langsung dari galeri atau album.
+- 🌼 Kenangan, kalender, kapsul waktu, dan slideshow lebih ringkas.
+- ⬆️ Kembali ke atas Momen dari satu pintasan.
+- 📱 Menu, koleksi kosong, dan navigasi lebih rapi di layar kecil dan lebar.
+- 🔒 Cadangan pengaturan lebih aman saat galeri terkunci.
+
+Kandidat pengujian, bukan rilis final.
+
 ## v0.5.0-rc.1 — 22 Desember 2026
 
 **Raya makin nyaman dipakai setiap hari.** Ini kandidat rilis pertama, belum versi final.
@@ -16,6 +26,10 @@
 Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. Kami masih menguji Raya sebelum rilis final.
 
 ## Nightly — uji coba terbaru
+
+- 🖼️ Pemilih foto dan album Raya untuk Kolase dan Screenshot panjang.
+- 🌼 Kenangan, slideshow, koleksi kosong dan menu lebih ringkas; pintasan kembali ke atas Momen.
+- 🔒 Periksa ulang akses saat membuat kolase atau screenshot panjang; cadangan pengaturan tidak membuka isi sebelum autentikasi.
 
 - 🎬 Memilih audio untuk Film Kenangan kini menjaga draf ketika kembali dari pemilih Android; akses foto diperiksa lagi setelah membuka kunci.
 

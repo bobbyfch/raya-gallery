@@ -1,7 +1,12 @@
 package com.limaraya.raya.feature.collections
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.RayaDocumentKind
+import com.limaraya.raya.ui.components.RayaDocumentReturned
+import com.limaraya.raya.ui.components.consumeRayaDocument
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -116,10 +121,18 @@ internal fun CollectionPackageDialog(
             "Pilihan atau akses berubah. Pilih ulang medianya.")
     }
 
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+    val documentHost = LocalRayaDocumentPicker.current
+    val documentOwner = "collection-package:" + collection.id
+    DisposableEffect(documentHost, documentOwner) {
+        onDispose { documentHost?.cancelOwner(documentOwner) }
+    }
+    fun receiveDocument(document: RayaDocumentReturned<Uri>) {
+        val host = documentHost ?: return
+        val uri = document.value
+
         val request = pending
         pending = null
-        if (uri != null && request != null) {
+        if (uri != null && request != null && host.canProcess(document.request)) {
             busy = true
             status = null
             progress = null
@@ -133,10 +146,10 @@ internal fun CollectionPackageDialog(
                         withFrameNanos { }
                         snapshotFlow { currentReady }.first { it }
                     } == true
-                    if (!ready || !stillCurrent(request)) { stale(); return@launch }
+                    if (!ready || !host.canProcess(document.request) || !stillCurrent(request)) { stale(); return@launch }
                     val result = exportCollectionPackage(context, uri, request.collection, request.items,
                         request.captions, request.includeStory, request.mode, request.settings,
-                        stillCurrent = { withContext(Dispatchers.Main.immediate) { stillCurrent(request) } },
+                        stillCurrent = { withContext(Dispatchers.Main.immediate) { host.canProcess(document.request) && stillCurrent(request) } },
                         onProgress = { next ->
                             if (next.processed % 5 == 0 || next.processed == next.total)
                                 scope.launch { progress = next }
@@ -159,6 +172,13 @@ internal fun CollectionPackageDialog(
                 }
             }
         }
+    }
+
+    val returnedDocument = documentHost?.result(documentOwner)
+    LaunchedEffect(returnedDocument?.request?.token) {
+        val host = documentHost ?: return@LaunchedEffect
+        val token = returnedDocument?.request?.token ?: return@LaunchedEffect
+        consumeRayaDocument(host, documentOwner, token, lifecycle)?.let(::receiveDocument)
     }
 
     RayaDialog(
@@ -243,7 +263,10 @@ internal fun CollectionPackageDialog(
                     if (!stillCurrent(request)) stale()
                     else {
                         pending = request
-                        save.launch("Raya-keepsake.zip")
+                        if (documentHost?.launch(documentOwner, RayaDocumentKind.Zip, name = "Raya-keepsake.zip") != true) {
+                            pending = null
+                            status = t("Document picker unavailable or busy.", "Pemilih berkas tidak tersedia atau sedang digunakan.")
+                        }
                     }
                 })
             if (busy) RayaDialogSecondary(t("Cancel export", "Batal ekspor"), onClick = { work?.cancel() })

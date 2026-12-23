@@ -2,6 +2,7 @@ package com.limaraya.raya.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -44,13 +45,16 @@ internal fun RayaAlertDialog(
     editor: Boolean = false,
 ) {
     val colors = if (editor) editorDialogColors else MaterialTheme.colorScheme
+    val accessibleTitle: @Composable (() -> Unit)? = if (title != null) {
+        { Box(Modifier.semantics(mergeDescendants = true) { heading() }) { title() } }
+    } else null
     MaterialTheme(colorScheme = colors) {
         AlertDialog(
             onDismissRequest = onDismissRequest,
             confirmButton = confirmButton,
             dismissButton = dismissButton,
             modifier = modifier.widthIn(max = 392.dp),
-            title = title,
+            title = accessibleTitle,
             text = text,
             icon = icon,
             shape = RoundedCornerShape(Bloom.sheetRadius),
@@ -74,7 +78,7 @@ internal fun RayaDialog(
     val colors = MaterialTheme.colorScheme
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
         Surface(
-            modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth(),
+            modifier = Modifier.widthIn(max = 392.dp).fillMaxWidth(),
             shape = RoundedCornerShape(Bloom.sheetRadius),
             color = colors.surface,
             contentColor = colors.onSurface,

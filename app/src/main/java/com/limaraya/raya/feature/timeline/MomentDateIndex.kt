@@ -85,8 +85,8 @@ internal fun monthCalendarDays(month: YearMonth, firstDayOfWeek: Int): List<List
     }
 }
 
-internal fun useMomentCalendarGrid(widthDp: Float, fontScale: Float): Boolean =
-    widthDp >= 336f && fontScale <= 1.3f
+internal fun useMomentCalendarGrid(widthDp: Float, fontScale: Float, availableHeightDp: Float = Float.POSITIVE_INFINITY): Boolean =
+    widthDp >= 336f && fontScale <= 1.3f && availableHeightDp >= 440f
 
 
 /** One lazy item per header, week, or occupied compact day (not one giant month). */

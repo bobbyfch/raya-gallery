@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,16 +51,16 @@ internal fun CompactCapsuleDateDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val keyboard = KeyboardOptions(keyboardType = KeyboardType.Number)
                 val dayField: @Composable (Modifier) -> Unit = { modifier ->
-                    OutlinedTextField(day, { day = it.filter(Char::isDigit).take(2) }, modifier,
-                        label = { Text(t("Day", "Tanggal")) }, singleLine = true, keyboardOptions = keyboard)
+                    CapsuleTextField(day, { day = it.filter(Char::isDigit).take(2) }, t("Day", "Tanggal"), modifier,
+                        keyboardOptions = keyboard)
                 }
                 val monthField: @Composable (Modifier) -> Unit = { modifier ->
-                    OutlinedTextField(month, { month = it.filter(Char::isDigit).take(2) }, modifier,
-                        label = { Text(t("Month", "Bulan")) }, singleLine = true, keyboardOptions = keyboard)
+                    CapsuleTextField(month, { month = it.filter(Char::isDigit).take(2) }, t("Month", "Bulan"), modifier,
+                        keyboardOptions = keyboard)
                 }
                 val yearField: @Composable (Modifier) -> Unit = { modifier ->
-                    OutlinedTextField(year, { year = it.filter(Char::isDigit).take(4) }, modifier,
-                        label = { Text(t("Year", "Tahun")) }, singleLine = true, keyboardOptions = keyboard)
+                    CapsuleTextField(year, { year = it.filter(Char::isDigit).take(4) }, t("Year", "Tahun"), modifier,
+                        keyboardOptions = keyboard)
                 }
                 if (LocalConfiguration.current.screenWidthDp >= 480 && LocalDensity.current.fontScale <= 1.2f) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -76,4 +79,32 @@ internal fun CompactCapsuleDateDialog(
             RayaDialogSecondary(t("Cancel", "Batal"), onDismiss)
         },
     )
+}
+
+/** Shared filled field chrome for capsule draft and compact date entry. */
+@Composable
+internal fun CapsuleTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = 1,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+) {
+    val colors = MaterialTheme.colorScheme
+    TextField(value = value, onValueChange = onValueChange, modifier = modifier,
+        enabled = enabled, label = { Text(label) }, singleLine = singleLine,
+        minLines = minLines, maxLines = maxLines, keyboardOptions = keyboardOptions,
+        shape = RoundedCornerShape(14.dp),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = colors.surfaceContainerHigh,
+            unfocusedContainerColor = colors.surfaceContainerHigh,
+            disabledContainerColor = colors.surfaceContainer,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+        ))
 }

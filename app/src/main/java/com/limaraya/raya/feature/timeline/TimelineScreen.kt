@@ -23,8 +23,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,7 +43,8 @@ import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.background
@@ -150,6 +149,7 @@ fun TimelineScreen(
     onOpenMemories: (() -> Unit)? = null,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
+    bottomDockVisible: Boolean = true,
 ) {
     val snapshot by vm.timelineSnapshot.collectAsStateWithLifecycle()
     val sourceItems by vm.items.collectAsStateWithLifecycle()
@@ -505,8 +505,10 @@ fun TimelineScreen(
     )
 
     val header = rememberHeaderScrollState()
-    val bottomInset = bottomChromeHeight(prefs.settings.largeTouchTargets, prefs.settings.bottomBarLabels || selectedCount > 0,
-        LocalDensity.current.fontScale * prefs.settings.fontScale) + 42.dp
+    val bottomInset = if (bottomDockVisible) {
+        bottomChromeHeight(prefs.settings.largeTouchTargets, prefs.settings.bottomBarLabels || selectedCount > 0,
+            LocalDensity.current.fontScale * prefs.settings.fontScale) + 42.dp
+    } else 8.dp // rail-only Home consumes the system navigation inset
     val refreshState = rememberPullToRefreshState()
     // The header and grid share real layout space. There is no stale lazy-grid
     // top padding: a short swipe that hides the chrome releases its entire height.
@@ -517,34 +519,51 @@ fun TimelineScreen(
                     Modifier.fillMaxWidth()
                         .galleryChrome(top = true, highContrast = prefs.settings.highContrast),
                 ) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = Bloom.gutter, end = Bloom.fine),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f).padding(vertical = Bloom.step)) {
-                            Text(t("Moments", "Momen"), Modifier.semantics { heading() },
-                                style = MaterialTheme.typography.headlineSmall, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis)
-                            momentTagline?.let { tagline ->
-                                Text(tagline, style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Bloom.gutter)) {
+                        val largeType = LocalDensity.current.fontScale * prefs.settings.fontScale
+                        // Title and count must remain readable while actions retain 48dp
+                        // targets. On compact/large-type panes use a separate action row.
+                        val stacked = maxWidth.value < 156f + 118f * largeType
+                        val title: @Composable () -> Unit = {
+                            Column(Modifier.padding(vertical = Bloom.step)) {
+                                Text(t("Moments", "Momen"), Modifier.semantics { heading() },
+                                    style = MaterialTheme.typography.headlineSmall)
+                                momentTagline?.let { tagline ->
+                                    Text(tagline, style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
-                        if (prefs.settings.showMemoryShortcut && sourceReady && selected.isEmpty() &&
-                            filter == MediaFilter.Semua && items.isNotEmpty() && onOpenMemories != null) {
-                            IconButton(onClick = onOpenMemories, modifier = Modifier.size(Bloom.target)) {
-                                RayaIcon(R.drawable.ic_memories, t("Memories", "Kenangan"),
-                                    modifier = Modifier.size(Bloom.icon), tint = MaterialTheme.colorScheme.primary)
+                        val actions: @Composable () -> Unit = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (prefs.settings.showMemoryShortcut && sourceReady && selected.isEmpty() &&
+                                    filter == MediaFilter.Semua && items.isNotEmpty() && onOpenMemories != null) {
+                                    IconButton(onClick = onOpenMemories, modifier = Modifier.size(Bloom.target)) {
+                                        RayaIcon(R.drawable.ic_memories, t("Memories", "Kenangan"),
+                                            modifier = Modifier.size(Bloom.icon), tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                                IconButton(onClick = onOpenSearch, modifier = Modifier.size(Bloom.target)) {
+                                    RayaIcon(R.drawable.ic_raya_magnifying_glass_light, t("Search", "Cari"),
+                                        modifier = Modifier.size(Bloom.icon))
+                                }
+                                IconButton(onClick = { sortMenu = true }, modifier = Modifier.size(Bloom.target)) {
+                                    RayaIcon(R.drawable.ic_raya_sliders_horizontal_light, t("Moments options", "Tampilan Momen"),
+                                        modifier = Modifier.size(Bloom.icon))
+                                }
                             }
                         }
-                        IconButton(onClick = onOpenSearch, modifier = Modifier.size(Bloom.target)) {
-                            RayaIcon(R.drawable.ic_raya_magnifying_glass_light, t("Search", "Cari"),
-                                modifier = Modifier.size(Bloom.icon))
-                        }
-                        IconButton(onClick = { sortMenu = true }, modifier = Modifier.size(Bloom.target)) {
-                            RayaIcon(R.drawable.ic_raya_sliders_horizontal_light, t("Moments options", "Tampilan Momen"),
-                                modifier = Modifier.size(Bloom.icon))
+                        if (stacked) {
+                            Column(Modifier.fillMaxWidth()) {
+                                title()
+                                Box(Modifier.align(Alignment.End)) { actions() }
+                            }
+                        } else {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) { title() }
+                                actions()
+                            }
                         }
                     }
                     Row(
@@ -617,6 +636,8 @@ fun TimelineScreen(
                         onReturnConsumed = { vm.pendingReturnKey = null },
                         stackCounts = collapsedCounts,
                         onScrollingChanged = if (similarEnabled) ({ scrolling: Boolean -> timelineScrolling = scrolling }) else null,
+                        showBackToTop = true,
+                        onTopReached = header::reveal,
                         contentPadding = PaddingValues(
                             start = 2.dp, end = 2.dp, top = 6.dp, bottom = bottomInset,
                         ),
@@ -797,7 +818,7 @@ private fun PhotoStackDialog(
 }
 
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TimelineOptions(
     sort: SortMode, group: TimelineGrouping, stackBursts: Boolean,
@@ -811,34 +832,31 @@ private fun TimelineOptions(
     ModalBottomSheet(onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
-                .padding(bottom = 18.dp),
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().align(Alignment.CenterHorizontally)
+                .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(t("Moments view", "Tampilan Momen"), style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = onJumpDate, enabled = canJumpDate) {
+            Text(t("Moments view", "Tampilan Momen"), Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = onJumpDate, enabled = canJumpDate,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 RayaIcon(R.drawable.ic_raya_calendar_blank_regular, null, Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(t("Jump to date", "Lompat ke tanggal"))
             }
-            Text(t("Sort by", "Urutkan"), style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SortMode.entries.forEach { option ->
-                    FilterChip(selected = sort == option, onClick = { onSort(option) }, label = { Text(option.label) })
+            TimelineOptionGroup(t("Sort by", "Urutkan"), SortMode.entries, sort, { it.label }, onSort)
+            TimelineOptionGroup(t("Group by", "Kelompokkan"), TimelineGrouping.entries, group, { option ->
+                when (option) {
+                    TimelineGrouping.Day -> t("Day", "Hari")
+                    TimelineGrouping.Month -> t("Month", "Bulan")
+                    TimelineGrouping.Year -> t("Year", "Tahun")
+                    TimelineGrouping.None -> t("None", "Tanpa grup")
                 }
-            }
-            Text(t("Group by", "Kelompokkan"), style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TimelineGrouping.entries.forEach { option ->
-                    val label = when (option) {
-                        TimelineGrouping.Day -> t("Day", "Hari")
-                        TimelineGrouping.Month -> t("Month", "Bulan")
-                        TimelineGrouping.Year -> t("Year", "Tahun")
-                        TimelineGrouping.None -> t("None", "Tanpa grup")
-                    }
-                    FilterChip(selected = group == option, onClick = { onGroup(option) }, label = { Text(label) })
-                }
-            }
+            }, onGroup)
+            Spacer(Modifier.height(4.dp))
+            Text(t("Photo stacks", "Tumpukan foto"), Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleSmall)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(t("Stack burst photos", "Tumpuk foto beruntun"), Modifier.weight(1f),
@@ -851,8 +869,8 @@ private fun TimelineOptions(
                 Column(Modifier.weight(1f)) {
                     Text(t("Stack similar shots", "Tumpuk foto mirip"), style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        t("Recent shots taken together · up to $STACK_SCAN_LIMIT photos, on device",
-                            "Jepretan berdekatan terbaru · hingga $STACK_SCAN_LIMIT foto, di perangkat"),
+                        t("Up to $STACK_SCAN_LIMIT recent photos, on device",
+                            "Hingga $STACK_SCAN_LIMIT foto terbaru, di perangkat"),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -873,11 +891,48 @@ private fun TimelineOptions(
             if (hasExpandedStacks) TextButton(onClick = onCollapseStacks) {
                 Text(t("Collapse expanded stacks", "Tutup kembali tumpukan"))
             }
-            if (stackBursts || stackSimilar) {
-                Text(t("Tap a stack to see all photos. Selection affects only visible photos.", "Ketuk tumpukan untuk melihat semua foto. Seleksi hanya foto yang tampil."),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
 
+        }
+    }
+}
+
+
+/** Single-choice options without generic chip borders; selected state is also
+ * conveyed by checkmark and accessibility semantics, not color alone. */
+@Composable
+private fun <T> TimelineOptionGroup(
+    title: String,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+) {
+    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val singleColumn = maxWidth < 260.dp || LocalDensity.current.fontScale > 1.25f
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            options.chunked(if (singleColumn) 1 else 2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { option ->
+                        val active = option == selected
+                        Surface(
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                .selectable(selected = active, role = Role.RadioButton, onClick = { onSelect(option) }),
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                            contentColor = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                        ) {
+                            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(label(option), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                if (active) RayaIcon(R.drawable.ic_raya_check_regular, null, Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                    if (!singleColumn && row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
         }
     }
 }

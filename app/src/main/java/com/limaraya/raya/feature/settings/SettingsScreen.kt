@@ -1,5 +1,10 @@
 package com.limaraya.raya.feature.settings
 
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.RayaDocumentKind
+import com.limaraya.raya.ui.components.consumeRayaDocument
+import com.limaraya.raya.data.galleryToolRevision
 import androidx.compose.foundation.horizontalScroll
 import com.limaraya.raya.data.AppLock
 import com.limaraya.raya.data.GalleryLockMethod
@@ -9,8 +14,6 @@ import com.limaraya.raya.data.t
 
 import android.graphics.Color as AndroidColor
 import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -326,74 +329,87 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     val latestExportJson by rememberUpdatedState(
         s.toJson(effTheme, effAccent, effColumns, effShare),
     )
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val documentHost = LocalRayaDocumentPicker.current
+    val documentOwner = "settings-backup"
+    val documentLifecycle = LocalLifecycleOwner.current.lifecycle
+    val returnedDocument = documentHost?.result(documentOwner)
+    var handlingDocument by remember { mutableStateOf(false) }
+    LaunchedEffect(returnedDocument?.request?.token) {
+        val host = documentHost ?: return@LaunchedEffect
+        val token = returnedDocument?.request?.token ?: return@LaunchedEffect
+        val result = consumeRayaDocument(host, documentOwner, token, documentLifecycle) ?: return@LaunchedEffect
+        val uri = result.value ?: return@LaunchedEffect
+        handlingDocument = true
         scope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    val stream = context.contentResolver.openOutputStream(uri)
-                        ?: error("stream kosong")
-                    stream.use {
-                        it.write(latestExportJson.toByteArray(Charsets.UTF_8))
+            try {
+                if (!host.canProcess(result.request)) return@launch
+                if (result.request.kind == RayaDocumentKind.Json) {
+                    val json = latestExportJson
+                    if (galleryToolRevision(listOf(json)) != result.request.fingerprint) {
+                        status = t("Settings changed before export. Start the export again.", "Pengaturan berubah sebelum ekspor. Mulai ekspor kembali.")
+                        return@launch
                     }
-                }.isSuccess
-            }
-            status = if (ok) {
-                t("Settings exported, including theme, accent, columns, and share mode.", "Pengaturan diekspor, termasuk tema, aksen, kolom, dan mode bagikan.")
-            } else {
-                t("Export failed. Try another folder.", "Ekspor gagal. Coba folder lain.")
-            }
-        }
-    }
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val imported = withContext(Dispatchers.IO) {
-                runCatching {
-                    val stream = context.contentResolver.openInputStream(uri)
-                        ?: error("stream kosong")
-                    val text = stream.use { readTextCapped(it, 1_048_576) }
-                    RayaSettings.parseExport(text)
-                }.getOrNull()
-            }
-            if (imported == null) {
-                status = t("Import failed: the file is not valid Raya settings JSON.", "Impor gagal: file bukan JSON pengaturan Raya yang valid.")
-            } else {
-                // Kunci app sengaja tidak diubah dari file: mengaktifkan kunci
-                // tanpa PIN Vault bisa mengunci pemiliknya sendiri.
-                val nextSettings = imported.settings.copy(
-                    appLock = s.appLock, galleryLockMethod = s.galleryLockMethod, autoLockMinutes = s.autoLockMinutes,
-                )
-                previewPersistJob?.cancel()
-                pendingPreview = null
-                settingsOverride = nextSettings
-                vm.updateSettings { current ->
-                    nextSettings.copy(appLock = current.appLock,
-                        galleryLockMethod = current.galleryLockMethod, autoLockMinutes = current.autoLockMinutes)
+                    val ok = withContext(Dispatchers.IO) {
+                        if (!withContext(Dispatchers.Main.immediate) { host.canProcess(result.request) &&
+                                galleryToolRevision(listOf(latestExportJson)) == result.request.fingerprint })
+                            return@withContext false
+                        runCatching {
+                            context.contentResolver.openOutputStream(uri, "wt")?.use {
+                                it.write(json.toByteArray(Charsets.UTF_8))
+                            } ?: error("Destination unavailable")
+                        }.isSuccess
+                    }
+                    status = if (ok) t("Settings exported, including theme, accent, columns, and share mode.",
+                        "Pengaturan diekspor, termasuk tema, aksen, kolom, dan mode bagikan.")
+                    else t("Export was not completed. Try another folder.", "Ekspor tidak selesai. Coba folder lain.")
+                } else if (result.request.kind == RayaDocumentKind.Open) {
+                    val imported = withContext(Dispatchers.IO) {
+                        if (!withContext(Dispatchers.Main.immediate) { host.canProcess(result.request) }) return@withContext null
+                        runCatching {
+                            val stream = context.contentResolver.openInputStream(uri)
+                                ?: error("stream kosong")
+                            val text = stream.use { readTextCapped(it, 1_048_576) }
+                            RayaSettings.parseExport(text)
+                        }.getOrNull()
+                    }
+                    if (!host.canProcess(result.request)) return@launch
+                    if (imported == null) {
+                        status = t("Import failed: the file is not valid Raya settings JSON.", "Impor gagal: file bukan JSON pengaturan Raya yang valid.")
+                    } else {
+                        // Kunci app sengaja tidak diubah dari file: mengaktifkan kunci
+                        // tanpa PIN Vault bisa mengunci pemiliknya sendiri.
+                        val nextSettings = imported.settings.copy(
+                            appLock = s.appLock, galleryLockMethod = s.galleryLockMethod, autoLockMinutes = s.autoLockMinutes,
+                        )
+                        previewPersistJob?.cancel()
+                        pendingPreview = null
+                        settingsOverride = nextSettings
+                        vm.updateSettings { current ->
+                            nextSettings.copy(appLock = current.appLock,
+                                galleryLockMethod = current.galleryLockMethod, autoLockMinutes = current.autoLockMinutes)
+                        }
+                        imported.themeMode?.let { mode ->
+                            themeOverride = mode
+                            vm.updatePrefs { it.setThemeMode(mode) }
+                        }
+                        imported.accentMode?.let { mode ->
+                            accentOverride = mode
+                            vm.updatePrefs { it.setAccentMode(mode) }
+                        }
+                        imported.columns?.let { cols ->
+                            columnsOverride = cols
+                            vm.setColumns(cols)
+                        }
+                        imported.shareMode?.let { mode ->
+                            shareOverride = mode
+                            vm.updatePrefs { it.setShareMode(mode) }
+                        }
+                        status = t("Settings imported. The app lock is not changed from file; ", "Pengaturan diimpor. Kunci app tidak diubah dari file; ") +
+                            t("fields missing from the file return to defaults.", "field yang tidak ada di file kembali ke bawaan.")
+                    }
+
                 }
-                imported.themeMode?.let { mode ->
-                    themeOverride = mode
-                    vm.updatePrefs { it.setThemeMode(mode) }
-                }
-                imported.accentMode?.let { mode ->
-                    accentOverride = mode
-                    vm.updatePrefs { it.setAccentMode(mode) }
-                }
-                imported.columns?.let { cols ->
-                    columnsOverride = cols
-                    vm.setColumns(cols)
-                }
-                imported.shareMode?.let { mode ->
-                    shareOverride = mode
-                    vm.updatePrefs { it.setShareMode(mode) }
-                }
-                status = t("Settings imported. The app lock is not changed from file; ", "Pengaturan diimpor. Kunci app tidak diubah dari file; ") +
-                    t("fields missing from the file return to defaults.", "field yang tidak ada di file kembali ke bawaan.")
-            }
+            } finally { handlingDocument = false }
         }
     }
 
@@ -1328,7 +1344,11 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     keywords = "ekspor export cadangan backup json simpan pengaturan",
                     desc = t("Save a JSON backup.", "Simpan cadangan JSON."),
                     buttonLabel = t("Export", "Ekspor"),
-                    onClick = { exportLauncher.launch("raya-pengaturan.json") },
+                    onClick = {
+                        val started = !handlingDocument && documentHost?.launch(documentOwner, RayaDocumentKind.Json,
+                            name = "raya-pengaturan.json", fingerprint = galleryToolRevision(listOf(latestExportJson))) == true
+                        if (!started) status = t("Document picker unavailable or busy.", "Pemilih berkas tidak tersedia atau sedang digunakan.")
+                    },
                 ),
                 actionRow(
                     id = "impor-pengaturan",
@@ -1336,7 +1356,11 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     keywords = "impor import pulihkan restore json muat pengaturan",
                     desc = t("Restore settings without changing app lock.", "Pulihkan pengaturan tanpa mengubah kunci aplikasi."),
                     buttonLabel = t("Import", "Impor"),
-                    onClick = { importLauncher.launch(arrayOf("*/*")) },
+                    onClick = {
+                        val started = !handlingDocument && documentHost?.launch(documentOwner, RayaDocumentKind.Open,
+                            mimeTypes = arrayOf("application/json", "application/octet-stream", "text/plain")) == true
+                        if (!started) status = t("Document picker unavailable or busy.", "Pemilih berkas tidak tersedia atau sedang digunakan.")
+                    },
                 ),
             ),
         ),

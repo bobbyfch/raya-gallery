@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -48,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -108,6 +110,7 @@ fun ToolsScreen(
     onOpenCollage: () -> Unit,
     onOpenCleanup: () -> Unit,
     visibleItems: List<MediaItem>,
+    bottomDockVisible: Boolean = true,
 ) {
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val copiedTone by BatchToneClipboard.tone.collectAsStateWithLifecycle()
@@ -191,43 +194,46 @@ fun ToolsScreen(
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        val tileFor: @Composable (ToolEntry) -> Unit = { entry ->
-            ToolTile(entry, prefs.settings.haptics, prefs.settings.hapticIntensity,
-                pinned = entry.name in pinned, onManage = { manage = entry },
-                onClick = { openTool(entry) })
-        }
-        // Every tool occupies exactly one cell, even when it is the only
-        // item in a category. Section headings alone span both columns.
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier.widthIn(max = 720.dp).weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 112.dp),
-            horizontalArrangement = Arrangement.spacedBy(Bloom.step),
-            verticalArrangement = Arrangement.spacedBy(Bloom.step),
-        ) {
-            if (pinnedTools.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "group:pinned", contentType = "heading") {
-                    ToolGroupHeading(t("Pinned", "Disematkan"))
-                }
-                items(pinnedTools, key = { it.name }, contentType = { "tool" }) { tileFor(it) }
+        BoxWithConstraints(Modifier.widthIn(max = 720.dp).weight(1f).fillMaxWidth()) {
+            val columns = toolGridColumns(maxWidth.value, LocalDensity.current.fontScale)
+            val tileFor: @Composable (ToolEntry) -> Unit = { entry ->
+                ToolTile(entry, prefs.settings.haptics, prefs.settings.hapticIntensity,
+                    pinned = entry.name in pinned, onManage = { manage = entry },
+                    onClick = { openTool(entry) }, twoColumns = columns == 2)
             }
-            if (sort == ToolSort.Category) {
-                ToolGroup.entries.forEach { group ->
-                    val tools = otherTools.filter { it.group == group }
-                    if (tools.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "group:${group.name}", contentType = "heading") {
-                            ToolGroupHeading(group.label)
+            // Every tool occupies exactly one cell, even alone in its group.
+            // A large text or narrow-window fallback uses a single readable column.
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = if (bottomDockVisible) 112.dp else 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+                verticalArrangement = Arrangement.spacedBy(Bloom.step),
+            ) {
+                if (pinnedTools.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "group:pinned", contentType = "heading") {
+                        ToolGroupHeading(t("Pinned", "Disematkan"))
+                    }
+                    items(pinnedTools, key = { it.name }, contentType = { "tool" }) { tileFor(it) }
+                }
+                if (sort == ToolSort.Category) {
+                    ToolGroup.entries.forEach { group ->
+                        val tools = otherTools.filter { it.group == group }
+                        if (tools.isNotEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "group:${group.name}", contentType = "heading") {
+                                ToolGroupHeading(group.label)
+                            }
+                            items(tools, key = { it.name }, contentType = { "tool" }) { tileFor(it) }
                         }
-                        items(tools, key = { it.name }, contentType = { "tool" }) { tileFor(it) }
                     }
-                }
-            } else {
-                if (pinnedTools.isNotEmpty() && otherTools.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "group:other", contentType = "heading") {
-                        ToolGroupHeading(t("Other tools", "Alat lain"))
+                } else {
+                    if (pinnedTools.isNotEmpty() && otherTools.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "group:other", contentType = "heading") {
+                            ToolGroupHeading(t("Other tools", "Alat lain"))
+                        }
                     }
+                    items(otherTools, key = { it.name }, contentType = { "tool" }) { tileFor(it) }
                 }
-                items(otherTools, key = { it.name }, contentType = { "tool" }) { tileFor(it) }
             }
         }
     }
@@ -267,7 +273,7 @@ fun ToolsScreen(
     }
     if (showCompress) CompressMediaDialog(onDismiss = { showCompress = false }, onSaved = { vm.reload() })
     if (showRename) BatchRenameDialog(vm, visibleItems, onDismiss = { showRename = false })
-    if (showLongScreenshot) LongScreenshotDialog(onDismiss = { showLongScreenshot = false }, onSaved = { vm.reload() })
+    if (showLongScreenshot) LongScreenshotDialog(items = visibleItems, onDismiss = { showLongScreenshot = false }, onSaved = { vm.reload() })
     if (showExtractAudio) ExtractAudioDialog(onDismiss = { showExtractAudio = false })
     if (showRedact) RedactDialog(onDismiss = { showRedact = false }, onSaved = { vm.reload() })
     if (showPrivacy) PrivacyDashboardDialog(items = visibleItems, onDismiss = { showPrivacy = false })
@@ -293,6 +299,12 @@ fun ToolsScreen(
     }
 }
 
+/** Preserve two columns at ordinary phone sizes; never force narrow text cells. */
+internal fun toolGridColumns(widthDp: Float, fontScale: Float): Int {
+    val cellWidth = (widthDp.coerceAtMost(720f) - 40f) / 2f
+    return if (cellWidth >= 134f * fontScale.coerceAtLeast(1f)) 2 else 1
+}
+
 @Composable
 private fun ToolGroupHeading(label: String) {
     Text(
@@ -312,6 +324,7 @@ private fun ToolTile(
     onManage: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    twoColumns: Boolean = true,
 ) {
     val interaction = remember(entry) { MutableInteractionSource() }
     val haptics = LocalHapticFeedback.current
@@ -345,11 +358,11 @@ private fun ToolTile(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) { icon(); pin() }
         // Describe the user job, not only the icon/name. Keep both texts
-        // scalable (no maxLines), with the same two-column structure.
+        // scalable (no maxLines), even when the layout falls back to one column.
         Text(entry.title, style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold, color = colors.onSurface, minLines = 2)
+            fontWeight = FontWeight.SemiBold, color = colors.onSurface, minLines = if (twoColumns) 2 else 1)
         Text(entry.description, style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant, minLines = 2)
+            color = colors.onSurfaceVariant, minLines = if (twoColumns) 2 else 1)
     }
 }
 

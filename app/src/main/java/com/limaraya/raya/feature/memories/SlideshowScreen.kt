@@ -19,12 +19,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
@@ -157,7 +155,7 @@ fun SlideshowScreen(
         if (items.isEmpty()) {
             Column(Modifier.fillMaxSize()) {
                 SlideshowTopBar(
-                    title = "Slideshow",
+                    title = t("Slideshow", "Tayangan"),
                     subtitle = null,
                     onBack = onBack,
                     contentColor = MaterialTheme.colorScheme.onBackground,
@@ -463,15 +461,11 @@ fun SlideshowScreen(
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .background(Color.Black.copy(alpha = 0.35f)),
+                .background(Color.Black.copy(alpha = 0.68f)),
         ) {
             SlideshowTopBar(
-                title = current.name,
-                subtitle = "${dayLabel(current.sortTimeMs)} · " +
-                    t(
-                        "${pagerState.currentPage + 1} of ${items.size}",
-                        "${pagerState.currentPage + 1} dari ${items.size}",
-                    ),
+                title = t("Slideshow", "Tayangan"),
+                subtitle = "${pagerState.currentPage + 1} / ${items.size} · ${dayLabel(current.sortTimeMs)}",
                 onBack = onBack,
                 playing = if (items.size > 1 || settled.isVideo) playing else null,
                 onToggle = { togglePlayback() },
@@ -510,7 +504,7 @@ fun SlideshowScreen(
                         }
                     }
                 }
-            } else if (items.size > 24) {
+            } else if (items.size > 24 || (items.size == 1 && settled.isVideo)) {
                 LinearProgressIndicator(
                     progress = {
                         (settledIndex + if (settled.isVideo) video.progress else progress.value) / items.size
@@ -524,46 +518,9 @@ fun SlideshowScreen(
             }
         }
 
-        if (!playing && !(settled.isVideo && video.phase == SlideshowVideoPhase.Failed)) {
-            Box(
-                Modifier
-                    .align(Alignment.Center)
-                    .size(76.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.45f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                RayaIcon(
-                    R.drawable.ic_play_arrow,
-                    contentDescription = t(
-                        "Slideshow paused, tap to resume",
-                        "Slideshow dijeda, ketuk untuk lanjut",
-                    ),
-                    modifier = Modifier.size(40.dp),
-                    tint = Color.White,
-                )
-            }
-        }
+        // One explicit play/pause button in the top bar; the image remains
+        // tap-to-toggle and swipe-to-navigate, without duplicate visual controls.
 
-        Text(
-            if (playing) {
-                t(
-                    "Tap to pause · swipe to move",
-                    "Ketuk untuk jeda · geser untuk pindah",
-                )
-            } else {
-                t("Paused · tap to resume", "Dijeda · ketuk untuk lanjut")
-            },
-            Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 20.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(Color.Black.copy(alpha = 0.45f))
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-            color = Color.White,
-            style = MaterialTheme.typography.bodySmall,
-        )
     }
 }
 
@@ -589,7 +546,7 @@ private fun SlideshowTopBar(
     ) {
         IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
             RayaIcon(
-                R.drawable.ic_close,
+                R.drawable.ic_raya_x_regular,
                 contentDescription = t("Close slideshow", "Tutup slideshow"),
                 tint = contentColor,
             )
@@ -643,7 +600,7 @@ private fun SlideshowTopBar(
         if (playing != null) {
             IconButton(onClick = onToggle, modifier = Modifier.size(48.dp)) {
                 RayaIcon(
-                    if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow,
+                    if (playing) R.drawable.ic_raya_pause_regular else R.drawable.ic_raya_play_regular,
                     contentDescription = if (playing) t("Pause slideshow", "Jeda tayangan")
                         else t("Resume slideshow", "Lanjutkan tayangan"),
                     tint = contentColor,

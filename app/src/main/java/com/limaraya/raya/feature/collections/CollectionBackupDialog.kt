@@ -1,7 +1,13 @@
 package com.limaraya.raya.feature.collections
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.net.Uri
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.RayaDocumentKind
+import com.limaraya.raya.ui.components.RayaDocumentReturned
+import com.limaraya.raya.ui.components.consumeRayaDocument
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -98,10 +104,19 @@ internal fun CollectionBackupDialog(
         status = t("Library or collections changed. No backup data was written. Export again.",
             "Galeri atau koleksi berubah. Data cadangan tidak ditulis. Ekspor kembali.")
     }
-    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+    val documentHost = LocalRayaDocumentPicker.current
+    val documentOwner = "collection-backup"
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(documentHost, documentOwner) {
+        onDispose { documentHost?.cancelOwner(documentOwner) }
+    }
+    fun receiveExport(document: RayaDocumentReturned<Uri>) {
+        val host = documentHost ?: return
+        val uri = document.value
+
         val pending = pendingExport
         pendingExport = null
-        if (uri != null && pending != null) {
+        if (uri != null && pending != null && host.canProcess(document.request)) {
             // The system picker can be open for a long time; neither old library
             // scope nor old collection metadata may cross the export boundary.
             if (!exportStillCurrent(pending)) {
@@ -112,7 +127,7 @@ internal fun CollectionBackupDialog(
                 work = scope.launch {
                     try {
                         val written = withContext(Dispatchers.IO) {
-                            val stillCurrent = withContext(Dispatchers.Main.immediate) { exportStillCurrent(pending) }
+                            val stillCurrent = withContext(Dispatchers.Main.immediate) { host.canProcess(document.request) && exportStillCurrent(pending) }
                             if (!stillCurrent) return@withContext false
                             context.contentResolver.openOutputStream(uri, "wt")?.use { stream ->
                                 stream.write(pending.bytes)
@@ -132,7 +147,13 @@ internal fun CollectionBackupDialog(
             }
         }
     }
-    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    fun receiveRestore(document: RayaDocumentReturned<Uri>) {
+        val host = documentHost ?: return
+        val uri = document.value
+        if (uri != null && (!host.canProcess(document.request) || !currentScope())) {
+            status = t("Library access changed. Verify the backup again.", "Akses galeri berubah. Verifikasi cadangan kembali.")
+            return
+        }
         if (uri != null) {
             busy = true
             checking = true
@@ -145,6 +166,8 @@ internal fun CollectionBackupDialog(
             work = scope.launch {
                 try {
                     val manifest = withContext(Dispatchers.IO) {
+                        if (!withContext(Dispatchers.Main.immediate) { host.canProcess(document.request) && currentScope() })
+                            return@withContext null
                         context.contentResolver.openInputStream(uri)?.use { input ->
                             readCollectionBackupBytes(input)?.let(::decodeCollectionBackup)
                         }
@@ -153,7 +176,7 @@ internal fun CollectionBackupDialog(
                         status = t("This file is not a valid Raya collection backup.", "Berkas ini bukan cadangan koleksi Raya yang valid.")
                     } else {
                         val result = reconcileCollectionBackup(context.contentResolver, manifest, source, ::progressUpdate)
-                        if (currentScope() && source === libraryNow) {
+                        if (host.canProcess(document.request) && currentScope() && source === libraryNow) {
                             imported = result
                             matchedLibrary = source
                         } else status = t("Library access changed. Verify the backup again.", "Akses galeri berubah. Verifikasi cadangan kembali.")
@@ -162,6 +185,19 @@ internal fun CollectionBackupDialog(
                 catch (_: Exception) { failed() }
                 finally { busy = false; checking = false }
             }
+        }
+    }
+
+
+    val returnedDocument = documentHost?.result(documentOwner)
+    LaunchedEffect(returnedDocument?.request?.token) {
+        val host = documentHost ?: return@LaunchedEffect
+        val token = returnedDocument?.request?.token ?: return@LaunchedEffect
+        val result = consumeRayaDocument(host, documentOwner, token, lifecycle) ?: return@LaunchedEffect
+        when (result.request.kind) {
+            RayaDocumentKind.Json -> receiveExport(result)
+            RayaDocumentKind.Open -> receiveRestore(result)
+            RayaDocumentKind.Zip -> Unit
         }
     }
 
@@ -288,7 +324,10 @@ internal fun CollectionBackupDialog(
                                 if (!exportStillCurrent(pending)) exportInvalidated()
                                 else {
                                     pendingExport = pending
-                                    export.launch("Raya-collections.json")
+                                    if (documentHost?.launch(documentOwner, RayaDocumentKind.Json, name = "Raya-collections.json") != true) {
+                                        pendingExport = null
+                                        status = t("Document picker unavailable or busy.", "Pemilih berkas tidak tersedia atau sedang digunakan.")
+                                    }
                                 }
                             } catch (error: CancellationException) { throw error }
                             catch (_: Exception) { failed() }
@@ -297,7 +336,9 @@ internal fun CollectionBackupDialog(
                     })
                 RayaDialogSecondary(t("Import backup", "Impor cadangan"),
                     enabled = !busy && currentScope(), onClick = {
-                        restore.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
+                        if (documentHost?.launch(documentOwner, RayaDocumentKind.Open,
+                                mimeTypes = arrayOf("application/json", "application/octet-stream", "text/plain")) != true)
+                            status = t("Document picker unavailable or busy.", "Pemilih berkas tidak tersedia atau sedang digunakan.")
                     })
             }
             if (busy && checking) RayaDialogSecondary(t("Cancel verification", "Batal verifikasi"), onClick = {

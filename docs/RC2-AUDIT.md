@@ -10,6 +10,10 @@ Commit a5bad369d4b3fdf8ebb69136ab37a875af1f930d: Android unit tests, lint and de
 
 Commit 01cad2e9a750a60cf34175a8772396581b2cb15f: CI 51298022957 passed Android unit tests, lint, debug assembly, and resolved runtime license evidence. Signed Nightly 51299199897 published 9,088,720 bytes and SHA-256 7a8216acae5b94801e683623cb56c1df74340dfced83320fb2fad6d05985e019. Exact graph review: 120 artifacts, 118 Apache-2.0, one BSD-3-Clause, one MIT; no declared GPL/LGPL. Exact embedded notice bytes and sanitized inventory now staged for distribution. 47 artifact archives lack embedded notices and shaded protobuf version remains unconfirmed.
 
+## Round-three baseline and UI candidate
+
+Exact 4d089495df5ef9f5714031da13a79e6f2742c76e passed CI 51300712239, signed Nightly 51301868933 (9,112,173 bytes), and executed visual smoke 51300712220 attempt 2. Forty-eight screenshots were inspected across five display configurations. Reported limitations: 200% labels, landscape system inset overlap, portrait/landscape date presentation, and picker interaction gaps. New candidate unifies local ordered pickers for collage/long screenshot, scroll-to-top, date/header controls, memories/capsule/slideshow, empty collection and popup layout, and adaptive chrome. It also adds scoped document result handling for Settings backup and Collection package/backup; this is not a blanket fix for every external picker. New source revision checks run before media export publication. Exact candidate CI and visual verification pending; physical device remains unverified.
+
 ## Findings and required gates
 
 | Area | Evidence and status |
