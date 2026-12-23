@@ -192,6 +192,18 @@ def run_layout(out, name):
         start_moments(reporter)
         time.sleep(3)
         reporter.capture("01-moments", "Moments", "Momen")
+        # Small vertical drag reproduces Bobby's report: header disappears
+        # before the old lazy-grid top padding has been consumed.
+        w, h, density = display_config()
+        delta = int(85 * density / 160)
+        start = h * 70 // 100
+        adb("shell", "input", "swipe", str(w//2), str(start), str(w//2), str(start-delta), "350")
+        time.sleep(.5)
+        reporter.capture("01b-moments-short-scroll", "You", "Kamu")
+        adb("shell", "input", "swipe", str(w//2), str(start-delta), str(w//2), str(start), "350")
+        time.sleep(.5)
+        reporter.capture("01c-moments-reverse", "Moments options", "Tampilan Momen")
+        start_moments(reporter)
         reporter.tap("Moments options", "Tampilan Momen")
         reporter.tap("Jump to date", "Lompat ke tanggal")
         reporter.capture("02-date", "Jump to date", "Lompat ke tanggal")

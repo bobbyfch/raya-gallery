@@ -11,7 +11,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.limaraya.raya.ui.components.ScrollAwayHeader
@@ -82,7 +81,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.TimelineScope
-import com.limaraya.raya.feature.memories.MemoriesPreview
 import com.limaraya.raya.data.ManualPhotoStackState
 import com.limaraya.raya.data.ManualPhotoStackStore
 import com.limaraya.raya.data.ProjectedPhotoStack
@@ -510,137 +508,141 @@ fun TimelineScreen(
     val bottomInset = bottomChromeHeight(prefs.settings.largeTouchTargets, prefs.settings.bottomBarLabels || selectedCount > 0,
         LocalDensity.current.fontScale * prefs.settings.fontScale) + 42.dp
     val refreshState = rememberPullToRefreshState()
-    var topPx by remember { mutableStateOf(0) }
-    val topGap = if (topPx == 0) 108.dp else with(LocalDensity.current) { topPx.toDp() } + 6.dp
+    // The header and grid share real layout space. There is no stale lazy-grid
+    // top padding: a short swipe that hides the chrome releases its entire height.
     Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(header)) {
-        Box(Modifier.fillMaxSize()) {
-            if ((loading || !sourceReady) && items.isEmpty()) {
-                GalleryLoading(Modifier.fillMaxSize().padding(top = topGap, bottom = bottomInset))
-            } else {
-                // Tarik ke bawah = refresh manual; refresh otomatis dari
-                // ContentObserver tidak memunculkan indikator ini.
-                PullToRefreshBox(
-                    isRefreshing = refreshing,
-                    onRefresh = vm::refresh,
-                    modifier = Modifier.fillMaxSize(),
-                    state = refreshState,
-                    indicator = { PullToRefreshDefaults.Indicator(refreshState, refreshing, Modifier.align(Alignment.TopCenter).padding(top = topGap)) },
+        Column(Modifier.fillMaxSize()) {
+            ScrollAwayHeader(header, forceVisible = items.isEmpty() || !sourceReady) {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .galleryChrome(top = true, highContrast = prefs.settings.highContrast),
                 ) {
-                MediaGrid(
-                    items = visibleItems,
-                    columns = prefs.columns,
-                    grouped = dateSorted,
-                    grouping = effectiveGroup,
-                    onColumnsChange = vm::setColumns,
-                    favorites = prefs.favorites,
-                    settings = prefs.settings,
-                    selected = if (interactionsReady) selected else emptySet(),
-                    selectionMode = selectedCount > 0,
-                    interactionEnabled = interactionsReady,
-                    interactionScope = presentation,
-                    onOpen = { item ->
-                        currentItems()?.let {
-                            if (item.key in collapsedStacks) {
-                                openStack = PresentationSnapshot(presentation, item.key)
-                            } else onOpenViewer(it, item)
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = Bloom.gutter, end = Bloom.fine),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f).padding(vertical = Bloom.step)) {
+                            Text(t("Moments", "Momen"), Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.headlineSmall, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                            momentTagline?.let { tagline ->
+                                Text(tagline, style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
-                    },
-                    onToggleSelect = { if (currentItems() != null) vm.toggleSelect(it) },
-                    onStartSelection = { if (currentItems() != null) vm.startSelection(it) },
-                    onDragSelect = { anchor, current, isStart, forceAdd ->
-                        currentItems()?.let { vm.dragSelect(it, anchor, current, isStart, forceAdd) }
-                    },
-                    sharedTransitionScope = sharedTransitionScope,
-                    animatedVisibilityScope = animatedVisibilityScope,
-                    returnKey = returnKey,
-                    onReturnConsumed = { vm.pendingReturnKey = null },
-                    stackCounts = collapsedCounts,
-                    onScrollingChanged = if (similarEnabled) ({ scrolling: Boolean -> timelineScrolling = scrolling }) else null,
-                    contentPadding = PaddingValues(
-                        start = 2.dp, end = 2.dp, top = topGap, bottom = bottomInset,
-                    ),
-                    emptyContent = {
-                        EmptyState(
-                            title = when (filter) {
-                                MediaFilter.Favorit -> t("No favorites yet", "Belum ada favorit")
-                                MediaFilter.Screenshot -> t("No screenshots", "Tidak ada screenshot")
-                                MediaFilter.Video -> t("No videos", "Tidak ada video")
-                                MediaFilter.Foto -> t("No photos", "Tidak ada foto")
-                                MediaFilter.Semua -> t("No media yet", "Belum ada media")
-                            },
-                            message = when (filter) {
-                                MediaFilter.Favorit ->
-                                    t("Mark photos with a heart when you open them, ", "Tandai foto dengan hati saat membukanya, ") +
-                                        t("or through multi-select.", "atau lewat seleksi banyak item.")
-                                MediaFilter.Semua ->
-                                    t("Photos and videos on this device will appear here.", "Foto dan video di perangkat ini akan muncul di sini.")
-                                else ->
-                                    t("Try another filter to see more moments.", "Coba filter lain untuk melihat momen lainnya.")
-                            },
-                        )
-                    },
-                )
+                        if (prefs.settings.showMemoryShortcut && sourceReady && selected.isEmpty() &&
+                            filter == MediaFilter.Semua && items.isNotEmpty() && onOpenMemories != null) {
+                            IconButton(onClick = onOpenMemories, modifier = Modifier.size(Bloom.target)) {
+                                RayaIcon(R.drawable.ic_memories, t("Memories", "Kenangan"),
+                                    modifier = Modifier.size(Bloom.icon), tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        IconButton(onClick = onOpenSearch, modifier = Modifier.size(Bloom.target)) {
+                            RayaIcon(R.drawable.ic_raya_magnifying_glass_light, t("Search", "Cari"),
+                                modifier = Modifier.size(Bloom.icon))
+                        }
+                        IconButton(onClick = { sortMenu = true }, modifier = Modifier.size(Bloom.target)) {
+                            RayaIcon(R.drawable.ic_raya_sliders_horizontal_light, t("Moments options", "Tampilan Momen"),
+                                modifier = Modifier.size(Bloom.icon))
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
+                            .padding(horizontal = Bloom.compactGutter),
+                        horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
+                    ) {
+                        MediaFilter.entries.filterNot { it == MediaFilter.Favorit }.forEach { option ->
+                            val active = filter == option
+                            Box(
+                                Modifier.widthIn(min = Bloom.target).heightIn(min = Bloom.target)
+                                    .selectable(selected = active, role = Role.Tab, onClick = {
+                                        if (!active) {
+                                            vm.clearSelection()
+                                            vm.setFilter(option)
+                                        }
+                                    }).padding(horizontal = Bloom.step),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(option.label, style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1)
+                                if (active) Box(Modifier.align(Alignment.BottomCenter).width(18.dp)
+                                    .height(2.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary))
+                            }
+                        }
+                    }
                 }
             }
-        }
-        ScrollAwayHeader(header, forceVisible = selectedCount > 0 || (loading && items.isEmpty())) {
-            Column(
-                Modifier.fillMaxWidth().onSizeChanged { topPx = it.height }
-                    .galleryChrome(top = true, highContrast = prefs.settings.highContrast),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = Bloom.gutter, end = Bloom.fine),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f).padding(vertical = Bloom.step)) {
-                        Text(t("Moments", "Momen"), Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.headlineSmall, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
-                        momentTagline?.let { tagline ->
-                            Text(tagline, style = MaterialTheme.typography.bodySmall,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    IconButton(onClick = onOpenSearch, modifier = Modifier.size(Bloom.target)) {
-                        RayaIcon(R.drawable.ic_raya_magnifying_glass_light, t("Search", "Cari"),
-                            modifier = Modifier.size(Bloom.icon))
-                    }
-                    IconButton(onClick = { sortMenu = true }, modifier = Modifier.size(Bloom.target)) {
-                        RayaIcon(R.drawable.ic_raya_sliders_horizontal_light, t("Moments options", "Tampilan Momen"),
-                            modifier = Modifier.size(Bloom.icon))
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if ((loading || !sourceReady) && items.isEmpty()) {
+                    GalleryLoading(Modifier.fillMaxSize().padding(bottom = bottomInset))
+                } else {
+                    // Tarik ke bawah = refresh manual; refresh otomatis dari
+                    // ContentObserver tidak memunculkan indikator ini.
+                    PullToRefreshBox(
+                        isRefreshing = refreshing,
+                        onRefresh = vm::refresh,
+                        modifier = Modifier.fillMaxSize(),
+                        state = refreshState,
+                        indicator = { PullToRefreshDefaults.Indicator(refreshState, refreshing, Modifier.align(Alignment.TopCenter)) },
+                    ) {
+                    MediaGrid(
+                        items = visibleItems,
+                        columns = prefs.columns,
+                        grouped = dateSorted,
+                        grouping = effectiveGroup,
+                        onColumnsChange = vm::setColumns,
+                        favorites = prefs.favorites,
+                        settings = prefs.settings,
+                        selected = if (interactionsReady) selected else emptySet(),
+                        selectionMode = selectedCount > 0,
+                        interactionEnabled = interactionsReady,
+                        interactionScope = presentation,
+                        onOpen = { item ->
+                            currentItems()?.let {
+                                if (item.key in collapsedStacks) {
+                                    openStack = PresentationSnapshot(presentation, item.key)
+                                } else onOpenViewer(it, item)
+                            }
+                        },
+                        onToggleSelect = { if (currentItems() != null) vm.toggleSelect(it) },
+                        onStartSelection = { if (currentItems() != null) vm.startSelection(it) },
+                        onDragSelect = { anchor, current, isStart, forceAdd ->
+                            currentItems()?.let { vm.dragSelect(it, anchor, current, isStart, forceAdd) }
+                        },
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
+                        returnKey = returnKey,
+                        onReturnConsumed = { vm.pendingReturnKey = null },
+                        stackCounts = collapsedCounts,
+                        onScrollingChanged = if (similarEnabled) ({ scrolling: Boolean -> timelineScrolling = scrolling }) else null,
+                        contentPadding = PaddingValues(
+                            start = 2.dp, end = 2.dp, top = 6.dp, bottom = bottomInset,
+                        ),
+                        emptyContent = {
+                            EmptyState(
+                                title = when (filter) {
+                                    MediaFilter.Favorit -> t("No favorites yet", "Belum ada favorit")
+                                    MediaFilter.Screenshot -> t("No screenshots", "Tidak ada screenshot")
+                                    MediaFilter.Video -> t("No videos", "Tidak ada video")
+                                    MediaFilter.Foto -> t("No photos", "Tidak ada foto")
+                                    MediaFilter.Semua -> t("No media yet", "Belum ada media")
+                                },
+                                message = when (filter) {
+                                    MediaFilter.Favorit ->
+                                        t("Mark photos with a heart when you open them, ", "Tandai foto dengan hati saat membukanya, ") +
+                                            t("or through multi-select.", "atau lewat seleksi banyak item.")
+                                    MediaFilter.Semua ->
+                                        t("Photos and videos on this device will appear here.", "Foto dan video di perangkat ini akan muncul di sini.")
+                                    else ->
+                                        t("Try another filter to see more moments.", "Coba filter lain untuk melihat momen lainnya.")
+                                },
+                            )
+                        },
+                    )
                     }
                 }
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
-                        .padding(horizontal = Bloom.compactGutter),
-                    horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
-                ) {
-                    MediaFilter.entries.filterNot { it == MediaFilter.Favorit }.forEach { option ->
-                        val active = filter == option
-                        Box(
-                            Modifier.widthIn(min = Bloom.target).heightIn(min = Bloom.target)
-                                .selectable(selected = active, role = Role.Tab, onClick = {
-                                    if (!active) {
-                                        vm.clearSelection()
-                                        vm.setFilter(option)
-                                    }
-                                }).padding(horizontal = Bloom.step),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(option.label, style = MaterialTheme.typography.labelLarge,
-                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1)
-                            if (active) Box(Modifier.align(Alignment.BottomCenter).width(18.dp)
-                                .height(2.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary))
-                        }
-                    }
-                }
-                if (prefs.settings.showMemoryShortcut && sourceReady && selected.isEmpty() &&
-                    filter == MediaFilter.Semua && onOpenMemories != null) {
-                    MemoriesPreview(items, onOpenMemories, Modifier.padding(horizontal = Bloom.gutter, vertical = 4.dp))
-                }
-
             }
         }
         if (sortMenu) {

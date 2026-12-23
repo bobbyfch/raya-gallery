@@ -17,6 +17,8 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- 📷 Momen dan Album tidak lagi menyisakan ruang kosong saat header menghilang. Kenangan menjadi pintasan ikon yang lebih ringkas; tetap tersedia di Kamu.
+
 - 📱 Pada HP kecil, pemilih tanggal kapsul lebih mudah digunakan, kalender tidak tertutup navigasi sistem, dan tombol tambah koleksi selalu ada di judul Koleksi.
 
 - 🌼 Rangkuman tahun dan tanggal istimewa dalam Kenangan, serta Photo Walk untuk koleksi.

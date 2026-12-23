@@ -8,7 +8,6 @@ import com.limaraya.raya.ui.theme.Bloom
 import com.limaraya.raya.ui.components.CenteredGalleryBar
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.limaraya.raya.ui.components.ScrollAwayHeader
@@ -282,118 +281,10 @@ fun AlbumsScreen(
 
         val header = rememberHeaderScrollState()
         val refreshState = rememberPullToRefreshState()
-        var topPx by remember { mutableStateOf(0) }
-        val topGap = if (topPx == 0) 74.dp else with(density) { topPx.toDp() } + 6.dp
-        Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(header)) {
-            val coldLoading = prepared == null || (loading && albums.isEmpty() && emptyCreatedFolders.isEmpty())
-            if (coldLoading) {
-                GalleryLoading(Modifier.fillMaxSize().padding(top = topGap, bottom = 104.dp),
-                    t("Loading albums", "Memuat album"))
-            } else PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh,
-                modifier = Modifier.fillMaxSize(), state = refreshState,
-                indicator = { PullToRefreshDefaults.Indicator(refreshState, refreshing,
-                    Modifier.align(Alignment.TopCenter).padding(top = topGap)) },
-            ) {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(albumColumns),
-                    state = gridState,
-                    userScrollEnabled = dragPoint == null,
-                    modifier = Modifier.fillMaxSize().then(albumPinchModifier),
-                    contentPadding = PaddingValues(start = ALBUM_GRID_EDGE_DP.dp, end = ALBUM_GRID_EDGE_DP.dp, top = topGap, bottom = 104.dp),
-                    horizontalArrangement = Arrangement.spacedBy(ALBUM_GRID_GAP_DP.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (albums.isEmpty() && emptyCreatedFolders.isEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "albums-empty") {
-                            Column(Modifier.fillMaxWidth().padding(Bloom.gutter),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
-                                RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(32.dp),
-                                    tint = MaterialTheme.colorScheme.primary)
-                                Text(t("No albums yet", "Belum ada album"),
-                                    style = MaterialTheme.typography.titleMedium)
-                                Text(t("Albums help keep photos and videos together.", "Album membantu mengelompokkan foto dan video."),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                Button(onClick = { creatingDeviceAlbum = true }) {
-                                    Text(t("Create album", "Buat album"))
-                                }
-                            }
-                        }
-                    }
-                    if (orderedMode && albums.size > 1) {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "custom-order-hint") {
-                            Text(
-                                t("Drag a handle or hold an album to move it.", "Geser pegangan atau tahan album untuk memindahkannya."),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    if (visiblePinned.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "pinned-header") {
-                            AlbumSectionTitle(t("Pinned", "Disematkan"))
-                        }
-                        items(visiblePinned, key = { it.bucketId }) { album ->
-                            val section = reorderSections[false to true].orEmpty()
-                            AlbumCell(album, coverPolicy, settled, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
-                                if (orderedMode) AlbumReorder(
-                                    section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
-                                ) else null)
-                        }
-                    }
-                    if (essentials.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "essentials-header") {
-                            AlbumSectionTitle(t("Common albums", "Album utama"))
-                        }
-                        items(essentials, key = { it.bucketId }) { album ->
-                            AlbumCell(album, coverPolicy, settled, openCurrent, onTogglePin, onToggleHide, vaultCurrent, null)
-                        }
-                    }
-                    if ((visiblePinned.isNotEmpty() || essentials.isNotEmpty()) && (otherAlbums.isNotEmpty() || emptyCreatedFolders.isNotEmpty())) {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "other-header") {
-                            AlbumSectionTitle(t("Other albums", "Album lain"))
-                        }
-                    }
-                    items(otherAlbums, key = { it.bucketId }) { album ->
-                        val section = reorderSections[false to false].orEmpty()
-                        AlbumCell(album, coverPolicy, settled, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
-                            if (orderedMode) AlbumReorder(
-                                section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
-                            ) else null)
-                    }
-                    items(emptyCreatedFolders, key = { folder -> "created:${folder.volume}:${folder.path}" }) { folder ->
-                        Surface(
-                            onClick = { organizerTarget = folder; organizingFolders = true },
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                        ) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-                                Text(folder.label, style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(t("Empty folder", "Folder kosong"), style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                    if (hidden.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "hidden-header") {
-                            AlbumSectionTitle(t("Hidden from Moments", "Disembunyikan dari Momen"), Modifier.padding(top = 8.dp))
-                        }
-                        items(hidden, key = { "hidden-${it.bucketId}" }) { album ->
-                            val section = reorderSections[true to album.pinned].orEmpty()
-                            AlbumCell(album, coverPolicy, settled, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
-                                if (orderedMode) AlbumReorder(
-                                    section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
-                                ) else null)
-                        }
-                    }
-                }
-            }
-            ScrollAwayHeader(header, forceVisible = coldLoading || dragPoint != null) {
-                Box(Modifier.fillMaxWidth().onSizeChanged { topPx = it.height }) {
+        val coldLoading = prepared == null || (loading && albums.isEmpty() && emptyCreatedFolders.isEmpty())
+        Column(Modifier.fillMaxSize().clipToBounds().nestedScroll(header)) {
+            ScrollAwayHeader(header, forceVisible = coldLoading) {
+                Box(Modifier.fillMaxWidth()) {
                     CenteredGalleryBar(
                         highContrast = prefs.settings.highContrast,
                         start = {
@@ -412,6 +303,114 @@ fun AlbumsScreen(
                         Text(t("Albums", "Album"), Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (coldLoading) {
+                    GalleryLoading(Modifier.fillMaxSize().padding(bottom = 104.dp),
+                        t("Loading albums", "Memuat album"))
+                } else PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh,
+                    modifier = Modifier.fillMaxSize(), state = refreshState,
+                    indicator = { PullToRefreshDefaults.Indicator(refreshState, refreshing,
+                        Modifier.align(Alignment.TopCenter)) },
+                ) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(albumColumns),
+                        state = gridState,
+                        userScrollEnabled = dragPoint == null,
+                        modifier = Modifier.fillMaxSize().then(albumPinchModifier),
+                        contentPadding = PaddingValues(start = ALBUM_GRID_EDGE_DP.dp, end = ALBUM_GRID_EDGE_DP.dp, top = 6.dp, bottom = 104.dp),
+                        horizontalArrangement = Arrangement.spacedBy(ALBUM_GRID_GAP_DP.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (albums.isEmpty() && emptyCreatedFolders.isEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "albums-empty") {
+                                Column(Modifier.fillMaxWidth().padding(Bloom.gutter),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
+                                    RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(32.dp),
+                                        tint = MaterialTheme.colorScheme.primary)
+                                    Text(t("No albums yet", "Belum ada album"),
+                                        style = MaterialTheme.typography.titleMedium)
+                                    Text(t("Albums help keep photos and videos together.", "Album membantu mengelompokkan foto dan video."),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    Button(onClick = { creatingDeviceAlbum = true }) {
+                                        Text(t("Create album", "Buat album"))
+                                    }
+                                }
+                            }
+                        }
+                        if (orderedMode && albums.size > 1) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "custom-order-hint") {
+                                Text(
+                                    t("Drag a handle or hold an album to move it.", "Geser pegangan atau tahan album untuk memindahkannya."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (visiblePinned.isNotEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "pinned-header") {
+                                AlbumSectionTitle(t("Pinned", "Disematkan"))
+                            }
+                            items(visiblePinned, key = { it.bucketId }) { album ->
+                                val section = reorderSections[false to true].orEmpty()
+                                AlbumCell(album, coverPolicy, settled, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
+                                    if (orderedMode) AlbumReorder(
+                                        section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
+                                    ) else null)
+                            }
+                        }
+                        if (essentials.isNotEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "essentials-header") {
+                                AlbumSectionTitle(t("Common albums", "Album utama"))
+                            }
+                            items(essentials, key = { it.bucketId }) { album ->
+                                AlbumCell(album, coverPolicy, settled, openCurrent, onTogglePin, onToggleHide, vaultCurrent, null)
+                            }
+                        }
+                        if ((visiblePinned.isNotEmpty() || essentials.isNotEmpty()) && (otherAlbums.isNotEmpty() || emptyCreatedFolders.isNotEmpty())) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "other-header") {
+                                AlbumSectionTitle(t("Other albums", "Album lain"))
+                            }
+                        }
+                        items(otherAlbums, key = { it.bucketId }) { album ->
+                            val section = reorderSections[false to false].orEmpty()
+                            AlbumCell(album, coverPolicy, settled, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
+                                if (orderedMode) AlbumReorder(
+                                    section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
+                                ) else null)
+                        }
+                        items(emptyCreatedFolders, key = { folder -> "created:${folder.volume}:${folder.path}" }) { folder ->
+                            Surface(
+                                onClick = { organizerTarget = folder; organizingFolders = true },
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                                    Text(folder.label, style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(t("Empty folder", "Folder kosong"), style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        if (hidden.isNotEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "hidden-header") {
+                                AlbumSectionTitle(t("Hidden from Moments", "Disembunyikan dari Momen"), Modifier.padding(top = 8.dp))
+                            }
+                            items(hidden, key = { "hidden-${it.bucketId}" }) { album ->
+                                val section = reorderSections[true to album.pinned].orEmpty()
+                                AlbumCell(album, coverPolicy, settled, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
+                                    if (orderedMode) AlbumReorder(
+                                        section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
+                                    ) else null)
+                            }
+                        }
                     }
                 }
             }

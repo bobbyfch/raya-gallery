@@ -485,30 +485,3 @@ private fun MemoryPreview(item: MediaItem, modifier: Modifier, onOpen: (MediaIte
     }
 }
 
-/** Compact entry only. It does not claim a recent thumbnail is a memory,
- * scan metadata, or delay initial Moments presentation. */
-@Composable
-internal fun MemoriesPreview(
-    visibleItems: List<MediaItem>,
-    onOpen: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (visibleItems.isEmpty()) return
-    Row(
-        modifier.fillMaxWidth().heightIn(min = 64.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(role = Role.Button, onClick = onOpen)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RayaIcon(R.drawable.ic_memories, null, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary)
-        Column(Modifier.weight(1f)) {
-            Text(t("Memories", "Kenangan"), style = MaterialTheme.typography.titleSmall)
-            Text(t("Look back by date", "Lihat kembali berdasarkan tanggal"),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        RayaIcon(R.drawable.ic_native_chevron_right, null, Modifier.size(20.dp))
-    }
-}
