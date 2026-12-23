@@ -92,6 +92,7 @@ import com.limaraya.raya.data.MAX_COLLECTION_DESCRIPTION
 import com.limaraya.raya.data.normalizedCollectionDescription
 import com.limaraya.raya.data.CollectionLibraryIndex
 import com.limaraya.raya.feature.memories.canCreateStory
+import com.limaraya.raya.data.canCurate
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.RayaCollection
 import com.limaraya.raya.data.RayaCollectionsStore
@@ -193,6 +194,7 @@ fun CollectionsScreen(
     var selected by remember { mutableStateOf(setOf<String>()) }
     var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
     var packageItems by remember { mutableStateOf<Pair<RayaCollection, List<MediaItem>>?>(null) }
+    var curationItems by remember { mutableStateOf<Pair<RayaCollection, List<MediaItem>>?>(null) }
     var tagItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var fileEditItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -204,7 +206,7 @@ fun CollectionsScreen(
     val rootVisible = openId == null && picker == null && openSmartId == null &&
         smartDraft == null && deleteSmartId == null && openedUtility == null &&
         !categoryMenu && !createMenu && !naming && !deleting && !removing && !discardDraft && !busy &&
-        shareItems == null && packageItems == null && tagItems == null && fileEditItems == null
+        shareItems == null && packageItems == null && curationItems == null && tagItems == null && fileEditItems == null
     val rootVisibilityCallback by rememberUpdatedState(onRootVisibilityChanged)
     DisposableEffect(rootVisible) {
         rootVisibilityCallback(rootVisible)
@@ -611,6 +613,14 @@ fun CollectionsScreen(
                                             leadingIcon = { RayaIcon(R.drawable.ic_raya_share_network_regular, null) },
                                             onClick = { more = false; currentSelection().takeIf { it.isNotEmpty() }?.let { shareItems = PresentationSnapshot(libraryRevision, it) } },
                                         )
+                                        if (canCurate(selectedMedia)) RayaDropdownMenuItem(
+                                            text = { Text(t("Curate a shortlist", "Kurasi pilihan")) },
+                                            leadingIcon = { RayaIcon(R.drawable.ic_done_all, null) },
+                                            onClick = {
+                                                more = false
+                                                currentSelection().takeIf(::canCurate)?.let { curationItems = open to it }
+                                            },
+                                        )
                                         RayaDropdownMenuItem(
                                             text = { Text(t("Export keepsake ZIP", "Ekspor paket kenangan ZIP")) },
                                             leadingIcon = { RayaIcon(R.drawable.ic_archive, null) },
@@ -842,7 +852,7 @@ fun CollectionsScreen(
             if (openedUtility == "backup") openedUtility = null
         }
     }
-    packageItems?.let { (source, batch) ->
+    (packageItems ?: curationItems)?.let { (source, batch) ->
         // Keep the SAF launcher/request alive across ON_RESUME permission review.
         // A projection revision can change on refresh without changing any selected
         // media. Revalidate exact current MediaItem rows and collection membership.
@@ -855,14 +865,27 @@ fun CollectionsScreen(
                 batch.all { currentRows[it.key] == it }
             }
         }
-        CollectionPackageDialog(
+        val validSource = {
+            scopeReady && liveLibraryMatches() && open == source &&
+                currentRowsMatch && selected == expectedKeys
+        }
+        if (packageItems != null) CollectionPackageDialog(
             collection = source, selectedMedia = batch, itemMeta = itemMeta, settings = prefs.settings,
-            sourceReady = scopeReady,
-            sourceStillCurrent = {
-                scopeReady && liveLibraryMatches() && open == source &&
-                    currentRowsMatch && selected == expectedKeys
-            },
+            sourceReady = scopeReady, sourceStillCurrent = validSource,
             onDismiss = { packageItems = null },
+        ) else CollectionCurationDialog(
+            collection = source, selectedMedia = batch, existingNames = collections.map { it.name },
+            sourceReady = scopeReady, sourceStillCurrent = validSource,
+            onCreated = { id ->
+                curationItems = null
+                selected = emptySet()
+                openId = id
+                folderVolume = null
+                folderPath = null
+                editing = false
+                merged = true
+            },
+            onDismiss = { curationItems = null },
         )
     }
 

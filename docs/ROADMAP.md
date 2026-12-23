@@ -26,4 +26,6 @@ Kandidat pertama meliputi perbaikan predictive back/anchor, swipe tab, kalender 
 
 Batch kedua: rangkuman tahunan, ulang tahun/tanggal istimewa lokal tanpa alarm, Photo Walk, studio karya terpadu (kartu, jurnal JPEG ZIP, film satu foto per hari), variasi edit virtual, audio impor lokal, widget foto statis opt-in, wallpaper melalui Android, paket koleksi dengan mode privasi. Semua perlu lulus CI dan QA perangkat.
 
-Masih terbuka: peta offline dengan lokasi terverifikasi; kurasi interaktif keep/skip; widget rotasi otomatis; rekaman audio langsung; buku cetak profesional; klip video harian; QR recipe; kamera dengan overlay pengambilan ulang. Tidak ada placeholder atau klaim sudah tersedia.
+Batch ketiga: kurasi foto keep/skip, undo, nama koleksi, tanpa memindahkan atau menghapus berkas.
+
+Masih terbuka: peta offline dengan lokasi terverifikasi; widget rotasi otomatis; rekaman audio langsung; buku cetak profesional; klip video harian; QR recipe; kamera dengan overlay pengambilan ulang. Tidak ada placeholder atau klaim sudah tersedia.
