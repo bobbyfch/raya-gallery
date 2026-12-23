@@ -17,6 +17,9 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- 🔒 Tinjauan koleksi batal jika akses media atau isinya berubah, agar foto yang berbeda tidak ikut dipindahkan ke Sampah.
+- 🔄 Coba lagi pada pembaruan wajib kini memeriksa rilis terbaru.
+
 - 🌼 Ikon menu lebih tipis dan seragam. Tentang lebih ringkas, tanpa rincian teknis.
 
 - 🎞️ Slideshow punya pilihan gerak lembut, dissolve, cetakan foto dan swipe klasik. Mode gerak ringan/mati tetap dihormati.

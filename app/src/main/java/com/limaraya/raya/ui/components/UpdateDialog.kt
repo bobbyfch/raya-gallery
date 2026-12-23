@@ -28,13 +28,18 @@ import com.limaraya.raya.data.ReleaseInfo
 import com.limaraya.raya.data.Updater
 import com.limaraya.raya.data.t
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 /**
  * Popup versi baru. Alur persis: Update -> izin install dulu ->
  * unduh -> verifikasi -> install sistem.
  */
 @Composable
-fun UpdateDialog(info: ReleaseInfo, required: Boolean = false, onDismiss: () -> Unit) {
+fun UpdateDialog(
+    info: ReleaseInfo, required: Boolean = false,
+    onRetryRequired: (suspend () -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var phase by remember(info.apkName) { mutableStateOf("ask") }
@@ -87,6 +92,7 @@ fun UpdateDialog(info: ReleaseInfo, required: Boolean = false, onDismiss: () -> 
                     "Izinkan pemasangan dari Raya, lalu kembali dan ketuk Perbarui.",
                 )
                 "downloading" -> t("Downloading update…", "Mengunduh pembaruan…")
+                "refreshing" -> t("Checking current release…", "Memeriksa rilis terbaru…")
                 "installing" -> t("Opening Android installer…", "Membuka pemasang Android…")
                 "error" -> error.orEmpty()
                 "awaitInstall" -> t("Confirm the install in Android. You can retry if cancelled.",
@@ -126,9 +132,25 @@ fun UpdateDialog(info: ReleaseInfo, required: Boolean = false, onDismiss: () -> 
                         phase = "error"
                     }
                 })
-                "downloading", "installing" -> Unit
+                "downloading", "installing", "refreshing" -> Unit
                 "error" -> if (required) {
-                    RayaDialogPrimary(t("Retry", "Coba lagi"), onClick = { phase = "ask"; error = null })
+                    RayaDialogPrimary(t("Retry", "Coba lagi"), onClick = {
+                        if (onRetryRequired == null) { phase = "ask"; error = null }
+                        else {
+                            phase = "refreshing"
+                            scope.launch {
+                                try {
+                                    onRetryRequired()
+                                    phase = "ask"
+                                    error = null
+                                } catch (cancel: CancellationException) { throw cancel }
+                                catch (_: Exception) {
+                                    phase = "error"
+                                    error = t("Could not check the current release.", "Rilis terbaru tidak dapat diperiksa.")
+                                }
+                            }
+                        }
+                    })
                 } else {
                     RayaDialogPrimary(t("Open releases", "Buka catatan rilis"), onClick = {
                         runCatching {

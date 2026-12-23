@@ -179,7 +179,24 @@ def start_moments(reporter):
     reporter.assert_label("Moments", "Momen")
 
 
-def run_layout(out, name):
+def smoke_tools_and_favorites(reporter, prefix):
+    # Start from known root to avoid storage-dependent scroll positions.
+    start_moments(reporter)
+    reporter.tap("Tools", "Alat")
+    reporter.capture(f"{prefix}-tools", "Collage", "Kolase")
+    tile, _ = reporter.wait("Collage", "Kolase", click=True)
+    check_bounds(tile, *display_config(), click=True)
+    # A real unique screen heading distinguishes an actual navigated surface
+    # from the persistent bottom/rail tab label.
+    start_moments(reporter)
+    reporter.tap("You", "Kamu")
+    reporter.tap("Favorites", "Favorit")
+    reporter.capture(f"{prefix}-favorites", "No favorites yet", "Belum ada favorit")
+    reporter.back()
+    reporter.assert_label("You", "Kamu")
+
+
+def run_layout(out, name, focused=False):
     reporter = Reporter(out / name)
     try:
         # Full-frame screenshot after the display override has settled.
@@ -187,11 +204,16 @@ def run_layout(out, name):
         # inferred from UIAutomator's clipped accessibility rectangles.
         (reporter.out / "display.txt").write_text(
             adb("shell", "wm", "size") + adb("shell", "wm", "density") +
-            adb("shell", "dumpsys", "display")
+            adb("shell", "dumpsys", "display") +
+            adb("shell", "cmd", "uimode", "night") +
+            adb("shell", "settings", "get", "system", "font_scale")
         )
         start_moments(reporter)
         time.sleep(3)
         reporter.capture("01-moments", "Moments", "Momen")
+        if focused:
+            smoke_tools_and_favorites(reporter, "02")
+            return reporter.steps
         # Small vertical drag reproduces Bobby's report: header disappears
         # before the old lazy-grid top padding has been consumed.
         w, h, density = display_config()
@@ -260,6 +282,7 @@ def run_layout(out, name):
         reporter.assert_label("Create capsule", "Buat kapsul waktu")
         reporter.tap("Cancel", "Batal")
         reporter.capture("10-cancelled-capsule", "Time capsules", "Kapsul waktu")
+        smoke_tools_and_favorites(reporter, "11")
         return reporter.steps
     except Exception as error:
         if reporter.last_xml:
@@ -309,7 +332,76 @@ def self_test():
         raise AssertionError("overflow should fail")
     except SmokeError:
         pass
-    print("PASS: merged semantics, exact matching, ancestor tap and bounds guard")
+    # Reject ambiguous click labels and preserve full label matching on a
+    # merged tool tile; no substring fallback.
+    tools = ET.fromstring('<hierarchy><node package="com.limaraya.raya" clickable="true" enabled="true" bounds="[0,0][96,96]" text="Collage, Combine photos"/></hierarchy>')
+    assert find_node(tools, ["Collage"], click=True) is not None
+    assert find_node(tools, ["Coll"], click=True) is None
+    for mode in ("yes", "no", "auto"):
+        assert parse_night_mode(f"Night mode: {mode}") == mode
+    try:
+        parse_night_mode("Night mode: custom")
+        raise AssertionError("unsupported restore mode should fail")
+    except SmokeError:
+        pass
+    from unittest.mock import patch, call
+    with patch(__name__ + ".adb") as fake:
+        restore_appearance("auto", "null")
+        assert fake.call_args_list == [
+            call("shell", "cmd", "uimode", "night", "auto"),
+            call("shell", "settings", "delete", "system", "font_scale"),
+        ]
+        fake.reset_mock()
+        restore_appearance("no", "1.15")
+        assert fake.call_args_list[-1] == call("shell", "settings", "put", "system", "font_scale", "1.15")
+        fake.reset_mock()
+        fake.side_effect = [SmokeError("night failed"), ""]
+        try:
+            restore_appearance("no", "1.15")
+            raise AssertionError("cleanup failure must propagate")
+        except SmokeError:
+            pass
+        assert fake.call_count == 2
+    print("PASS: merged semantics, exact matching, ancestor tap, bounds, theme parsing and cleanup guards")
+
+
+def set_display(width, height, density):
+    adb("shell", "wm", "size", f"{width}x{height}")
+    adb("shell", "wm", "density", str(density))
+    time.sleep(3)
+    first = display_config()
+    time.sleep(2)
+    if first != (width, height, density) or display_config() != first:
+        raise SmokeError("Emulator display override did not stabilize; visual QA not completed")
+
+
+def parse_night_mode(raw):
+    match = re.search(r"Night mode:\s*(auto|yes|no)\b", raw, re.IGNORECASE)
+    if not match:
+        raise SmokeError(f"Unsupported original emulator night mode: {raw}")
+    return match[1].lower()
+
+
+def night_mode():
+    return parse_night_mode(adb("shell", "cmd", "uimode", "night").strip())
+
+
+def set_appearance(night, scale):
+    adb("shell", "cmd", "uimode", "night", night)
+    adb("shell", "settings", "put", "system", "font_scale", str(scale))
+    time.sleep(2)
+    if night_mode() != night or float(adb("shell", "settings", "get", "system", "font_scale").strip()) != scale:
+        raise SmokeError("Emulator theme or font-scale override did not apply")
+
+
+def restore_appearance(night, scale):
+    try:
+        adb("shell", "cmd", "uimode", "night", night)
+    finally:
+        if scale == "null":
+            adb("shell", "settings", "delete", "system", "font_scale")
+        else:
+            adb("shell", "settings", "put", "system", "font_scale", scale)
 
 
 def main():
@@ -325,22 +417,30 @@ def main():
         parser.error("output directory required")
     ensure_disposable(args.count)
     args.output.mkdir(parents=True, exist_ok=False)
+    original_night = night_mode()
+    original_scale = adb("shell", "settings", "get", "system", "font_scale").strip()
     try:
+        set_appearance("no", 1.0)
         for name, width, height, density in [("phone-320dp",640,1136,320),("landscape-320dp",1136,640,320),("tablet-1280dp",1600,1200,200)]:
-            adb("shell", "wm", "size", f"{width}x{height}")
-            adb("shell", "wm", "density", str(density))
-            # Require the same display configuration on two separated reads,
-            # then wait for WindowManager to finish its relayout.
-            time.sleep(3)
-            first = display_config()
-            time.sleep(2)
-            second = display_config()
-            if first != (width,height,density) or second != first:
-                raise SmokeError("Emulator display override did not stabilize; visual QA not completed")
+            set_display(width, height, density)
             run_layout(args.output, name)
+        # A focused pass isolates theme and large-text regressions without
+        # rerunning every capsule/date operation at each appearance setting.
+        set_display(640, 1136, 320)
+        set_appearance("yes", 1.0)
+        run_layout(args.output, "phone-320dp-dark", focused=True)
+        set_appearance("no", 2.0)
+        run_layout(args.output, "phone-320dp-font-200", focused=True)
     finally:
-        adb("shell", "wm", "size", "reset")
-        adb("shell", "wm", "density", "reset")
+        # Each cleanup is attempted even if another fails; an incomplete
+        # restore must not be reported as a successful smoke.
+        try:
+            restore_appearance(original_night, original_scale)
+        finally:
+            try:
+                adb("shell", "wm", "size", "reset")
+            finally:
+                adb("shell", "wm", "density", "reset")
     print("Visual smoke passed. Inspect screenshots; not a pixel-level, TalkBack, real-device or full accessibility certification.")
 
 

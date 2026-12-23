@@ -15,7 +15,7 @@ Tap the sparkle in the editor toolbar. Raya reads a small on-device preview and 
 
 **Saved recipes** stores your look and adjustments only on this device. Crop, file identity and per-photo date are not saved to a recipe. **Save copy** offers JPEG or WebP, quality and a device-bounded size, with optional original camera date and no copied GPS. The source is untouched. Details → Versions links the resulting photo back to its source.
 
-Roll 35 contains 15 original recipes across Negative, Slide, Monochrome, Cinema and Experimental. The catalog has no imported third-party LUTs or textures. Its grouping takes cues from [Shot on 35](https://apps.apple.com/id/app/shot-on-35/id6828997498), not its proprietary settings or branding. The editing interaction takes cues from [Snapseed](https://support.google.com/snapseed/answer/6158233) and [Lightroom](https://helpx.adobe.com/lightroom/mobile/adjust-light-and-color/adjust-effects-in-lightroom-for-mobile.html).
+Roll 35 contains 15 original recipes across Negative, Slide, Monochrome, Cinema and Experimental. Roll 35 uses original recipes, not imported LUTs or textures. The separate Film Lab ships six adapted tables under CC BY-SA 4.0; see the [source and attribution](../app/src/main/assets/film-stock/NOTICE.md). Its grouping takes cues from [Shot on 35](https://apps.apple.com/id/app/shot-on-35/id6828997498), not its proprietary settings or branding. The editing interaction takes cues from [Snapseed](https://support.google.com/snapseed/answer/6158233) and [Lightroom](https://helpx.adobe.com/lightroom/mobile/adjust-light-and-color/adjust-effects-in-lightroom-for-mobile.html).
 
 Use **More → Copy tone**, then **Tools → Paste tone** to batch export independent copies. Crop and orientation are not pasted. Advanced preview uses a bounded, cancellable worker and the same color/effect math as export. Full-resolution export, platform decoder differences and physical-device frame timing still require measurement.
 
@@ -77,7 +77,7 @@ ekspor foto memakai tabel 33³ yang sama ketika sebuah preset dipilih.
 
 Exported Film Lab tables include the RawTherapee source and CC BY-SA 4.0 attribution in portable .cube comments. Raya preserves its Film Lab provenance when reimporting these tables.
 
-The preset browser shows a code and a film or camera reference when helpful. Film Lab attribution is in **About → App license → Third-party notices → Film Lab sources** and stays inside derived `.cube` files. Preset tiles use a bounded, per-photo memory cache (2 MiB), up to two rendering workers, and no disk cache. Photo recommendations are computed on demand when opening Suggested, not when opening the editor. Preview and full-resolution export behavior is otherwise unchanged.
+The preset browser shows a code and a film or camera reference when helpful. Film Lab attribution is distributed in the APK, documented in [Film Lab NOTICE](../app/src/main/assets/film-stock/NOTICE.md), and retained inside derived `.cube` files. Preset tiles use a bounded, per-photo memory cache (2 MiB), up to two rendering workers, and no disk cache. Photo recommendations are computed on demand when opening Suggested, not when opening the editor. Preview and full-resolution export behavior is otherwise unchanged.
 
 [Studio presets](STUDIO-PRESETS.md) adds a direct Cities and Cinema filter in the existing browser. The new For This Photo scorer checks several intensities on a capped preview sample and can recommend the original.
 

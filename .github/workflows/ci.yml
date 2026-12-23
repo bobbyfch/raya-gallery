@@ -3,7 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**"]
+    # Changelog, license and notice sources are packaged into the APK.
+    # Every main revision needs its own release evidence.
   workflow_dispatch:
 
 permissions:
@@ -41,11 +42,27 @@ jobs:
           python3 scripts/check-fast-browse.py
           python3 scripts/test-nightly-publish.py
           python3 scripts/test-rc-publish.py
+          python3 scripts/test-rc-qa.py
+          python3 scripts/test-apk-license.py
+          python3 scripts/check-asset-notices.py
+          python3 scripts/test-runtime-license-notices.py
           python3 scripts/test-hide-older-releases.py
           python3 scripts/test-apk-size-report.py
 
       - name: Unit tests, lint, debug APK
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug --stacktrace
+
+      - name: Collect resolved release runtime license evidence
+        run: |
+          ./gradlew --no-configuration-cache -I scripts/runtime-license-inventory.init.gradle :app:rayaRuntimeLicenseInventory
+          python3 scripts/collect-runtime-license-notices.py app/build/reports/raya-license-review/resolved-input.json app/build/reports/raya-license-review/evidence
+
+      - name: Upload runtime license evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: raya-runtime-licenses-${{ github.sha }}
+          path: app/build/reports/raya-license-review/evidence/
+          retention-days: 14
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

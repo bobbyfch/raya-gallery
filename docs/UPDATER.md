@@ -12,7 +12,7 @@ old "no internet permission" positioning.
   → verify trusted GitHub URL for this repo, size, SHA-256 digest
   when GitHub provides it, package name, newer versionCode, signer
   certificate identical to installed app → system install intent.
-  Any failure: honest message + manual GitHub Releases path.
+  Any failure: honest message. A retry on a required update refreshes the selected channel to avoid an obsolete download after an older RC becomes private. Transient network failure does not clear a previously trusted requirement.
 - versionCode: Nightly/RC = base*1000 + (workflow run number − raya.nightlyRunBase),
   with offsets 1–998. Bump base and set run base to the last run of the
   previous base together; never reset within one base; Stable = base*1000 + 999 (above prereleases
@@ -25,7 +25,7 @@ old "no internet permission" positioning.
 
 - One branch: main. CI succeeds on the exact commit before publication.
 - Nightly publishes automatically to the rolling tag.
-- RC: run **Nightly** manually with `rc_number=1` (then 2, 3, etc.). Uses the same monotonic workflow sequence and signing key. Numbered RC tags are immutable; check the matching Nightly/previous RC before publishing.
+- RC: run **Nightly** manually with `rc_number=1` (then 2, 3, etc.). Uses the same monotonic workflow sequence and signing key. Numbered RC tags are immutable; check the matching Nightly/previous RC before publishing. Require the actual visual smoke step on the exact main SHA (not a skipped benchmark step); audit findings and device limitations must still be evaluated before requesting publication.
 - Stable: deliberately push tag `vX.Y.Z` matching the configured base, after physical-device acceptance and green CI. Do not claim Stable before those checks.
 - After Stable, bump the base and reset the workflow offset together before publishing another prerelease.
 

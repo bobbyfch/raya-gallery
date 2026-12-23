@@ -132,6 +132,19 @@ sealed interface UpdateCheck {
     data class ServerError(val status: Int) : UpdateCheck
 }
 
+/** An authoritative fresh check replaces hidden/replaced APKs immediately.
+ * Transient network errors do not turn an existing requirement into approval. */
+internal fun requiredReleaseAfterCheck(
+    previous: ReleaseInfo?, result: UpdateCheck, accepted: Boolean,
+): ReleaseInfo? = when (result) {
+    is UpdateCheck.Available -> if (accepted) result.release else previous?.takeIf {
+        it.apkName == result.release.apkName && it.apkUrl == result.release.apkUrl &&
+            it.digestSha256 == result.release.digestSha256
+    }
+    UpdateCheck.UpToDate, UpdateCheck.NoRelease, UpdateCheck.NoApk -> null
+    else -> previous
+}
+
 internal fun resolveUpdate(
     installedVersionName: String,
     channel: UpdateChannel,

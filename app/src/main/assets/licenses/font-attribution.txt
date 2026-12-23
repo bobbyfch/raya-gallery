@@ -1,0 +1,10 @@
+Raya bundled fonts — SIL Open Font License 1.1
+
+Cal Sans v2.020: original font copyright © 2026 by Designer Mark Davis DBA Wordmark, commissioned by Cal.com. Earlier project copyright 2021 The Cal Sans Project Authors is stated in the upstream OFL text. Source: https://github.com/calcom/sans/tree/5f316830c1292e726ed2d619621091bd174ea406d0
+Raya's modified static Latin display/heading faces are renamed Raya Cal Display and Raya Cal Heading; built by instantiating, subsetting and converting the pinned variable source. Original copyright stays embedded in font metadata. License: OFL-CalSans.txt.
+
+DM Sans: Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts). Raya distributes three static weight files under OFL-DMSans.txt.
+
+Fraunces: Copyright 2020 The Fraunces Project Authors (https://github.com/undercasetype/Fraunces), as stated in the bundled font metadata. The repository OFL text also records the project copyright 2018. Raya distributes an italic static weight under OFL-Fraunces.txt.
+
+The fonts and derivatives remain under their own OFL 1.1, not under the Raya app's Apache license.

@@ -123,4 +123,15 @@ class UpdaterTest {
         assertFalse(shouldAutoCheck(now - 1000, now))
         assertTrue(shouldAutoCheck(now - 25 * 3600_000L, now))
     }
+    @Test fun requiredRetryReplacesHiddenCandidateAndClearsAuthoritativeAbsence() {
+        val old = parseReleaseJson(nightlyJson)!!
+        val next = parseReleaseJson(nightlyJson.replace("abc1234", "def5678"))!!
+        assertEquals(next, requiredReleaseAfterCheck(old, UpdateCheck.Available(next), true))
+        assertNull(requiredReleaseAfterCheck(old, UpdateCheck.Available(next), false))
+        assertNull(requiredReleaseAfterCheck(old, UpdateCheck.NoRelease, false))
+        assertNull(requiredReleaseAfterCheck(old, UpdateCheck.NoApk, false))
+        assertNull(requiredReleaseAfterCheck(old, UpdateCheck.UpToDate, false))
+        assertEquals(old, requiredReleaseAfterCheck(old, UpdateCheck.Unreachable, false))
+        assertEquals(old, requiredReleaseAfterCheck(old, UpdateCheck.RateLimited, false))
+    }
 }

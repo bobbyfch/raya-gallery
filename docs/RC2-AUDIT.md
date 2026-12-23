@@ -1,0 +1,25 @@
+# RC2 acceptance review — 23 December 2026
+
+**Status: held, not published.** Baseline main 7e112312109a309167dddccb01e156d2b657866b; 914 tracked blobs matched the audited snapshot. Exact baseline CI 51287208775 passed unit tests, lint, debug assembly and integrity checks. Signed Nightly 51288197295 published 9,053,477 bytes (12 MB cap), with uploaded SHA-256 d04b8ee2ffb5e2bbabd95a3943fb05d3912da86b458d1e78a7f1218d053d4492. This is not the new candidate or physical-device evidence.
+
+## Findings and required gates
+
+| Area | Evidence and status |
+| --- | --- |
+| UI icons | 146 mapped resources; 123 official Iconoir, six derived, 17 specialized; 80 source blobs verified. Static references all resolved. |
+| Data and permissions | Collection trash review now invalidates stale revisions and permission changes, with chunk reauthorization and regression cases. Existing permanent-deletion confirmations remain. Candidate changes require exact-commit CI and device validation. |
+| Updates | Required retry now rechecks the channel before retrying a hidden APK; temporary network failure retains a trusted requirement. Regression cases require CI. |
+| App lock + external system pickers | **Open P1:** immediate auto-lock disposes the composition hosting 20 visual/SAF registrations. Returning from a document picker can drop the pending request/draft (e.g. Video Maker's local audio). Do not bypass app lock or compose private contents behind a nonsecure overlay. |
+| Licensing | GitHub recognizes Apache-2.0 for Raya code. Fonts, Iconoir, platform marks and Film Lab tables retain their own notices. Direct license supplements and APK byte checks added; resolved runtime artifacts and NOTICE coverage must be reviewed. |
+| UI QA | API 35 synthetic smoke expanded to 320dp portrait, 568×320 landscape, 1280dp tablet, dark and 200% font. Tools/Favorites navigation and existing header/date/collection flows. Exact-commit actual executed smoke required for numbered RC. |
+| Physical behavior | Pending: Poco/HyperOS launcher, predictive-back cancellation, pinch/drag selection, scroll timing, local video export/audio, RAW/HDR, permission revocation, signed upgrade and Vault restore. |
+| 100k scale | Previous dedicated API35 synthetic run 51269703912 indexed 100,000 images; software-emulator frame timing does not establish real-device UX or performance of this candidate. |
+
+## App-lock regression contract (before RC2)
+
+1. Enable gallery lock and immediate timeout; authenticate.
+2. Open Video Maker, choose local audio through Android document picker, and return. Authenticate again. Preserve the authorized draft and audio result, or explicitly cancel with a clear explanation if the grant expired. No source preview before authentication.
+3. Repeat for media selection, settings backup/restore, viewer subtitles/voice, collection package/backup, editor LUT and recipe import/export, and Vault import/export. Cancel, rotate, allow partial access, revoke a source, and kill/relaunch process while the picker is open. Never repeat external consent or destructive transfers automatically.
+4. Keep UI uncomposed while locked. A general fix should register an Activity-scoped result broker above the lock gate; retain only opaque pending operation metadata/in-memory draft, bind result to an operation ID, expire stale transfers, and revalidate permission, revisions and route after authentication. Process death must reconcile OS-approved operations, not replay them.
+
+An emulator visual pass does not close all these cases. Do not call RC2 proven until material defects are fixed and the exact candidate's required checks are observed. No Stable or zero-bug claim.

@@ -74,6 +74,7 @@ jobs:
             -Praya.versionName="${VERSION}"
           cp app/build/outputs/apk/release/app-release.apk "raya-gallery-${VERSION}.apk"
           bash scripts/check-apk-size.sh "raya-gallery-${VERSION}.apk"
+          python3 scripts/check-apk-license.py "raya-gallery-${VERSION}.apk"
           TOOLS="$ANDROID_HOME/build-tools/36.1.0"
           "$TOOLS/apksigner" verify "raya-gallery-${VERSION}.apk"
           BADGING=$("$TOOLS/aapt2" dump badging "raya-gallery-${VERSION}.apk" | sed -n '1p')

@@ -1,0 +1,38 @@
+{
+  "Coil-3.7.0-Apache-2.0.txt": {
+    "git_blob_sha1": "ebd16d9f5bb5f7b5a944f4d969e493e05e398f32",
+    "path": "LICENSE.txt",
+    "ref": "3.7.0",
+    "repo": "coil-kt/coil",
+    "sha256": "d44a18f12b0f5a494ddc3ba0e980ae8b0936d938c611a518e80f2f1405098893"
+  },
+  "Kotlin-2.4.21-Apache-2.0.txt": {
+    "git_blob_sha1": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+    "path": "license/LICENSE.txt",
+    "ref": "v2.4.21",
+    "repo": "JetBrains/kotlin",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "Kotlinx-Coroutines-1.11.0-Apache-2.0.txt": {
+    "git_blob_sha1": "9c308d958bf91eafe83f66106ca692ff414a4965",
+    "path": "LICENSE.txt",
+    "ref": "1.11.0",
+    "repo": "Kotlin/kotlinx.coroutines",
+    "sha256": "b1febe6399dffb10d19d35e7663ab16300c93cb0476a94115df1cc0097a8ffd8"
+  },
+  "Media3-1.11.1-Apache-2.0.txt": {
+    "git_blob_sha1": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+    "path": "LICENSE",
+    "ref": "1.11.1",
+    "repo": "androidx/media",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "Protobuf-BSD-3-Clause.txt": {
+    "git_blob_sha1": "19b305b00060a774a9180fb916c14b49edb2008f",
+    "path": "LICENSE",
+    "provenance_note": "Identical Git blob at v32.1, v33.0, v34.0, v35.0 and v36.1; precise shaded protobuf version in DataStore 1.3.0 not yet verified. This is the upstream copyright/conditions supplement to the repackaged APK LICENSE.",
+    "ref": "v36.1",
+    "repo": "protocolbuffers/protobuf",
+    "sha256": "6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d"
+  }
+}

@@ -1,14 +1,14 @@
 # Raya Gallery feature map
 
-## Current product audit · 22 Dec 2026
+## Current product audit · 23 Dec 2026
 
 **Raya stays a local gallery: viewer, editor, presets, grids, and organization.** No automatic media upload, account requirement, or bundled AI model. The GitHub update check uses the network. Default navigation is **Moments → Albums → You → Tools**, with search in Moments and Favorites/Vault/Archive/Trash under You.
 
 | Priority | Gap | Acceptance |
 | --- | --- | --- |
-| 1 | Physical-device performance and gesture evidence. The repo has a handwritten startup profile and a manual checklist, but no runnable end-to-end 10,000-item scroll benchmark. | Measure cold open, fast fling, hold + sweep, fold/rotation and return from the viewer on one low/mid-tier device plus a tablet. Use generated fixtures and report frame timings and peak memory. |
-| 2 | Portable organization. Vault has export and restore, but Collections does not share that backup path. | Export/preview/restore collection structure locally. Show missing media and do not duplicate or erase photos on import. |
-| 3 | Recoverable batch operations. Transfers report completed/skipped/failed; undo for physical moves crosses Android approval and is not guaranteed. | A receipt with source and target plus retry failed only. An undo must ask through the same Android permission flow and never overwrite a file. |
+| 1 | Physical-device performance and gesture evidence. The synthetic emulator benchmark indexed 100,000 media; hardware frame timing and gestures still need device validation. | Measure cold open, fast fling, hold + sweep, fold/rotation and return from the viewer on one low/mid-tier device plus a tablet. Use generated fixtures and report frame timings and peak memory. |
+| 2 | Portable organization. Vault export/restore and portable collection backup/package now exist; cross-device relink, partial access, and bad-file recovery need device validation. | Export/preview/restore collection structure locally. Show missing media and do not duplicate or erase photos on import. |
+| 3 | Recoverable batch operations. Transfers report completed/skipped/failed, with local receipts and retry for eligible failures. Physical move undo crosses Android approval and is not guaranteed. | A receipt with source and target plus retry failed only. An undo must ask through the same Android permission flow and never overwrite a file. |
 | Later | Verify Content Credentials without bloating the gallery. | Compare a maintained verifier against the 8 MiB preferred core size (12 MB release cap), source coverage and physical-device latency. Keep labels visibly unverified until a signature and file binding have actually been checked. |
 
 **Not next:** social downloaders, cloud library, auto-upload verification, or more filter count for its own sake.

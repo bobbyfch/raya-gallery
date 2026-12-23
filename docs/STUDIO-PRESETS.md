@@ -22,7 +22,7 @@
 | SHA-01 | Shanghai · [Suzhou River](https://iffr.com/en/iffr/2000/films/suzhou-river) | | |
 | BOM-01 | Mumbai · [The Lunchbox](https://www.sonypictures.com/movies/thelunchbox) | | |
 
-The film references describe visual direction. Raya authors the grades from editable control values: no third-party LUT, film frames, or new model is bundled.
+The film references describe visual direction. These Studio grades use original editable control values, not copied LUTs or film frames. The separate Film Lab includes six adapted color tables; see the [attribution and license](../app/src/main/assets/film-stock/NOTICE.md). No AI model is bundled.
 
 **For This Photo** grades a small RGB sample at several intensities with the editor's shared color transform. It considers highlight and shadow clipping, local casts and duplicate-looking output, and may show fewer than three suggestions or keep the original. It never applies a look automatically. This isn't scene recognition, a calibrated camera profile, or a promise about how users will judge aesthetics.
 

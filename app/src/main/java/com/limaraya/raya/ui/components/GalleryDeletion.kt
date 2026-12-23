@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,10 +62,14 @@ private data class DeleteProgress(
 private data class DeleteResult(val complete: Boolean, val attempted: Boolean)
 
 @Composable
-private fun rememberDeletionRunner(onFinish: (DeleteResult) -> Unit): (List<MediaItem>, Boolean, Boolean) -> Unit {
+private fun rememberDeletionRunner(
+    authorize: (List<MediaItem>) -> Boolean = { true },
+    onFinish: (DeleteResult) -> Unit,
+): (List<MediaItem>, Boolean, Boolean) -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val finish by rememberUpdatedState(onFinish)
+    val allowed by rememberUpdatedState(authorize)
     var active by remember { mutableStateOf<DeleteProgress?>(null) }
     val send = remember { arrayOfNulls<(DeleteProgress) -> Unit>(1) }
     val launcher = rememberMediaRequestLauncher { ok ->
@@ -93,6 +98,7 @@ private fun rememberDeletionRunner(onFinish: (DeleteResult) -> Unit): (List<Medi
         )
         active = operation
         try {
+            if (!allowed(next)) throw SecurityException("Media scope changed")
             val request = if (operation.permanent) deleteRequest(context, next)
             else trashRequest(context, next, trash = true)
             checkNotNull(request)
@@ -172,6 +178,17 @@ internal fun rememberGalleryDeletion(
     }
 }
 
+/** Exact reviewed revisions, not merely URI keys. The whole review must
+ * match before first confirmation; subsequent chunks require their own rows. */
+internal fun <T, K> trashReviewMatches(
+    reviewed: List<T>, current: List<T>, fullAccess: Boolean, exact: Boolean = true,
+    key: (T) -> K,
+): Boolean {
+    if (!fullAccess || reviewed.isEmpty() || exact && reviewed.size != current.size) return false
+    val currentByKey = current.associateBy(key)
+    return reviewed.all { currentByKey[key(it)] == it }
+}
+
 @Composable
 internal fun CollectionDeleteDialog(
     name: String,
@@ -187,12 +204,27 @@ internal fun CollectionDeleteDialog(
     var reviewed by remember(name) { mutableStateOf<List<MediaItem>?>(null) }
     val candidates = remember(items) { items.filterNot(MediaItem::trashed).distinctBy { it.uri } }
     val snapshot = reviewed.orEmpty()
-    val review = reviewed != null
     val eligible = allowTrashContents && accessesEntireLibrary && candidates.isNotEmpty() &&
         candidates.all(::frameworkCanManageMedia)
     var running by remember(name) { mutableStateOf(false) }
     var incomplete by remember(name) { mutableStateOf(false) }
-    val run = rememberDeletionRunner { result ->
+    var invalidated by remember(name) { mutableStateOf(false) }
+    val fullAccess = allowTrashContents && accessesEntireLibrary
+    val reviewCurrent = remember(snapshot, candidates, fullAccess) {
+        trashReviewMatches(snapshot, candidates, fullAccess, key = MediaItem::key)
+    }
+    val review = reviewed != null && (running || reviewCurrent)
+    // Immediately suppress stale names/actions; the effect also discards the
+    // reviewed snapshot, so restoring access never revives old approval.
+    LaunchedEffect(reviewed, reviewCurrent, running) {
+        if (!running && reviewed != null && !reviewCurrent) {
+            reviewed = null
+            invalidated = true
+        }
+    }
+    val run = rememberDeletionRunner(authorize = { chunk ->
+        trashReviewMatches(chunk, candidates, fullAccess, exact = false, key = MediaItem::key)
+    }) { result ->
         running = false
         if (result.attempted) onMediaChanged()
         if (result.complete) onDeleteCollection()
@@ -215,6 +247,10 @@ internal fun CollectionDeleteDialog(
                             "${snapshot.size} items will move to Android Trash, including items also used by other collections.",
                             "${snapshot.size} item masuk Sampah Android, termasuk yang juga dipakai koleksi lain.",
                         )
+                        reviewed != null && !reviewCurrent || invalidated -> t(
+                            "Access or collection contents changed. Review again before moving any media.",
+                            "Akses atau isi koleksi berubah. Tinjau kembali sebelum memindahkan media.",
+                        )
                         incomplete -> t(
                             "The collection was kept. Check Trash for items that already moved before trying again.",
                             "Koleksi tetap ada. Cek Sampah untuk item yang sudah pindah sebelum mencoba lagi.",
@@ -225,7 +261,7 @@ internal fun CollectionDeleteDialog(
                         )
                     },
                 )
-                if (review && !running) {
+                if (review && reviewCurrent && !running) {
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 200.dp)) {
                         items(snapshot, key = { it.key }) { Text(it.name, style = MaterialTheme.typography.bodyMedium) }
                     }
@@ -236,18 +272,20 @@ internal fun CollectionDeleteDialog(
                     )
                 }
                 if (!review && !incomplete && eligible) {
-                    TextButton(onClick = { reviewed = candidates.toList() }) { Text(t("Review collection contents", "Tinjau isi koleksi")) }
+                    TextButton(onClick = { invalidated = false; reviewed = candidates.toList() }) { Text(t("Review collection contents", "Tinjau isi koleksi")) }
                 }
             }
         },
         confirmButton = {
             if (!running && !incomplete) {
                 TextButton(
-                    enabled = !review || (allowTrashContents && accessesEntireLibrary && snapshot.isNotEmpty()),
+                    enabled = reviewed == null || reviewCurrent,
                     onClick = {
-                        if (review) {
-                            running = true
-                            run(snapshot, false, true)
+                        if (reviewed != null) {
+                            if (reviewCurrent) {
+                                running = true
+                                run(snapshot, false, true)
+                            }
                         } else onDeleteCollection()
                     },
                 ) {

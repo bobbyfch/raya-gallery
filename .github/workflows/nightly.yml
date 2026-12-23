@@ -61,6 +61,12 @@ jobs:
         with:
           ref: ${{ env.BUILD_SHA }}
 
+      - name: Require exact-commit visual QA for numbered RC
+        if: steps.eligible.outputs.eligible == 'true' && env.RC_NUMBER != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/check-rc-qa.sh
+
       - uses: actions/setup-java@v4
         if: steps.eligible.outputs.eligible == 'true'
         with:
@@ -117,6 +123,7 @@ jobs:
           ./gradlew assembleRelease -Praya.versionName="$VERSION_NAME"
           cp app/build/outputs/apk/release/app-release.apk "${NIGHTLY_NAME}.apk"
           bash scripts/check-apk-size.sh "${NIGHTLY_NAME}.apk"
+          python3 scripts/check-apk-license.py "${NIGHTLY_NAME}.apk"
           TOOLS="$ANDROID_HOME/build-tools/36.1.0"
           "$TOOLS/apksigner" verify "${NIGHTLY_NAME}.apk"
           BADGING=$("$TOOLS/aapt2" dump badging "${NIGHTLY_NAME}.apk" | sed -n "1p")

@@ -590,25 +590,19 @@ private fun RayaApp(
     }
     val launchChannel = lockSettings?.updateChannel
     var updateInfo by remember(launchChannel) { mutableStateOf<ReleaseInfo?>(null) }
+    suspend fun refreshRequiredUpdate(channel: com.limaraya.raya.data.UpdateChannel) {
+        val result = Updater.checkStatus(context, channel)
+        val accepted = result is com.limaraya.raya.data.UpdateCheck.Available &&
+            Updater.rememberRequired(context, channel, result.release)
+        val next = com.limaraya.raya.data.requiredReleaseAfterCheck(updateInfo, result, accepted)
+        if (next == null) Updater.clearRequired(context)
+        updateInfo = next
+    }
     LaunchedEffect(launchChannel) {
         val channel = launchChannel ?: return@LaunchedEffect
         updateInfo = Updater.requiredRelease(context, channel)
-        // Cold-launch check only. No mid-edit interrupt after returning from the picker or installer.
-        when (val result = Updater.checkStatus(context, channel)) {
-            is com.limaraya.raya.data.UpdateCheck.Available -> {
-                if (Updater.rememberRequired(context, channel, result.release)) updateInfo = result.release
-                else if (updateInfo?.apkName != result.release.apkName) {
-                    Updater.clearRequired(context)
-                    updateInfo = null
-                }
-            }
-            com.limaraya.raya.data.UpdateCheck.UpToDate, com.limaraya.raya.data.UpdateCheck.NoRelease,
-            com.limaraya.raya.data.UpdateCheck.NoApk -> {
-                Updater.clearRequired(context)
-                updateInfo = null
-            }
-            else -> Unit // A fresh offline launch is never blocked.
-        }
+        // Cold-launch check only, except for an explicit retry on the update dialog.
+        refreshRequiredUpdate(channel)
     }
     var unlocked by remember { mutableStateOf(false) }
     var lastPauseAt by remember { mutableStateOf(0L) }
@@ -663,6 +657,7 @@ private fun RayaApp(
     if (requiredUpdate != null && backStack.lastOrNull() == Route.Home && incoming == null) {
         UpdateDialog(
             requiredUpdate, required = true,
+            onRetryRequired = { launchChannel?.let { refreshRequiredUpdate(it) } },
             onDismiss = { activity.finish() },
         )
         return

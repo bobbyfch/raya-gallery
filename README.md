@@ -3,76 +3,92 @@
 </p>
 
 <p align="center">
-  <strong>Galeri, filter film, editor, dan pengelola foto dalam satu aplikasi.</strong><br>
-  Android 11+ · APK ringan · Gratis · Tanpa akun, iklan, atau upload foto
+  <strong>Rayakan setiap momen.</strong><br>
+  Galeri Android dengan editor foto, warna film, dan ruang untuk kenanganmu.
 </p>
 
 <p align="center">
-  <a href="https://github.com/bobbyfch/raya-gallery/releases/tag/v0.5.0-rc.1"><img src="https://img.shields.io/badge/Unduh_APK-RC_1-2948B8?style=for-the-badge&logo=android&logoColor=white" alt="Unduh APK RC 1"></a>
-  <a href="https://github.com/bobbyfch/raya-gallery/releases/tag/nightly"><img src="https://img.shields.io/badge/Coba-Nightly-334155?style=for-the-badge&logo=github&logoColor=white" alt="Coba Nightly terbaru"></a>
+  <a href="https://github.com/bobbyfch/raya-gallery/releases"><img src="https://img.shields.io/badge/Android-11+-2948B8?style=flat&logo=android&logoColor=white" alt="Android 11+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-2948B8" alt="Apache 2.0"></a>
+  <a href="https://github.com/bobbyfch/raya-gallery/releases"><img src="https://img.shields.io/github/downloads/bobbyfch/raya-gallery/total?color=2948B8&label=Downloads" alt="Total unduhan GitHub"></a>
+  <a href="https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml"><img src="https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml/badge.svg" alt="Status build"></a>
 </p>
 
-## 🌼 Kenapa Raya?
+## 📲 Install
 
-- 🖼️ **Momen & album.** Jelajahi foto dan video menurut tanggal, atur grid dengan dua jari, sematkan album dan pilih banyak foto sekaligus.
-- 🔍 **Cari & rapikan.** Cari berdasarkan nama, tanggal, folder, tag, rating atau format. Satukan album dan foto dalam koleksi tanpa menggandakan file. Temukan duplikat dan saran pengelompokan.
-- 🎞️ **Camera Lab.** Lebih dari 100 gaya warna terinspirasi film analog, kamera digital jadul dan kamera ponsel. Rekomendasi filter, resep favorit dan dukungan LUT .cube.
-- 🎨 **Studio foto.** Auto Enhance, crop, perspektif, curves, HSL, grain, light leaks, halation dan date stamp. Bandingkan dengan foto asli, batalkan edit dan simpan salinan.
-- 🎬 **Video & kolase.** Tonton dengan subtitle, atur kecepatan, potong video, simpan cuplikan dan susun kolase dengan berbagai rasio.
-- 🔒 **Privasi.** Kunci PIN atau biometrik, Vault terenkripsi untuk foto dan album, Sampah, dan bagikan foto tanpa metadata lewat Void. Lihat informasi kamera serta indikasi AI yang tersedia dari metadata.
-- 🎛️ **Tampilan sesukamu.** Pilih tema terang, gelap atau AMOLED, aksen warna, font, grid, posisi menu, animasi dan getaran.
+Gratis, tanpa akun, iklan, atau unggahan foto oleh Raya. Android 11 ke atas.
 
-### 🌙 Coba Nightly
+<p>
+  <a href="https://github.com/bobbyfch/raya-gallery/releases"><img src="https://img.shields.io/badge/Unduh_APK-Rilis_terbaru-2948B8?style=for-the-badge&logo=android&logoColor=white" alt="Unduh APK, kandidat rilis terbaru"></a>
+  <a href="https://github.com/bobbyfch/raya-gallery/releases/tag/nightly"><img src="https://img.shields.io/badge/Coba-Nightly-111B42?style=for-the-badge&logo=github&logoColor=white" alt="Coba Nightly"></a>
+</p>
 
-- **Kenangan** dari 1 bulan, 3 bulan, tahun sebelumnya dan recap bulanan.
-- **Kalender visual** serta cari momen terkait dari detail foto.
-- **Koleksi bercerita** dengan kategori, sampul pilihan, dan cadangan portabel.
-- **Kapsul waktu, Hari Raya dan recap tahunan.** Rayakan lagi tanggal istimewa, lihat perjalanan setahun.
-- **Berkarya dari momen.** Kartu, jurnal foto ZIP, film kenangan atau satu detik dari tiap hari yang punya foto. Buat juga video Story/Reels 9:16 otomatis dari foto dan klip.
-- **Kurasi pilihan.** Tinjau satu foto setiap kali, geser untuk memilih atau melewati, simpan sebagai koleksi baru.
-- **Slideshow sesuai suasana.** Pilih gerak lembut, dissolve, cetakan foto, atau swipe klasik.
-- **Cerita foto pribadi.** Lampirkan audio, simpan variasi edit tanpa menyalin foto, buat widget foto pilihan atau atur wallpaper.
-- **Titip kenangan.** Paket koleksi dengan pilihan salinan foto tanpa metadata atau media asli.
-- **Geser antar tab**, tumpukan manual, dan bagikan resep warna sebagai file.
+1. Pilih kandidat rilis (RC) terbaru dan unduh file `.apk` di **Assets**.
+2. Buka APK untuk memasang Raya; izinkan penginstalan dari sumber tersebut bila diminta Android.
+3. Buka Raya dan beri akses foto/video yang kamu pilih.
 
-- **Ganti nama** banyak foto sekaligus dengan pratinjau nama baru.
-- **Konversi & kompres** foto dan video, tanpa menimpa file asli.
-- **Screenshot panjang**, sensor informasi pribadi dan ekstrak audio M4A dari video.
-- **Tumpuk jepretan mirip** untuk membuat Momen lebih ringkas.
-- **Performa adaptif** supaya galeri tetap nyaman saat banyak foto, dengan pilihan otomatis, hemat baterai, dan kualitas tinggi.
+Nightly memuat fitur paling baru. Keduanya masih dalam tahap uji coba.
 
-## 🌈 Pilih tampilannya
+## 🌼 Jelajahi Raya
+
+### Galeri
+- 🖼️ **Momen & Album** — grid fleksibel, sematkan album.
+- 🔍 **Pencarian** — tanggal, nama, folder, tag dan format.
+- 📚 **Koleksi** — gabungkan album dan foto tanpa duplikat.
+- 🧹 **Rapikan** — cari foto serupa, duplikat dan folder berantakan.
+
+### Studio
+- 🎞️ **Camera Lab** — 100+ gaya film dan kamera, LUT.
+- 🎨 **Editor foto** — Auto Enhance, crop, curves, HSL, grain.
+- 🧩 **Kolase** — banyak rasio dan filter per foto.
+- 🎬 **Video** — subtitle, kecepatan, trim dan tangkap frame.
+- 🪄 **Edit massal** — salin warna, kompres dan konversi.
+
+### Privasi & tampilan
+- 🔒 **Vault** — foto pribadi, PIN atau biometrik.
+- 🛡️ **Void** — bagikan foto tanpa metadata.
+- 🗑️ **Sampah** — pulihkan media yang terhapus.
+- 📷 **Info foto** — kamera, lokasi, EXIF dan jejak AI.
+- 🌈 **Personalisasi** — tema, grid, font, ikon dan urutan tab.
+
+### 🌙 Terbaru di Nightly
+- 💌 **Kenangan** — kilas balik, kapsul waktu, recap tahunan.
+- 📅 **Kalender visual** — jelajahi tanggal dan momen terkait.
+- 🎥 **Film kenangan** — video Story/Reels 9:16 dengan audio pilihan.
+- 🎞️ **Slideshow** — empat gaya gerak, sesuai suasana.
+- 💙 **Kurasi** — swipe pilih foto, urungkan, buat koleksi.
+- 📖 **Jurnal & kartu** — berkarya dan simpan kenangan.
+- 🗂️ **Paket koleksi** — simpan salinan foto atau media asli.
+- 🧰 **Alat praktis** — rename massal, screenshot panjang, sensor, ekstrak audio.
+- 🖼️ **Widget & wallpaper** — foto favorit di layar utama.
+- ⚡ **Galeri adaptif** — hemat baterai, navigasi nyaman di layar lebar.
+
+## 🌈 Gaya kamu, pilihanmu
 
 <p align="center">
-  <img src="docs/assets/raya-icon-catalog.webp" alt="13 pilihan ikon Raya Bloom, masing-masing dengan versi terang dan gelap" width="520">
+  <img src="docs/assets/raya-icon-catalog.webp" alt="13 ikon Raya Bloom dalam varian terang dan gelap" width="520">
 </p>
 
-13 ikon Raya Bloom, dari Artistic Blue sampai multicolor. Pilih Otomatis, Terang atau Gelap; tampilan di layar utama mengikuti kemampuan launcher.
+13 ikon Raya Bloom. Terang, gelap, AMOLED dan aksen warna personal.
 
-## 📲 Pasang Raya
+<sub>RAW, HDR, subtitle dan ikon launcher mengikuti kemampuan perangkat. Pengaturan tertentu dapat dicadangkan oleh sistem Android. Void untuk foto; label AI adalah petunjuk dari metadata, bukan bukti keaslian.</sub>
 
-1. Buka [**RC 1**](https://github.com/bobbyfch/raya-gallery/releases/tag/v0.5.0-rc.1) untuk mencoba kandidat rilis, atau [Nightly](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly) untuk fitur terbaru.
-2. Unduh file `.apk` di bagian **Assets**, lalu pasang dan izinkan akses media yang diperlukan.
-3. Cek pembaruan dari **Pengaturan → Tentang**.
+[Yang baru](docs/CHANGELOG.md) · [Editor](docs/EDITOR.md) · [Organisasi](docs/ORGANIZE.md) · [Kompatibilitas](docs/QA.md)
 
-Keduanya masih prarilis; versi Stable belum tersedia. Dukungan format, RAW, HDR, subtitle dan ikon bergantung perangkat. Void hanya untuk foto, bukan video atau GIF; label AI berbasis metadata, bukan bukti autentikasi.
+## 🛠️ Dibangun dengan
 
-[Yang baru](docs/CHANGELOG.md) · [Panduan editor](docs/EDITOR.md) · [Organisasi galeri](docs/ORGANIZE.md) · [Kompatibilitas & QA](docs/QA.md)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2948B8?logo=kotlin&logoColor=white)](gradle/libs.versions.toml)
+[![Jetpack Compose](https://img.shields.io/badge/Compose-2948B8?logo=jetpackcompose&logoColor=white)](gradle/libs.versions.toml)
+[![Material 3](https://img.shields.io/badge/Material_3-2948B8)](gradle/libs.versions.toml)
+[![Media3](https://img.shields.io/badge/Media3-2948B8)](gradle/libs.versions.toml)
+[![Coil](https://img.shields.io/badge/Coil-2948B8)](gradle/libs.versions.toml)
+[![Iconoir](https://img.shields.io/badge/Iconoir-2948B8)](docs/assets/iconoir/mapping.json)
+[![Gradle](https://img.shields.io/badge/Gradle-2948B8?logo=gradle&logoColor=white)](gradle/wrapper/gradle-wrapper.properties)
 
-## Tech stack
-
-[![Kotlin](https://img.shields.io/badge/Kotlin-2948B8?style=flat&logo=kotlin&logoColor=white)](gradle/libs.versions.toml)
-[![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-2948B8?style=flat&logo=jetpackcompose&logoColor=white)](gradle/libs.versions.toml)
-[![Material 3](https://img.shields.io/badge/Material_3-2948B8?style=flat)](gradle/libs.versions.toml)
-[![Media3](https://img.shields.io/badge/Media3-2948B8?style=flat)](gradle/libs.versions.toml)
-[![Coil](https://img.shields.io/badge/Coil-2948B8?style=flat)](gradle/libs.versions.toml)
-[![Iconoir](https://img.shields.io/badge/Iconoir-2948B8?style=flat)](docs/assets/iconoir/mapping.json)
-[![Gradle](https://img.shields.io/badge/Gradle-2948B8?style=flat&logo=gradle&logoColor=white)](gradle/wrapper/gradle-wrapper.properties)
-
-[Build & pengembangan](docs/DEVELOPMENT.md) · [Kontribusi](CONTRIBUTING.md)
+[Build & kontribusi](docs/DEVELOPMENT.md) · [Kontribusi](CONTRIBUTING.md)
 
 ---
 
-**Raya Gallery** · Karya [Bobby Fajar Christian](https://github.com/bobbyfch) untuk [Limaraya](https://limaraya.com).
+**Raya Gallery** · [Bobby Fajar Christian](https://github.com/bobbyfch) · [Limaraya](https://limaraya.com)
 
-[Apache License 2.0](LICENSE) · [Lisensi & atribusi pihak ketiga](docs/ABOUT-CONTENT.md)
+Kode Raya: [Apache-2.0](LICENSE). Aset dan komponen pihak ketiga tetap memakai [lisensi masing-masing](docs/ABOUT-CONTENT.md).

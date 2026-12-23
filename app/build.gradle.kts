@@ -11,6 +11,7 @@ plugins {
 abstract class SyncRayaAboutAssets : DefaultTask() {
     @get:InputFile abstract val releaseNotes: RegularFileProperty
     @get:InputFile abstract val apacheLicense: RegularFileProperty
+    @get:InputFile abstract val projectNotice: RegularFileProperty
     @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
 
     @TaskAction fun generate() {
@@ -20,11 +21,13 @@ abstract class SyncRayaAboutAssets : DefaultTask() {
         // Remove the obsolete historical photo-credit asset from incremental builds.
         target.resolve("filter-photo-credits.md").delete()
         apacheLicense.get().asFile.copyTo(target.resolve("apache-2.0.txt"), overwrite = true)
+        projectNotice.get().asFile.copyTo(target.resolve("notice.txt"), overwrite = true)
     }
 }
 val syncRayaAboutAssets = tasks.register<SyncRayaAboutAssets>("syncRayaAboutAssets") {
     releaseNotes.set(rootProject.layout.projectDirectory.file("docs/CHANGELOG.md"))
     apacheLicense.set(rootProject.layout.projectDirectory.file("LICENSE"))
+    projectNotice.set(rootProject.layout.projectDirectory.file("NOTICE"))
     outputDirectory.set(layout.buildDirectory.dir("generated/assets/rayaAbout"))
 }
 androidComponents {
