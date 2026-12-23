@@ -42,14 +42,28 @@ if [[ "$automation" == manual ]]; then
   echo 'Confirm Moments has loaded and thumbnails are visible. Press Enter to reset frame counters.'
   read -r
 else
-  # Verify the actual Raya UI, not just the provider count. The default
-  # English Moments subtitle contains the formatted whole-gallery count.
-  expected="$(python3 -c 'import sys; print(f"{int(sys.argv[1]):,}")' "$count") little moments worth celebrating"
+  # Verify the actual Raya UI, not just the provider count. The compact
+  # Moments heading displays the same exact count with a shorter label.
+  matches_moments_count() {
+    python3 -c '
+import sys
+import xml.etree.ElementTree as ET
+count = f"{int(sys.argv[1]):,}"
+labels = {f"{count} moments", f"{count} little moments worth celebrating"}
+try:
+    root = ET.parse(sys.argv[2])
+except (ET.ParseError, OSError):
+    sys.exit(1)
+sys.exit(0 if any(n.get("package") == "com.limaraya.raya" and
+                  (n.get("text") in labels or n.get("content-desc") in labels)
+                  for n in root.iter("node")) else 1)
+' "$count" "$out/ui-before.xml"
+  }
   loaded=0
   for attempt in $(seq 1 12); do
     if timeout 20 adb shell uiautomator dump /sdcard/raya-qa.xml >/dev/null 2>&1 &&
        adb pull /sdcard/raya-qa.xml "$out/ui-before.xml" >/dev/null &&
-       grep -Fq "$expected" "$out/ui-before.xml"; then
+       matches_moments_count; then
       loaded=1
       break
     fi
