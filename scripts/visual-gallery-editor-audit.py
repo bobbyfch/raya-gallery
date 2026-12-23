@@ -179,6 +179,14 @@ def layout(out, name, full):
     (reporter.out / "issues.json").write_text(json.dumps(errors, indent=2))
     return errors
 
+def choice_is_selected(node):
+    # Android exposes FilterChip toggle state as checked on its clickable
+    # ancestor, not necessarily as selected. Never infer from label presence.
+    return node is not None and (
+        node.get("selected") == "true" or
+        (node.get("checkable") == "true" and node.get("checked") == "true")
+    )
+
 def glass_probe(out):
     """Exercise the persisted user setting; screenshots don't prove GPU jank."""
     smoke.set_display(780, 1688, 320)
@@ -198,7 +206,7 @@ def glass_probe(out):
             reporter.capture(f"{label}-setting", mode)
             tree = reporter.dump()
             selected = smoke.find_node(tree, (mode,), click=True)
-            if selected is None or selected.get("selected") != "true":
+            if not choice_is_selected(selected):
                 raise SmokeError(f"Navigation material selection not confirmed: {mode}")
             smoke.start_moments(reporter)
             reporter.capture(f"{label}-moments", "Moments", "Momen")
@@ -280,6 +288,15 @@ def export_once(out, expected):
     (reporter.out / "edited-copy.jpg").write_bytes(output_data)
 
 def self_test():
+    for attrs, expect in [
+        ({"selected": "true"}, True),
+        ({"checkable": "true", "checked": "true", "selected": "false"}, True),
+        ({"checkable": "true", "checked": "false", "selected": "false"}, False),
+        ({"checked": "true", "checkable": "false"}, False),
+        ({}, False),
+    ]:
+        assert choice_is_selected(smoke.ET.Element("node", attrs)) == expect
+    assert not choice_is_selected(None)
     smoke.self_test()
     row = "Row: 0 _display_name=raya-edit-123.jpg, mime_type=image/jpeg, width=96, height=96, _size=1024, is_pending=0"
     assert validate_export_rows(row) == "raya-edit-123.jpg"
