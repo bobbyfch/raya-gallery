@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""Opt-in synthetic-only emulator screenshots and deterministic accessibility navigation."""
+import argparse
+import datetime as dt
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+PKG = "com.limaraya.raya"
+BOUNDS = re.compile(r"^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$")
+MONTHS_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+
+
+class SmokeError(RuntimeError):
+    pass
+
+
+class TransientDump(RuntimeError):
+    pass
+
+
+def adb(*args, timeout=30, binary=False):
+    result = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
+    if result.returncode:
+        raise SmokeError(f"ADB {args[0]} failed: {result.stderr.decode(errors='replace')}")
+    return result.stdout if binary else result.stdout.decode(errors="replace")
+
+
+def bounds(node):
+    match = BOUNDS.fullmatch(node.get("bounds", ""))
+    if not match:
+        raise SmokeError("UI target has invalid bounds")
+    return tuple(map(int, match.groups()))
+
+
+def exact_labels(node):
+    result = set()
+    for attr in ("text", "content-desc"):
+        raw = node.get(attr, "")
+        # Compose may merge a title and subtitle; match independent label
+        # tokens only, never arbitrary substring or partial word matching.
+        result.add(raw)
+        result.update(token.strip() for token in re.split(r"\n|, ", raw) if token.strip())
+    return result
+
+
+def _ancestors(node, parent):
+    while node in parent:
+        node = parent[node]
+        yield node
+
+
+def find_node(root, labels, click=False):
+    candidates = []
+    parent = {child: node for node in root.iter() for child in node}
+    for node in root.iter("node"):
+        if node.get("package") != PKG or not (set(labels) & exact_labels(node)):
+            continue
+        if click:
+            target = node
+            while target is not None and target.get("clickable") != "true":
+                target = parent.get(target)
+            if target is None or target.get("enabled") != "true":
+                continue
+        else:
+            target = node
+        if target not in candidates:
+            candidates.append(target)
+    # A duplicated label in title and navigation is okay for assertions;
+    # an ambiguous tap is not. Try the most precise full label first.
+    if not click and len(candidates) > 1:
+        # Prefer the actual screen heading over the similarly labeled tab.
+        headings = [n for n in candidates if n.get("clickable") != "true" and
+                    not any(p.get("clickable") == "true" for p in _ancestors(n, parent))]
+        if headings:
+            return headings[0]
+    if click and len(candidates) > 1:
+        exact = [n for n in candidates if n.get("text") in labels or n.get("content-desc") in labels]
+        if len(exact) == 1:
+            return exact[0]
+        raise SmokeError(f"Ambiguous clickable UI target: {labels}")
+    return candidates[0] if candidates else None
+
+
+def check_bounds(node, width, height, density, click=False):
+    x1, y1, x2, y2 = bounds(node)
+    if not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
+        raise SmokeError(f"Visible node outside screen: {node.get('text') or node.get('content-desc')} {(x1,y1,x2,y2)}")
+    # UIAutomator reports accessibility bounds, not the full expanded touch
+    # region. Flag visibly small actionable nodes rather than claim audited
+    # hit-area size; use 44dp as smoke floor, not an accessibility conformance test.
+    if click and min(x2 - x1, y2 - y1) * 160 / density < 44:
+        raise SmokeError(f"Small actionable node (<44dp visible accessibility bounds): {node.get('text') or node.get('content-desc')}")
+    return x1, y1, x2, y2
+
+
+def display_config():
+    sizes = re.findall(r"(?:Physical|Override) size: (\d+)x(\d+)", adb("shell", "wm", "size"))
+    densities = re.findall(r"(?:Physical|Override) density: (\d+)", adb("shell", "wm", "density"))
+    if not sizes or not densities:
+        raise SmokeError("Cannot read effective emulator display size/density")
+    width, height = map(int, sizes[-1])
+    return width, height, int(densities[-1])
+
+
+class Reporter:
+    def __init__(self, out):
+        self.out = out
+        out.mkdir(parents=True, exist_ok=False)
+        self.steps = []
+        self.last_xml = None
+
+    def dump(self):
+        result = adb("shell", "uiautomator", "dump", "/sdcard/raya-visual-smoke.xml", timeout=30)
+        if "dumped to:" not in result.lower():
+            raise TransientDump("UIAutomator did not report a fresh dump")
+        raw = adb("exec-out", "cat", "/sdcard/raya-visual-smoke.xml", binary=True)
+        self.last_xml = raw
+        return ET.fromstring(raw)
+
+    def wait(self, *labels, click=False, seconds=40):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            try:
+                root = self.dump()
+                found = find_node(root, labels, click)
+                if found is not None:
+                    return found, root
+            except (ET.ParseError, subprocess.TimeoutExpired, TransientDump):
+                pass
+            time.sleep(1)
+        raise SmokeError(f"Expected UI target not visible: {labels}")
+
+    def assert_label(self, *labels):
+        node, _ = self.wait(*labels)
+        return check_bounds(node, *display_config())
+
+    def tap(self, *labels):
+        node, _ = self.wait(*labels, click=True)
+        x1, y1, x2, y2 = check_bounds(node, *display_config(), click=True)
+        adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
+        time.sleep(.6)
+
+    def swipe(self):
+        w, h, _ = display_config()
+        adb("shell", "input", "swipe", str(w//2), str(h*72//100), str(w//2), str(h*32//100), "300")
+        time.sleep(.5)
+
+    def capture(self, name, *labels):
+        target, _ = self.wait(*labels)
+        w, h, d = display_config()
+        rect = check_bounds(target, w, h, d)
+        (self.out / f"{name}.xml").write_bytes(self.last_xml)
+        png = adb("exec-out", "screencap", "-p", binary=True)
+        if not png.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise SmokeError("Screenshot was not a PNG")
+        (self.out / f"{name}.png").write_bytes(png)
+        self.steps.append({"capture": name, "label": labels, "bounds": rect, "display": [w,h,d]})
+        (self.out / "steps.json").write_text(json.dumps(self.steps, indent=2))
+
+    def back(self):
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(.5)
+
+
+def start_moments(reporter):
+    activity = adb("shell", "cmd", "package", "resolve-activity", "--brief", "-a",
+                   "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", PKG).strip().splitlines()[-1]
+    if not activity.startswith(PKG + "/"):
+        raise SmokeError("Could not resolve Raya launcher")
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "am", "start", "-W", "-n", activity)
+    # If an update/permission dialog is blocking the already-prepared QA app,
+    # stop rather than pressing arbitrary buttons or bypassing the dialog.
+    reporter.assert_label("Moments", "Momen")
+
+
+def run_layout(out, name):
+    reporter = Reporter(out / name)
+    try:
+        # Full-frame screenshot after the display override has settled.
+        # Statusbar contrast or clipping must be visually reviewed, not
+        # inferred from UIAutomator's clipped accessibility rectangles.
+        (reporter.out / "display.txt").write_text(
+            adb("shell", "wm", "size") + adb("shell", "wm", "density") +
+            adb("shell", "dumpsys", "display")
+        )
+        start_moments(reporter)
+        time.sleep(3)
+        reporter.capture("01-moments", "Moments", "Momen")
+        reporter.tap("Moments options", "Tampilan Momen")
+        reporter.tap("Jump to date", "Lompat ke tanggal")
+        reporter.capture("02-date", "Jump to date", "Lompat ke tanggal")
+        reporter.tap("Year", "Tahun")
+        reporter.capture("03-year", "Year in pictures", "Setahun dalam foto")
+        reporter.back()
+        reporter.assert_label("Moments", "Momen")
+        reporter.tap("You", "Kamu")
+        reporter.capture("04-you", "You", "Kamu")
+        # Collections title might not be in the initial viewport on a compact
+        # phone. Scroll just enough to locate it; never tap guessed coordinates.
+        for attempt in range(4):
+            try:
+                reporter.wait("Collections", "Koleksi", seconds=7)
+                break
+            except SmokeError:
+                if attempt == 3:
+                    raise
+                reporter.swipe()
+        reporter.capture("05-collections-root", "Collections", "Koleksi")
+        # Return to the top via force-stop/restart so the personal shortcut
+        # can be found regardless of where the collections header was.
+        start_moments(reporter)
+        reporter.tap("You", "Kamu")
+        for attempt in range(4):
+            try:
+                reporter.wait("Memories", "Kenangan", click=True, seconds=7)
+                break
+            except SmokeError:
+                if attempt == 3:
+                    raise
+                reporter.swipe()
+        reporter.tap("Memories", "Kenangan")
+        reporter.capture("06-memories", "Memories", "Kenangan")
+        reporter.tap("Time capsules", "Kapsul waktu")
+        reporter.capture("07-capsules", "Time capsules", "Kapsul waktu")
+        try:
+            reporter.tap("Create time capsule", "Buat kapsul waktu")
+        except SmokeError:
+            reporter.tap("Create capsule", "Buat kapsul")
+        reporter.capture("08-capsule-draft", "Create capsule", "Buat kapsul waktu")
+        day = dt.date.fromisoformat(adb("shell", "date", "+%Y-%m-%d").strip()) + dt.timedelta(days=1)
+        english = f"{day.strftime('%b')} {day.day}, {day.year}"
+        indonesian = f"{day.day} {MONTHS_ID[day.month-1]} {day.year}"
+        reporter.tap(english, indonesian)
+        # The native date picker may choose a system-language title; confirm
+        # against the app's explicit localized action rather than a guessed text.
+        reporter.capture("09-native-date-picker", "Choose", "Pilih")
+        reporter.tap("Cancel", "Batal")
+        reporter.assert_label("Create capsule", "Buat kapsul waktu")
+        reporter.tap("Cancel", "Batal")
+        reporter.capture("10-cancelled-capsule", "Time capsules", "Kapsul waktu")
+        return reporter.steps
+    except Exception as error:
+        if reporter.last_xml:
+            (reporter.out / "failure-last.xml").write_bytes(reporter.last_xml)
+        try:
+            (reporter.out / "failure.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+        except Exception:
+            pass
+        (reporter.out / "failure.txt").write_text(str(error))
+        raise
+
+
+def corpus_count(uri, where=None):
+    command = f"content query --uri {uri} --projection _id"
+    if where:
+        command += f' --where "{where}"'
+    return sum(line.startswith("Row:") for line in adb("shell", command, timeout=60).splitlines())
+
+
+def ensure_disposable(expected):
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        raise SmokeError("Display overrides are restricted to a disposable GitHub Actions runner")
+    if os.environ.get("RAYA_QA_DEVICE") != "disposable" or os.environ.get("RAYA_QA_AUTOMATION") != "emulator":
+        raise SmokeError("Explicit disposable emulator guard required")
+    if not re.fullmatch(r"emulator-\d+", os.environ.get("ANDROID_SERIAL", "")):
+        raise SmokeError("Explicit emulator ANDROID_SERIAL required")
+    if adb("shell", "getprop", "ro.kernel.qemu").strip() != "1":
+        raise SmokeError("Device is not identified as an emulator")
+    api = adb("shell", "getprop", "ro.build.version.sdk").strip()
+    if api != "35":
+        raise SmokeError(f"Expected API 35 dedicated emulator; got {api}")
+    uri = "content://media/external/images/media"
+    synthetic = corpus_count(uri, "relative_path LIKE 'Pictures/RayaSynthetic/%'")
+    total = corpus_count(uri)
+    videos = corpus_count("content://media/external/video/media")
+    if synthetic != expected or total != expected or videos != 0:
+        raise SmokeError(f"Unsafe/non-synthetic library (fixture={synthetic}, total images={total}, videos={videos}, expected={expected})")
+
+
+def self_test():
+    root = ET.fromstring('<hierarchy><node package="com.limaraya.raya" clickable="true" enabled="true" bounds="[0,0][96,96]"><node package="com.limaraya.raya" text="Time capsules&#10;Save a memory" bounds="[5,5][85,40]"/></node></hierarchy>')
+    found = find_node(root, ["Time capsules"], click=True)
+    assert check_bounds(found, 640, 1136, 320, click=True) == (0,0,96,96)
+    assert find_node(root, ["Time"]) is None
+    try:
+        check_bounds(found, 80, 100, 320)
+        raise AssertionError("overflow should fail")
+    except SmokeError:
+        pass
+    print("PASS: merged semantics, exact matching, ancestor tap and bounds guard")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path, nargs="?")
+    parser.add_argument("--count", type=int, choices=[100, 10000, 100000], default=100)
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+    if args.self_test:
+        self_test()
+        return
+    if args.output is None:
+        parser.error("output directory required")
+    ensure_disposable(args.count)
+    args.output.mkdir(parents=True, exist_ok=False)
+    try:
+        for name, width, height, density in [("phone-320dp",640,1136,320),("tablet-1280dp",1600,1200,200)]:
+            adb("shell", "wm", "size", f"{width}x{height}")
+            adb("shell", "wm", "density", str(density))
+            # Require the same display configuration on two separated reads,
+            # then wait for WindowManager to finish its relayout.
+            time.sleep(3)
+            first = display_config()
+            time.sleep(2)
+            second = display_config()
+            if first != (width,height,density) or second != first:
+                raise SmokeError("Emulator display override did not stabilize; visual QA not completed")
+            run_layout(args.output, name)
+    finally:
+        adb("shell", "wm", "size", "reset")
+        adb("shell", "wm", "density", "reset")
+    print("Visual smoke passed. Inspect screenshots; not a pixel-level, TalkBack, real-device or full accessibility certification.")
+
+
+if __name__ == "__main__":
+    main()

@@ -11,6 +11,10 @@ on:
           - "100"
           - "10000"
           - "100000"
+      visual_smoke:
+        description: "Also capture synthetic-only visual smoke on 320dp phone and tablet layouts"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -103,6 +107,14 @@ jobs:
           RAYA_QA_AUTOMATION: emulator
         run: |
           timeout 600 bash scripts/benchmark-gallery-device.sh "$MEDIA_COUNT" "$RUNNER_TEMP/qa-results/run"
+      - name: Optional visual navigation and layout smoke
+        if: inputs.visual_smoke
+        env:
+          MEDIA_COUNT: ${{ inputs.media_count }}
+          RAYA_QA_DEVICE: disposable
+          RAYA_QA_AUTOMATION: emulator
+        run: |
+          timeout 1800 python3 scripts/visual-gallery-smoke.py "$RUNNER_TEMP/qa-results/visual" --count "$MEDIA_COUNT"
       - name: Collect diagnostics and stop emulator
         if: always()
         run: |
