@@ -38,3 +38,9 @@ Reference: [Compose performance](https://developer.android.com/develop/ui/compos
 - Size reporting: `scripts/apk-size-report.py APK [--baseline OLD.apk] [--json]` measures exact ZIP entries and size budget, runs on every signed build. Size reduction is only claimed after a verified same-profile signed artifact comparison; no device startup claim from ZIP sizes.
 
 References: [APK Analyzer](https://developer.android.com/studio/debug/apk-analyzer), [R8 app optimization](https://developer.android.com/topic/performance/app-optimization/enable-app-optimization), [Android app size](https://developer.android.com/topic/performance/reduce-apk-size).
+
+### 23 December — thumbnail and album response follow-up
+
+- Source finding: album/timeline projections discarded replay after 5 seconds without a subscriber; opening an album then filtered every library row again. Flat grids also allocated a Cell per photo before first render. Keep the two projections current in the ViewModel on Default, reuse the stamped album list, and represent flat cells on demand. Inaccessible/changed sources remain rejected.
+- Grid and album previews now opt into the Android MediaStore thumbnail provider for bounded, non-animated ordinary local media, with cancellable limited parallelism and Coil fallback for unsupported OEM responses or thumbnails too small for the tile. Visible and prefetch requests share the same builder, key and revision. RAW, animated, original-size, external URI and full viewer/export paths are unchanged.
+- Source assertions plus JVM policy tests; exact-commit CI and signed Nightly are separate gates. No claim of measured speedup, battery or scroll FPS until a physical device or Android emulator can run the existing profile script with a representative library.

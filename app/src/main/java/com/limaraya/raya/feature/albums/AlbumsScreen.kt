@@ -148,8 +148,12 @@ fun AlbumsScreen(
     val foldersRevision = remember(allItems, createdFolders) { Any() }
     val preparedFolders by produceState<PresentationSnapshot<List<SelectionFolder>>?>(null, foldersRevision) {
         value = withContext(Dispatchers.Default) {
-            val known = selectionFolders(allItems).mapTo(HashSet()) { it.volume to it.path }
-            PresentationSnapshot(foldersRevision, createdFolders.filterNot { (it.volume to it.path) in known })
+            // No need to walk the whole library when no empty folders were created in Raya.
+            val remaining = if (createdFolders.isEmpty()) emptyList() else {
+                val known = selectionFolders(allItems).mapTo(HashSet()) { it.volume to it.path }
+                createdFolders.filterNot { (it.volume to it.path) in known }
+            }
+            PresentationSnapshot(foldersRevision, remaining)
         }
     }
     val emptyCreatedFolders = preparedFolders?.currentFor(foldersRevision).orEmpty()
@@ -634,19 +638,18 @@ fun AlbumDetailScreen(
     val sourceItems by vm.items.collectAsStateWithLifecycle()
     val requestItems = sourceItems
     val presentation = remember(requestItems, bucketId) { Any() }
-    val prepared by produceState<PresentationSnapshot<List<MediaItem>>?>(null, presentation) {
-        value = withContext(Dispatchers.Default) {
-            PresentationSnapshot(presentation, requestItems.filter { it.bucketId == bucketId && !it.trashed })
-        }
-    }
-    val items = prepared?.currentFor(presentation).orEmpty()
-    val ready = prepared?.currentFor(presentation) != null
+    // The album index already contains the sorted media. Do not scan the
+    // complete library again on every tap; only accept the current source.
+    val albumSnapshot by vm.albumSnapshot.collectAsStateWithLifecycle()
+    val ready = albumSnapshot?.source === requestItems
+    val items = if (ready) albumSnapshot?.albums?.firstOrNull { it.bucketId == bucketId }?.items.orEmpty()
+        else emptyList()
     val currentPresentation by rememberUpdatedState(presentation)
     fun liveItems(): List<MediaItem>? = items.takeIf {
         ready && presentation === currentPresentation && vm.items.value === requestItems
     }
     fun selectedNow(): List<MediaItem> = liveItems()?.let(vm::selectedItems).orEmpty()
-    val photos = remember(items) { items.filterNot(MediaItem::isVideo) }
+    val canCollage = remember(items) { items.asSequence().filterNot(MediaItem::isVideo).take(2).count() == 2 }
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     var showAlbumActions by remember { mutableStateOf(false) }
     var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
@@ -692,7 +695,7 @@ fun AlbumDetailScreen(
                             leadingIcon = { RayaIcon(R.drawable.ic_slideshow, null) },
                             onClick = { showAlbumActions = false; liveItems()?.takeIf { it.isNotEmpty() }?.let(onSlideshow) },
                         )
-                        if (photos.size >= 2) {
+                        if (canCollage) {
                             RayaDropdownMenuItem(
                                 text = { Text(t("Make collage", "Buat kolase")) },
                                 leadingIcon = { RayaIcon(R.drawable.ic_dashboard, null) },

@@ -82,10 +82,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil3.SingletonImageLoader
-import coil3.request.ImageRequest
 import coil3.request.SuccessResult
-import coil3.size.Precision
-import coil3.size.Scale
 import com.limaraya.raya.R
 import com.limaraya.raya.data.BadgeFlags
 import com.limaraya.raya.data.MediaItem
@@ -158,7 +155,18 @@ fun MediaGrid(
     val locale = I18n.locale
     val zone = java.time.ZoneId.systemDefault()
     val mediaEpoch = remember(items, group, locale, zone, interactionScope) { Any() }
-    val prepared by produceState<SourcePresentationSnapshot<List<MediaItem>, List<GridEntry>>?>(null, mediaEpoch) {
+    val flatPresentation = remember(items, mediaEpoch, group) {
+        if (group == TimelineGrouping.None) SourcePresentationSnapshot<List<MediaItem>, List<GridEntry>>(items, mediaEpoch,
+            object : AbstractList<GridEntry>() {
+                override val size: Int get() = items.size
+                override fun get(index: Int): GridEntry = GridEntry.Cell(items[index], index)
+            }) else null
+    }
+    val groupedPresentation by produceState<SourcePresentationSnapshot<List<MediaItem>, List<GridEntry>>?>(null, mediaEpoch) {
+        if (group == TimelineGrouping.None) {
+            value = null
+            return@produceState
+        }
         val rows = withContext(Dispatchers.Default) {
             val out = ArrayList<GridEntry>(items.size + 16)
             var lastBucket: Long? = null
@@ -178,6 +186,7 @@ fun MediaGrid(
         }
         value = SourcePresentationSnapshot(items, mediaEpoch, rows)
     }
+    val prepared = flatPresentation ?: groupedPresentation
     // A regroup may reuse the old presentation; an input-list change must
     // never render removed, trashed, or newly inaccessible thumbnails.
     val entries = prepared?.visibleFor(items).orEmpty()
@@ -302,14 +311,8 @@ fun MediaGrid(
             }
             for ((i, item) in queue) {
                 if (!readyGeneration.matchesPresentation(currentReadyGeneration) || gridState.isScrollInProgress) break
-                val request = ImageRequest.Builder(context)
-                    .data(item.uri)
-                    .size(cellSizePx, cellSizePx)
-                    .scale(Scale.FILL)
-                    .precision(Precision.INEXACT)
-                    .memoryCacheKey(thumbMemoryCacheKey(item.uri, cellSizePx) + item.thumbnailRevisionKey())
-                    .diskCacheKey("thumb-${item.uri}" + item.thumbnailRevisionKey())
-                    .build()
+                // Identical request: no duplicate decode caused by a different prefetch backend.
+                val request = buildMediaThumbRequest(context, item, cellSizePx, false)
                 if (loader.execute(request) is SuccessResult) {
                     if (prefetched.size >= 128) prefetched.remove(prefetched.first())
                     prefetched += i

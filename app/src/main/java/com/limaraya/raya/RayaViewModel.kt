@@ -230,6 +230,9 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     // flowOn(Default): groupBy/filter/sort ribuan item TIDAK boleh jalan di
     // main thread. Sebelumnya combine ini dieksekusi viewModelScope (Main)
     // pada tiap reload dan tiap perubahan prefs — sumber jank utama.
+    // Keep the two browse projections warm for the ViewModel lifetime.
+    // Clearing replay on every tab/viewer exit caused an empty screen and another
+    // full regroup after just 5 seconds. Source/scope checks still reject stale rows.
     private val albumScope = prefs.map { it.pinnedBuckets to it.hiddenBuckets }.distinctUntilChanged()
     internal val albumSnapshot: StateFlow<AlbumSnapshot?> = combine(_items, albumScope) { items, (pinned, hidden) ->
         // _items selalu urut sortTimeMs menurun dan groupBy mempertahankan
@@ -250,11 +253,11 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
             )
         AlbumSnapshot(items, pinned, hidden, albums)
     }.flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L, 0L), null)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     // Existing callers that don't need the revision stamp retain the list API.
     val albums: StateFlow<List<Album>> = albumSnapshot.map { it?.albums.orEmpty() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L, 0L), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Stamp each async result so the UI never acts on rows from the previous scope. */
     private val timelineScope = combine(prefs, _filter) { prefs, filter ->
@@ -274,7 +277,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
             }
             TimelineSnapshot(items, scope, filtered.sortedByMode(scope.sortMode))
         }.flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L, 0L), null)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private var debounceJob: Job? = null
     private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {

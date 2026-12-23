@@ -17,6 +17,8 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- Foto dan sampul album memakai pratinjau Android yang ringan jika tersedia; buka album tanpa memindai ulang semua foto. Galeri tidak perlu memuat ulang tampilan setiap berganti tab.
+
 - Alat lebih jelas fungsinya. Kompresi jujur soal ukuran asli, saran koleksi bisa dicoba ulang, dan cek privasi menunjukkan file yang belum terbaca.
 - Draf edit lama tidak tertimpa jika gagal dibaca. Subtitle yang terlalu besar ditolak saat diperiksa.
 - Galeri tidak menampilkan kembali foto yang izinnya dicabut, termasuk di kolase atau slideshow.

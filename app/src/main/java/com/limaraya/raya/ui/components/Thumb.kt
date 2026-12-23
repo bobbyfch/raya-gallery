@@ -30,6 +30,8 @@ import coil3.compose.AsyncImage
 import coil3.decode.BitmapFactoryDecoder
 import com.limaraya.raya.data.galleryImageModel
 import com.limaraya.raya.data.rawCacheSuffix
+import com.limaraya.raya.data.MediaStoreThumbnailFactory
+import com.limaraya.raya.data.usesProviderThumbnail
 import coil3.request.ImageRequest
 import coil3.request.CachePolicy
 import coil3.request.crossfade
@@ -55,6 +57,56 @@ internal fun thumbMemoryCacheKey(uri: android.net.Uri, sizePx: Int): String =
  * and idle-prefetch caches aligned with the observed media revision. */
 internal fun MediaItem.thumbnailRevisionKey(): String =
     "-rev:$generationModified:$dateModifiedSec:$sizeBytes"
+
+/** The visible cell and idle prefetch must use exactly the same backend and cache key. */
+internal fun buildMediaThumbRequest(
+    context: android.content.Context, item: MediaItem, sizePx: Int, animate: Boolean,
+): ImageRequest {
+    val revisionKey = item.thumbnailRevisionKey()
+    val animationSuffix = if (item.isAnimated) (if (animate) "-animated" else "-still") else ""
+    return ImageRequest.Builder(context)
+        .data(item.galleryImageModel(sizePx.takeIf { it > 0 } ?: 320))
+        // Do not extend the visible placeholder after decode completes.
+        .crossfade(false)
+        .apply {
+            if (usesProviderThumbnail(item.id, item.uri.authority, sizePx, item.isAnimated,
+                    item.rawFormat != null, item.needsExternalDecoder)) {
+                fetcherFactory(MediaStoreThumbnailFactory(item.uri, sizePx))
+            }
+        }
+        .diskCacheKey("thumb-${item.uri}" + revisionKey)
+        .apply {
+            if (item.isAnimated) {
+                if (animate) repeatCount(-1)
+                else decoderFactory(stillThumbnailDecoder)
+                // Keep auto-sized covers/filmstrips cacheable without
+                // confusing still and animated decoder output.
+                if (sizePx == 0) memoryCacheKeyExtra("raya-thumb-animation", animationSuffix)
+            }
+        }
+        .apply {
+            if (sizePx > 0) {
+                size(sizePx, sizePx)
+                scale(Scale.FILL)
+                // INEXACT mengizinkan downsample inSampleSize: decode
+                // thumbnail jauh lebih murah daripada presisi piksel.
+                precision(Precision.INEXACT)
+                val key = thumbMemoryCacheKey(item.uri, sizePx) + revisionKey + item.rawCacheSuffix()
+                memoryCacheKey(key + animationSuffix)
+                if (animate && item.id >= 0) placeholderMemoryCacheKey(key + "-still")
+            } else {
+                memoryCacheKeyExtra("raya-thumb-revision", revisionKey)
+            }
+        }
+        .apply {
+            if (item.id < 0) {
+                // External URI grants are temporary; never reuse cached pixels from an old grant.
+                memoryCachePolicy(CachePolicy.DISABLED)
+                diskCachePolicy(CachePolicy.DISABLED)
+            }
+        }
+        .build()
+}
 
 /**
  * Thumbnail Coil 3 lokal: cache memori dan frame video, tampil segera.
@@ -87,47 +139,9 @@ fun MediaThumb(
     // Thumbnails are still by default. Only an explicit consumer can ask
     // for animated playback; the full-size viewer has its own preference.
     val animate = item.isAnimated && animateGif && motion == MotionMode.Penuh
-    // Decoder policy is part of the memory key: an animated cached drawable
-    // must never be reused when the user turns animation off.
-    val animationSuffix = if (item.isAnimated) (if (animate) "-animated" else "-still") else ""
     val revisionKey = item.thumbnailRevisionKey()
     val request = remember(item.uri, item.id, revisionKey, item.rawCacheSuffix(), sizePx, item.isAnimated, animate) {
-        ImageRequest.Builder(context)
-            .data(item.galleryImageModel(sizePx.takeIf { it > 0 } ?: 320))
-            // Do not extend the visible placeholder after decode completes.
-            .crossfade(false)
-            .diskCacheKey("thumb-${item.uri}" + revisionKey)
-            .apply {
-                if (item.isAnimated) {
-                    if (animate) repeatCount(-1)
-                    else decoderFactory(stillThumbnailDecoder)
-                    // Keep auto-sized covers/filmstrips cacheable without
-                    // confusing still and animated decoder output.
-                    if (sizePx == 0) memoryCacheKeyExtra("raya-thumb-animation", animationSuffix)
-                }
-            }
-            .apply {
-                if (sizePx > 0) {
-                    size(sizePx, sizePx)
-                    scale(Scale.FILL)
-                    // INEXACT mengizinkan downsample inSampleSize: decode
-                    // thumbnail jauh lebih murah daripada presisi piksel.
-                    precision(Precision.INEXACT)
-                    val key = thumbMemoryCacheKey(item.uri, sizePx) + revisionKey + item.rawCacheSuffix()
-                    memoryCacheKey(key + animationSuffix)
-                    if (animate && item.id >= 0) placeholderMemoryCacheKey(key + "-still")
-                } else {
-                    memoryCacheKeyExtra("raya-thumb-revision", revisionKey)
-                }
-            }
-            .apply {
-                if (item.id < 0) {
-                    // External URI grants are temporary; never reuse cached pixels from an old grant.
-                    memoryCachePolicy(CachePolicy.DISABLED)
-                    diskCachePolicy(CachePolicy.DISABLED)
-                }
-            }
-            .build()
+        buildMediaThumbRequest(context, item, sizePx, animate)
     }
     Box(
         modifier
