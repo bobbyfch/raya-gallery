@@ -1,0 +1,38 @@
+name: Release visibility maintenance
+
+# Recovery for an interrupted post-publication cleanup. Never builds or
+# publishes a release, deletes an artifact, or moves its existing tag.
+on:
+  workflow_dispatch:
+    inputs:
+      keep_rc:
+        description: "Existing published RC tag to retain (e.g. v0.5.0-rc.2)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify published keeper and hide superseded RCs
+        env:
+          KEEP: ${{ inputs.keep_rc }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$KEEP" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[1-9][0-9]*$ ]]
+          RELEASE=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$KEEP")
+          jq -e --arg tag "$KEEP" '.tag_name == $tag and .draft == false and .prerelease == true and ([.assets[] | select(.state == "uploaded" and (.name | endswith(".apk")) and ((.digest // "") | test("^sha256:[a-f0-9]{64}$")))] | length == 1)' <<< "$RELEASE"
+          TAG_SHA=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$KEEP" --jq '.object.sha')
+          [[ "$TAG_SHA" == "$(jq -r '.target_commitish' <<< "$RELEASE")" ]]
+          bash scripts/hide-older-releases.sh rc "$KEEP"

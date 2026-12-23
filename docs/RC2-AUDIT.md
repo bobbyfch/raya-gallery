@@ -1,6 +1,6 @@
 # RC2 acceptance review — 23 December 2026
 
-**Status: held, not published.** Baseline main 7e112312109a309167dddccb01e156d2b657866b; 914 tracked blobs matched the audited snapshot. Exact baseline CI 51287208775 passed unit tests, lint, debug assembly and integrity checks. Signed Nightly 51288197295 published 9,053,477 bytes (12 MB cap), with uploaded SHA-256 d04b8ee2ffb5e2bbabd95a3943fb05d3912da86b458d1e78a7f1218d053d4492. This is not the new candidate or physical-device evidence.
+**Status: RC2 published (prerelease, not Stable).** Baseline main 7e112312109a309167dddccb01e156d2b657866b; 914 tracked blobs matched the audited snapshot. Exact baseline CI 51287208775 passed unit tests, lint, debug assembly and integrity checks. Signed Nightly 51288197295 published 9,053,477 bytes (12 MB cap), with uploaded SHA-256 d04b8ee2ffb5e2bbabd95a3943fb05d3912da86b458d1e78a7f1218d053d4492. This is not the new candidate or physical-device evidence.
 
 ## Round-one result
 
@@ -17,6 +17,12 @@ Exact 4d089495df5ef9f5714031da13a79e6f2742c76e passed CI 51300712239, signed Nig
 ### Candidate 4dd2ef9
 
 CI 51307113302 passed unit tests, lint, APK assembly and runtime evidence. Visual run 51307113458 failed in the new Collage selection assertion: actual screenshot/XML show synthetic photo grid correctly present, with name on nonclickable child of clickable tile. Harness now resolves the actionable ancestor using the established exact-label helper, and verifies two selections across tabs before opening the respective editor. Portrait screenshots up to that point were reviewed; the new picker has no clipping. Remaining viewport configurations and actual picker flows still need the rerun.
+
+### Published RC2
+
+Exact tag v0.5.0-rc.2 points to d616b79b79b112d03c4d79e2928286356b77b414. CI 51309132972, visual smoke 51309132920, and signed Nightly 51310090259 succeeded. Artifact 17653242605 (SHA-256 88e224db48a373229ed31b5b68d2878a68f593a522d24312d1623e737d5dd012) contains 56 screenshots: 320dp portrait, 320dp landscape, 1280dp tablet, dark and 200% font. The two local pickers successfully selected across photo/album tabs and opened their editors. All screenshots reviewed; at 200% the Moments bottom navigation label still ellipsizes, but tab remains accessible. No actual media export or physical device claim.
+
+RC workflow 51313157029 passed exact commit visual gate, signed APK, version and signing continuity comparisons, and creation of the draft. The job stopped on its immediate metadata check; subsequent API verification confirmed the uploaded draft digest matched the build log exactly. The same verified draft was published, not rebuilt or replaced. Git tag, non-draft prerelease and APK digest independently verified: 9,177,760 bytes; SHA-256 45329bdb3c3be862b61f132cf088b9f5da84ab971c5eff9a212023ace4b4af36. Recovery visibility maintenance retains prior RC records as drafts rather than deleting tags or assets.
 
 ## Findings and required gates
 
@@ -38,4 +44,4 @@ CI 51307113302 passed unit tests, lint, APK assembly and runtime evidence. Visua
 3. Repeat for media selection, settings backup/restore, viewer subtitles/voice, collection package/backup, editor LUT and recipe import/export, and Vault import/export. Cancel, rotate, allow partial access, revoke a source, and kill/relaunch process while the picker is open. Never repeat external consent or destructive transfers automatically.
 4. Keep UI uncomposed while locked. A general fix should register an Activity-scoped result broker above the lock gate; retain only opaque pending operation metadata/in-memory draft, bind result to an operation ID, expire stale transfers, and revalidate permission, revisions and route after authentication. Process death must reconcile OS-approved operations, not replay them.
 
-An emulator visual pass does not close all these cases. Do not call RC2 proven until material defects are fixed and the exact candidate's required checks are observed. No Stable or zero-bug claim.
+The exact RC2 candidate passed the required CI and emulator gate. This does not close every physical-device case listed above. No Stable or zero-bug claim.

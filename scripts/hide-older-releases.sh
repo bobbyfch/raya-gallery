@@ -16,7 +16,9 @@ grep -Fxq "$KEEP" <<< "$VISIBLE"
 while IFS= read -r tag; do
   [[ "$tag" =~ $PATTERN && "$tag" != "$KEEP" ]] || continue
   [[ "$(printf '%s\n%s\n' "$tag" "$KEEP" | sort -V | tail -1)" == "$KEEP" ]] || continue
-  gh release edit "$tag" --draft=true --latest=false
-  DRAFT=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$tag\") | .draft")
+  ID=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.id')
+  [[ "$ID" =~ ^[0-9]+$ ]] || { echo "::error::Cannot resolve $tag."; exit 1; }
+  [[ "$(gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F draft=true -f make_latest=false --jq '.draft')" == true ]] || { echo "::error::Unable to hide $tag."; exit 1; }
+  DRAFT=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID" --jq '.draft')
   [[ "$DRAFT" == true ]] || { echo "::error::Unable to hide $tag."; exit 1; }
 done <<< "$VISIBLE"

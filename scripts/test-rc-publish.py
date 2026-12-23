@@ -20,8 +20,12 @@ case "$*" in
   'release download nightly --pattern *.apk --dir '*) printf old > "${@: -1}/old.apk";;
   'release create '*) exit 0;;
   'api --paginate repos/test/repo/releases?per_page=100 --jq '*)
-    if [[ "$SCENARIO" == digest ]]; then echo sha256:wrong; else echo "sha256:$(sha256sum "$NIGHTLY_NAME.apk" | cut -d' ' -f1)"; fi;;
-  'release edit '*) exit 0;;
+    if [[ "$SCENARIO" == digest ]]; then hash=sha256:wrong; else hash="sha256:$(sha256sum "$NIGHTLY_NAME.apk" | cut -d' ' -f1)"; fi
+    if [[ "$SCENARIO" == delayed && ! -e "$COUNTER.digest" ]]; then touch "$COUNTER.digest"; hash=""; fi
+    if [[ "$SCENARIO" == missing ]]; then hash=""; fi
+    if [[ "$SCENARIO" == wrong_target ]]; then target=other; else target="$BUILD_SHA"; fi
+    printf '{"id":123,"draft":true,"prerelease":true,"target_commitish":"%s","assets":[{"state":"uploaded","digest":"%s"}]}\n' "$target" "$hash";;
+  'api --method PATCH repos/test/repo/releases/123 '*) echo false;;
   'api repos/test/repo/git/ref/tags/'*) echo "$BUILD_SHA";;
   *) echo "unexpected: $*" >&2; exit 2;;
 esac
@@ -43,7 +47,7 @@ class RcGate(unittest.TestCase):
             command = root / "bin"
             tools = root / "sdk/build-tools/36.1.0"
             command.mkdir(); tools.mkdir(parents=True)
-            for path, contents in [(command / "gh", GH), (tools / "apksigner", SIGNER), (tools / "aapt2", BADGING)]:
+            for path, contents in [(command / "gh", GH), (command / "sleep", "#!/bin/sh\nexit 0\n"), (tools / "apksigner", SIGNER), (tools / "aapt2", BADGING)]:
                 path.write_text(contents); path.chmod(0o755)
             (root / "docs").mkdir()
             (root / "scripts").mkdir()
@@ -63,8 +67,14 @@ class RcGate(unittest.TestCase):
         result,calls=self.run_scenario("success")
         self.assertEqual(0,result.returncode,result.stderr+result.stdout)
         self.assertIn("--draft --prerelease",calls)
-        self.assertLess(calls.index("release create"),calls.index("release edit"))
-        self.assertIn("--draft=false --prerelease --latest=false",calls)
+        self.assertLess(calls.index("release create"),calls.index("api --method PATCH"))
+        self.assertIn("-F draft=false -F prerelease=true -f make_latest=false",calls)
+
+    def test_delayed_digest_retries_before_publication(self):
+        result,calls=self.run_scenario("delayed")
+        self.assertEqual(0,result.returncode,result.stderr+result.stdout)
+        self.assertEqual(2,calls.count("target_commitish,assets:"))
+        self.assertIn("api --method PATCH",calls)
 
     def test_reject_existing_tag_or_bad_version_signer(self):
         for scenario in ("duplicate","tag","version","signer"):
@@ -74,11 +84,11 @@ class RcGate(unittest.TestCase):
                 self.assertNotIn("release create",calls)
 
     def test_never_publish_on_digest_or_head_drift(self):
-        for scenario in ("digest","drift"):
+        for scenario in ("digest","drift","missing","wrong_target"):
             with self.subTest(scenario=scenario):
                 result,calls=self.run_scenario(scenario)
                 self.assertNotEqual(0,result.returncode)
-                self.assertNotIn("release edit",calls)
+                self.assertNotIn("api --method PATCH",calls)
 
 if __name__ == "__main__":
     unittest.main()

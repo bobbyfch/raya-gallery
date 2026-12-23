@@ -43,11 +43,28 @@ NOTES=$(awk -v tag="## $TAG " 'index($0,tag)==1 {found=1; next} found && /^## /{
 gh release create "$TAG" --target "$BUILD_SHA" --draft --prerelease --latest=false \
   --title "Raya Gallery ${BASE#v} RC $NUMBER" --notes "$NOTES" "$APK"
 SHA=$(sha256sum "$APK" | cut -d' ' -f1)
-REMOTE_SHA=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | select(.name == \"$APK\") | .digest")
-[[ "$REMOTE_SHA" == "sha256:$SHA" ]]
+# GitHub release lists and asset digest can lag the successful upload.
+# Retry only absent metadata; a nonempty wrong digest is a hard failure.
+RELEASE_ID=""
+for attempt in {1..12}; do
+  RECORD=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | {id,draft,prerelease,target_commitish,assets:[.assets[] | select(.name == \"$APK\") | {state,digest}]}")
+  if [[ -n "$RECORD" ]]; then
+    RELEASE_ID=$(jq -er --arg sha "$BUILD_SHA" '. | select(.draft == true and .prerelease == true and .target_commitish == $sha) | .id' <<< "$RECORD") || {
+      echo "::error::Unexpected RC draft metadata."; exit 1;
+    }
+    [[ "$RELEASE_ID" =~ ^[0-9]+$ ]]
+    REMOTE_SHA=$(jq -r '.assets[0].digest // empty' <<< "$RECORD")
+    [[ -z "$REMOTE_SHA" || "$REMOTE_SHA" == "sha256:$SHA" ]] || { echo "::error::Uploaded RC digest mismatch."; exit 1; }
+    if [[ "$REMOTE_SHA" == "sha256:$SHA" && "$(jq -r '.assets[0].state' <<< "$RECORD")" == uploaded ]]; then break; fi
+  fi
+  RELEASE_ID=""
+  if (( attempt < 12 )); then sleep 3; fi
+done
+[[ -n "$RELEASE_ID" ]] || { echo "::error::RC draft digest not available; leave draft unpublished for review."; exit 1; }
 HEAD=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
 [[ "$BUILD_SHA" == "$HEAD" ]]
-gh release edit "$TAG" --draft=false --prerelease --latest=false
+# Publish by exact release ID. A draft can have an untagged temporary web URL.
+[[ "$(gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F draft=false -F prerelease=true -f make_latest=false --jq '.draft')" == false ]]
 PUBLISHED=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha')
 [[ "$PUBLISHED" == "$BUILD_SHA" ]]
 bash scripts/hide-older-releases.sh rc "$TAG"
