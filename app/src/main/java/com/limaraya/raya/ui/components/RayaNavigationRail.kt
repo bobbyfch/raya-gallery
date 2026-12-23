@@ -15,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -72,69 +74,72 @@ internal fun RayaNavigationRail(
         )
     }
     Surface(modifier.width(GALLERY_RAIL_WIDTH_DP.dp).fillMaxHeight(), color = colors.surface) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).selectableGroup().padding(vertical = Bloom.step),
-            verticalArrangement = Arrangement.spacedBy(Bloom.fine),
-        ) {
-            normalizeTabOrder(order).forEach { entry -> key(entry) {
-                val active = tab == entry
-                val labelColor by animateColorAsState(
-                    (if (active && highContrast) colors.onSurface else if (active) colors.primary else colors.onSurfaceVariant)
-                        .let { if (enabled) it else it.copy(alpha = .48f) },
-                    motionEffectsSpec(motion), label = "railLabel",
-                )
-                val wash by animateColorAsState(
-                    if (active && !highContrast) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
-                    motionEffectsSpec(motion), label = "railWash",
-                )
-                val iconColor by animateColorAsState(
-                    (if (active && highContrast) colors.onSurface else if (active) colors.onPrimaryContainer else colors.onSurfaceVariant)
-                        .let { if (enabled) it else it.copy(alpha = .48f) },
-                    motionEffectsSpec(motion), label = "railIcon",
-                )
-                val interaction = remember(entry) { MutableInteractionSource() }
-                Box(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                        .pressScale(interaction, pressedScale = .96f)
-                        .combinedClickable(
-                            enabled = enabled, role = Role.Tab,
-                            onLongClickLabel = t("Reorder tabs", "Atur urutan tab"),
-                            onLongClick = {
-                                if (hapticsEnabled) haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = true))
-                                editingOrder = true
+        BoxWithConstraints(Modifier.fillMaxHeight().navigationBarsPadding()) {
+            val compact = maxHeight < 360.dp
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).selectableGroup().padding(vertical = if (compact) 3.dp else Bloom.step),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else Bloom.fine),
+            ) {
+                normalizeTabOrder(order).forEach { entry -> key(entry) {
+                    val active = tab == entry
+                    val labelColor by animateColorAsState(
+                        (if (active && highContrast) colors.onSurface else if (active) colors.primary else colors.onSurfaceVariant)
+                            .let { if (enabled) it else it.copy(alpha = .48f) },
+                        motionEffectsSpec(motion), label = "railLabel",
+                    )
+                    val wash by animateColorAsState(
+                        if (active && !highContrast) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                        motionEffectsSpec(motion), label = "railWash",
+                    )
+                    val iconColor by animateColorAsState(
+                        (if (active && highContrast) colors.onSurface else if (active) colors.onPrimaryContainer else colors.onSurfaceVariant)
+                            .let { if (enabled) it else it.copy(alpha = .48f) },
+                        motionEffectsSpec(motion), label = "railIcon",
+                    )
+                    val interaction = remember(entry) { MutableInteractionSource() }
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = if (compact) Bloom.target else 56.dp)
+                            .pressScale(interaction, pressedScale = .96f)
+                            .combinedClickable(
+                                enabled = enabled, role = Role.Tab,
+                                onLongClickLabel = t("Reorder tabs", "Atur urutan tab"),
+                                onLongClick = {
+                                    if (hapticsEnabled) haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = true))
+                                    editingOrder = true
+                                },
+                                hapticFeedbackEnabled = false,
+                                interactionSource = interaction, indication = androidx.compose.material3.ripple(),
+                                onClick = {
+                                    if (!active && hapticsEnabled) haptics.performHapticFeedback(
+                                        hapticType(hapticIntensity, longPress = false))
+                                    onTab(entry)
+                                },
+                            )
+                            .semantics {
+                                selected = active
+                                if (!showLabels) contentDescription = entry.label
                             },
-                            hapticFeedbackEnabled = false,
-                            interactionSource = interaction, indication = androidx.compose.material3.ripple(),
-                            onClick = {
-                                if (!active && hapticsEnabled) haptics.performHapticFeedback(
-                                    hapticType(hapticIntensity, longPress = false))
-                                onTab(entry)
-                            },
-                        )
-                        .semantics {
-                            selected = active
-                            if (!showLabels) contentDescription = entry.label
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (active) Box(Modifier.align(Alignment.CenterStart).size(width = 2.dp, height = 20.dp).background(labelColor))
-                    Column(
-                        Modifier.padding(horizontal = Bloom.fine, vertical = Bloom.step),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(Bloom.fine),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(
-                            Modifier.size(width = 48.dp, height = 32.dp)
-                                .clip(RoundedCornerShape(50)).background(wash),
-                            contentAlignment = Alignment.Center,
+                        if (active) Box(Modifier.align(Alignment.CenterStart).size(width = 2.dp, height = 20.dp).background(labelColor))
+                        Column(
+                            Modifier.padding(horizontal = Bloom.fine, vertical = if (compact) 2.dp else Bloom.step),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else Bloom.fine),
                         ) {
-                            RayaIcon(tabIcon(entry, active), null, Modifier.size(Bloom.icon), iconColor)
+                            Box(
+                                Modifier.size(width = 48.dp, height = if (compact) 26.dp else 32.dp)
+                                    .clip(RoundedCornerShape(50)).background(wash),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                RayaIcon(tabIcon(entry, active), null, Modifier.size(Bloom.icon), iconColor)
+                            }
+                            if (showLabels) Text(entry.label, style = MaterialTheme.typography.labelSmall, color = labelColor,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
-                        if (showLabels) Text(entry.label, style = MaterialTheme.typography.labelSmall, color = labelColor,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                }
-            } }
+                } }
+            }
         }
     }
 }

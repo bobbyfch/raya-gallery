@@ -31,7 +31,11 @@ fun adaptiveGridColumns(preferred: Int, widthDp: Int): Int {
 
 /** Width of the Moments/Albums pane, not of the separate settings route. */
 internal const val GALLERY_RAIL_WIDTH_DP = 84
-internal fun usesGalleryRail(widthDp: Int, heightDp: Int): Boolean = widthDp >= 840 && heightDp >= 400
+internal fun usesGalleryRail(widthDp: Int, heightDp: Int): Boolean =
+    (widthDp >= 840 && heightDp >= 400) ||
+        // A short, wide phone window needs vertical browsing room more than
+        // a bottom dock. Keep the rail scrollable for tiny windows/large text.
+        (widthDp >= 520 && heightDp >= 240 && widthDp > heightDp && heightDp < 440)
 
 internal fun galleryContentWidthDp(widthDp: Int, heightDp: Int): Int =
     (widthDp - if (usesGalleryRail(widthDp, heightDp)) GALLERY_RAIL_WIDTH_DP else 0).coerceAtLeast(1)

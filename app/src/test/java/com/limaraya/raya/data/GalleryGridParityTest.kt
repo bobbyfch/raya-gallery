@@ -8,7 +8,10 @@ import org.junit.Test
 class GalleryGridParityTest {
     @Test fun responsivePreviewUsesGalleryPaneNotSettingsWindow() {
         assertEquals(320, galleryContentWidthDp(320, 640))
-        assertEquals(840, galleryContentWidthDp(840, 390))
+        assertEquals(756, galleryContentWidthDp(840, 390))
+        assertEquals(484, galleryContentWidthDp(568, 320))
+        assertEquals(400, galleryContentWidthDp(400, 320))
+        assertEquals(568, galleryContentWidthDp(568, 720))
         assertEquals(756, galleryContentWidthDp(840, 600))
         assertEquals(1160, galleryContentWidthDp(1244, 800))
         assertEquals(6, adaptiveGridColumns(4, galleryContentWidthDp(840, 600)))

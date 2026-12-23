@@ -1081,10 +1081,12 @@ private fun PersonalShortcut(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val compact = LocalConfiguration.current.screenHeightDp < 400
     Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
         color = colors.surfaceContainer) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Bloom.compactGutter, vertical = Bloom.step),
+            Modifier.fillMaxWidth().heightIn(min = if (compact) Bloom.target else 56.dp)
+                .padding(horizontal = Bloom.compactGutter, vertical = if (compact) Bloom.fine else Bloom.step),
             horizontalArrangement = Arrangement.spacedBy(Bloom.step),
             verticalAlignment = Alignment.CenterVertically,
         ) {
