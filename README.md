@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>Galeri, filter film, editor, dan pengelola foto dalam satu aplikasi.</strong><br>
-  Android 11+ · APK &lt;8 MiB · Gratis · Tanpa akun, iklan, atau upload foto
+  Android 11+ · APK ringan · Gratis · Tanpa akun, iklan, atau upload foto
 </p>
 
 <p align="center">
@@ -22,7 +22,13 @@
 - 🔒 **Privasi.** Kunci PIN atau biometrik, Vault terenkripsi untuk foto dan album, Sampah, dan bagikan foto tanpa metadata lewat Void. Lihat informasi kamera serta indikasi AI yang tersedia dari metadata.
 - 🎛️ **Tampilan sesukamu.** Pilih tema terang, gelap atau AMOLED, aksen warna, font, grid, posisi menu, animasi dan getaran.
 
-### 🌙 Lebih banyak alat di Nightly
+### 🌙 Coba Nightly
+
+- **Kenangan** dari 1 bulan, 3 bulan, tahun sebelumnya dan recap bulanan.
+- **Kalender visual** serta cari momen terkait dari detail foto.
+- **Koleksi bercerita** dengan kategori, sampul pilihan, dan cadangan portabel.
+- **Kapsul waktu**, kartu foto, dan film kenangan dari foto pilihan.
+- **Geser antar tab**, tumpukan manual, dan bagikan resep warna sebagai file.
 
 - **Ganti nama** banyak foto sekaligus dengan pratinjau nama baru.
 - **Konversi & kompres** foto dan video, tanpa menimpa file asli.

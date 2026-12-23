@@ -235,8 +235,10 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         "hapus-exif" to recommended.stripDeviceExif,
         "nama-netral" to recommended.stripFileName,
         "autoplay-video" to recommended.autoplayVideo,
+        "resume-videos" to recommended.resumeVideos,
         "ulang-video" to recommended.loopVideo,
         "haptic" to recommended.haptics,
+        "swipe-tabs" to recommended.swipeBetweenTabs,
         "filmstrip" to recommended.showFilmstrip,
         "target-sentuh" to recommended.largeTouchTargets,
         "panel-info" to recommended.infoPanelDefault,
@@ -250,6 +252,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         "blokir-ss-vault" to recommended.blockScreenshotVault,
         "sembunyi-pencarian" to recommended.hideHiddenFromSearch,
         "album-pintar" to recommended.showSmartAlbums,
+        "memory-shortcut" to recommended.showMemoryShortcut,
         "pinch-bulan" to recommended.groupByMonthPinchOut,
         "konfirmasi-hapus" to recommended.skipTrashPrompt,
         "sisa-hari-sampah" to recommended.trashShowDaysLeft,
@@ -775,6 +778,12 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     onPreview = { v -> updPreview { it.copy(hapticIntensity = v.roundToInt()) } },
                     onCommit = { v -> upd { it.copy(hapticIntensity = v.roundToInt()) } },
                 ),
+                switchRow(
+                    "swipe-tabs", t("Swipe between tabs", "Geser antar tab"),
+                    "swipe horizontal geser kiri kanan tab navigasi",
+                    t("Swipe across the main content; Android’s edge gestures stay available.", "Geser mendatar di konten utama; gestur tepi Android tetap aktif."),
+                    s.swipeBetweenTabs,
+                ) { v -> upd { it.copy(swipeBetweenTabs = v) } },
                 sliderRow(
                     id = "sensitivitas-swipe",
                     title = t("Swipe-down sensitivity", "Sensitivitas swipe-down"),
@@ -846,6 +855,12 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     "video autoplay putar otomatis mulai",
                     t("Start when a video settles into view (muted).", "Mulai setelah video tampil (tanpa suara)."), s.autoplayVideo,
                 ) { v -> upd { it.copy(autoplayVideo = v) } },
+                switchRow(
+                    "resume-videos", t("Resume longer videos", "Lanjutkan video panjang"),
+                    "resume video lanjut posisi menonton",
+                    t("Remember the last position on this device. Off clears saved positions.", "Ingat posisi terakhir di perangkat ini. Nonaktif menghapus posisi tersimpan."),
+                    s.resumeVideos,
+                ) { v -> upd { it.copy(resumeVideos = v) } },
                 switchRow(
                     "gif-autoplay", t("Animated GIF autoplay", "GIF animasi diputar otomatis"),
                     "gif animated autoplay loop animasi webp",
@@ -1064,6 +1079,12 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     t("Show rule-based collections in You.", "Tampilkan koleksi berbasis aturan di You."),
                     s.showSmartAlbums,
                 ) { v -> upd { it.copy(showSmartAlbums = v) } },
+                switchRow(
+                    "memory-shortcut", t("Memories shortcut", "Pintasan Kenangan"),
+                    "memories kenangan momen pintasan kilas balik",
+                    t("Show a compact shortcut above the gallery.", "Tampilkan pintasan ringkas di atas galeri."),
+                    s.showMemoryShortcut,
+                ) { v -> upd { it.copy(showMemoryShortcut = v) } },
                 switchRow(
                     "stack-bursts", t("Stack bursts", "Kelompokkan burst"),
                     "burst sequence photo stack foto beruntun tumpuk",

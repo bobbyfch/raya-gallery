@@ -13,7 +13,7 @@ enum class RayaTab(val storageId: String) {
         }
 }
 
-val DEFAULT_TAB_ORDER = listOf(RayaTab.Timeline, RayaTab.Album, RayaTab.Tools, RayaTab.Collections)
+val DEFAULT_TAB_ORDER = listOf(RayaTab.Timeline, RayaTab.Album, RayaTab.Collections, RayaTab.Tools)
 
 internal fun normalizeTabOrder(order: List<RayaTab>): List<RayaTab> = (order + DEFAULT_TAB_ORDER).distinct()
 
@@ -110,7 +110,7 @@ fun bottomBarMode(selectionCount: Int, surfaceHasSelection: Boolean): BottomBarM
 /** Aksi seleksi yang dikenal bar; urutan = prioritas tampil. */
 enum class SelectionActionId {
     Bagikan, Favorit, Arsip, Pulihkan, Hapus, HapusPermanen,
-    PilihSemua, Slideshow, Kolase, BatalPilih, Bandingkan, PindahSalin, BersihkanMetadata, Tags, BatchFileEdit, LepasFavorit,
+    PilihSemua, Slideshow, Kolase, BatalPilih, Bandingkan, PindahSalin, BersihkanMetadata, Tags, BatchFileEdit, LepasFavorit, Tunjukkan, Tumpuk,
 }
 
 
@@ -142,7 +142,7 @@ internal fun showSelectionActionLabels(widthDp: Float, fontScale: Float): Boolea
     widthDp >= 336f && fontScale <= 1.15f
 
 internal fun SelectionActionId.isOverflowOnly(): Boolean =
-    this == SelectionActionId.LepasFavorit || this == SelectionActionId.Bandingkan || this == SelectionActionId.PindahSalin || this == SelectionActionId.BersihkanMetadata || this == SelectionActionId.Tags || this == SelectionActionId.BatchFileEdit
+    this == SelectionActionId.Tumpuk || this == SelectionActionId.Tunjukkan || this == SelectionActionId.LepasFavorit || this == SelectionActionId.Bandingkan || this == SelectionActionId.PindahSalin || this == SelectionActionId.BersihkanMetadata || this == SelectionActionId.Tags || this == SelectionActionId.BatchFileEdit
 
 fun selectionActionLayout(
     available: List<SelectionActionId>,

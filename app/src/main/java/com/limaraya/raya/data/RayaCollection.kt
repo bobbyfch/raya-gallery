@@ -3,12 +3,21 @@ package com.limaraya.raya.data
 /** The same relative folder path on two volumes represents two different folders. */
 internal data class CollectionFolderKey(val volume: String, val relativePath: String)
 
+/** A template is a user-chosen collection label, never a separate archive or physical folder. */
+internal enum class CollectionKind {
+    General, Chapter, Journey, Exhibition, Inspiration, People
+}
+
 internal data class RayaCollection(
     val id: String,
     val name: String,
     val folderKeys: Set<CollectionFolderKey> = emptySet(),
     val mediaKeys: Set<String> = emptySet(),
     val excludedKeys: Set<String> = emptySet(),
+    val description: String = "",
+    val kind: CollectionKind = CollectionKind.General,
+    /** Same reference key as mediaKeys; resolved only against the visible collection. */
+    val preferredCoverKey: String? = null,
 )
 
 /** Contains references only. No source items are copied, rewritten or moved. */
@@ -42,6 +51,17 @@ internal fun collectionMediaRef(item: MediaItem): CollectionMediaRef {
 
 internal fun normalizedCollectionName(name: String): String? =
     name.trim().takeIf { it.isNotEmpty() && it.length <= 64 && it.none(Char::isISOControl) }
+
+internal const val MAX_COLLECTION_DESCRIPTION = 500
+internal fun normalizedCollectionDescription(description: String): String? =
+    description.trim().takeIf { it.length <= MAX_COLLECTION_DESCRIPTION &&
+        it.none { char -> char.isISOControl() && char != '\n' } }
+
+/** Reject a stale or excluded cover at selection time. A missing reference may return later
+ * (for example an unmounted SD card); display resolves to a visible fallback meanwhile. */
+internal fun setCollectionCover(collection: RayaCollection, ref: CollectionMediaRef?): RayaCollection =
+    if (ref == null || collection.includes(ref)) collection.copy(preferredCoverKey = ref?.key)
+    else collection
 
 internal fun insertCollectionItems(collection: RayaCollection, items: Iterable<CollectionMediaRef>): RayaCollection {
     val keys = items.filterNot { it.trashed }.mapTo(HashSet()) { it.key }
@@ -152,6 +172,10 @@ internal class CollectionRefIndex(refs: Iterable<CollectionMediaRef>) {
             collection.excludedKeys.count { byKey[it]?.ref?.folder.linkedIn(collection) }
 
     fun coverKey(collection: RayaCollection): String? {
+        collection.preferredCoverKey?.let { key ->
+            val candidate = byKey[key]?.ref
+            if (candidate != null && collection.includes(candidate)) return key
+        }
         var cover: Indexed? = null
         fun consider(candidate: Indexed) {
             if (candidate.ordinal < (cover?.ordinal ?: Int.MAX_VALUE)) cover = candidate

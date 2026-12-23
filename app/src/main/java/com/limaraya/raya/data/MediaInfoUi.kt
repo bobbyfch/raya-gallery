@@ -56,11 +56,30 @@ internal fun mediaInfoSummary(
     duration?.trim()?.takeIf(String::isNotEmpty),
 ).joinToString(" · ")
 
-internal data class MediaInfoEdits(val tags: Set<String>, val rating: Int, val caption: String)
+internal data class MediaInfoEdits(
+    val tags: Set<String>,
+    val rating: Int,
+    val caption: String,
+    val captureEstimate: CaptureDateEstimate? = null,
+    val placeLabel: String = "",
+    val people: Set<String> = emptySet(),
+) {
+    fun asItemMeta(): ItemMeta = ItemMeta(tags, rating, caption, captureEstimate, placeLabel, people)
+}
 
-internal fun mediaInfoEdits(tagsText: String, rating: Int, caption: String): MediaInfoEdits = MediaInfoEdits(
+internal fun mediaInfoEdits(
+    tagsText: String,
+    rating: Int,
+    caption: String,
+    captureEstimate: CaptureDateEstimate? = null,
+    placeLabel: String = "",
+    peopleText: String = "",
+): MediaInfoEdits = MediaInfoEdits(
     tags = tagsText.splitToSequence(',').map { it.trim().take(64) }
         .filter(String::isNotEmpty).distinct().take(32).toSet(),
     rating = rating.coerceIn(0, 5),
     caption = caption.trim().take(2000),
+    captureEstimate = captureEstimate,
+    placeLabel = normalizeManualPlace(placeLabel),
+    people = normalizeManualPeople(peopleText.split(',')),
 )

@@ -28,23 +28,37 @@ internal class RayaCollectionsStore(context: Context) {
         .catch { error -> if (error is IOException) emit(emptyList()) else throw error }
         .flowOn(Dispatchers.Default)
 
-    suspend fun create(name: String): String? {
+    suspend fun create(
+        name: String,
+        description: String = "",
+        kind: CollectionKind = CollectionKind.General,
+    ): String? {
         val title = normalizedCollectionName(name) ?: return null
+        val note = normalizedCollectionDescription(description) ?: return null
         val id = UUID.randomUUID().toString()
         return if (mutate { current ->
             if (current.any { it.name.equals(title, ignoreCase = true) }) current
-            else current + RayaCollection(id, title)
+            else current + RayaCollection(id, title, description = note, kind = kind)
         }) id else null
     }
 
     /** Save selected references in one transaction; never leaves behind an empty collection. */
-    suspend fun createWithItems(name: String, items: List<MediaItem>): String? {
+    suspend fun createWithItems(
+        name: String,
+        items: List<MediaItem>,
+        description: String = "",
+        kind: CollectionKind = CollectionKind.General,
+    ): String? {
         val title = normalizedCollectionName(name) ?: return null
+        val note = normalizedCollectionDescription(description) ?: return null
         val id = UUID.randomUUID().toString()
         return if (mutate { current ->
             if (current.any { it.name.equals(title, ignoreCase = true) }) current
             else {
-                val collection = insertCollectionItems(RayaCollection(id, title), items.map(::collectionMediaRef))
+                val collection = insertCollectionItems(
+                    RayaCollection(id, title, description = note, kind = kind),
+                    items.map(::collectionMediaRef),
+                )
                 if (collection.mediaKeys.isEmpty()) current else current + collection
             }
         }) id else null
@@ -56,6 +70,33 @@ internal class RayaCollectionsStore(context: Context) {
             if (current.any { it.id != id && it.name.equals(title, ignoreCase = true) }) current
             else current.map { if (it.id == id) it.copy(name = title) else it }
         }
+    }
+
+    suspend fun updateDetails(id: String, name: String, description: String, kind: CollectionKind): Boolean {
+        val title = normalizedCollectionName(name) ?: return false
+        val note = normalizedCollectionDescription(description) ?: return false
+        return mutate { current ->
+            if (current.any { it.id != id && it.name.equals(title, ignoreCase = true) }) current
+            else current.map {
+                if (it.id == id) it.copy(name = title, description = note, kind = kind) else it
+            }
+        }
+    }
+
+    suspend fun setCover(id: String, item: MediaItem?): Boolean =
+        updateCollections(setOf(id)) { setCollectionCover(it, item?.let(::collectionMediaRef)) }
+
+    /** Exact preview snapshot required: do not import against a changed collection list. */
+    suspend fun importBackup(
+        expected: List<RayaCollection>,
+        incoming: List<RayaCollection>,
+    ): CollectionImportPreview? {
+        var result: CollectionImportPreview? = null
+        val changed = mutate { current ->
+            if (current != expected) return@mutate current
+            mergeCollectionBackup(current, incoming).also { result = it }.collections
+        }
+        return result?.takeIf { changed || it.added == 0 }
     }
 
     suspend fun delete(id: String): Boolean = mutate { current -> current.filterNot { it.id == id } }
@@ -121,6 +162,9 @@ internal fun encodeCollections(collections: List<RayaCollection>): String =
                 rows.put(JSONObject().apply {
                     put("id", collection.id)
                     put("name", collection.name)
+                    if (collection.description.isNotEmpty()) put("description", collection.description)
+                    if (collection.kind != CollectionKind.General) put("kind", collection.kind.name)
+                    collection.preferredCoverKey?.let { put("cover", it) }
                     put("files", JSONArray(collection.mediaKeys.toList()))
                     put("excluded", JSONArray(collection.excludedKeys.toList()))
                     put("folders", JSONArray().also { folders ->
@@ -161,7 +205,16 @@ internal fun decodeCollections(raw: String?): List<RayaCollection>? {
                         add(key)
                     }
                 }
-                add(RayaCollection(id, name, keys, files, excluded))
+                // Additive v1 fields: records saved before these options omit them.
+                val description = if (row.has("description")) {
+                    normalizedCollectionDescription(row.getString("description")) ?: return null
+                } else ""
+                val kind = if (row.has("kind")) {
+                    CollectionKind.entries.firstOrNull { it.name == row.getString("kind") } ?: return null
+                } else CollectionKind.General
+                val cover = if (row.has("cover")) row.getString("cover").takeIf { it.isNotBlank() }
+                    ?: return null else null
+                add(RayaCollection(id, name, keys, files, excluded, description, kind, cover))
             }
         }
     } catch (_: JSONException) {

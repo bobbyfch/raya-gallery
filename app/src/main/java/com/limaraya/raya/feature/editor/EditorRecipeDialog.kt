@@ -1,24 +1,32 @@
 package com.limaraya.raya.feature.editor
 
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -29,11 +37,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
 import com.limaraya.raya.data.EditAdjustments
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.RayaIcon
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,61 +63,233 @@ internal fun EditorRecipeDialog(current: EditAdjustments, onApply: (EditAdjustme
     var label by rememberSaveable { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var waitingImport by rememberSaveable { mutableStateOf(false) }
+    var pendingExport by rememberSaveable { mutableStateOf<String?>(null) }
+    var importedJson by rememberSaveable { mutableStateOf<String?>(null) }
+    val imported = remember(importedJson) {
+        importedJson?.toByteArray(Charsets.UTF_8)?.let(::decodePortableEditorRecipe)
+            ?.let { it as? RecipeImportResult.Accepted }?.recipe
+    }
     val recipes = loaded ?: initial
+    val busy = saving || waitingImport || pendingExport != null
+    val listState = rememberLazyListState()
+    LaunchedEffect(problem, notice) {
+        // Report the result where the user can see it even from a long recipe list.
+        if (problem != null || notice != null) listState.scrollToItem(0)
+    }
+
+    fun clearForm() {
+        editing = false
+        importedJson = null
+        label = ""
+        problem = null
+    }
 
     fun save(values: List<EditorRecipe>) {
-        if (saving) return
+        if (busy) return
         saving = true
+        problem = null
+        notice = null
         scope.launch {
             val written = try {
-                withContext(Dispatchers.IO) { preferences.edit().putString(RECIPE_KEY, encodeEditorRecipes(values)).commit() }
-            } catch (_: IllegalStateException) {
+                withContext(Dispatchers.IO) {
+                    preferences.edit().putString(RECIPE_KEY, encodeEditorRecipes(values)).commit()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
                 false
             } finally {
                 saving = false
             }
-            if (written) { loaded = values; editing = false; label = ""; problem = null }
+            if (written) { loaded = values; clearForm() }
             else problem = t("Couldn’t save recipes", "Resep gagal disimpan")
         }
     }
 
-    ModalBottomSheet(onDismissRequest = { if (!saving) onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), sheetGesturesEnabled = !saving) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(t("My recipes", "Resepku"), style = MaterialTheme.typography.titleLarge)
+    val exportRecipe = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val payload = pendingExport
+        pendingExport = null
+        if (uri != null && payload != null) {
+            saving = true
+            problem = null
+            notice = null
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri, "wt")?.buffered()?.use {
+                            it.write(payload.toByteArray(Charsets.UTF_8))
+                        } ?: error("Cannot open recipe")
+                    }
+                    notice = t("Recipe exported. You can share the file from Files.", "Resep diekspor. Bagikan file melalui aplikasi File.")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    problem = t("Couldn’t export the recipe. Try another folder.", "Resep gagal diekspor. Coba folder lain.")
+                } finally {
+                    saving = false
+                }
+            }
+        }
+    }
+
+    val importRecipe = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        waitingImport = false
+        if (uri != null) {
+            saving = true
+            problem = null
+            notice = null
+            scope.launch {
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.buffered()?.use(::readPortableEditorRecipe)
+                            ?: error("Cannot open recipe")
+                    }
+                    when (result) {
+                        is RecipeImportResult.Accepted -> {
+                            // Keep the accepted color-only recipe through rotation until explicitly saved or applied.
+                            val payload = encodePortableEditorRecipe(result.recipe)
+                                ?: error("Cannot preserve recipe")
+                            importedJson = payload.toString(Charsets.UTF_8)
+                            editing = false
+                            label = result.recipe.name
+                        }
+                        is RecipeImportResult.Rejected -> problem = when (result.reason) {
+                            RecipeImportFailure.Invalid -> t("This is not a valid Raya recipe.", "Ini bukan file resep Raya yang valid.")
+                            RecipeImportFailure.TooLarge -> t("Recipe file is too large.", "File resep terlalu besar.")
+                            RecipeImportFailure.UnavailableLook -> t("This recipe uses a look that is not portable on this device.", "Resep memakai look yang tidak tersedia di perangkat ini.")
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    problem = t("Couldn’t read the recipe file.", "File resep gagal dibaca.")
+                } finally {
+                    saving = false
+                }
+            }
+        }
+    }
+
+    fun requestExport(recipe: EditorRecipe) {
+        val payload = encodePortableEditorRecipe(recipe)
+        notice = null
+        if (payload == null) {
+            problem = t("This look cannot be exported. Imported LUTs are device-local; choose a built-in look or no LUT.",
+                "Look ini tidak bisa diekspor. LUT impor tersimpan di perangkat; pilih look bawaan atau tanpa LUT.")
+            return
+        }
+        pendingExport = payload.toString(Charsets.UTF_8)
+        problem = null
+        try {
+            exportRecipe.launch(portableRecipeFileName(recipe.name))
+        } catch (_: Exception) {
+            pendingExport = null
+            problem = t("The file picker is unavailable.", "Pemilih file tidak tersedia.")
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = { if (!busy) onDismiss() },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetGesturesEnabled = !busy,
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item {
+                Text(t("My recipes", "Resepku"), style = MaterialTheme.typography.titleLarge)
+                Text(t("Keep a color look or move it to another device. Original photos stay private.",
+                    "Simpan look warna atau pindahkan ke perangkat lain. Foto asli tetap privat."),
+                    modifier = Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            problem?.let { message -> item { Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
+            notice?.let { message -> item { Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             if (recipes == null) {
-                Text(t("Recipes aren’t available yet.", "Resep belum bisa dibuka."))
+                item { Text(t("Recipes aren’t available yet.", "Resep belum bisa dibuka.")) }
             } else {
-                if (recipes.isEmpty()) Text(t("Save this look to use it on another photo.", "Simpan look ini untuk foto lain."),
-                    style = MaterialTheme.typography.bodyMedium)
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
-                    items(recipes, key = { it.name }) { recipe ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { onApply(recipe.adjustments); onDismiss() }, modifier = Modifier.weight(1f), enabled = !saving) {
-                                Text(recipe.name, modifier = Modifier.fillMaxWidth())
+                item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            clearForm()
+                            editing = true
+                            notice = null
+                        }, modifier = Modifier.weight(1f), enabled = !busy && recipes.size < EDITOR_RECIPE_LIMIT) {
+                            Text(t("Save look", "Simpan look"))
+                        }
+                        OutlinedButton(onClick = {
+                            clearForm()
+                            notice = null
+                            waitingImport = true
+                            try {
+                                // Some Android document providers may use an unspecified type for JSON files.
+                                importRecipe.launch(arrayOf("*/*"))
+                            } catch (_: Exception) {
+                                waitingImport = false
+                                problem = t("The file picker is unavailable.", "Pemilih file tidak tersedia.")
                             }
-                            IconButton(onClick = { save(recipes.filterNot { it.name == recipe.name }) }, enabled = !saving) {
-                                RayaIcon(R.drawable.ic_raya_trash_regular, t("Remove recipe ${recipe.name}", "Hapus resep ${recipe.name}"))
+                        }, modifier = Modifier.weight(1f), enabled = !busy) { Text(t("Import file", "Impor file")) }
+                    }
+                    if (recipes.size >= EDITOR_RECIPE_LIMIT) {
+                        Text(t("Recipe library full. You can still try an imported look without saving.",
+                            "Penyimpanan resep penuh. Look impor tetap bisa dicoba tanpa disimpan."),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (editing || imported != null) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(if (imported != null) t("Imported recipe", "Resep impor") else t("Save current look", "Simpan look ini"),
+                                style = MaterialTheme.typography.titleMedium)
+                            OutlinedTextField(label, { label = it.take(40); problem = null },
+                                Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
+                                label = { Text(t("Recipe name", "Nama resep")) })
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(enabled = recipeName(label) != null && !busy && recipes.size < EDITOR_RECIPE_LIMIT,
+                                    onClick = {
+                                        val name = recipeName(label) ?: return@Button
+                                        if (recipes.any { it.name.equals(name, ignoreCase = true) }) {
+                                            problem = t("This name is already used. Choose another.", "Nama ini sudah dipakai. Pilih nama lain.")
+                                        } else {
+                                            val look = imported?.adjustments ?: current.copy(timestamp = false, timestampText = null)
+                                            save(listOf(EditorRecipe(name, look)) + recipes)
+                                        }
+                                    }, modifier = Modifier.weight(1f)) { Text(t("Save recipe", "Simpan resep")) }
+                                if (imported != null) {
+                                    OutlinedButton(onClick = { onApply(imported.adjustments); onDismiss() },
+                                        enabled = !busy, modifier = Modifier.weight(1f)) { Text(t("Try on photo", "Coba di foto")) }
+                                }
                             }
+                            TextButton(onClick = ::clearForm, enabled = !busy) { Text(t("Cancel", "Batal")) }
+                        }
+                    }
+                    item { HorizontalDivider() }
+                }
+                if (recipes.isEmpty()) item {
+                    Text(t("No saved recipes yet.", "Belum ada resep tersimpan."), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp))
+                }
+                items(recipes, key = { it.name }) { recipe ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { onApply(recipe.adjustments); onDismiss() },
+                            modifier = Modifier.weight(1f), enabled = !busy) {
+                            Text(recipe.name, modifier = Modifier.fillMaxWidth(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        IconButton(onClick = { requestExport(recipe) }, enabled = !busy) {
+                            RayaIcon(R.drawable.ic_raya_arrow_square_out_regular, t("Export recipe ${recipe.name}", "Ekspor resep ${recipe.name}"))
+                        }
+                        IconButton(onClick = { save(recipes.filterNot { it.name == recipe.name }) }, enabled = !busy) {
+                            RayaIcon(R.drawable.ic_raya_trash_regular, t("Remove recipe ${recipe.name}", "Hapus resep ${recipe.name}"))
                         }
                     }
                 }
-                if (!editing) Button(onClick = { editing = true }, enabled = !saving && recipes.size < EDITOR_RECIPE_LIMIT) {
-                    Text(t("Save current look", "Simpan look ini"))
-                } else {
-                    OutlinedTextField(label, { label = it.take(40); problem = null },
-                        Modifier.fillMaxWidth(), enabled = !saving, singleLine = true,
-                        label = { Text(t("Recipe name", "Nama resep")) })
-                    Button(enabled = recipeName(label) != null && !saving, onClick = {
-                        val name = recipeName(label) ?: return@Button
-                        if (recipes.any { it.name.equals(name, ignoreCase = true) }) {
-                            problem = t("This name is already used", "Nama ini sudah dipakai")
-                        } else save(listOf(EditorRecipe(name, current.copy(timestamp = false, timestampText = null))) + recipes)
-                    }) { Text(t("Save recipe", "Simpan resep")) }
-                }
-                problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
         }
     }

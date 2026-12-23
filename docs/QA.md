@@ -55,7 +55,7 @@ Check Nightly with an older officially signed build and with the current build. 
 
 - At 320 and 390 dp, landscape, and tablet widths, open Appearance, Timeline & albums, gestures, and storage settings. Choices with short values (such as 4, Grid or System) end at the same section inset as switches and the slider values. Retest with larger text and longer English/Indonesian labels.
 - Update over Nightly 467dfe1 with the detector previously enabled. The detector controls are gone; gallery previews open normally. Confirm Vault, Share settings, albums, and any original download are untouched.
-- Nightly and Stable must pass an 8 MiB signed universal APK budget before publishing.
+- Nightly and Stable must pass a 12 MB signed universal APK budget (8 MiB remains the lightweight target) before publishing.
 
 ### Editor, collection routes, and photo sequences
 

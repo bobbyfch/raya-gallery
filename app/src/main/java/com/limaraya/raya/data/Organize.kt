@@ -13,19 +13,107 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Organisasi lokal Raya: tag, rating, caption per item + album pintar.
+ * Organisasi lokal Raya: tag, rating, caption, cerita foto per item + album pintar.
  * Semua tersimpan di perangkat (DataStore "raya_org", terpisah dari
  * delegate "raya" milik Prefs.kt), nol jaringan.
  *
  * Kunci meta = [MediaItem.key] (uri string), sama seperti favorit/arsip.
  */
+/** User-entered precision, separate from MediaStore date/timestamp and EXIF.
+ * A year-only estimate never implies January 1; a month never implies a day.
+ */
+data class CaptureDateEstimate(val year: Int, val month: Int? = null) {
+    init {
+        require(year in 1000..9999 && (month == null || month in 1..12))
+    }
+
+    val label: String get() = month?.let { "$year-${it.toString().padStart(2, '0')}" } ?: year.toString()
+}
+
+internal fun parseCaptureDateEstimate(year: String, month: String): CaptureDateEstimate? {
+    val y = year.trim().takeIf { it.length == 4 && it.all { c -> c in '0'..'9' } }
+        ?.toIntOrNull()?.takeIf { it in 1000..9999 } ?: return null
+    val m = if (month.isBlank()) null else {
+        month.trim().takeIf { it.length in 1..2 && it.all { c -> c in '0'..'9' } }
+            ?.toIntOrNull()?.takeIf { it in 1..12 } ?: return null
+    }
+    return CaptureDateEstimate(y, m)
+}
+
+internal fun parseCaptureDateEstimate(value: String): CaptureDateEstimate? {
+    val parts = value.split('-')
+    if (parts.size !in 1..2 || parts.size == 2 && parts[1].isBlank()) return null
+    return parseCaptureDateEstimate(parts[0], parts.getOrNull(1).orEmpty())
+}
+
+internal fun normalizeManualPlace(raw: String): String =
+    raw.filterNot(Char::isISOControl).trim().take(120)
+
+internal fun normalizeManualPeople(values: Iterable<String>): Set<String> =
+    values.asSequence().map { it.filterNot(Char::isISOControl).trim().take(64) }
+        .filter(String::isNotEmpty).distinctBy { it.lowercase(java.util.Locale.ROOT) }.take(32).toSet()
+
+/** URI keys can be recycled. For new private annotations bind to the
+ * positive provider-added timestamp and volume; modified timestamps are not
+ * suitable because renaming/editing a file must keep its context.
+ */
+data class ItemContextIdentity(val dateAddedSec: Long, val volume: String) {
+    init { require(dateAddedSec > 0L) }
+}
+
+internal fun MediaItem.localContextIdentity(): ItemContextIdentity? =
+    if (id >= 0 && !trashed && dateAddedSec > 0L) ItemContextIdentity(dateAddedSec,
+        volumeName.ifBlank { if (uri.authority == "media") uri.pathSegments.firstOrNull().orEmpty() else "" })
+    else null
+
 data class ItemMeta(
     val tags: Set<String> = emptySet(),
     val rating: Int = 0,
     val caption: String = "",
+    val captureEstimate: CaptureDateEstimate? = null,
+    val placeLabel: String = "",
+    val people: Set<String> = emptySet(),
+    val contextIdentity: ItemContextIdentity? = null,
 ) {
-    val isEmpty: Boolean get() = tags.isEmpty() && rating <= 0 && caption.isBlank()
+    val hasLocalContext: Boolean get() = captureEstimate != null || placeLabel.isNotBlank() || people.isNotEmpty()
+    val isEmpty: Boolean get() = tags.isEmpty() && rating <= 0 && caption.isBlank() &&
+        !hasLocalContext
 }
+
+internal fun ItemMeta.forIdentity(identity: ItemContextIdentity?): ItemMeta =
+    if (!hasLocalContext && contextIdentity == null || identity != null && contextIdentity == identity) this
+    else copy(captureEstimate = null, placeLabel = "", people = emptySet(), contextIdentity = null)
+
+internal fun ItemMeta.forMedia(item: MediaItem): ItemMeta = forIdentity(item.localContextIdentity())
+
+internal fun ItemMeta.bindContext(identity: ItemContextIdentity?): ItemMeta =
+    if (identity != null && hasLocalContext) copy(contextIdentity = identity)
+    else copy(captureEstimate = null, placeLabel = "", people = emptySet(), contextIdentity = null)
+
+internal fun normalizeItemMeta(meta: ItemMeta): ItemMeta = meta.copy(
+    tags = meta.tags.map { it.trim().take(64) }
+        .filter(String::isNotEmpty).toSet().take(32).toSet(),
+    rating = meta.rating.coerceIn(0, 5),
+    caption = meta.caption.trim().take(2000),
+    placeLabel = normalizeManualPlace(meta.placeLabel),
+    people = normalizeManualPeople(meta.people),
+)
+
+/** Save only the fields the user edited. If a background batch tag arrived
+ * while the dialog was open, keep its additions; never reset manual context.
+ */
+internal fun mergeItemMetaEdits(current: ItemMeta, baseline: ItemMeta, draft: ItemMeta): ItemMeta =
+    normalizeItemMeta(current.copy(
+        tags = if (draft.tags == baseline.tags) current.tags
+            else (current.tags - (baseline.tags - draft.tags)) + (draft.tags - baseline.tags),
+        rating = if (draft.rating == baseline.rating) current.rating else draft.rating,
+        caption = if (draft.caption == baseline.caption) current.caption else draft.caption,
+        captureEstimate = if (draft.captureEstimate == baseline.captureEstimate)
+            current.captureEstimate else draft.captureEstimate,
+        placeLabel = if (draft.placeLabel == baseline.placeLabel) current.placeLabel else draft.placeLabel,
+        people = if (draft.people == baseline.people) current.people
+            else (current.people - (baseline.people - draft.people)) + (draft.people - baseline.people),
+    ))
 
 internal const val MAX_BATCH_TAG_ITEMS = 500
 data class BatchTagResult(val changed: Int, val alreadyTagged: Int, val atLimit: Int)
@@ -75,7 +163,7 @@ class OrganizeStore(private val context: Context) {
         context.orgDataStore.data
             .map { prefs -> prefs[Keys.meta] }
             .distinctUntilChanged()
-            .map { raw -> decodeMeta(raw) }
+            .map { raw -> decodeItemMeta(raw) }
             .flowOn(Dispatchers.Default)
 
     val smartAlbums: Flow<List<SmartAlbum>> =
@@ -91,25 +179,31 @@ class OrganizeStore(private val context: Context) {
      */
     suspend fun setMeta(key: String, meta: ItemMeta) {
         context.orgDataStore.edit { prefs ->
-            val current = decodeMeta(prefs[Keys.meta]).toMutableMap()
-            val clean = meta.copy(
-                // Cap supaya satu item tidak membengkakkan DataStore.
-                tags = meta.tags.map { it.trim().take(64) }
-                    .filter { it.isNotEmpty() }.toSet().take(32).toSet(),
-                rating = meta.rating.coerceIn(0, 5),
-                caption = meta.caption.trim().take(2000),
-            )
+            val current = decodeItemMeta(prefs[Keys.meta]).toMutableMap()
+            val clean = normalizeItemMeta(meta)
             if (clean.isEmpty) current.remove(key) else current[key] = clean
-            prefs[Keys.meta] = encodeMeta(current)
+            prefs[Keys.meta] = encodeItemMeta(current)
         }
+    }
+
+    /** Writes dialog edits atomically against the current row, returning the saved version. */
+    suspend fun applyInfoEdits(key: String, baseline: ItemMeta, draft: ItemMeta, identity: ItemContextIdentity?): ItemMeta {
+        var result = ItemMeta()
+        context.orgDataStore.edit { prefs ->
+            val current = decodeItemMeta(prefs[Keys.meta]).toMutableMap()
+            result = mergeItemMetaEdits((current[key] ?: ItemMeta()).forIdentity(identity), baseline, draft).bindContext(identity)
+            if (result.isEmpty) current.remove(key) else current[key] = result
+            prefs[Keys.meta] = encodeItemMeta(current)
+        }
+        return result
     }
 
     /** One atomic local transaction. Existing tags, rating and caption are never overwritten. */
     suspend fun addTag(keys: Set<String>, raw: String): BatchTagResult {
         var result = BatchTagResult(0, 0, 0)
         context.orgDataStore.edit { prefs ->
-            val (next, plan) = prepareBatchTag(decodeMeta(prefs[Keys.meta]), keys, raw)
-            if (plan.changed > 0) prefs[Keys.meta] = encodeMeta(next)
+            val (next, plan) = prepareBatchTag(decodeItemMeta(prefs[Keys.meta]), keys, raw)
+            if (plan.changed > 0) prefs[Keys.meta] = encodeItemMeta(next)
             result = plan
         }
         return result
@@ -131,44 +225,6 @@ class OrganizeStore(private val context: Context) {
                 .filterNot { it.id == id }
             prefs[Keys.smartAlbums] = encodeSmartAlbums(current)
         }
-    }
-
-    private fun encodeMeta(map: Map<String, ItemMeta>): String {
-        val root = JSONObject()
-        for ((key, m) in map) {
-            val obj = JSONObject()
-            obj.put("tags", JSONArray(m.tags.toList()))
-            obj.put("rating", m.rating)
-            obj.put("caption", m.caption)
-            root.put(key, obj)
-        }
-        return root.toString()
-    }
-
-    private fun decodeMeta(raw: String?): Map<String, ItemMeta> {
-        if (raw.isNullOrBlank()) return emptyMap()
-        return runCatching {
-            val root = JSONObject(raw)
-            val result = mutableMapOf<String, ItemMeta>()
-            root.keys().forEach { key ->
-                val obj = root.optJSONObject(key) ?: return@forEach
-                val tagsArr = obj.optJSONArray("tags")
-                val tags = mutableSetOf<String>()
-                if (tagsArr != null) {
-                    for (i in 0 until tagsArr.length()) {
-                        tagsArr.optString(i).trim().takeIf { it.isNotEmpty() }
-                            ?.let { tags.add(it) }
-                    }
-                }
-                val meta = ItemMeta(
-                    tags = tags,
-                    rating = obj.optInt("rating", 0).coerceIn(0, 5),
-                    caption = obj.optString("caption", ""),
-                )
-                if (!meta.isEmpty) result[key] = meta
-            }
-            result
-        }.getOrDefault(emptyMap())
     }
 
     private fun encodeSmartAlbums(albums: List<SmartAlbum>): String {
@@ -205,6 +261,81 @@ class OrganizeStore(private val context: Context) {
             }
         }.getOrDefault(emptyList())
     }
+}
+
+/** Existing key/schema remain compatible. Optional fields omitted when empty,
+ * so legacy rows remain compact. These annotations are not file metadata.
+ */
+internal fun encodeItemMeta(map: Map<String, ItemMeta>): String {
+    val root = JSONObject()
+    for ((key, m) in map) {
+        val obj = JSONObject()
+        obj.put("tags", JSONArray(m.tags.toList()))
+        obj.put("rating", m.rating)
+        obj.put("caption", m.caption)
+        m.captureEstimate?.let { date ->
+            obj.put("captureEstimate", JSONObject().put("year", date.year).apply {
+                date.month?.let { put("month", it) }
+            })
+        }
+        if (m.placeLabel.isNotBlank()) obj.put("placeLabel", m.placeLabel)
+        if (m.people.isNotEmpty()) obj.put("people", JSONArray(m.people.toList()))
+        m.contextIdentity?.let { identity ->
+            if (m.hasLocalContext) obj.put("contextIdentity", JSONObject()
+                .put("dateAddedSec", identity.dateAddedSec).put("volume", identity.volume))
+        }
+        root.put(key, obj)
+    }
+    return root.toString()
+}
+
+internal fun decodeItemMeta(raw: String?): Map<String, ItemMeta> {
+    if (raw.isNullOrBlank()) return emptyMap()
+    return runCatching {
+        val root = JSONObject(raw)
+        val result = mutableMapOf<String, ItemMeta>()
+        root.keys().forEach { key ->
+            val obj = root.optJSONObject(key) ?: return@forEach
+            val tagsArr = obj.optJSONArray("tags")
+            val tags = mutableSetOf<String>()
+            if (tagsArr != null) {
+                for (i in 0 until tagsArr.length()) {
+                    tagsArr.optString(i).trim().takeIf { it.isNotEmpty() }?.let { tags.add(it) }
+                }
+            }
+            val date = obj.optJSONObject("captureEstimate")?.let {
+                // Unknown month is omitted; malformed precision is not converted to a date.
+                val year = it.opt("year") as? Int
+                val month = it.opt("month")
+                if (year != null && year in 1000..9999 &&
+                    (!it.has("month") || month is Int && month in 1..12)
+                ) CaptureDateEstimate(year, month as? Int) else null
+            }
+            val peopleArray = obj.optJSONArray("people")
+            val people = if (peopleArray == null) emptySet() else normalizeManualPeople(buildList {
+                for (i in 0 until peopleArray.length()) {
+                    (peopleArray.opt(i) as? String)?.let(::add)
+                }
+            })
+            val identity = obj.optJSONObject("contextIdentity")?.let {
+                val added = it.optLong("dateAddedSec", -1L)
+                val volume = it.opt("volume") as? String
+                if (added > 0L && volume != null && volume.length <= 80) ItemContextIdentity(added, volume)
+                else null
+            }
+            val meta = ItemMeta(
+                tags = tags,
+                rating = obj.optInt("rating", 0).coerceIn(0, 5),
+                caption = obj.optString("caption", ""),
+                captureEstimate = date,
+                placeLabel = normalizeManualPlace((obj.opt("placeLabel") as? String).orEmpty()),
+                people = people,
+                contextIdentity = identity,
+            )
+            if (!meta.isEmpty) result[key] = meta
+        }
+        result
+    }.getOrDefault(emptyMap())
 }
 
 /**

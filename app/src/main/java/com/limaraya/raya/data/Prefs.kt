@@ -217,6 +217,7 @@ data class RayaSettings(
     val motion: MotionMode = MotionMode.Penuh,
     val haptics: Boolean = true,
     val hapticIntensity: Int = 2,
+    val swipeBetweenTabs: Boolean = true,
     val swipeDownSensitivity: Float = 1f,
     val doubleTapAction: DoubleTapAction = DoubleTapAction.Zoom,
     val slideshowSeconds: Int = 4,
@@ -224,6 +225,7 @@ data class RayaSettings(
     val infoPanelDefault: Boolean = false,
     val maxZoom: Float = 6f,
     val autoplayVideo: Boolean = false,
+    val resumeVideos: Boolean = false,
     val gifAutoplay: Boolean = true,
     val gifGridAutoplay: Boolean = false,
     val updateChannel: UpdateChannel = UpdateChannel.ReleaseCandidate,
@@ -253,6 +255,7 @@ data class RayaSettings(
     val blockScreenshotApp: Boolean = false,
     val hideHiddenFromSearch: Boolean = true,
     val showSmartAlbums: Boolean = true,
+    val showMemoryShortcut: Boolean = true,
     val trashShowDaysLeft: Boolean = true,
     val confirmPermanentDelete: Boolean = true, // Legacy backup key; destructive actions always ask.
     val confirmMoveToTrash: Boolean = true,
@@ -296,6 +299,7 @@ data class RayaSettings(
         "motion" to motion.name,
         "haptics" to haptics.toString(),
         "hapticIntensity" to hapticIntensity.toString(),
+        "swipeBetweenTabs" to swipeBetweenTabs.toString(),
         "swipeDownSensitivity" to swipeDownSensitivity.toString(),
         "doubleTapAction" to doubleTapAction.name,
         "slideshowSeconds" to slideshowSeconds.toString(),
@@ -303,6 +307,7 @@ data class RayaSettings(
         "infoPanelDefault" to infoPanelDefault.toString(),
         "maxZoom" to maxZoom.toString(),
         "autoplayVideoEnabledV2" to autoplayVideo.toString(),
+        "resumeVideos" to resumeVideos.toString(),
         "gifAutoplay" to gifAutoplay.toString(),
         "gifGridAutoplay" to gifGridAutoplay.toString(),
         "updateChannel" to updateChannel.name,
@@ -332,6 +337,7 @@ data class RayaSettings(
         "blockScreenshotApp" to blockScreenshotApp.toString(),
         "hideHiddenFromSearch" to hideHiddenFromSearch.toString(),
         "showSmartAlbums" to showSmartAlbums.toString(),
+        "showMemoryShortcut" to showMemoryShortcut.toString(),
         "trashShowDaysLeft" to trashShowDaysLeft.toString(),
         "confirmPermanentDelete" to confirmPermanentDelete.toString(),
         "confirmMoveToTrash" to (!skipTrashPrompt).toString(),
@@ -403,6 +409,7 @@ data class RayaSettings(
                 motion = e("motion", d.motion, MotionMode.entries.toTypedArray()),
                 haptics = b("haptics", d.haptics),
                 hapticIntensity = i("hapticIntensity", d.hapticIntensity).coerceIn(1, 3),
+                swipeBetweenTabs = b("swipeBetweenTabs", d.swipeBetweenTabs),
                 swipeDownSensitivity = f("swipeDownSensitivity", d.swipeDownSensitivity)
                     .coerceIn(0.5f, 2f),
                 doubleTapAction = e("doubleTapAction", d.doubleTapAction, DoubleTapAction.entries.toTypedArray()),
@@ -412,6 +419,7 @@ data class RayaSettings(
                 maxZoom = f("maxZoom", d.maxZoom).coerceIn(2f, 12f),
                 // The old key was a no-op with a true default. Opt-in again to prevent surprise playback.
                 autoplayVideo = b("autoplayVideoEnabledV2", d.autoplayVideo),
+                resumeVideos = b("resumeVideos", d.resumeVideos),
                 gifAutoplay = b("gifAutoplay", d.gifAutoplay),
                 gifGridAutoplay = b("gifGridAutoplay", d.gifGridAutoplay),
                 updateChannel = e("updateChannel", d.updateChannel, UpdateChannel.entries.toTypedArray()),
@@ -442,6 +450,7 @@ data class RayaSettings(
                 blockScreenshotApp = b("blockScreenshotApp", d.blockScreenshotApp),
                 hideHiddenFromSearch = b("hideHiddenFromSearch", d.hideHiddenFromSearch),
                 showSmartAlbums = b("showSmartAlbums", d.showSmartAlbums),
+                showMemoryShortcut = b("showMemoryShortcut", d.showMemoryShortcut),
                 trashShowDaysLeft = b("trashShowDaysLeft", d.trashShowDaysLeft),
                 confirmPermanentDelete = b("confirmPermanentDelete", d.confirmPermanentDelete),
                 confirmMoveToTrash = !deletion.skipTrashPrompt(b("confirmMoveToTrash", d.confirmMoveToTrash)),
@@ -620,13 +629,13 @@ enum class SettingsSection(val keys: Set<String>) {
     ),
     Gerak(
                 setOf(
-            "motion", "haptics", "hapticIntensity", "swipeDownSensitivity",
+            "motion", "haptics", "hapticIntensity", "swipeBetweenTabs", "swipeDownSensitivity",
             "doubleTapAction", "slideshowSeconds",
         ),
     ),
     Viewer(
                 setOf(
-            "showFilmstrip", "infoPanelDefault", "maxZoom", "autoplayVideoEnabledV2", "gifAutoplay", "gifGridAutoplay", "loopVideo",
+            "showFilmstrip", "infoPanelDefault", "maxZoom", "autoplayVideoEnabledV2", "resumeVideos", "gifAutoplay", "gifGridAutoplay", "loopVideo",
             "muteVideoStart", "autoPip", "seekStepSeconds", "gestureVolume",
             "gestureBrightness", "keepScreenOnVideo", "photoHdr", "smartEditorSuggestions",
         ),
@@ -641,7 +650,7 @@ enum class SettingsSection(val keys: Set<String>) {
     ),
     Organisasi(
                 setOf(
-            "showSmartAlbums", "stackBursts", "stackSimilarPhotos",
+            "showSmartAlbums", "showMemoryShortcut", "stackBursts", "stackSimilarPhotos",
             "groupByMonthPinchOut", "saveSearchHistory", "fuzzySearch",
         ),
     ),

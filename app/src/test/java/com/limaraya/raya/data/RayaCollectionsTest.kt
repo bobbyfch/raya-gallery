@@ -72,6 +72,36 @@ class RayaCollectionsTest {
         assertEquals("media-9998", result.last().key)
     }
 
+    @Test fun chosenCoverMustBelongToVisibleCollectionAndFallsBackWhenUnavailable() {
+        val collection = RayaCollection("1", "Camera", folderKeys = setOf(camera), mediaKeys = setOf(c.key))
+        val chosen = setCollectionCover(collection, b)
+        assertEquals(b.key, chosen.preferredCoverKey)
+        val index = CollectionRefIndex(listOf(a, b, c))
+        assertEquals(b.key, index.coverKey(chosen))
+        assertEquals(a.key, CollectionRefIndex(listOf(a, c)).coverKey(chosen))
+        assertEquals(a.key, index.coverKey(excludeCollectionItems(chosen, listOf(b))))
+        assertEquals(chosen, setCollectionCover(chosen, cardPhoto))
+        assertEquals(chosen, setCollectionCover(chosen, b.copy(trashed = true)))
+        assertEquals(a.key, index.coverKey(setCollectionCover(chosen, null)))
+        assertEquals(3, index.count(chosen))
+    }
+
+    @Test fun legacyRowsMigrateAndDetailsDontChangeReferences() {
+        val legacy = """{"version":1,"collections":[{"id":"one","name":"Buku","files":["photo-a"],"excluded":[],"folders":[]}]}"""
+        val original = RayaCollection("one", "Buku", mediaKeys = setOf(a.key))
+        assertEquals(listOf(original), decodeCollections(legacy))
+        val note = normalizedCollectionDescription("  Catatan\nkeluarga  ")
+        assertEquals("Catatan\nkeluarga", note)
+        assertNull(normalizedCollectionDescription("a\u0000b"))
+        assertNull(normalizedCollectionDescription("x".repeat(MAX_COLLECTION_DESCRIPTION + 1)))
+        val enriched = setCollectionCover(original.copy(description = note!!, kind = CollectionKind.Chapter), a)
+        assertEquals(listOf(enriched), decodeCollections(encodeCollections(listOf(enriched))))
+        assertEquals(listOf(a), resolveCollection(enriched, listOf(a, b)) { it })
+        assertEquals(listOf(original), decodeCollections(encodeCollections(listOf(original))))
+        val unknownKind = legacy.replace("\"files\":", "\"kind\":\"unknown\",\"files\":")
+        assertNull(decodeCollections(unknownKind))
+    }
+
     @Test fun codecRoundTripsAndCorruptDataStaysDetectable() {
         val saved = listOf(RayaCollection("one", "Buku & film", setOf(camera, cardCamera), setOf(a.key), setOf(b.key)))
         assertEquals(saved, decodeCollections(encodeCollections(saved)))

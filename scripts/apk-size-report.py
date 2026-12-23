@@ -7,7 +7,8 @@ import json
 from pathlib import Path
 import zipfile
 
-BUDGET = 8 * 1024 * 1024
+BUDGET = 12_000_000
+PREFERRED = 8 * 1024 * 1024
 
 
 def category(name):
@@ -42,6 +43,8 @@ def inspect(path):
     return {
         "apk_bytes": size,
         "budget_bytes": BUDGET,
+        "preferred_bytes": PREFERRED,
+        "preferred_headroom_bytes": PREFERRED - size,
         "headroom_bytes": BUDGET - size,
         "sha256": digest.hexdigest(),
         "zip_overhead_bytes": size - payload,

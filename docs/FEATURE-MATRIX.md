@@ -9,7 +9,7 @@
 | 1 | Physical-device performance and gesture evidence. The repo has a handwritten startup profile and a manual checklist, but no runnable end-to-end 10,000-item scroll benchmark. | Measure cold open, fast fling, hold + sweep, fold/rotation and return from the viewer on one low/mid-tier device plus a tablet. Use generated fixtures and report frame timings and peak memory. |
 | 2 | Portable organization. Vault has export and restore, but Collections does not share that backup path. | Export/preview/restore collection structure locally. Show missing media and do not duplicate or erase photos on import. |
 | 3 | Recoverable batch operations. Transfers report completed/skipped/failed; undo for physical moves crosses Android approval and is not guaranteed. | A receipt with source and target plus retry failed only. An undo must ask through the same Android permission flow and never overwrite a file. |
-| Later | Verify Content Credentials without bloating the gallery. | Compare a maintained verifier against the 8 MiB core budget, source coverage and physical-device latency. Keep labels visibly unverified until a signature and file binding have actually been checked. |
+| Later | Verify Content Credentials without bloating the gallery. | Compare a maintained verifier against the 8 MiB preferred core size (12 MB release cap), source coverage and physical-device latency. Keep labels visibly unverified until a signature and file binding have actually been checked. |
 
 **Not next:** social downloaders, cloud library, auto-upload verification, or more filter count for its own sake.
 
@@ -25,7 +25,7 @@ Gallery lain terbelah tiga kubu, masing-masing mengorbankan sesuatu:
 
 **Jalan tengah Raya:** rasa Google Photos (motion, gesture, search yang pintar),
 privasi Fossify (pemrosesan lokal, tanpa akun), kelengkapan ReFra/Aves
-(editor, vault, metadata), dengan batas APK universal 8 MiB, dengan
+(editor, vault, metadata), dengan target APK universal 8 MiB, cap 12 MB, dengan
 identitas visual Limaraya (bunga lima kelopak dan aksen biru). Bar navigasi memakai permukaan berlapis ringan tanpa sampling foto.
 AI dan sync adalah **paket opsional terpisah**, bukan beban APK inti.
 

@@ -23,6 +23,9 @@ data class ParsedQuery(
     val only4k: Boolean = false,
     val source: SearchMediaSource? = null,
     val requiredTags: Set<String> = emptySet(),
+    val requiredPeople: Set<String> = emptySet(),
+    val requiredPlace: String? = null,
+    val estimatedCapture: CaptureDateEstimate? = null,
     val ratings: List<Pair<String, Int>> = emptyList(),
     val addedRangeSec: LongRange? = null,
     val changedRangeSec: LongRange? = null,
@@ -111,21 +114,21 @@ internal fun searchMediaSource(item: MediaItem): SearchMediaSource {
     }
 }
 
-private val facetRegex = Regex("""(?<!\S)(tag|rating|source|date|after|before|added|changed|match):("[^"]*"|[^\s]+)""",
+private val facetRegex = Regex("""(?<!\S)(tag|person|place|estimate|rating|source|date|after|before|added|changed|match):("[^"]*"|[^\s]+)""",
     RegexOption.IGNORE_CASE)
 
 /** Quote values with spaces; selecting the same exact token removes it. */
 internal fun toggleSearchFacet(query: String, key: String, value: String): String {
     if (value.isBlank() || value.any { it == '"' || it.isISOControl() }) return query
-    if (key !in setOf("tag", "format", "source", "date")) return query
-    val marker = Regex("""(?<!\S)(tag|rating|source|date|after|before|added|changed|match|format|res):("[^"]*"|[^\s]+)""", RegexOption.IGNORE_CASE)
+    if (key !in setOf("tag", "person", "place", "estimate", "format", "source", "date")) return query
+    val marker = Regex("""(?<!\S)(tag|person|place|estimate|rating|source|date|after|before|added|changed|match|format|res):("[^"]*"|[^\s]+)""", RegexOption.IGNORE_CASE)
     var already = false
     val result = marker.replace(query) { match ->
         val field = match.groupValues[1].lowercase()
         if (field != key && !(key == "date" && field in setOf("after", "before"))) return@replace match.value
         val same = field == key && match.groupValues[2].trim('"').equals(value, true)
         if (same) already = true
-        if (same || key !in listOf("tag", "format")) " " else match.value
+        if (same || key !in listOf("tag", "person", "format")) " " else match.value
     }
     val token = key + ":" + if (value.any(Char::isWhitespace)) "\"$value\"" else value
     return (if (already) result else "$result $token").trim()
@@ -171,6 +174,21 @@ fun parseQuery(raw: String, nowMs: Long = System.currentTimeMillis()): ParsedQue
         }
         when (key) {
             "tag" -> result = result.copy(requiredTags = result.requiredTags + value)
+            "person" -> if (value.length <= 64 && value.none(Char::isISOControl)) {
+                result = result.copy(requiredPeople = result.requiredPeople + value)
+            } else result = result.copy(valid = false)
+            "place" -> if (value.length <= 120 && value.none(Char::isISOControl) &&
+                (result.requiredPlace == null || result.requiredPlace == value)
+            ) result = result.copy(requiredPlace = value)
+            else result = result.copy(valid = false)
+            "estimate" -> {
+                val estimate = parseCaptureDateEstimate(value)
+                val existing = result.estimatedCapture
+                if (estimate == null || existing != null && (existing.year != estimate.year ||
+                    existing.month != null && estimate.month != null && existing.month != estimate.month)
+                ) result = result.copy(valid = false)
+                else result = result.copy(estimatedCapture = if (existing?.month != null) existing else estimate)
+            }
             "rating" -> {
                 val op = listOf(">=", "<=", ">", "<", "=").firstOrNull { value.startsWith(it) }.orEmpty()
                 val score = value.removePrefix(op).toIntOrNull()
@@ -359,8 +377,26 @@ private fun fuzzyScoreLowercase(t: String, s: String): Int {
     return if (ti == t.length) score else -1
 }
 
+/** Manual context facets do not use MediaStore dates, GPS, or recognition. */
+internal fun matchesAnnotationFilters(parsed: ParsedQuery, meta: ItemMeta?): Boolean {
+    val required = parsed.estimatedCapture
+    return parsed.requiredPeople.all { name -> meta?.people?.any { it.equals(name, true) } == true } &&
+        (parsed.requiredPlace == null || meta?.placeLabel.equals(parsed.requiredPlace, true)) &&
+        (required == null || meta?.captureEstimate?.let { saved ->
+            saved.year == required.year && (required.month == null || saved.month == required.month)
+        } == true)
+}
+
+internal fun annotationSearchFields(meta: ItemMeta): List<String> = buildList {
+    if (meta.caption.isNotBlank()) add(meta.caption.lowercase())
+    meta.tags.forEach { add(it.lowercase()) }
+    meta.people.forEach { add(it.lowercase()) }
+    if (meta.placeLabel.isNotBlank()) add(meta.placeLabel.lowercase())
+}
+
 internal fun matchesSearchFilters(item: MediaItem, parsed: ParsedQuery, meta: ItemMeta? = null): Boolean =
-    parsed.valid && (parsed.source == null || searchMediaSource(item) == parsed.source) &&
+    parsed.valid && matchesAnnotationFilters(parsed, meta?.forMedia(item)) &&
+        (parsed.source == null || searchMediaSource(item) == parsed.source) &&
         parsed.requiredTags.all { required -> meta?.tags?.any { it.equals(required, true) } == true } &&
         parsed.ratings.all { check -> ratingMatches(meta?.rating ?: 0, check) } &&
         (!parsed.onlyVideo || item.isVideo) &&
@@ -404,7 +440,7 @@ fun searchMedia(
     val scored = ArrayList<Pair<MediaItem, Int>>()
     itemLoop@ for ((index, item) in items.withIndex()) {
         if (index % 256 == 0) checkCancelled()
-        val metadata = meta[item.key]
+        val metadata = meta[item.key]?.forMedia(item)
         if (!matchesSearchFilters(item, parsed, metadata)) continue
         val nameLower = item.name.lowercase()
         val bucketLower = item.bucketName.lowercase()
@@ -423,8 +459,7 @@ fun searchMedia(
                 else -> -1
             }
             if (metadata != null && if (useFuzzy) score < maximumScore else score < 0) {
-                val fields = metadataFields ?: (listOf(metadata.caption.lowercase()) +
-                    metadata.tags.map { it.lowercase() }).also { metadataFields = it }
+                val fields = metadataFields ?: annotationSearchFields(metadata).also { metadataFields = it }
                 if (useFuzzy) {
                     for (field in fields) {
                         score = maxOf(score, fuzzyScoreLowercase(term, field))

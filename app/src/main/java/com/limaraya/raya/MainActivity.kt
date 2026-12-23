@@ -19,9 +19,12 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.scaleOut
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import com.limaraya.raya.ui.components.LocalGalleryMorphKey
+import com.limaraya.raya.ui.components.homeTabSwipe
+import com.limaraya.raya.data.isRelatedMomentVisible
+import com.limaraya.raya.data.MediaFilter
+import com.limaraya.raya.ui.components.LocalGalleryReturnReady
 import com.limaraya.raya.ui.components.LocalGalleryMorphScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
@@ -109,6 +112,10 @@ import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collect
+import androidx.navigationevent.NavigationEventTransitionState
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -150,6 +157,9 @@ import com.limaraya.raya.feature.collections.BatchFileEditDialog
 import com.limaraya.raya.feature.collections.SelectionTransferDialog
 import com.limaraya.raya.feature.editor.EditorScreen
 import com.limaraya.raya.feature.memories.CollageScreen
+import com.limaraya.raya.feature.memories.MemoryFilmDialog
+import com.limaraya.raya.feature.memories.MemoryPostcardDialog
+import com.limaraya.raya.feature.memories.SaveMemoryCollectionDialog
 import com.limaraya.raya.feature.memories.MemoriesScreen
 import com.limaraya.raya.feature.memories.SlideshowScreen
 import com.limaraya.raya.feature.search.SearchScreen
@@ -230,6 +240,7 @@ private fun activeRouteProvider(
     stack: List<Route>,
     morphScope: SharedTransitionScope,
     morphKeyFor: (Route) -> String?,
+    returnReadyFor: (Route) -> Boolean,
     provider: (Route) -> NavEntry<Route>,
 ): (Route) -> NavEntry<Route> = { route ->
     val original = provider(route)
@@ -238,20 +249,23 @@ private fun activeRouteProvider(
             LocalRouteActive provides (stack.lastOrNull() == route),
             LocalGalleryMorphKey provides morphKeyFor(route),
             LocalGalleryMorphScope provides morphScope,
+            LocalGalleryReturnReady provides returnReadyFor(route),
         ) {
             original.Content()
         }
     }
 }
 
-/** Unlike a committed pop, a held gesture must never cross-fade two pages.
- * The outgoing opaque page follows the system edge, revealing only the
- * uncovered portion of the stationary previous page. Viewer shrinks toward
- * the underlying gallery instead of sliding away as a whole. Cancellation
- * is owned by NavDisplay; Reduced/Off stay immediate. */
+/** NavDisplay seeks and reverses this transition during predictive back.
+ * Viewer: fade only the opaque route/chrome, revealing the stationary grid.
+ * Shared registration is suppressed through interactive predictive back,
+ * including cancellation, so NavDisplay is the single transition owner.
+ * Regular thumbnail taps and committed non-predictive returns may still
+ * use the selected photo morph. Other routes keep the
+ * native edge-directed reveal. No chrome or stack state changes on cancel. */
 private fun predictiveRouteTransition(motion: MotionMode, swipeEdge: Int, viewing: Boolean): ContentTransform =
     if (motion == MotionMode.Penuh && viewing) {
-        EnterTransition.None togetherWith scaleOut(tween(180), targetScale = .92f)
+        EnterTransition.None togetherWith fadeOut(tween(220, easing = LinearEasing))
     } else if (motion == MotionMode.Penuh) {
         EnterTransition.None togetherWith slideOutHorizontally(
             animationSpec = tween(180, easing = LinearEasing),
@@ -382,10 +396,30 @@ private fun RayaApp(
     var reviewingMediaScope by remember { mutableStateOf(access != MediaAccess.Full) }
     var scopeReviewNotice by remember { mutableStateOf(false) }
     var navigationGeneration by remember { mutableStateOf(0) }
+    var viewerSessionEpoch by remember { mutableStateOf(0) }
+    var slideshowStartsPaused by remember { mutableStateOf(false) }
     var directExternalOpen by remember { mutableStateOf(false) }
     var viewerOrigin by remember { mutableStateOf<Route?>(null) }
     var viewerOriginTab by remember { mutableStateOf<RayaTab?>(null) }
+    // Restore-anchor lifetime is separate from the short shared animation.
+    var returnOrigin by remember { mutableStateOf<Route?>(null) }
+    var returnOriginTab by remember { mutableStateOf<RayaTab?>(null) }
     var morphEpoch by remember { mutableStateOf(0) }
+    var morphSuppressedEpoch by remember { mutableStateOf<Int?>(null) }
+    // The Activity dispatcher is the physical gesture source used by Nav3.
+    // Observe only Idle/InProgress, never each progress frame. Once a system
+    // back has started, drop both shared registrations for this viewer session
+    // through commit OR cancellation; a canceled preview must not re-match
+    // shared bounds while the underlying grid is animating away.
+    LaunchedEffect(activity) {
+        activity.navigationEventDispatcher.transitionState
+            .map { it is NavigationEventTransitionState.InProgress }
+            .distinctUntilChanged()
+            .collect { inProgress ->
+                if (inProgress && backStack.lastOrNull() == Route.Viewer)
+                    morphSuppressedEpoch = morphEpoch
+            }
+    }
     val morphScopeJob = rememberCoroutineScope()
     var deferredInitialGalleryReload by remember { mutableStateOf(false) }
 
@@ -547,6 +581,10 @@ private fun RayaApp(
     val storedPrefs by remember(context) { PrefsStore(context.applicationContext).prefs }
         .collectAsState(initial = null)
     val lockSettings = storedPrefs?.settings
+    LaunchedEffect(lockSettings?.resumeVideos) {
+        if (lockSettings?.resumeVideos == false)
+            com.limaraya.raya.data.VideoResumeStore.clear(context)
+    }
     val launchChannel = lockSettings?.updateChannel
     var updateInfo by remember(launchChannel) { mutableStateOf<ReleaseInfo?>(null) }
     LaunchedEffect(launchChannel) {
@@ -629,6 +667,8 @@ private fun RayaApp(
 
     fun openViewer(list: List<MediaItem>, item: MediaItem) {
         morphEpoch++
+        returnOrigin = null
+        returnOriginTab = null
         viewerOrigin = backStack.lastOrNull().takeIf { item.id >= 0 && it != Route.Viewer }
         viewerOriginTab = tab
         vm.clearSelection()
@@ -827,8 +867,14 @@ private fun RayaApp(
 
     fun openSlideshow(list: List<MediaItem>) {
         if (list.isEmpty()) return
+        slideshowStartsPaused = false
         vm.setSlideshowItems(list)
         backStack.add(Route.Slideshow)
+    }
+    fun showSelected(list: List<MediaItem>) {
+        if (list.isEmpty()) return
+        openSlideshow(list)
+        slideshowStartsPaused = true
     }
 
     fun openCollage(list: List<MediaItem>) {
@@ -858,8 +904,9 @@ private fun RayaApp(
                     .takeIf { below == viewerOrigin && (below != Route.Home || viewerOriginTab == tab) }
                 else -> null
             }
+            returnOrigin = below.takeIf { vm.pendingReturnKey != null }
+            returnOriginTab = tab.takeIf { returnOrigin == Route.Home }
             val closedEpoch = morphEpoch
-            val returnTarget = vm.pendingReturnKey
             morphScopeJob.launch {
                 // The source may not be visible (removed or filtered item).
                 // Never retain the morph target on unrelated screens.
@@ -868,11 +915,6 @@ private fun RayaApp(
                     viewerOrigin = null
                     viewerOriginTab = null
                 }
-                // A non-grid origin (e.g. a closed smart album sheet) has no
-                // consumer. Do not seek a stale photo when another grid opens.
-                delay(1650)
-                if (morphEpoch == closedEpoch && Route.Viewer !in backStack &&
-                    vm.pendingReturnKey == returnTarget) vm.pendingReturnKey = null
             }
         }
         backStack.removeAt(backStack.lastIndex)
@@ -970,6 +1012,30 @@ private fun RayaApp(
         return state.copy(actions = state.actions + extra)
     }
     val libraryLoading by vm.loading.collectAsState()
+    val returnProjectionReady = !libraryLoading && !reviewingMediaScope && currentMedia != null
+    // Only the original active destination (and Home tab) may consume its
+    // one-shot anchor. Do not time it out while a library refresh or
+    // hidden/archive projection is still in progress.
+    LaunchedEffect(backStack.lastOrNull(), tab, vm.pendingReturnKey, returnOrigin,
+        returnOriginTab, returnProjectionReady, morphEpoch) {
+        val target = vm.pendingReturnKey
+        if (target == null) {
+            returnOrigin = null
+            returnOriginTab = null
+        } else if (backStack.lastOrNull() != returnOrigin ||
+            (returnOrigin == Route.Home && returnOriginTab != tab)) {
+            vm.pendingReturnKey = null
+            returnOrigin = null
+            returnOriginTab = null
+        } else if (returnProjectionReady) {
+            // A route can contain no mounted grid (e.g. a closed nested smart
+            // album). Bound orphaned anchors once the source is authoritative,
+            // not while the library is simply empty/pending.
+            val epoch = morphEpoch
+            delay(10_000)
+            if (morphEpoch == epoch && vm.pendingReturnKey == target) vm.pendingReturnKey = null
+        }
+    }
     val motion = LocalMotionMode.current
     val hasTransientPanel = received != null || receivedMessage != null || metadataSelection != null ||
         compareItems != null || batchTagItems != null || batchFileItems != null || transferSelection != null
@@ -1091,8 +1157,12 @@ private fun RayaApp(
             entryProvider = activeRouteProvider(backStack, morphScope, { route ->
                 vm.viewerCurrentKey.takeIf {
                     motion == MotionMode.Penuh && !reviewingMediaScope &&
+                        morphSuppressedEpoch != morphEpoch &&
                         route == viewerOrigin && (route != Route.Home || viewerOriginTab == tab)
                 }
+            }, { route ->
+                returnProjectionReady && route == returnOrigin && backStack.lastOrNull() == route &&
+                    (route != Route.Home || returnOriginTab == tab)
             }, entryProvider {
                 entry<Route.Home> {
 
@@ -1133,6 +1203,7 @@ private fun RayaApp(
                     }
                     val tabState = rememberSaveableStateHolder()
                     var collectionPickerVisible by remember { mutableStateOf(false) }
+                    var collectionRootVisible by remember { mutableStateOf(false) }
                     val hideTabNavigation = tab == RayaTab.Collections && collectionPickerVisible
                     BoxWithConstraints(
                         Modifier
@@ -1143,7 +1214,13 @@ private fun RayaApp(
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .padding(start = if (useRail && !hideTabNavigation) com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP.dp else 0.dp),
+                                .padding(start = if (useRail && !hideTabNavigation) com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP.dp else 0.dp)
+                                .homeTabSwipe(
+                                    enabled = prefs.settings.swipeBetweenTabs && atHome && !hasTransientPanel && !reviewingMediaScope && incoming == null &&
+                                        vmSelected.isEmpty() && !hideTabNavigation &&
+                                        (tab != RayaTab.Collections || collectionRootVisible),
+                                    tab = tab, order = prefs.settings.bottomBarOrder, onTab = switchTab,
+                                ),
                         ) {
                             MediaScopeContent(
                                 access == MediaAccess.Limited && vmSelected.isEmpty() && tab != RayaTab.Tools,
@@ -1159,7 +1236,17 @@ private fun RayaApp(
                                             backStack.add(Route.Search)
                                         },
                                         onSelectionChange = onSelectionChange,
+                                        onOpenMemories = {
+                                            vm.clearSelection()
+                                            backStack.add(Route.Memories)
+                                        },
+                                        onJumpToKey = { key ->
+                                            returnOrigin = Route.Home
+                                            returnOriginTab = RayaTab.Timeline
+                                            vm.pendingReturnKey = key
+                                        },
                                         onSlideshow = ::openSlideshow,
+                                        onPresent = ::showSelected,
                                         onCollage = ::openCollage,
                                         sharedTransitionScope = null,
                                         animatedVisibilityScope = null,
@@ -1226,6 +1313,7 @@ private fun RayaApp(
                                         onMetadataCopies = ::openMetadataCopies,
                                         onInboxOrganize = { batch -> openTransfer(batch, fromInbox = true) },
                                         onPickerVisibilityChanged = { collectionPickerVisible = it },
+                                        onRootVisibilityChanged = { collectionRootVisible = it },
                                     )
                                 }
                                 }
@@ -1405,13 +1493,58 @@ private fun RayaApp(
                 }
                 entry<Route.Viewer> {
 
-                    ViewerScreen(
+                    key(viewerSessionEpoch) { ViewerScreen(
                         vm = vm,
                         onBack = { pop() },
                         onOpenEditor = { backStack.add(Route.Editor) },
-                        sharedTransitionScope = morphScope.takeIf { viewerOrigin != null && !reviewingMediaScope && motion == MotionMode.Penuh },
+                        sharedTransitionScope = morphScope.takeIf {
+                            viewerOrigin != null && !reviewingMediaScope &&
+                                motion == MotionMode.Penuh && morphSuppressedEpoch != morphEpoch
+                        },
                         animatedVisibilityScope = LocalNavAnimatedContentScope.current,
-                    )
+                        onOpenRelated = { rows, chosen ->
+                            if (!reviewingMediaScope && backStack.lastOrNull() == Route.Viewer) {
+                                val p = vm.prefs.value
+                                val wanted = rows.mapTo(HashSet()) { it.key }
+                                val live = vm.items.value.asSequence()
+                                    .filter { it.key in wanted && it.isRelatedMomentVisible(p.hiddenBuckets, p.archived) }
+                                    .associateBy { it.key }
+                                val target = live[chosen.key]?.takeIf { it == chosen }
+                                if (target != null) {
+                                    val ordered = rows.mapNotNull { expected ->
+                                        live[expected.key]?.takeIf { it == expected }
+                                    }.distinctBy { it.key }
+                                    if (ordered.any { it.key == target.key }) {
+                                        // Keep the original back-stack, not two viewers sharing a VM.
+                                        morphEpoch++
+                                        viewerOrigin = null
+                                        viewerOriginTab = null
+                                        returnOrigin = null
+                                        returnOriginTab = null
+                                        vm.openViewer(ordered, target)
+                                        viewerSessionEpoch++
+                                    }
+                                }
+                            }
+                        },
+                        onShowInTimeline = { chosen ->
+                            val p = vm.prefs.value
+                            if (!reviewingMediaScope && backStack.lastOrNull() == Route.Viewer &&
+                                vm.items.value.any { it == chosen && it.isRelatedMomentVisible(p.hiddenBuckets, p.archived) }) {
+                                // New intentional destination, not a shared-element returning to an old route.
+                                morphEpoch++
+                                viewerOrigin = null
+                                viewerOriginTab = null
+                                vm.clearSelection()
+                                vm.setFilter(MediaFilter.Semua)
+                                tab = RayaTab.Timeline
+                                while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                                returnOrigin = Route.Home
+                                returnOriginTab = RayaTab.Timeline
+                                vm.pendingReturnKey = chosen.key
+                            }
+                        },
+                    ) }
                 }
                 entry<Route.Editor> {
                     Box(
@@ -1457,6 +1590,32 @@ private fun RayaApp(
                     }
                 }
                 entry<Route.Memories> {
+                    var saveMemory by remember { mutableStateOf<Pair<String, List<MediaItem>>?>(null) }
+                    var filmMemory by remember { mutableStateOf<List<MediaItem>?>(null) }
+                    var postcardMemory by remember { mutableStateOf<List<MediaItem>?>(null) }
+                    val memoryMeta by vm.itemMeta.collectAsState()
+                    LaunchedEffect(reviewingMediaScope) {
+                        if (reviewingMediaScope) {
+                            saveMemory = null
+                            filmMemory = null
+                            postcardMemory = null
+                        }
+                    }
+                    // Revalidate selection against current visible projection, never external/archived/Vault.
+                    val filmSources = remember(filmMemory, visibleItems, reviewingMediaScope) {
+                        filmMemory?.takeUnless { reviewingMediaScope }?.let { group ->
+                            val keys = group.mapTo(HashSet()) { it.key }
+                            val available = visibleItems.asSequence().filter { it.key in keys }.associateBy { it.key }
+                            group.mapNotNull { available[it.key]?.takeIf { item -> item == it } }
+                        }.orEmpty()
+                    }
+                    val postcardSources = remember(postcardMemory, visibleItems, reviewingMediaScope) {
+                        postcardMemory?.takeUnless { reviewingMediaScope }?.let { group ->
+                            val keys = group.mapTo(HashSet()) { it.key }
+                            val available = visibleItems.asSequence().filter { it.key in keys }.associateBy { it.key }
+                            group.mapNotNull { available[it.key]?.takeIf { item -> item == it } }
+                        }.orEmpty()
+                    }
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -1467,7 +1626,44 @@ private fun RayaApp(
                             onBack = { pop() },
                             onOpenViewer = ::openViewer,
                             onSlideshow = ::openSlideshow,
+                            onSaveCollection = { title, rows -> saveMemory = title to rows },
+                            itemMeta = memoryMeta,
+                            onCreateFilm = { _, rows -> filmMemory = rows },
+                            onCreatePostcard = { rows -> postcardMemory = rows },
                         )
+                        if (!reviewingMediaScope && filmMemory != null) MemoryFilmDialog(
+                            items = filmSources, onDismiss = { filmMemory = null },
+                            onSaved = {
+                                filmMemory = null
+                                vm.reload()
+                            },
+                        )
+                        if (!reviewingMediaScope && postcardMemory != null) MemoryPostcardDialog(
+                            items = postcardSources,
+                            onDismiss = { postcardMemory = null },
+                            onSaved = { postcardMemory = null; vm.reload() },
+                        )
+                        saveMemory?.takeUnless { reviewingMediaScope }?.let { (title, rows) ->
+                            SaveMemoryCollectionDialog(
+                                title = title, items = rows,
+                                currentItems = {
+                                    val p = vm.prefs.value
+                                    val keys = rows.mapTo(HashSet()) { it.key }
+                                    val live = vm.items.value.asSequence()
+                                        .filter { it.key in keys && it.isRelatedMomentVisible(p.hiddenBuckets, p.archived) }
+                                        .associateBy { it.key }
+                                    if (reviewingMediaScope) emptyList()
+                                    else rows.mapNotNull { expected -> live[expected.key]?.takeIf { it == expected } }.distinctBy { it.key }
+                                },
+                                onDismiss = { saveMemory = null },
+                                onSaved = {
+                                    saveMemory = null
+                                    android.widget.Toast.makeText(activity,
+                                        t("Saved to collections", "Tersimpan di koleksi"),
+                                        android.widget.Toast.LENGTH_SHORT).show()
+                                },
+                            )
+                        }
                     }
                 }
                 entry<Route.Slideshow> {
@@ -1475,6 +1671,7 @@ private fun RayaApp(
                         items = vm.slideshowItems,
                         secondsPerPhoto = prefs.settings.slideshowSeconds,
                         onBack = { pop() },
+                        startPaused = slideshowStartsPaused,
                     )
                 }
                 entry<Route.Collage> {

@@ -82,6 +82,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.TimelineScope
+import com.limaraya.raya.feature.memories.MemoriesPreview
+import com.limaraya.raya.data.ManualPhotoStackState
+import com.limaraya.raya.data.ManualPhotoStackStore
+import com.limaraya.raya.data.ProjectedPhotoStack
+import com.limaraya.raya.data.StackPhotoSelection
+import com.limaraya.raya.data.manualStackIdentity
+import com.limaraya.raya.data.createManualPhotoStack
+import com.limaraya.raya.data.changeManualPhotoStackCover
+import com.limaraya.raya.data.unstackPhotos
+import com.limaraya.raya.data.projectPhotoStacks
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.limaraya.raya.data.BurstFrame
 import com.limaraya.raya.data.findBurstStacks
 import com.limaraya.raya.data.findSimilarPhotoStacks
@@ -134,7 +146,10 @@ fun TimelineScreen(
     onOpenSearch: () -> Unit,
     onSelectionChange: (SelectionBarState?) -> Unit = {},
     onSlideshow: (List<MediaItem>) -> Unit = {},
+    onPresent: ((List<MediaItem>) -> Unit)? = null,
     onCollage: (List<MediaItem>) -> Unit = {},
+    onJumpToKey: (String) -> Unit = {},
+    onOpenMemories: (() -> Unit)? = null,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -162,6 +177,7 @@ fun TimelineScreen(
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
     var sortMenu by remember { mutableStateOf(false) }
+    var jumpDate by remember(prepared, scope) { mutableStateOf(false) }
     var openStack by remember { mutableStateOf<PresentationSnapshot<String>?>(null) }
     var timelineScrolling by remember { mutableStateOf(false) }
     val dateSorted = prefs.sortMode == SortMode.TanggalBaru || prefs.sortMode == SortMode.TanggalLama
@@ -174,6 +190,11 @@ fun TimelineScreen(
     val burstEnabled = prefs.settings.stackBursts && stackingAvailable
     val similarEnabled = prefs.settings.stackSimilarPhotos && stackingAvailable
     val context = LocalContext.current.applicationContext
+    val manualStore = remember(context) { ManualPhotoStackStore(context) }
+    val manualScope = rememberCoroutineScope()
+    var manualState by remember(manualStore) { mutableStateOf<ManualPhotoStackState?>(null) }
+    var writingStack by remember(manualStore) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(manualStore) { manualState = manualStore.read() }
     val coverPrefs = remember(context, burstEnabled, similarEnabled) {
         if (burstEnabled || similarEnabled) context.getSharedPreferences("raya_stack_covers", 0) else null
     }
@@ -191,6 +212,35 @@ fun TimelineScreen(
     }
 
     val zone = ZoneId.systemDefault()
+    // Even in ungrouped mode, new manual stacks stay within one day so
+    // switching date headers does not unexpectedly hide another day's photo.
+    fun manualBucket(item: MediaItem): Long =
+        (if (effectiveGroup == TimelineGrouping.None) TimelineGrouping.Day else effectiveGroup)
+            .bucket(item.sortTimeMs, zone)
+    fun manualSelection(chosen: List<MediaItem>): List<StackPhotoSelection>? =
+        chosen.mapNotNull { item -> item.manualStackIdentity()?.let { StackPhotoSelection(it, manualBucket(item)) } }
+            .takeIf { it.size == chosen.size }
+    fun writeStack(expected: ManualPhotoStackState, next: ManualPhotoStackState?, onSaved: () -> Unit = {}) {
+        if (writingStack) return
+        if (next == null) {
+            android.widget.Toast.makeText(context, t("Can't change this stack", "Tumpukan ini tidak bisa diubah"),
+                android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        writingStack = true
+        manualScope.launch {
+            try {
+                if (manualStore.replace(expected, next)) {
+                    manualState = next
+                    onSaved()
+                } else {
+                    manualState = manualStore.read()
+                    android.widget.Toast.makeText(context, t("Stack couldn't be saved", "Tumpukan tidak tersimpan"),
+                        android.widget.Toast.LENGTH_SHORT).show()
+                }
+            } finally { writingStack = false }
+        }
+    }
     val stackEpoch = remember(items, burstEnabled, similarEnabled, effectiveGroup, zone) { Any() }
     var manuallyExpanded by remember(stackEpoch) { mutableStateOf<Set<String>>(emptySet()) }
     androidx.compose.runtime.LaunchedEffect(stackEpoch) {
@@ -269,15 +319,26 @@ fun TimelineScreen(
     }
     val scanningSimilar = similarEnabled && sourceReady && visualSnapshot?.first !== stackEpoch
     val similarPaused = scanningSimilar && powerSave
-    val stacks = remember(items, plan, appliedVisual) {
-        (plan?.bursts.orEmpty() + appliedVisual).sortedBy { it.first }
-            .map { range -> items.subList(range.first, range.last + 1) }
-    }
-    val stackLookup = remember(stacks, coverOverrides) {
-        stacks.associateBy { stack ->
-            val preferred = coverOverrides[stack.minOf { it.key }]
-            stack.firstOrNull { it.key == preferred }?.key ?: stack.first().key
+    val autoRanges = remember(plan, appliedVisual) { plan?.bursts.orEmpty() + appliedVisual }
+    val projectionNeeded = stackingAvailable && (autoRanges.isNotEmpty() || manualState?.stacks?.isNotEmpty() == true)
+    val groupEpoch = remember(items, autoRanges, manualState, effectiveGroup, zone, projectionNeeded) { Any() }
+    val projectedState by produceState<Pair<Any, List<ProjectedPhotoStack<MediaItem>>>?>(null, groupEpoch) {
+        value = groupEpoch to if (!projectionNeeded) emptyList() else withContext(Dispatchers.Default) {
+            projectPhotoStacks(items, manualState ?: ManualPhotoStackState(), autoRanges,
+                MediaItem::key, MediaItem::manualStackIdentity, ::manualBucket)
         }
+    }
+    val projected = projectedState?.takeIf { it.first === groupEpoch }?.second.orEmpty()
+    val stacks = remember(projected) { projected.map { it.members } }
+    fun projectionCover(stack: ProjectedPhotoStack<MediaItem>): String {
+        val preferred = stack.coverKey ?: coverOverrides[stack.members.minOf { it.key }]
+        return stack.members.firstOrNull { it.key == preferred }?.key ?: stack.members.first().key
+    }
+    val stackLookup = remember(projected, coverOverrides) {
+        projected.associate { projectionCover(it) to it.members }
+    }
+    val manualIdsByCover = remember(projected, coverOverrides) {
+        projected.associate { projectionCover(it) to it.manualId }
     }
     val coverForHidden = remember(stackLookup) {
         buildMap {
@@ -299,7 +360,8 @@ fun TimelineScreen(
             cover == null || cover in exposed
         }
     }
-    val interactionsReady = sourceReady && (!burstEnabled || plan != null)
+    val interactionsReady = sourceReady && (!burstEnabled || plan != null) &&
+        (!projectionNeeded || projectedState?.first === groupEpoch)
     val presentation = remember(prepared, scope, stackEpoch, stacks, coverOverrides, exposed) { Any() }
     androidx.compose.runtime.LaunchedEffect(presentation) {
         if (openStack?.currentFor(presentation) == null) openStack = null
@@ -332,12 +394,19 @@ fun TimelineScreen(
     val selectedCount = selectedMedia.size
     val latestOnSlideshow by androidx.compose.runtime
         .rememberUpdatedState(onSlideshow)
+    val latestOnPresent by androidx.compose.runtime.rememberUpdatedState(onPresent)
     val latestOnCollage by androidx.compose.runtime
         .rememberUpdatedState(onCollage)
     val favoriteMembership = remember(selectedMedia, prefs.favorites) {
         selectionMembership(selectedMedia.mapTo(HashSet(), MediaItem::key), prefs.favorites)
     }
-    val selectionActions = remember(vm, deleteItems, presentation, selectedMedia, favoriteMembership) {
+    val canCreateStack = remember(manualState, stackingAvailable, selectedMedia, effectiveGroup, zone) {
+        stackingAvailable && manualState?.let { state ->
+            manualSelection(selectedMedia)?.let { createManualPhotoStack(state, "candidate", it) } != null
+        } == true
+    }
+    val selectionActions = remember(vm, deleteItems, presentation, selectedMedia, favoriteMembership,
+        manualState, canCreateStack, writingStack) {
         listOf(
             SelectionAction(
                 SelectionActionId.Bagikan, R.drawable.ic_raya_share_network_regular, t("Share", "Bagikan"),
@@ -384,6 +453,14 @@ fun TimelineScreen(
                 }
             },
             SelectionAction(
+                SelectionActionId.Tunjukkan, R.drawable.ic_slideshow, t("Show selected", "Tunjukkan pilihan"),
+            ) {
+                currentItems()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
+                    latestOnPresent?.invoke(it)
+                    vm.clearSelection()
+                }
+            },
+            SelectionAction(
                 SelectionActionId.Kolase, R.drawable.ic_dashboard, t("Collage", "Kolase"),
             ) {
                 currentItems()?.let(vm::selectedItems)?.filterNot { it.isVideo }
@@ -392,7 +469,24 @@ fun TimelineScreen(
                         vm.clearSelection()
                     }
             },
-        ).filter { it.id != SelectionActionId.Kolase || selectedMedia.any { item -> !item.isVideo } }
+        ).filter {
+            (it.id != SelectionActionId.Kolase || selectedMedia.any { item -> !item.isVideo }) &&
+                (it.id != SelectionActionId.Tunjukkan || onPresent != null)
+        } + if (canCreateStack && !writingStack) listOf(
+            SelectionAction(SelectionActionId.Tumpuk, R.drawable.ic_raya_stack_light, t("Stack selected", "Tumpuk pilihan")) {
+                val current = currentItems()?.let(vm::selectedItems).orEmpty()
+                val expectedKeys = selectedMedia.mapTo(hashSetOf(), MediaItem::key)
+                if (current.mapTo(hashSetOf(), MediaItem::key) == expectedKeys) {
+                    val state = manualState
+                    val picks = manualSelection(current)
+                    if (state != null && picks != null) {
+                        writeStack(state, createManualPhotoStack(state, java.util.UUID.randomUUID().toString(), picks)) {
+                            if (vm.selected.value == expectedKeys) vm.clearSelection()
+                        }
+                    }
+                }
+            }
+        ) else emptyList()
     }
     val stableOnClose = remember(vm) { { vm.clearSelection() } }
     val currentSelection = remember(vm, presentation) {
@@ -542,6 +636,10 @@ fun TimelineScreen(
                         }
                     }
                 }
+                if (prefs.settings.showMemoryShortcut && sourceReady && selected.isEmpty() &&
+                    filter == MediaFilter.Semua && onOpenMemories != null) {
+                    MemoriesPreview(items, onOpenMemories, Modifier.padding(horizontal = Bloom.gutter, vertical = 4.dp))
+                }
 
             }
         }
@@ -555,6 +653,11 @@ fun TimelineScreen(
                 scanningSimilar = scanningSimilar,
                 similarPaused = similarPaused,
                 hasExpandedStacks = manuallyExpanded.isNotEmpty(),
+                onRestoreAutomaticStacks = if (!writingStack && manualState?.suppressed?.isNotEmpty() == true) {
+                    { manualState?.let { state -> writeStack(state, state.copy(suppressed = emptySet())) } }
+                } else null,
+                canJumpDate = interactionsReady && dateSorted && items.isNotEmpty() && selected.isEmpty(),
+                onJumpDate = { sortMenu = false; jumpDate = true },
                 onCollapseStacks = { manuallyExpanded = emptySet() },
                 onSort = vm::setSortMode,
                 onGroup = { group ->
@@ -571,6 +674,16 @@ fun TimelineScreen(
         }
     }
 
+    if (jumpDate && interactionsReady && dateSorted && selected.isEmpty()) {
+        JumpToDateSheet(items = items, onDismiss = { jumpDate = false }, onJump = { key ->
+            jumpDate = false
+            if (prepared?.source === vm.items.value && scope == TimelineScope.from(vm.prefs.value, vm.filter.value)) {
+                coverForHidden[key]?.let { manuallyExpanded = manuallyExpanded + it }
+                onJumpToKey(key)
+            }
+        })
+    }
+
     openStack?.currentFor(presentation)?.let { key ->
         val stack = collapsedStacks[key]
         if (interactionsReady && stack != null) {
@@ -582,9 +695,26 @@ fun TimelineScreen(
                     openStack = null
                 },
                 onCover = { frame ->
-                    if (currentItems() != null) setCover(stack, frame)
-                    openStack = null
+                    if (currentItems() != null) {
+                        val manualId = manualIdsByCover[key]
+                        val state = manualState
+                        val identity = frame.manualStackIdentity()
+                        if (manualId == null) {
+                            setCover(stack, frame)
+                            openStack = null
+                        } else if (state != null && identity != null) {
+                            writeStack(state, changeManualPhotoStackCover(state, manualId, identity)) { openStack = null }
+                        }
+                    }
                 },
+                onUnstack = if (manualState != null && !writingStack && stack.all { it.manualStackIdentity() != null }) {
+                    {
+                        if (currentItems() != null) manualState?.let { state ->
+                            writeStack(state, unstackPhotos(state, manualIdsByCover[key],
+                                stack.mapNotNull(MediaItem::manualStackIdentity))) { openStack = null }
+                        }
+                    }
+                } else null,
             ) { chosen ->
                 openStack = null
                 if (currentItems() != null) onOpenViewer(stack, chosen)
@@ -610,6 +740,7 @@ private fun PhotoStackDialog(
     onDismiss: () -> Unit,
     onExpand: () -> Unit,
     onCover: (MediaItem) -> Unit,
+    onUnstack: (() -> Unit)? = null,
     onOpen: (MediaItem) -> Unit,
 ) {
     AlertDialog(
@@ -619,6 +750,9 @@ private fun PhotoStackDialog(
         dismissButton = { TextButton(onClick = onExpand) { Text(t("Expand in Moments", "Buka di Momen")) } },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (onUnstack != null) TextButton(onClick = onUnstack) {
+                    Text(t("Unstack photos", "Pisahkan foto"))
+                }
                 Text(
                     t("Open a photo or pick the stack cover. Selection affects only visible photos.",
                         "Buka foto atau pilih sampul. Seleksi hanya berlaku pada foto yang tampil."),
@@ -667,6 +801,8 @@ private fun TimelineOptions(
     sort: SortMode, group: TimelineGrouping, stackBursts: Boolean,
     stackSimilar: Boolean, stackingAvailable: Boolean, scanningSimilar: Boolean, similarPaused: Boolean,
     hasExpandedStacks: Boolean, onCollapseStacks: () -> Unit,
+    onRestoreAutomaticStacks: (() -> Unit)? = null,
+    canJumpDate: Boolean, onJumpDate: () -> Unit,
     onSort: (SortMode) -> Unit, onGroup: (TimelineGrouping) -> Unit,
     onStack: (Boolean) -> Unit, onSimilar: (Boolean) -> Unit, onDismiss: () -> Unit,
 ) {
@@ -678,6 +814,11 @@ private fun TimelineOptions(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(t("Moments view", "Tampilan Momen"), style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = onJumpDate, enabled = canJumpDate) {
+                RayaIcon(R.drawable.ic_raya_calendar_blank_regular, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(t("Jump to date", "Lompat ke tanggal"))
+            }
             Text(t("Sort by", "Urutkan"), style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SortMode.entries.forEach { option ->
@@ -723,6 +864,9 @@ private fun TimelineOptions(
                 Text(if (similarPaused) t("Similar-shot scan paused to save power.", "Pencarian foto mirip dijeda untuk hemat daya.")
                     else t("Similar-shot scan resumes after browsing.", "Pencarian foto mirip dilanjutkan setelah menjelajah."), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (onRestoreAutomaticStacks != null) TextButton(onClick = onRestoreAutomaticStacks) {
+                Text(t("Allow automatic regrouping", "Izinkan pengelompokan otomatis lagi"))
             }
             if (hasExpandedStacks) TextButton(onClick = onCollapseStacks) {
                 Text(t("Collapse expanded stacks", "Tutup kembali tumpukan"))

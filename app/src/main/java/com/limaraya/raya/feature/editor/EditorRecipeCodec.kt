@@ -109,3 +109,160 @@ internal fun decodeEditorRecipes(raw: String?): List<EditorRecipe>? {
         }
     }.getOrNull()
 }
+
+/** Portable recipes are single, color-only documents; separate from the local recipe store. */
+internal const val PORTABLE_RECIPE_MAX_BYTES = 64 * 1024
+private const val PORTABLE_RECIPE_FORMAT = "raya-editor-recipe"
+
+internal enum class RecipeImportFailure { Invalid, TooLarge, UnavailableLook }
+
+internal sealed interface RecipeImportResult {
+    data class Accepted(val recipe: EditorRecipe) : RecipeImportResult
+    data class Rejected(val reason: RecipeImportFailure) : RecipeImportResult
+}
+
+private fun rejected(reason: RecipeImportFailure = RecipeImportFailure.Invalid) =
+    RecipeImportResult.Rejected(reason)
+
+/** An imported LUT is keyed to its original device, so this format never silently drops it. */
+private fun portableFilter(id: String): Boolean =
+    !id.startsWith("import-") && FilmFilters.byId(id) != null
+
+private fun JSONObject.hasExactly(vararg names: String): Boolean =
+    keys().asSequence().toSet() == names.toSet()
+
+private fun Number.inRange(min: Double, max: Double): Boolean =
+    toDouble().let { it.isFinite() && it in min..max }
+
+private fun JSONArray.validNumber(index: Int, min: Double, max: Double): Boolean =
+    (opt(index) as? Number)?.inRange(min, max) == true
+
+private fun JSONArray?.validWheel(): Boolean = this != null && length() == 2 &&
+    validNumber(0, -360.0, 360.0) && validNumber(1, 0.0, 1.0)
+
+private fun JSONArray?.validCurve(): Boolean {
+    if (this == null || length() > 256) return false
+    val inputs = HashSet<Int>()
+    for (i in 0 until length()) {
+        val row = optJSONArray(i) ?: return false
+        if (row.length() != 2) return false
+        fun channel(j: Int): Int? {
+            val value = (row.opt(j) as? Number)?.toDouble() ?: return null
+            return value.takeIf { it in 0.0..255.0 && it == it.toInt().toDouble() }?.toInt()
+        }
+        val input = channel(0) ?: return false
+        if (channel(1) == null || !inputs.add(input)) return false
+    }
+    return true
+}
+
+private fun JSONObject.validPortableGrade(): Boolean {
+    if (!hasExactly("s", "m", "h", "b", "master", "red", "green", "blue")) return false
+    if (!listOf("s", "m", "h").all { optJSONArray(it).validWheel() }) return false
+    if (!listOf("master", "red", "green", "blue").all { optJSONArray(it).validCurve() }) return false
+    val bands = optJSONObject("b") ?: return false
+    return bands.keys().asSequence().all { key ->
+        val row = bands.optJSONArray(key) ?: return@all false
+        GradeBand.entries.any { it.name == key } && row.length() == 3 &&
+            row.validNumber(0, -180.0, 180.0) && row.validNumber(1, -1.0, 1.0) && row.validNumber(2, -1.0, 1.0)
+    }
+}
+
+/** Enforce the versioned color schema, rather than clamping a foreign file to an unrelated look. */
+private fun JSONObject.validPortableLook(): Boolean {
+    if (!hasExactly("filter", "grainOverride", "grade", "v")) return false
+    val values = optJSONArray("v") ?: return false
+    if (values.length() != 26) return false
+    for (i in 0 until values.length()) {
+        val min = when (i) {
+            in 8..14, in 17..19 -> 0.0
+            else -> -1.0
+        }
+        if (!values.validNumber(i, min, 1.0)) return false
+    }
+    if (!isNull("grainOverride") &&
+        (opt("grainOverride") as? Number)?.inRange(0.0, 1.0) != true) return false
+    if (!isNull("filter") && (opt("filter") !is String || optString("filter").length !in 1..160)) return false
+    return optJSONObject("grade")?.validPortableGrade() == true
+}
+
+/** Reject pathological nesting before org.json's recursive parser. Quoted text is not nesting. */
+private fun reasonableJsonDepth(raw: String): Boolean {
+    var depth = 0
+    var quoted = false
+    var escaped = false
+    for (ch in raw) {
+        if (ch == '\u0000') return false
+        if (quoted) {
+            when {
+                escaped -> escaped = false
+                ch == '\\' -> escaped = true
+                ch == '"' -> quoted = false
+            }
+        } else {
+            // org.json also accepts single-quoted strings; portable files use standard JSON only.
+            if (ch == '\'' || ch == '/' || ch == '#') return false
+            when (ch) {
+                '"' -> quoted = true
+                '{', '[' -> if (++depth > 12) return false
+                '}', ']' -> if (--depth < 0) return false
+            }
+        }
+    }
+    return !quoted && depth == 0
+}
+
+internal fun decodePortableEditorRecipe(bytes: ByteArray): RecipeImportResult {
+    if (bytes.size > PORTABLE_RECIPE_MAX_BYTES) return rejected(RecipeImportFailure.TooLarge)
+    return try {
+        val raw = Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        if (!reasonableJsonDepth(raw)) return rejected()
+        val tokener = org.json.JSONTokener(raw)
+        val root = tokener.nextValue() as? JSONObject ?: return rejected()
+        if (tokener.nextClean() != '\u0000' || !root.hasExactly("format", "version", "name", "look") ||
+            root.opt("format") != PORTABLE_RECIPE_FORMAT ||
+            (root.opt("version") as? Number)?.toDouble() != 1.0) return rejected()
+        val name = (root.opt("name") as? String)?.let(::recipeName) ?: return rejected()
+        val look = root.optJSONObject("look") ?: return rejected()
+        if (!look.validPortableLook()) return rejected()
+        if (!look.isNull("filter") && !portableFilter(look.getString("filter")))
+            return rejected(RecipeImportFailure.UnavailableLook)
+        RecipeImportResult.Accepted(EditorRecipe(name, decodeEditorLook(look)))
+    } catch (_: Exception) {
+        rejected()
+    }
+}
+
+internal fun encodePortableEditorRecipe(recipe: EditorRecipe): ByteArray? {
+    val name = recipeName(recipe.name) ?: return null
+    if (recipe.adjustments.filterId?.let(::portableFilter) == false) return null
+    val bytes = JSONObject().put("format", PORTABLE_RECIPE_FORMAT).put("version", 1)
+        .put("name", name).put("look", encodeEditorLook(recipe.adjustments))
+        .toString().toByteArray(Charsets.UTF_8)
+    return bytes.takeIf { decodePortableEditorRecipe(it) is RecipeImportResult.Accepted }
+}
+
+/** Never read an untrusted provider stream without a hard cap. The caller owns the stream. */
+internal fun readPortableEditorRecipe(input: java.io.InputStream): RecipeImportResult {
+    val buffer = ByteArray(4096)
+    val output = java.io.ByteArrayOutputStream()
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        if (count == 0) {
+            val value = input.read()
+            if (value < 0) break
+            if (output.size() == PORTABLE_RECIPE_MAX_BYTES) return rejected(RecipeImportFailure.TooLarge)
+            output.write(value)
+        } else {
+            if (count > PORTABLE_RECIPE_MAX_BYTES - output.size()) return rejected(RecipeImportFailure.TooLarge)
+            output.write(buffer, 0, count)
+        }
+    }
+    return decodePortableEditorRecipe(output.toByteArray())
+}
+
+internal fun portableRecipeFileName(name: String): String {
+    val clean = name.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-', '_').take(48)
+    return "Raya-${clean.ifBlank { "Recipe" }}.json"
+}

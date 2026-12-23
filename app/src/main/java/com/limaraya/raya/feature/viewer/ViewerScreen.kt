@@ -159,6 +159,12 @@ import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.DoubleTapAction
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.VideoResumeSession
+import com.limaraya.raya.data.VideoResumeSource
+import com.limaraya.raya.data.VideoResumeStore
+import com.limaraya.raya.data.videoResumeSource
+import com.limaraya.raya.data.inVisibleLibrary
+import com.limaraya.raya.ui.components.LocalMediaScopeReview
 import com.limaraya.raya.data.saveIncomingCopies
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.fullDateLabel
@@ -200,6 +206,8 @@ fun ViewerScreen(
     onOpenEditor: () -> Unit = {},
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
+    onOpenRelated: ((List<MediaItem>, MediaItem) -> Unit)? = null,
+    onShowInTimeline: ((MediaItem) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val items = remember { vm.viewerItems }
@@ -893,6 +901,12 @@ fun ViewerScreen(
                     onOpenEditor()
                 }
             }),
+            onOpenRelated = onOpenRelated?.let { callback ->
+                { rows, chosen -> showInfo = false; callback(rows, chosen) }
+            },
+            onShowInTimeline = onShowInTimeline?.let { callback ->
+                { chosen -> showInfo = false; callback(chosen) }
+            },
             onToggleArchive = { if (current.id >= 0) vm.toggleArchived(current) },
             onDelete = {
                 showInfo = false
@@ -1569,6 +1583,26 @@ private fun VideoPage(
     // Player dibuat malas: halaman tetangga di pager (beyondViewport)
     // tidak ikut prepare ExoPlayer; dulu 3 player hidup bersamaan.
     var player by remember(item.key) { mutableStateOf<ExoPlayer?>(null) }
+    val resumeScopeReviewing by rememberUpdatedState(LocalMediaScopeReview.current)
+    var resumeSession by remember(item.key) { mutableStateOf<VideoResumeSession?>(null) }
+    var resumeSource by remember(item.key) { mutableStateOf<VideoResumeSource?>(null) }
+    var resumeAttempted by remember(item.key) { mutableStateOf(false) }
+    var resumeReady by remember(item.key) { mutableStateOf(false) }
+    fun resumeAuthorized(source: VideoResumeSource): Boolean {
+        val livePrefs = vm.prefs.value
+        if (!livePrefs.settings.resumeVideos || resumeScopeReviewing) return false
+        val live = vm.items.value.firstOrNull { it.key == source.uriKey } ?: return false
+        return live.videoResumeSource() == source && inVisibleLibrary(
+            live.key, live.bucketId, live.trashed, livePrefs.hiddenBuckets, livePrefs.archived,
+        )
+    }
+    fun checkpoint(active: ExoPlayer, completed: Boolean = false) {
+        val source = resumeSource ?: return
+        val session = resumeSession ?: return
+        if ((!resumeReady && !completed) || (playerError != null && !completed) || !resumeAuthorized(source)) return
+        val duration = active.duration.takeIf { it > 0L } ?: durationMs
+        VideoResumeStore.checkpoint(context, session, active.currentPosition, duration, completed)
+    }
     fun setVideoSubtitle(exo: ExoPlayer, subtitle: RayaSubtitle?, targetMs: Long = exo.currentPosition) {
         val continuePlaying = exo.playWhenReady
         activeSubtitle = subtitle
@@ -1607,6 +1641,30 @@ private fun VideoPage(
     LaunchedEffect(isCurrent, started) {
         if (isCurrent && started && player == null) {
             playerError = null
+            resumeReady = false
+            resumeSession = null
+            resumeSource = null
+            val source = item.videoResumeSource()
+            if (source != null && resumeAuthorized(source)) {
+                val session = VideoResumeStore.lookup(context, source)
+                // Lookup suspends; never start a now-inactive/revoked decoder.
+                if (!currentIsCurrent || resumeScopeReviewing ||
+                    vm.items.value.none { it.key == source.uriKey }
+                ) {
+                    started = false
+                    return@LaunchedEffect
+                }
+                if (session != null && resumeAuthorized(source)) {
+                    resumeSession = session
+                    resumeSource = source
+                    if (!resumeAttempted && positionMs == 0L) session.positionMs?.let { previous ->
+                        positionMs = previous
+                        indicator = t("Continue from ${formatDuration(previous)}",
+                            "Lanjut dari ${formatDuration(previous)}")
+                    }
+                }
+            }
+            resumeAttempted = true
             val exo = ExoPlayer.Builder(context)
                 .setAudioAttributes(AudioAttributes.DEFAULT, true)
                 .setHandleAudioBecomingNoisy(true)
@@ -1618,10 +1676,17 @@ private fun VideoPage(
                     else if (vm.pipVideo?.key == item.key) vm.pipVideo = null
                 }
 
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                    if (!playWhenReady && player === exo) checkpoint(exo)
+                }
+
                 override fun onPositionDiscontinuity(
                     oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int,
                 ) {
                     if (!scrubbing) positionMs = newPosition.positionMs.coerceAtLeast(0L)
+                    if (player === exo && reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
+                        exo.repeatMode == Player.REPEAT_MODE_ONE && oldPosition.positionMs > newPosition.positionMs
+                    ) checkpoint(exo, completed = true)
                 }
 
                 override fun onPlaybackStateChanged(state: Int) {
@@ -1629,10 +1694,12 @@ private fun VideoPage(
                     if (state == Player.STATE_READY) {
                         playerError = null
                         durationMs = exo.duration.coerceAtLeast(0)
+                        resumeReady = durationMs > 0L
                     }
                     if (state == Player.STATE_ENDED) {
                         playing = false
                         positionMs = durationMs
+                        if (player === exo) checkpoint(exo, completed = true)
                     }
                 }
 
@@ -1681,10 +1748,14 @@ private fun VideoPage(
         val leaving = player
         player = null
         if (leaving != null) {
+            checkpoint(leaving, completed = leaving.playbackState == Player.STATE_ENDED)
             positionMs = leaving.currentPosition.coerceAtLeast(0L)
             savedTrackParameters = leaving.trackSelectionParameters
             leaving.release()
         }
+        resumeSession = null
+        resumeSource = null
+        resumeReady = false
         started = false
         buffering = false
         playing = false
@@ -1755,10 +1826,16 @@ private fun VideoPage(
         val active = player ?: return@LaunchedEffect
         if (!isCurrent || scrubbing) return@LaunchedEffect
         positionMs = active.currentPosition
+        var lastResumeCheckpoint = android.os.SystemClock.elapsedRealtime()
         while (playing) {
             delay(250)
             if (player !== active || !playing || scrubbing) break
             positionMs = active.currentPosition
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - lastResumeCheckpoint >= 15_000L) {
+                checkpoint(active)
+                lastResumeCheckpoint = now
+            }
         }
     }
     // Restore the window setting as soon as this page is no longer current,

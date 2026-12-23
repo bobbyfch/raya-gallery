@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
@@ -54,6 +55,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
@@ -77,15 +79,29 @@ import com.limaraya.raya.data.inVisibleLibrary
 import com.limaraya.raya.data.mediaProvenanceEvidence
 import com.limaraya.raya.data.mediaProvenanceTitle
 import com.limaraya.raya.data.mediaInfoEdits
+import com.limaraya.raya.data.parseCaptureDateEstimate
+import com.limaraya.raya.data.localContextIdentity
+import com.limaraya.raya.data.forMedia
 import com.limaraya.raya.data.mediaInfoSummary
 import com.limaraya.raya.data.readMediaInfo
+import com.limaraya.raya.data.RelatedMomentReason
+import com.limaraya.raya.data.RelatedMomentMatch
+import com.limaraya.raya.data.RelatedCollectionLookup
+import com.limaraya.raya.data.RayaCollectionsStore
+import com.limaraya.raya.data.collectionMediaRef
+import com.limaraya.raya.data.isRelatedMomentVisible
+import com.limaraya.raya.data.rankRelatedMoments
+import com.limaraya.raya.data.relatedMomentFact
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.AiBrandMark
 import com.limaraya.raya.ui.components.NativeActionRow
+import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.TraceBadge
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
@@ -103,14 +119,17 @@ internal fun InfoSheet(
     onEdit: (() -> Unit)?,
     onToggleArchive: () -> Unit,
     onDelete: () -> Unit,
+    onOpenRelated: ((List<MediaItem>, MediaItem) -> Unit)? = null,
+    onShowInTimeline: ((MediaItem) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember(context.applicationContext) { OrganizeStore(context.applicationContext) }
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val metaMap by vm.itemMeta.collectAsStateWithLifecycle()
-    val reported = metaMap[item.key] ?: ItemMeta()
-    var committed by remember(item.key) { mutableStateOf<ItemMeta?>(null) }
+    val contextIdentity = item.localContextIdentity()
+    val reported = metaMap[item.key]?.forMedia(item) ?: ItemMeta()
+    var committed by remember(item.key, contextIdentity) { mutableStateOf<ItemMeta?>(null) }
     val saved = committed ?: reported
     LaunchedEffect(reported, committed) {
         if (reported == committed) committed = null
@@ -118,13 +137,23 @@ internal fun InfoSheet(
     var tagsText by rememberSaveable(item.key) { mutableStateOf<String?>(null) }
     var noteText by rememberSaveable(item.key) { mutableStateOf<String?>(null) }
     var rating by rememberSaveable(item.key) { mutableStateOf<Int?>(null) }
+    var estimateYearText by rememberSaveable(item.key, contextIdentity?.dateAddedSec, contextIdentity?.volume) { mutableStateOf<String?>(null) }
+    var estimateMonthText by rememberSaveable(item.key, contextIdentity?.dateAddedSec, contextIdentity?.volume) { mutableStateOf<String?>(null) }
+    var placeText by rememberSaveable(item.key, contextIdentity?.dateAddedSec, contextIdentity?.volume) { mutableStateOf<String?>(null) }
+    var peopleText by rememberSaveable(item.key, contextIdentity?.dateAddedSec, contextIdentity?.volume) { mutableStateOf<String?>(null) }
     val visibleTags = tagsText ?: saved.tags.joinToString(", ")
     val visibleNote = noteText ?: saved.caption
     val visibleRating = rating ?: saved.rating
-    val draft = remember(visibleTags, visibleNote, visibleRating) {
-        mediaInfoEdits(visibleTags, visibleRating, visibleNote)
+    val visibleYear = estimateYearText ?: saved.captureEstimate?.year?.toString().orEmpty()
+    val visibleMonth = estimateMonthText ?: saved.captureEstimate?.month?.toString().orEmpty()
+    val visiblePlace = placeText ?: saved.placeLabel
+    val visiblePeople = peopleText ?: saved.people.joinToString(", ")
+    val estimate = remember(visibleYear, visibleMonth) { parseCaptureDateEstimate(visibleYear, visibleMonth) }
+    val estimateValid = (visibleYear.isBlank() && visibleMonth.isBlank()) || estimate != null
+    val draft = remember(visibleTags, visibleNote, visibleRating, estimate, visiblePlace, visiblePeople) {
+        mediaInfoEdits(visibleTags, visibleRating, visibleNote, estimate, visiblePlace, visiblePeople)
     }
-    val dirty = draft.tags != saved.tags || draft.rating != saved.rating || draft.caption != saved.caption
+    val dirty = !estimateValid || draft.asItemMeta().copy(contextIdentity = saved.contextIdentity) != saved
     var saving by remember(item.key) { mutableStateOf(false) }
     var status by remember(item.key) { mutableStateOf<String?>(null) }
     var actionsOpen by remember(item.key) { mutableStateOf(false) }
@@ -171,10 +200,21 @@ internal fun InfoSheet(
                         overflow = TextOverflow.MiddleEllipsis,
                     )
                     if (item.sortTimeMs > 0L) Text(
-                        fullDateLabel(item.sortTimeMs),
+                        if (item.dateTakenMs > 0L) fullDateLabel(item.dateTakenMs)
+                            else t("Added", "Ditambahkan") + " · " + fullDateLabel(item.sortTimeMs),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (item.id >= 0 && !item.trashed) {
+                        val contextLabel = listOfNotNull(
+                            saved.captureEstimate?.let { t("Estimated", "Perkiraan") + " · " + it.label },
+                            saved.placeLabel.takeIf { it.isNotBlank() }?.let { t("Place label", "Label tempat") + " · " + it },
+                        ).joinToString("  /  ")
+                        if (contextLabel.isNotBlank()) Text(
+                            contextLabel, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     val technical = mediaInfoSummary(
                         item.sizeBytes.takeIf { it > 0 }?.let(::formatSize),
                         item.width, item.height,
@@ -234,6 +274,18 @@ internal fun InfoSheet(
                                 actionsOpen = false; leave(onDelete)
                             }
                         }
+                    }
+                }
+            }
+
+            if (onShowInTimeline != null && item.isRelatedMomentVisible(prefs.hiddenBuckets, prefs.archived)) {
+                NativeActionRow(R.drawable.ic_native_calendar, t("Show in Moments", "Lihat di Momen")) {
+                    leave {
+                        val livePrefs = vm.prefs.value
+                        val live = vm.items.value.firstOrNull { it.key == item.key }
+                        if (live != null && live == item && live.isRelatedMomentVisible(livePrefs.hiddenBuckets, livePrefs.archived)) {
+                            onShowInTimeline(live)
+                        } else status = t("Photo is no longer available.", "Media tidak lagi tersedia.")
                     }
                 }
             }
@@ -326,17 +378,75 @@ internal fun InfoSheet(
                         label = { Text(t("Note", "Catatan")) }, maxLines = 4,
                         enabled = !saving, modifier = Modifier.fillMaxWidth(),
                     )
+                    if (contextIdentity != null) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text(t("Photo context", "Cerita foto"), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            t("Optional labels, saved only in Raya. Original dates, GPS and file contents stay unchanged.",
+                                "Label opsional, hanya tersimpan di Raya. Tanggal asli, GPS, dan isi berkas tidak berubah."),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedTextField(
+                            value = visiblePeople,
+                            onValueChange = { peopleText = it.take(2300); status = null },
+                            label = { Text(t("People (comma separated)", "Orang (pisahkan dengan koma)")) },
+                            singleLine = true, enabled = !saving, modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = visiblePlace, onValueChange = { placeText = it.take(120); status = null },
+                            label = { Text(t("Place label", "Label tempat")) },
+                            singleLine = true, enabled = !saving, modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(t("Estimated capture date", "Perkiraan waktu foto"),
+                            style = MaterialTheme.typography.labelLarge)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = visibleYear,
+                                onValueChange = { estimateYearText = it.filter { c -> c in '0'..'9' }.take(4); status = null },
+                                label = { Text(t("Year", "Tahun")) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                isError = !estimateValid,
+                                singleLine = true, enabled = !saving, modifier = Modifier.weight(1f),
+                            )
+                            OutlinedTextField(
+                                value = visibleMonth,
+                                onValueChange = { estimateMonthText = it.filter { c -> c in '0'..'9' }.take(2); status = null },
+                                label = { Text(t("Month", "Bulan")) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                isError = !estimateValid,
+                                singleLine = true, enabled = !saving, modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Text(
+                            if (!estimateValid) t("Enter a four-digit year and an optional month from 1 to 12.",
+                                "Isi tahun empat angka dan bulan opsional 1 sampai 12.")
+                            else t("Month is optional. Leave both blank if you don't know.",
+                                "Bulan opsional. Kosongkan keduanya jika tidak tahu."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (estimateValid) MaterialTheme.colorScheme.onSurfaceVariant
+                                else MaterialTheme.colorScheme.error,
+                        )
+                    }
                     if (dirty || saving) {
                         Button(
                             onClick = {
                                 saving = true
                                 scope.launch {
                                     try {
-                                        val next = ItemMeta(draft.tags, draft.rating, draft.caption)
-                                        store.setMeta(item.key, next)
+                                        val live = vm.items.value.firstOrNull { it.key == item.key }
+                                        if (live == null || live.trashed || live.localContextIdentity() != contextIdentity) {
+                                            status = t("Media access changed. Try again.", "Akses media berubah. Coba lagi.")
+                                            return@launch
+                                        }
+                                        val next = store.applyInfoEdits(item.key, saved, draft.asItemMeta(), contextIdentity)
                                         committed = next
                                         status = t("Saved", "Tersimpan")
                                         tagsText = null; noteText = null; rating = null
+                                        estimateYearText = null; estimateMonthText = null
+                                        placeText = null; peopleText = null
                                     } catch (cancel: CancellationException) {
                                         throw cancel
                                     } catch (_: Exception) {
@@ -346,8 +456,28 @@ internal fun InfoSheet(
                                     }
                                 }
                             },
-                            enabled = !saving, modifier = Modifier.align(Alignment.End),
+                            enabled = !saving && estimateValid, modifier = Modifier.align(Alignment.End),
                         ) { Text(if (saving) t("Saving…", "Menyimpan…") else t("Save", "Simpan")) }
+                    }
+                }
+            }
+
+            if (onOpenRelated != null && item.isRelatedMomentVisible(prefs.hiddenBuckets, prefs.archived)) {
+                RelatedMomentsSection(item, vm, enabled = !saving) { choices, chosen ->
+                    leave {
+                        // The sheet may be visible during a scope change. Revalidate
+                        // before navigating, including after the discard confirmation.
+                        val livePrefs = vm.prefs.value
+                        val keys = (choices.map { it.key } + item.key).toHashSet()
+                        val live = vm.items.value.asSequence().filter { it.key in keys &&
+                            it.isRelatedMomentVisible(livePrefs.hiddenBuckets, livePrefs.archived)
+                        }.associateBy { it.key }
+                        val next = live[chosen.key]?.takeIf { it == chosen }
+                        if (next != null && live[item.key] == item) {
+                            onOpenRelated(choices.mapNotNull { expected ->
+                                live[expected.key]?.takeIf { it == expected }
+                            }.distinctBy { it.key }, next)
+                        } else status = t("Photo is no longer available.", "Media tidak lagi tersedia.")
                     }
                 }
             }
@@ -468,6 +598,99 @@ private fun InfoDisclosure(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             content = content,
         )
+    }
+}
+
+@Composable
+private fun RelatedMomentsSection(
+    item: MediaItem,
+    vm: RayaViewModel,
+    enabled: Boolean,
+    onOpen: (List<MediaItem>, MediaItem) -> Unit,
+) {
+    var expanded by rememberSaveable(item.key) { mutableStateOf(false) }
+    InfoDisclosure(
+        t("Related moments", "Momen terkait"),
+        R.drawable.ic_search, expanded, { expanded = !expanded },
+    ) {
+        // Collect the library and compute only when the person opens this section.
+        // Scope changes replace the result with loading, never a stale private preview.
+        val library by vm.items.collectAsStateWithLifecycle()
+        val prefs by vm.prefs.collectAsStateWithLifecycle()
+        val meta by vm.itemMeta.collectAsStateWithLifecycle()
+        val context = LocalContext.current
+        val collectionStore = remember(context.applicationContext) { RayaCollectionsStore(context.applicationContext) }
+        val collections by collectionStore.collections.collectAsStateWithLifecycle(initialValue = emptyList())
+        val hidden = prefs.hiddenBuckets
+        val archived = prefs.archived
+        var related by remember(item, library, hidden, archived, meta, collections) {
+            mutableStateOf<List<RelatedMomentMatch<MediaItem>>?>(null)
+        }
+        LaunchedEffect(item, library, hidden, archived, meta, collections) {
+            related = withContext(Dispatchers.Default) {
+                val running = currentCoroutineContext()
+                val source = library.firstOrNull { it.key == item.key &&
+                    it.isRelatedMomentVisible(hidden, archived)
+                } ?: return@withContext emptyList()
+                val lookup = RelatedCollectionLookup(collectionMediaRef(source), collections)
+                rankRelatedMoments(
+                    source.relatedMomentFact(meta),
+                    library.asSequence()
+                        .filter { it.isRelatedMomentVisible(hidden, archived) }
+                        .map { it.relatedMomentFact(meta, lookup) },
+                    checkpoint = { running.ensureActive() },
+                )
+            }
+        }
+        val matches = related
+        when {
+            matches == null -> Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text(t("Finding related photos…", "Mencari media terkait…"),
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            matches.isEmpty() -> Text(
+                t("No related moments found in your visible library.", "Belum ada momen terkait di galeri yang terlihat."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            else -> {
+                val choices = remember(matches) { matches.map { it.item } }
+                matches.forEach { match ->
+                    val reasons = match.reasons.joinToString(" · ") { reason ->
+                        when (reason) {
+                            RelatedMomentReason.SharedTag -> t("Shared tag", "Tag sama")
+                            RelatedMomentReason.NearbyCapture -> t("Within 90 min", "Dalam 90 menit")
+                            RelatedMomentReason.SameCollection -> t("Same collection", "Koleksi sama")
+                            RelatedMomentReason.SameAlbum -> t("Same album", "Album sama")
+                            RelatedMomentReason.SamePersonLabel -> t("Shared name label", "Label nama sama")
+                            RelatedMomentReason.SamePlaceLabel -> t("Shared place label", "Label tempat sama")
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button) {
+                            onOpen(choices, match.item)
+                        }.padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MediaThumb(match.item, modifier = Modifier.size(60.dp),
+                            contentDescription = null, cornerRadius = 9, animateGif = false)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(match.item.name, style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
+                            Text(reasons, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                Text(t("Based on time, albums, collections and your labels.", "Berdasarkan waktu, album, koleksi, dan labelmu."),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 

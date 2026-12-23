@@ -121,6 +121,8 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalSharedTransitionApi::class)
 internal val LocalGalleryMorphScope = compositionLocalOf<SharedTransitionScope?> { null }
 internal val LocalGalleryMorphKey = compositionLocalOf<String?> { null }
+/** False during permission/source review or for a different return destination. */
+internal val LocalGalleryReturnReady = compositionLocalOf { true }
 
 private interface IndexedGridRows {
     fun rowForFlat(index: Int): Int
@@ -163,9 +165,10 @@ fun MediaGrid(
     collectionLinked: Set<String> = emptySet(),
     emptyContent: @Composable () -> Unit,
 ) {
+    val returnReady = LocalGalleryReturnReady.current
     if (items.isEmpty()) {
-        LaunchedEffect(returnKey, interactionEnabled) {
-            if (returnKey != null && interactionEnabled) onReturnConsumed()
+        LaunchedEffect(returnKey, interactionEnabled, returnReady) {
+            if (returnKey != null && interactionEnabled && returnReady) onReturnConsumed()
         }
         emptyContent()
         return
@@ -244,9 +247,9 @@ fun MediaGrid(
     // Kembali dari viewer: pastikan thumbnail item yang terakhir dibuka
     // terkomposisi (scroll snap bila di luar layar) saat viewer ditutup.
     // Pertahankan posisi foto terakhir meski morph per-thumbnail dihapus.
-    LaunchedEffect(returnKey, readyGeneration) {
+    LaunchedEffect(returnKey, readyGeneration, returnReady) {
         val key = returnKey ?: return@LaunchedEffect
-        if (!readyGeneration.matchesPresentation(currentReadyGeneration)) return@LaunchedEffect
+        if (!returnReady || !readyGeneration.matchesPresentation(currentReadyGeneration)) return@LaunchedEffect
         val entryIndex = withContext(Dispatchers.Default) {
             val flat = items.indexOfFirst { it.key == key }
             if (flat < 0) -1 else (entries as? IndexedGridRows)?.rowForFlat(flat) ?: -1

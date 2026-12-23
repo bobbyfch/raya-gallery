@@ -781,7 +781,7 @@ private fun CollagePreview(
 private const val COLLAGE_PREVIEW_EDGE = 512
 private val collagePreviewWorkers = Dispatchers.IO.limitedParallelism(2)
 
-private data class RenderedCollageCell(val bitmap: Bitmap, val destination: CollagePixelCell)
+internal data class RenderedCollageCell(val bitmap: Bitmap, val destination: CollagePixelCell)
 private data class CollagePreviewResult(val cell: RenderedCollageCell? = null, val failed: Boolean = false)
 
 @Composable
@@ -833,7 +833,7 @@ private fun CollageCellPreview(item: MediaItem, fit: Boolean, lookId: String?) {
 }
 
 /** One renderer for preview and export, including the Camera Lab's LUT and finish pass. */
-private suspend fun renderCollageCell(
+internal suspend fun renderCollageCell(
     context: Context, uri: Uri, cellWidth: Int, cellHeight: Int, fit: Boolean, lookId: String?,
 ): RenderedCollageCell {
     coroutineContext.ensureActive()
@@ -892,11 +892,14 @@ private suspend fun renderAndSaveCollage(
     }
 }
 
-private suspend fun saveToMediaStore(context: Context, bitmap: Bitmap): Uri {
+internal suspend fun saveToMediaStore(
+    context: Context, bitmap: Bitmap, namePrefix: String = "Raya-Kolase",
+): Uri {
+    require(namePrefix.matches(Regex("[A-Za-z0-9-]{1,40}")))
     val resolver = context.contentResolver
     val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
     val values = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, "Raya-Kolase-$stamp.jpg")
+        put(MediaStore.Images.Media.DISPLAY_NAME, "$namePrefix-$stamp.jpg")
         put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
         put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Raya")
         put(MediaStore.Images.Media.IS_PENDING, 1)

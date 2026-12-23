@@ -40,7 +40,22 @@ assert "Modifier.fillMaxSize().clipToBounds()" in opaque and "MaterialTheme.colo
 assert "remember { OpaqueRouteDecorator() }" in main
 predictive = main.split("private fun predictiveRouteTransition", 1)[1].split("class MainActivity", 1)[0]
 assert "slideOutHorizontally" in predictive and "BackEventCompat.EDGE_RIGHT" in predictive
-assert "fadeIn(" not in predictive and "fadeOut(" not in predictive
+# Fade only the viewer's outgoing opaque chrome so the stationary grid is
+# visible; never cross-fade both destinations or scale the entire viewer.
+# Disable matched shared bounds throughout the physical predictive gesture.
+assert "fadeIn(" not in predictive and "scaleOut(" not in predictive
+assert predictive.count("fadeOut(") == 1
+assert "motion == MotionMode.Penuh && viewing" in predictive
+assert "EnterTransition.None togetherWith fadeOut(tween(220" in predictive
+assert "activity.navigationEventDispatcher.transitionState" in main
+assert "NavigationEventTransitionState.InProgress" in main and "morphSuppressedEpoch = morphEpoch" in main
+assert main.count("morphSuppressedEpoch != morphEpoch") == 2
+# Pending/empty projections cannot consume the one-shot return anchor.
+assert "LocalGalleryReturnReady provides returnReadyFor(route)" in main
+assert "!libraryLoading && !reviewingMediaScope && currentMedia != null" in main
+assert "route == returnOrigin && backStack.lastOrNull() == route" in main
+assert "returnKey != null && interactionEnabled && returnReady" in grid
+assert "LaunchedEffect(returnKey, readyGeneration, returnReady)" in grid
 assert "predictiveRouteTransition(motion, swipeEdge, backStack.lastOrNull() == Route.Viewer)" in main
 assert "activeRouteProvider(backStack, morphScope," in main
 assert "LocalRouteActive provides (stack.lastOrNull() == route)" in main

@@ -1,69 +1,102 @@
 package com.limaraya.raya.feature.memories
 
-import androidx.compose.ui.semantics.semantics
-
-import androidx.compose.ui.semantics.heading
-
-import com.limaraya.raya.data.I18n
-import com.limaraya.raya.data.t
-
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
+import com.limaraya.raya.ui.components.RayaAlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
+import com.limaraya.raya.data.I18n
+import com.limaraya.raya.data.ItemMeta
+import com.limaraya.raya.data.forMedia
+import com.limaraya.raya.data.memoryExclusions
+import com.limaraya.raya.data.memoryLabelKey
 import com.limaraya.raya.data.MediaItem
-import com.limaraya.raya.data.fullDateLabel
+import com.limaraya.raya.data.MemoryGroupSpec
+import com.limaraya.raya.data.MemoryInput
+import com.limaraya.raya.data.MemoryKind
+import com.limaraya.raya.data.MemoryMatch
+import com.limaraya.raya.data.buildMemoryGroups
+import com.limaraya.raya.data.memoryPlaybackKeys
+import com.limaraya.raya.data.t
+import com.limaraya.raya.ui.components.CenteredGalleryBar
 import com.limaraya.raya.ui.components.EmptyState
+import com.limaraya.raya.ui.components.GalleryLoading
+import com.limaraya.raya.ui.components.LocalMediaScopeReview
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
-import java.util.Calendar
-import kotlin.random.Random
+import com.limaraya.raya.ui.components.RayaDropdownMenu
+import com.limaraya.raya.ui.components.RayaDropdownMenuItem
+import java.time.Duration
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 
-private data class MemoryGroup(
-    // Kunci stabil antar bahasa; exact = tepat tanggal ini tahun lalu
-    // (bukan sorotan cadangan), jangan diturunkan dari teks judul.
-    val key: String,
-    val exact: Boolean,
-    val title: String,
-    val subtitle: String,
-    val items: List<MediaItem>,
+private data class MemoryGroup(val spec: MemoryGroupSpec, val items: List<MediaItem>)
+private data class PendingMemoryExclusion(val key: String, val description: String)
+private data class MemoryPresentation(
+    val revision: Any,
+    val groups: List<MemoryGroup>,
+    val playback: List<MediaItem>,
 )
 
+@Composable
+private fun rememberLocalToday(): LocalDate {
+    val zone = ZoneId.systemDefault()
+    val today by produceState(LocalDate.now(zone), zone) {
+        while (true) {
+            val now = ZonedDateTime.now(zone)
+            value = now.toLocalDate()
+            val next = value.plusDays(1).atStartOfDay(zone)
+            delay(Duration.between(now, next).toMillis().coerceAtLeast(1_000L))
+        }
+    }
+    return today
+}
+
 /**
- * Kenangan "hari ini tahun lalu": item dengan bulan+tanggal sama di
- * tahun-tahun sebelumnya, dikelompokkan per tahun.
- *
- * Bila tidak ada yang tepat hari ini, cadangan jujur berlabel:
- * sorotan minggu yang sama tahun-tahun lalu, lalu bulan yang sama.
- * Tidak ada yang dikarang seolah-olah dari hari ini.
+ * Visible MediaStore library only (scope supplied by the caller).
+ * Date grouping never decodes images, infers a location, or uploads data.
  */
 @Composable
 fun MemoriesScreen(
@@ -71,294 +104,360 @@ fun MemoriesScreen(
     onBack: () -> Unit,
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
     onSlideshow: (List<MediaItem>) -> Unit,
+    onSaveCollection: ((String, List<MediaItem>) -> Unit)? = null,
+    itemMeta: Map<String, ItemMeta> = emptyMap(),
+    onCreateFilm: ((String, List<MediaItem>) -> Unit)? = null,
+    onCreatePostcard: ((List<MediaItem>) -> Unit)? = null,
 ) {
-    val now = remember { Calendar.getInstance() }
-    // Judul grup dibangun dengan t(); kunci bahasa supaya ikut berganti.
-    val revision = remember(items, I18n.language) { Any() }
-    val result by produceState<Pair<Any, List<MemoryGroup>>?>(null, revision) {
-        value = withContext(Dispatchers.Default) { revision to buildMemoryGroups(items, now) }
+    val context = LocalContext.current.applicationContext
+    // Small local preference only: group kind + date, not files or locations.
+    val privacyPrefs = remember(context) { context.getSharedPreferences("raya_memories", 0) }
+    var hiddenGroups by remember(privacyPrefs) {
+        mutableStateOf(privacyPrefs.getStringSet("hidden_groups", emptySet()).orEmpty().toSet())
     }
-    val current = result?.takeIf { it.first === revision }
-    val groups = current?.second.orEmpty()
-    val isExact = groups.firstOrNull()?.exact == true
-    val allItems = remember(groups) { groups.flatMap { it.items } }
-
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 16.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                RayaIcon(
-                    R.drawable.ic_arrow_back,
-                    contentDescription = t("Back", "Kembali"),
-                )
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    t("Memories", "Kenangan"),
-                    modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                Text(
-                    fullDateLabel(now.timeInMillis).substringBefore(","),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (allItems.isNotEmpty()) {
-                IconButton(onClick = { onSlideshow(allItems) }, modifier = Modifier.size(48.dp)) {
-                    RayaIcon(R.drawable.ic_play_arrow, t("Play all memories", "Putar semua kenangan"),
-                        modifier = Modifier.size(23.dp), tint = MaterialTheme.colorScheme.primary)
+    var exclusionKeys by remember(privacyPrefs) {
+        mutableStateOf(privacyPrefs.getStringSet("memory_exclusions", emptySet()).orEmpty().toSet())
+    }
+    var pendingExclusion by remember { mutableStateOf<PendingMemoryExclusion?>(null) }
+    fun setExclusions(keys: Set<String>) {
+        exclusionKeys = keys
+        privacyPrefs.edit().putStringSet("memory_exclusions", keys).apply()
+    }
+    var includeScreenshots by remember(privacyPrefs) {
+        mutableStateOf(privacyPrefs.getBoolean("include_screenshots", false))
+    }
+    fun setHidden(groups: Set<String>) {
+        hiddenGroups = groups
+        privacyPrefs.edit().putStringSet("hidden_groups", groups).apply()
+    }
+    var menu by remember { mutableStateOf(false) }
+    val today = rememberLocalToday()
+    val zone = ZoneId.systemDefault()
+    val reviewing = LocalMediaScopeReview.current
+    val revision = remember(items, today, zone, reviewing, hiddenGroups, exclusionKeys, includeScreenshots, itemMeta) { Any() }
+    val latestRevision by rememberUpdatedState(revision)
+    val result by produceState<MemoryPresentation?>(null, revision) {
+        value = if (reviewing) null else withContext(Dispatchers.Default) {
+            val index = HashMap<String, MediaItem>()
+            val inputs = ArrayList<MemoryInput>()
+            items.forEachIndexed { i, item ->
+                if (i % 256 == 0) coroutineContext.ensureActive()
+                if (!item.trashed && item.id >= 0 && (includeScreenshots || !item.isScreenshot) &&
+                    index.putIfAbsent(item.key, item) == null) {
+                    // A recycled MediaStore ID must not resurrect an old
+                    // place annotation on a different photo.
+                    val meta = itemMeta[item.key]?.forMedia(item)
+                    inputs += MemoryInput(item.key, item.dateTakenMs, item.dateAddedSec,
+                        placeLabel = meta?.placeLabel.orEmpty(), tags = meta?.tags.orEmpty())
                 }
             }
+            val job = coroutineContext
+            val specs = buildMemoryGroups(inputs, today, zone, memoryExclusions(exclusionKeys)) { job.ensureActive() }
+                .filterNot { it.visibilityKey in hiddenGroups }
+            val groups = specs.map { spec ->
+                MemoryGroup(spec, spec.members.mapNotNull { index[it.key] })
+            }.filter { it.items.isNotEmpty() }
+            MemoryPresentation(revision, groups, memoryPlaybackKeys(specs).mapNotNull(index::get))
         }
+    }
+    val current = result?.takeIf { it.revision === revision }
+    val groups = current?.groups.orEmpty()
 
-        if (current == null) {
-            LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp))
-            return@Column
+    Column(Modifier.fillMaxSize()) {
+        CenteredGalleryBar(
+            start = {
+                IconButton(onClick = onBack) {
+                    RayaIcon(R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali"))
+                }
+            },
+            end = {
+                Box {
+                    IconButton(onClick = { menu = true }) {
+                        RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Memories options", "Opsi kenangan"))
+                    }
+                    RayaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (current?.playback?.isNotEmpty() == true) RayaDropdownMenuItem(
+                            text = { Text(t("Play all memories", "Putar semua kenangan")) },
+                            leadingIcon = { RayaIcon(R.drawable.ic_play_arrow, null) },
+                            onClick = { menu = false; if (latestRevision === current.revision) onSlideshow(current.playback) },
+                        )
+                        RayaDropdownMenuItem(
+                            text = { Text(t("Include screenshots", "Sertakan tangkapan layar")) },
+                            leadingIcon = { if (includeScreenshots) RayaIcon(R.drawable.ic_check, null) },
+                            onClick = {
+                                includeScreenshots = !includeScreenshots
+                                privacyPrefs.edit().putBoolean("include_screenshots", includeScreenshots).apply()
+                                menu = false
+                            },
+                        )
+                        if (hiddenGroups.isNotEmpty() || exclusionKeys.isNotEmpty()) RayaDropdownMenuItem(
+                            text = { Text(t("Restore all hidden memories", "Tampilkan lagi semua kenangan tersembunyi")) },
+                            onClick = { menu = false; setHidden(emptySet()); setExclusions(emptySet()) },
+                        )
+                    }
+                }
+            },
+        ) {
+            Text(t("Memories", "Kenangan"), style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.semantics { heading() })
         }
-        if (groups.isEmpty()) {
-            EmptyState(
+        if (!reviewing) TimeCapsulesSection(items = items, onOpenViewer = onOpenViewer)
+        when {
+            current == null -> GalleryLoading(Modifier.weight(1f).fillMaxWidth(),
+                t("Finding memories", "Mencari kenangan"))
+            groups.isEmpty() -> EmptyState(
                 title = t("No memories yet", "Belum ada kenangan"),
-                message = t(
-                    "No photos or videos from around this time in past years.",
-                    "Belum ada foto atau video dari sekitar tanggal ini di tahun lalu.",
-                ),
+                message = if (hiddenGroups.isNotEmpty() || exclusionKeys.isNotEmpty()) t("Hidden memories can be restored from the options menu.",
+                    "Kenangan tersembunyi bisa ditampilkan kembali lewat menu opsi.")
+                else t("Memories appear when photos or videos have usable dates.",
+                    "Kenangan muncul saat foto atau video memiliki tanggal yang dapat digunakan."),
                 modifier = Modifier.weight(1f),
                 icon = R.drawable.ic_memories,
             )
-            return@Column
-        }
-
-        if (!isExact) {
-            Text(
-                t(
-                    "Around this date in past years.",
-                    "Sekitar tanggal ini di tahun lalu.",
-                ),
-                Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        LazyColumn(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 8.dp,
-                bottom = 28.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
-        ) {
-            items(groups, key = { it.key }) { group ->
-                MemoryGroupSection(
-                    group = group,
-                    onOpenViewer = onOpenViewer,
-                    onSlideshow = onSlideshow,
-                )
+            else -> LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 320.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(26.dp),
+            ) {
+                items(groups, key = { it.spec.key }) { group ->
+                    MemoryCard(
+                        group = group,
+                        today = today,
+                        onOpen = { item ->
+                            if (latestRevision === current.revision) onOpenViewer(group.items, item)
+                        },
+                        onPlay = {
+                            if (latestRevision === current.revision) onSlideshow(group.items)
+                        },
+                        onHide = {
+                            if (latestRevision === current.revision) setHidden(hiddenGroups + group.spec.visibilityKey)
+                        },
+                        onSave = onSaveCollection?.let { callback ->
+                            { if (latestRevision === current.revision) callback(group.spec.title(today), group.items) }
+                        },
+                        onPostcard = onCreatePostcard?.takeIf { canCreateMemoryPostcard(group.items) }?.let { callback ->
+                            { if (latestRevision === current.revision) callback(group.items) }
+                        },
+                        onFilm = onCreateFilm?.takeIf { canCreateMemoryFilm(group.items) }?.let { callback ->
+                            { if (latestRevision === current.revision) callback(group.spec.title(today), group.items) }
+                        },
+                        onExcludeDates = {
+                            if (latestRevision === current.revision) pendingExclusion = PendingMemoryExclusion(
+                                "date:${group.spec.firstDate}/${group.spec.lastDate}", group.spec.dateLabel())
+                        },
+                        onExcludePlace = group.spec.placeLabel?.let { place ->
+                            { if (latestRevision === current.revision) pendingExclusion = PendingMemoryExclusion(
+                                "place:${memoryLabelKey(place)}", place) }
+                        },
+                        onExcludeTag = { tag ->
+                            if (latestRevision === current.revision) pendingExclusion = PendingMemoryExclusion(
+                                "tag:${memoryLabelKey(tag)}", tag)
+                        },
+                    )
+                }
             }
+        }
+    }
+    pendingExclusion?.let { exclusion ->
+        RayaAlertDialog(
+            onDismissRequest = { pendingExclusion = null },
+            title = { Text(t("Hide from all memories?", "Sembunyikan dari semua kenangan?")) },
+            text = { Text(t(
+                "Media matching ${exclusion.description} will no longer appear in any memory. Your original files and other albums stay unchanged. Restore from Memories options.",
+                "Media yang cocok dengan ${exclusion.description} tidak akan tampil di kenangan mana pun. File asli dan album lain tetap utuh. Pulihkan lewat opsi Kenangan.",
+            )) },
+            confirmButton = { TextButton(onClick = {
+                setExclusions(exclusionKeys + exclusion.key)
+                pendingExclusion = null
+            }) { Text(t("Hide", "Sembunyikan")) } },
+            dismissButton = { TextButton(onClick = { pendingExclusion = null }) { Text(t("Cancel", "Batal")) } },
+        )
+    }
+}
+
+private fun MemoryGroupSpec.title(today: LocalDate): String {
+    val period = when (kind) {
+        MemoryKind.YearAgo -> {
+            val years = today.year - anchor.year
+            if (years == 1) t("1 year ago", "1 tahun lalu") else t("$years years ago", "$years tahun lalu")
+        }
+        MemoryKind.MonthAgo -> t("1 month ago", "1 bulan lalu")
+        MemoryKind.ThreeMonthsAgo -> t("3 months ago", "3 bulan lalu")
+        MemoryKind.ThisMonth -> {
+            val month = anchor.format(DateTimeFormatter.ofPattern("MMMM", I18n.locale))
+            t("$month so far", "$month sejauh ini")
+        }
+        MemoryKind.LastMonth -> {
+            val month = anchor.format(DateTimeFormatter.ofPattern("MMMM", I18n.locale))
+            t("$month recap", "Rangkuman $month")
+        }
+        MemoryKind.DateStory -> t("Captured this week", "Jepretan minggu ini")
+        MemoryKind.Place -> placeLabel ?: t("Place", "Tempat")
+    }
+    if (kind == MemoryKind.Place) return if (capturedCount == 0)
+        t("Added · $period", "Ditambahkan · $period") else period
+    if (kind == MemoryKind.DateStory) return t("Week of ${anchor.format(DateTimeFormatter.ofPattern("d MMM", I18n.locale))}",
+        "Minggu ${anchor.format(DateTimeFormatter.ofPattern("d MMM", I18n.locale))}")
+    if (match == MemoryMatch.Recap) return period
+    val matched = when (match) {
+        MemoryMatch.Nearby -> t("Around $period", "Sekitar $period")
+        MemoryMatch.Month -> t("That month · ${anchor.year}", "Bulan itu · ${anchor.year}")
+        else -> period
+    }
+    return if (capturedCount == 0) t("Added · $matched", "Ditambahkan · $matched") else matched
+}
+
+private fun MemoryGroupSpec.dateLabel(): String {
+    val fmt = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(I18n.locale)
+    return if (firstDate == lastDate) firstDate.format(fmt)
+    else "${firstDate.format(fmt)} – ${lastDate.format(fmt)}"
+}
+
+private fun MemoryGroupSpec.countLabel(): String {
+    val total = I18n.count(members.size, "item", "items", "item")
+    return when {
+        addedCount == 0 -> total + " · " + t("Date taken", "Tanggal pengambilan")
+        capturedCount == 0 -> total + " · " + t("Date added only", "Hanya tanggal ditambahkan")
+        else -> total + " · " + t("$addedCount by date added", "$addedCount berdasar tanggal ditambahkan")
+    }
+}
+
+/** Three still previews are enough to recognize a story. The viewer and
+ * slideshow keep the entire chronological group, including videos. */
+@Composable
+private fun MemoryCard(
+    group: MemoryGroup,
+    today: LocalDate,
+    onOpen: (MediaItem) -> Unit,
+    onPlay: () -> Unit,
+    onHide: () -> Unit,
+    onSave: (() -> Unit)?,
+    onFilm: (() -> Unit)?,
+    onPostcard: (() -> Unit)?,
+    onExcludeDates: () -> Unit,
+    onExcludePlace: (() -> Unit)?,
+    onExcludeTag: (String) -> Unit,
+) {
+    val spec = group.spec
+    val title = spec.title(today)
+    val previews = remember(group.items) {
+        val members = group.items
+        if (members.size <= 3) members
+        else listOf(members.first(), members[members.lastIndex / 2], members.last())
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleLarge,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() })
+                Text(spec.dateLabel(), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = onPlay, modifier = Modifier.size(48.dp)) {
+                RayaIcon(R.drawable.ic_play_arrow, t("Play $title", "Putar $title"))
+            }
+            var menu by remember(spec.visibilityKey) { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { menu = true }, modifier = Modifier.size(48.dp)) {
+                    RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Memory options", "Opsi kenangan"))
+                }
+                RayaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    onSave?.let { save -> RayaDropdownMenuItem(
+                        text = { Text(t("Save as collection", "Simpan sebagai koleksi")) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null) },
+                        onClick = { menu = false; save() },
+                    ) }
+                    onPostcard?.let { create -> RayaDropdownMenuItem(
+                        text = { Text(t("Create postcard", "Buat kartu kenangan")) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_dashboard, null) },
+                        onClick = { menu = false; create() },
+                    ) }
+                    onFilm?.let { create -> RayaDropdownMenuItem(
+                        text = { Text(t("Create memory film", "Buat film kenangan")) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_movie, null) },
+                        onClick = { menu = false; create() },
+                    ) }
+                    RayaDropdownMenuItem(
+                        text = { Text(t("Hide these dates from memories", "Sembunyikan tanggal ini dari kenangan")) },
+                        onClick = { menu = false; onExcludeDates() },
+                    )
+                    onExcludePlace?.let { exclude -> RayaDropdownMenuItem(
+                        text = { Text(t("Hide this place from memories", "Sembunyikan tempat ini dari kenangan")) },
+                        onClick = { menu = false; exclude() },
+                    ) }
+                    spec.commonTags.sorted().take(4).forEach { tag -> RayaDropdownMenuItem(
+                        text = { Text(t("Hide tag: $tag", "Sembunyikan tag: $tag")) },
+                        onClick = { menu = false; onExcludeTag(tag) },
+                    ) }
+                    RayaDropdownMenuItem(
+                        text = { Text(t("Hide this memory group", "Sembunyikan grup kenangan ini")) },
+                        onClick = { menu = false; onHide() },
+                    )
+                }
+            }
+        }
+        when (previews.size) {
+            1 -> MemoryPreview(previews[0], Modifier.fillMaxWidth().aspectRatio(1.6f), onOpen)
+            2 -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                previews.forEach { item -> MemoryPreview(item, Modifier.weight(1f).aspectRatio(1f), onOpen) }
+            }
+            else -> Row(Modifier.fillMaxWidth().aspectRatio(1.5f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                MemoryPreview(previews[0], Modifier.weight(2f).fillMaxSize(), onOpen)
+                Column(Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MemoryPreview(previews[1], Modifier.weight(1f).fillMaxWidth(), onOpen)
+                    MemoryPreview(previews[2], Modifier.weight(1f).fillMaxWidth(), onOpen)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(spec.countLabel(), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (group.items.size > previews.size) Text(
+                t("View all", "Lihat semua"),
+                Modifier.clickable(role = Role.Button) { onOpen(group.items.first()) }
+                    .padding(horizontal = 8.dp, vertical = 14.dp),
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelLarge,
+            )
         }
     }
 }
 
 @Composable
-private fun MemoryGroupSection(
-    group: MemoryGroup,
-    onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
-    onSlideshow: (List<MediaItem>) -> Unit,
+private fun MemoryPreview(item: MediaItem, modifier: Modifier, onOpen: (MediaItem) -> Unit) {
+    Box(modifier.clickable(role = Role.Button) { onOpen(item) }) {
+        MediaThumb(item, Modifier.fillMaxSize(), cornerRadius = 10, animateGif = false)
+    }
+}
+
+/** Compact entry only. It does not claim a recent thumbnail is a memory,
+ * scan metadata, or delay initial Moments presentation. */
+@Composable
+internal fun MemoriesPreview(
+    visibleItems: List<MediaItem>,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    group.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    group.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(
-                onClick = { onSlideshow(group.items) },
-                modifier = Modifier.size(48.dp),
-            ) {
-                RayaIcon(
-                    R.drawable.ic_play_arrow,
-                    contentDescription = t(
-                        "Play slideshow ${group.title}",
-                        "Putar slideshow ${group.title}",
-                    ),
-                )
-            }
+    if (visibleItems.isEmpty()) return
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 64.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(role = Role.Button, onClick = onOpen)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RayaIcon(R.drawable.ic_memories, null, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            Text(t("Memories", "Kenangan"), style = MaterialTheme.typography.titleSmall)
+            Text(t("Look back by date", "Lihat kembali berdasarkan tanggal"),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.height(10.dp))
-
-        // Grid manual per baris supaya tidak ada lazy bersarang searah.
-        val shown = group.items.take(MAX_SHOWN_PER_GROUP)
-        shown.chunked(3).forEach { rowItems ->
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                rowItems.forEach { item ->
-                    MediaThumb(
-                        item = item,
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onOpenViewer(group.items, item) },
-                        cornerRadius = 10,
-                    )
-                }
-                repeat(3 - rowItems.size) {
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .aspectRatio(1f),
-                    )
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-        }
-        if (group.items.size > shown.size) {
-            Text(
-                t(
-                    "+${group.items.size - shown.size} more — tap any photo, " +
-                        "then swipe to see them all.",
-                    "+${group.items.size - shown.size} lainnya — ketuk foto " +
-                        "mana pun lalu geser untuk melihat semuanya.",
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        RayaIcon(R.drawable.ic_native_chevron_right, null, Modifier.size(20.dp))
     }
-}
-
-private const val MAX_SHOWN_PER_GROUP = 30
-
-private data class ItemDate(
-    val item: MediaItem,
-    val year: Int,
-    val month: Int,
-    val day: Int,
-)
-
-/** Ordinal hari dalam tahun non-kabisat (Feb 29 = 60, sesudah Feb 28). */
-private fun dayOrdinal(month: Int, day: Int): Int {
-    val cumulative = intArrayOf(0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
-    return cumulative[month] + day
-}
-
-private fun buildMemoryGroups(items: List<MediaItem>, now: Calendar): List<MemoryGroup> {
-    val currentYear = now.get(Calendar.YEAR)
-    val nowMonth = now.get(Calendar.MONTH)
-    val nowDay = now.get(Calendar.DAY_OF_MONTH)
-    val nowIsMar1NonLeap = nowMonth == Calendar.MARCH && nowDay == 1 &&
-        now.getActualMaximum(Calendar.DAY_OF_YEAR) == 365
-
-    // Satu pass, satu Calendar dipakai ulang (dulu Calendar baru per
-    // item di tiga pass terpisah di main thread).
-    val cal = Calendar.getInstance()
-    val dated = ArrayList<ItemDate>(items.size)
-    for (item in items) {
-        if (item.sortTimeMs <= 0) continue
-        cal.timeInMillis = item.sortTimeMs
-        val year = cal.get(Calendar.YEAR)
-        if (year >= currentYear) continue
-        dated += ItemDate(
-            item, year, cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH),
-        )
-    }
-
-    val exact = dated.filter { d ->
-        (d.month == nowMonth && d.day == nowDay) ||
-            // 29 Februari tahun kabisat lalu tampil 1 Maret tahun
-            // non-kabisat supaya tidak hilang tiga dari empat tahun.
-            (nowIsMar1NonLeap && d.month == Calendar.FEBRUARY && d.day == 29)
-    }
-    if (exact.isNotEmpty()) {
-        return exact
-            .groupBy { it.year }
-            .entries
-            .sortedByDescending { it.key }
-            .map { (year, group) ->
-                val yearsAgo = currentYear - year
-                MemoryGroup(
-                    key = "exact-$year",
-                    exact = true,
-                    title = if (yearsAgo == 1) {
-                        t("1 year ago", "1 tahun lalu")
-                    } else {
-                        t("$yearsAgo years ago", "$yearsAgo tahun lalu")
-                    },
-                    subtitle = "$year · " +
-                        I18n.count(group.size, "item", "items", "item"),
-                    items = group.map { it.item }.sortedBy { it.sortTimeMs },
-                )
-            }
-    }
-
-    // Cadangan 1: ±3 hari dari tanggal ini, sirkular melewati tahun
-    // baru (30 Des dekat 1 Jan) dan stabil terhadap tahun kabisat.
-    val nowOrdinal = dayOrdinal(nowMonth, nowDay)
-    val sameWeek = dated.filter { d ->
-        val diff = kotlin.math.abs(dayOrdinal(d.month, d.day) - nowOrdinal)
-        minOf(diff, 365 - diff) <= 3
-    }.map { it.item }
-    if (sameWeek.isNotEmpty()) {
-        return listOf(
-            MemoryGroup(
-                key = "fallback-week",
-                exact = false,
-                title = t(
-                    "This week, in past years",
-                    "Minggu ini, tahun-tahun lalu",
-                ),
-                subtitle = t("Fallback highlights · ", "Sorotan cadangan · ") +
-                    I18n.count(sameWeek.size, "item", "items", "item"),
-                items = stableShuffle(sameWeek, now).take(48),
-            ),
-        )
-    }
-
-    // Cadangan 2: bulan yang sama tahun lalu+.
-    val sameMonth = dated.filter { it.month == nowMonth }.map { it.item }
-    if (sameMonth.isNotEmpty()) {
-        return listOf(
-            MemoryGroup(
-                key = "fallback-month",
-                exact = false,
-                title = t(
-                    "This month, in past years",
-                    "Bulan ini, tahun-tahun lalu",
-                ),
-                subtitle = t("Fallback highlights · ", "Sorotan cadangan · ") +
-                    I18n.count(sameMonth.size, "item", "items", "item"),
-                items = stableShuffle(sameMonth, now).take(48),
-            ),
-        )
-    }
-
-    return emptyList()
-}
-
-/** Acak yang stabil dalam satu hari, berganti besok. */
-private fun stableShuffle(items: List<MediaItem>, now: Calendar): List<MediaItem> {
-    val seed = now.get(Calendar.YEAR) * 1000L + now.get(Calendar.DAY_OF_YEAR)
-    return items.shuffled(Random(seed))
 }

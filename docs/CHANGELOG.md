@@ -17,6 +17,13 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- 🌼 Kenang momen 1 atau 3 bulan lalu, rangkum bulan, dan lihat cerita dari tempat yang kamu tandai. Simpan kenangan sebagai koleksi atau sembunyikan periode yang tak ingin dikenang.
+- 🗓️ Jelajahi kalender visual, lompat ke tanggal, atau temukan Momen terkait dari Info. Tambahkan nama orang, tempat dan perkiraan tahun/bulan pada foto lama.
+- 📚 Beri koleksi cerita, kategori dan sampul pilihan; tumpuk foto manual; cadangkan dan pulihkan koleksi tanpa menggandakan media.
+- 💌 Buat kapsul waktu, kartu foto atau film kenangan dari foto pilihan. Bagikan resep warna lewat file, tanpa mengirim foto.
+- 🎞️ Slideshow kini memutar video; Tunjukkan pilihan dan lanjutkan posisi video panjang secara opsional.
+- 📱 Geser antar tab sesuai urutan menu. Perbaiki animasi ganda saat menahan gesture Kembali.
+
 - Pilih beberapa foto untuk menambah atau melepas favorit. Aksi yang tidak cocok dengan pilihanmu tidak ditampilkan.
 - Cubit foto ke dalam untuk kembali ke galeri; swipe, zoom dan marking tidak lagi berebut gesture. Foto biasa dapat kembali ke thumbnail asal, dengan transisi ringan jika thumbnail tidak tersedia.
 - Geser sisi kiri atau kanan video untuk kecerahan dan volume; perpindahan media tetap bisa dilakukan dengan swipe mendatar.

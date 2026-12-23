@@ -5,4 +5,6 @@
     <exclude domain="file" path="vault/" />
     <exclude domain="sharedpref" path="raya_vault.xml" />
     <exclude domain="sharedpref" path="raya_stack_covers.xml" />
+    <exclude domain="sharedpref" path="raya_manual_photo_stacks.xml" />
+    <exclude domain="sharedpref" path="raya_memories.xml" />
 </full-backup-content>
