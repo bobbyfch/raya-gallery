@@ -139,7 +139,7 @@ kotlin {
     }
 }
 
-// Ikon memakai subset vector drawable lokal, termasuk Phosphor;
+// Ikon memakai subset vector drawable lokal, berbasis Iconoir;
 // material-icons tidak boleh ikut (ukuran dex belasan MB).
 configurations.configureEach {
     exclude(group = "androidx.compose.material", module = "material-icons-core")

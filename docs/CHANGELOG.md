@@ -17,6 +17,8 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- 🌼 Ikon menu lebih tipis dan seragam. Tentang lebih ringkas, tanpa rincian teknis.
+
 - 🎞️ Slideshow punya pilihan gerak lembut, dissolve, cetakan foto dan swipe klasik. Mode gerak ringan/mati tetap dihormati.
 
 - 🎬 Video Maker: buat montase vertikal 15/30/60 detik dari foto dan klip, pilih potongan otomatis dan audio lokal, pratinjau lalu simpan MP4.

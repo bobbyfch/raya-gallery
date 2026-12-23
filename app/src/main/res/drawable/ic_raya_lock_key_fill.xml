@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Phosphor Icons (MIT); see res/raw/phosphor_icons_mit.txt. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256">
-    <path android:fillColor="#FF000000" android:pathData="M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80Zm-72,78.63V184a8,8,0,0,1-16,0V158.63a24,24,0,1,1,16,0ZM160,80H96V56a32,32,0,0,1,64,0Z" />
+<!-- Raya adaptation of Iconoir v7.12.1 regular/lock (lock-fill); MIT; see bundled license. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M6.6 12H17.4Q18 12 18 12.6V19.4Q18 20 17.4 20H6.6Q6 20 6 19.4V12.6Q6 12 6.6 12Z" android:fillColor="#FF000000" />
+    <path android:pathData="M8 12V8C8 6.66667 8.8 4 12 4C15.2 4 16 6.66667 16 8V12" android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="1.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
 </vector>

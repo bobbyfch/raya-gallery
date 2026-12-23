@@ -68,7 +68,7 @@ class AboutContentTest(unittest.TestCase):
         self.assertIn('DocumentDestination(RayaAboutPage.Apache', primary)
         self.assertNotIn("ThirdPartyNotices", documents)
         self.assertNotIn("Pemberitahuan pihak ketiga", documents)
-        for term in ("Kotlin", "AndroidX", "FilmLab", "CalSans", "Phosphor"):
+        for term in ("Kotlin", "AndroidX", "FilmLab", "CalSans", "Phosphor", "Iconoir"):
             self.assertNotIn(term, primary)
         self.assertIn('t("App license", "Lisensi aplikasi")', documents)
 

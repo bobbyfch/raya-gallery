@@ -66,6 +66,7 @@ Keduanya masih prarilis; versi Stable belum tersedia. Dukungan format, RAW, HDR,
 [![Material 3](https://img.shields.io/badge/Material_3-2948B8?style=flat)](gradle/libs.versions.toml)
 [![Media3](https://img.shields.io/badge/Media3-2948B8?style=flat)](gradle/libs.versions.toml)
 [![Coil](https://img.shields.io/badge/Coil-2948B8?style=flat)](gradle/libs.versions.toml)
+[![Iconoir](https://img.shields.io/badge/Iconoir-2948B8?style=flat)](docs/assets/iconoir/mapping.json)
 [![Gradle](https://img.shields.io/badge/Gradle-2948B8?style=flat&logo=gradle&logoColor=white)](gradle/wrapper/gradle-wrapper.properties)
 
 [Build & pengembangan](docs/DEVELOPMENT.md) · [Kontribusi](CONTRIBUTING.md)
