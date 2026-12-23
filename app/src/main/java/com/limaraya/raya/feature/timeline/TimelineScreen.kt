@@ -533,8 +533,9 @@ fun TimelineScreen(
                 ) {
                     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Bloom.gutter)) {
                         val largeType = LocalDensity.current.fontScale * prefs.settings.fontScale
-                        val stacked = maxWidth.value < 132f + 102f * largeType
-                        val compact = maxWidth.value < 420f || largeType > 1.3f
+                        val availableWidth = maxWidth.value
+                        val stacked = availableWidth < 132f + 102f * largeType
+                        val compact = availableWidth < 420f || largeType > 1.3f
                         val title: @Composable () -> Unit = {
                             Text(t("Moments", "Momen"), Modifier.semantics { heading() },
                                 style = if (compact) MaterialTheme.typography.titleLarge
@@ -569,7 +570,7 @@ fun TimelineScreen(
                         if (stacked) {
                             Column(Modifier.fillMaxWidth().padding(top = Bloom.fine)) {
                                 title()
-                                if (maxWidth.value < 200f) {
+                                if (availableWidth < 200f) {
                                     count()
                                     Box(Modifier.align(Alignment.End)) { actions() }
                                 } else {
