@@ -20,7 +20,10 @@ assert len(personal) == 6 and all("span" not in line for line in personal)
 assert 'key = "personal:quick-review"' in you and 'key = "personal:memories"' in you
 assert 'R.drawable.ic_raya_check_square_light' in you
 assert ".animateItem(" not in tools and ".animateItem(" not in grid and ".animateItem(" not in you
-assert "SharedTransitionLayout(" not in main and ".sharedBounds(" not in grid
+# Only the current origin photo may register shared bounds; never every tile.
+assert "SharedTransitionLayout {" in main and grid.count(".sharedBounds(") == 1
+assert "entry.item.key == morphKey && !selectionMode" in grid
+assert "route == viewerOrigin" in main and "LocalGalleryMorphKey provides morphKeyFor(route)" in main
 assert ".crossfade(false)" in thumb
 assert "val gifGridAutoplay: Boolean = false" in prefs
 assert "settings.gifGridAutoplay" in grid and "gridState.isScrollInProgress" in grid
@@ -38,8 +41,8 @@ assert "remember { OpaqueRouteDecorator() }" in main
 predictive = main.split("private fun predictiveRouteTransition", 1)[1].split("class MainActivity", 1)[0]
 assert "slideOutHorizontally" in predictive and "BackEventCompat.EDGE_RIGHT" in predictive
 assert "fadeIn(" not in predictive and "fadeOut(" not in predictive
-assert "predictiveRouteTransition(motion, swipeEdge)" in main
-assert "activeRouteProvider(backStack, entryProvider {" in main
+assert "predictiveRouteTransition(motion, swipeEdge, backStack.lastOrNull() == Route.Viewer)" in main
+assert "activeRouteProvider(backStack, morphScope," in main
 assert "LocalRouteActive provides (stack.lastOrNull() == route)" in main
 assert "LocalRouteActive.current && enabled" in (root / "ui/components/RouteBackHandler.kt").read_text()
 vm = (root / "RayaViewModel.kt").read_text()

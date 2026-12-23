@@ -131,3 +131,31 @@ internal fun scrubFractionAfterDrag(fraction: Float, deltaPx: Float, trackPx: Fl
 
 internal fun scrubTargetIndex(fraction: Float, entryCount: Int): Int =
     (fraction.coerceIn(0f, 1f) * (entryCount - 1).coerceAtLeast(0)).roundToInt()
+
+
+/** A dominant-axis lock avoids letting a diagonal gesture turn from a pager
+ * swipe into a dismiss or info action later in the same contact. */
+internal enum class PhotoGestureOwner { Pending, Pager, Pan, Dismiss, Info, Pinch }
+
+internal fun photoGestureOwner(dx: Float, dy: Float, slop: Float, scale: Float): PhotoGestureOwner {
+    val x = kotlin.math.abs(dx)
+    val y = kotlin.math.abs(dy)
+    if (kotlin.math.hypot(x, y) <= slop) return PhotoGestureOwner.Pending
+    if (scale > ZOOMED_THRESHOLD) return PhotoGestureOwner.Pan
+    return if (y > x * 1.4f) {
+        if (dy > 0f) PhotoGestureOwner.Dismiss else PhotoGestureOwner.Info
+    } else PhotoGestureOwner.Pager
+}
+
+/** Deliberate below-fit pinch only; releasing at fit (or a gentle overshoot)
+ * must never close. The caller must invalidate eligibility on cancellation,
+ * an interrupted dismiss, or an ambiguous pointer replacement. */
+internal const val PINCH_DISMISS_THRESHOLD = 0.72f
+internal fun shouldDismissPinch(scale: Float, eligible: Boolean, releasedNormally: Boolean): Boolean =
+    eligible && releasedNormally && scale.isFinite() && scale > 0f && scale <= PINCH_DISMISS_THRESHOLD
+
+
+/** Reordering two pointer records is harmless; replacing either contact is not. */
+internal fun samePinchPair(first: Long, second: Long, currentFirst: Long, currentSecond: Long): Boolean =
+    (first == currentFirst && second == currentSecond) ||
+        (first == currentSecond && second == currentFirst)

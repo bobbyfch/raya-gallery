@@ -17,6 +17,11 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- Pilih beberapa foto untuk menambah atau melepas favorit. Aksi yang tidak cocok dengan pilihanmu tidak ditampilkan.
+- Cubit foto ke dalam untuk kembali ke galeri; swipe, zoom dan marking tidak lagi berebut gesture. Foto biasa dapat kembali ke thumbnail asal, dengan transisi ringan jika thumbnail tidak tersedia.
+- Geser sisi kiri atau kanan video untuk kecerahan dan volume; perpindahan media tetap bisa dilakukan dengan swipe mendatar.
+- Crop, kurva warna, susunan kolase dan album lebih aman saat gestur dibatalkan atau ukuran layar berubah.
+
 - Pilih performa galeri Otomatis, Hemat baterai atau Kualitas tinggi. Pratinjau lebih ringan saat menjelajah cepat; foto asli dan hasil edit tetap sama.
 - Saat foto berubah, galeri memeriksa inventaris ringan dan memuat ulang detail yang berubah jika perangkat mendukungnya. Foto yang dihapus atau masuk Sampah tidak tertinggal.
 - Analisis foto mirip dan label metadata memberi prioritas pada interaksi; pengujian skala galeri kini punya alat QA khusus.

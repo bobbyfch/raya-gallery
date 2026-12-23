@@ -32,8 +32,6 @@ import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.produceState
-import androidx.compose.foundation.gestures.verticalDrag
-import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.Image
@@ -59,8 +57,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -127,6 +123,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
@@ -165,12 +162,15 @@ import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.saveIncomingCopies
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.fullDateLabel
+import com.limaraya.raya.data.PhotoGestureOwner
+import com.limaraya.raya.data.photoGestureOwner
+import com.limaraya.raya.data.shouldDismissPinch
+import com.limaraya.raya.data.PINCH_DISMISS_THRESHOLD
 import com.limaraya.raya.data.ZOOMED_THRESHOLD
 import com.limaraya.raya.data.ZOOM_SNAP_BACK_THRESHOLD
 import com.limaraya.raya.data.clampPanOffset
 import com.limaraya.raya.data.doubleTapZoomTarget
 import com.limaraya.raya.data.pinchZoomOffset
-import com.limaraya.raya.data.videoPosterSharedElementEnabled
 import com.limaraya.raya.data.viewerSharedElementEnabled
 import com.limaraya.raya.data.zoomOffsetForTap
 import com.limaraya.raya.feature.tools.CompressPhotoDialog
@@ -221,6 +221,8 @@ fun ViewerScreen(
     }
     var chromeVisible by remember { mutableStateOf(true) }
     var zoomed by remember { mutableStateOf(false) }
+    var photoGestureLocked by remember { mutableStateOf(false) }
+    var photoPinchClosing by remember { mutableStateOf(false) }
     var showCompress by remember { mutableStateOf<MediaItem?>(null) }
     var showVideoEditor by remember { mutableStateOf<MediaItem?>(null) }
     var showInfo by remember(prefs.settings.infoPanelDefault) {
@@ -291,6 +293,8 @@ fun ViewerScreen(
         dismissReset?.cancel()
         dismissOffset = 0f
         zoomed = false
+        photoGestureLocked = false
+        photoPinchClosing = false
         chromeVisible = true
     }
 
@@ -315,15 +319,17 @@ fun ViewerScreen(
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
             activity?.display?.isHdr == true && pagerState.currentPage == pagerState.settledPage
     }?.uri
-    val detectedHdr by produceState<Pair<android.net.Uri, Bitmap>?>(null, hdrSource, current.thumbnailRevisionKey()) {
+    val detectedHdr by produceState<Pair<android.net.Uri, Bitmap?>?>(null, hdrSource, current.thumbnailRevisionKey()) {
         value = null
         val source = hdrSource ?: return@produceState
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val bitmap = withContext(Dispatchers.IO) { decodeUltraHdrPhoto(context, source) }
-            if (bitmap != null) value = source to bitmap
+            // Distinguish an SDR result from a probe still in flight.
+            value = source to bitmap
         }
     }
     val hdrPhoto = detectedHdr?.takeIf { it.first == hdrSource }?.second
+    val hdrProbeReady = hdrSource == null || detectedHdr?.first == hdrSource
     DisposableEffect(activity, hdrPhoto != null) {
         val window = activity?.window
         val previous = window?.colorMode
@@ -355,24 +361,9 @@ fun ViewerScreen(
             if (routeActive) vm.pipVideo = null
         }
     }
-    // Begitu transisi keluar mulai (back sistem/predictive/tombol/
-    // swipe-down), kembalikan system bar + chrome SEKARANG. Dulu baru
-    // di onDispose sesudah transisi selesai, sehingga konten asal yang
-    // memakai statusBarsPadding melompat di akhir morph.
-    val exitTransition = animatedVisibilityScope?.transition
-    LaunchedEffect(exitTransition?.targetState) {
-        if (exitTransition != null &&
-            exitTransition.targetState !=
-            androidx.compose.animation.EnterExitState.Visible
-        ) {
-            chromeVisible = true
-            val window = activity?.window
-            if (window != null && routeActive) {
-                WindowCompat.getInsetsController(window, window.decorView)
-                    .show(WindowInsetsCompat.Type.systemBars())
-            }
-        }
-    }
+    // The destination owns system bars after a committed navigation pop.
+    // Do not mutate chrome during predictive transition preview: cancellation
+    // should leave the current viewer exactly as it was.
 
     val launchRequest = rememberMediaRequestLauncher { ok ->
         if (ok) {
@@ -418,30 +409,22 @@ fun ViewerScreen(
                     if (chromeVisible && !current.isVideo) Modifier.padding(top = fittedTop, bottom = fittedBottom)
                     else Modifier,
                 ),
-                userScrollEnabled = !zoomed && !videoCinema && !playMotion,
+                userScrollEnabled = !zoomed && !photoGestureLocked && !videoCinema && !playMotion,
                 key = { items[it].key },
                 beyondViewportPageCount = 1,
             ) { page ->
                 val isCurrent = page == pagerState.currentPage
                 val item = if (isCurrent) current else items[page]
                 val isSettled = page == pagerState.settledPage
-                // Shared-element hanya di halaman settle. Dulu mengikuti
-                // currentPage yang flip di tengah swipe (modifier
-                // berpindah saat gestur), ikut zoom (bounds ter-zoom
-                // melompat ke thumbnail), dan menempel di surface video
-                // (frame hitam). Video morph lewat poster thumbnail;
-                // zoom back fade jujur tanpa lompatan bounds.
-                val sharedEnabled = if (motion != MotionMode.Penuh) {
-                    false
-                } else if (item.isVideo) {
-                    videoPosterSharedElementEnabled(isSettled)
-                } else {
-                    viewerSharedElementEnabled(
-                        isSettledPage = isSettled,
-                        isVideo = false,
-                        zoomed = zoomed && isCurrent,
-                    )
-                }
+                // Only a settled, fit, ordinary SDR still may participate.
+                // HDR candidates (including an unfinished gain-map probe),
+                // video, RAW, animation, gesture/zoom all use the cheap fade.
+                val sharedEnabled = motion == MotionMode.Penuh && isCurrent && isSettled &&
+                    !item.isVideo && !item.isAnimated && item.rawFormat == null &&
+                    !item.needsExternalDecoder && hdrProbeReady && hdrPhoto == null &&
+                    !motionAvailable && !playMotion && !videoCinema &&
+                    !photoGestureLocked && !photoPinchClosing && dismissOffset == 0f && !overlayOpen &&
+                    viewerSharedElementEnabled(isSettledPage = true, isVideo = false, zoomed = zoomed)
                 val sharedModifier =
                     if (sharedEnabled && sharedTransitionScope != null &&
                         animatedVisibilityScope != null
@@ -450,18 +433,10 @@ fun ViewerScreen(
                             Modifier.sharedBounds(
                                 rememberSharedContentState(key = "media-${item.key}"),
                                 animatedVisibilityScope = animatedVisibilityScope,
-                                enter = fadeIn(),
-                                exit = fadeOut(),
-                                resizeMode = SharedTransitionScope.ResizeMode
-                                    .scaleToBounds(),
-                                boundsTransform = { _, _ ->
-                                    spring(
-                                        dampingRatio = 0.9f,
-                                        stiffness =
-                                            androidx.compose.animation.core
-                                                .Spring.StiffnessMediumLow,
-                                    )
-                                },
+                                enter = fadeIn(tween(180)),
+                                exit = fadeOut(tween(180)),
+                                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
+                                boundsTransform = { _, _ -> tween(220) },
                             )
                         }
                     } else {
@@ -502,6 +477,21 @@ fun ViewerScreen(
                         onDoubleTapFavorite = { if (item.id >= 0) vm.toggleFavorite(item) },
                         onTap = { chromeVisible = !chromeVisible },
                         onZoomChange = { if (isCurrent) zoomed = it },
+                        onGestureLock = { if (isCurrent) photoGestureLocked = it },
+                        onPinchDismiss = {
+                            if (isCurrent && routeActive && !overlayOpen && !playMotion) {
+                                // Scale is below fit, not "zoomed". Keep
+                                // the photo out of shared registration until
+                                // this committed exit completes.
+                                photoPinchClosing = true
+                                onBack()
+                                true
+                            } else false
+                        },
+                        onDismissCancel = {
+                            dismissReset?.cancel()
+                            dismissOffset = 0f
+                        },
                         onSwipeUp = { showInfo = true },
                         onDismissDrag = { delta ->
                             dismissReset?.cancel()
@@ -1030,6 +1020,9 @@ private fun PhotoPage(
     onDoubleTapFavorite: () -> Unit = {},
     onTap: () -> Unit,
     onZoomChange: (Boolean) -> Unit,
+    onGestureLock: (Boolean) -> Unit,
+    onPinchDismiss: () -> Boolean,
+    onDismissCancel: () -> Unit,
     onSwipeUp: () -> Unit,
     onDismissDrag: (Float) -> Unit,
     onDismissRelease: (Float) -> Unit,
@@ -1038,10 +1031,12 @@ private fun PhotoPage(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    val scale = remember(item.key) { Animatable(1f) }
-    val offset = remember(item.key) {
-        Animatable(Offset.Zero, Offset.VectorConverter)
-    }
+    // Gesture values update synchronously; graphicsLayer reads them without
+    // a per-frame coroutine, recomposition or stale animation state.
+    val scale = remember(item.key) { mutableFloatStateOf(1f) }
+    val offset = remember(item.key) { mutableStateOf(Offset.Zero) }
+    var transformJob by remember(item.key) { mutableStateOf<Job?>(null) }
+    val currentIsCurrent by rememberUpdatedState(isCurrent)
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
     val currentMaxZoom by rememberUpdatedState(maxZoom)
@@ -1051,14 +1046,18 @@ private fun PhotoPage(
     val currentOnDoubleTapFavorite by rememberUpdatedState(onDoubleTapFavorite)
     val currentOnTap by rememberUpdatedState(onTap)
     val currentOnZoomChange by rememberUpdatedState(onZoomChange)
+    val currentOnGestureLock by rememberUpdatedState(onGestureLock)
+    val currentOnPinchDismiss by rememberUpdatedState(onPinchDismiss)
+    val currentOnDismissCancel by rememberUpdatedState(onDismissCancel)
     val currentOnSwipeUp by rememberUpdatedState(onSwipeUp)
     val currentOnDismissDrag by rememberUpdatedState(onDismissDrag)
     val currentOnDismissRelease by rememberUpdatedState(onDismissRelease)
 
     LaunchedEffect(isCurrent) {
         if (!isCurrent) {
-            scale.snapTo(1f)
-            offset.snapTo(Offset.Zero)
+            transformJob?.cancel()
+            scale.floatValue = 1f
+            offset.value = Offset.Zero
         }
     }
 
@@ -1075,13 +1074,28 @@ private fun PhotoPage(
 
     val zoomMotion by rememberUpdatedState(LocalMotionMode.current)
 
-    fun snapBackToFit() {
-        scope.launch {
-            launch { scale.animateTo(1f, motionSpec(zoomMotion)) }
-            offset.animateTo(Offset.Zero, motionSpec(zoomMotion))
+    fun animateTransform(targetScale: Float, targetOffset: Offset) {
+        transformJob?.cancel()
+        if (zoomMotion == MotionMode.Mati) {
+            scale.floatValue = targetScale
+            offset.value = targetOffset
+            currentOnZoomChange(targetScale > ZOOMED_THRESHOLD)
+        } else {
+            val startScale = scale.floatValue
+            val startOffset = offset.value
+            currentOnZoomChange(startScale > ZOOMED_THRESHOLD || targetScale > ZOOMED_THRESHOLD)
+            transformJob = scope.launch {
+                Animatable(0f).animateTo(1f, motionSpec(zoomMotion)) {
+                    val fraction = value.coerceIn(0f, 1f)
+                    scale.floatValue = startScale + (targetScale - startScale) * fraction
+                    offset.value = startOffset + (targetOffset - startOffset) * fraction
+                }
+                currentOnZoomChange(targetScale > ZOOMED_THRESHOLD)
+            }
         }
-        currentOnZoomChange(false)
     }
+
+    fun snapBackToFit() { animateTransform(1f, Offset.Zero) }
 
     Box(
         Modifier
@@ -1101,237 +1115,193 @@ private fun PhotoPage(
                             currentScale = scale.value,
                             maxZoom = currentMaxZoom,
                         )
-                        // Kunci/lepas pager sejak animasi mulai, bukan
-                        // sesudahnya, agar swipe tidak nyangkut di tengah.
-                        currentOnZoomChange(target > ZOOMED_THRESHOLD)
-                        scope.launch {
-                            if (target <= 1f) {
-                                launch { scale.animateTo(1f, motionSpec(zoomMotion)) }
-                                offset.animateTo(Offset.Zero, motionSpec(zoomMotion))
-                            } else {
-                                val (x, y) = zoomOffsetForTap(
-                                    tapX = tap.x,
-                                    tapY = tap.y,
-                                    containerWidth = size.width.toFloat(),
-                                    containerHeight = size.height.toFloat(),
-                                    targetScale = target,
-                                )
-                                launch { scale.animateTo(target, motionSpec(zoomMotion)) }
-                                offset.animateTo(Offset(x, y), motionSpec(zoomMotion))
-                            }
+                        if (target <= 1f) {
+                            snapBackToFit()
+                        } else {
+                            val (x, y) = zoomOffsetForTap(
+                                tapX = tap.x, tapY = tap.y,
+                                containerWidth = size.width.toFloat(),
+                                containerHeight = size.height.toFloat(),
+                                targetScale = target,
+                            )
+                            animateTransform(target, Offset(x, y))
                         }
                     },
                 )
             }
-            .pointerInput(item.key) {
-                // Gesture utama: pinch zoom ke centroid, pan+fling saat
-                // zoom, swipe-down tutup / swipe-up info saat skala 1.
-                // Satu jari baru di-consume sesudah touch slop (lihat
-                // catatan di atas), jadi tap/double-tap tidak berebut.
-                val velocityTracker = VelocityTracker()
-                awaitPointerEventScope {
-                    var lastCentroid: Offset? = null
+            .pointerInput(item.key, isCurrent) {
+                if (!isCurrent) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    transformJob?.cancel()
+                    // A new contact interrupts a snap-back animation; reset
+                    // residual below-fit scale so a tiny next pinch cannot exit.
+                    if (scale.floatValue < 1f) {
+                        scale.floatValue = 1f
+                        offset.value = Offset.Zero
+                    }
+                    currentOnZoomChange(scale.floatValue > ZOOMED_THRESHOLD)
+                    var owner = PhotoGestureOwner.Pending
                     var lastDistance = 0f
-                    var pinching = false
-                    var panning = false
-                    var dismissing = false
-                    var dismissStarted = false
-                    var decidedVertical = false
-                    var downPos: Offset? = null
-                    var totalDy = 0f
-                    var totalDx = 0f
+                    var lastCentroid = Offset.Zero
+                    var pair = emptyList<Long>()
+                    var pinchEligible = true
+                    var pinchPairEnded = false
                     var hitZoomLimit = false
-                    // snapTo tidak boleh dipanggil langsung dari scope
-                    // pointer yang restricted; satu job diganti tiap
-                    // event agar tidak menumpuk/menyalip.
-                    var snapJob: kotlinx.coroutines.Job? = null
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val pressed = event.changes.filter { it.pressed }
-                        if (pressed.isEmpty()) {
-                            if (dismissing) {
-                                val velocity =
-                                    velocityTracker.calculateVelocity()
-                                currentOnDismissRelease(velocity.y)
-                            } else if (scale.value > 1f &&
-                                scale.value < ZOOM_SNAP_BACK_THRESHOLD
-                            ) {
-                                snapBackToFit()
-                            } else if (panning &&
-                                scale.value > ZOOMED_THRESHOLD
-                            ) {
-                                // Fling pan: lanjutkan gerak lalu berhenti
-                                // di dalam batas.
-                                val velocity =
-                                    velocityTracker.calculateVelocity()
-                                if (zoomMotion == MotionMode.Penuh && hypot(velocity.x, velocity.y) > 240.dp.toPx()) {
-                                    scope.launch {
-                                        val target = clampOffset(
-                                            offset.value + Offset(
-                                                velocity.x * 0.16f,
-                                                velocity.y * 0.16f,
-                                            ),
-                                            scale.value,
-                                        )
-                                        offset.animateTo(target, motionSpec(zoomMotion))
+                    var pinchHaptic = false
+                    var released = false
+                    val velocityTracker = VelocityTracker()
+                    velocityTracker.addPosition(down.uptimeMillis, down.position)
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.filter { it.pressed }
+                            if (pressed.isEmpty()) {
+                                // An already-consumed up is normal for an
+                                // unowned tap, but not a valid owned dismiss.
+                                released = event.changes.none { it.isConsumed }
+                                if (owner != PhotoGestureOwner.Pending && owner != PhotoGestureOwner.Pager) {
+                                    event.changes.forEach { it.consume() }
+                                }
+                                break
+                            }
+                            // Child/parent scroll or system input won the
+                            // movement; never turn that into a photo action.
+                            if (!currentIsCurrent || event.changes.any {
+                                    it.isConsumed && it.previousPressed && it.pressed
+                                }) break
+                            if (owner == PhotoGestureOwner.Pager) continue
+
+                            if (pressed.size >= 2 && owner != PhotoGestureOwner.Info) {
+                                if (owner != PhotoGestureOwner.Pinch) {
+                                    if (owner == PhotoGestureOwner.Dismiss) {
+                                        // Cancellation is not release: a large
+                                        // swipe must never commit on second finger.
+                                        currentOnDismissCancel()
+                                        pinchEligible = false
                                     }
+                                    owner = PhotoGestureOwner.Pinch
+                                    currentOnGestureLock(true)
                                 }
-                            }
-                            lastCentroid = null
-                            lastDistance = 0f
-                            pinching = false
-                            panning = false
-                            dismissing = false
-                            dismissStarted = false
-                            decidedVertical = false
-                            downPos = null
-                            totalDy = 0f
-                            totalDx = 0f
-                            hitZoomLimit = false
-                            velocityTracker.resetTracking()
-                            continue
-                        }
-                        // Velocity hanya dari satu jari; dua jari pinch
-                        // membuat tracker membaca lompatan antar jari.
-                        if (pressed.size == 1) {
-                            velocityTracker.addPosition(
-                                pressed[0].uptimeMillis, pressed[0].position,
-                            )
-                        } else {
-                            velocityTracker.resetTracking()
-                        }
-                        if (pressed.size >= 2) {
-                            if (!pinching) {
-                                pinching = true
-                                hitZoomLimit = false
-                                panning = false
-                                decidedVertical = false
-                                totalDy = 0f
-                                totalDx = 0f
-                                if (dismissing) {
-                                    // Jari kedua membatalkan swipe-down.
-                                    dismissing = false
-                                    dismissStarted = false
-                                    currentOnDismissRelease(0f)
-                                }
-                            }
-                            val centroid = pressed
-                                .map { it.position }
-                                .reduce { acc, pos -> acc + pos } /
-                                pressed.size.toFloat()
-                            val distance = hypot(
-                                pressed[0].position.x - pressed[1].position.x,
-                                pressed[0].position.y - pressed[1].position.y,
-                            )
-                            val prevCentroid = lastCentroid
-                            if (prevCentroid != null && lastDistance > 0f) {
-                                val maxScale =
-                                    currentMaxZoom.coerceAtLeast(1.5f)
-                                val rawScale =
-                                    scale.value * (distance / lastDistance)
-                                val newScale = rawScale.coerceIn(1f, maxScale)
-                                if ((rawScale > maxScale || rawScale < 1f) &&
-                                    !hitZoomLimit && currentHapticsEnabled
-                                ) {
-                                    hitZoomLimit = true
-                                    haptics.performHapticFeedback(
-                                        com.limaraya.raya.ui.components
-                                            .hapticType(
-                                                currentHapticIntensity,
-                                                longPress = false,
-                                            ),
+                                val chosen = pressed.take(2)
+                                val ids = chosen.map { it.id.value }.sorted()
+                                val centroid = (chosen[0].position + chosen[1].position) / 2f
+                                val distance = (chosen[0].position - chosen[1].position).getDistance()
+                                if (pressed.size != 2 || (pair.isNotEmpty() && pair != ids) || pinchPairEnded)
+                                    pinchEligible = false
+                                if (pair == ids && lastDistance > 0f && distance > 0f) {
+                                    val oldScale = scale.floatValue
+                                    val raw = oldScale * (distance / lastDistance)
+                                    val maxScale = currentMaxZoom.coerceAtLeast(1.5f)
+                                    val newScale = raw.coerceIn(0.5f, maxScale)
+                                    if (raw > maxScale && !hitZoomLimit && currentHapticsEnabled) {
+                                        hitZoomLimit = true
+                                        haptics.performHapticFeedback(com.limaraya.raya.ui.components.hapticType(
+                                            currentHapticIntensity, longPress = false))
+                                    }
+                                    if (newScale <= PINCH_DISMISS_THRESHOLD && pinchEligible &&
+                                        !pinchHaptic && currentHapticsEnabled) {
+                                        pinchHaptic = true
+                                        haptics.performHapticFeedback(com.limaraya.raya.ui.components.hapticType(
+                                            currentHapticIntensity, longPress = false))
+                                    }
+                                    val (x, y) = pinchZoomOffset(
+                                        offsetX = offset.value.x, offsetY = offset.value.y,
+                                        oldScale = oldScale, newScale = newScale,
+                                        oldCentroidX = lastCentroid.x, oldCentroidY = lastCentroid.y,
+                                        newCentroidX = centroid.x, newCentroidY = centroid.y,
+                                        containerWidth = size.width.toFloat(),
+                                        containerHeight = size.height.toFloat(),
                                     )
+                                    scale.floatValue = newScale
+                                    offset.value = Offset(x, y)
+                                    currentOnZoomChange(newScale > ZOOMED_THRESHOLD)
                                 }
-                                val (x, y) = pinchZoomOffset(
-                                    offsetX = offset.value.x,
-                                    offsetY = offset.value.y,
-                                    oldScale = scale.value,
-                                    newScale = newScale,
-                                    oldCentroidX = prevCentroid.x,
-                                    oldCentroidY = prevCentroid.y,
-                                    newCentroidX = centroid.x,
-                                    newCentroidY = centroid.y,
-                                    containerWidth = size.width.toFloat(),
-                                    containerHeight = size.height.toFloat(),
-                                )
-                                snapJob?.cancel()
-                                snapJob = scope.launch {
-                                    scale.snapTo(newScale)
-                                    offset.snapTo(Offset(x, y))
-                                }
-                                currentOnZoomChange(
-                                    newScale > ZOOMED_THRESHOLD,
-                                )
+                                pair = ids
+                                lastCentroid = centroid
+                                lastDistance = distance
+                                event.changes.forEach { it.consume() }
+                                continue
                             }
-                            lastCentroid = centroid
-                            lastDistance = distance
-                            downPos = null
-                            pressed.forEach { it.consume() }
-                        } else {
-                            val change = pressed[0]
-                            if (pinching) {
-                                // Pinch berakhir, satu jari tersisa:
-                                // mulai ukur slop dari posisi jari ini,
-                                // dan zoom tipis langsung kembali fit.
-                                pinching = false
-                                lastCentroid = null
-                                lastDistance = 0f
-                                downPos = change.position
-                                totalDy = 0f
-                                totalDx = 0f
-                                velocityTracker.resetTracking()
-                                if (scale.value > 1f &&
-                                    scale.value < ZOOM_SNAP_BACK_THRESHOLD
-                                ) {
-                                    snapBackToFit()
+
+                            if (owner == PhotoGestureOwner.Pinch || owner == PhotoGestureOwner.Info) {
+                                // The last finger after a pinch stays locked
+                                // until all fingers lift: no tap/swipe/pager.
+                                if (owner == PhotoGestureOwner.Pinch) {
+                                    pair = emptyList()
+                                    lastDistance = 0f
+                                    pinchPairEnded = true
                                 }
+                                event.changes.forEach { it.consume() }
+                                continue
                             }
-                            if (downPos == null) downPos = change.position
+                            val change = pressed.singleOrNull() ?: continue
+                            if (change.id != down.id) break
                             val delta = change.positionChange()
-                            val start = downPos ?: change.position
-                            val travelled =
-                                (change.position - start).getDistance()
-                            if (scale.value > ZOOMED_THRESHOLD) {
-                                if (!panning &&
-                                    travelled > viewConfiguration.touchSlop
-                                ) {
-                                    panning = true
-                                }
-                                if (panning) {
-                                    val target = clampOffset(
-                                        offset.value + delta, scale.value,
-                                    )
-                                    snapJob?.cancel()
-                                    snapJob = scope.launch {
-                                        offset.snapTo(target)
+                            val total = change.position - down.position
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
+                            if (owner == PhotoGestureOwner.Pending) {
+                                owner = photoGestureOwner(total.x, total.y, viewConfiguration.touchSlop, scale.floatValue)
+                                when (owner) {
+                                    PhotoGestureOwner.Dismiss -> {
+                                        currentOnGestureLock(true)
+                                        currentOnDismissDrag(total.y)
+                                        change.consume()
+                                        continue
                                     }
-                                    change.consume()
-                                }
-                                // Di bawah slop: jangan consume, ini bisa
-                                // jadi tap/double-tap zoom-out.
-                            } else {
-                                totalDy += delta.y
-                                totalDx += delta.x
-                                if (!decidedVertical &&
-                                    abs(totalDy) >
-                                    viewConfiguration.touchSlop &&
-                                    abs(totalDy) > abs(totalDx) * 1.4f
-                                ) {
-                                    decidedVertical = true
-                                    dismissing = totalDy > 0
-                                    if (!dismissing) currentOnSwipeUp()
-                                }
-                                if (dismissing) {
-                                    if (!dismissStarted) {
-                                        dismissStarted = true
-                                        currentOnDismissDrag(totalDy)
-                                    } else {
-                                        currentOnDismissDrag(delta.y)
+                                    PhotoGestureOwner.Info -> {
+                                        currentOnGestureLock(true)
+                                        currentOnSwipeUp()
+                                        change.consume()
+                                        continue
                                     }
-                                    change.consume()
+                                    PhotoGestureOwner.Pan -> currentOnGestureLock(true)
+                                    else -> Unit
                                 }
                             }
+                            when (owner) {
+                                PhotoGestureOwner.Pan -> {
+                                    offset.value = clampOffset(offset.value + delta, scale.floatValue)
+                                    change.consume()
+                                }
+                                PhotoGestureOwner.Dismiss -> {
+                                    currentOnDismissDrag(delta.y)
+                                    change.consume()
+                                }
+                                PhotoGestureOwner.Pending -> {
+                                    val final = awaitPointerEvent(PointerEventPass.Final)
+                                    if (final.changes.any { it.isConsumed && it.previousPressed && it.pressed }) {
+                                        owner = PhotoGestureOwner.Pager
+                                    }
+                                }
+                                else -> Unit
+                            }
                         }
+                        when (owner) {
+                            PhotoGestureOwner.Dismiss -> if (released && currentIsCurrent)
+                                currentOnDismissRelease(velocityTracker.calculateVelocity().y)
+                            else currentOnDismissCancel()
+                            PhotoGestureOwner.Pinch -> {
+                                val closed = shouldDismissPinch(scale.floatValue, pinchEligible && currentIsCurrent, released) &&
+                                    currentOnPinchDismiss()
+                                if (!closed && scale.floatValue < ZOOM_SNAP_BACK_THRESHOLD) snapBackToFit()
+                            }
+                            PhotoGestureOwner.Pan -> if (released && currentIsCurrent && zoomMotion == MotionMode.Penuh) {
+                                val velocity = velocityTracker.calculateVelocity()
+                                if (hypot(velocity.x, velocity.y) > 240.dp.toPx())
+                                    animateTransform(scale.floatValue, clampOffset(
+                                        offset.value + Offset(velocity.x * .16f, velocity.y * .16f), scale.floatValue))
+                            }
+                            PhotoGestureOwner.Pending -> {
+                                if (scale.floatValue > 1f && scale.floatValue < ZOOM_SNAP_BACK_THRESHOLD)
+                                    snapBackToFit()
+                            }
+                            else -> Unit
+                        }
+                    } finally {
+                        if (!released && owner == PhotoGestureOwner.Dismiss) currentOnDismissCancel()
+                        if (!released && owner == PhotoGestureOwner.Pinch && scale.floatValue < 1f) snapBackToFit()
+                        currentOnGestureLock(false)
                     }
                 }
             },
@@ -1847,9 +1817,12 @@ private fun VideoPage(
                             if (originalBrightness == null) {
                                 originalBrightness = attrs.screenBrightness
                             }
-                            val current = if (attrs.screenBrightness < 0) 0.5f
-                            else attrs.screenBrightness
-                            val next = (current - dragAmount / 900f)
+                            val current = if (attrs.screenBrightness < 0) {
+                                android.provider.Settings.System.getInt(
+                                    context.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, 128,
+                                ).coerceIn(0, 255) / 255f
+                            } else attrs.screenBrightness
+                            val next = (current - dragAmount / size.height.coerceAtLeast(1).toFloat())
                                 .coerceIn(0.02f, 1f)
                             attrs.screenBrightness = next
                             window.attributes = attrs
@@ -1860,7 +1833,7 @@ private fun VideoPage(
                         val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
                         // Akumulasi: dragAmount per event kecil, dulu
                         // (-drag/60).toInt() hampir selalu 0.
-                        volumeRemainder += -dragAmount / 60f
+                        volumeRemainder += -dragAmount * max / size.height.coerceAtLeast(1).toFloat()
                         val step = volumeRemainder.toInt()
                         if (step != 0) {
                             volumeRemainder -= step
@@ -1879,12 +1852,22 @@ private fun VideoPage(
                     val volume = down.position.x >= size.width - edge
                     if (!currentIsCurrent || !(brightness && currentSettings.gestureBrightness ||
                             volume && currentSettings.gestureVolume)) return@awaitEachGesture
-                    val drag = awaitVerticalTouchSlopOrCancellation(down.id) { change, over ->
-                        adjust(brightness, over)
-                        change.consume()
-                    } ?: return@awaitEachGesture
-                    verticalDrag(drag.id) { change ->
-                        adjust(brightness, change.positionChange().y)
+                    volumeRemainder = 0f
+                    var verticalOwned = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!currentIsCurrent || !change.pressed || change.isConsumed ||
+                            event.changes.any { it.id != down.id && it.pressed }) break
+                        if (!verticalOwned) {
+                            val delta = change.position - down.position
+                            if (delta.getDistance() <= viewConfiguration.touchSlop) continue
+                            // A horizontal or diagonal swipe remains the pager's.
+                            if (kotlin.math.abs(delta.y) <= kotlin.math.abs(delta.x) * 1.4f) break
+                            verticalOwned = true
+                            val over = delta.y - kotlin.math.sign(delta.y) * viewConfiguration.touchSlop
+                            adjust(brightness, over)
+                        } else adjust(brightness, change.positionChange().y)
                         change.consume()
                     }
                 }

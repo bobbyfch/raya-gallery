@@ -112,7 +112,10 @@ import com.limaraya.raya.ui.components.AlbumCoverStatusBadge
 import com.limaraya.raya.ui.components.AlbumGridCaption
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.feature.viewer.canComparePhotos
 import com.limaraya.raya.data.SelectionActionId
+import com.limaraya.raya.data.selectionMembership
+import com.limaraya.raya.ui.components.favoriteSelectionActions
 import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.SelectionAction
 import com.limaraya.raya.ui.components.SelectionBarState
@@ -574,15 +577,29 @@ private fun AlbumCell(
             }
             if (reorder != null && allowedTargets.size > 1) {
                 Box(Modifier.align(Alignment.TopEnd).size(48.dp).pointerInput(id) {
-                    detectDragGestures(
-                        onDragStart = { point -> latestReorder?.begin?.invoke(id, point) },
-                        onDragEnd = { latestReorder?.let { it.end(id, it.ids, true) } },
-                        onDragCancel = { latestReorder?.let { it.end(id, it.ids, false) } },
-                        onDrag = { change, delta ->
-                            change.consume()
-                            latestReorder?.drag?.invoke(delta, id, latestTargets)
-                        },
-                    )
+                    var active = false
+                    try {
+                        detectDragGestures(
+                            onDragStart = { point ->
+                                active = true
+                                latestReorder?.begin?.invoke(id, point)
+                            },
+                            onDragEnd = {
+                                active = false
+                                latestReorder?.let { it.end(id, it.ids, true) }
+                            },
+                            onDragCancel = {
+                                active = false
+                                latestReorder?.let { it.end(id, it.ids, false) }
+                            },
+                            onDrag = { change, delta ->
+                                change.consume()
+                                latestReorder?.drag?.invoke(delta, id, latestTargets)
+                            },
+                        )
+                    } finally {
+                        if (active) latestReorder?.let { it.end(id, it.ids, false) }
+                    }
                 }, contentAlignment = Alignment.Center) {
                     Surface(shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -638,6 +655,8 @@ fun AlbumDetailScreen(
     onSlideshow: (List<MediaItem>) -> Unit = {},
     onCollage: (List<MediaItem>) -> Unit = {},
     onTransfer: (List<MediaItem>) -> Unit = {},
+    onMetadataCopies: ((List<MediaItem>) -> Unit)? = null,
+    onCompare: ((List<MediaItem>) -> Unit)? = null,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -773,15 +792,16 @@ fun AlbumDetailScreen(
                                 SelectionActionId.Bagikan, R.drawable.ic_raya_share_network_regular,
                                 t("Share", "Bagikan"),
                             ) { selectedNow().takeIf { it.isNotEmpty() }?.let { shareItems = PresentationSnapshot(presentation, it) } },
-                            SelectionAction(
-                                SelectionActionId.Favorit,
-                                R.drawable.ic_raya_heart_fill, t("Favorites", "Favorit"),
-                            ) {
-                                selectedNow().takeIf { it.isNotEmpty() }?.let {
-                                    vm.setFavoritesFor(it, favorite = true)
-                                    vm.clearSelection()
-                                }
-                            },
+                        ) + favoriteSelectionActions(
+                            selectionMembership(selectedItems.mapTo(HashSet(), MediaItem::key), prefs.favorites),
+                        ) { favorite ->
+                            val current = selectedNow()
+                            if (current.isNotEmpty() && current.mapTo(HashSet(), MediaItem::key) ==
+                                selectedItems.mapTo(HashSet(), MediaItem::key)) {
+                                vm.setFavoritesFor(current, favorite)
+                                vm.clearSelection()
+                            }
+                        } + listOf(
                             SelectionAction(
                                 SelectionActionId.Arsip, R.drawable.ic_archive,
                                 t("Archive", "Arsip"),
@@ -830,7 +850,21 @@ fun AlbumDetailScreen(
                                     vm.clearSelection()
                                 }
                             },
-                        ),
+                        ).filter { it.id != SelectionActionId.Kolase || selectedItems.any { item -> !item.isVideo } } +
+                            listOfNotNull(
+                                onMetadataCopies?.takeIf { selectedItems.any { !it.isVideo && !it.isGif } }?.let { callback ->
+                                    SelectionAction(SelectionActionId.BersihkanMetadata, R.drawable.ic_shield,
+                                        t("Remove metadata", "Bersihkan metadata")) {
+                                        selectedNow().takeIf { it.any { item -> !item.isVideo && !item.isGif } }?.let(callback)
+                                    }
+                                },
+                                onCompare?.takeIf { canComparePhotos(selectedItems) }?.let { callback ->
+                                    SelectionAction(SelectionActionId.Bandingkan, R.drawable.ic_photo_album,
+                                        t("Compare photos", "Bandingkan foto")) {
+                                        selectedNow().takeIf(::canComparePhotos)?.let(callback)
+                                    }
+                                },
+                            ),
                     )
                 },
                 hapticsEnabled = prefs.settings.haptics,
@@ -937,6 +971,8 @@ fun TrashScreen(
                 onDragSelect = { anchor, current, isStart, forceAdd ->
                     vm.dragSelect(trashed, anchor, current, isStart, forceAdd)
                 },
+                returnKey = vm.pendingReturnKey,
+                onReturnConsumed = { vm.pendingReturnKey = null },
                 contentPadding = PaddingValues(
                     start = 2.dp, end = 2.dp, top = 2.dp,
                     bottom = if (selected.isNotEmpty()) 104.dp else 24.dp,

@@ -110,7 +110,21 @@ fun bottomBarMode(selectionCount: Int, surfaceHasSelection: Boolean): BottomBarM
 /** Aksi seleksi yang dikenal bar; urutan = prioritas tampil. */
 enum class SelectionActionId {
     Bagikan, Favorit, Arsip, Pulihkan, Hapus, HapusPermanen,
-    PilihSemua, Slideshow, Kolase, BatalPilih, Bandingkan, PindahSalin, BersihkanMetadata, Tags, BatchFileEdit,
+    PilihSemua, Slideshow, Kolase, BatalPilih, Bandingkan, PindahSalin, BersihkanMetadata, Tags, BatchFileEdit, LepasFavorit,
+}
+
+
+/** Selection commands are explicit and idempotent, never per-item toggles. */
+internal enum class SelectionMembership { Empty, None, Some, All }
+
+internal fun selectionMembership(keys: Set<String>, membership: Set<String>): SelectionMembership {
+    if (keys.isEmpty()) return SelectionMembership.Empty
+    val included = keys.count(membership::contains)
+    return when (included) {
+        0 -> SelectionMembership.None
+        keys.size -> SelectionMembership.All
+        else -> SelectionMembership.Some
+    }
 }
 
 /**
@@ -128,7 +142,7 @@ internal fun showSelectionActionLabels(widthDp: Float, fontScale: Float): Boolea
     widthDp >= 336f && fontScale <= 1.15f
 
 internal fun SelectionActionId.isOverflowOnly(): Boolean =
-    this == SelectionActionId.Bandingkan || this == SelectionActionId.PindahSalin || this == SelectionActionId.BersihkanMetadata || this == SelectionActionId.Tags || this == SelectionActionId.BatchFileEdit
+    this == SelectionActionId.LepasFavorit || this == SelectionActionId.Bandingkan || this == SelectionActionId.PindahSalin || this == SelectionActionId.BersihkanMetadata || this == SelectionActionId.Tags || this == SelectionActionId.BatchFileEdit
 
 fun selectionActionLayout(
     available: List<SelectionActionId>,

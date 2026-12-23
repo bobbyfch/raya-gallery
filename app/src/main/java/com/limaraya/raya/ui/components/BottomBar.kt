@@ -122,6 +122,7 @@ data class SelectionAction(
     @DrawableRes val icon: Int,
     val label: String,
     val destructive: Boolean = false,
+    val shortLabel: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -276,6 +277,7 @@ private fun NavRow(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                    if (held.id != down.id) return@awaitEachGesture
                     val slop = viewConfiguration.touchSlop
                     val anchor = held.position
                     var scrubbed = false
@@ -418,7 +420,7 @@ fun SelectionBarContent(
         val (primaryIds, overflowIds) = selectionActionLayout(ids, slots - if (hasOverflow) 1 else 0)
         val moreLabel = t("More", "Lainnya")
         fun displayLabel(action: SelectionAction): String =
-            if (action.label == t("Favorites", "Favorit")) t("Favorite", "Favorit") else action.label
+            action.shortLabel ?: action.label
         val labelStyle = MaterialTheme.typography.labelSmall
         val measurer = rememberTextMeasurer()
         val labelWidth = with(LocalDensity.current) { 50.dp.roundToPx() }
@@ -661,7 +663,7 @@ fun RouteSelectionBar(
         androidx.compose.runtime.LaunchedEffect(state) {
             if (state != null) lastState = state
         }
-        val shown = lastState
+        val shown = state ?: lastState
         if (shown != null) {
             DockedActionBar(height = bottomChromeHeight(false, true, effectiveChromeFontScale())) {
                 SelectionBarContent(

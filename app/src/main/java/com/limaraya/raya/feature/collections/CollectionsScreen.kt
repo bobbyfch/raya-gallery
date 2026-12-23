@@ -4,6 +4,10 @@ import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.PresentationSnapshot
 import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
 import androidx.compose.foundation.selection.toggleable
+import com.limaraya.raya.data.selectionMembership
+import com.limaraya.raya.ui.components.favoriteSelectionActions
+import com.limaraya.raya.ui.components.ShareSheet
+import com.limaraya.raya.feature.viewer.canComparePhotos
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -116,6 +120,8 @@ fun CollectionsScreen(
     visibleLibraryItems: List<MediaItem>,
     partialMediaAccess: Boolean,
     onOpenSlideshow: (List<MediaItem>) -> Unit,
+    onOpenCollage: ((List<MediaItem>) -> Unit)? = null,
+    onCompare: ((List<MediaItem>) -> Unit)? = null,
     onOpenSettings: () -> Unit,
     onOpenVault: () -> Unit,
     onOpenFavorites: () -> Unit,
@@ -174,6 +180,7 @@ fun CollectionsScreen(
     var deleting by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<String>()) }
+    var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
     var tagItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var fileEditItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -489,6 +496,13 @@ fun CollectionsScreen(
                         if (contents != null) selected = selected.intersect(visibleKeys)
                     }
                     val currentVisibleSelected = remember(selected, visibleKeys) { selected.intersect(visibleKeys) }
+                    val selectedMedia = remember(gridItems, currentVisibleSelected) {
+                        gridItems.filter { it.key in currentVisibleSelected }
+                    }
+                    fun currentSelection(): List<MediaItem> =
+                        selectedMedia.takeIf {
+                            !busy && liveLibraryMatches() && selected == currentVisibleSelected
+                        }.orEmpty()
                     val title = when {
                         currentVisibleSelected.isNotEmpty() -> t("${currentVisibleSelected.size} selected", "${currentVisibleSelected.size} dipilih")
                         openedFolder != null -> openedFolder.relativePath.substringAfterLast('/')
@@ -503,6 +517,65 @@ fun CollectionsScreen(
                                         RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Selected media actions", "Aksi foto terpilih"))
                                     }
                                     RayaDropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                                        favoriteSelectionActions(
+                                            selectionMembership(currentVisibleSelected, prefs.favorites),
+                                        ) { favorite ->
+                                            val batch = currentSelection()
+                                            if (batch.isNotEmpty()) { vm.setFavoritesFor(batch, favorite); selected = emptySet() }
+                                        }.forEach { action ->
+                                            RayaDropdownMenuItem(
+                                                text = { Text(action.label) },
+                                                leadingIcon = { RayaIcon(action.icon, null) },
+                                                onClick = { more = false; action.onClick() },
+                                            )
+                                        }
+                                        RayaDropdownMenuItem(
+                                            text = { Text(t("Share", "Bagikan")) },
+                                            leadingIcon = { RayaIcon(R.drawable.ic_raya_share_network_regular, null) },
+                                            onClick = { more = false; currentSelection().takeIf { it.isNotEmpty() }?.let { shareItems = PresentationSnapshot(libraryRevision, it) } },
+                                        )
+                                        RayaDropdownMenuItem(
+                                            text = { Text(t("Archive", "Arsip")) },
+                                            leadingIcon = { RayaIcon(R.drawable.ic_archive, null) },
+                                            onClick = {
+                                                more = false
+                                                currentSelection().takeIf { it.isNotEmpty() }?.let {
+                                                    vm.setArchivedFor(it, archived = true)
+                                                    selected = emptySet()
+                                                }
+                                            },
+                                        )
+                                        RayaDropdownMenuItem(
+                                            text = { Text(t("Select all visible", "Pilih semua yang tampil")) },
+                                            leadingIcon = { RayaIcon(R.drawable.ic_done_all, null) },
+                                            onClick = { more = false; if (liveLibraryMatches()) selected = visibleKeys },
+                                        )
+                                        RayaDropdownMenuItem(
+                                            text = { Text(t("Slideshow", "Slideshow")) },
+                                            leadingIcon = { RayaIcon(R.drawable.ic_slideshow, null) },
+                                            onClick = {
+                                                more = false
+                                                currentSelection().takeIf { it.isNotEmpty() }?.let { selected = emptySet(); onOpenSlideshow(it) }
+                                            },
+                                        )
+                                        if (onOpenCollage != null && selectedMedia.any { !it.isVideo }) {
+                                            RayaDropdownMenuItem(
+                                                text = { Text(t("Collage", "Kolase")) },
+                                                leadingIcon = { RayaIcon(R.drawable.ic_dashboard, null) },
+                                                onClick = {
+                                                    more = false
+                                                    currentSelection().filterNot(MediaItem::isVideo).takeIf { it.isNotEmpty() }
+                                                        ?.let { selected = emptySet(); onOpenCollage(it) }
+                                                },
+                                            )
+                                        }
+                                        if (onCompare != null && canComparePhotos(selectedMedia)) {
+                                            RayaDropdownMenuItem(
+                                                text = { Text(t("Compare photos", "Bandingkan foto")) },
+                                                leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
+                                                onClick = { more = false; currentSelection().takeIf(::canComparePhotos)?.let(onCompare) },
+                                            )
+                                        }
                                         RayaDropdownMenuItem(
                                             text = { Text(t("Move or save", "Pindah atau simpan")) },
                                             leadingIcon = { RayaIcon(R.drawable.ic_native_move, null) },
@@ -631,6 +704,13 @@ fun CollectionsScreen(
             }
         }
         SnackbarHost(snack, modifier = Modifier.align(Alignment.BottomCenter))
+    }
+    // Sharing collection members is read-only and closes when their library
+    // revision changes, rather than retaining a newly hidden/removed item.
+    LaunchedEffect(libraryRevision) { shareItems = null }
+    shareItems?.currentFor(libraryRevision)?.let { batch ->
+        ShareSheet(items = batch, defaultMode = prefs.shareMode, settings = prefs.settings,
+            onDismiss = { shareItems = null }, onShared = { selected = emptySet() })
     }
     fileEditItems?.let { batch ->
         BatchFileEditDialog(vm, batch, onDismiss = { fileEditItems = null }, onApplied = { fileEditItems = null; selected = emptySet() })

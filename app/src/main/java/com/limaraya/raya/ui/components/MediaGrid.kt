@@ -11,6 +11,10 @@ import com.limaraya.raya.data.monthLabel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.compositionLocalOf
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -100,6 +104,7 @@ import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.adaptiveGridColumns
 import kotlinx.coroutines.ensureActive
 import com.limaraya.raya.data.pinchTargetColumns
+import com.limaraya.raya.data.samePinchPair
 import com.limaraya.raya.data.scrubFractionAfterDrag
 import com.limaraya.raya.data.scrubTargetIndex
 import kotlinx.coroutines.channels.Channel
@@ -113,6 +118,10 @@ import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalSharedTransitionApi::class)
+internal val LocalGalleryMorphScope = compositionLocalOf<SharedTransitionScope?> { null }
+internal val LocalGalleryMorphKey = compositionLocalOf<String?> { null }
+
 private interface IndexedGridRows {
     fun rowForFlat(index: Int): Int
 }
@@ -122,7 +131,7 @@ private sealed interface GridEntry {
     data class Cell(val item: MediaItem, val flatIndex: Int) : GridEntry
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun MediaGrid(
     items: List<MediaItem>,
@@ -155,6 +164,9 @@ fun MediaGrid(
     emptyContent: @Composable () -> Unit,
 ) {
     if (items.isEmpty()) {
+        LaunchedEffect(returnKey, interactionEnabled) {
+            if (returnKey != null && interactionEnabled) onReturnConsumed()
+        }
         emptyContent()
         return
     }
@@ -248,7 +260,7 @@ fun MediaGrid(
                 gridState.scrollToItem(entryIndex, -(viewportH / 3))
             }
         }
-        if (entryIndex >= 0 && readyGeneration.matchesPresentation(currentReadyGeneration)) {
+        if (readyGeneration.matchesPresentation(currentReadyGeneration)) {
             onReturnConsumed()
         }
     }
@@ -281,6 +293,10 @@ fun MediaGrid(
         GalleryPreviewPolicy.resolve(settings.galleryPerformance, powerSave, cellSizePx)
     }
     val settled = rememberGallerySettled(gridState)
+    // Only the selected still photo is registered with the transition engine.
+    // No shared-element nodes for the thousands of other grid thumbnails.
+    val morphKey = LocalGalleryMorphKey.current.takeIf { LocalMotionMode.current == MotionMode.Penuh }
+    val morphScope = LocalGalleryMorphScope.current
 
     // Callback stabil untuk sel: lambda pemanggil berubah tiap recompose
     // (menangkap daftar item), trampoline ini tidak, sehingga GridCell
@@ -455,6 +471,9 @@ fun MediaGrid(
                         settings = settings,
                         previewPolicy = previewPolicy,
                         settled = settled,
+                        morphScope = morphScope.takeIf { entry.item.key == morphKey && !selectionMode &&
+                            entry.item.id >= 0 && !entry.item.isVideo && !entry.item.isAnimated &&
+                            entry.item.rawFormat == null && !entry.item.needsExternalDecoder },
                         allowBackgroundWork = activeRoute && !powerSave && settings.galleryPerformance != GalleryPerformanceMode.BatterySaver,
                         gridState = gridState,
                         onOpen = stableOnOpen,
@@ -496,7 +515,7 @@ fun MediaGrid(
 private val idleBadgeScans = Semaphore(2)
 private val powerSaveBadgeScans = Semaphore(1)
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 private fun GridCell(
     modifier: Modifier,
@@ -513,6 +532,7 @@ private fun GridCell(
     previewPolicy: GalleryPreviewPolicy,
     settled: Boolean,
     allowBackgroundWork: Boolean,
+    morphScope: SharedTransitionScope?,
     gridState: LazyGridState,
     onOpen: (MediaItem) -> Unit,
     onToggleSelect: (MediaItem) -> Unit,
@@ -576,9 +596,22 @@ private fun GridCell(
             }
             idle
         } else false
+        val morphModifier = if (morphScope != null) {
+            val animatedScope = LocalNavAnimatedContentScope.current
+            with(morphScope) {
+                Modifier.sharedBounds(
+                    rememberSharedContentState(key = "media-${item.key}"),
+                    animatedVisibilityScope = animatedScope,
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(180)),
+                    resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
+                    boundsTransform = { _, _ -> tween(220) },
+                )
+            }
+        } else Modifier
         MediaThumb(
             item = item,
-            modifier = Modifier
+            modifier = morphModifier
                 .fillMaxSize()
                 // Immediate selected state, with a layer only for selected
                 // cells. No Animatable allocated for every thumbnail.
@@ -732,26 +765,42 @@ internal fun rememberGridGestureModifier(
                 var pinchColumns = currentColumns
                 var pinchLastSent = currentColumns
                 var pinchUntilAllUp = false
+                var pinchFirst = 0L
+                var pinchSecond = 0L
+                var pinchValid = true
+                var scrollWon = false
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val pressed = event.changes.filter { it.pressed }
                     if (pressed.size >= 2) {
-                        val distance = (pressed[0].position - pressed[1].position).getDistance()
-                        val initialDistance = pinchDistance
-                        if (initialDistance == null) {
+                        val first = pressed[0].id.value
+                        val second = pressed[1].id.value
+                        if (!pinchUntilAllUp) {
                             currentOnDragEdge?.invoke(null)
-                            pinchDistance = distance
+                            pinchUntilAllUp = true
+                            dragging = false
+                            pinchFirst = first
+                            pinchSecond = second
+                            pinchValid = pressed.size == 2
                             pinchColumns = currentColumns
                             pinchLastSent = currentColumns
-                            pinchUntilAllUp = true
-                        } else if (initialDistance > 0f) {
-                            val target = pinchTargetColumns(
-                                pinchColumns, distance / initialDistance, minColumns, maxColumns,
-                            )
-                            if (target != pinchLastSent) {
-                                pinchLastSent = target
-                                currentOnColumnsChange(target)
-                                currentOnPinchStep()
+                        } else if (pressed.size != 2 || !samePinchPair(pinchFirst, pinchSecond, first, second)) {
+                            // A third/replacement finger must not jump the grid density.
+                            pinchValid = false
+                        }
+                        if (pinchValid) {
+                            val distance = (pressed[0].position - pressed[1].position).getDistance()
+                            val initialDistance = pinchDistance
+                            if (initialDistance == null) pinchDistance = distance
+                            else if (initialDistance > 0f) {
+                                val target = pinchTargetColumns(
+                                    pinchColumns, distance / initialDistance, minColumns, maxColumns,
+                                )
+                                if (target != pinchLastSent) {
+                                    pinchLastSent = target
+                                    currentOnColumnsChange(target)
+                                    currentOnPinchStep()
+                                }
                             }
                         }
                         pressed.forEach { it.consume() }
@@ -766,11 +815,16 @@ internal fun rememberGridGestureModifier(
                         dragging = false
                         pinchDistance = null
                         pinchUntilAllUp = false
+                        pinchValid = true
+                        scrollWon = false
                         hold?.begin(null)
                         continue
                     }
                     val change = pressed.single()
                     if (pinchUntilAllUp) {
+                        // Keep ownership until every finger lifts; a new pair
+                        // during the remaining contact cannot restart zoom.
+                        pinchValid = false
                         change.consume()
                         continue
                     }
@@ -781,16 +835,24 @@ internal fun rememberGridGestureModifier(
                         anchor = currentFlatIndexAt?.invoke(start)
                         startingKey = currentKeyAt?.invoke(start)
                         dragging = false
+                        scrollWon = false
                         hold?.begin(startingKey)
                         continue
                     }
                     val from = anchor ?: continue
                     val armed = hold != null && hold.key != null && hold.key == startingKey
-                    if (!armed ||
-                        !dragging && (change.position - start).getDistance() <=
-                            viewConfiguration.touchSlop
-                    ) continue
-
+                    val movedBeyondSlop = (change.position - start).getDistance() > viewConfiguration.touchSlop
+                    if (scrollWon) continue
+                    if (!armed) {
+                        if (movedBeyondSlop) {
+                            // A normal scroll/pull-to-refresh owns this contact.
+                            // A later hold callback cannot convert it to marking.
+                            scrollWon = true
+                            hold?.begin(null)
+                        }
+                        continue
+                    }
+                    if (!dragging && !movedBeyondSlop) continue
                     change.consume()
                     val activeHold = hold ?: continue
                     val forceAdd = activeHold.forceAdd

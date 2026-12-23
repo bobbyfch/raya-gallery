@@ -715,23 +715,35 @@ private fun CollagePreview(
         gap = gap,
         modifier = Modifier.widthIn(max = maxWidth).fillMaxWidth().aspectRatio(ratio.aspect)
             .background(background)
-            .pointerInput(layout.id, photos, gap, saving) {
+            .pointerInput(layout.id, photos, ratio, gap, saving) {
                 if (saving) return@pointerInput
-                val regions = collagePixelCells(layout, size.width.coerceAtLeast(1), size.height.coerceAtLeast(1), gap)
+                // Geometry belongs to this drag, not to the lifetime of the
+                // pointer modifier (which survives window and layout resizing).
+                var dragSize = size
+                var regions = collagePixelCells(layout, dragSize.width.coerceAtLeast(1), dragSize.height.coerceAtLeast(1), gap)
                 fun hit(point: Offset): Int = regions.indexOfFirst {
                     point.x >= it.left && point.x < it.right && point.y >= it.top && point.y < it.bottom
                 }
                 try {
                     detectDragGesturesAfterLongPress(
-                        onDragStart = { point -> dragFrom = hit(point); dragTarget = dragFrom },
+                        onDragStart = { point ->
+                            dragSize = size
+                            regions = collagePixelCells(layout, dragSize.width.coerceAtLeast(1), dragSize.height.coerceAtLeast(1), gap)
+                            dragFrom = hit(point)
+                            dragTarget = dragFrom
+                        },
                         onDrag = { change, _ ->
-                            if (dragFrom >= 0) {
+                            if (dragSize != size) {
+                                dragFrom = -1
+                                dragTarget = -1
+                            } else if (dragFrom >= 0) {
                                 change.consume()
                                 dragTarget = hit(change.position)
                             }
                         },
                         onDragEnd = {
-                            if (dragFrom >= 0 && dragTarget >= 0) latestSwap(dragFrom, dragTarget)
+                            if (dragSize == size && dragFrom >= 0 && dragTarget >= 0 && dragFrom != dragTarget)
+                                latestSwap(dragFrom, dragTarget)
                             dragFrom = -1
                             dragTarget = -1
                         },

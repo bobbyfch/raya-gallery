@@ -6,6 +6,9 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.limaraya.raya.data.Album
@@ -213,7 +216,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
      * sesudah swipe, thumbnail target di luar viewport sehingga
      * shared-element tidak punya tujuan dan foto hilang di tengah).
      */
-    var viewerCurrentKey: String? = null
+    var viewerCurrentKey: String? by mutableStateOf<String?>(null)
 
     /** Pending collection picks survive a configuration change, without entering the saved-instance bundle. */
     private val _collectionSelection = MutableStateFlow(com.limaraya.raya.data.CollectionSelection())
@@ -223,7 +226,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Kunci item yang grid asal harus tuju saat viewer ditutup. */
-    var pendingReturnKey: String? = null
+    var pendingReturnKey: String? by mutableStateOf<String?>(null)
 
     /** Untuk PiP: video yang sedang diputar di viewer (null bila tidak ada). */
     @Volatile

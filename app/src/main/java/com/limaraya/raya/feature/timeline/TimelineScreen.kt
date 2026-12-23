@@ -103,6 +103,8 @@ import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.data.SelectionActionId
+import com.limaraya.raya.data.selectionMembership
+import com.limaraya.raya.ui.components.favoriteSelectionActions
 import com.limaraya.raya.ui.components.RegisterSelection
 import com.limaraya.raya.ui.components.SelectionAction
 import com.limaraya.raya.ui.components.SelectionBarState
@@ -324,14 +326,18 @@ fun TimelineScreen(
                 prepared?.source === vm.items.value &&
                 scope == TimelineScope.from(vm.prefs.value, vm.filter.value)
         }
-    val selectedCount = remember(visibleItems, selected, interactionsReady) {
-        if (!interactionsReady || selected.isEmpty()) 0 else visibleItems.count { it.key in selected }
+    val selectedMedia = remember(visibleItems, selected, interactionsReady) {
+        if (!interactionsReady || selected.isEmpty()) emptyList() else visibleItems.filter { it.key in selected }
     }
+    val selectedCount = selectedMedia.size
     val latestOnSlideshow by androidx.compose.runtime
         .rememberUpdatedState(onSlideshow)
     val latestOnCollage by androidx.compose.runtime
         .rememberUpdatedState(onCollage)
-    val selectionActions = remember(vm, deleteItems, presentation) {
+    val favoriteMembership = remember(selectedMedia, prefs.favorites) {
+        selectionMembership(selectedMedia.mapTo(HashSet(), MediaItem::key), prefs.favorites)
+    }
+    val selectionActions = remember(vm, deleteItems, presentation, selectedMedia, favoriteMembership) {
         listOf(
             SelectionAction(
                 SelectionActionId.Bagikan, R.drawable.ic_raya_share_network_regular, t("Share", "Bagikan"),
@@ -340,14 +346,14 @@ fun TimelineScreen(
                     shareItems = PresentationSnapshot(presentation, it)
                 }
             },
-            SelectionAction(
-                SelectionActionId.Favorit, R.drawable.ic_raya_heart_fill, t("Favorites", "Favorit"),
-            ) {
-                currentItems()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
-                    vm.setFavoritesFor(it, favorite = true)
-                    vm.clearSelection()
-                }
-            },
+        ) + favoriteSelectionActions(favoriteMembership) { favorite ->
+            val current = currentItems()?.let(vm::selectedItems).orEmpty()
+            if (current.isNotEmpty() && current.mapTo(HashSet(), MediaItem::key) ==
+                selectedMedia.mapTo(HashSet(), MediaItem::key)) {
+                vm.setFavoritesFor(current, favorite)
+                vm.clearSelection()
+            }
+        } + listOf(
             SelectionAction(
                 SelectionActionId.Arsip, R.drawable.ic_archive, t("Archive", "Arsip"),
             ) {
@@ -386,7 +392,7 @@ fun TimelineScreen(
                         vm.clearSelection()
                     }
             },
-        )
+        ).filter { it.id != SelectionActionId.Kolase || selectedMedia.any { item -> !item.isVideo } }
     }
     val stableOnClose = remember(vm) { { vm.clearSelection() } }
     val currentSelection = remember(vm, presentation) {

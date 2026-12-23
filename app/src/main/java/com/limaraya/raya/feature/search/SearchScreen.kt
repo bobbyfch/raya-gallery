@@ -85,6 +85,8 @@ import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.data.SelectionActionId
+import com.limaraya.raya.data.selectionMembership
+import com.limaraya.raya.ui.components.favoriteSelectionActions
 import com.limaraya.raya.ui.components.RegisterSelection
 import com.limaraya.raya.ui.components.SelectionAction
 import com.limaraya.raya.ui.components.SelectionBarState
@@ -259,7 +261,10 @@ fun SearchScreen(
     // Seleksi hasil cari bermorph di bar bawah tunggal Home.
     val latestOnSlideshow by rememberUpdatedState(onSlideshow)
     val latestOnCollage by rememberUpdatedState(onCollage)
-    val selectionActions = remember(vm, context, deleteItems, generation) {
+    val favoriteMembership = remember(selectedInResults, prefs.favorites) {
+        selectionMembership(selectedInResults.mapTo(HashSet(), MediaItem::key), prefs.favorites)
+    }
+    val selectionActions = remember(vm, context, deleteItems, generation, selectedInResults, favoriteMembership) {
         listOf(
             SelectionAction(
                 SelectionActionId.Bagikan, R.drawable.ic_raya_share_network_regular, t("Share", "Bagikan"),
@@ -268,14 +273,14 @@ fun SearchScreen(
                     shareItems = PresentationSnapshot(generation, it)
                 }
             },
-            SelectionAction(
-                SelectionActionId.Favorit, R.drawable.ic_raya_heart_fill, t("Favorites", "Favorit"),
-            ) {
-                currentResults()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
-                    vm.setFavoritesFor(it, favorite = true)
-                    vm.clearSelection()
-                }
-            },
+        ) + favoriteSelectionActions(favoriteMembership) { favorite ->
+            val current = currentResults()?.let(vm::selectedItems).orEmpty()
+            if (current.isNotEmpty() && current.mapTo(HashSet(), MediaItem::key) ==
+                selectedInResults.mapTo(HashSet(), MediaItem::key)) {
+                vm.setFavoritesFor(current, favorite)
+                vm.clearSelection()
+            }
+        } + listOf(
             SelectionAction(
                 SelectionActionId.Arsip, R.drawable.ic_archive, t("Archive", "Arsip"),
             ) {
@@ -314,7 +319,7 @@ fun SearchScreen(
                         vm.clearSelection()
                     }
             },
-        )
+        ).filter { it.id != SelectionActionId.Kolase || selectedInResults.any { item -> !item.isVideo } }
     }
     val stableOnClose = remember(vm) { { vm.clearSelection() } }
     val currentSelection = remember(vm, generation) {

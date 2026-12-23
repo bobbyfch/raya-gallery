@@ -149,4 +149,28 @@ class GestureLogicTest {
         assertEquals(9_999, scrubTargetIndex(1f, 10_000))
         assertEquals(0, scrubTargetIndex(1f, 0))
     }
+    @Test
+    fun photoOwnershipRespectsSlopDominantAxisAndZoom() {
+        assertEquals(PhotoGestureOwner.Pending, photoGestureOwner(3f, 4f, 8f, 1f))
+        assertEquals(PhotoGestureOwner.Pager, photoGestureOwner(30f, 25f, 8f, 1f))
+        assertEquals(PhotoGestureOwner.Dismiss, photoGestureOwner(10f, 40f, 8f, 1f))
+        assertEquals(PhotoGestureOwner.Info, photoGestureOwner(10f, -40f, 8f, 1f))
+        assertEquals(PhotoGestureOwner.Pan, photoGestureOwner(30f, 40f, 8f, 2f))
+    }
+
+    @Test
+    fun pinchDismissRequiresDeliberateNormalRelease() {
+        assertTrue(shouldDismissPinch(.7f, eligible = true, releasedNormally = true))
+        assertEquals(false, shouldDismissPinch(.8f, eligible = true, releasedNormally = true))
+        assertEquals(false, shouldDismissPinch(1f, eligible = true, releasedNormally = true))
+        assertEquals(false, shouldDismissPinch(.6f, eligible = false, releasedNormally = true))
+        assertEquals(false, shouldDismissPinch(.6f, eligible = true, releasedNormally = false))
+        assertEquals(false, shouldDismissPinch(Float.NaN, eligible = true, releasedNormally = true))
+    }
+    @Test fun gridPinchOwnsAStablePointerPair() {
+        assertTrue(samePinchPair(1, 2, 2, 1))
+        assertTrue(samePinchPair(1, 2, 1, 2))
+        assertEquals(false, samePinchPair(1, 2, 1, 3))
+        assertEquals(false, samePinchPair(1, 2, 3, 4))
+    }
 }

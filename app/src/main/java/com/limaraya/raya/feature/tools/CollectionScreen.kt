@@ -18,6 +18,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +35,10 @@ import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.SelectionActionId
+import com.limaraya.raya.data.selectionMembership
+import com.limaraya.raya.data.inVisibleLibrary
+import com.limaraya.raya.feature.viewer.canComparePhotos
+import com.limaraya.raya.ui.components.favoriteSelectionActions
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.CenteredGalleryBar
 import com.limaraya.raya.ui.components.MediaGrid
@@ -58,6 +64,9 @@ fun CollectionScreen(
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
     onSlideshow: (List<MediaItem>) -> Unit,
     onCollage: (List<MediaItem>) -> Unit,
+    onTransfer: ((List<MediaItem>) -> Unit)? = null,
+    onMetadataCopies: ((List<MediaItem>) -> Unit)? = null,
+    onCompare: ((List<MediaItem>) -> Unit)? = null,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -72,7 +81,31 @@ fun CollectionScreen(
         if (complete) vm.clearSelection()
         vm.reload()
     })
-    val selectedItems = remember(items, selected) { vm.selectedItems(items) }
+    val selectedItems = remember(items, selected) { items.filter { it.key in selected } }
+    val selectedKeys = remember(selectedItems) { selectedItems.mapTo(HashSet(), MediaItem::key) }
+    val sourceItems by vm.items.collectAsStateWithLifecycle()
+    val capturedSource = sourceItems
+    val latestItems by rememberUpdatedState(items)
+    val archiveRoute = collectionAction?.id == SelectionActionId.Arsip
+    fun currentSelection(): List<MediaItem> {
+        if (latestItems !== items || vm.items.value !== capturedSource || vm.selected.value != selectedKeys) return emptyList()
+        val currentPrefs = vm.prefs.value
+        return selectedItems.takeIf { batch ->
+            batch.all { item ->
+                if (archiveRoute) !item.trashed && item.key in currentPrefs.archived
+                else item.key in currentPrefs.favorites && inVisibleLibrary(
+                    item.key, item.bucketId, item.trashed, currentPrefs.hiddenBuckets, currentPrefs.archived,
+                )
+            }
+        }.orEmpty()
+    }
+    // Removing membership in this route can hide the selected item without
+    // removing it from MediaStore. Never keep an invisible selection mode.
+    LaunchedEffect(items, selected) {
+        if (latestItems === items && vm.selected.value == selected && selected.isNotEmpty() && selected != selectedKeys) {
+            vm.selectAll(selectedItems)
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         CenteredGalleryBar(
@@ -114,7 +147,7 @@ fun CollectionScreen(
                     favorites = prefs.favorites,
                     settings = prefs.settings,
                     selected = selected,
-                    selectionMode = selected.isNotEmpty(),
+                    selectionMode = selectedItems.isNotEmpty(),
                     onOpen = { item -> onOpenViewer(items, item) },
                     onToggleSelect = vm::toggleSelect,
                     onStartSelection = vm::startSelection,
@@ -123,6 +156,8 @@ fun CollectionScreen(
                     },
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
+                    returnKey = vm.pendingReturnKey,
+                    onReturnConsumed = { vm.pendingReturnKey = null },
                     contentPadding = PaddingValues(
                         start = 2.dp, end = 2.dp, top = 2.dp,
                         bottom = if (selected.isNotEmpty()) 110.dp else 24.dp,
@@ -143,45 +178,86 @@ fun CollectionScreen(
                     SelectionBarState(
                         count = selectedItems.size,
                         onClose = vm::clearSelection,
-                        actions = listOfNotNull(
+                        currentItems = ::currentSelection,
+                        actions = (listOf(
                             SelectionAction(
                                 SelectionActionId.Bagikan, R.drawable.ic_raya_share_network_regular,
                                 t("Share", "Bagikan"),
-                            ) { shareItems = selectedItems },
-                            collectionAction,
+                            ) { currentSelection().takeIf { it.isNotEmpty() }?.let { shareItems = it } },
+                        ) + favoriteSelectionActions(
+                            selectionMembership(selectedKeys, prefs.favorites),
+                        ) { favorite ->
+                            currentSelection().takeIf { it.isNotEmpty() }?.let {
+                                vm.setFavoritesFor(it, favorite)
+                                vm.clearSelection()
+                            }
+                        } + listOf(
+                            SelectionAction(
+                                SelectionActionId.Arsip, R.drawable.ic_archive,
+                                if (archiveRoute) t("Unarchive", "Keluarkan dari arsip") else t("Archive", "Arsip"),
+                            ) {
+                                currentSelection().takeIf { it.isNotEmpty() }?.let {
+                                    vm.setArchivedFor(it, archived = !archiveRoute)
+                                    vm.clearSelection()
+                                }
+                            },
                             SelectionAction(
                                 SelectionActionId.Tags, R.drawable.ic_raya_pencil_simple_light,
                                 t("Add tags", "Tambah tag"),
-                            ) { selectedItems.takeIf { it.isNotEmpty() }?.let { tagItems = it } },
+                            ) { currentSelection().takeIf { it.isNotEmpty() }?.let { tagItems = it } },
                             SelectionAction(
                                 SelectionActionId.BatchFileEdit, R.drawable.ic_native_edit,
                                 t("Batch file edits", "Edit file sekaligus"),
-                            ) { selectedItems.takeIf { it.isNotEmpty() }?.let { fileEditItems = it } },
+                            ) { currentSelection().takeIf { it.isNotEmpty() }?.let { fileEditItems = it } },
                             SelectionAction(
                                 SelectionActionId.Hapus, R.drawable.ic_raya_trash_regular,
                                 t("Delete", "Hapus"), destructive = true,
                             ) {
-                                deleteItems(selectedItems)
+                                currentSelection().takeIf { it.isNotEmpty() }?.let(deleteItems)
                             },
                             SelectionAction(
                                 SelectionActionId.PilihSemua,
                                 R.drawable.ic_done_all, t("Select all", "Pilih semua"),
-                            ) { vm.selectAll(items) },
+                            ) {
+                                if (latestItems === items && vm.items.value === capturedSource)
+                                    vm.selectAll(items)
+                            },
                             SelectionAction(
                                 SelectionActionId.Slideshow,
                                 R.drawable.ic_slideshow, t("Slideshow", "Slideshow"),
                             ) {
-                                onSlideshow(selectedItems)
-                                vm.clearSelection()
+                                currentSelection().takeIf { it.isNotEmpty() }?.let {
+                                    onSlideshow(it)
+                                    vm.clearSelection()
+                                }
                             },
                             SelectionAction(
                                 SelectionActionId.Kolase,
                                 R.drawable.ic_dashboard, t("Collage", "Kolase"),
                             ) {
-                                onCollage(selectedItems.filter { !it.isVideo })
-                                vm.clearSelection()
+                                currentSelection().filterNot(MediaItem::isVideo).takeIf { it.isNotEmpty() }?.let {
+                                    onCollage(it)
+                                    vm.clearSelection()
+                                }
                             },
-                        ),
+                        )).filter { it.id != SelectionActionId.Kolase || selectedItems.any { item -> !item.isVideo } } +
+                            listOfNotNull(
+                                onTransfer?.let { callback -> SelectionAction(SelectionActionId.PindahSalin,
+                                    R.drawable.ic_native_move, t("Move or save", "Pindah atau simpan")) {
+                                    currentSelection().takeIf { it.isNotEmpty() }?.let(callback)
+                                } },
+                                onMetadataCopies?.takeIf { selectedItems.any { !it.isVideo && !it.isGif } }?.let { callback ->
+                                    SelectionAction(SelectionActionId.BersihkanMetadata, R.drawable.ic_shield,
+                                        t("Remove metadata", "Bersihkan metadata")) {
+                                        currentSelection().takeIf { it.any { item -> !item.isVideo && !item.isGif } }?.let(callback)
+                                    }
+                                },
+                                onCompare?.takeIf { canComparePhotos(selectedItems) }?.let { callback ->
+                                    SelectionAction(SelectionActionId.Bandingkan, R.drawable.ic_photo_album, t("Compare photos", "Bandingkan foto")) {
+                                        currentSelection().takeIf(::canComparePhotos)?.let(callback)
+                                    }
+                                },
+                            ),
                     )
                 },
                 hapticsEnabled = prefs.settings.haptics,

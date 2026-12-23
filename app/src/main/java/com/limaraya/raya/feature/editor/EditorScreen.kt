@@ -559,6 +559,11 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                             cropMode = tab == EditorTab.Crop && focus == null && !(comparing || holdingOriginal || state.fitRatio != null || state.perspective),
                             onCropChange = { preview(state.copy(crop = it)) },
                             onCropCommit = { commit(state.copy(crop = it)) },
+                            onCropCancel = { initial, previewed ->
+                                // Roll back only the preview this gesture
+                                // still owns, not a later reset/new crop.
+                                if (state.crop == previewed) preview(state.copy(crop = initial))
+                            },
                             onCompare = { holdingOriginal = it },
                             onNeutralSample = if (pickingWhiteBalance && !(comparing || holdingOriginal)) { pixels ->
                                 val base = state.adj.copy(warmth = 0f, tint = 0f)
@@ -1144,6 +1149,7 @@ private fun EditorPreview(
     cropMode: Boolean,
     onCropChange: (NormalizedCrop) -> Unit,
     onCropCommit: (NormalizedCrop) -> Unit,
+    onCropCancel: (NormalizedCrop, NormalizedCrop) -> Unit,
     onCompare: (Boolean) -> Unit,
     onNeutralSample: ((IntArray) -> Unit)? = null,
 ) {
@@ -1185,6 +1191,7 @@ private fun EditorPreview(
     val currentFlip by rememberUpdatedState(state.flipped)
     val currentOnCropChange by rememberUpdatedState(onCropChange)
     val currentOnCropCommit by rememberUpdatedState(onCropCommit)
+    val currentOnCropCancel by rememberUpdatedState(onCropCancel)
     val currentOnCompare by rememberUpdatedState(onCompare)
     val currentSample by rememberUpdatedState(onNeutralSample)
     val sampleEnabled = onNeutralSample != null
@@ -1213,43 +1220,54 @@ private fun EditorPreview(
                         var crop = currentCrop
                         val initialCrop = crop
                         var changed = false
-                        var canceled = false
-                        do {
-                            val event = awaitPointerEvent()
-                            if (event.changes.any { it.isConsumed }) {
-                                canceled = true
-                                break
-                            }
-                            val pan = event.calculatePan()
-                            val zoom = event.calculateZoom().takeIf { it > 0f } ?: 1f
-                            if ((pan != Offset.Zero || zoom != 1f) && size.width > 0 && size.height > 0) {
-                                val lower = max(0.04f / crop.width, 0.04f / crop.height).coerceAtMost(1f)
-                                val upper = min(1f / crop.width, 1f / crop.height).coerceAtLeast(lower)
-                                val scale = (1f / zoom).coerceIn(lower, upper)
-                                val newW = crop.width * scale
-                                val newH = crop.height * scale
-                                val px = pan.x / size.width
-                                val py = pan.y / size.height
-                                val (dx, dy) = when (currentRotation) {
-                                    1 -> py to -px
-                                    2 -> -px to -py
-                                    3 -> -py to px
-                                    else -> px to py
+                        var completed = false
+                        try {
+                            do {
+                                val event = awaitPointerEvent()
+                                if (event.changes.any { it.isConsumed }) {
+                                    break
                                 }
-                                val cx = (crop.left + crop.right) / 2f -
-                                    dx * (if (currentFlip) -1f else 1f) * crop.width
-                                val cy = (crop.top + crop.bottom) / 2f - dy * crop.height
-                                crop = clampCrop(
-                                    NormalizedCrop(cx - newW / 2f, cy - newH / 2f, cx + newW / 2f, cy + newH / 2f),
-                                    minSize = 0.01f,
-                                )
-                                changed = changed || crop != initialCrop
-                                currentOnCropChange(crop)
-                                event.changes.forEach { it.consume() }
-                            }
-                        } while (event.changes.any { it.pressed })
-                        if (changed && !canceled) currentOnCropCommit(crop)
-                        else if (changed) currentOnCropChange(initialCrop)
+                                val pan = event.calculatePan()
+                                val zoom = event.calculateZoom().takeIf { it > 0f } ?: 1f
+                                if ((pan != Offset.Zero || zoom != 1f) && size.width > 0 && size.height > 0) {
+                                    val lower = max(0.04f / crop.width, 0.04f / crop.height).coerceAtMost(1f)
+                                    val upper = min(1f / crop.width, 1f / crop.height).coerceAtLeast(lower)
+                                    val scale = (1f / zoom).coerceIn(lower, upper)
+                                    val newW = crop.width * scale
+                                    val newH = crop.height * scale
+                                    val px = pan.x / size.width
+                                    val py = pan.y / size.height
+                                    val (dx, dy) = when (currentRotation) {
+                                        1 -> py to -px
+                                        2 -> -px to -py
+                                        3 -> -py to px
+                                        else -> px to py
+                                    }
+                                    val cx = (crop.left + crop.right) / 2f -
+                                        dx * (if (currentFlip) -1f else 1f) * crop.width
+                                    val cy = (crop.top + crop.bottom) / 2f - dy * crop.height
+                                    crop = clampCrop(
+                                        NormalizedCrop(cx - newW / 2f, cy - newH / 2f, cx + newW / 2f, cy + newH / 2f),
+                                        minSize = 0.01f,
+                                    )
+                                    changed = changed || crop != initialCrop
+                                    currentOnCropChange(crop)
+                                    event.changes.forEach { it.consume() }
+                                }
+                                if (event.changes.none { it.pressed }) {
+                                    if (changed) currentOnCropCommit(crop)
+                                    completed = true
+                                    break
+                                }
+                            } while (true)
+                        } finally {
+                            // Compose can cancel the coroutine itself (e.g.
+                            // resizing or predictive back), not only deliver
+                            // a consumed pointer event. Undo only this
+                            // gesture's preview if it is still current.
+                            if (!completed && changed)
+                                currentOnCropCancel(initialCrop, crop)
+                        }
                     }
                 } else {
                     detectTapGestures(
@@ -1908,8 +1926,9 @@ private fun PointCurvePanel(
         .semantics { contentDescription = t("Tone curve; use point controls below", "Kurva nada; kontrol titik ada di bawah") }
         .pointerInput(channel) {
             awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
+                val down = awaitFirstDown()
                 val original = latestCurve
+                val originalSelected = selected
                 val controls = original.canonicalPoints()
                 val inset = 12.dp.toPx()
                 val w = (size.width - 2f * inset).coerceAtLeast(1f)
@@ -1931,7 +1950,7 @@ private fun PointCurvePanel(
                     while (true) {
                         val event = awaitPointerEvent()
                         val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (pointer.isConsumed) break
+                        if (pointer.isConsumed || event.changes.any { it.id != down.id && it.pressed }) break
                         if (!pointer.pressed) {
                             if (changed != original) commit(changed)
                             completed = true
@@ -1951,7 +1970,7 @@ private fun PointCurvePanel(
                 } finally {
                     // If the gesture was cancelled, never save a partial edit.
                     if (!completed && changed != original) {
-                        selected = x
+                        selected = originalSelected
                         preview(original)
                     }
                 }

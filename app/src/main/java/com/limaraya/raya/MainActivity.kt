@@ -16,6 +16,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.scaleOut
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import com.limaraya.raya.ui.components.LocalGalleryMorphKey
+import com.limaraya.raya.ui.components.LocalGalleryMorphScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -190,16 +197,17 @@ private sealed interface Route : NavKey {
     data object Collage : Route
 }
 
-/** Content becomes usable immediately. Keep a very short optical blend only
- * when deliberately opening or leaving a media viewer; no slide/scale of a
- * whole gallery layer, and no double animation with grid placement. */
+/** Short committed transitions. Reduced/Off stay immediate; the chosen
+ * still photo may morph independently without animating the thumbnail grid. */
 private fun routeTransition(
     scope: AnimatedContentTransitionScope<Scene<Route>>,
     motion: MotionMode,
 ): ContentTransform {
     val viewing = scope.targetState.key == Route.Viewer || scope.initialState.key == Route.Viewer
-    return if (viewing && motion == MotionMode.Penuh) fadeIn(tween(90)) togetherWith fadeOut(tween(90))
-    else EnterTransition.None togetherWith ExitTransition.None
+    return if (motion == MotionMode.Penuh) {
+        val enterMs = if (viewing) 150 else 130
+        fadeIn(tween(enterMs)) togetherWith fadeOut(tween(90))
+    } else EnterTransition.None togetherWith ExitTransition.None
 }
 
 /** A predictive gesture renders both the current and previous destinations.
@@ -217,13 +225,20 @@ private class OpaqueRouteDecorator : NavEntryDecorator<Route>(
     },
 )
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 private fun activeRouteProvider(
     stack: List<Route>,
+    morphScope: SharedTransitionScope,
+    morphKeyFor: (Route) -> String?,
     provider: (Route) -> NavEntry<Route>,
 ): (Route) -> NavEntry<Route> = { route ->
     val original = provider(route)
     NavEntry<Route>(navEntry = original) {
-        CompositionLocalProvider(LocalRouteActive provides (stack.lastOrNull() == route)) {
+        CompositionLocalProvider(
+            LocalRouteActive provides (stack.lastOrNull() == route),
+            LocalGalleryMorphKey provides morphKeyFor(route),
+            LocalGalleryMorphScope provides morphScope,
+        ) {
             original.Content()
         }
     }
@@ -231,10 +246,13 @@ private fun activeRouteProvider(
 
 /** Unlike a committed pop, a held gesture must never cross-fade two pages.
  * The outgoing opaque page follows the system edge, revealing only the
- * uncovered portion of the stationary previous page. Cancellation is owned
- * by NavDisplay. Reduced/Off keep a still, opaque route. */
-private fun predictiveRouteTransition(motion: MotionMode, swipeEdge: Int): ContentTransform =
-    if (motion == MotionMode.Penuh) {
+ * uncovered portion of the stationary previous page. Viewer shrinks toward
+ * the underlying gallery instead of sliding away as a whole. Cancellation
+ * is owned by NavDisplay; Reduced/Off stay immediate. */
+private fun predictiveRouteTransition(motion: MotionMode, swipeEdge: Int, viewing: Boolean): ContentTransform =
+    if (motion == MotionMode.Penuh && viewing) {
+        EnterTransition.None togetherWith scaleOut(tween(180), targetScale = .92f)
+    } else if (motion == MotionMode.Penuh) {
         EnterTransition.None togetherWith slideOutHorizontally(
             animationSpec = tween(180, easing = LinearEasing),
             targetOffsetX = { width ->
@@ -343,6 +361,7 @@ private fun mediaAccess(context: Context): MediaAccess = resolveMediaAccess(
 )
 
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun RayaApp(
     vm: RayaViewModel,
@@ -364,6 +383,10 @@ private fun RayaApp(
     var scopeReviewNotice by remember { mutableStateOf(false) }
     var navigationGeneration by remember { mutableStateOf(0) }
     var directExternalOpen by remember { mutableStateOf(false) }
+    var viewerOrigin by remember { mutableStateOf<Route?>(null) }
+    var viewerOriginTab by remember { mutableStateOf<RayaTab?>(null) }
+    var morphEpoch by remember { mutableStateOf(0) }
+    val morphScopeJob = rememberCoroutineScope()
     var deferredInitialGalleryReload by remember { mutableStateOf(false) }
 
     fun hasIncomingViewer(): Boolean = (Route.Viewer in backStack || Route.Editor in backStack) &&
@@ -605,6 +628,9 @@ private fun RayaApp(
     }
 
     fun openViewer(list: List<MediaItem>, item: MediaItem) {
+        morphEpoch++
+        viewerOrigin = backStack.lastOrNull().takeIf { item.id >= 0 && it != Route.Viewer }
+        viewerOriginTab = tab
         vm.clearSelection()
         vm.openViewer(list, item)
         backStack.add(Route.Viewer)
@@ -828,8 +854,25 @@ private fun RayaApp(
             // Hanya rute grid yang mengonsumsi; rute lain fade saja.
             vm.pendingReturnKey = when (below) {
                 Route.Home, is Route.AlbumDetail,
-                Route.Favorites, Route.Archive, Route.Search -> vm.viewerCurrentKey
+                Route.Favorites, Route.Archive, Route.Search, Route.Trash -> vm.viewerCurrentKey
+                    .takeIf { below == viewerOrigin && (below != Route.Home || viewerOriginTab == tab) }
                 else -> null
+            }
+            val closedEpoch = morphEpoch
+            val returnTarget = vm.pendingReturnKey
+            morphScopeJob.launch {
+                // The source may not be visible (removed or filtered item).
+                // Never retain the morph target on unrelated screens.
+                delay(350)
+                if (morphEpoch == closedEpoch && Route.Viewer !in backStack) {
+                    viewerOrigin = null
+                    viewerOriginTab = null
+                }
+                // A non-grid origin (e.g. a closed smart album sheet) has no
+                // consumer. Do not seek a stale photo when another grid opens.
+                delay(1650)
+                if (morphEpoch == closedEpoch && Route.Viewer !in backStack &&
+                    vm.pendingReturnKey == returnTarget) vm.pendingReturnKey = null
             }
         }
         backStack.removeAt(backStack.lastIndex)
@@ -1033,6 +1076,8 @@ private fun RayaApp(
     }
     CompositionLocalProvider(LocalMediaScopeReview provides (reviewingMediaScope && !externalViewer)) {
     key(navigationGeneration) {
+        SharedTransitionLayout {
+        val morphScope = this
         NavDisplay(
             backStack = backStack,
             modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
@@ -1041,9 +1086,14 @@ private fun RayaApp(
             transitionSpec = { routeTransition(this, motion) },
             popTransitionSpec = { routeTransition(this, motion) },
             predictivePopTransitionSpec = { swipeEdge ->
-                predictiveRouteTransition(motion, swipeEdge)
+                predictiveRouteTransition(motion, swipeEdge, backStack.lastOrNull() == Route.Viewer)
             },
-            entryProvider = activeRouteProvider(backStack, entryProvider {
+            entryProvider = activeRouteProvider(backStack, morphScope, { route ->
+                vm.viewerCurrentKey.takeIf {
+                    motion == MotionMode.Penuh && !reviewingMediaScope &&
+                        route == viewerOrigin && (route != Route.Home || viewerOriginTab == tab)
+                }
+            }, entryProvider {
                 entry<Route.Home> {
 
                     // Keep the mounted selection state, including its action scope, not just its count.
@@ -1148,6 +1198,8 @@ private fun RayaApp(
                                         visibleLibraryItems = visibleItems,
                                         partialMediaAccess = access != MediaAccess.Full,
                                         onOpenSlideshow = ::openSlideshow,
+                                        onOpenCollage = ::openCollage,
+                                        onCompare = { compareItems = it },
                                         onOpenSettings = { backStack.add(Route.Settings) },
                                         onOpenVault = {
                                             vm.clearSelection()
@@ -1251,6 +1303,8 @@ private fun RayaApp(
                             onSlideshow = ::openSlideshow,
                             onCollage = ::openCollage,
                             onTransfer = { openTransfer(it) },
+                            onMetadataCopies = ::openMetadataCopies,
+                            onCompare = { compareItems = it },
                             sharedTransitionScope = null,
                             animatedVisibilityScope = null,
                         )
@@ -1300,6 +1354,9 @@ private fun RayaApp(
                             onOpenViewer = ::openViewer,
                             onSlideshow = ::openSlideshow,
                             onCollage = ::openCollage,
+                            onTransfer = { openTransfer(it) },
+                            onMetadataCopies = ::openMetadataCopies,
+                            onCompare = { compareItems = it },
                             sharedTransitionScope = null,
                             animatedVisibilityScope = null,
                         )
@@ -1338,6 +1395,9 @@ private fun RayaApp(
                             onOpenViewer = ::openViewer,
                             onSlideshow = ::openSlideshow,
                             onCollage = ::openCollage,
+                            onTransfer = { openTransfer(it) },
+                            onMetadataCopies = ::openMetadataCopies,
+                            onCompare = { compareItems = it },
                             sharedTransitionScope = null,
                             animatedVisibilityScope = null,
                         )
@@ -1349,8 +1409,8 @@ private fun RayaApp(
                         vm = vm,
                         onBack = { pop() },
                         onOpenEditor = { backStack.add(Route.Editor) },
-                        sharedTransitionScope = null,
-                        animatedVisibilityScope = null,
+                        sharedTransitionScope = morphScope.takeIf { viewerOrigin != null && !reviewingMediaScope && motion == MotionMode.Penuh },
+                        animatedVisibilityScope = LocalNavAnimatedContentScope.current,
                     )
                 }
                 entry<Route.Editor> {
@@ -1442,6 +1502,7 @@ private fun RayaApp(
                 }
             }),
         )
+        }
     }
     }
 }
