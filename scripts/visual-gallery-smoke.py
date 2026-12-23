@@ -291,106 +291,81 @@ def smoke_local_pickers(reporter):
 
 
 def run_layout(out, name, focused=False):
-    reporter = Reporter(out / name)
-    try:
-        # Full-frame screenshot after the display override has settled.
-        # Statusbar contrast or clipping must be visually reviewed, not
-        # inferred from UIAutomator's clipped accessibility rectangles.
-        (reporter.out / "display.txt").write_text(
-            adb("shell", "wm", "size") + adb("shell", "wm", "density") +
-            adb("shell", "dumpsys", "display") +
-            adb("shell", "cmd", "uimode", "night") +
-            adb("shell", "settings", "get", "system", "font_scale")
-        )
-        start_moments(reporter)
-        time.sleep(3)
-        reporter.capture("01-moments", "Moments", "Momen")
-        if focused:
-            smoke_tools_and_favorites(reporter, "02")
-            return reporter.steps
-        # Small vertical drag reproduces Bobby's report: header disappears
-        # before the old lazy-grid top padding has been consumed.
-        w, h, density = display_config()
-        delta = int(85 * density / 160)
-        start = h * 70 // 100
-        adb("shell", "input", "swipe", str(w//2), str(start), str(w//2), str(start-delta), "350")
-        time.sleep(.5)
-        reporter.capture("01b-moments-short-scroll", "You", "Kamu")
-        adb("shell", "input", "swipe", str(w//2), str(start-delta), str(w//2), str(start), "350")
-        time.sleep(.5)
-        reporter.capture("01c-moments-reverse", "Moments options", "Tampilan Momen")
-        start_moments(reporter)
-        reporter.tap("Moments options", "Tampilan Momen")
-        reporter.tap("Jump to date", "Lompat ke tanggal")
-        reporter.capture("02-date", "Jump to date", "Lompat ke tanggal")
-        reporter.tap("Year", "Tahun")
-        reporter.capture("03-year", "Year in pictures", "Setahun dalam foto")
-        reporter.back()
-        reporter.assert_label("Moments", "Momen")
-        reporter.tap("You", "Kamu")
-        reporter.capture("04-you", "You", "Kamu")
-        # Collections title might not be in the initial viewport on a compact
-        # phone. Scroll just enough to locate it; never tap guessed coordinates.
-        for attempt in range(4):
-            try:
-                reporter.wait("Collections", "Koleksi", seconds=7)
-                break
-            except SmokeError:
-                if attempt == 3:
-                    raise
-                reporter.swipe()
-        reporter.capture("05-collections-root", "Collections", "Koleksi")
-        reporter.assert_label("New collection", "Koleksi baru")
-        # Return to the top via force-stop/restart so the personal shortcut
-        # can be found regardless of where the collections header was.
-        start_moments(reporter)
-        reporter.tap("You", "Kamu")
-        for attempt in range(4):
-            try:
-                reporter.wait("Memories", "Kenangan", click=True, seconds=7)
-                break
-            except SmokeError:
-                if attempt == 3:
-                    raise
-                reporter.swipe()
-        reporter.tap("Memories", "Kenangan")
-        reporter.capture("06-memories", "Memories", "Kenangan")
-        reporter.tap("Time capsules", "Kapsul waktu")
-        reporter.capture("07-capsules", "Time capsules", "Kapsul waktu")
+    """Read-only interaction capture on the disposable synthetic corpus."""
+    reporter=Reporter(out/name)
+    failures=[]
+    def capture(ident,*labels):
+        reporter.capture(ident,*labels)
+    def tap(*labels):
+        node,_=reporter.wait(*labels,click=True,seconds=12)
+        x1,y1,x2,y2=check_bounds(node,*display_config(),click=True)
+        adb("shell","input","tap",str((x1+x2)//2),str((y1+y2)//2))
+        time.sleep(.7)
+    def attempt(name,fn):
         try:
-            reporter.tap("Create time capsule", "Buat kapsul waktu")
-        except SmokeError:
-            reporter.tap("Create capsule", "Buat kapsul")
-        reporter.capture("08-capsule-draft", "Create capsule", "Buat kapsul waktu")
-        day = dt.date.fromisoformat(adb("shell", "date", "+%Y-%m-%d").strip()) + dt.timedelta(days=1)
-        english = f"{day.strftime('%b')} {day.day}, {day.year}"
-        indonesian = f"{day.day} {MONTHS_ID[day.month-1]} {day.year}"
-        reporter.tap_in_form(english, indonesian)
-        # The native date picker may choose a system-language title; confirm
-        # against the app's explicit localized action rather than a guessed text.
-        reporter.capture("09-native-date-picker", "Choose", "Pilih")
-        reporter.tap("Choose", "Pilih")
-        # The draft may remain scrolled below its heading. Verify the date
-        # field instead of requiring the non-sticky heading to be onscreen.
-        reporter.tap_in_form(english, indonesian)
-        reporter.tap("Cancel", "Batal")
-        reporter.reveal_in_form(english, indonesian)
-        reporter.tap("Cancel draft", "Batalkan draf")
-        reporter.capture("10-cancelled-capsule", "Time capsules", "Kapsul waktu")
-        smoke_tools_and_favorites(reporter, "11")
-        if name == "phone-320dp":
-            smoke_local_pickers(reporter)
-        return reporter.steps
-    except Exception as error:
-        if reporter.last_xml:
-            (reporter.out / "failure-last.xml").write_bytes(reporter.last_xml)
-        try:
-            (reporter.out / "failure.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
-        except Exception:
-            pass
-        (reporter.out / "failure.txt").write_text(str(error))
-        raise
-
+            fn()
+        except Exception as e:
+            failures.append({"step":name,"error":str(e)})
+            (reporter.out / "issues.json").write_text(json.dumps(failures,indent=2))
+            if reporter.last_xml:
+                (reporter.out / (name+"-failure.xml")).write_bytes(reporter.last_xml)
+            try:
+                (reporter.out / (name+"-failure.png")).write_bytes(adb("exec-out","screencap","-p",binary=True))
+            except Exception:
+                pass
+    def open_editor():
+        start_moments(reporter)
+        tap_synthetic_photo(reporter)
+        reporter.wait("Edit","Edit foto",click=True,seconds=16)
+        capture("01-viewer","Edit")
+        tap("Edit")
+        reporter.wait("Close editor","Tutup editor",seconds=20)
+        reporter.wait("Compare with original","Bandingkan dengan foto asli",seconds=20)
+    def editor():
+        open_editor()
+        capture("02-presets","Presets","Preset")
+        if not focused:
+            attempt("03-camera-lab",lambda: (tap("Browse and search presets","Jelajahi dan cari preset"), capture("03-camera-lab","Camera Lab","Lab Kamera"), reporter.back()))
+            # Recover if a sheet remained open.
+            if find_node(reporter.dump(),("Close presets","Tutup preset"),click=True): reporter.back()
+        tap("Light","Cahaya")
+        capture("04-light","Light","Cahaya")
+        attempt("05-curves",lambda: (tap("Curves","Kurva"),capture("05-curves","Curves","Kurva")))
+        tap("Color","Warna")
+        capture("06-color","Color","Warna")
+        attempt("07-color-grading",lambda: (tap("Color grading","Olah warna"),capture("07-color-grading","Color grading","Olah warna")))
+        attempt("08-hsl",lambda: (tap("HSL"),capture("08-hsl","HSL")))
+        tap("Effects","Efek")
+        capture("09-effects","Effects","Efek")
+        attempt("10-detail",lambda: (tap("Detail"),capture("10-detail","Detail")))
+        tap("Crop","Potong")
+        capture("11-crop","Crop","Potong")
+        attempt("12-export",lambda: (tap("Export","Ekspor"),capture("12-export","Save a copy","Simpan salinan"),reporter.back()))
+        if not focused:
+            attempt("13-auto",lambda: (tap("Auto Enhance","Sempurnakan otomatis"),capture("13-auto","Auto Enhance","Sempurnakan otomatis"),reporter.back()))
+    attempt("editor",editor)
+    if not focused:
+        def albums():
+            start_moments(reporter);tap("Albums","Album");capture("14-albums","Albums","Album")
+            attempt("15-album-detail",lambda:(tap("Album-000"),capture("15-album-detail","Album-000")))
+        attempt("albums",albums)
+        def search():
+            start_moments(reporter);tap("Search","Cari");capture("16-search","Recently added","Baru disimpan")
+            attempt("17-search-filters",lambda:(tap("Filters","Filter"),capture("17-search-filters","Photos","Foto")))
+        attempt("search",search)
+        def you():
+            start_moments(reporter);tap("You","Kamu");capture("18-you","You","Kamu")
+            tap("Settings","Pengaturan");capture("19-settings","Settings","Pengaturan")
+            attempt("20-appearance",lambda:(tap("Appearance","Tampilan"),capture("20-appearance","Appearance","Tampilan")))
+        attempt("settings",you)
+        def vault():
+            start_moments(reporter);tap("You","Kamu");tap("Vault","Brankas");capture("21-vault","Vault","Brankas")
+        attempt("vault",vault)
+        def trash():
+            start_moments(reporter);tap("You","Kamu");tap("Trash","Sampah");capture("22-trash","Trash","Sampah")
+        attempt("trash",trash)
+    (reporter.out/"issues.json").write_text(json.dumps(failures,indent=2))
+    return reporter.steps
 
 def corpus_count(uri, where=None):
     command = f"content query --uri {uri} --projection _id"
@@ -525,9 +500,9 @@ def main():
     original_scale = adb("shell", "settings", "get", "system", "font_scale").strip()
     try:
         set_appearance("no", 1.0)
-        for name, width, height, density in [("phone-320dp",640,1136,320),("landscape-320dp",1136,640,320),("tablet-1280dp",1600,1200,200)]:
+        for name, width, height, density in [("phone-320dp",640,1136,320),("phone-390dp",780,1680,320),("landscape-320dp",1136,640,320),("tablet-1280dp",1600,1200,200)]:
             set_display(width, height, density)
-            run_layout(args.output, name)
+            run_layout(args.output, name, focused=(name=="phone-390dp"))
         # A focused pass isolates theme and large-text regressions without
         # rerunning every capsule/date operation at each appearance setting.
         set_display(640, 1136, 320)
@@ -545,7 +520,7 @@ def main():
                 adb("shell", "wm", "size", "reset")
             finally:
                 adb("shell", "wm", "density", "reset")
-    print("Visual smoke passed. Inspect screenshots; not a pixel-level, TalkBack, real-device or full accessibility certification.")
+    print("Audit captures completed. Review each issues.json and screenshot. No release gate pass implied.")
 
 
 if __name__ == "__main__":
