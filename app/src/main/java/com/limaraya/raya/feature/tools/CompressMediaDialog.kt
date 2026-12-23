@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
 import com.limaraya.raya.data.formatSize
+import com.limaraya.raya.data.canVerifySmallerCopy
 import com.limaraya.raya.data.t
 import com.limaraya.raya.feature.video.VideoCompressionCodec
 import com.limaraya.raya.feature.video.VideoCompressionResult
@@ -62,6 +63,7 @@ import com.limaraya.raya.feature.video.describeVideoCompression
 import com.limaraya.raya.feature.video.planVideoCompression
 import com.limaraya.raya.feature.video.saveVideoCompression
 import com.limaraya.raya.ui.components.RayaIcon
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -99,6 +101,8 @@ internal fun CompressVideoDialog(
     var uri by rememberSaveable(initialUri) { mutableStateOf(initialUri) }
     var source by remember { mutableStateOf<VideoCompressionSource?>(null) }
     var reading by remember { mutableStateOf(false) }
+    var selectionRevision by remember { mutableIntStateOf(0) }
+    var cancelled by remember { mutableStateOf(false) }
     var codecs by remember { mutableStateOf<List<VideoCompressionCodec>?>(null) }
     var codec by rememberSaveable { mutableStateOf(VideoCompressionCodec.Avc) }
     var shortSide by rememberSaveable { mutableIntStateOf(720) }
@@ -109,9 +113,12 @@ internal fun CompressVideoDialog(
     var result by remember { mutableStateOf<VideoCompressionResult?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { selected ->
         if (selected != null) {
-            if (uri != selected) source = null
+            source = null
+            reading = true
             uri = selected
+            selectionRevision++
             result = null
+            cancelled = false
         }
     }
     fun chooseVideo() {
@@ -124,12 +131,16 @@ internal fun CompressVideoDialog(
         codecs = available
         if (codec !in available) available.firstOrNull()?.let { codec = it }
     }
-    LaunchedEffect(uri) {
+    LaunchedEffect(uri, selectionRevision) {
         val selected = uri
         reading = selected != null
         source = null
         try {
             if (selected != null) source = describeVideoCompression(context, selected)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            result = VideoCompressionResult.Unavailable
         } finally {
             reading = false
         }
@@ -196,19 +207,25 @@ internal fun CompressVideoDialog(
                             label = { "MP4 · " + it.label }, optionEnabled = { codecs?.contains(it) == true }) {
                             codec = it; result = null
                         }
-                        ExportChoice(t("Resolution", "Resolusi"), shortSide, listOf(480, 720, 1080), !running,
+                        ExportChoice(t("Max resolution", "Resolusi maks."), shortSide, listOf(480, 720, 1080), !running,
                             label = { "${it}p" }) { shortSide = it; result = null }
-                        ExportChoice(t("Target size", "Target ukuran"), targetBytes,
+                        ExportChoice(t("Approx. size", "Perkiraan ukuran"), targetBytes,
                             listOf<Long?>(null, 10L * 1024 * 1024, 25L * 1024 * 1024, 50L * 1024 * 1024), !running,
                             label = { it?.let(::formatSize) ?: t("Auto", "Otomatis") }) { targetBytes = it; result = null }
                         if (codecs == null || codecs?.isEmpty() == true) Text(
                             if (codecs == null) t("Checking encoders…", "Memeriksa encoder…")
                             else t("No compatible video encoder.", "Encoder video tidak didukung."),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!canVerifySmallerCopy(before.size, requireSmaller)) Text(
+                            t("Original size is unknown. Choose Convert to save without verifying a smaller size.",
+                                "Ukuran file asli tidak diketahui. Pilih Konversi jika tidak perlu memastikan lebih kecil."),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                        )
                         if (plan != null) {
                             val estimate = formatSize(plan.estimatedBytes)
                             val target = targetBytes
-                            CompressionOutcome(t("Estimate · " + estimate, "Perkiraan · " + estimate),
+                            val resolution = "${plan.shortSide}p"
+                            CompressionOutcome(t("Estimate · $resolution · $estimate", "Perkiraan · $resolution · $estimate"),
                                 if (target != null && plan.estimatedBytes > target)
                                     t("This target is too small for the minimum bitrate at this duration. Raise the target.",
                                         "Target terlalu kecil untuk durasi dan bitrate minimum. Naikkan target.")
@@ -221,6 +238,9 @@ internal fun CompressVideoDialog(
                     Text(t("Encoding locally… You can cancel.", "Memproses di perangkat… Bisa dibatalkan."),
                         style = MaterialTheme.typography.bodySmall)
                 }
+                if (cancelled) Text(t("Export stopped. Check Movies/Raya for any completed copy.",
+                    "Ekspor dihentikan. Cek Movies/Raya jika ada salinan yang sudah selesai."),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 when (val done = result) {
                     is VideoCompressionResult.Saved -> {
                         val target = targetBytes
@@ -234,6 +254,10 @@ internal fun CompressVideoDialog(
                         t("No copy saved", "Tidak ada salinan"),
                         formatSize(done.outputBytes) + " · " + t("Not smaller. Try a lower resolution or target.",
                             "Tidak lebih kecil. Coba resolusi atau target lebih rendah."))
+                    VideoCompressionResult.OriginalSizeUnknown -> CompressionOutcome(
+                        t("Original size unknown", "Ukuran asli tidak diketahui"),
+                        t("Choose Convert or another video.", "Pilih Konversi atau video lain."),
+                    )
                     VideoCompressionResult.Unavailable -> CompressionOutcome(t("Video unavailable", "Video tidak tersedia"),
                         t("Choose it again or check access.", "Pilih lagi atau cek akses."))
                     VideoCompressionResult.Unsupported -> CompressionOutcome(t("Couldn't encode", "Gagal memproses"),
@@ -253,15 +277,21 @@ internal fun CompressVideoDialog(
                 }
                 before != null && plan != null -> Button(
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = codecs?.contains(codec) == true,
+                    enabled = codecs?.contains(codec) == true && canVerifySmallerCopy(before.size, requireSmaller),
                     onClick = {
                         result = null
+                        cancelled = false
                         running = true
                         job = scope.launch {
                             try {
                                 val output = saveVideoCompression(context.applicationContext, before, plan, codec, requireSmaller)
                                 result = output
                                 if (output is VideoCompressionResult.Saved) onSaved()
+                            } catch (cancel: CancellationException) {
+                                cancelled = true
+                                throw cancel
+                            } catch (_: Exception) {
+                                result = VideoCompressionResult.SaveFailed
                             } finally {
                                 running = false
                             }

@@ -5,6 +5,8 @@ import com.limaraya.raya.data.NormalizedCrop
 import com.limaraya.raya.data.hasEditorPerspective
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.InputStream
+import java.io.IOException
 
 internal data class EditorState(
     val adj: EditAdjustments = EditAdjustments(),
@@ -57,6 +59,37 @@ internal data class EditorDraft(
 internal const val EDITOR_DRAFT_MAX_BYTES = 320_000
 internal const val EDITOR_DRAFT_HISTORY_LIMIT = 12
 internal const val EDITOR_DRAFT_MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
+
+/** A failed read is not an invalid draft. Never let a transient short read
+ * or I/O error authorize autosave/discard over unseen recovery data. */
+internal sealed interface EditorDraftPayload {
+    data class Complete(val bytes: ByteArray) : EditorDraftPayload
+    data object InvalidSize : EditorDraftPayload
+    data object Unavailable : EditorDraftPayload
+}
+
+internal fun readEditorDraftPayload(input: InputStream, length: Long): EditorDraftPayload {
+    if (length !in 1L..EDITOR_DRAFT_MAX_BYTES.toLong()) return EditorDraftPayload.InvalidSize
+    return try {
+        val bytes = ByteArray(length.toInt())
+        var offset = 0
+        while (offset < bytes.size) {
+            val count = input.read(bytes, offset, bytes.size - offset)
+            if (count <= 0) return EditorDraftPayload.Unavailable
+            offset += count
+        }
+        if (input.read() != -1) EditorDraftPayload.Unavailable
+        else EditorDraftPayload.Complete(bytes)
+    } catch (_: IOException) {
+        EditorDraftPayload.Unavailable
+    }
+}
+
+internal sealed interface EditorDraftLoad {
+    data class Loaded(val draft: EditorDraft?) : EditorDraftLoad
+    data object Unavailable : EditorDraftLoad
+}
+
 
 internal fun encodeEditorDraft(source: EditorDraftSource, draft: EditorDraft, nowMs: Long): String {
     fun List<EditorState>.toJson(): JSONArray =

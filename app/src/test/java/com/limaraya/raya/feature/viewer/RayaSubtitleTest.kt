@@ -1,10 +1,23 @@
 package com.limaraya.raya.feature.viewer
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import java.io.ByteArrayInputStream
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class RayaSubtitleTest {
+    @Test fun probesActualBytesWithBoundedOverflowRead() {
+        assertFalse(subtitleWithinBudget(ByteArrayInputStream(byteArrayOf()), limit = 16))
+        assertTrue(subtitleWithinBudget(ByteArrayInputStream(ByteArray(16)), limit = 16))
+        assertFalse(subtitleWithinBudget(ByteArrayInputStream(ByteArray(17)), limit = 16))
+        val large = ByteArrayInputStream(ByteArray(80))
+        assertFalse(subtitleWithinBudget(large, limit = 16))
+        assertEquals(63, large.available()) // Reads exactly budget + one byte.
+    }
+
+
     @Test fun recognizesRequestedFormatsEvenWhenProviderReportsGenericText() {
         assertEquals("application/x-subrip", rayaSubtitleMime("scene.ID.SRT", "text/plain"))
         assertEquals("text/vtt", rayaSubtitleMime("movie.vtt", null))

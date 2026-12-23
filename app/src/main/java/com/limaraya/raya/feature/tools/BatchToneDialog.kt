@@ -32,6 +32,7 @@ import com.limaraya.raya.data.runToneBatch
 import com.limaraya.raya.data.saveToneCopy
 import com.limaraya.raya.data.t
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 @Composable
 internal fun BatchToneDialog(
@@ -48,6 +49,7 @@ internal fun BatchToneDialog(
     var running by remember { mutableStateOf(false) }
     var stopRequested by remember { mutableStateOf(false) }
     var pickerFailed by remember { mutableStateOf(false) }
+    var batchFailed by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(TONE_BATCH_LIMIT),
     ) { result ->
@@ -78,8 +80,8 @@ internal fun BatchToneDialog(
                     Text(t("Copy a tone from the photo editor first.", "Salin tone dari editor foto dulu."))
                 } else if (summary == null) {
                     Text(t(
-                        "Copies color and effects only. Framing is unchanged.",
-                        "Hanya warna dan efek. Bingkai foto tetap sama.",
+                        "Color and effects only, without cropping. Saves JPEG copies; large photos may be resized.",
+                        "Hanya warna dan efek, tanpa memotong foto. Salinan JPEG; foto besar bisa diperkecil.",
                     ))
                     if (photos.isEmpty()) {
                         Text(t("Choose up to $TONE_BATCH_LIMIT photos.", "Pilih hingga $TONE_BATCH_LIMIT foto."))
@@ -92,6 +94,7 @@ internal fun BatchToneDialog(
                         TextButton(onClick = ::choosePhotos) { Text(t("Change photos", "Ganti foto")) }
                     }
                 }
+                if (batchFailed) Text(t("Batch stopped unexpectedly. Check Pictures/Raya before retrying.", "Proses terhenti. Cek Pictures/Raya sebelum mencoba lagi."))
                 if (pickerFailed) Text(t("Couldn't open the photo picker.", "Pemilih foto tidak bisa dibuka."))
                 if (summary != null) {
                     if (running && summary.total > 0) {
@@ -137,6 +140,7 @@ internal fun BatchToneDialog(
                     val selected = photos.toList()
                     running = true
                     stopRequested = false
+                    batchFailed = false
                     scope.launch {
                         try {
                             val result = runToneBatch(
@@ -145,6 +149,11 @@ internal fun BatchToneDialog(
                                 onProgress = { progress = it },
                             ) { saveToneCopy(context, it, recipe) }
                             if (result.saved > 0) onSaved()
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (_: Exception) {
+                            batchFailed = true
+                            if ((progress?.saved ?: 0) > 0) onSaved()
                         } finally {
                             running = false
                         }

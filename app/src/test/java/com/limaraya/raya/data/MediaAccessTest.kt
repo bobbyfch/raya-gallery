@@ -43,4 +43,29 @@ class MediaAccessTest {
             assertEquals(MediaAccess.None, resolveMediaAccess(api))
         }
     }
+
+    @Test
+    fun permissionReviewInvalidatesRetainedSlideshowAndCollageRowsButNotIncomingGrants() {
+        data class Row(val mediaStoreKey: String?)
+        val accessible = Row("allowed")
+        val revoked = Row("revoked")
+        val incoming = Row(null)
+        val slideshow = listOf(accessible, revoked)
+        val collage = listOf(revoked, accessible)
+        val allowedKeys = setOf("allowed")
+        assertTrue(gallerySnapshotRevoked(slideshow, slideshow, allowedKeys, Row::mediaStoreKey))
+        assertTrue(gallerySnapshotRevoked(collage, collage, allowedKeys, Row::mediaStoreKey))
+        val allowed = listOf(accessible)
+        assertFalse(gallerySnapshotRevoked(allowed, allowed, allowedKeys, Row::mediaStoreKey))
+        val explicit = listOf(incoming)
+        assertFalse(gallerySnapshotRevoked(explicit, explicit, emptySet(), Row::mediaStoreKey))
+        assertFalse(gallerySnapshotRevoked(slideshow, explicit, allowedKeys, Row::mediaStoreKey))
+        assertFalse(gallerySnapshotRevoked(slideshow, slideshow, setOf("allowed", "revoked"), Row::mediaStoreKey))
+    }
+
+    @Test
+    fun failedScopeQueryDoesNotAuthorizePreviouslyVisibleGalleryRows() {
+        val snapshot = listOf("old-visible")
+        assertTrue(gallerySnapshotRevoked(snapshot, snapshot, emptySet()) { it })
+    }
 }

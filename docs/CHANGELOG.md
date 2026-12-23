@@ -17,6 +17,11 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- Alat lebih jelas fungsinya. Kompresi jujur soal ukuran asli, saran koleksi bisa dicoba ulang, dan cek privasi menunjukkan file yang belum terbaca.
+- Draf edit lama tidak tertimpa jika gagal dibaca. Subtitle yang terlalu besar ditolak saat diperiksa.
+- Galeri tidak menampilkan kembali foto yang izinnya dicabut, termasuk di kolase atau slideshow.
+- Menu panjang menampilkan penanda gulir saat masih ada pilihan.
+
 - Aksi Favorit dan Hapus lebih mudah ditemukan saat memilih foto. Menu lainnya lebih lega, dan jam serta ikon status mengikuti tema Raya.
 
 - Pilihan galeri, pengaturan, dan rekomendasi lebih konsisten; putar otomatis video kini mengikuti pilihanmu.

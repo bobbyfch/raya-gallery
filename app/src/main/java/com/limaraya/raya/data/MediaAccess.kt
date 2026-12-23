@@ -43,3 +43,16 @@ internal fun partitionGalleryScope(
         else -> GalleryRowGroup.Primary
     }
 }
+
+/** Revalidate a retained snapshot against a completed scope review. An incoming
+ * URI grant has its own lifetime and contributes no MediaStore key here. A
+ * snapshot replaced while the provider query was running belongs to a new
+ * user action; never invalidate it using the old snapshot's keys. */
+internal fun <T> gallerySnapshotRevoked(
+    reviewed: List<T>,
+    current: List<T>,
+    allowedKeys: Set<String>,
+    galleryKey: (T) -> String?,
+): Boolean = reviewed === current && reviewed.any { item ->
+    galleryKey(item)?.let { it !in allowedKeys } == true
+}

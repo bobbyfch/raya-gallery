@@ -20,9 +20,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * @param withAiLabel item dengan label AI / C2PA terdeteksi.
  * @param perAlbum lima album dengan item berjejak terbanyak
  *   (nama album to jumlah item berjejak), urut menurun.
- * @param scanned item yang benar-benar selesai diperiksa headernya.
- *   Item yang gagal dibuka tetap dihitung scanned (sudah dicoba) tetapi
- *   tidak menyumbang jejak apa pun — angka ini jujur apa adanya.
+ * @param scanned jumlah item yang sudah dicoba, termasuk yang headernya tidak terbaca.
+ * @param unreadable item tanpa header yang bisa dipindai; bukan bukti bebas jejak.
  */
 data class PrivacyReport(
     val total: Int,
@@ -30,7 +29,10 @@ data class PrivacyReport(
     val withAiLabel: Int,
     val perAlbum: List<Pair<String, Int>>,
     val scanned: Int,
-)
+    val unreadable: Int = 0,
+) {
+    val readable: Int get() = scanned - unreadable
+}
 
 private const val HEADER_BYTES = 128 * 1024
 private const val PARALLELISM = 6
@@ -49,6 +51,7 @@ suspend fun scanPrivacy(
 
     var scanned = 0
     val progressLock = Any()
+    val unreadable = AtomicInteger(0)
     val withGps = AtomicInteger(0)
     val withAiLabel = AtomicInteger(0)
     val albumTraced = ConcurrentHashMap<String, AtomicInteger>()
@@ -62,7 +65,9 @@ suspend fun scanPrivacy(
                 for (index in worker until total step workers) {
                     ensureActive()
                     val item = items[index]
-                    val labels = scanItemLabels(resolver, item)
+                    val inspection = scanItemLabels(resolver, item)
+                    if (!inspection.readable) unreadable.incrementAndGet()
+                    val labels = inspection.labels
                     if (labels.isNotEmpty()) {
                         if (labels.any { it == "Lokasi GPS" }) withGps.incrementAndGet()
                         if (labels.any { it.startsWith("AI") || it.contains("C2PA") }) {
@@ -92,6 +97,7 @@ suspend fun scanPrivacy(
             .sortedByDescending { it.second }
             .take(5),
         scanned = scanned,
+        unreadable = unreadable.get(),
     )
 }
 
@@ -99,10 +105,12 @@ suspend fun scanPrivacy(
  * Label jejak satu item dari satu kali buka stream: penanda header plus
  * EXIF GPS terstruktur (foto saja) dari byte header yang sama.
  */
+private data class PrivacyHeaderInspection(val readable: Boolean, val labels: Set<String>)
+
 private fun scanItemLabels(
     resolver: android.content.ContentResolver,
     item: MediaItem,
-): Set<String> {
+): PrivacyHeaderInspection {
     val labels = LinkedHashSet<String>()
     try {
         var headerLength = 0
@@ -116,8 +124,9 @@ private fun scanItemLabels(
             }
             headerLength = total
             buffer
-        } ?: return labels
+        } ?: return PrivacyHeaderInspection(false, emptySet())
 
+        if (headerLength <= 0) return PrivacyHeaderInspection(false, emptySet())
         scanHeader(header, headerLength).forEach { labels += it.label }
 
         if (!item.isVideo && "Lokasi GPS" !in labels) {
@@ -131,9 +140,9 @@ private fun scanItemLabels(
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
-        // File tidak terbaca (izin dicabut, file hilang): tanpa jejak,
-        // tetap dihitung scanned oleh pemanggil. Bukan alasan menggagalkan
-        // seluruh pindai ribuan item.
+        // Izin dicabut, file hilang atau header rusak: berbeda dari
+        // pemeriksaan yang selesai tanpa temuan. Jangan memberi rasa aman palsu.
+        return PrivacyHeaderInspection(false, emptySet())
     }
-    return labels
+    return PrivacyHeaderInspection(true, labels)
 }

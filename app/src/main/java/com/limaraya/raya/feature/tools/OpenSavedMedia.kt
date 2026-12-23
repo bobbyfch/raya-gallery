@@ -13,9 +13,14 @@ internal fun openSavedMedia(context: Context, uri: Uri, mimeType: String) {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     runCatching { context.startActivity(request) }.onFailure {
+        val folder = when {
+            mimeType.startsWith("video/") -> "Movies/Raya"
+            mimeType.startsWith("audio/") -> "Music/Raya"
+            else -> "Pictures/Raya"
+        }
         Toast.makeText(
             context,
-            t("Open your copy in Pictures/Raya.", "Buka salinannya di Pictures/Raya."),
+            t("Open your copy in $folder.", "Buka salinannya di $folder."),
             Toast.LENGTH_SHORT,
         ).show()
     }

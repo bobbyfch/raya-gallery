@@ -7,6 +7,8 @@ import android.provider.OpenableColumns
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import java.io.InputStream
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
@@ -47,6 +49,26 @@ internal fun rayaSubtitleMime(displayName: String?, providerMime: String?): Stri
     }
 }
 
+/** The reported size is advisory. Probe the actual stream within a byte
+ * budget, including the overflow byte; no large subtitle allocation. */
+internal fun subtitleWithinBudget(
+    input: InputStream,
+    limit: Long = MAX_SUBTITLE_BYTES,
+    checkCurrent: () -> Unit = {},
+): Boolean {
+    require(limit > 0 && limit < Long.MAX_VALUE)
+    val buffer = ByteArray(8192)
+    var total = 0L
+    while (total <= limit) {
+        checkCurrent()
+        val count = input.read(buffer, 0, minOf(buffer.size.toLong(), limit - total + 1).toInt())
+        if (count < 0) return total in 1L..limit
+        if (count == 0) return false
+        total += count
+    }
+    return false
+}
+
 /** Only accept user-picked readable document URIs. No file paths or network URL parsing. */
 internal suspend fun readRayaSubtitle(context: Context, uri: Uri): RayaSubtitle? = withContext(Dispatchers.IO) {
     if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority.isNullOrBlank()) return@withContext null
@@ -65,20 +87,10 @@ internal suspend fun readRayaSubtitle(context: Context, uri: Uri): RayaSubtitle?
         val displayName = name ?: uri.lastPathSegment?.substringAfterLast('/')
         val mimeType = rayaSubtitleMime(displayName, resolver.getType(uri)) ?: return@withContext null
         if (size?.let { it == 0L || it > MAX_SUBTITLE_BYTES } == true) return@withContext null
-        // Some documents don't expose their size. Bound preflight reads and don't interpret bytes here.
+        // A provider can report a stale or understated size. Check the real
+        // byte count for every candidate, without relying on the metadata.
         val readable = resolver.openInputStream(uri)?.use { input ->
-            if (size != null && (size ?: 0L) > 0) {
-                input.read() >= 0
-            } else {
-                val buffer = ByteArray(8192)
-                var total = 0L
-                var read: Int
-                do {
-                    read = input.read(buffer)
-                    if (read > 0) total += read
-                } while (read > 0 && total <= MAX_SUBTITLE_BYTES)
-                total in 1L..MAX_SUBTITLE_BYTES
-            }
+            subtitleWithinBudget(input, checkCurrent = { ensureActive() })
         } ?: false
         if (!readable) return@withContext null
         val label = displayName.orEmpty().filterNot(Char::isISOControl).take(128).ifBlank { "Subtitle" }

@@ -123,6 +123,7 @@ import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.DeleteBehavior
 import com.limaraya.raya.data.MediaAccess
+import com.limaraya.raya.data.gallerySnapshotRevoked
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.MediaRepository
 import com.limaraya.raya.data.partitionGalleryScope
@@ -359,18 +360,36 @@ private fun RayaApp(
     var tab by rememberSaveable { mutableStateOf(RayaTab.Timeline) }
     val backStack = remember { mutableStateListOf<Route>(Route.Home) }
     var pendingVaultAlbum by remember { mutableStateOf<VaultAlbumImport?>(null) }
-    var reviewingMediaScope by remember { mutableStateOf(false) }
+    var reviewingMediaScope by remember { mutableStateOf(access != MediaAccess.Full) }
     var scopeReviewNotice by remember { mutableStateOf(false) }
     var navigationGeneration by remember { mutableStateOf(0) }
     var directExternalOpen by remember { mutableStateOf(false) }
     var deferredInitialGalleryReload by remember { mutableStateOf(false) }
+
+    fun hasIncomingViewer(): Boolean = (Route.Viewer in backStack || Route.Editor in backStack) &&
+        vm.viewerItems.isNotEmpty() && vm.viewerItems.all { it.id < 0 }
+
+    // An incoming viewer may be above a now-revoked slideshow/collage/album.
+    // Drop those older routes without disposing the still-authorized incoming
+    // viewer/editor, so a new external grant or unsaved edit is not discarded.
+    fun retireGalleryRoutes(keepIncomingViewer: Boolean) {
+        if (keepIncomingViewer) {
+            val viewerIndex = backStack.indexOfLast { it == Route.Viewer }
+            for (i in viewerIndex - 1 downTo 1) backStack.removeAt(i)
+        } else {
+            backStack.clear()
+            backStack.add(Route.Home)
+            navigationGeneration++
+        }
+        pendingVaultAlbum = null
+    }
 
     fun refreshPermissionScope() {
         access = mediaAccess(context)
         // Limited access can change without changing the permission enum. Keep
         // the editor/viewer composed but covered until the current scope is
         // checked; do not disturb an explicit incoming URI grant.
-        reviewingMediaScope = access == MediaAccess.Limited
+        reviewingMediaScope = access != MediaAccess.Full
         refreshTick++
     }
 
@@ -396,7 +415,8 @@ private fun RayaApp(
         // or private selection; warm access reviews still run normally.
         if (incoming?.isShare == false && backStack.size == 1 &&
             backStack.lastOrNull() == Route.Home && vm.items.value.isEmpty() &&
-            vm.trashed.value.isEmpty() && vm.selected.value.isEmpty() && vm.viewerItems.isEmpty()
+            vm.trashed.value.isEmpty() && vm.selected.value.isEmpty() && vm.viewerItems.isEmpty() &&
+            vm.slideshowItems.isEmpty() && vm.collageItems.isEmpty()
         ) {
             deferredInitialGalleryReload = access != MediaAccess.None
             reviewingMediaScope = false
@@ -416,10 +436,24 @@ private fun RayaApp(
             vm.clearRevokedViewer()
             scopeReviewNotice = true
         }
+        if (access == MediaAccess.None) {
+            // Full revocation must also retire old navigation/session snapshots.
+            // Explicit incoming URI grants have an independent lifetime.
+            val keepIncomingViewer = hasIncomingViewer()
+            if (keepIncomingViewer || backStack.lastOrNull() != Route.Home) {
+                retireGalleryRoutes(keepIncomingViewer)
+                if (!keepIncomingViewer) scopeReviewNotice = true
+            }
+            vm.clearDeniedGallery(keepIncomingViewer)
+            reviewingMediaScope = false
+            return@LaunchedEffect
+        }
         if (reviewingMediaScope) {
             val snapshot = vm.viewerItems
-            val reviewViewer = Route.Viewer in backStack || Route.Editor in backStack
-            val oldKeys = if (reviewViewer) snapshot.asSequence().filter { it.id >= 0 }.map { it.key }.toSet() else emptySet()
+            val slideshowSnapshot = vm.slideshowItems
+            val collageSnapshot = vm.collageItems
+            val editorSnapshot = vm.editorItem
+            val vaultAlbumSnapshot = pendingVaultAlbum
             val library = try {
                 MediaRepository.loadLibrary(context)
             } catch (cancelled: CancellationException) {
@@ -436,14 +470,24 @@ private fun RayaApp(
             // A new explicit incoming grant can replace the old viewer while
             // this provider query runs; never discard that unrelated request.
             vm.acceptReviewedScope(library, allowedKeys)
-            if (vm.viewerItems === snapshot && !oldKeys.all { it in allowedKeys }) {
+            fun galleryKey(item: MediaItem): String? = item.key.takeIf { item.id >= 0 }
+            val viewerRevoked = (Route.Viewer in backStack || Route.Editor in backStack) &&
+                gallerySnapshotRevoked(snapshot, vm.viewerItems, allowedKeys, ::galleryKey)
+            val editorRevoked = Route.Editor in backStack && editorSnapshot != null &&
+                vm.editorItem === editorSnapshot && galleryKey(editorSnapshot)?.let { it !in allowedKeys } == true
+            val slideshowRevoked = Route.Slideshow in backStack &&
+                gallerySnapshotRevoked(slideshowSnapshot, vm.slideshowItems, allowedKeys, ::galleryKey)
+            val collageRevoked = Route.Collage in backStack &&
+                gallerySnapshotRevoked(collageSnapshot, vm.collageItems, allowedKeys, ::galleryKey)
+            val vaultAlbumRevoked = vaultAlbumSnapshot != null && pendingVaultAlbum === vaultAlbumSnapshot &&
+                gallerySnapshotRevoked(vaultAlbumSnapshot.items, vaultAlbumSnapshot.items, allowedKeys, ::galleryKey)
+            if (viewerRevoked || editorRevoked || slideshowRevoked || collageRevoked || vaultAlbumRevoked) {
                 // Do not animate old, newly inaccessible media out. Dispose
-                // the navigation composition, keep any persisted edit draft.
-                backStack.clear()
-                backStack.add(Route.Home)
-                navigationGeneration++
-                vm.clearRevokedViewer()
-                scopeReviewNotice = true
+                // the transient session, keep persisted edits and vault data.
+                val keepIncomingViewer = hasIncomingViewer() && !viewerRevoked && !editorRevoked
+                retireGalleryRoutes(keepIncomingViewer)
+                vm.clearRevokedGallerySession(keepIncomingViewer)
+                if (!keepIncomingViewer) scopeReviewNotice = true
             }
             reviewingMediaScope = false
             return@LaunchedEffect
@@ -722,8 +766,12 @@ private fun RayaApp(
         AlertDialog(
             onDismissRequest = { scopeReviewNotice = false; if (directExternalOpen) activity.finish() },
             title = { Text(t("Media access changed", "Akses media berubah")) },
-            text = { Text(t("The media is no longer available. Open it again from the source app.",
-                "Media tidak lagi tersedia. Buka kembali dari aplikasi asal.")) },
+            text = {
+                Text(if (directExternalOpen) t("The media is no longer available. Open it again from the source app.",
+                    "Media tidak lagi tersedia. Buka kembali dari aplikasi asal.")
+                else t("Gallery access was removed. Grant access again to browse your media. Your files are unchanged.",
+                    "Akses galeri dicabut. Beri akses lagi untuk melihat media. Berkas tidak diubah."))
+            },
             confirmButton = { TextButton(onClick = {
                 scopeReviewNotice = false
                 if (directExternalOpen) activity.finish()

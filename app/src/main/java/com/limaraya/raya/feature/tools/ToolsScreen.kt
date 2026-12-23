@@ -50,7 +50,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -323,7 +322,6 @@ private fun ToolTile(
         .clip(shape)
         .background(colors.surfaceContainer)
         .semantics(mergeDescendants = true) {
-            contentDescription = entry.description
             if (pinned) stateDescription = t("Pinned", "Disematkan")
         }
         .combinedClickable(
@@ -346,10 +344,12 @@ private fun ToolTile(
     Column(tile, verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) { icon(); pin() }
-        // Two baseline lines keep grid rows aligned without forcing a fixed
-        // height or hiding content at larger system font scales.
+        // Describe the user job, not only the icon/name. Keep both texts
+        // scalable (no maxLines), with the same two-column structure.
         Text(entry.title, style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold, color = colors.onSurface, minLines = 2)
+        Text(entry.description, style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant, minLines = 2)
     }
 }
 
@@ -402,14 +402,25 @@ fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
                     result != null && result.total == 0 -> Text(t("No files to check.", "Belum ada file untuk diperiksa."))
                     result != null -> {
                         Text(
-                            t("${result.scanned} of ${result.total} files processed",
-                                "${result.scanned} dari ${result.total} file diproses"),
+                            t("${result.readable} of ${result.total} file headers read",
+                                "${result.readable} dari ${result.total} header file terbaca"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PrivacyMetric(t("GPS location", "Lokasi GPS"), result.withGps, Modifier.weight(1f))
-                            PrivacyMetric(t("AI / C2PA labels", "Label AI / C2PA"), result.withAiLabel, Modifier.weight(1f))
+                        if (result.unreadable > 0) Text(
+                            t("${result.unreadable} file headers unavailable. These were not checked.",
+                                "${result.unreadable} header file tidak terbaca. File ini belum terperiksa."),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
+                        )
+                        if (result.readable > 0) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PrivacyMetric(t("GPS traces found", "Jejak GPS ditemukan"), result.withGps, Modifier.weight(1f))
+                                PrivacyMetric(t("AI / C2PA labels found", "Label AI / C2PA ditemukan"), result.withAiLabel, Modifier.weight(1f))
+                            }
+                        } else {
+                            Text(t("No file could be inspected. Check media access and retry.",
+                                "Tidak ada file yang dapat diperiksa. Cek akses media dan coba lagi."),
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (result.perAlbum.isNotEmpty()) {
                             Text(t("Albums with traces", "Album dengan jejak"),
@@ -428,8 +439,17 @@ fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
                                 }
                             }
                         }
-                        Text(t("Header check only. Unreadable files may be missed.", "Hanya memeriksa header. File yang tak terbaca bisa terlewat."),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(t(
+                            "Header check only: no detection does not guarantee that metadata is absent.",
+                            "Hanya memeriksa header: tidak ada temuan bukan jaminan metadata tidak ada.",
+                        ), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (result.withGps > 0 || result.withAiLabel > 0) Text(
+                            t(
+                                "For a metadata-removal preview, select photos in Moments, then More → Remove metadata. For sharing, review Safe or Void.",
+                                "Untuk pratinjau pembersihan metadata, pilih foto di Momen, lalu Lainnya → Bersihkan metadata. Saat berbagi, tinjau Aman atau Void.",
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                     failed -> Text(t("Couldn't finish the scan.", "Pindai gagal diselesaikan."), color = MaterialTheme.colorScheme.error)
                     else -> {

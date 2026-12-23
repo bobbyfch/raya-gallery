@@ -7,6 +7,8 @@ import android.provider.MediaStore
 import android.util.AtomicFile
 import com.limaraya.raya.data.MediaItem
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
 
 /** Local recovery only; neither photo bytes nor draft metadata enter Android backups. All calls run on IO. */
 internal object EditorDraftStore {
@@ -20,26 +22,40 @@ internal object EditorDraftStore {
         private val atomic = AtomicFile(file)
         private var closed = false
 
-        fun load(): EditorDraft? = synchronized(lock) {
-            val raw = runCatching {
+        fun load(): EditorDraftLoad = synchronized(lock) {
+            val payload = try {
                 atomic.openRead().use { stream ->
-                    val length = stream.channel.size()
-                    if (length !in 1L..EDITOR_DRAFT_MAX_BYTES.toLong()) return@use null
-                    val bytes = ByteArray(length.toInt())
-                    var offset = 0
-                    while (offset < bytes.size) {
-                        val count = stream.read(bytes, offset, bytes.size - offset)
-                        if (count <= 0) return@use null
-                        offset += count
-                    }
-                    bytes
+                    readEditorDraftPayload(stream, stream.channel.size())
                 }
-            }.getOrNull()
-            val draft = raw?.takeIf { it.size <= EDITOR_DRAFT_MAX_BYTES }?.let {
-                decodeEditorDraft(it.toString(Charsets.UTF_8), source, System.currentTimeMillis())
+            } catch (_: FileNotFoundException) {
+                // AtomicFile may have a recoverable backup or pending write.
+                // Only a positively absent file is a clean, writable session.
+                val names = runCatching {
+                    if (dir.isDirectory) dir.list()?.toList()
+                    else if (dir.parentFile?.list()?.contains(dir.name) == false) emptyList()
+                    else null
+                }.getOrNull()
+                if (names != null && names.none { it in setOf(file.name, file.name + ".bak", file.name + ".new") }) {
+                    return@synchronized EditorDraftLoad.Loaded(null)
+                }
+                return@synchronized EditorDraftLoad.Unavailable
+            } catch (_: IOException) {
+                return@synchronized EditorDraftLoad.Unavailable
+            } catch (_: SecurityException) {
+                return@synchronized EditorDraftLoad.Unavailable
             }
-            if (draft == null) atomic.delete()
-            draft
+            when (payload) {
+                EditorDraftPayload.Unavailable -> EditorDraftLoad.Unavailable
+                EditorDraftPayload.InvalidSize -> {
+                    atomic.delete()
+                    EditorDraftLoad.Loaded(null)
+                }
+                is EditorDraftPayload.Complete -> {
+                    val draft = decodeEditorDraft(payload.bytes.toString(Charsets.UTF_8), source, System.currentTimeMillis())
+                    if (draft == null) atomic.delete()
+                    EditorDraftLoad.Loaded(draft)
+                }
+            }
         }
 
         fun isSameSourceAs(other: Session?): Boolean = source == other?.source

@@ -55,6 +55,10 @@ internal fun photoQualityAttempts(quality: Int, format: PhotoCompressionFormat, 
     return generateSequence(quality) { previous -> if (previous <= 30) null else (previous - 15).coerceAtLeast(30) }.toList()
 }
 
+/** Compress must verify a smaller output, not silently act as Convert. */
+internal fun canVerifySmallerCopy(sourceBytes: Long?, requireSmaller: Boolean): Boolean =
+    !requireSmaller || (sourceBytes != null && sourceBytes > 0)
+
 internal data class CompressionSource(val uri: Uri, val displayName: String, val size: Long?)
 
 internal sealed interface CompressionResult {
@@ -63,6 +67,7 @@ internal sealed interface CompressionResult {
     data class TargetMissed(val targetBytes: Long, val outputBytes: Long) : CompressionResult
     data object Memory : CompressionResult
     data object Unsupported : CompressionResult
+    data object OriginalSizeUnknown : CompressionResult
     data object Unavailable : CompressionResult
     data object SaveFailed : CompressionResult
 }
@@ -110,6 +115,9 @@ internal object PhotoCompression {
     ): CompressionResult = withContext(Dispatchers.IO) {
         if (source.uri.scheme != "content" || quality !in 1..100 || maxEdge !in 1..4096 || (targetBytes != null && targetBytes <= 0)) {
             return@withContext CompressionResult.Unsupported
+        }
+        if (!canVerifySmallerCopy(source.size, requireSmaller)) {
+            return@withContext CompressionResult.OriginalSizeUnknown
         }
         val resolver = context.contentResolver
         val bitmap = try {

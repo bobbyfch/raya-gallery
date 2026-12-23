@@ -65,6 +65,7 @@ import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.theme.LocalMotionMode
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,20 +86,29 @@ internal fun SmartReorganizeSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember(context.applicationContext) { RayaCollectionsStore(context.applicationContext) }
-    val revision = remember(libraryItems) { Any() }
+    var retryAttempt by remember { mutableStateOf(0) }
+    val revision = remember(libraryItems, retryAttempt) { Any() }
+    var scanFailed by remember(revision) { mutableStateOf(false) }
     val result by produceState<OrganizeScan?>(null, revision) {
-        value = withContext(Dispatchers.Default) {
-            val indexed = libraryItems.asSequence().filterNot(MediaItem::trashed).associateBy(MediaItem::key)
-            val zone = ZoneId.systemDefault()
-            val inputs = indexed.values.mapNotNull { item ->
-                val album = collectionFolderKey(item) ?: return@mapNotNull null
-                OrganizeInput(item.key, "${album.volume.length}:${album.volume}${album.relativePath}",
-                    item.bucketName.ifBlank { album.relativePath.substringAfterLast('/') },
-                    item.isScreenshot, item.isVideo,
-                    item.dateTakenMs.takeIf { it > 0L }?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate().toString() },
-                )
+        try {
+            value = withContext(Dispatchers.Default) {
+                val indexed = libraryItems.asSequence().filterNot(MediaItem::trashed).associateBy(MediaItem::key)
+                val zone = ZoneId.systemDefault()
+                val inputs = indexed.values.mapNotNull { item ->
+                    val album = collectionFolderKey(item) ?: return@mapNotNull null
+                    OrganizeInput(item.key, "${album.volume.length}:${album.volume}${album.relativePath}",
+                        item.bucketName.ifBlank { album.relativePath.substringAfterLast('/') },
+                        item.isScreenshot, item.isVideo,
+                        item.dateTakenMs.takeIf { it > 0L }?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate().toString() },
+                    )
+                }
+                OrganizeScan(revision, indexed, suggestOrganization(inputs))
             }
-            OrganizeScan(revision, indexed, suggestOrganization(inputs))
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            value = null
+            scanFailed = true
         }
     }
     val scan = result?.takeIf { it.revision === revision }
@@ -140,6 +150,12 @@ internal fun SmartReorganizeSheet(
                         style = MaterialTheme.typography.titleMedium)
                     Button(onClick = onDismiss) { Text(t("Done", "Selesai")) }
                 }
+            } else if (scanFailed) {
+                item {
+                    Text(t("Couldn't find suggestions. Try again.", "Gagal mencari saran. Coba lagi."),
+                        color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { retryAttempt++ }) { Text(t("Retry", "Coba lagi")) }
+                }
             } else if (scan == null) {
                 item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             } else if (chosen != null) {
@@ -176,6 +192,10 @@ internal fun SmartReorganizeSheet(
                                         savedSuggestion = chosen
                                         savedName = title
                                     }
+                                } catch (cancel: CancellationException) {
+                                    throw cancel
+                                } catch (_: Exception) {
+                                    error = true
                                 } finally {
                                     busy = false
                                 }

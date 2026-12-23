@@ -209,6 +209,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
     var showDiscard by remember(item.key) { mutableStateOf(false) }
     var draftWriteFailed by remember(item.key) { mutableStateOf(false) }
     var autoDraftFailed by remember(item.key) { mutableStateOf(false) }
+    var draftReadFailed by remember(item.key) { mutableStateOf(false) }
     var draftSession by remember(item.key) { mutableStateOf<EditorDraftStore.Session?>(null) }
     var draftCandidate by remember(item.key) { mutableStateOf<EditorDraft?>(null) }
     var draftReady by remember(item.key) { mutableStateOf(false) }
@@ -247,9 +248,13 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
             val session = EditorDraftStore.open(context, item)
             session to session?.load()
         }
-        draftSession = session
-        draftCandidate = recovery
-        if (recovery != null) {
+        draftReadFailed = recovery == EditorDraftLoad.Unavailable
+        // Continue editing safely, but leave the unreadable prior draft
+        // untouched (including on exit or successful export).
+        draftSession = session.takeUnless { draftReadFailed }
+        val recoveredDraft = (recovery as? EditorDraftLoad.Loaded)?.draft
+        draftCandidate = recoveredDraft
+        if (recoveredDraft != null) {
             showRecipes = false
             showExport = false
         }
@@ -585,8 +590,13 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                         }
                     }
                 }
-                (status ?: t("Draft recovery could not be saved. Export a copy to preserve your work.",
-                    "Draf pemulihan gagal disimpan. Ekspor salinan untuk menyimpan hasil edit.").takeIf { autoDraftFailed })?.let { label ->
+                (status ?: when {
+                    draftReadFailed -> t("Previous draft could not be read. It is kept; export a copy to save this edit.",
+                        "Draf sebelumnya tidak bisa dibaca dan tidak ditimpa. Ekspor salinan untuk menyimpan edit ini.")
+                    autoDraftFailed -> t("Draft recovery could not be saved. Export a copy to preserve your work.",
+                        "Draf pemulihan gagal disimpan. Ekspor salinan untuk menyimpan hasil edit.")
+                    else -> null
+                })?.let { label ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(label, Modifier.weight(1f).padding(vertical = 4.dp),

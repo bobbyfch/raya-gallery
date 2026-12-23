@@ -19,6 +19,7 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import com.limaraya.raya.data.PhotoCompression
+import com.limaraya.raya.data.canVerifySmallerCopy
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -43,6 +44,7 @@ internal data class VideoCompressionSource(
 internal sealed interface VideoCompressionResult {
     data class Saved(val uri: Uri, val bytes: Long, val codec: VideoCompressionCodec) : VideoCompressionResult
     data class NotSmaller(val outputBytes: Long) : VideoCompressionResult
+    data object OriginalSizeUnknown : VideoCompressionResult
     data object Unavailable : VideoCompressionResult
     data object Unsupported : VideoCompressionResult
     data object SaveFailed : VideoCompressionResult
@@ -97,6 +99,7 @@ internal suspend fun saveVideoCompression(
     if (source.uri.scheme != "content" || plan.shortSide !in 2..1080 ||
         plan.videoBitrate < MIN_VIDEO_BITRATE || plan.shortSide > minOf(source.width, source.height))
         return VideoCompressionResult.Unsupported
+    if (!canVerifySmallerCopy(source.size, requireSmaller)) return VideoCompressionResult.OriginalSizeUnknown
     val staged = File(context.cacheDir, "raya-media-" + UUID.randomUUID() + ".mp4")
     try {
         val outcome = transformCompressedVideo(context, source, plan, codec, staged)

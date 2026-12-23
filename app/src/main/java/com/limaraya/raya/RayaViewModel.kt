@@ -169,6 +169,25 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         pipVideo = null
     }
 
+    /** Discard only transient gallery-session references. Persisted collections,
+     * editor drafts, preferences, and the vault are intentionally untouched. */
+    internal fun clearRevokedGallerySession(keepIncomingViewer: Boolean = false) {
+        slideshowItems = emptyList()
+        collageItems = emptyList()
+        _collectionSelection.value = com.limaraya.raya.data.CollectionSelection()
+        clearSelection()
+        dragBase = null
+        if (!keepIncomingViewer) clearRevokedViewer()
+    }
+
+    /** No gallery grant: cancel in-flight provider work and remove prior
+     * authorized rows instead of restoring them if the grant is later renewed. */
+    internal fun clearDeniedGallery(keepIncomingViewer: Boolean) {
+        debounceJob?.cancel()
+        acceptReviewedScope(MediaRepository.Library(emptyList(), emptyList()), emptySet())
+        clearRevokedGallerySession(keepIncomingViewer)
+    }
+
     /** A permission review owns the authoritative source snapshot. Cancel any
      * older in-flight query before revealing a newly restricted library. */
     internal fun acceptReviewedScope(library: MediaRepository.Library, allowedKeys: Set<String>) {

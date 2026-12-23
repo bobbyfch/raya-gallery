@@ -61,9 +61,11 @@ import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.PhotoCompression
 import com.limaraya.raya.data.PhotoCompressionFormat
 import com.limaraya.raya.data.formatSize
+import com.limaraya.raya.data.canVerifySmallerCopy
 import com.limaraya.raya.data.suggestedCompression
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.RayaIcon
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -79,6 +81,9 @@ fun CompressPhotoDialog(
     val scope = rememberCoroutineScope()
     var uri by rememberSaveable(item?.key) { mutableStateOf(item?.uri) }
     var source by remember { mutableStateOf<CompressionSource?>(null) }
+    var reading by remember { mutableStateOf(false) }
+    var selectionRevision by remember { mutableIntStateOf(0) }
+    var cancelled by remember { mutableStateOf(false) }
     var maxEdge by rememberSaveable { mutableIntStateOf(2048) }
     var quality by rememberSaveable { mutableIntStateOf(82) }
     var format by rememberSaveable { mutableStateOf(PhotoCompressionFormat.Webp) }
@@ -89,9 +94,12 @@ fun CompressPhotoDialog(
     var result by remember { mutableStateOf<CompressionResult?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { chosen ->
         if (chosen != null) {
-            if (uri != chosen) source = null
+            source = null
+            reading = true
             uri = chosen
+            selectionRevision++
             result = null
+            cancelled = false
         }
     }
     fun choosePhoto() {
@@ -100,11 +108,22 @@ fun CompressPhotoDialog(
         }.onFailure { result = CompressionResult.Unavailable }
     }
 
-    LaunchedEffect(uri, item?.key) {
+    LaunchedEffect(uri, item?.key, selectionRevision) {
         val selected = uri
-        source = if (selected == null || item?.isVideo == true) null else PhotoCompression.describe(
-            context, selected, item?.name, item?.sizeBytes,
-        )
+        source = null
+        reading = selected != null
+        try {
+            val original = item?.takeIf { it.uri == selected }
+            if (selected != null && original?.isVideo != true) {
+                source = PhotoCompression.describe(context, selected, original?.name, original?.sizeBytes)
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            result = CompressionResult.Unavailable
+        } finally {
+            reading = false
+        }
     }
     val freeStorageGb = remember(context, uri) {
         runCatching { android.os.StatFs(context.filesDir.path).availableBytes / 1_073_741_824.0 }
@@ -140,8 +159,9 @@ fun CompressPhotoDialog(
                 if (before == null) {
                     Text(
                         when {
-                            item?.isVideo == true -> t("Choose a photo, not a video.", "Pilih foto, bukan video.")
-                            uri != null -> t("Reading photo…", "Membaca foto…")
+                            item?.uri == uri && item?.isVideo == true -> t("Choose a photo, not a video.", "Pilih foto, bukan video.")
+                            reading -> t("Reading photo…", "Membaca foto…")
+                            uri != null -> t("Photo unavailable. Check access or choose another.", "Foto tidak tersedia. Cek akses atau pilih yang lain.")
                             else -> t("Make a smaller or converted copy. The original stays unchanged.",
                                 "Buat salinan lebih kecil atau ubah format. Foto asli tetap aman.")
                         },
@@ -169,7 +189,7 @@ fun CompressPhotoDialog(
                             Text(t("Original · $original", "Asli · $original"),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        if (item == null && saved == null) {
+                        if (saved == null) {
                             IconButton(onClick = ::choosePhoto, enabled = !running) {
                                 RayaIcon(R.drawable.ic_raya_arrows_left_right_light, t("Change photo", "Ganti foto"), Modifier.size(23.dp))
                             }
@@ -197,6 +217,14 @@ fun CompressPhotoDialog(
                             }) { Text(t("Use recommended · ${suggestion.maxEdge} px · ${suggestion.quality}%",
                                 "Pakai rekomendasi · ${suggestion.maxEdge} px · ${suggestion.quality}%")) }
                         }
+                        if (!canVerifySmallerCopy(before.size, requireSmaller)) Text(
+                            t("Original size is unknown. Choose Convert to save an unverified-size copy.",
+                                "Ukuran file asli tidak diketahui. Pilih Konversi untuk menyimpan salinan tanpa memastikan lebih kecil."),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                        )
+                        Text(t("Exports an SDR copy without source metadata. Resize may reduce resolution.",
+                            "Mengekspor salinan SDR tanpa metadata sumber. Perubahan ukuran dapat mengurangi resolusi."),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (format == PhotoCompressionFormat.Jpeg) Text(
                             t("JPEG replaces transparency with white.", "Transparansi JPEG jadi putih."),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -204,8 +232,8 @@ fun CompressPhotoDialog(
                             t("Output may be larger; photos limited to 8 MP.", "Hasil bisa lebih besar; foto maksimal 8 MP."),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (targetBytes != null) Text(
-                            if (format == PhotoCompressionFormat.Png) t("PNG is lossless. Lower the edge if it misses the target.",
-                                "PNG tanpa penurunan kualitas. Kecilkan sisi jika target belum tercapai.")
+                            if (format == PhotoCompressionFormat.Png) t("PNG encoding is lossless; resizing still changes resolution. Lower the edge if it misses the target.",
+                                "Encoding PNG tanpa rugi; perubahan ukuran tetap mengubah resolusi. Kecilkan sisi jika target belum tercapai.")
                             else t("Quality may be lowered to reach the target. If it cannot, no copy is saved.",
                                 "Kualitas dapat diturunkan untuk mencapai target. Jika gagal, salinan tidak disimpan."),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -213,6 +241,9 @@ fun CompressPhotoDialog(
                     }
                 }
                 if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (cancelled) Text(t("Export stopped. Check Pictures/Raya for any completed copy.",
+                    "Ekspor dihentikan. Cek Pictures/Raya jika ada salinan yang sudah selesai."),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 when (val outcome = result) {
                     is CompressionResult.Saved -> {
                         val output = formatSize(outcome.outputBytes)
@@ -240,6 +271,10 @@ fun CompressPhotoDialog(
                     CompressionResult.Unsupported -> CompressionOutcome(
                         t("Couldn't compress", "Tidak bisa dikompres"),
                         t("This format or animation isn't supported.", "Format atau animasi ini tidak didukung."),
+                    )
+                    CompressionResult.OriginalSizeUnknown -> CompressionOutcome(
+                        t("Original size unknown", "Ukuran asli tidak diketahui"),
+                        t("Choose Convert or another photo.", "Pilih Konversi atau foto lain."),
                     )
                     CompressionResult.Unavailable -> CompressionOutcome(
                         t("Couldn't open the photo", "Foto tidak bisa dibuka"),
@@ -272,22 +307,29 @@ fun CompressPhotoDialog(
                 }
                 before != null -> Button(
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !running,
+                    enabled = !running && canVerifySmallerCopy(before.size, requireSmaller),
                     onClick = {
                         running = true
                         result = null
+                        cancelled = false
                         job = scope.launch {
                             try {
                                 val output = PhotoCompression.save(context, before, maxEdge, quality, format, requireSmaller, targetBytes)
                                 result = output
                                 if (output is CompressionResult.Saved) onSaved()
+                            } catch (cancel: CancellationException) {
+                                cancelled = true
+                                throw cancel
+                            } catch (_: Exception) {
+                                result = CompressionResult.SaveFailed
                             } finally {
                                 running = false
                             }
                         }
                     },
                 ) { Text(if (running) t("Compressing…", "Mengompres…") else t("Save copy", "Simpan salinan")) }
-                item == null -> Button(onClick = ::choosePhoto, modifier = Modifier.fillMaxWidth()) {
+                else -> Button(onClick = ::choosePhoto, enabled = !reading,
+                    modifier = Modifier.fillMaxWidth()) {
                     Text(t("Choose photo", "Pilih foto"))
                 }
             }

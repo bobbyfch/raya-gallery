@@ -4,6 +4,10 @@ import com.limaraya.raya.data.EditAdjustments
 import com.limaraya.raya.data.NormalizedCrop
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import java.io.ByteArrayInputStream
+import java.io.IOException
+import java.io.InputStream
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -54,6 +58,20 @@ class EditorDraftCodecTest {
         val loaded = decodeEditorDraft(encodeEditorDraft(source, draft, now), source, now)
         assertEquals(stack.takeLast(EDITOR_DRAFT_HISTORY_LIMIT), loaded?.history)
         assertEquals(stack.reversed().takeLast(EDITOR_DRAFT_HISTORY_LIMIT), loaded?.redo)
+    }
+
+    @Test fun draftPayloadSeparatesInvalidSizeFromIoFailure() {
+        val bytes = byteArrayOf(1, 2, 3)
+        val complete = readEditorDraftPayload(ByteArrayInputStream(bytes), 3)
+        assertTrue(complete is EditorDraftPayload.Complete)
+        assertTrue((complete as EditorDraftPayload.Complete).bytes.contentEquals(bytes))
+        assertEquals(EditorDraftPayload.InvalidSize, readEditorDraftPayload(ByteArrayInputStream(bytes), 0))
+        assertEquals(EditorDraftPayload.Unavailable, readEditorDraftPayload(ByteArrayInputStream(bytes), 4))
+        assertEquals(EditorDraftPayload.Unavailable, readEditorDraftPayload(ByteArrayInputStream(bytes), 2))
+        val failed = object : InputStream() {
+            override fun read(): Int = throw IOException("temporary read failure")
+        }
+        assertEquals(EditorDraftPayload.Unavailable, readEditorDraftPayload(failed, 3))
     }
 
     @Test fun rejectsCorruptedOrExpiredPayload() {

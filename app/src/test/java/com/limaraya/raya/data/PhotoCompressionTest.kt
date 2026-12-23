@@ -1,10 +1,20 @@
 package com.limaraya.raya.data
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PhotoCompressionTest {
+    @Test fun compressRequiresPositiveOriginalSizeButConvertDoesNot() {
+        for (unknown in listOf<Long?>(null, 0L, -1L)) {
+            assertFalse(canVerifySmallerCopy(unknown, requireSmaller = true))
+            assertTrue(canVerifySmallerCopy(unknown, requireSmaller = false))
+        }
+        assertTrue(canVerifySmallerCopy(1L, requireSmaller = true))
+        assertTrue(canVerifySmallerCopy(Long.MAX_VALUE, requireSmaller = true))
+    }
+
     @Test fun webpAndJpegCopiesUseCoherentFileTypes() {
         assertEquals("webp", PhotoCompressionFormat.Webp.extension)
         assertEquals("image/webp", PhotoCompressionFormat.Webp.mimeType)
