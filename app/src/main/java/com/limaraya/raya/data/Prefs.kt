@@ -221,6 +221,7 @@ data class RayaSettings(
     val swipeDownSensitivity: Float = 1f,
     val doubleTapAction: DoubleTapAction = DoubleTapAction.Zoom,
     val slideshowSeconds: Int = 4,
+    val slideshowStyle: SlideshowStyle = SlideshowStyle.GentlePan,
     val showFilmstrip: Boolean = true,
     val infoPanelDefault: Boolean = false,
     val maxZoom: Float = 6f,
@@ -303,6 +304,7 @@ data class RayaSettings(
         "swipeDownSensitivity" to swipeDownSensitivity.toString(),
         "doubleTapAction" to doubleTapAction.name,
         "slideshowSeconds" to slideshowSeconds.toString(),
+        "slideshowStyle" to slideshowStyle.name,
         "showFilmstrip" to showFilmstrip.toString(),
         "infoPanelDefault" to infoPanelDefault.toString(),
         "maxZoom" to maxZoom.toString(),
@@ -414,6 +416,7 @@ data class RayaSettings(
                     .coerceIn(0.5f, 2f),
                 doubleTapAction = e("doubleTapAction", d.doubleTapAction, DoubleTapAction.entries.toTypedArray()),
                 slideshowSeconds = i("slideshowSeconds", d.slideshowSeconds).coerceIn(2, 15),
+                slideshowStyle = e("slideshowStyle", d.slideshowStyle, SlideshowStyle.entries.toTypedArray()),
                 showFilmstrip = b("showFilmstrip", d.showFilmstrip),
                 infoPanelDefault = b("infoPanelDefault", d.infoPanelDefault),
                 maxZoom = f("maxZoom", d.maxZoom).coerceIn(2f, 12f),
@@ -630,7 +633,7 @@ enum class SettingsSection(val keys: Set<String>) {
     Gerak(
                 setOf(
             "motion", "haptics", "hapticIntensity", "swipeBetweenTabs", "swipeDownSensitivity",
-            "doubleTapAction", "slideshowSeconds",
+            "doubleTapAction", "slideshowSeconds", "slideshowStyle",
         ),
     ),
     Viewer(

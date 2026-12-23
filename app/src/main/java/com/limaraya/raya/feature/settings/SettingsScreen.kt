@@ -105,6 +105,7 @@ import com.limaraya.raya.data.GridLayoutMode
 import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.LanguageMode
 import com.limaraya.raya.data.MotionMode
+import com.limaraya.raya.data.SlideshowStyle
 import com.limaraya.raya.data.RayaSettings
 import com.limaraya.raya.data.GalleryPerformanceMode
 import com.limaraya.raya.data.recommendedSettings
@@ -815,6 +816,16 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     options = DoubleTapAction.entries.map { it to it.label },
                     selected = s.doubleTapAction,
                     onSelect = { v -> upd { it.copy(doubleTapAction = v) } },
+                ),
+                choiceRow(
+                    id = "gaya-slideshow",
+                    title = t("Slideshow style", "Gaya tayangan"),
+                    keywords = "slideshow motion style dissolve photo prints pan tayangan gerak cetakan",
+                    desc = t("Photo effects only with Full motion. Videos keep normal playback.",
+                        "Efek foto hanya saat gerak Penuh. Video tetap diputar seperti biasa."),
+                    options = SlideshowStyle.entries.map { it to it.label },
+                    selected = s.slideshowStyle,
+                    onSelect = { v -> upd { it.copy(slideshowStyle = v) } },
                 ),
                 sliderRow(
                     id = "jeda-slideshow",

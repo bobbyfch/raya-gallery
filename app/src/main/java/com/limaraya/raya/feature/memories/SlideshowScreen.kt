@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -40,6 +42,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,9 +54,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem as PlayerMediaItem
@@ -63,6 +70,8 @@ import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -72,11 +81,14 @@ import coil3.request.crossfade
 import com.limaraya.raya.R
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.MotionMode
+import com.limaraya.raya.data.SlideshowStyle
 import com.limaraya.raya.ui.theme.LocalMotionMode
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.dayLabel
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.RayaDropdownMenu
+import com.limaraya.raya.ui.components.RayaDropdownMenuItem
 import com.limaraya.raya.ui.components.LocalRouteActive
 import com.limaraya.raya.ui.components.LocalMediaScopeReview
 import com.limaraya.raya.ui.components.MediaThumb
@@ -108,11 +120,16 @@ fun SlideshowScreen(
     secondsPerPhoto: Int,
     onBack: () -> Unit,
     startPaused: Boolean = false,
+    style: SlideshowStyle = SlideshowStyle.GentlePan,
+    onStyleChange: ((SlideshowStyle) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val motion = LocalMotionMode.current
+    val effectiveStyle = effectiveSlideshowStyle(style, motion)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    var styleMenu by remember { mutableStateOf(false) }
     val routeActive = LocalRouteActive.current
     val reviewingScope = LocalMediaScopeReview.current
     val scope = rememberCoroutineScope()
@@ -167,14 +184,20 @@ fun SlideshowScreen(
         val progress = remember(settledIndex, settled.key, settledRevision) { Animatable(0f) }
         var touching by remember { mutableStateOf(false) }
         var pageAdvanceJob by remember { mutableStateOf<Job?>(null) }
-        LaunchedEffect(foreground, routeActive, reviewingScope, playing, touching) {
-            if (!foreground || !routeActive || reviewingScope || !playing || touching)
+        // A dissolve owns one extra still preview at most. Never create a
+        // second video decoder or leave a preview alive through scope review.
+        var dissolveTarget by remember { mutableStateOf<Int?>(null) }
+        var dissolveStatus by remember { mutableIntStateOf(0) }
+        val dissolveAlpha = remember { Animatable(0f) }
+        LaunchedEffect(foreground, routeActive, reviewingScope, playing, touching, styleMenu) {
+            if (!foreground || !routeActive || reviewingScope || !playing || touching || styleMenu)
                 pageAdvanceJob?.cancel()
         }
+        LaunchedEffect(motion, effectiveStyle) { pageAdvanceJob?.cancel() }
         var advanceIssued by remember(settledIndex, settled.key, settledRevision) { mutableStateOf(false) }
         val canRun = slideshowCanRun(playing, foreground, routeActive, reviewingScope,
-            touching, pagerState.isScrollInProgress)
-        val keepAwake = playing && foreground && routeActive && !reviewingScope &&
+            touching || styleMenu, pagerState.isScrollInProgress)
+        val keepAwake = playing && !styleMenu && foreground && routeActive && !reviewingScope &&
             (items.size > 1 || settled.isVideo) &&
             (!settled.isVideo || video.phase != SlideshowVideoPhase.Failed)
         DisposableEffect(view, keepAwake) {
@@ -281,14 +304,38 @@ fun SlideshowScreen(
             // isScrollInProgress, which would otherwise cancel its own coroutine.
             pageAdvanceJob = scope.launch {
                 try {
-                    if (next.animate) pagerState.animateScrollToPage(next.page)
+                    val target = items.getOrNull(next.page)
+                    val fromStill = !settled.isVideo && !settled.isAnimated && !settled.needsExternalDecoder
+                    val toStill = target != null && !target.isVideo && !target.isAnimated && !target.needsExternalDecoder
+                    val dissolve = slideshowCanDissolve(effectiveStyle, motion, fromStill, toStill,
+                        adjacent = next.page == settledIndex + 1)
+                    if (next.animate && dissolve) {
+                        dissolveAlpha.snapTo(0f)
+                        dissolveStatus = 0
+                        dissolveTarget = next.page
+                        // If the bounded preview cannot load promptly, don't
+                        // fade through an empty frame. Use ordinary movement.
+                        val loaded = withTimeoutOrNull(SLIDESHOW_DISSOLVE_WAIT_MS) {
+                            snapshotFlow { dissolveStatus }.first { it != 0 }
+                        } == 1
+                        if (loaded) {
+                            dissolveAlpha.animateTo(1f, tween(SLIDESHOW_DISSOLVE_MS))
+                            pagerState.scrollToPage(next.page)
+                            // New settled page uses the same cached request.
+                            withFrameNanos { }
+                        } else {
+                            dissolveTarget = null
+                            pagerState.animateScrollToPage(next.page)
+                        }
+                    } else if (next.animate) pagerState.animateScrollToPage(next.page)
                     else pagerState.scrollToPage(next.page)
                 } finally {
+                    dissolveTarget = null
                     if (pagerState.settledPage == settledIndex) advanceIssued = false
                 }
             }
         }
-        LaunchedEffect(action, settledIndex, settled.key, seconds, motion, advanceIssued) {
+        LaunchedEffect(action, settledIndex, settled.key, seconds, motion, effectiveStyle, advanceIssued) {
             if (advanceIssued) return@LaunchedEffect
             when (action) {
                 SlideshowPlaybackAction.PhotoTimer -> {
@@ -349,13 +396,13 @@ fun SlideshowScreen(
             val item = items.getOrNull(page) ?: return@HorizontalPager
             val isSettled = page == settledIndex
             val zoom = remember(item.key) { Animatable(1f) }
-            LaunchedEffect(isSettled, canRun, motion, seconds, item.isVideo) {
-                if (item.isVideo || motion != MotionMode.Penuh || !isSettled) {
+            LaunchedEffect(isSettled, canRun, effectiveStyle, seconds, item.isVideo) {
+                if (item.isVideo || effectiveStyle != SlideshowStyle.GentlePan || !isSettled) {
                     zoom.snapTo(1f)
                 } else if (canRun && items.size > 1) {
-                    val remaining = ((1.10f - zoom.value) / 0.10f * seconds * 1000)
-                        .toInt().coerceAtLeast(1)
-                    zoom.animateTo(1.10f, tween(remaining, easing = LinearEasing))
+                    val remaining = ((SLIDESHOW_PAN_SCALE - zoom.value) /
+                        (SLIDESHOW_PAN_SCALE - 1f) * seconds * 1000).toInt().coerceAtLeast(1)
+                    zoom.animateTo(SLIDESHOW_PAN_SCALE, tween(remaining, easing = LinearEasing))
                 }
             }
             if (item.isVideo) {
@@ -370,19 +417,45 @@ fun SlideshowScreen(
                     onRetry = { if (isSettled) { video.retry(); playing = true } },
                 )
             } else {
-                val offset = pagerState.getOffsetDistanceInPages(page)
-                SlideshowPage(
-                    item = item,
-                    crossfadeMs = if (motion == MotionMode.Penuh) 200 else 0,
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = zoom.value
-                        scaleY = zoom.value
-                        alpha = if (motion == MotionMode.Penuh) 1f - abs(offset).coerceIn(0f, 1f) * 0.55f else 1f
-                    },
-                )
+                when (effectiveStyle) {
+                    SlideshowStyle.PhotoPrints -> SlideshowPhotoPrint(
+                        item = item,
+                        modifier = Modifier.graphicsLayer {
+                            val pose = photoPrintPose(pagerState.getOffsetDistanceInPages(page), rtl)
+                            scaleX = pose.scale
+                            scaleY = pose.scale
+                            rotationZ = pose.rotation
+                            translationY = size.height * pose.dropFraction
+                            alpha = pose.alpha
+                        },
+                    )
+                    SlideshowStyle.GentlePan -> SlideshowPage(
+                        item = item,
+                        crossfadeMs = 120,
+                        modifier = Modifier.graphicsLayer { scaleX = zoom.value; scaleY = zoom.value },
+                    )
+                    else -> SlideshowPage(item, crossfadeMs = 0)
+                }
             }
         }
 
+        // Automatic film dissolve overlays the real next cached photo on
+        // the currently settled still. Manual gestures keep their direct
+        // native pager response, and all video boundaries use simple slide.
+        dissolveTarget?.takeUnless { reviewingScope || effectiveStyle != SlideshowStyle.Dissolve }?.let { target ->
+            items.getOrNull(target)?.let { photo ->
+                // Fade the complete canvas, including letterbox bars, so
+                // differently shaped photos never leave old pixels at the edge.
+                Box(Modifier.fillMaxSize().clearAndSetSemantics { }
+                    .graphicsLayer { alpha = dissolveAlpha.value }.background(Color.Black)) {
+                    SlideshowPage(photo, crossfadeMs = 0,
+                        onLoaded = { success ->
+                            if (dissolveTarget == target) dissolveStatus = if (success) 1 else -1
+                        },
+                    )
+                }
+            }
+        }
         val current = items[pagerState.currentPage.coerceIn(0, items.lastIndex)]
 
         Column(
@@ -402,6 +475,11 @@ fun SlideshowScreen(
                 onBack = onBack,
                 playing = if (items.size > 1 || settled.isVideo) playing else null,
                 onToggle = { togglePlayback() },
+                style = style,
+                fullMotion = motion == MotionMode.Penuh,
+                styleMenu = styleMenu,
+                onStyleMenu = if (onStyleChange != null) ({ styleMenu = it }) else null,
+                onStyleChange = onStyleChange,
             )
             if (items.size in 2..24) {
                 Row(
@@ -497,6 +575,11 @@ private fun SlideshowTopBar(
     contentColor: Color = Color.White,
     playing: Boolean? = null,
     onToggle: () -> Unit = {},
+    style: SlideshowStyle = SlideshowStyle.GentlePan,
+    fullMotion: Boolean = true,
+    styleMenu: Boolean = false,
+    onStyleMenu: ((Boolean) -> Unit)? = null,
+    onStyleChange: ((SlideshowStyle) -> Unit)? = null,
 ) {
     Row(
         Modifier
@@ -529,6 +612,34 @@ private fun SlideshowTopBar(
                 )
             }
         }
+        if (onStyleMenu != null && onStyleChange != null) {
+            Box {
+                IconButton(onClick = { onStyleMenu(true) }, modifier = Modifier.size(48.dp)) {
+                    RayaIcon(R.drawable.ic_raya_sliders_horizontal_light,
+                        t("Slideshow style: ${style.label}", "Gaya tayangan: ${style.label}"), tint = contentColor)
+                }
+                RayaDropdownMenu(expanded = styleMenu, onDismissRequest = { onStyleMenu(false) }) {
+                    if (!fullMotion) Text(
+                        t("Photo effects are off in reduced motion.", "Efek foto dimatikan saat gerak dikurangi."),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    SlideshowStyle.entries.forEach { option ->
+                        RayaDropdownMenuItem(
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(option.label)
+                                    Text(option.description, style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            },
+                            trailingIcon = if (option == style) ({ RayaIcon(R.drawable.ic_check, null) }) else null,
+                            onClick = { onStyleChange(option); onStyleMenu(false) },
+                        )
+                    }
+                }
+            }
+        }
         if (playing != null) {
             IconButton(onClick = onToggle, modifier = Modifier.size(48.dp)) {
                 RayaIcon(
@@ -543,7 +654,12 @@ private fun SlideshowTopBar(
 }
 
 @Composable
-private fun SlideshowPage(item: MediaItem, crossfadeMs: Int, modifier: Modifier = Modifier) {
+private fun SlideshowPage(
+    item: MediaItem,
+    crossfadeMs: Int,
+    modifier: Modifier = Modifier,
+    onLoaded: ((Boolean) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val revision = item.thumbnailRevisionKey()
     val request = remember(item.uri, revision, crossfadeMs) {
@@ -554,7 +670,30 @@ private fun SlideshowPage(item: MediaItem, crossfadeMs: Int, modifier: Modifier 
             .build()
     }
     AsyncImage(model = request, contentDescription = item.name,
-        modifier = modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        modifier = modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+        onSuccess = { onLoaded?.invoke(true) },
+        onError = { onLoaded?.invoke(false) })
+}
+
+/** A clean matte print fitting within the actual viewport, not a heavy shadow
+ * or texture. Its only animation is a bounded native graphics-layer pose. */
+@Composable
+private fun SlideshowPhotoPrint(item: MediaItem, modifier: Modifier = Modifier) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val ratio = if (item.width > 0 && item.height > 0)
+            (item.width.toFloat() / item.height).coerceIn(.33f, 3f) else 1f
+        val availableWidth = (maxWidth - 40.dp).coerceAtLeast(1.dp)
+        val availableHeight = (maxHeight - 112.dp).coerceAtLeast(1.dp)
+        val frameWidth = minOf(availableWidth, availableHeight * ratio)
+        Box(
+            modifier.width(frameWidth).aspectRatio(ratio)
+                .clip(RoundedCornerShape(3.dp)).background(Color(0xFFF7F7F7))
+                .padding(6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            SlideshowPage(item, crossfadeMs = 0)
+        }
+    }
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)

@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -80,6 +81,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -119,6 +122,7 @@ import androidx.navigationevent.NavigationEventTransitionState
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import com.limaraya.raya.data.AppLock
 import com.limaraya.raya.data.GalleryLockMethod
 import com.limaraya.raya.data.authenticateGalleryDevice
@@ -947,12 +951,49 @@ private fun RayaApp(
                 .takeIf { it.size == group.size }
         }.orEmpty()
     }
-    LaunchedEffect(reviewingMediaScope, activeRoute, tab) {
-        // Navigation or revoked scope is never allowed to keep a creation open.
+    var storyAudioPicking by remember { mutableStateOf(false) }
+    var storySoundtrack by remember { mutableStateOf<Uri?>(null) }
+    val storyPickerScope = rememberCoroutineScope()
+    val storyReady = !reviewingMediaScope && access != MediaAccess.None && storyItems != null &&
+        storySources.isNotEmpty() && storySources.size == storyItems?.size
+    val latestStoryReady by rememberUpdatedState(storyReady)
+    fun clearStory() {
         storyItems = null
+        storySoundtrack = null
+        storyAudioPicking = false
+    }
+    val storyAudioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val expected = storyItems
+        if (storyAudioPicking && expected != null) storyPickerScope.launch {
+            // SAF can return before ON_RESUME; retain only the draft during
+            // revalidation and keep all media previews hidden.
+            val ready = withTimeoutOrNull(15_000L) {
+                activity.lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+                withFrameNanos { }
+                snapshotFlow { latestStoryReady }.first { it }
+            } == true
+            if (storyItems === expected && storyAudioPicking) {
+                if (ready) {
+                    if (uri != null && uri.scheme == "content") storySoundtrack = uri
+                    storyAudioPicking = false
+                } else {
+                    clearStory()
+                    android.widget.Toast.makeText(context, t("Media access changed. Open the creation again.",
+                        "Akses media berubah. Buka kembali karya."), android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+    LaunchedEffect(activeRoute, tab) { clearStory() }
+    LaunchedEffect(reviewingMediaScope) {
+        // Only the Maker's explicit SAF audio request may keep its draft.
+        if (reviewingMediaScope && !storyAudioPicking) clearStory()
     }
     fun createStory(rows: List<MediaItem>) {
-        if (!reviewingMediaScope && rows.isNotEmpty()) storyItems = rows.distinctBy { it.key }
+        if (!reviewingMediaScope && rows.isNotEmpty()) {
+            clearStory()
+            storyItems = rows.distinctBy { it.key }
+        }
     }
 
     val manageMediaAccess = {
@@ -1071,11 +1112,21 @@ private fun RayaApp(
     // Dispose any potentially stale preview synchronously during permission
     // review, not just after a LaunchedEffect. Match the source revision as
     // well as its key, so overwritten media cannot reuse old approvals.
-    if (!reviewingMediaScope && storyItems != null) {
+    if (storyItems != null && (!reviewingMediaScope || storyAudioPicking)) {
         StoryCreationHub(
-            items = storySources,
-            onDismiss = { storyItems = null },
-            onSaved = { storyItems = null; vm.reload() },
+            items = if (storyAudioPicking) emptyList() else storySources,
+            sourceReady = storyReady && !storyAudioPicking,
+            soundtrack = storySoundtrack,
+            onChooseSoundtrack = {
+                if (storyReady && !storyAudioPicking) {
+                    storyAudioPicking = true
+                    try { storyAudioPicker.launch(arrayOf("audio/*")) }
+                    catch (_: Exception) { storyAudioPicking = false }
+                }
+            },
+            onClearSoundtrack = { storySoundtrack = null },
+            onDismiss = ::clearStory,
+            onSaved = { clearStory(); vm.reload() },
         )
     }
     val hasSourcePanel = compareItems != null || batchTagItems != null || batchFileItems != null || metadataSelection != null || transferSelection != null
@@ -1663,6 +1714,8 @@ private fun RayaApp(
                         secondsPerPhoto = prefs.settings.slideshowSeconds,
                         onBack = { pop() },
                         startPaused = slideshowStartsPaused,
+                        style = prefs.settings.slideshowStyle,
+                        onStyleChange = { value -> vm.updateSettings { it.copy(slideshowStyle = value) } },
                     )
                 }
                 entry<Route.Collage> {

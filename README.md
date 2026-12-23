@@ -28,8 +28,9 @@
 - **Kalender visual** serta cari momen terkait dari detail foto.
 - **Koleksi bercerita** dengan kategori, sampul pilihan, dan cadangan portabel.
 - **Kapsul waktu, Hari Raya dan recap tahunan.** Rayakan lagi tanggal istimewa, lihat perjalanan setahun.
-- **Berkarya dari momen.** Kartu, jurnal foto ZIP, film kenangan atau satu detik dari tiap hari yang punya foto.
+- **Berkarya dari momen.** Kartu, jurnal foto ZIP, film kenangan atau satu detik dari tiap hari yang punya foto. Buat juga video Story/Reels 9:16 otomatis dari foto dan klip.
 - **Kurasi pilihan.** Tinjau satu foto setiap kali, geser untuk memilih atau melewati, simpan sebagai koleksi baru.
+- **Slideshow sesuai suasana.** Pilih gerak lembut, dissolve, cetakan foto, atau swipe klasik.
 - **Cerita foto pribadi.** Lampirkan audio, simpan variasi edit tanpa menyalin foto, buat widget foto pilihan atau atur wallpaper.
 - **Titip kenangan.** Paket koleksi dengan pilihan salinan foto tanpa metadata atau media asli.
 - **Geser antar tab**, tumpukan manual, dan bagikan resep warna sebagai file.

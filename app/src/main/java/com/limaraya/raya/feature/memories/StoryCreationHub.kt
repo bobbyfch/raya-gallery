@@ -1,6 +1,7 @@
 package com.limaraya.raya.feature.memories
 
 import android.widget.Toast
+import android.net.Uri
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
@@ -18,9 +19,9 @@ import com.limaraya.raya.ui.components.RayaDialog
 import com.limaraya.raya.ui.components.RayaDialogSecondary
 
 internal fun canCreateStory(items: List<MediaItem>): Boolean =
-    canCreateMemoryPostcard(items) || canCreateMemoryFilm(items) || canCreateMemoryZine(items)
+    canCreateMemoryPostcard(items) || canCreateMemoryFilm(items) || canCreateMemoryZine(items) || canCreateMemoryVideo(items)
 
-private enum class StoryOutput { Choose, Postcard, Film, Zine }
+private enum class StoryOutput { Choose, Maker, Postcard, Film, Zine }
 
 /** A single entry point for creative output. Existing local renderers still own
  * their preview, validation and saving. Cancelling a sub-tool returns here. */
@@ -29,12 +30,19 @@ internal fun StoryCreationHub(
     items: List<MediaItem>,
     onDismiss: () -> Unit,
     onSaved: () -> Unit,
+    sourceReady: Boolean = true,
+    soundtrack: Uri? = null,
+    onChooseSoundtrack: (() -> Unit)? = null,
+    onClearSoundtrack: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var output by remember { mutableStateOf(StoryOutput.Choose) }
     // Do not switch an active exporter back into a chooser on a scope change:
     // its own dialog cancels in-flight work when its live input changes.
     when (output) {
+        StoryOutput.Maker -> MemoryVideoMakerDialog(items, { output = StoryOutput.Choose }, { onSaved() },
+            externalSoundtrack = soundtrack, onChooseSoundtrack = onChooseSoundtrack,
+            onClearSoundtrack = onClearSoundtrack, sourceReady = sourceReady)
         StoryOutput.Postcard -> MemoryPostcardDialog(items, { output = StoryOutput.Choose }, { onSaved() })
         StoryOutput.Film -> MemoryFilmDialog(items, { output = StoryOutput.Choose }, { onSaved() })
         StoryOutput.Zine -> MemoryZineDialog(items, { output = StoryOutput.Choose }, {
@@ -51,16 +59,19 @@ internal fun StoryCreationHub(
             },
             actions = {
                 Column {
+                    if (canCreateMemoryVideo(items)) NativeActionRow(
+                        R.drawable.ic_movie, t("Video Maker · Story & Reels", "Video Maker · Story & Reels"),
+                    ) { output = StoryOutput.Maker }
                     if (canCreateMemoryPostcard(items)) NativeActionRow(
                         R.drawable.ic_dashboard, t("Photo postcard", "Kartu foto"),
                     ) { output = StoryOutput.Postcard }
                     if (canCreateMemoryFilm(items)) NativeActionRow(
-                        R.drawable.ic_movie, t("Memory film", "Film kenangan"),
+                        R.drawable.ic_movie, t("Photo film · one a day", "Film foto · satu per hari"),
                     ) { output = StoryOutput.Film }
                     if (canCreateMemoryZine(items)) NativeActionRow(
                         R.drawable.ic_raya_notebook_light, t("Photo journal", "Jurnal foto"),
                     ) { output = StoryOutput.Zine }
-                    if (items.isNotEmpty() && !canCreateMemoryPostcard(items)) {
+                    if (items.isNotEmpty() && !canCreateStory(items)) {
                         Text(t("These formats aren't supported for this creation.", "Format ini belum didukung untuk karya ini."),
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

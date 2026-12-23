@@ -38,6 +38,7 @@ class RayaSettingsTest {
             swipeDownSensitivity = 1.5f,
             doubleTapAction = DoubleTapAction.Favorit,
             slideshowSeconds = 9,
+            slideshowStyle = SlideshowStyle.PhotoPrints,
             showFilmstrip = false,
             infoPanelDefault = true,
             maxZoom = 9f,
@@ -206,6 +207,7 @@ class RayaSettingsTest {
             thumbCornerDp = 20,
             fontScale = 1.3f,
             slideshowSeconds = 12,
+            slideshowStyle = SlideshowStyle.Dissolve,
             stripGps = false,
             thumbCacheLimitMb = 1024,
         )
@@ -213,6 +215,8 @@ class RayaSettingsTest {
         assertEquals(RayaSettings().thumbCornerDp, tampilan.thumbCornerDp)
         assertEquals(1f, tampilan.fontScale)
         assertEquals(12, tampilan.slideshowSeconds)
+        assertEquals(SlideshowStyle.Dissolve, tampilan.slideshowStyle)
+        assertEquals(SlideshowStyle.GentlePan, changed.resetSection(SettingsSection.Gerak).slideshowStyle)
         assertFalse(tampilan.stripGps)
         assertEquals(1024, tampilan.thumbCacheLimitMb)
 

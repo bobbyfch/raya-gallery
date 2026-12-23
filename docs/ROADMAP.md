@@ -28,4 +28,6 @@ Batch kedua: rangkuman tahunan, ulang tahun/tanggal istimewa lokal tanpa alarm, 
 
 Batch ketiga: kurasi foto keep/skip, undo, nama koleksi, tanpa memindahkan atau menghapus berkas.
 
+Batch berikutnya: Video Maker vertikal dengan pemilihan dan durasi otomatis, audio lokal opsional dan pratinjau MP4 aktual. Beat-sync belum tervalidasi.
+
 Masih terbuka: peta offline dengan lokasi terverifikasi; widget rotasi otomatis; rekaman audio langsung; buku cetak profesional; klip video harian; QR recipe; kamera dengan overlay pengambilan ulang. Tidak ada placeholder atau klaim sudah tersedia.

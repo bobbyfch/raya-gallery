@@ -31,6 +31,25 @@ class TemporaryCacheTest {
         for (keep in listOf(recentShare, recentUpdate, unknown, nonShare, future)) assertTrue(keep.path, keep.exists())
     }
 
+    @Test fun expiresOnlyOldRecognizedFilmStagingDirectories() {
+        val root = tmp.root
+        val now = 1_790_000_000_000L
+        val old = now - 86_400_000L
+        val expired = root.resolve("raya-maker-11111111-1111-1111-1111-111111111111").apply {
+            mkdir(); resolve("preview.mp4").writeText("temporary"); check(setLastModified(old))
+        }
+        val current = root.resolve("raya-maker-22222222-2222-2222-2222-222222222222").apply {
+            mkdir(); resolve("frame-1.jpg").writeText("temporary"); check(setLastModified(now))
+        }
+        val unknown = root.resolve("raya-memory-film-33333333-3333-3333-3333-333333333333").apply {
+            mkdir(); resolve("unexpected.txt").writeText("leave"); check(setLastModified(old))
+        }
+        pruneTemporaryGalleryCache(root, now)
+        assertFalse(expired.exists())
+        assertTrue(current.exists())
+        assertTrue(unknown.exists())
+    }
+
     private fun make(root: File, path: String, timestamp: Long): File =
         root.resolve(path).apply {
             parentFile?.mkdirs()

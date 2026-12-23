@@ -8,7 +8,11 @@ private val shareCopy = Regex("""(?:raya_[A-Za-z0-9_-]+|[A-Za-z0-9._-]+_[a-z0-9]
 private val compressCopy = Regex("""compress-[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)""")
 private val trustedUpdate = Regex("""raya-gallery-(?:nightly-\d{8}-[0-9a-f]{7}|\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?)\.apk""")
 
-/** One maintenance pass per app process. Never walk the media library or delete directories. */
+private val stagedFilmDir = Regex("""raya-(?:maker|memory-film)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}""")
+private val stagedFilmFile = Regex("""(?:frame-\d+\.jpg|preview\.mp4|film\.mp4|soundtrack\.audio)""")
+
+/** One maintenance pass per app process. Never walk the media library or
+ * recurse into arbitrary cache directories. Only our known expired files. */
 internal fun pruneTemporaryGalleryCache(root: File, now: Long = System.currentTimeMillis()) {
     fun prune(dir: File, names: Regex, maxAge: Long) {
         if (Files.isSymbolicLink(dir.toPath())) return
@@ -21,4 +25,16 @@ internal fun pruneTemporaryGalleryCache(root: File, now: Long = System.currentTi
     prune(root, compressCopy, Day)
     prune(root.resolve("share"), shareCopy, Day)
     prune(root.resolve("updates"), trustedUpdate, 7 * Day)
+    // Process death can strand a private video draft. Only the exact generated
+    // UUID directories and expected regular children may be retired. Do not
+    // touch recent drafts or follow any symlink/unknown nested content.
+    if (Files.isSymbolicLink(root.toPath())) return
+    root.listFiles()?.forEach { dir ->
+        val age = dir.lastModified().takeIf { it > 0 && it <= now }?.let { now - it } ?: return@forEach
+        if (age < Day || !stagedFilmDir.matches(dir.name) || Files.isSymbolicLink(dir.toPath()) || !dir.isDirectory) return@forEach
+        val entries = dir.listFiles() ?: return@forEach
+        if (entries.any { !stagedFilmFile.matches(it.name) || Files.isSymbolicLink(it.toPath()) || !it.isFile }) return@forEach
+        entries.forEach { it.delete() }
+        dir.delete() // only succeeds when empty
+    }
 }

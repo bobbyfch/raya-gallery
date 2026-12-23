@@ -52,30 +52,12 @@ import kotlinx.coroutines.withContext
 internal enum class RayaAboutPage(val assetPath: String? = null, val legalText: Boolean = false) {
     Notes("about/release-notes.md"),
     Licenses,
-    ThirdPartyNotices,
-    FilmLab("film-stock/NOTICE.md"),
-    Apache("about/apache-2.0.txt", true),
-    CreativeCommonsShareAlike("licenses/CC-BY-SA-4.0.txt", true),
-    CreativeCommonsZero("licenses/CC0-1.0.txt", true),
-    CalSans("licenses/OFL-CalSans.txt", true),
-    DmSans("licenses/OFL-DMSans.txt", true),
-    Fraunces("licenses/OFL-Fraunces.txt", true),
-    Phosphor("licenses/phosphor-icons.txt", true),
-    AboutIcons("licenses/about_icon_notice.txt", true);
+    Apache("about/apache-2.0.txt", true);
 
     val title: String get() = when (this) {
         Notes -> t("Release notes", "Catatan rilis")
         Licenses -> t("App license", "Lisensi aplikasi")
-        ThirdPartyNotices -> t("Third-party notices", "Pemberitahuan pihak ketiga")
-        FilmLab -> t("Film Lab sources", "Sumber Film Lab")
         Apache -> "Apache License 2.0"
-        CreativeCommonsShareAlike -> "CC BY-SA 4.0"
-        CreativeCommonsZero -> "CC0 1.0"
-        CalSans -> "Cal Sans · OFL 1.1"
-        DmSans -> "DM Sans · OFL 1.1"
-        Fraunces -> "Fraunces · OFL 1.1"
-        Phosphor -> "Phosphor Icons · MIT"
-        AboutIcons -> t("Platform icons · notice", "Ikon platform · notice")
     }
 }
 
@@ -116,7 +98,6 @@ internal fun RayaAboutDocumentDialog(
                         val result = loaded
                         when {
                             page == RayaAboutPage.Licenses -> LicenseIndex(onNavigate, Modifier.weight(1f))
-                            page == RayaAboutPage.ThirdPartyNotices -> ThirdPartyNoticeIndex(onNavigate, Modifier.weight(1f))
                             result == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator()
                             }
@@ -141,11 +122,6 @@ internal fun RayaAboutDocumentDialog(
                                             modifier = Modifier.padding(vertical = 24.dp))
                                     }
                                     items(matches) { block -> AboutBlockContent(block) }
-                                    if (query.isBlank()) when (page) {
-                                        RayaAboutPage.FilmLab -> item { DocumentDestination(RayaAboutPage.CreativeCommonsShareAlike, onNavigate) }
-                                        RayaAboutPage.AboutIcons -> item { DocumentDestination(RayaAboutPage.CreativeCommonsZero, onNavigate) }
-                                        else -> Unit
-                                    }
                                     item { Box(Modifier.padding(bottom = 20.dp)) }
                                 }
                             }
@@ -177,47 +153,6 @@ private fun LicenseIndex(onNavigate: (RayaAboutPage) -> Unit, modifier: Modifier
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item { DocumentDestination(RayaAboutPage.Apache, onNavigate) }
-        item {
-            TextButton(onClick = { onNavigate(RayaAboutPage.ThirdPartyNotices) }) {
-                Text(t("Third-party notices", "Pemberitahuan pihak ketiga"))
-            }
-        }
-    }
-}
-
-@Composable
-private fun ThirdPartyNoticeIndex(onNavigate: (RayaAboutPage) -> Unit, modifier: Modifier = Modifier) {
-    LazyColumn(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Text(
-                t("Open-source libraries", "Pustaka open source"),
-                style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                "Kotlin & kotlinx.coroutines · AndroidX Compose, Material 3, Navigation 3, DataStore, ExifInterface, Media3, Profile Installer · Coil · Material Symbols",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            DocumentDestination(RayaAboutPage.Apache, onNavigate)
-        }
-        item { HorizontalDivider() }
-        item {
-            Text(t("Film Lab", "Film Lab"),
-                style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            DocumentDestination(RayaAboutPage.FilmLab, onNavigate)
-        }
-        item { HorizontalDivider() }
-        item {
-            Text(t("Fonts", "Huruf"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            DocumentDestination(RayaAboutPage.CalSans, onNavigate)
-            DocumentDestination(RayaAboutPage.DmSans, onNavigate)
-            DocumentDestination(RayaAboutPage.Fraunces, onNavigate)
-        }
-        item { HorizontalDivider() }
-        item {
-            Text(t("Icon artwork", "Karya ikon"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            DocumentDestination(RayaAboutPage.Phosphor, onNavigate)
-            DocumentDestination(RayaAboutPage.AboutIcons, onNavigate)
-        }
     }
 }
 

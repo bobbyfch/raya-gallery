@@ -155,9 +155,10 @@ private suspend fun transformVideo(
     }
 }
 
-internal suspend fun publishVideo(context: Context, staged: File, namePrefix: String = "raya-video"): VideoEditResult =
+internal suspend fun publishVideo(context: Context, staged: File, namePrefix: String = "raya-video",
+    authorize: suspend () -> Boolean = { true }): VideoEditResult =
     withContext(Dispatchers.IO) {
-        if (staged.length() <= 0) return@withContext VideoEditResult.SaveFailed
+        if (staged.length() <= 0 || !authorize()) return@withContext VideoEditResult.SaveFailed
         val resolver = context.contentResolver
         var pending: Uri? = null
         var published = false
@@ -187,7 +188,8 @@ internal suspend fun publishVideo(context: Context, staged: File, namePrefix: St
                 }
             }
             ensureActive()
-            if (written != staged.length()) return@withContext VideoEditResult.SaveFailed
+            if (written != staged.length() || !authorize()) return@withContext VideoEditResult.SaveFailed
+            ensureActive()
             values.clear()
             values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             published = resolver.update(target, values, null, null) == 1

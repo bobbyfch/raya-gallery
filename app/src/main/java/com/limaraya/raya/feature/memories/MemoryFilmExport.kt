@@ -91,12 +91,20 @@ private const val MAX_FILM_FRAME_BYTES = 48L * 1024 * 1024
 private class UnsupportedFilmPhoto : IOException("Cannot use this still as a film frame")
 
 /** Render an oriented, sRGB, bounded image to an opaque frame. No EXIF or source metadata is copied. */
-private fun renderMemoryFilmFrame(context: Context, source: Uri, aspect: MemoryFilmAspect, destination: File) {
+internal fun renderMemoryFilmFrame(context: Context, source: Uri, aspect: MemoryFilmAspect, destination: File,
+    fill: Boolean = false,
+) {
     val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, source)) { decoder, info, _ ->
         if (info.isAnimated) throw UnsupportedFilmPhoto()
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
-        val (w, h) = memoryFilmFit(info.size.width, info.size.height, aspect) ?: throw UnsupportedFilmPhoto()
+        val (w, h) = if (fill) {
+            // A center-crop should be decoded at enough detail, but extreme
+            // panorama inputs must not create unbounded intermediate bitmaps.
+            val scale = minOf(1.0, 1920.0 / maxOf(info.size.width, info.size.height))
+            (info.size.width * scale).toInt().coerceAtLeast(1) to
+                (info.size.height * scale).toInt().coerceAtLeast(1)
+        } else memoryFilmFit(info.size.width, info.size.height, aspect) ?: throw UnsupportedFilmPhoto()
         decoder.setTargetSize(w.coerceAtMost(info.size.width), h.coerceAtMost(info.size.height))
     }
     try {
@@ -104,10 +112,19 @@ private fun renderMemoryFilmFrame(context: Context, source: Uri, aspect: MemoryF
         try {
             val canvas = Canvas(frame)
             canvas.drawColor(android.graphics.Color.BLACK)
-            val (w, h) = memoryFilmFit(bitmap.width, bitmap.height, aspect) ?: throw UnsupportedFilmPhoto()
-            val left = (aspect.width - w) / 2f
-            val top = (aspect.height - h) / 2f
-            canvas.drawBitmap(bitmap, null, RectF(left, top, left + w, top + h), Paint(Paint.FILTER_BITMAP_FLAG))
+            if (fill) {
+                val scale = maxOf(aspect.width.toDouble() / bitmap.width, aspect.height.toDouble() / bitmap.height)
+                val w = (bitmap.width * scale).toFloat()
+                val h = (bitmap.height * scale).toFloat()
+                val left = (aspect.width - w) / 2f
+                val top = (aspect.height - h) / 2f
+                canvas.drawBitmap(bitmap, null, RectF(left, top, left + w, top + h), Paint(Paint.FILTER_BITMAP_FLAG))
+            } else {
+                val (w, h) = memoryFilmFit(bitmap.width, bitmap.height, aspect) ?: throw UnsupportedFilmPhoto()
+                val left = (aspect.width - w) / 2f
+                val top = (aspect.height - h) / 2f
+                canvas.drawBitmap(bitmap, null, RectF(left, top, left + w, top + h), Paint(Paint.FILTER_BITMAP_FLAG))
+            }
             destination.outputStream().buffered().use {
                 if (!frame.compress(Bitmap.CompressFormat.JPEG, 93, it)) throw IOException("Could not prepare frame")
             }
@@ -158,7 +175,7 @@ private suspend fun transformMemoryFilm(
     }
 }
 
-private suspend fun verifyMemoryFilm(file: File, expectedMs: Long, aspect: MemoryFilmAspect): Boolean =
+internal suspend fun verifyMemoryFilm(file: File, expectedMs: Long, aspect: MemoryFilmAspect, toleranceMs: Long = 500L, expectAudio: Boolean = false): Boolean =
     withContext(Dispatchers.IO) {
         if (file.length() <= 0) return@withContext false
         val extractor = MediaExtractor()
@@ -167,7 +184,12 @@ private suspend fun verifyMemoryFilm(file: File, expectedMs: Long, aspect: Memor
             val formats = (0 until extractor.trackCount).map(extractor::getTrackFormat)
             val video = formats.singleOrNull { it.getString(MediaFormat.KEY_MIME) == MimeTypes.VIDEO_H264 }
                 ?: return@withContext false
-            if (formats.any { it.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }) return@withContext false
+            val audio = formats.filter { it.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
+            if (expectAudio) {
+                val track = audio.singleOrNull() ?: return@withContext false
+                if (track.getString(MediaFormat.KEY_MIME) != MimeTypes.AUDIO_AAC ||
+                    kotlin.math.abs(track.getLong(MediaFormat.KEY_DURATION) / 1000 - expectedMs) > toleranceMs) return@withContext false
+            } else if (audio.isNotEmpty()) return@withContext false
             val duration = video.getLong(MediaFormat.KEY_DURATION)
             val width = video.getInteger(MediaFormat.KEY_WIDTH)
             val height = video.getInteger(MediaFormat.KEY_HEIGHT)
@@ -177,7 +199,7 @@ private suspend fun verifyMemoryFilm(file: File, expectedMs: Long, aspect: Memor
             val displayWidth = if (turned) height else width
             val displayHeight = if (turned) width else height
             ensureActive()
-            kotlin.math.abs(duration / 1000 - expectedMs) <= 500L &&
+            kotlin.math.abs(duration / 1000 - expectedMs) <= toleranceMs &&
                 displayWidth == aspect.width && displayHeight == aspect.height
         } catch (cancel: CancellationException) {
             throw cancel
@@ -222,7 +244,8 @@ private suspend fun saveMemoryFilm(
         if (!transformMemoryFilm(context, frames, secondsPerPhoto * 1000L, staged)) return VideoEditResult.Unsupported
         if (!verifyMemoryFilm(staged, expectedMs, aspect)) return VideoEditResult.Unsupported
         if (!withContext(Dispatchers.Main.immediate) { stillAllowed() }) return VideoEditResult.Unavailable
-        return publishVideo(context, staged, "raya-memory")
+        return publishVideo(context, staged, "raya-memory",
+            authorize = { withContext(Dispatchers.Main.immediate) { stillAllowed() } })
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (_: SecurityException) {

@@ -57,17 +57,19 @@ class AboutContentTest(unittest.TestCase):
             self.assertFalse((ASSETS / "licenses" / filename).exists())
             self.assertEqual(hashlib.sha256((ROOT / "docs/licenses" / filename).read_bytes()).hexdigest(), sha)
         # The shipped CC BY-SA Film Lab adaptations still require attribution.
-        self.assertIn("DocumentDestination(RayaAboutPage.FilmLab", documents)
-        self.assertIn("DocumentDestination(RayaAboutPage.CreativeCommonsShareAlike", documents)
+        self.assertTrue((ASSETS / "film-stock/NOTICE.md").is_file())
+        self.assertTrue((ASSETS / "licenses/CC-BY-SA-4.0.txt").is_file())
+        self.assertIn("../app/src/main/assets/film-stock/NOTICE.md", (ROOT / "docs/ABOUT-CONTENT.md").read_text())
+        self.assertIn("docs/ABOUT-CONTENT.md", (ROOT / "README.md").read_text())
 
     def test_app_license_excludes_stack_and_component_index(self):
         documents = (KOTLIN / "RayaAboutDocumentDialog.kt").read_text()
-        primary = documents.split("private fun LicenseIndex(", 1)[1].split("private fun ThirdPartyNoticeIndex(", 1)[0]
+        primary = documents.split("private fun LicenseIndex(", 1)[1].split("private fun DocumentDestination(", 1)[0]
         self.assertIn('DocumentDestination(RayaAboutPage.Apache', primary)
-        self.assertIn('onNavigate(RayaAboutPage.ThirdPartyNotices)', primary)
+        self.assertNotIn("ThirdPartyNotices", documents)
+        self.assertNotIn("Pemberitahuan pihak ketiga", documents)
         for term in ("Kotlin", "AndroidX", "FilmLab", "CalSans", "Phosphor"):
             self.assertNotIn(term, primary)
-        self.assertIn("page == RayaAboutPage.ThirdPartyNotices -> ThirdPartyNoticeIndex", documents)
         self.assertIn('t("App license", "Lisensi aplikasi")', documents)
 
     def test_about_opens_native_and_explicit_sources_only(self):
