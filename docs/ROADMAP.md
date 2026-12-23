@@ -31,3 +31,17 @@ Batch ketiga: kurasi foto keep/skip, undo, nama koleksi, tanpa memindahkan atau 
 Batch berikutnya: Video Maker vertikal dengan pemilihan dan durasi otomatis, audio lokal opsional dan pratinjau MP4 aktual. Beat-sync belum tervalidasi.
 
 Masih terbuka: peta offline dengan lokasi terverifikasi; widget rotasi otomatis; rekaman audio langsung; buku cetak profesional; klip video harian; QR recipe; kamera dengan overlay pengambilan ulang. Tidak ada placeholder atau klaim sudah tersedia.
+
+
+## Next visual batch — 23 December, 16:25 WIB
+
+Execution after the current RC2 audit fixes are verified. Do not claim these as shipped.
+
+- Screenshot stitching: replace the initial blank sheet/external-first flow with an in-app media picker prefiltered to screenshots; photo and album tabs, sticky selection preview and order, explicit optional file browser for externally granted inputs only. Reuse the same selection component for Collage (still photos, minimum two, cap nine).
+- Moments: add a discreet scroll-to-top icon only after substantial downward scrolling; cancel on interaction and honor reduced/off motion. Preserve grid anchors, selection and header behavior.
+- Memories: simplify yearly recap copy and title/count hierarchy, visually distinct Raya Day and Time Capsule icons, compact meaningful actions, consistent capsule form (labels, date, media picker, primary save, dismissal), no duplicated filler.
+- Moments options: intentional compact sort/group controls with distinct selected state and consistent iconography; maintain all toggles, responsive wrapping and accessible scroll.
+- Slideshow: single obvious primary play/pause affordance; remove redundant “paused, tap to continue” copy and avoid exposing long filename as main story title. Preserve accessibility semantics, progress, previous/next and settings.
+- You: collection empty state is not an active card; use a neutral section-level visual and existing clear add action.
+- Popup audit: align row icons, checkmarks and text, readable wrap/insets; explicit unchecked icon or status where meaningful; consistent empty, loading/error, disabled states. Do not add icons without a semantic function.
+- Verify all screenshots and flows with synthetic media, 320/390dp, landscape and tablet, ID/EN, light/dark/OLED, large font, reduced motion, TalkBack and selection/permissions. No personal media in test artifacts.

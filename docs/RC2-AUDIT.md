@@ -2,6 +2,10 @@
 
 **Status: held, not published.** Baseline main 7e112312109a309167dddccb01e156d2b657866b; 914 tracked blobs matched the audited snapshot. Exact baseline CI 51287208775 passed unit tests, lint, debug assembly and integrity checks. Signed Nightly 51288197295 published 9,053,477 bytes (12 MB cap), with uploaded SHA-256 d04b8ee2ffb5e2bbabd95a3943fb05d3912da86b458d1e78a7f1218d053d4492. This is not the new candidate or physical-device evidence.
 
+## Round-one result
+
+Commit a5bad369d4b3fdf8ebb69136ab37a875af1f930d: Android unit tests, lint and debug assembly passed in CI 51296096019. Gradle inventory resolved 121 artifacts; the new collector failed because duplicate coordinate/name observations were treated as ambiguous. The second candidate keys review evidence by coordinate, name and actual archive SHA; truly identical observations deduplicate, conflicting evidence fails, and distinct bytes remain independently reviewed. Synthetic APK license checks and the release-equivalent APK build passed in emulator workflow 51296095917; visual navigation is still pending at this checkpoint.
+
 ## Findings and required gates
 
 | Area | Evidence and status |
@@ -9,7 +13,7 @@
 | UI icons | 146 mapped resources; 123 official Iconoir, six derived, 17 specialized; 80 source blobs verified. Static references all resolved. |
 | Data and permissions | Collection trash review now invalidates stale revisions and permission changes, with chunk reauthorization and regression cases. Existing permanent-deletion confirmations remain. Candidate changes require exact-commit CI and device validation. |
 | Updates | Required retry now rechecks the channel before retrying a hidden APK; temporary network failure retains a trusted requirement. Regression cases require CI. |
-| App lock + external system pickers | **Open P1:** immediate auto-lock disposes the composition hosting 20 visual/SAF registrations. Returning from a document picker can drop the pending request/draft (e.g. Video Maker's local audio). Do not bypass app lock or compose private contents behind a nonsecure overlay. |
+| App lock + external system pickers | **Open P1:** immediate auto-lock disposes the composition hosting 20 visual/SAF registrations. Maker audio now has an isolated result owner above the gate and fresh bounded selected-row restoration below authentication; independent static review and regression cases are ready. Other picker owners and actual immediate-lock/device regression verification remain open. Do not bypass app lock or compose private contents behind a nonsecure overlay. |
 | Licensing | GitHub recognizes Apache-2.0 for Raya code. Fonts, Iconoir, platform marks and Film Lab tables retain their own notices. Direct license supplements and APK byte checks added; resolved runtime artifacts and NOTICE coverage must be reviewed. |
 | UI QA | API 35 synthetic smoke expanded to 320dp portrait, 568×320 landscape, 1280dp tablet, dark and 200% font. Tools/Favorites navigation and existing header/date/collection flows. Exact-commit actual executed smoke required for numbered RC. |
 | Physical behavior | Pending: Poco/HyperOS launcher, predictive-back cancellation, pinch/drag selection, scroll timing, local video export/audio, RAW/HDR, permission revocation, signed upgrade and Vault restore. |

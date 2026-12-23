@@ -134,4 +134,10 @@ class UpdaterTest {
         assertEquals(old, requiredReleaseAfterCheck(old, UpdateCheck.Unreachable, false))
         assertEquals(old, requiredReleaseAfterCheck(old, UpdateCheck.RateLimited, false))
     }
+    @Test fun rejectsOversizeRemoteUpdateAcrossChannels() {
+        assertNull(parseReleaseJson(nightlyJson.replace("5500000", "67108865"), UpdateChannel.Nightly))
+        assertNull(parseReleaseJson(rcJson(2).replace("5500000", "67108865"), UpdateChannel.ReleaseCandidate))
+        assertTrue(parseReleaseJson(nightlyJson.replace("5500000", "67108864"), UpdateChannel.Nightly) != null)
+    }
+
 }

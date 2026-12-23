@@ -17,6 +17,8 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- 🎬 Memilih audio untuk Film Kenangan kini menjaga draf ketika kembali dari pemilih Android; akses foto diperiksa lagi setelah membuka kunci.
+
 - 🔒 Tinjauan koleksi batal jika akses media atau isinya berubah, agar foto yang berbeda tidak ikut dipindahkan ke Sampah.
 - 🔄 Coba lagi pada pembaruan wajib kini memeriksa rilis terbaru.
 

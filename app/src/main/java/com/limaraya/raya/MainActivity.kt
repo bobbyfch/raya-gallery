@@ -162,6 +162,10 @@ import com.limaraya.raya.feature.collections.SelectionTransferDialog
 import com.limaraya.raya.feature.editor.EditorScreen
 import com.limaraya.raya.feature.memories.CollageScreen
 import com.limaraya.raya.feature.memories.StoryCreationHub
+import com.limaraya.raya.feature.memories.MakerDraft
+import com.limaraya.raya.feature.memories.exactMakerSources
+import com.limaraya.raya.feature.memories.makerPickerCanRestore
+import com.limaraya.raya.data.inVisibleLibrary
 import com.limaraya.raya.feature.memories.SaveMemoryCollectionDialog
 import com.limaraya.raya.feature.memories.MemoriesScreen
 import com.limaraya.raya.feature.memories.SlideshowScreen
@@ -209,6 +213,20 @@ private sealed interface Route : NavKey {
     data object Slideshow : Route
     data object Collage : Route
 }
+
+/** One pending system audio picker. Never saved across process death and never
+ * holds a preview, bitmap, renderer, or URI grant beyond this activity. */
+private data class PendingMakerAudio(
+    val serial: Long,
+    val expected: List<MediaItem>,
+    val route: Route?,
+    val tab: RayaTab,
+    val navigationGeneration: Int,
+    val draft: MakerDraft,
+    val previousAudio: Uri?,
+    val returned: Boolean = false,
+    val selected: Uri? = null,
+)
 
 /** Short committed transitions. Reduced/Off stay immediate; the chosen
  * still photo may morph independently without animating the thumbnail grid. */
@@ -645,6 +663,39 @@ private fun RayaApp(
         activity.lifecycle.addObserver(lockObserver)
         onDispose { activity.lifecycle.removeObserver(lockObserver) }
     }
+    // The system document picker can stop the activity and trigger an immediate
+    // lock. Its result receiver and the small draft must survive *above* auth,
+    // but the gallery/Maker itself must still be uncomposed while locked.
+    var pendingMakerAudio by remember { mutableStateOf<PendingMakerAudio?>(null) }
+    var makerPickerInFlight by remember { mutableStateOf(false) }
+    var makerPickerSerial by remember { mutableStateOf(0L) }
+    val storyAudioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (makerPickerInFlight) {
+            makerPickerInFlight = false
+            pendingMakerAudio?.let { request ->
+                pendingMakerAudio = request.copy(returned = true, selected = uri)
+            }
+        }
+    }
+    val latestIncomingForMaker by rememberUpdatedState(incoming)
+    fun makerOriginMatches(request: PendingMakerAudio): Boolean =
+        request.route == backStack.lastOrNull() && request.tab == tab &&
+            request.navigationGeneration == navigationGeneration && latestIncomingForMaker == null
+
+    LaunchedEffect(activeRoute, tab, navigationGeneration, incoming) {
+        if (pendingMakerAudio?.let(::makerOriginMatches) == false) pendingMakerAudio = null
+    }
+    val pendingAudioId = pendingMakerAudio?.serial
+    val pendingAudioReturned = pendingMakerAudio?.returned == true
+    // Do not time out while browsing the picker. Bound returned results waiting
+    // for unlock separately; expiry is silent behind the authentication screen.
+    LaunchedEffect(pendingAudioId, pendingAudioReturned) {
+        if (pendingAudioId != null && pendingAudioReturned) {
+            delay(120_000L)
+            if (pendingMakerAudio?.serial == pendingAudioId) pendingMakerAudio = null
+        }
+    }
+
     if (lockSettings == null) return
     if (lockSettings.appLock && !unlocked &&
         (lockSettings.galleryLockMethod != GalleryLockMethod.LegacyVaultPin || AppLock.hasPin(context))
@@ -938,56 +989,104 @@ private fun RayaApp(
     val visibleItems = currentMedia?.first.orEmpty()
     val archivedItems = currentMedia?.second.orEmpty()
     var storyItems by remember { mutableStateOf<List<MediaItem>?>(null) }
+    var storySoundtrack by remember { mutableStateOf<Uri?>(null) }
+    var resumedMakerDraft by remember { mutableStateOf<MakerDraft?>(null) }
+    var storySession by remember { mutableStateOf(0L) }
     val storySources = remember(storyItems, visibleItems, reviewingMediaScope) {
         storyItems?.takeUnless { reviewingMediaScope }?.let { group ->
-            val keys = group.mapTo(HashSet()) { it.key }
-            val available = visibleItems.asSequence().filter { it.key in keys }.associateBy { it.key }
-            group.mapNotNull { expected -> available[expected.key]?.takeIf { item -> item == expected } }
-                .takeIf { it.size == group.size }
+            exactMakerSources(group, visibleItems.asSequence(), MediaItem::key)
         }.orEmpty()
     }
-    var storyAudioPicking by remember { mutableStateOf(false) }
-    var storySoundtrack by remember { mutableStateOf<Uri?>(null) }
-    val storyPickerScope = rememberCoroutineScope()
     val storyReady = !reviewingMediaScope && access != MediaAccess.None && storyItems != null &&
         storySources.isNotEmpty() && storySources.size == storyItems?.size
-    val latestStoryReady by rememberUpdatedState(storyReady)
+    val latestVisibleItems by rememberUpdatedState(visibleItems)
+    val latestProjectionReady by rememberUpdatedState(currentMedia != null && !reviewingMediaScope)
     fun clearStory() {
         storyItems = null
         storySoundtrack = null
-        storyAudioPicking = false
+        resumedMakerDraft = null
     }
-    val storyAudioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val expected = storyItems
-        if (storyAudioPicking && expected != null) storyPickerScope.launch {
-            // SAF can return before ON_RESUME; retain only the draft during
-            // revalidation and keep all media previews hidden.
-            val ready = withTimeoutOrNull(15_000L) {
-                activity.lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
-                withFrameNanos { }
-                snapshotFlow { latestStoryReady }.first { it }
-            } == true
-            if (storyItems === expected && storyAudioPicking) {
-                if (ready) {
-                    if (uri != null && uri.scheme == "content") storySoundtrack = uri
-                    storyAudioPicking = false
-                } else {
-                    clearStory()
-                    android.widget.Toast.makeText(context, t("Media access changed. Open the creation again.",
-                        "Akses media berubah. Buka kembali karya."), android.widget.Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-    }
+
     LaunchedEffect(activeRoute, tab) { clearStory() }
     LaunchedEffect(reviewingMediaScope) {
-        // Only the Maker's explicit SAF audio request may keep its draft.
-        if (reviewingMediaScope && !storyAudioPicking) clearStory()
+        if (reviewingMediaScope) clearStory()
     }
+
+    // This effect is *below* the lock gate. A picker return alone cannot restore
+    // private UI. Wait for unlock/RESUMED and scope refresh, then independently
+    // read the provider even on full access (same permission != same revisions).
+    LaunchedEffect(pendingAudioId, pendingAudioReturned) {
+        val request = pendingMakerAudio?.takeIf { it.returned } ?: return@LaunchedEffect
+        if (!makerOriginMatches(request)) {
+            pendingMakerAudio = null
+            return@LaunchedEffect
+        }
+        var inaccessibleAudio = false
+        val restored = try {
+            withTimeoutOrNull(15_000L) {
+                activity.lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+                withFrameNanos { }
+                snapshotFlow { !reviewingMediaScope }.first { it }
+                if (access == MediaAccess.None || !makerOriginMatches(request)) return@withTimeoutOrNull null
+                val selectedRows = MediaRepository.loadActiveRows(context, request.expected.map { it.id })
+                val currentPrefs = vm.prefs.value
+                val fresh = withContext(Dispatchers.Default) {
+                    exactMakerSources(request.expected, selectedRows.asSequence().filter { item ->
+                        item.id >= 0 && inVisibleLibrary(item.key, item.bucketId, item.trashed,
+                            currentPrefs.hiddenBuckets, currentPrefs.archived)
+                    }, MediaItem::key)
+                } ?: return@withTimeoutOrNull null
+                // Wait for the displayed projection, not a stale retained media list.
+                snapshotFlow { latestProjectionReady &&
+                    exactMakerSources(fresh, latestVisibleItems.asSequence(), MediaItem::key) != null }.first { it }
+                suspend fun readableAudio(uri: Uri?): Uri? {
+                    if (uri == null) return null
+                    if (uri.scheme != "content") return null
+                    return uri.takeIf { withContext(Dispatchers.IO) {
+                        runCatching { context.contentResolver.openInputStream(uri)?.use { it.read() >= 0 } == true }
+                            .getOrDefault(false)
+                    } }
+                }
+                val requestedAudio = request.selected
+                val readable = readableAudio(requestedAudio ?: request.previousAudio)
+                    ?: if (requestedAudio != null) readableAudio(request.previousAudio) else null
+                inaccessibleAudio = (requestedAudio != null && readable != requestedAudio) ||
+                    (requestedAudio == null && request.previousAudio != null && readable == null)
+                // The source and route may change while opening the picked file.
+                val now = vm.prefs.value
+                if (!makerPickerCanRestore(request.serial, pendingMakerAudio?.serial,
+                        makerOriginMatches(request), !reviewingMediaScope && access != MediaAccess.None &&
+                            mediaAccess(context) != MediaAccess.None && latestProjectionReady) ||
+                    exactMakerSources(fresh, latestVisibleItems.asSequence(), MediaItem::key) == null ||
+                    fresh.any { !inVisibleLibrary(it.key, it.bucketId, it.trashed, now.hiddenBuckets, now.archived) })
+                    return@withTimeoutOrNull null
+                fresh to readable
+            }
+        } catch (cancel: CancellationException) { throw cancel }
+        catch (_: Exception) { null }
+        if (pendingMakerAudio?.serial != request.serial) return@LaunchedEffect
+        pendingMakerAudio = null
+        if (restored != null) {
+            clearStory()
+            resumedMakerDraft = request.draft
+            storySoundtrack = restored.second
+            storyItems = restored.first
+            storySession++
+            if (inaccessibleAudio) android.widget.Toast.makeText(context,
+                t("Could not open the selected audio.", "Audio pilihan tidak dapat dibuka."),
+                android.widget.Toast.LENGTH_LONG).show()
+        } else {
+            android.widget.Toast.makeText(context, t("Media access changed or the request expired. Open the creation again.",
+                "Akses media berubah atau permintaan kedaluwarsa. Buka kembali karya."),
+                android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     fun createStory(rows: List<MediaItem>) {
-        if (!reviewingMediaScope && rows.isNotEmpty()) {
+        if (!reviewingMediaScope && rows.isNotEmpty() && !makerPickerInFlight && pendingMakerAudio == null) {
             clearStory()
             storyItems = rows.distinctBy { it.key }
+            storySession++
         }
     }
 
@@ -1091,7 +1190,7 @@ private fun RayaApp(
     val motion = LocalMotionMode.current
     val hasTransientPanel = received != null || receivedMessage != null || metadataSelection != null ||
         compareItems != null || batchTagItems != null || batchFileItems != null || transferSelection != null ||
-        storyItems != null
+        storyItems != null || pendingMakerAudio != null || makerPickerInFlight
     val atHome = backStack.lastOrNull() == Route.Home
     val selectedNow by vm.selected.collectAsState()
     // Shortcut is an ordinary Home-tab request, never an authorization. Do not
@@ -1107,16 +1206,27 @@ private fun RayaApp(
     // Dispose any potentially stale preview synchronously during permission
     // review, not just after a LaunchedEffect. Match the source revision as
     // well as its key, so overwritten media cannot reuse old approvals.
-    if (storyItems != null && (!reviewingMediaScope || storyAudioPicking)) {
+    if (storyItems != null && !reviewingMediaScope) key(storySession) {
         StoryCreationHub(
-            items = if (storyAudioPicking) emptyList() else storySources,
-            sourceReady = storyReady && !storyAudioPicking,
+            items = storySources,
+            sourceReady = storyReady,
             soundtrack = storySoundtrack,
-            onChooseSoundtrack = {
-                if (storyReady && !storyAudioPicking) {
-                    storyAudioPicking = true
-                    try { storyAudioPicker.launch(arrayOf("audio/*")) }
-                    catch (_: Exception) { storyAudioPicking = false }
+            resumeMaker = resumedMakerDraft,
+            onChooseSoundtrack = { draft ->
+                if (storyReady && pendingMakerAudio == null && !makerPickerInFlight && incoming == null) {
+                    val request = PendingMakerAudio(++makerPickerSerial, storySources.toList(),
+                        activeRoute, tab, navigationGeneration, draft, storySoundtrack)
+                    pendingMakerAudio = request
+                    makerPickerInFlight = true
+                    try {
+                        storyAudioPicker.launch(arrayOf("audio/*"))
+                        // No actual Maker, preview, or player survives a lock.
+                        // Recreate only after the refreshed exact-source proof.
+                        clearStory()
+                    } catch (_: Exception) {
+                        pendingMakerAudio = null
+                        makerPickerInFlight = false
+                    }
                 }
             },
             onClearSoundtrack = { storySoundtrack = null },

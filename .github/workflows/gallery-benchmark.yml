@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/gallery-benchmark.yml'
       - 'scripts/visual-gallery-smoke.py'
+      - 'docs/RC2-AUDIT.md'
   workflow_dispatch:
     inputs:
       media_count:

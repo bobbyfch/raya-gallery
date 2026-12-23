@@ -32,17 +32,18 @@ internal fun StoryCreationHub(
     onSaved: () -> Unit,
     sourceReady: Boolean = true,
     soundtrack: Uri? = null,
-    onChooseSoundtrack: (() -> Unit)? = null,
+    onChooseSoundtrack: ((MakerDraft) -> Unit)? = null,
     onClearSoundtrack: (() -> Unit)? = null,
+    resumeMaker: MakerDraft? = null,
 ) {
     val context = LocalContext.current
-    var output by remember { mutableStateOf(StoryOutput.Choose) }
+    var output by remember { mutableStateOf(if (resumeMaker != null) StoryOutput.Maker else StoryOutput.Choose) }
     // Do not switch an active exporter back into a chooser on a scope change:
     // its own dialog cancels in-flight work when its live input changes.
     when (output) {
         StoryOutput.Maker -> MemoryVideoMakerDialog(items, { output = StoryOutput.Choose }, { onSaved() },
             externalSoundtrack = soundtrack, onChooseSoundtrack = onChooseSoundtrack,
-            onClearSoundtrack = onClearSoundtrack, sourceReady = sourceReady)
+            onClearSoundtrack = onClearSoundtrack, sourceReady = sourceReady, initialDraft = resumeMaker ?: MakerDraft())
         StoryOutput.Postcard -> MemoryPostcardDialog(items, { output = StoryOutput.Choose }, { onSaved() })
         StoryOutput.Film -> MemoryFilmDialog(items, { output = StoryOutput.Choose }, { onSaved() })
         StoryOutput.Zine -> MemoryZineDialog(items, { output = StoryOutput.Choose }, {

@@ -309,9 +309,10 @@ internal fun MemoryVideoMakerDialog(
     onDismiss: () -> Unit,
     onSaved: (Uri) -> Unit,
     externalSoundtrack: Uri? = null,
-    onChooseSoundtrack: (() -> Unit)? = null,
+    onChooseSoundtrack: ((MakerDraft) -> Unit)? = null,
     onClearSoundtrack: (() -> Unit)? = null,
     sourceReady: Boolean = true,
+    initialDraft: MakerDraft = MakerDraft(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -320,9 +321,9 @@ internal fun MemoryVideoMakerDialog(
     val live by rememberUpdatedState(remember(selected) { selected.associateBy { it.key } })
     val latestAudio by rememberUpdatedState(externalSoundtrack)
     val latestSaved by rememberUpdatedState(onSaved)
-    var target by rememberSaveable { mutableStateOf(15) }
-    var fill by rememberSaveable { mutableStateOf(true) }
-    var noteKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var target by rememberSaveable { mutableStateOf(initialDraft.target.takeIf { it in VIDEO_MAKER_TARGET_SECONDS } ?: 15) }
+    var fill by rememberSaveable { mutableStateOf(initialDraft.fill) }
+    var noteKey by rememberSaveable { mutableStateOf(initialDraft.noteKey) }
     LaunchedEffect(externalSoundtrack) { if (externalSoundtrack != null) noteKey = null }
     val plan = remember(selected, target) { planMemoryVideo(selected.map { it.makerSource() }, target) }
     val sources = remember(selected, plan) {
@@ -433,7 +434,7 @@ internal fun MemoryVideoMakerDialog(
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilterChip(note == null, { noteKey = null }, { Text(t("Silent", "Senyap")) })
-                            if (onChooseSoundtrack != null) TextButton(onClick = onChooseSoundtrack) { Text(t("Choose audio", "Pilih audio")) }
+                            if (onChooseSoundtrack != null) TextButton(onClick = { onChooseSoundtrack(MakerDraft(target, fill, noteKey)) }) { Text(t("Choose audio", "Pilih audio")) }
                         }
                         if (notes.isNotEmpty()) {
                             Text(t("Attached voice notes", "Catatan suara terlampir"), style = MaterialTheme.typography.bodySmall)

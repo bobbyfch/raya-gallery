@@ -210,6 +210,24 @@ object MediaRepository {
         filterRetainingSource(query(context, MediaStore.MATCH_EXCLUDE).orEmpty()) { !it.trashed }
     }
 
+    /** Fresh, bounded selected-row verification for returning from external
+     * pickers. An unsupported ID query falls back to the existing full query,
+     * still filtering to the requested identities before returning. */
+    internal suspend fun loadActiveRows(context: Context, ids: Collection<Long>): List<MediaItem> =
+        withContext(Dispatchers.IO) {
+            val wanted = ids.filter { it >= 0 }.toHashSet()
+            if (wanted.isEmpty()) return@withContext emptyList()
+            if (wanted.size > 512) return@withContext loadAll(context).filter { it.id in wanted }
+            val rows = ArrayList<MediaItem>(wanted.size)
+            for (chunk in wanted.chunked(128)) {
+                val result = query(context, MediaStore.MATCH_EXCLUDE, chunk)
+                    ?: return@withContext loadAll(context).filter { it.id in wanted }
+                val chunkIds = chunk.toHashSet()
+                rows.addAll(result.filter { !it.trashed && it.id in chunkIds })
+            }
+            rows
+        }
+
     /** Item di trash sistem (MediaStore). Android menghapus permanen ±30 hari. */
     suspend fun loadTrashed(context: Context): List<MediaItem> =
         withContext(Dispatchers.IO) {

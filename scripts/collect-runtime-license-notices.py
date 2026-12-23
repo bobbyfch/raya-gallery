@@ -64,33 +64,47 @@ def pom_data(path):
         'parent':{k:val(parent,k) for k in ('groupId','artifactId','version')} if parent is not None else None}
 
 
+def artifact_key(row):
+    # Different bytes can occur under the same coordinate and filename (e.g. variants).
+    return row['coordinate'],row['artifact_name'],row['artifact_sha256']
+
+
 def collect(input_path,out):
     inp=json.loads(input_path.read_text())
     if inp.get('variant')!='release' or not inp.get('artifacts'):
         raise ValueError('Missing resolved release runtime inventory')
     out.mkdir(parents=True,exist_ok=False)
     texts=out/'texts';texts.mkdir()
-    rows=[]
+    rows={}
+    duplicate_count=0
     for row in inp['artifacts']:
         p=Path(row['artifact'])
         if p.suffix not in ('.aar','.jar') or not p.is_file():raise ValueError('Missing original artifact')
         evidence=scan(p,texts)
         pom=pom_data(row.get('pom'))
-        rows.append({'coordinate':row['coordinate'],'artifact_name':p.name,'artifact_sha256':sha_file(p),
-                     'pom':pom,'pom_error':row.get('pom_error'),'notices':evidence,
-                     'review':'manual-review-required'})
-    rows.sort(key=lambda r:(r['coordinate'],r['artifact_name'],r['artifact_sha256']))
-    if len({(r['coordinate'],r['artifact_name']) for r in rows})!=len(rows):
-        raise ValueError('Ambiguous duplicate runtime artifact identifiers')
-    report={'variant':'release','artifacts':rows,'status':'unreviewed'}
+        record={'coordinate':row['coordinate'],'artifact_name':p.name,'artifact_sha256':sha_file(p),
+                'pom':pom,'pom_error':row.get('pom_error'),'notices':evidence,
+                'review':'manual-review-required'}
+        key=artifact_key(record)
+        if key in rows:
+            if rows[key]!=record:
+                raise ValueError(f'Conflicting evidence for identical runtime artifact: {key}')
+            duplicate_count+=1
+        else:
+            rows[key]=record
+    report={'variant':'release','artifacts':[rows[key] for key in sorted(rows)],
+            'resolved_input_count':len(inp['artifacts']),'exact_duplicate_count':duplicate_count,
+            'status':'unreviewed'}
     (out/'inventory.json').write_text(json.dumps(report,indent=2,sort_keys=True)+'\n')
     return report
 
 
 def gate(report, lock):
     """Only approve an explicit human-reviewed exact graph; text presence alone is not legal approval."""
-    expected={(x['coordinate'],x['artifact_name']):x for x in lock['artifacts']}
-    actual={(x['coordinate'],x['artifact_name']):x for x in report['artifacts']}
+    expected={artifact_key(x):x for x in lock['artifacts']}
+    actual={artifact_key(x):x for x in report['artifacts']}
+    if len(expected)!=len(lock['artifacts']) or len(actual)!=len(report['artifacts']):
+        raise ValueError('Duplicate review lock or inventory key')
     if expected.keys()!=actual.keys(): raise ValueError('Runtime graph changed; license review required')
     for key,row in actual.items():
         review=expected[key]

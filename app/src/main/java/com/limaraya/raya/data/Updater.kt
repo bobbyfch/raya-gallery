@@ -43,6 +43,7 @@ data class ReleaseInfo(
 )
 
 const val UPDATER_REPO = "bobbyfch/raya-gallery"
+private const val MAX_UPDATE_APK_BYTES = 64L * 1024L * 1024L
 const val RELEASES_PAGE = "https://github.com/bobbyfch/raya-gallery/releases"
 
 private val trustedApkPattern = Regex(
@@ -90,7 +91,7 @@ fun parseReleaseJson(json: String, channel: UpdateChannel? = null): ReleaseInfo?
         if (!matchesChannel) continue
         val url = asset.optString("browser_download_url")
         val size = asset.optLong("size", -1)
-        if (!isTrustedApkUrl(url) || url != prefix + name || size <= 0 ||
+        if (!isTrustedApkUrl(url) || url != prefix + name || size !in 1L..MAX_UPDATE_APK_BYTES ||
             asset.optString("state", "uploaded") != "uploaded"
         ) continue
         val digest = Regex("""sha256:([0-9a-fA-F]{64})""")
@@ -219,7 +220,7 @@ object Updater {
             ?: return false
         val published = info.uploadedAtMs ?: return false
         return info.digestSha256?.matches(Regex("[0-9a-f]{64}")) == true &&
-            info.apkSize in 1L..(64L * 1024L * 1024L) &&
+            info.apkSize in 1L..MAX_UPDATE_APK_BYTES &&
             isTrustedApkUrl(info.apkUrl) && info.apkUrl.endsWith("/${info.apkName}") &&
             published > installed.lastUpdateTime && isUpdateNewer(installed.versionName.orEmpty(), info)
     }
@@ -349,6 +350,9 @@ object Updater {
                 "Download link is not from Raya's GitHub repo.",
                 "Tautan unduhan bukan dari repo GitHub Raya.",
             )
+        }
+        if (info.apkSize !in 1L..MAX_UPDATE_APK_BYTES) {
+            return@withContext Result.Failed("Invalid update size.", "Ukuran pembaruan tidak valid.")
         }
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val file = File(dir, info.apkName)
