@@ -120,12 +120,12 @@ enum class SelectionActionId {
  * Urutan masukan dipertahankan; yang tidak muat masuk overflow.
  */
 internal fun selectionActionSlots(widthDp: Float, fontScale: Float): Int =
-    ((widthDp - 150f - (fontScale - 1f).coerceAtLeast(0f) * 42f) / 52f).toInt().coerceIn(1, 4)
+    ((widthDp - 128f - (fontScale - 1f).coerceAtLeast(0f) * 80f) / 52f).toInt().coerceIn(1, 4)
 
 /** Action tiles are only 52dp wide. Keep their full accessible names when
  * visible labels would be truncated on narrow windows or scaled fonts. */
 internal fun showSelectionActionLabels(widthDp: Float, fontScale: Float): Boolean =
-    widthDp >= 360f && fontScale <= 1.15f
+    widthDp >= 336f && fontScale <= 1.15f
 
 internal fun SelectionActionId.isOverflowOnly(): Boolean =
     this == SelectionActionId.Bandingkan || this == SelectionActionId.PindahSalin || this == SelectionActionId.BersihkanMetadata || this == SelectionActionId.Tags || this == SelectionActionId.BatchFileEdit
@@ -135,7 +135,15 @@ fun selectionActionLayout(
     maxPrimary: Int = 4,
 ): Pair<List<SelectionActionId>, List<SelectionActionId>> {
     val unique = available.distinct()
-    val primary = unique.filterNot(SelectionActionId::isOverflowOnly).take(maxPrimary.coerceAtLeast(0))
+    val eligible = unique.filterNot(SelectionActionId::isOverflowOnly)
+    // Ordinary deletion and favorites must not disappear behind a long menu.
+    // Permanent deletion retains the existing ordering and confirmation.
+    val preferred = listOf(SelectionActionId.Hapus, SelectionActionId.Favorit, SelectionActionId.Bagikan)
+    val picked = if (SelectionActionId.Hapus in eligible) {
+        (preferred.filter { it in eligible } + eligible).distinct()
+            .take(maxPrimary.coerceAtLeast(0))
+    } else eligible.take(maxPrimary.coerceAtLeast(0))
+    val primary = eligible.filter { it in picked }
     val overflow = unique.filterNot { it in primary }
     return primary to overflow
 }

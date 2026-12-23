@@ -61,7 +61,7 @@ class ChromeLogicTest {
     }
 
     @Test fun selectionReservesCountWidthAtCommonPhoneSizes() {
-        assertEquals(2, selectionActionSlots(292f, 1f))
+        assertEquals(3, selectionActionSlots(292f, 1f))
         assertEquals(4, selectionActionSlots(362f, 1f))
         assertEquals(3, selectionActionSlots(362f, 1.4f))
     }
@@ -135,8 +135,36 @@ class ChromeLogicTest {
             SelectionActionId.Hapus, SelectionActionId.Hapus,
         )
         val (p3, o3) = selectionActionLayout(dup, maxPrimary = 1)
-        assertEquals(listOf(SelectionActionId.Bagikan), p3)
-        assertEquals(listOf(SelectionActionId.Hapus), o3)
+        assertEquals(listOf(SelectionActionId.Hapus), p3)
+        assertEquals(listOf(SelectionActionId.Bagikan), o3)
+    }
+
+    @Test fun selectionKeepsDeleteAndFavoritesVisibleBeforeArchive() {
+        val all = listOf(
+            SelectionActionId.Bagikan, SelectionActionId.Favorit, SelectionActionId.Arsip,
+            SelectionActionId.Hapus, SelectionActionId.PilihSemua, SelectionActionId.Tags,
+        )
+        for (width in listOf(320f, 360f, 390f, 840f)) {
+            val actionSlots = selectionActionSlots(width - 16f, 1f) - 1
+            val (primary, overflow) = selectionActionLayout(all, actionSlots)
+            assertTrue(SelectionActionId.Hapus in primary)
+            assertTrue(SelectionActionId.Favorit in primary)
+            assertEquals(all.toSet(), (primary + overflow).toSet())
+            assertEquals(all.size, primary.size + overflow.size)
+            assertTrue(SelectionActionId.Arsip in overflow)
+        }
+        val (small, more) = selectionActionLayout(all, 1)
+        assertEquals(listOf(SelectionActionId.Hapus), small)
+        assertEquals(all.size - 1, more.size)
+    }
+
+    @Test fun permanentDeleteDoesNotDisplaceRestore() {
+        val (primary, more) = selectionActionLayout(
+            listOf(SelectionActionId.Pulihkan, SelectionActionId.HapusPermanen, SelectionActionId.PilihSemua),
+            1,
+        )
+        assertEquals(listOf(SelectionActionId.Pulihkan), primary)
+        assertTrue(SelectionActionId.HapusPermanen in more)
     }
 
     @Test

@@ -17,6 +17,19 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
@@ -208,6 +221,7 @@ fun RayaBottomBar(
                     if (shown != null) {
                         SelectionBarContent(
                             state = shown,
+                            active = selection != null,
                             hapticsEnabled = hapticsEnabled,
                             hapticIntensity = hapticIntensity,
                         )
@@ -378,6 +392,7 @@ private fun NavRow(
 @Composable
 fun SelectionBarContent(
     state: SelectionBarState,
+    active: Boolean = true,
     hapticsEnabled: Boolean = true,
     hapticIntensity: Int = 2,
 ) {
@@ -399,9 +414,26 @@ fun SelectionBarContent(
         // Keep room for the count, and reserve a slot for the overflow on narrow displays.
         val fontScale = effectiveChromeFontScale()
         val slots = selectionActionSlots(maxWidth.value, fontScale)
-        val showActionLabels = showSelectionActionLabels(maxWidth.value, fontScale)
         val hasOverflow = ids.size > slots || ids.any(SelectionActionId::isOverflowOnly)
         val (primaryIds, overflowIds) = selectionActionLayout(ids, slots - if (hasOverflow) 1 else 0)
+        val moreLabel = t("More", "Lainnya")
+        fun displayLabel(action: SelectionAction): String =
+            if (action.label == t("Favorites", "Favorit")) t("Favorite", "Favorit") else action.label
+        val labelStyle = MaterialTheme.typography.labelSmall
+        val measurer = rememberTextMeasurer()
+        val labelWidth = with(LocalDensity.current) { 50.dp.roundToPx() }
+        val labels = primaryIds.map { displayLabel(byId.getValue(it)) } +
+            if (overflowIds.isNotEmpty()) listOf(moreLabel) else emptyList()
+        // Use the real font metrics, not a guessed number of characters.
+        // If one label cannot fit, keep the entire row icon-only with full
+        // accessible descriptions. This also handles custom font scaling.
+        val showActionLabels = showSelectionActionLabels(maxWidth.value, fontScale) &&
+            labels.all { label ->
+                !measurer.measure(
+                    AnnotatedString(label), style = labelStyle, maxLines = 1,
+                    softWrap = false, constraints = Constraints(maxWidth = labelWidth),
+                ).hasVisualOverflow
+            }
         Row(
             Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically,
@@ -412,8 +444,7 @@ fun SelectionBarContent(
                 showLabel = false,
                 width = Bloom.target,
             ) {
-                tick()
-                state.onClose()
+                if (active) { tick(); state.onClose() }
             }
             Column(
                 Modifier
@@ -442,6 +473,7 @@ fun SelectionBarContent(
                 BarIconButton(
                     icon = action.icon,
                     label = action.label,
+                    visibleLabel = displayLabel(action),
                     showLabel = showActionLabels,
                     width = 52.dp,
                     tint = if (action.destructive) {
@@ -450,65 +482,102 @@ fun SelectionBarContent(
                         MaterialTheme.colorScheme.onSurface
                     },
                 ) {
-                    tick()
-                    action.onClick()
+                    if (active) { tick(); action.onClick() }
                 }
             }
             if (overflowIds.isNotEmpty()) {
-                var menuOpen by remember { mutableStateOf(false) }
-                Box {
-                    BarIconButton(
-                        icon = R.drawable.ic_raya_dots_three_vertical_light,
-                        label = t("More", "Lainnya"),
-                        showLabel = showActionLabels,
-                        width = 52.dp,
-                    ) { menuOpen = true }
-                    // JANGAN verticalScroll di modifier DropdownMenu: menu
-                    // diukur dengan tinggi tak terbatas, scrollable di
-                    // dalamnya crash "infinity maximum height constraints"
-                    // persis saat More diklik (laporan Bobby). DropdownMenu
-                    // Material3 sudah scroll sendiri bila itemnya banyak.
-                    RayaDropdownMenu(
-                        expanded = menuOpen,
-                        onDismissRequest = { menuOpen = false },
-                    ) {
-                        overflowIds.sortedBy { id -> byId.getValue(id).destructive }.forEach { id ->
-                            val action = byId.getValue(id)
-                            RayaDropdownMenuItem(
-                                text = {
-                                    Text(
-                                        action.label,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = if (action.destructive) {
-                                            MaterialTheme.colorScheme.error
-                                        } else {
-                                            Color.Unspecified
-                                        },
-                                    )
-                                },
-                                leadingIcon = {
-                                    RayaIcon(
-                                        action.icon,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(20.dp),
-                                        tint = if (action.destructive) {
-                                            MaterialTheme.colorScheme.error
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                    )
-                                },
-                                onClick = {
-                                    menuOpen = false
-                                    tick()
-                                    action.onClick()
-                                },
-                            )
+                var menuOpen by remember(active) { mutableStateOf(false) }
+                BarIconButton(
+                    icon = R.drawable.ic_raya_dots_three_vertical_light,
+                    label = moreLabel,
+                    showLabel = showActionLabels,
+                    width = 52.dp,
+                ) { if (active) menuOpen = true }
+                if (menuOpen && active) {
+                    SelectionActionsSheet(
+                        actions = overflowIds.map { byId.getValue(it) },
+                        onDismiss = { menuOpen = false },
+                        onAction = { action ->
+                            menuOpen = false
+                            tick()
+                            action.onClick()
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A bounded, fully open action sheet; compact grids reveal more actions
+ * immediately, with a scroll cue only when content actually overflows. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionActionsSheet(
+    actions: List<SelectionAction>,
+    onDismiss: () -> Unit,
+    onAction: (SelectionAction) -> Unit,
+) {
+    val scroll = rememberScrollState()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Text(
+                t("More actions", "Aksi lainnya"),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp).semantics { heading() },
+            )
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                val columns = if (maxWidth >= 300.dp && effectiveChromeFontScale() <= 1.25f) 2 else 1
+                Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
+                    // If an exceptionally narrow window has no primary slot,
+                    // keep ordinary Delete at the top; permanent deletion
+                    // remains a separate, confirmed action.
+                    actions.sortedBy {
+                        when {
+                            it.id == SelectionActionId.Hapus -> 0
+                            it.destructive -> 2
+                            else -> 1
+                        }
+                    }.chunked(columns).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { action ->
+                                val ink = if (action.destructive) MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.onSurface
+                                Row(
+                                    Modifier.weight(1f).heightIn(min = 56.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable(role = Role.Button) { onAction(action) }
+                                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    RayaIcon(action.icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = ink)
+                                    Text(action.label, style = MaterialTheme.typography.bodyMedium, color = ink)
+                                }
+                            }
+                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
             }
+            if (scroll.canScrollForward) {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        t("Scroll for more ↓", "Gulir untuk lainnya ↓"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -519,6 +588,7 @@ private fun BarIconButton(
     label: String,
     showLabel: Boolean,
     width: Dp,
+    visibleLabel: String = label,
     tint: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit,
 ) {
@@ -548,7 +618,7 @@ private fun BarIconButton(
         )
         if (showLabel) {
             Text(
-                label,
+                visibleLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = tint,
                 maxLines = 1,
@@ -596,6 +666,7 @@ fun RouteSelectionBar(
             DockedActionBar(height = bottomChromeHeight(false, true, effectiveChromeFontScale())) {
                 SelectionBarContent(
                     state = shown,
+                    active = state != null,
                     hapticsEnabled = hapticsEnabled,
                     hapticIntensity = hapticIntensity,
                 )

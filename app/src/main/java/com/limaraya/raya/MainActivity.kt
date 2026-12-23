@@ -25,6 +25,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -83,6 +84,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -460,6 +463,20 @@ private fun RayaApp(
     }
 
     val prefs by vm.prefs.collectAsState()
+    // enableEdgeToEdge initially follows the DEVICE theme. Raya may use a
+    // different theme (including AMOLED), so visible icon contrast belongs
+    // to the active route and effective app theme, not the device defaults.
+    val activeRoute = backStack.lastOrNull()
+    val darkChrome = com.limaraya.raya.data.isDarkTheme(prefs.themeMode, isSystemInDarkTheme()) ||
+        (activeRoute == Route.Slideshow && vm.slideshowItems.isNotEmpty())
+    LaunchedEffect(activity, activeRoute, darkChrome, refreshTick) {
+        if (activeRoute != Route.Viewer) {
+            val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+            controller.isAppearanceLightStatusBars = !darkChrome
+            controller.isAppearanceLightNavigationBars = !darkChrome
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
     val storedPrefs by remember(context) { PrefsStore(context.applicationContext).prefs }
         .collectAsState(initial = null)
     val lockSettings = storedPrefs?.settings

@@ -17,6 +17,8 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- Aksi Favorit dan Hapus lebih mudah ditemukan saat memilih foto. Menu lainnya lebih lega, dan jam serta ikon status mengikuti tema Raya.
+
 - Pilihan galeri, pengaturan, dan rekomendasi lebih konsisten; putar otomatis video kini mengikuti pilihanmu.
 - Favorit, pin dan arsip tetap tersimpan saat ditap cepat; pratinjau foto lebih segar setelah edit.
 - Layar kecil, tablet dan landscape mendapat navigasi yang lebih fleksibel.

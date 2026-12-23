@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.toArgb
 import com.limaraya.raya.ui.theme.LocalMotionMode
 import com.limaraya.raya.ui.components.motionSpec
 import com.limaraya.raya.data.t
+import com.limaraya.raya.ui.components.LocalRouteActive
 
 import android.app.Activity
 import android.widget.Toast
@@ -331,7 +332,9 @@ fun ViewerScreen(
             if (hdrPhoto != null && previous != null) window?.colorMode = previous
         }
     }
-    LaunchedEffect(chromeVisible, appearanceLightBars, videoCinema, overlayOpen) {
+    val routeActive = LocalRouteActive.current
+    LaunchedEffect(routeActive, chromeVisible, appearanceLightBars, videoCinema, overlayOpen) {
+        if (!routeActive) return@LaunchedEffect
         val window = activity?.window ?: return@LaunchedEffect
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = appearanceLightBars
@@ -344,16 +347,12 @@ fun ViewerScreen(
             controller.hide(WindowInsetsCompat.Type.systemBars())
         }
     }
-    DisposableEffect(activity) {
-        val window = activity?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-        val previousStatusAppearance = controller?.isAppearanceLightStatusBars
-        val previousNavAppearance = controller?.isAppearanceLightNavigationBars
+    DisposableEffect(activity, routeActive) {
+        // The activity restores the destination's bar style and visibility
+        // on route change. Never restore a captured, potentially stale
+        // light/dark flag from a previously visible gallery.
         onDispose {
-            controller?.show(WindowInsetsCompat.Type.systemBars())
-            if (previousStatusAppearance != null) controller?.isAppearanceLightStatusBars = previousStatusAppearance
-            if (previousNavAppearance != null) controller?.isAppearanceLightNavigationBars = previousNavAppearance
-            vm.pipVideo = null
+            if (routeActive) vm.pipVideo = null
         }
     }
     // Begitu transisi keluar mulai (back sistem/predictive/tombol/
@@ -368,7 +367,7 @@ fun ViewerScreen(
         ) {
             chromeVisible = true
             val window = activity?.window
-            if (window != null) {
+            if (window != null && routeActive) {
                 WindowCompat.getInsetsController(window, window.decorView)
                     .show(WindowInsetsCompat.Type.systemBars())
             }
