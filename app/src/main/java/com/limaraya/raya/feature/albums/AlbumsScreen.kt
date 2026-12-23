@@ -283,7 +283,7 @@ fun AlbumsScreen(
         val refreshState = rememberPullToRefreshState()
         val coldLoading = prepared == null || (loading && albums.isEmpty() && emptyCreatedFolders.isEmpty())
         Column(Modifier.fillMaxSize().clipToBounds().nestedScroll(header)) {
-            ScrollAwayHeader(header, forceVisible = coldLoading) {
+            ScrollAwayHeader(header, forceVisible = coldLoading || (albums.isEmpty() && emptyCreatedFolders.isEmpty())) {
                 Box(Modifier.fillMaxWidth()) {
                     CenteredGalleryBar(
                         highContrast = prefs.settings.highContrast,

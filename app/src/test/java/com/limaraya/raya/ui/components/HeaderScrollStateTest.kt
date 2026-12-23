@@ -3,33 +3,40 @@ package com.limaraya.raya.ui.components
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HeaderScrollStateTest {
-    @Test fun reversesWithoutConsumingTheGridGesture() {
-        val header = HeaderScrollState(12f)
-        assertTrue(header.shown)
-        assertEquals(Offset.Zero, header.onPostScroll(Offset(0f, -13f), Offset.Zero, NestedScrollSource.UserInput))
-        assertFalse(header.shown)
-        header.onPostScroll(Offset(0f, 6f), Offset.Zero, NestedScrollSource.UserInput)
-        assertFalse(header.shown)
-        header.onPostScroll(Offset(0f, 7f), Offset.Zero, NestedScrollSource.UserInput)
-        assertTrue(header.shown)
+    private fun measured() = HeaderScrollState().also { it.setMeasuredHeight(120) }
+
+    @Test fun consumesOnlyTheMovedHeaderPixelsAndReversesContinuously() {
+        val header = measured()
+        assertEquals(Offset(0f, -24f), header.onPreScroll(Offset(0f, -24f), NestedScrollSource.UserInput))
+        assertEquals(24f, header.collapsedPx, .001f)
+        assertEquals(Offset(0f, -96f), header.onPreScroll(Offset(0f, -150f), NestedScrollSource.UserInput))
+        assertEquals(120f, header.collapsedPx, .001f)
+        assertEquals(Offset(0f, 15f), header.onPreScroll(Offset(0f, 15f), NestedScrollSource.UserInput))
+        assertEquals(105f, header.collapsedPx, .001f)
+        assertEquals(Offset(0f, 105f), header.onPreScroll(Offset(0f, 200f), NestedScrollSource.UserInput))
+        assertEquals(0f, header.collapsedPx, .001f)
     }
 
-    @Test fun horizontalMotionAndFlingDoNotToggleHeader() {
-        val header = HeaderScrollState(12f)
-        header.onPostScroll(Offset(40f, 0f), Offset.Zero, NestedScrollSource.UserInput)
-        header.onPostScroll(Offset(0f, -50f), Offset.Zero, NestedScrollSource.SideEffect)
-        assertTrue(header.shown)
+    @Test fun horizontalAndUnrelatedProgrammaticScrollDontMoveHeader() {
+        val header = measured()
+        assertEquals(Offset.Zero, header.onPreScroll(Offset(40f,-3f), NestedScrollSource.UserInput))
+        assertEquals(Offset.Zero, header.onPreScroll(Offset(0f,-50f), NestedScrollSource.SideEffect))
+        assertEquals(0f, header.collapsedPx, .001f)
     }
 
-    @Test fun reachingTopRevealsBeforeThreshold() {
-        val header = HeaderScrollState(12f)
-        header.onPostScroll(Offset(0f, -20f), Offset.Zero, NestedScrollSource.UserInput)
-        header.onPostScroll(Offset(0f, 2f), Offset(0f, 1f), NestedScrollSource.UserInput)
-        assertTrue(header.shown)
+    @Test fun partialHeaderSettlesAndPreservesFractionOnResize() {
+        val header = measured()
+        header.onPreScroll(Offset(0f,-30f), NestedScrollSource.UserInput)
+        assertEquals(0f, header.settleTarget(), .001f)
+        header.onPreScroll(Offset(0f,-35f), NestedScrollSource.UserInput)
+        assertEquals(120f, header.settleTarget(), .001f)
+        header.setMeasuredHeight(240)
+        assertEquals(130f, header.collapsedPx, .001f)
+        header.configure(forceVisible = true, durationMillis = 0)
+        assertEquals(0f, header.collapsedPx, .001f)
+        assertEquals(Offset.Zero, header.onPreScroll(Offset(0f,-100f), NestedScrollSource.UserInput))
     }
 }
