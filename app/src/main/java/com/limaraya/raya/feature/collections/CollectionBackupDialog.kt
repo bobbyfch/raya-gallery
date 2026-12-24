@@ -1,7 +1,6 @@
 package com.limaraya.raya.feature.collections
 
 import android.net.Uri
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
@@ -85,7 +84,6 @@ internal fun CollectionBackupDialog(
     var checking by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0 to 0) }
     var status by remember { mutableStateOf<String?>(null) }
-    var pendingExport by remember { mutableStateOf<PendingCollectionExport?>(null) }
     var imported by remember { mutableStateOf<CollectionBackupMatches?>(null) }
     var matchedLibrary by remember { mutableStateOf<List<MediaItem>?>(null) }
     var restoreFolders by remember { mutableStateOf(false) }
@@ -107,16 +105,28 @@ internal fun CollectionBackupDialog(
     val documentHost = LocalRayaDocumentPicker.current
     val documentOwner = "collection-backup"
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(documentHost, documentOwner) {
-        onDispose { documentHost?.cancelOwner(documentOwner) }
+    // Disposal (immediate lock) must not cancel the broker request or lose
+    // the export payload: both live above the gate until the owner returns.
+    // Only an explicit user dismiss cancels a pending/returned request.
+    fun dismiss() {
+        if (busy) return
+        val host = documentHost
+        if (host != null && host.hasPendingOrReturned(documentOwner))
+            host.cancelOwner(documentOwner)
+        onDismiss()
     }
     fun receiveExport(document: RayaDocumentReturned<Uri>) {
         val host = documentHost ?: return
-        val uri = document.value
-
-        val pending = pendingExport
-        pendingExport = null
-        if (uri != null && pending != null && host.canProcess(document.request)) {
+        // Taking first also clears the draft when the picker was cancelled.
+        val pending = host.takeDraft<PendingCollectionExport>(documentOwner, document.request.token)
+        val uri = document.value ?: return
+        if (pending == null) {
+            status = t("Backup data is no longer available, so nothing was written. The chosen file may be empty; export again.",
+                "Data cadangan sudah tidak tersedia, jadi tidak ada yang ditulis. Berkas pilihan mungkin kosong; ekspor kembali.")
+        } else if (!host.canProcess(document.request)) {
+            status = t("Access changed. No backup data was written. Export again.",
+                "Akses berubah. Data cadangan tidak ditulis. Ekspor kembali.")
+        } else {
             // The system picker can be open for a long time; neither old library
             // scope nor old collection metadata may cross the export boundary.
             if (!exportStillCurrent(pending)) {
@@ -221,7 +231,7 @@ internal fun CollectionBackupDialog(
 
     RayaDialog(
         title = t("Collection backup", "Cadangan koleksi"),
-        onDismissRequest = { if (!busy) onDismiss() },
+        onDismissRequest = { dismiss() },
         message = {
             Column(verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
                 Text(t("Back up collection names, notes, categories and links. No photos, videos or Vault data.",
@@ -322,12 +332,9 @@ internal fun CollectionBackupDialog(
                                 val pending = PendingCollectionExport(bytes, source, selected,
                                     (keys.size - manifest.media.size).coerceAtLeast(0))
                                 if (!exportStillCurrent(pending)) exportInvalidated()
-                                else {
-                                    pendingExport = pending
-                                    if (documentHost?.launch(documentOwner, RayaDocumentKind.Json, name = "Raya-collections.json") != true) {
-                                        pendingExport = null
-                                        status = t("Document picker unavailable or busy.", "Pemilih berkas tidak tersedia atau sedang digunakan.")
-                                    }
+                                else if (documentHost?.launchWithDraft(documentOwner, RayaDocumentKind.Json,
+                                        name = "Raya-collections.json", draftPayload = pending) != true) {
+                                    status = t("Document picker unavailable or busy.", "Pemilih berkas tidak tersedia atau sedang digunakan.")
                                 }
                             } catch (error: CancellationException) { throw error }
                             catch (_: Exception) { failed() }
@@ -344,7 +351,7 @@ internal fun CollectionBackupDialog(
             if (busy && checking) RayaDialogSecondary(t("Cancel verification", "Batal verifikasi"), onClick = {
                 work?.cancel(); status = t("Verification cancelled.", "Verifikasi dibatalkan.")
             })
-            RayaDialogSecondary(t("Close", "Tutup"), enabled = !busy, onClick = onDismiss)
+            RayaDialogSecondary(t("Close", "Tutup"), enabled = !busy, onClick = { dismiss() })
         },
     )
 }

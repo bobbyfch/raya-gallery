@@ -77,6 +77,39 @@ internal data class RayaDocumentQueue<T>(
     }
 }
 
+/**
+ * Single opaque in-memory draft bound to one picker request (owner + token),
+ * held above the lock gate so an immediate lock disposing the requesting
+ * dialog cannot lose the payload the returned URI must be filled with.
+ * The payload is never composed, previewed or logged. Taking always clears
+ * the slot; the payload is handed out only on an exact owner + token match
+ * while authorized, so a stale or locked take fails closed instead of
+ * leaving private bytes orphaned in memory.
+ */
+internal class RayaDocumentDraftSlot {
+    private var owner: String? = null
+    private var token: Long = 0L
+    private var payload: Any? = null
+
+    fun put(owner: String, token: Long, payload: Any) {
+        this.owner = owner
+        this.token = token
+        this.payload = payload
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun <T> take(owner: String, token: Long, authorized: Boolean): T? {
+        val value = payload
+        val matches = authorized && this.owner == owner && this.token == token
+        clear()
+        return if (matches) value as T? else null
+    }
+
+    fun clearForOwner(owner: String) { if (this.owner == owner) clear() }
+    fun clearForToken(token: Long) { if (payload != null && this.token == token) clear() }
+    fun clear() { owner = null; token = 0L; payload = null }
+}
+
 /** Activity-composition lifetime only, mounted above AppLockScreen. No
  * rememberSaveable, URI persistence, provider read/write, preview or callback
  * invoking application work here. Consumers must be mounted below auth. */
@@ -88,6 +121,7 @@ internal class RayaDocumentPickerHostState {
     private var authorizationProbe: () -> Boolean = { false }
     private var originProbe: () -> String? = { null }
     internal var launchTransport: ((RayaDocumentRequest, String?, Array<String>?) -> Unit)? = null
+    private val draft = RayaDocumentDraftSlot()
 
     val pendingToken: Long? get() = queue.pending?.token
     val hasReturned: Boolean get() = queue.returned != null
@@ -98,31 +132,65 @@ internal class RayaDocumentPickerHostState {
         this.authorized = authorized
         this.originProbe = originProbe
         this.authorizationProbe = authorizationProbe
+        val pendingToken = queue.pending?.token
         queue = queue.withOrigin(origin)
+        // Origin change interrupted the request; its draft must not outlive it.
+        if (pendingToken != null && queue.pending == null) draft.clearForToken(pendingToken)
     }
     private fun currentOrigin(): String? = originProbe()
     private fun isAuthorized(): Boolean = authorized && authorizationProbe()
     fun canProcess(request: RayaDocumentRequest): Boolean = isAuthorized() && request.origin == currentOrigin()
     fun launch(owner: String, kind: RayaDocumentKind, name: String? = null,
-        mimeTypes: Array<String>? = null, fingerprint: String? = null): Boolean {
+        mimeTypes: Array<String>? = null, fingerprint: String? = null): Boolean =
+        launchInternal(owner, kind, name, mimeTypes, fingerprint, draftPayload = null)
+
+    /**
+     * Launch with an opaque payload the consumer needs when the result
+     * returns (e.g. export bytes). The payload is bound to the new request's
+     * owner + token in the draft slot before the picker opens, so it survives
+     * the requesting dialog being disposed by an immediate lock; it is
+     * cleared if the launch itself fails. A refused launch (busy, locked,
+     * no origin) leaves any existing draft untouched.
+     */
+    fun launchWithDraft(owner: String, kind: RayaDocumentKind, name: String? = null,
+        mimeTypes: Array<String>? = null, fingerprint: String? = null, draftPayload: Any): Boolean =
+        launchInternal(owner, kind, name, mimeTypes, fingerprint, draftPayload)
+
+    private fun launchInternal(owner: String, kind: RayaDocumentKind, name: String?,
+        mimeTypes: Array<String>?, fingerprint: String?, draftPayload: Any?): Boolean {
         val next = queue.begin(owner, currentOrigin(), kind, fingerprint, isAuthorized())
         val request = next.pending ?: return false
         if (next === queue) return false
         val launch = launchTransport ?: return false
         queue = next
+        if (draftPayload != null) draft.put(owner, request.token, draftPayload)
         return try { launch(request, name, mimeTypes); true }
         catch (_: Exception) {
+            draft.clearForToken(request.token)
             queue = queue.cancel(token = request.token, report = false).copy(transport = null)
             false
         }
     }
+
+    /**
+     * Take the draft bound to a consumed result. Call only below the
+     * authentication return; the payload is handed out only while authorized
+     * with an exact owner + token match, and the slot is cleared either way.
+     */
+    fun <T> takeDraft(owner: String, token: Long): T? = draft.take(owner, token, isAuthorized())
+
+    fun hasPendingOrReturned(owner: String): Boolean = queue.pending?.owner == owner
     fun completeVisual(uri: Uri?) {
         val kind = queue.transport?.kind ?: return
         if (kind == RayaDocumentKind.VisualImage || kind == RayaDocumentKind.VisualVideo)
             complete(kind, uri)
     }
     fun complete(kind: RayaDocumentKind, uri: Uri?) {
+        val pendingToken = queue.pending?.token
         queue = queue.complete(kind, uri?.takeIf { it.scheme == "content" }, currentOrigin())
+        // A completion that interrupts instead of returning (origin moved,
+        // request cancelled meanwhile) must not leave its draft behind.
+        if (pendingToken != null && queue.pending == null) draft.clearForToken(pendingToken)
     }
     fun result(owner: String): RayaDocumentReturned<Uri>? = queue.result(owner, currentOrigin(), isAuthorized())
     fun consume(owner: String, token: Long): RayaDocumentReturned<Uri>? {
@@ -130,8 +198,14 @@ internal class RayaDocumentPickerHostState {
         queue = next
         return value
     }
-    fun cancelOwner(owner: String) { queue = queue.cancel(owner = owner) }
-    fun expire(token: Long) { queue = queue.cancel(token = token) }
+    fun cancelOwner(owner: String) {
+        queue = queue.cancel(owner = owner)
+        draft.clearForOwner(owner)
+    }
+    fun expire(token: Long) {
+        queue = queue.cancel(token = token)
+        draft.clearForToken(token)
+    }
     fun acknowledgeInterruption() { queue = queue.copy(interrupted = false) }
 }
 
@@ -183,7 +257,9 @@ internal fun rememberRayaDocumentPickerHost(
     val returned = host.hasReturned
     LaunchedEffect(token, returned) {
         if (token != null) {
-            delay(if (returned) 120_000L else 900_000L)
+            // Returned results wait up to 5 minutes for re-authentication and
+            // the owner recomposing; browsing the picker itself gets longer.
+            delay(if (returned) 300_000L else 900_000L)
             host.expire(token)
         }
     }

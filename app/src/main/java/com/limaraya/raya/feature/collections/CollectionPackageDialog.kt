@@ -1,6 +1,5 @@
 package com.limaraya.raya.feature.collections
 
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import com.limaraya.raya.ui.components.RayaDocumentKind
@@ -89,7 +88,6 @@ internal fun CollectionPackageDialog(
     val currentScope by rememberUpdatedState(sourceStillCurrent)
     var mode by remember { mutableStateOf(CollectionPackageMode.VoidStills) }
     var includeStory by remember { mutableStateOf(false) }
-    var pending by remember { mutableStateOf<PendingPackage?>(null) }
     var busy by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf<CollectionPackageProgress?>(null) }
@@ -123,16 +121,28 @@ internal fun CollectionPackageDialog(
 
     val documentHost = LocalRayaDocumentPicker.current
     val documentOwner = "collection-package:" + collection.id
-    DisposableEffect(documentHost, documentOwner) {
-        onDispose { documentHost?.cancelOwner(documentOwner) }
+    // Disposal (immediate lock) must not cancel the broker request or lose
+    // the package snapshot: both live above the gate until the owner
+    // returns. Only an explicit user dismiss cancels a pending/returned
+    // request.
+    fun dismiss() {
+        if (busy) return
+        val host = documentHost
+        if (host != null && host.hasPendingOrReturned(documentOwner))
+            host.cancelOwner(documentOwner)
+        onDismiss()
     }
     fun receiveDocument(document: RayaDocumentReturned<Uri>) {
         val host = documentHost ?: return
-        val uri = document.value
-
-        val request = pending
-        pending = null
-        if (uri != null && request != null && host.canProcess(document.request)) {
+        // Taking first also clears the draft when the picker was cancelled.
+        val request = host.takeDraft<PendingPackage>(documentOwner, document.request.token)
+        val uri = document.value ?: return
+        if (request == null) {
+            status = t("Package details are no longer available, so nothing was written. The chosen file may be empty; export again.",
+                "Detail paket sudah tidak tersedia, jadi tidak ada yang ditulis. Berkas pilihan mungkin kosong; ekspor kembali.")
+        } else if (!host.canProcess(document.request)) {
+            stale()
+        } else {
             busy = true
             status = null
             progress = null
@@ -183,7 +193,7 @@ internal fun CollectionPackageDialog(
 
     RayaDialog(
         title = t("Keepsake package", "Titip Kenangan"),
-        onDismissRequest = { if (!busy) onDismiss() },
+        onDismissRequest = { dismiss() },
         message = {
             Column(verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
                 if (!sourceReady || !currentScope()) {
@@ -261,16 +271,13 @@ internal fun CollectionPackageDialog(
                     val request = PendingPackage(collection, items,
                         if (includeStory) selectedCaptions else emptyMap(), settings, mode, includeStory)
                     if (!stillCurrent(request)) stale()
-                    else {
-                        pending = request
-                        if (documentHost?.launch(documentOwner, RayaDocumentKind.Zip, name = "Raya-keepsake.zip") != true) {
-                            pending = null
-                            status = t("Document picker unavailable or busy.", "Pemilih berkas tidak tersedia atau sedang digunakan.")
-                        }
+                    else if (documentHost?.launchWithDraft(documentOwner, RayaDocumentKind.Zip,
+                            name = "Raya-keepsake.zip", draftPayload = request) != true) {
+                        status = t("Document picker unavailable or busy.", "Pemilih berkas tidak tersedia atau sedang digunakan.")
                     }
                 })
             if (busy) RayaDialogSecondary(t("Cancel export", "Batal ekspor"), onClick = { work?.cancel() })
-            RayaDialogSecondary(t("Close", "Tutup"), enabled = !busy, onClick = onDismiss)
+            RayaDialogSecondary(t("Close", "Tutup"), enabled = !busy, onClick = { dismiss() })
         },
     )
 }

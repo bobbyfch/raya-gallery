@@ -633,10 +633,11 @@ private fun RayaApp(
     val pendingAudioId = pendingMakerAudio?.serial
     val pendingAudioReturned = pendingMakerAudio?.returned == true
     // Do not time out while browsing the picker. Bound returned results waiting
-    // for unlock separately; expiry is silent behind the authentication screen.
+    // for unlock separately (5 minutes, same as the document picker broker);
+    // expiry is silent behind the authentication screen.
     LaunchedEffect(pendingAudioId, pendingAudioReturned) {
         if (pendingAudioId != null && pendingAudioReturned) {
-            delay(120_000L)
+            delay(300_000L)
             if (pendingMakerAudio?.serial == pendingAudioId) pendingMakerAudio = null
         }
     }

@@ -55,6 +55,83 @@ class RayaDocumentPickerQueueTest {
         assertFalse(host.canProcess(request))
     }
 
+    @Test fun draftSlotHandsOutOnlyExactAuthorizedMatchAndAlwaysClears() {
+        val slot = RayaDocumentDraftSlot()
+        slot.put("collection-backup", 7L, "payload")
+        assertNull(slot.take<String>("other", 7L, true))
+        // The mismatched take cleared the slot instead of orphaning it.
+        assertNull(slot.take<String>("collection-backup", 7L, true))
+        slot.put("collection-backup", 8L, "payload")
+        assertNull(slot.take<String>("collection-backup", 7L, true))
+        slot.put("collection-backup", 9L, "payload")
+        assertNull(slot.take<String>("collection-backup", 9L, false))
+        assertNull(slot.take<String>("collection-backup", 9L, true))
+        slot.put("collection-package:1", 10L, "payload")
+        assertEquals("payload", slot.take<String>("collection-package:1", 10L, true))
+        assertNull(slot.take<String>("collection-package:1", 10L, true))
+    }
+
+    @Test fun draftSlotClearsByOwnerAndTokenOnly() {
+        val slot = RayaDocumentDraftSlot()
+        slot.put("collection-backup", 7L, "payload")
+        slot.clearForOwner("other")
+        slot.clearForToken(8L)
+        assertEquals("payload", slot.take<String>("collection-backup", 7L, true))
+        slot.put("collection-backup", 9L, "payload")
+        slot.clearForToken(9L)
+        assertNull(slot.take<String>("collection-backup", 9L, true))
+        slot.put("collection-backup", 11L, "payload")
+        slot.clearForOwner("collection-backup")
+        assertNull(slot.take<String>("collection-backup", 11L, true))
+    }
+
+    @Test fun hostDraftSurvivesLockAndDiesOnCancelExpireAndOriginChange() {
+        val host = RayaDocumentPickerHostState()
+        var unlocked = true
+        var origin: String? = "You"
+        host.contextChanged(origin, true, { origin }, { unlocked })
+        host.launchTransport = { _, _, _ -> }
+        assertTrue(host.launchWithDraft("collection-backup", RayaDocumentKind.Json,
+            name = "Raya-collections.json", draftPayload = "bytes"))
+        val token = host.pendingToken!!
+        assertTrue(host.hasPendingOrReturned("collection-backup"))
+        assertFalse(host.hasPendingOrReturned("other"))
+        // Immediate lock: payload must not be handed out while locked, and a
+        // refused second launch must not disturb the stored draft.
+        unlocked = false
+        assertFalse(host.launchWithDraft("other", RayaDocumentKind.Zip,
+            name = "x.zip", draftPayload = "other"))
+        unlocked = true
+        assertEquals("bytes", host.takeDraft<String>("collection-backup", token))
+        assertNull(host.takeDraft<String>("collection-backup", token))
+        host.complete(RayaDocumentKind.Json, null)
+        assertNotNull(host.consume("collection-backup", token))
+
+        assertTrue(host.launchWithDraft("collection-package:1", RayaDocumentKind.Zip,
+            name = "Raya-keepsake.zip", draftPayload = "snapshot"))
+        val packageToken = host.pendingToken!!
+        host.cancelOwner("collection-package:1")
+        assertNull(host.takeDraft<String>("collection-package:1", packageToken))
+        assertFalse(host.hasPendingOrReturned("collection-package:1"))
+
+        // Transport still occupied by the cancelled request until its late
+        // callback arrives; only then can a replacement launch.
+        host.complete(RayaDocumentKind.Zip, null)
+        assertTrue(host.launchWithDraft("collection-backup", RayaDocumentKind.Json,
+            name = "Raya-collections.json", draftPayload = "bytes"))
+        val expiring = host.pendingToken!!
+        host.expire(expiring)
+        assertNull(host.takeDraft<String>("collection-backup", expiring))
+
+        host.complete(RayaDocumentKind.Json, null)
+        assertTrue(host.launchWithDraft("collection-backup", RayaDocumentKind.Json,
+            name = "Raya-collections.json", draftPayload = "bytes"))
+        val moved = host.pendingToken!!
+        origin = "Albums"
+        host.contextChanged(origin, true, { origin }, { unlocked })
+        assertNull(host.takeDraft<String>("collection-backup", moved))
+    }
+
     @Test fun visualAndAudioKindsAreBoundToTheirOwner() {
         val pending = idle.begin("compress-photo", "Home", RayaDocumentKind.VisualImage, null, true)
         // A late document callback must not satisfy a visual request.
