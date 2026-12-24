@@ -34,4 +34,14 @@ class GalleryPerformanceTest {
         assertEquals(GalleryPerformanceMode.Automatic, RayaSettings.fromMap(mapOf("galleryPerformance" to "unknown")).galleryPerformance)
         assertEquals(GalleryPerformanceMode.Automatic, high.resetSection(SettingsSection.Penyimpanan).galleryPerformance)
     }
+    @Test fun startupLoadSkipsRedundantResumeScan() {
+        // Cold start and every access change reload; limited scope reviews.
+        assertEquals(StartupLoadAction.Reload, startupLoadAction(null, MediaAccess.Full, false))
+        assertEquals(StartupLoadAction.Reload, startupLoadAction(MediaAccess.None, MediaAccess.Full, false))
+        assertEquals(StartupLoadAction.Reload, startupLoadAction(MediaAccess.Limited, MediaAccess.Full, false))
+        assertEquals(StartupLoadAction.ReviewScope, startupLoadAction(MediaAccess.Limited, MediaAccess.Limited, true))
+        assertEquals(StartupLoadAction.ReviewScope, startupLoadAction(null, MediaAccess.Limited, true))
+        // Hot resume, same full access: observer owns change detection.
+        assertEquals(StartupLoadAction.Skip, startupLoadAction(MediaAccess.Full, MediaAccess.Full, false))
+    }
 }

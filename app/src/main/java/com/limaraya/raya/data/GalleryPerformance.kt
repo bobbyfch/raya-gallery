@@ -33,3 +33,23 @@ internal data class GalleryPreviewPolicy(
         }
     }
 }
+
+/** What a resume/permission tick must do about the library query. */
+internal enum class StartupLoadAction { ReviewScope, Reload, Skip }
+
+/**
+ * A hot resume with unchanged full access needs no new MediaStore scan:
+ * the ContentObserver already reloads on provider changes while the
+ * process lives, and a cold process starts with [previous] == null.
+ * Limited access always reviews, because the selected set can change
+ * without the access enum changing.
+ */
+internal fun startupLoadAction(
+    previous: MediaAccess?,
+    current: MediaAccess,
+    reviewingScope: Boolean,
+): StartupLoadAction = when {
+    reviewingScope -> StartupLoadAction.ReviewScope
+    previous == null || previous != current -> StartupLoadAction.Reload
+    else -> StartupLoadAction.Skip
+}

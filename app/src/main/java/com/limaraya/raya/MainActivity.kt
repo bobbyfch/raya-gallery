@@ -93,7 +93,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.entryProvider
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -126,7 +125,6 @@ import com.limaraya.raya.ui.components.RayaWelcomeHeader
 import com.limaraya.raya.ui.components.UpdateDialog
 import com.limaraya.raya.data.shouldAutoCheck
 import com.limaraya.raya.data.Updater
-import com.limaraya.raya.data.PrefsStore
 import com.limaraya.raya.data.ReleaseInfo
 import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.t
@@ -234,9 +232,15 @@ class MainActivity : ComponentActivity() {
             pendingQuickTab = shortcutTab(intent)
         }
         enableEdgeToEdge()
+        // Start the cold library query before first composition so it runs
+        // in parallel with DataStore and Compose setup. A direct external
+        // open keeps its existing deferral: no full scan competing with it.
+        val vm = androidx.lifecycle.ViewModelProvider(this)[RayaViewModel::class.java]
+        viewModelRef = vm
+        if (pendingMedia == null && mediaAccess(this) == MediaAccess.Full) {
+            vm.requestInitialLoad()
+        }
         setContent {
-            val vm: RayaViewModel = viewModel()
-            viewModelRef = vm
             val prefs by vm.prefs.collectAsState()
             SideEffect { I18n.mode = prefs.settings.language }
             RayaTheme(themeMode = prefs.themeMode, accentMode = prefs.accentMode, settings = prefs.settings) {
@@ -327,6 +331,7 @@ private fun RayaApp(
     val context = LocalContext.current
     val activity = context as ComponentActivity
     var access by remember { mutableStateOf(mediaAccess(context)) }
+    var previousAccess by remember { mutableStateOf<MediaAccess?>(null) }
     var refreshTick by remember { mutableStateOf(0) }
     var askedOnce by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(RayaTab.Timeline) }
@@ -431,6 +436,8 @@ private fun RayaApp(
             reviewingMediaScope = false
             return@LaunchedEffect
         }
+        val previous = previousAccess
+        previousAccess = access
         // An external content grant has a separate lifetime from READ_MEDIA_*.
         // If it has expired, dispose the viewer even if gallery access is unchanged.
         val external = vm.viewerItems.takeIf { it.isNotEmpty() && it.all { item -> item.id < 0 } }
@@ -502,9 +509,14 @@ private fun RayaApp(
             return@LaunchedEffect
         }
         if (access != MediaAccess.None) {
-            // The system can deliver a permission result and resume together.
-            delay(100)
-            vm.reload()
+            // No artificial delay and no redundant scan: a hot resume with
+            // unchanged full access is covered by the ContentObserver, and
+            // the single-flight reload absorbs permission+resume bursts.
+            when (com.limaraya.raya.data.startupLoadAction(previous, access, reviewingMediaScope)) {
+                com.limaraya.raya.data.StartupLoadAction.Reload ->
+                    if (previous == null) vm.requestInitialLoad() else vm.reload()
+                else -> Unit
+            }
         }
     }
 
@@ -530,8 +542,7 @@ private fun RayaApp(
             controller.show(WindowInsetsCompat.Type.systemBars())
         }
     }
-    val storedPrefs by remember(context) { PrefsStore(context.applicationContext).prefs }
-        .collectAsState(initial = null)
+    val storedPrefs by vm.storedPrefs.collectAsState()
     val lockSettings = storedPrefs?.settings
     LaunchedEffect(lockSettings?.resumeVideos) {
         if (lockSettings?.resumeVideos == false)
@@ -550,7 +561,11 @@ private fun RayaApp(
     LaunchedEffect(launchChannel) {
         val channel = launchChannel ?: return@LaunchedEffect
         updateInfo = Updater.requiredRelease(context, channel)
-        // Cold-launch check only, except for an explicit retry on the update dialog.
+        // Cold-launch check only, except for an explicit retry on the update
+        // dialog. The network check waits until first content has had the
+        // IO and main threads to itself; a stored required release above
+        // still gates immediately.
+        delay(1_500)
         refreshRequiredUpdate(channel)
     }
     var unlocked by remember { mutableStateOf(false) }

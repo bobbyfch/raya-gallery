@@ -144,9 +144,15 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    val prefs: StateFlow<RayaPrefs> = prefsStore.prefs.stateIn(
-        viewModelScope, SharingStarted.Eagerly, RayaPrefs(),
+    /** Null until the first DataStore emission; the lock gate reads this
+     *  same chain instead of opening a second PrefsStore collection in
+     *  composition, so theme and lock settings arrive from one read. */
+    val storedPrefs: StateFlow<RayaPrefs?> = prefsStore.prefs.stateIn(
+        viewModelScope, SharingStarted.Eagerly, null,
     )
+    val prefs: StateFlow<RayaPrefs> = storedPrefs
+        .map { it ?: RayaPrefs() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, RayaPrefs())
 
     private val _items = MutableStateFlow<List<MediaItem>>(emptyList())
     val items: StateFlow<List<MediaItem>> = _items.asStateFlow()
@@ -390,6 +396,19 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     private var manualQueued = false
     private var fullReloadQueued = false
     private var previousLibrary: MediaRepository.Library? = null
+
+    private var initialLoadRequested = false
+
+    /**
+     * Cold-start load, requested once before first composition so the
+     * MediaStore query runs in parallel with DataStore and Compose setup
+     * instead of after them. Later access changes use [reload].
+     */
+    fun requestInitialLoad() {
+        if (initialLoadRequested) return
+        initialLoadRequested = true
+        requestReload(manual = false)
+    }
 
     fun reload() = requestReload(manual = false)
 
