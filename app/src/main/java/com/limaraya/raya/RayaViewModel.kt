@@ -90,6 +90,10 @@ internal data class TimelineSnapshot(
 class RayaViewModel(application: Application) : AndroidViewModel(application) {
 
     internal val operations = com.limaraya.raya.data.SafeCopyQueue(viewModelScope, onSaved = ::reload)
+    internal val copyJobsPresent = operations.jobs.map { it.isNotEmpty() }
+        .distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    internal val copyJobsBusy = operations.jobs.map { jobs -> jobs.any { !it.terminal } }
+        .distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val prefsStore = PrefsStore(application)
     private val organizeStore = OrganizeStore(application)

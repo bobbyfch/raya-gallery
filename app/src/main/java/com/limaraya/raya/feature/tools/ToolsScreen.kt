@@ -86,8 +86,6 @@ import com.limaraya.raya.feature.albums.OrganizeFoldersSheet
 import com.limaraya.raya.feature.memories.storyPickerMaximum
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.distinctUntilChanged
 import com.limaraya.raya.ui.components.CenteredGalleryBar
 import com.limaraya.raya.ui.components.galleryBottomInset
 import com.limaraya.raya.ui.components.GalleryScrollLayout
@@ -127,9 +125,7 @@ fun ToolsScreen(
     val copiedTone by BatchToneClipboard.tone.collectAsStateWithLifecycle()
     // A single dialog slot prevents multiple tools opening over each other.
     var activeTool by remember { mutableStateOf<ToolEntry?>(null) }
-    val hasOperations by remember(vm.operations) {
-        vm.operations.jobs.map { it.isNotEmpty() }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = vm.operations.jobs.value.isNotEmpty())
+    val hasOperations by vm.copyJobsPresent.collectAsStateWithLifecycle()
     var organizerSeed by remember { mutableStateOf<Set<OrganizerMediaKey>?>(null) }
     val hasCopiedTone = copiedTone != null
     LaunchedEffect(hasCopiedTone) {

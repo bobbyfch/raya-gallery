@@ -1343,9 +1343,7 @@ private fun RayaApp(
                             }
                         }
                     val vmSelected by vm.selected.collectAsState()
-                    val toolsBusy by remember(vm.operations) { vm.operations.jobs.map { jobs -> jobs.any { !it.terminal } }.distinctUntilChanged() }.collectAsState(
-                        initial = vm.operations.jobs.value.any { !it.terminal },
-                    )
+                    val toolsBusy by vm.copyJobsBusy.collectAsState()
                     // Hierarki back di Home: marking dibatalkan dulu
                     // (contoh eksplisit Bobby — dulu swipe back saat
                     // marking malah keluar app), lalu tab bukan utama
