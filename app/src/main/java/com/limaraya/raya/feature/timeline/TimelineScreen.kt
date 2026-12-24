@@ -667,6 +667,7 @@ fun TimelineScreen(
                         onScrollingChanged = if (similarEnabled) ({ scrolling: Boolean -> timelineScrolling = scrolling }) else null,
                         showBackToTop = true,
                         onTopReached = header::reveal,
+                        onLeadingDepthChanged = header::setLeadingContentDepth,
                         contentPadding = PaddingValues(
                             start = 2.dp, end = 2.dp, top = 6.dp + glassInset, bottom = bottomInset,
                         ),

@@ -6,7 +6,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class HeaderScrollStateTest {
-    private fun measured() = HeaderScrollState().also { it.setMeasuredHeight(120) }
+    private fun measured() = HeaderScrollState().also {
+        it.setMeasuredHeight(120)
+        it.setLeadingContentDepth(Float.POSITIVE_INFINITY)
+    }
 
     private fun drag(header: HeaderScrollState, consumed: Float, available: Float = 0f) {
         val source = NestedScrollSource.UserInput
@@ -34,6 +37,21 @@ class HeaderScrollStateTest {
         assertEquals(Offset.Zero, header.onPostScroll(Offset(40f,-3f), Offset.Zero, NestedScrollSource.UserInput))
         assertEquals(Offset.Zero, header.onPostScroll(Offset(0f,-50f), Offset.Zero, NestedScrollSource.SideEffect))
         assertEquals(0f, header.collapsedPx, .001f)
+    }
+
+    @Test fun partialDragCannotExposeUnscrolledTopPadding() {
+        val header = measured()
+        header.setLeadingContentDepth(40f)
+        drag(header, -85f)
+        assertEquals(40f, header.visibleCollapsePx, .001f)
+        // There is still leading padding: snap the bar open, not hidden.
+        assertEquals(0f, header.settleTarget(), .001f)
+        header.setLeadingContentDepth(120f)
+        assertEquals(120f, header.settleTarget(), .001f)
+        assertEquals(85f, header.visibleCollapsePx, .001f)
+        // A programmatic jump must not reveal a stale empty space.
+        header.setLeadingContentDepth(0f)
+        assertEquals(0f, header.visibleCollapsePx, .001f)
     }
 
     @Test fun noContentMovementAtBottomDoesNotHideChrome() {

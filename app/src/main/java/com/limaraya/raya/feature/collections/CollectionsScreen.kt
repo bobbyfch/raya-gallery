@@ -364,7 +364,7 @@ fun CollectionsScreen(
                                 PersonalShortcut(t("Memories", "Kenangan"), R.drawable.ic_memories, onOpenMemories)
                             }
                             item(span = { GridItemSpan(maxLineSpan) }, key = "collections-header", contentType = "heading") {
-                                Row(Modifier.fillMaxWidth().padding(top = Bloom.step).heightIn(min = Bloom.target),
+                                Row(Modifier.fillMaxWidth().heightIn(min = Bloom.target),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     Text(t("Collections", "Koleksi"), Modifier.weight(1f).semantics { heading() },
                                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -424,7 +424,7 @@ fun CollectionsScreen(
                             if (noCollections) {
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "collections-empty", contentType = "empty") {
                                     Column(
-                                        Modifier.fillMaxWidth().padding(vertical = Bloom.step),
+                                        Modifier.fillMaxWidth(),
                                         horizontalAlignment = Alignment.Start,
                                         verticalArrangement = Arrangement.spacedBy(Bloom.fine),
                                     ) {
@@ -435,12 +435,11 @@ fun CollectionsScreen(
                                             style = MaterialTheme.typography.titleSmall,
                                         )
                                         Text(
-                                            t("Gather photos and albums without moving the originals.",
-                                                "Satukan foto dan album tanpa memindahkan file asli."),
+                                            t("Group photos and albums. Originals stay put.",
+                                                "Satukan foto dan album. File asli tetap di tempatnya."),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
-                                        Spacer(Modifier.size(Bloom.fine))
                                         createControl(true)
                                     }
                                 }

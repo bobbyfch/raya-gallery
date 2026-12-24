@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.foundation.lazy.grid.LazyGridLayoutInfo
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +48,14 @@ internal class HeaderScrollState : NestedScrollConnection {
     private var epoch = 0L
     private var snapMillis = 120
     private var lastUserDelta = 0f
+    // Actual leading content depth (not derived from requested pointer
+    // movement). The header may only leave pixels that the grid has covered.
+    private var leadingDepthPx by mutableFloatStateOf(0f)
+    val visibleCollapsePx: Float get() = collapsedPx.coerceAtMost(leadingDepthPx)
+
+    fun setLeadingContentDepth(depthPx: Float) {
+        leadingDepthPx = depthPx.coerceAtLeast(0f)
+    }
     var collapsedPx by mutableFloatStateOf(0f)
         private set
 
@@ -106,7 +115,7 @@ internal class HeaderScrollState : NestedScrollConnection {
 
     internal fun settleTarget(): Float = when {
         lastUserDelta > 0f -> 0f // a short reverse drag reveals the whole bar
-        collapsedPx >= heightPx * .5f -> heightPx
+        collapsedPx >= heightPx * .5f && leadingDepthPx >= heightPx -> heightPx
         else -> 0f
     }
 
@@ -123,6 +132,15 @@ internal class HeaderScrollState : NestedScrollConnection {
         }
         return Velocity.Zero
     }
+}
+
+/** LayoutInfo includes items still inside the leading content padding.
+ * The first item's negative content-origin offset is the real distance by
+ * which that padding has scrolled. Once item 0 leaves, the inset is covered. */
+internal fun leadingGridDepthPx(layout: LazyGridLayoutInfo): Float {
+    if (layout.totalItemsCount == 0 || layout.visibleItemsInfo.isEmpty()) return 0f
+    val first = layout.visibleItemsInfo.firstOrNull { it.index == 0 }
+    return first?.let { (-it.offset.y).coerceAtLeast(0).toFloat() } ?: Float.POSITIVE_INFINITY
 }
 
 @Composable
@@ -163,7 +181,7 @@ internal fun GalleryScrollLayout(
         }.single().measure(Constraints.fixed(width, height))
         layout(width, height) {
             bodyPlaceable.placeRelative(0, 0)
-            val offset = if (forceVisible) 0 else state.collapsedPx.roundToInt().coerceIn(0, headerPlaceable.height)
+            val offset = if (forceVisible) 0 else state.visibleCollapsePx.roundToInt().coerceIn(0, headerPlaceable.height)
             headerPlaceable.placeRelative(0, -offset, zIndex = 1f)
         }
     }

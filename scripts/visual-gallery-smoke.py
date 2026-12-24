@@ -431,8 +431,17 @@ def run_layout(out, name, focused=False):
                     raise
                 reporter.swipe()
         reporter.capture("05-collections-root", "Collections", "Koleksi")
-        new_collection, _ = reporter.wait("New collection", "Koleksi baru", click=True)
-        check_bounds(new_collection, *display_config(), click=True)
+        for attempt in range(4):
+            try:
+                new_collection, _ = reporter.wait("New collection", "Koleksi baru", click=True, seconds=7)
+                check_bounds(new_collection, *display_config(), click=True)
+                break
+            except SmokeError:
+                # Regular 320dp portrait must present the full CTA initially;
+                # bigger text or a short landscape window can scroll.
+                if name == "phone-320dp" or attempt == 3:
+                    raise
+                reporter.swipe()
         reporter.tap("Collection options", "Opsi koleksi")
         reporter.capture("05a-collections-options", "Back up or restore collections", "Cadangkan atau pulihkan koleksi")
         reporter.back()

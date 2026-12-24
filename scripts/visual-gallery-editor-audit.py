@@ -279,6 +279,14 @@ def glass_probe(out):
             adb("shell", "input", "swipe", str(w//2), str(h*72//100), str(w//2), str(h*35//100), "300")
             time.sleep(.4)
             reporter.capture(f"{label}-scroll", "Albums", "Album")
+            # From well inside the gallery a small reverse drag must bring the
+            # full top bar back OVER actual media, not resize the lazy viewport.
+            density = smoke.display_config()[2]
+            distance = int(36 * density / 160)
+            y = h * 44 // 100
+            adb("shell", "input", "swipe", str(w//2), str(y), str(w//2), str(y+distance), "400")
+            time.sleep(.6)
+            reporter.capture(f"{label}-reverse-overlay", "Moments options", "Tampilan Momen")
     except Exception as exc:
         write_issue(reporter, "glass-mode", exc)
         raise

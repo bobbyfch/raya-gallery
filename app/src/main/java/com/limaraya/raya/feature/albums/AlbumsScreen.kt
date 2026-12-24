@@ -9,6 +9,9 @@ import com.limaraya.raya.ui.components.CenteredGalleryBar
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import com.limaraya.raya.ui.components.GalleryScrollLayout
+import com.limaraya.raya.ui.components.leadingGridDepthPx
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
 import com.limaraya.raya.ui.components.galleryBottomInset
 import com.limaraya.raya.ui.components.rememberHeaderScrollState
 import com.limaraya.raya.data.t
@@ -284,6 +287,10 @@ fun AlbumsScreen(
         }
 
         val header = rememberHeaderScrollState()
+        LaunchedEffect(gridState, header) {
+            snapshotFlow { leadingGridDepthPx(gridState.layoutInfo) }
+                .collectLatest(header::setLeadingContentDepth)
+        }
         val bottomInset = galleryBottomInset(bottomDockVisible, prefs.settings.largeTouchTargets, prefs.settings.bottomBarLabels)
         val refreshState = rememberPullToRefreshState()
         val coldLoading = prepared == null || (loading && albums.isEmpty() && emptyCreatedFolders.isEmpty())

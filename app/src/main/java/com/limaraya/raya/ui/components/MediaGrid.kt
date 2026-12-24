@@ -167,6 +167,7 @@ fun MediaGrid(
     collectionLinked: Set<String> = emptySet(),
     showBackToTop: Boolean = false,
     onTopReached: () -> Unit = {},
+    onLeadingDepthChanged: ((Float) -> Unit)? = null,
     emptyContent: @Composable () -> Unit,
 ) {
     val returnReady = LocalGalleryReturnReady.current
@@ -231,6 +232,11 @@ fun MediaGrid(
     val currentReadyGeneration by rememberUpdatedState(readyGeneration)
     val scrubRequests = remember(readyGeneration) { Channel<Int>(Channel.CONFLATED) }
     val gridState = rememberLazyGridState()
+    val currentOnLeadingDepthChanged by rememberUpdatedState(onLeadingDepthChanged)
+    if (onLeadingDepthChanged != null) LaunchedEffect(gridState) {
+        snapshotFlow { leadingGridDepthPx(gridState.layoutInfo) }
+            .collectLatest { currentOnLeadingDepthChanged?.invoke(it) }
+    }
     val currentOnScrollingChanged by rememberUpdatedState(onScrollingChanged)
     if (onScrollingChanged != null) LaunchedEffect(gridState) {
         try {
