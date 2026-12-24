@@ -66,20 +66,22 @@ internal fun MediaItem.thumbnailRevisionKey(): String =
 internal fun buildMediaThumbRequest(
     context: android.content.Context, item: MediaItem, sizePx: Int, animate: Boolean,
     placeholderSizePx: Int = 0,
+    fit: Boolean = false,
 ): ImageRequest {
     val revisionKey = item.thumbnailRevisionKey()
     val animationSuffix = if (item.isAnimated) (if (animate) "-animated" else "-still") else ""
+    val fitSuffix = if (fit) "-fit" else ""
     return ImageRequest.Builder(context)
-        .data(item.galleryImageModel(sizePx.takeIf { it > 0 } ?: 320))
+        .data(item.galleryImageModel(sizePx.takeIf { it > 0 } ?: 320, allowProvider = !fit))
         // Do not extend the visible placeholder after decode completes.
         .crossfade(false)
         .apply {
-            if (usesProviderThumbnail(item.id, item.uri.authority, sizePx, item.isAnimated,
+            if (!fit && usesProviderThumbnail(item.id, item.uri.authority, sizePx, item.isAnimated,
                     item.rawFormat != null, item.needsExternalDecoder)) {
                 fetcherFactory(MediaStoreThumbnailFactory(item.uri, sizePx))
             }
         }
-        .diskCacheKey("thumb-${item.uri}" + revisionKey)
+        .diskCacheKey("thumb-${item.uri}" + revisionKey + fitSuffix)
         .apply {
             if (item.isAnimated) {
                 if (animate) repeatCount(-1)
@@ -92,18 +94,20 @@ internal fun buildMediaThumbRequest(
         .apply {
             if (sizePx > 0) {
                 size(sizePx, sizePx)
-                scale(Scale.FILL)
+                // Fit bounds the longest edge for panoramic/portrait originals.
+                scale(if (fit) Scale.FIT else Scale.FILL)
                 // INEXACT mengizinkan downsample inSampleSize: decode
                 // thumbnail jauh lebih murah daripada presisi piksel.
                 precision(Precision.INEXACT)
-                val key = thumbMemoryCacheKey(item.uri, sizePx) + revisionKey + item.rawCacheSuffix()
+                val key = thumbMemoryCacheKey(item.uri, sizePx) + revisionKey + item.rawCacheSuffix() + fitSuffix
                 memoryCacheKey(key + animationSuffix)
                 if (animate && item.id >= 0) placeholderMemoryCacheKey(key + "-still")
                 else if (placeholderSizePx > 0 && item.id >= 0 && !item.isAnimated) {
-                    placeholderMemoryCacheKey(thumbMemoryCacheKey(item.uri, placeholderSizePx) + revisionKey + item.rawCacheSuffix())
+                    placeholderMemoryCacheKey(thumbMemoryCacheKey(item.uri, placeholderSizePx) + revisionKey + item.rawCacheSuffix() + fitSuffix)
                 }
             } else {
                 memoryCacheKeyExtra("raya-thumb-revision", revisionKey)
+                if (fit) memoryCacheKeyExtra("raya-thumb-fit", "true")
             }
         }
         .apply {
@@ -151,8 +155,9 @@ fun MediaThumb(
     // for animated playback; the full-size viewer has its own preference.
     val animate = item.isAnimated && animateGif && motion == MotionMode.Penuh
     val revisionKey = item.thumbnailRevisionKey()
-    val request = remember(item.uri, item.id, revisionKey, item.rawCacheSuffix(), sizePx, item.isAnimated, animate, placeholderSizePx) {
-        buildMediaThumbRequest(context, item, sizePx, animate, placeholderSizePx)
+    val fit = contentScale == ContentScale.Fit
+    val request = remember(item.uri, item.id, revisionKey, item.rawCacheSuffix(), sizePx, item.isAnimated, animate, placeholderSizePx, fit) {
+        buildMediaThumbRequest(context, item, sizePx, animate, placeholderSizePx, fit)
     }
     Box(
         modifier

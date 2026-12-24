@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Verify synthetic smoke harnesses
         run: |
           python3 scripts/visual-gallery-smoke.py --self-test
@@ -69,7 +69,7 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx raya-qa
       # Reuse the same Gradle cache setup already used by CI and Nightly.
       # Feature branches read the cache without changing the main cache.
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Build release-equivalent APK
         run: |
           ./gradlew testDebugUnitTest lintDebug assembleRelease --build-cache --stacktrace
@@ -152,7 +152,7 @@ jobs:
           if [[ -f "$RUNNER_TEMP/qa-results/emulator.log" ]]; then tail -100 "$RUNNER_TEMP/qa-results/emulator.log"; fi
           timeout 30 adb logcat -d -t 2000 > "$RUNNER_TEMP/qa-results/logcat.txt" || true
           adb emu kill || true
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: raya-benchmark-${{ github.sha }}-${{ inputs.media_count || '100' }}

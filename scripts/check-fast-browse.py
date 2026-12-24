@@ -36,7 +36,7 @@ assert "route == viewerOrigin" in main and "LocalGalleryMorphKey provides morphK
 assert ".crossfade(false)" in thumb
 assert "val gifGridAutoplay: Boolean = false" in prefs
 assert "settings.gifGridAutoplay" in grid and "gridState.isScrollInProgress" in grid
-assert "buildMediaThumbRequest(context, item, policy.settledSize, false)" in grid and "is GridEntry.Cell -> sequenceOf(entry.item to previewPolicy)" in grid and "thumbnailRevisionKey()" in thumb
+assert "buildMediaThumbRequest(context, item, policy.settledSize, false, fit = fit)" in grid and "is GridEntry.Cell -> sequenceOf(Triple(entry.item, previewPolicy, false))" in grid and "thumbnailRevisionKey()" in thumb
 rename = (root / "feature/tools/BatchRenameDialog.kt").read_text()
 assert "ModalBottomSheet(" in rename and "LazyVerticalGrid(" in rename
 assert "GridCells.Adaptive" in rename and "GridItemSpan(maxLineSpan)" in rename
@@ -71,9 +71,13 @@ assert "LocalRouteActive provides (stack.lastOrNull() == route)" in main
 assert "LocalRouteActive.current && enabled" in (root / "ui/components/RouteBackHandler.kt").read_text()
 vm = (root / "RayaViewModel.kt").read_text()
 album = (root / "feature/albums/AlbumsScreen.kt").read_text()
-assert "buildMediaThumbRequest(context, item, sizePx, animate, placeholderSizePx)" in thumb
-assert "buildMediaThumbRequest(context, item, policy.settledSize, false)" in grid and "is GridEntry.Cell -> sequenceOf(entry.item to previewPolicy)" in grid
+assert "buildMediaThumbRequest(context, item, sizePx, animate, placeholderSizePx, fit)" in thumb
+assert "buildMediaThumbRequest(context, item, policy.settledSize, false, fit = fit)" in grid and "is GridEntry.Cell -> sequenceOf(Triple(entry.item, previewPolicy, false))" in grid
 assert "MediaStoreThumbnailFactory" in thumb
+assert "scale(if (fit) Scale.FIT else Scale.FILL)" in thumb
+assert "if (!fit && usesProviderThumbnail" in thumb
+assert "allowProvider = !fit" in thumb and "fitSuffix" in thumb
+assert "entry.block.aspectRatios != null)" in grid
 assert "SharingStarted.WhileSubscribed(5_000L, 0L)" not in vm
 assert "val flatPresentation" in grid and "object : AbstractList<GridEntry>(), IndexedGridRows" in grid
 assert "GroupedGridIndex" in grid and "GalleryPreviewPolicy.resolve" in grid

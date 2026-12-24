@@ -20,10 +20,10 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /** Only gallery display may fall back to embedded thumbnails; exports use the editor source. */
-internal data class RawPreview(val uri: Uri, val maxSide: Int, val revision: String)
+internal data class RawPreview(val uri: Uri, val maxSide: Int, val revision: String, val allowProvider: Boolean = true)
 
-internal fun MediaItem.galleryImageModel(maxSide: Int): Any =
-    if (rawFormat != null) RawPreview(uri, maxSide.coerceIn(64, 2560), "$generationModified:$dateModifiedSec:$sizeBytes")
+internal fun MediaItem.galleryImageModel(maxSide: Int, allowProvider: Boolean = true): Any =
+    if (rawFormat != null) RawPreview(uri, maxSide.coerceIn(64, 2560), "$generationModified:$dateModifiedSec:$sizeBytes", allowProvider)
     else uri
 
 internal fun MediaItem.rawCacheSuffix(): String =
@@ -31,7 +31,7 @@ internal fun MediaItem.rawCacheSuffix(): String =
 
 internal class RawPreviewKeyer : Keyer<RawPreview> {
     override fun key(data: RawPreview, options: Options): String =
-        "raw-preview:${data.uri}:${data.maxSide}:${data.revision}"
+        "raw-preview:${data.uri}:${data.maxSide}:${data.revision}:${data.allowProvider}"
 }
 
 private val rawPreviewDispatcher = Dispatchers.IO.limitedParallelism(2)
@@ -40,10 +40,20 @@ internal class RawPreviewFetcher(
     private val preview: RawPreview,
     private val resolver: ContentResolver,
 ) : Fetcher {
-    override suspend fun fetch(): ImageFetchResult = withContext(rawPreviewDispatcher) {
-        val bitmap = readRawPreview(resolver, preview.uri, preview.maxSide)
-            ?: throw IllegalArgumentException("No Android RAW decode or embedded JPEG preview")
-        ImageFetchResult(bitmap.asImage(), isSampled = true, dataSource = DataSource.DISK)
+    override suspend fun fetch(): ImageFetchResult {
+        // withContext may discard a decoded result on cancellation before
+        // returning to Coil. Keep ownership until the handoff succeeds.
+        var undelivered: Bitmap? = null
+        return try {
+            withContext(rawPreviewDispatcher) {
+                val bitmap = readRawPreview(resolver, preview.uri, preview.maxSide, preview.allowProvider)
+                    ?: throw IllegalArgumentException("No Android RAW decode or embedded JPEG preview")
+                undelivered = bitmap
+                ImageFetchResult(bitmap.asImage(), isSampled = true, dataSource = DataSource.DISK)
+            }.also { undelivered = null }
+        } finally {
+            undelivered?.recycle()
+        }
     }
 
     class Factory : Fetcher.Factory<RawPreview> {
@@ -53,8 +63,8 @@ internal class RawPreviewFetcher(
 }
 
 /** Use the media provider for the grid, then the native renderer, then an EXIF JPEG. */
-private fun readRawPreview(resolver: ContentResolver, uri: Uri, maxSide: Int): Bitmap? {
-    if (maxSide <= 512 && uri.authority == "media") {
+private fun readRawPreview(resolver: ContentResolver, uri: Uri, maxSide: Int, allowProvider: Boolean): Bitmap? {
+    if (allowProvider && maxSide <= 512 && uri.authority == "media") {
         attemptRawPreview { resolver.loadThumbnail(uri, Size(maxSide, maxSide), null) }?.let { return it }
     }
     attemptRawPreview {

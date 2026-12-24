@@ -25,22 +25,61 @@
 
 Android 11 ke atas. Unduh `.apk` dari **Assets**, buka file, lalu beri akses foto dan video yang kamu pilih. Raya masih dalam tahap uji coba.
 
-## 🌼 Satu galeri, banyak cara merayakan
+## ✨ Semua yang bisa kamu lakukan
 
-- 🖼️ **Galeri** · foto, video, album, favorit, pencarian dan penanda resolusi.
-- 💌 **Kenangan** · kilas balik, kalender visual, kapsul waktu, kartu kenangan dan zine.
-- 🎞️ **Camera Lab** · 100+ gaya film dan kamera, dukungan LUT.
-- 🎨 **Editor** · Auto Enhance, crop, curves, HSL, grain dan efek film.
-- 🧩 **Kolase** · grid, photostrip, pola Bloom dan filter per foto.
-- 🎬 **Video** · subtitle, kecepatan, trim dan tangkap frame.
-- 🎥 **Film kenangan** · Story/Reels vertikal dan slideshow.
-- 🧹 **Rapikan** · foto duplikat, foto serupa dan saran organisasi.
-- 📚 **Koleksi** · ruang kerja manual/otomatis, album dan foto, pilih banyak, sematkan dan gabung tautan.
-- 🧰 **Alat praktis** · kompres, konversi, sensor hitam, blur, mozaik, rename, screenshot panjang dan ekstrak audio.
-- 🔒 **Privasi** · Vault, Void sharing, metadata dan tempat Sampah.
-- 🌈 **Personalisasi** · ikon, tema, font, grid dan urutan tab.
-- 🌸 **Widget foto** · tujuh bentuk, album pilihan, slideshow, kolase dan pintasan alat.
-- ⚡ **Ringan & adaptif** · untuk HP maupun layar lebar.
+### 🖼️ Galeri & album
+- **Momen:** grid, mozaik editorial dan aspek asli; urut waktu, nama atau ukuran.
+- **Jelajahi:** kalender foto, highlight bulan/tahun, pencarian, filter media, favorit dan lokasi; filter dan riwayat pencarian.
+- **Gestur:** cubit untuk mengubah ukuran grid, tahan-sapu untuk menandai, geser antar tab, kembali ke atas.
+- **Album:** buat, sematkan, sembunyikan, urutkan, pindah atau salin foto; hapus isi maupun folder sesuai izin Android.
+- **Album pintar:** aturan otomatis, tag, peninjauan cepat dan pengelompokan media.
+- **Badge:** AI, lokasi, favorit, format, durasi dan HD/FHD/4K/8K.
+- **Tampilan bersih:** sembunyikan screenshot dan unduhan dari Momen tanpa menghapus file.
+
+### 💌 Kenangan & koleksi
+- **Kilas balik:** kenangan, kartu, kalender visual, kapsul waktu, rangkuman dan jurnal.
+- **Film kenangan:** Story/Reels 15, 30 atau 60 detik dan slideshow dengan variasi animasi.
+- **Koleksi:** gabungkan tautan lintas album dan foto; koleksi manual dan otomatis, sampul, kategori, sematan, pilih banyak.
+- **Kamu:** atur urutan akses cepat dan koleksi, kepadatan kartu, serta urutan koleksi manual/otomatis.
+- **Zine dan paket koleksi:** susun dan simpan kenangan dalam berbagai tata letak.
+
+### 🎨 Editor foto
+- **Camera Lab:** 100+ gaya film, kamera digital retro, flagship, kota dan cinema; saran warna sesuai foto.
+- **Auto Enhance:** saran pencahayaan dan warna dengan intensitas yang bisa diatur.
+- **Cahaya & warna:** exposure, highlight, shadow, kontras, white balance, HSL, RGB curves, split tone.
+- **Crop:** rasio, rotate, flip, perspektif dan fit.
+- **Efek film:** grain, halation, glow, light leak, vignette, fade, sharpening, bingkai dan tanggal.
+- **LUT:** impor/ekspor 3D LUT .cube, simpan resep, salin dan tempel warna ke banyak foto.
+- **Edit aman:** before/after, undo/redo, draft, versi edit, simpan salinan tanpa menimpa asli.
+- **RAW:** lihat pratinjau atau edit format yang dapat dibaca decoder perangkat.
+
+### 🎬 Foto bergerak & video
+- **Pemutar:** layar penuh, gesture volume/kecerahan, seek dengan pratinjau, kecepatan, mute, loop dan PiP.
+- **Subtitle:** pilih trek dan file subtitle yang didukung perangkat/pemutar.
+- **Edit video:** trim, mute, simpan frame, ekspor MP4 dan ekstrak audio.
+- **Media modern:** GIF/WebP animasi, HDR dan 4K sesuai dukungan HP.
+
+### 🧰 Alat untuk sehari-hari
+- 🎀 Kolase, photostrip, pola Bloom, washi, renda, kertas, filter tiap foto dan pola gambar sendiri.
+- 📏 Kompres & konversi foto/video, ubah ukuran, ganti nama massal dengan pratinjau.
+- 📜 Sambung screenshot panjang dan sensor foto dengan hitam, blur atau mozaik.
+- 🧹 Temukan duplikat, foto serupa, file besar, tumpukan foto dan saran penggabungan folder.
+- 🖼️ Saran wallpaper layar utama/kunci dengan pratinjau crop dan pemilih bawaan Android.
+- 🌸 Widget foto tujuh bentuk, pilih banyak foto/album, slideshow, kolase dan pintasan alat.
+
+### 🔒 Privasi & pengelolaan file
+- **Vault & kunci galeri:** perlindungan PIN/biometrik sesuai pengaturan.
+- **Sampah & Arsip:** pulihkan file atau hapus permanen dengan konfirmasi.
+- **Cek privasi:** lokasi GPS, identitas kamera, metadata, jejak aplikasi dan indikasi sumber AI.
+- **Bersihkan metadata:** salinan JPEG, PNG dan WebP diperiksa sebelum disimpan.
+- **Void sharing:** bagikan foto dengan pengaturan privasi tambahan; ekspor/impor pengaturan yang didukung.
+- **Buka langsung:** Open with dan Share dari aplikasi lain; izin media penuh atau foto terpilih.
+
+### 🌈 Sesuai gayamu
+- Tema terang, gelap, AMOLED, Material You, warna dan ikon Raya Bloom.
+- Font, ukuran grid, jarak thumbnail, badge, urutan tab dan pin/urut alat.
+- Liquid Glass otomatis atau solid, pengaturan motion/haptic dan pilihan performa.
+- Bahasa Indonesia/Inggris, HP kecil, tablet dan landscape.
 
 ## 🌈 Gaya kamu, pilihanmu
 

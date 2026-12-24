@@ -450,21 +450,21 @@ fun MediaGrid(
             val loader = SingletonImageLoader.get(context)
             val queue = window.asSequence().flatMap { index ->
                 when (val entry = entries.getOrNull(index)) {
-                    is GridEntry.Cell -> sequenceOf(entry.item to previewPolicy)
+                    is GridEntry.Cell -> sequenceOf(Triple(entry.item, previewPolicy, false))
                     is GridEntry.Mosaic -> {
                         val geometry = mosaicGeometry(entry.block, mosaicWidthPx, mosaicGapPx)
                         entry.block.tiles.asSequence().map { tile ->
                             val rect = geometry.rects[tile.offset]
-                            entry.cell(tile).item to blockTilePolicy(rect.width, rect.height)
+                            Triple(entry.cell(tile).item, blockTilePolicy(rect.width, rect.height), entry.block.aspectRatios != null)
                         }
                     }
                     else -> emptySequence()
                 }
-            }.filter { (item, _) -> !item.isVideo && !item.isAnimated && !item.needsExternalDecoder &&
+            }.filter { (item, _, _) -> !item.isVideo && !item.isAnimated && !item.needsExternalDecoder &&
                 item.rawFormat == null && item.key !in prefetched }.take(limit).toList()
-            for ((item, policy) in queue) {
+            for ((item, policy, fit) in queue) {
                 if (!readyGeneration.matchesPresentation(currentReadyGeneration) || gridState.isScrollInProgress) break
-                val request = buildMediaThumbRequest(context, item, policy.settledSize, false)
+                val request = buildMediaThumbRequest(context, item, policy.settledSize, false, fit = fit)
                 if (loader.execute(request) is SuccessResult) {
                     if (prefetched.size >= 128) prefetched.remove(prefetched.first())
                     prefetched += item.key

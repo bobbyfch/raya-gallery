@@ -52,8 +52,10 @@ internal class MediaStoreThumbnailFactory(
                             bitmap.recycle()
                             continuation.resume(null)
                         } else {
+                            // A cancelled fling can lose delivery after the provider returns.
+                            // Release only an undelivered bitmap; Coil owns successful results.
                             continuation.resume(ImageFetchResult(bitmap.asImage(),
-                                isSampled = true, dataSource = DataSource.DISK))
+                                isSampled = true, dataSource = DataSource.DISK)) { _, _, _ -> bitmap.recycle() }
                         }
                     } catch (cancelled: OperationCanceledException) {
                         if (continuation.isActive) continuation.resume(null)
