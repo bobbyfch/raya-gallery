@@ -7,7 +7,7 @@ import android.widget.RemoteViews
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.limaraya.raya.feature.shortcuts.PHOTO_WIDGET_MAX_EDGE
-import com.limaraya.raya.feature.shortcuts.PhotoWidgetSpec
+import com.limaraya.raya.feature.shortcuts.WidgetPhotoSpec
 import com.limaraya.raya.feature.shortcuts.PhotoWidgetStyle
 import com.limaraya.raya.feature.shortcuts.WidgetPhotoMode
 import com.limaraya.raya.feature.shortcuts.renderStudioPhoto
@@ -57,7 +57,7 @@ class WidgetBitmapBudgetTest {
     fun collageComposesToOneBoundedBitmap() {
         val photos = List(4) { synthetic(900, 900) }
         try {
-            val spec = PhotoWidgetSpec(mode = WidgetPhotoMode.Collage)
+            val spec = WidgetPhotoSpec(mode = WidgetPhotoMode.Collage)
             val rendered = renderStudioPhoto(photos, spec, 0, 1200, 1200)
             try {
                 assertWithinBudget(rendered)
