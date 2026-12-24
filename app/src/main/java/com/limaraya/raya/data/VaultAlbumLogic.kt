@@ -30,8 +30,10 @@ internal data class VaultAlbumCopyProgress(
     val attempted: Int = 0,
     val copied: Int = 0,
     val failed: Int = 0,
+    /** Sudah ada di vault, sengaja tidak disalin ulang. */
+    val skipped: Int = 0,
 ) {
-    val remaining get() = (total - attempted).coerceAtLeast(0)
+    val remaining get() = (total - attempted - skipped).coerceAtLeast(0)
 }
 
 internal fun <T> vaultAlbumSnapshot(

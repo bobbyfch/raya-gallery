@@ -404,6 +404,7 @@ fun VaultScreen(
             } else buildString {
                 append(t("${result.copied} copied", "${result.copied} disalin"))
                 if (result.failed != 0) append(t(", ${result.failed} failed", ", ${result.failed} gagal"))
+                if (result.skipped != 0) append(t(", ${result.skipped} already in Vault", ", ${result.skipped} sudah di Vault"))
                 if (result.remaining != 0) append(t(", ${result.remaining} not processed", ", ${result.remaining} belum diproses"))
                 append(t(". Originals kept.", ". File asli tetap ada."))
             }
@@ -590,6 +591,7 @@ fun VaultScreen(
 
             showPicker -> VaultPicker(
                 items = items,
+                alreadyInVaultKeys = vaultItems.orEmpty().mapNotNull { it.sourceKey }.toSet(),
                 busy = busy != null,
                 onClose = { showPicker = false },
                 onAlbumSelected = ::prepareAlbum,
@@ -1904,6 +1906,7 @@ private fun VaultAlbumRow(
 @Composable
 private fun VaultPicker(
     items: List<MediaItem>,
+    alreadyInVaultKeys: Set<String> = emptySet(),
     busy: Boolean,
     onClose: () -> Unit,
     onAlbumSelected: (VaultAlbumImport) -> Unit,
@@ -2015,12 +2018,13 @@ private fun VaultPicker(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     items(items, key = { it.key }) { media ->
+                        val alreadyInVault = media.key in alreadyInVaultKeys
                         val isSelected = media.key in selected
                         Box(
                             Modifier
                                 .aspectRatio(1f)
                                 .clip(RoundedCornerShape(4.dp))
-                                .toggleable(value = isSelected, enabled = !busy, role = Role.Checkbox) { checked ->
+                                .toggleable(value = isSelected, enabled = !busy && !alreadyInVault, role = Role.Checkbox) { checked ->
                                     selected = if (!checked) {
                                         selected - media.key
                                     } else {
@@ -2029,6 +2033,22 @@ private fun VaultPicker(
                                 },
                         ) {
                             MediaThumb(media, Modifier.fillMaxSize())
+                            if (alreadyInVault) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(6.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
+                                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                                ) {
+                                    Text(
+                                        t("In Vault", "Di Vault"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
                             if (isSelected) {
                                 Box(
                                     Modifier

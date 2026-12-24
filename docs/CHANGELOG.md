@@ -27,6 +27,7 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- 🔒 Foto yang sudah di Vault kini ditandai dan tidak disalin dua kali; jeda sesudah PIN salah tidak bisa dipotong dengan mengubah jam.
 - ♿ Tombol dan pilihan kini lebih jelas terbaca pembaca layar, termasuk mana yang sedang dipilih.
 - 📱 Raya kini mengikuti standar Android 17 terbaru, tetap untuk Android 11 ke atas.
 - 🖼️ Saat membuka atau kembali, hanya gambar yang bergerak menuju thumbnail yang cocok; bilah kontrol tetap di tempat. Jika thumbnail tidak tersedia, layar memudar tanpa menyusut.

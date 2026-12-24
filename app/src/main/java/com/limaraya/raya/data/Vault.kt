@@ -7,6 +7,8 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
+import android.provider.Settings
 import android.provider.MediaStore
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -110,6 +112,24 @@ object AppLock {
     private const val KEY_ITERATIONS = "pin_iterations"
     private const val KEY_FAILS = "pin_fails"
     private const val KEY_LOCKED_UNTIL = "pin_locked_until"
+    private const val KEY_LOCK_DURATION = "pin_lock_duration"
+    private const val KEY_LOCK_STARTED_ELAPSED = "pin_lock_started_elapsed"
+    private const val KEY_LOCK_BOOT_COUNT = "pin_lock_boot_count"
+
+    private fun bootCount(context: Context): Int = runCatching {
+        Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+    }.getOrDefault(-1)
+
+    private fun remainingMs(context: Context, p: android.content.SharedPreferences): Long =
+        pinLockoutRemainingMs(
+            durationMs = p.getLong(KEY_LOCK_DURATION, 0L),
+            startedElapsedMs = p.getLong(KEY_LOCK_STARTED_ELAPSED, 0L),
+            storedBootCount = p.getInt(KEY_LOCK_BOOT_COUNT, -1),
+            lockedUntilWallMs = p.getLong(KEY_LOCKED_UNTIL, 0L),
+            nowElapsedMs = SystemClock.elapsedRealtime(),
+            nowBootCount = bootCount(context),
+            nowWallMs = System.currentTimeMillis(),
+        )
 
     private fun prefs(context: Context, gallery: Boolean) =
         context.getSharedPreferences(if (gallery) "raya_gallery_gate" else VAULT_PREFS, Context.MODE_PRIVATE)
@@ -153,6 +173,9 @@ object AppLock {
             .putInt(KEY_ITERATIONS, PBKDF2_ITERATIONS)
             .putInt(KEY_FAILS, 0)
             .putLong(KEY_LOCKED_UNTIL, 0L)
+            .putLong(KEY_LOCK_DURATION, 0L)
+            .putLong(KEY_LOCK_STARTED_ELAPSED, 0L)
+            .putInt(KEY_LOCK_BOOT_COUNT, -1)
             .commit()
     }
 
@@ -163,7 +186,7 @@ object AppLock {
      */
     fun verifyPin(context: Context, pin: String, gallery: Boolean = false): Boolean {
         val p = prefs(context, gallery)
-        if (System.currentTimeMillis() < p.getLong(KEY_LOCKED_UNTIL, 0L)) return false
+        if (remainingMs(context, p) > 0L) return false
         val salt = p.getString(KEY_SALT, null)?.let { runCatching { unb64(it) }.getOrNull() }
             ?: return false
         val expected = p.getString(KEY_HASH, null)?.let { runCatching { unb64(it) }.getOrNull() }
@@ -176,14 +199,20 @@ object AppLock {
         val actual = pbkdf2(pin.toCharArray(), salt, iterations)
         val ok = MessageDigest.isEqual(expected, actual)
         if (ok) {
-            p.edit().putInt(KEY_FAILS, 0).putLong(KEY_LOCKED_UNTIL, 0L).apply()
+            p.edit().putInt(KEY_FAILS, 0).putLong(KEY_LOCKED_UNTIL, 0L)
+                .putLong(KEY_LOCK_DURATION, 0L).putLong(KEY_LOCK_STARTED_ELAPSED, 0L)
+                .putInt(KEY_LOCK_BOOT_COUNT, -1).apply()
         } else {
             val fails = p.getInt(KEY_FAILS, 0) + 1
             val editor = p.edit().putInt(KEY_FAILS, fails)
-            if (fails >= 5) {
-                val over = (fails - 5).coerceAtMost(4)
-                val delayMs = (30_000L shl over).coerceAtMost(300_000L)
+            val delayMs = pinLockoutDelayMs(fails)
+            if (delayMs > 0L) {
+                // Jam monotonik + boot count: mengubah jam dinding tidak
+                // memotong jeda selama boot yang sama (PinLockoutLogic).
                 editor.putLong(KEY_LOCKED_UNTIL, System.currentTimeMillis() + delayMs)
+                    .putLong(KEY_LOCK_DURATION, delayMs)
+                    .putLong(KEY_LOCK_STARTED_ELAPSED, SystemClock.elapsedRealtime())
+                    .putInt(KEY_LOCK_BOOT_COUNT, bootCount(context))
             }
             editor.apply()
         }
@@ -195,13 +224,14 @@ object AppLock {
         prefs(context, gallery).edit()
             .remove(KEY_SALT).remove(KEY_HASH).remove(KEY_ITERATIONS)
             .remove(KEY_FAILS).remove(KEY_LOCKED_UNTIL)
+            .remove(KEY_LOCK_DURATION).remove(KEY_LOCK_STARTED_ELAPSED)
+            .remove(KEY_LOCK_BOOT_COUNT)
             .apply()
     }
 
     /** Sisa jeda paksa sesudah PIN salah berulang; 0 bila boleh mencoba. */
     fun lockoutRemainingMs(context: Context, gallery: Boolean = false): Long =
-        (prefs(context, gallery).getLong(KEY_LOCKED_UNTIL, 0L) - System.currentTimeMillis())
-            .coerceAtLeast(0L)
+        remainingMs(context, prefs(context, gallery))
 }
 
 // ---------------------------------------------------------------------------
@@ -224,6 +254,9 @@ data class VaultItem(
     val originalRemaining: Boolean,
     val albumId: String? = null,
     val albumLabel: String? = null,
+    /** Kunci URI sumber di library, hanya di metadata terenkripsi.
+     *  Dipakai mencegah salinan ganda; null untuk item lama/impor. */
+    val sourceKey: String? = null,
 )
 
 internal fun visibleVaultAlbumMedia(items: List<MediaItem>): List<MediaItem> =
@@ -468,6 +501,7 @@ object VaultStore {
         put("dur", item.durationMs)
         put("video", item.isVideo)
         put("origRemaining", item.originalRemaining)
+        if (!item.sourceKey.isNullOrBlank()) put("src", item.sourceKey)
         if (item.albumId != null && item.albumLabel != null) {
             put("albumId", item.albumId)
             put("albumLabel", item.albumLabel)
@@ -489,6 +523,7 @@ object VaultStore {
             originalRemaining = obj.optBoolean("origRemaining", false),
             albumId = album?.id,
             albumLabel = album?.label,
+            sourceKey = obj.optString("src").takeIf { it.isNotBlank() && it.length <= 1024 },
         )
     }
 
@@ -586,6 +621,7 @@ object VaultStore {
                 originalRemaining = true,
                 albumId = group?.id,
                 albumLabel = group?.label,
+                sourceKey = item.key,
             )
         } catch (_: Exception) {
             itemFile(context, id).delete()
@@ -603,6 +639,10 @@ object VaultStore {
         if (isDisabled(context)) return null
         val key = runCatching { vaultKey() }.getOrNull() ?: return null
         val existing = runCatching { list(context) }.getOrNull() ?: return null
+        // Sudah ada di vault: kembalikan salinan yang ada, jangan buat
+        // duplikat. Pemanggil tetap boleh meminta hapus file asli karena
+        // salinan terenkripsi terverifikasi memang sudah tersimpan.
+        existing.firstOrNull { it.sourceKey == item.key }?.let { return it }
         val verified = stageVerifiedCopy(context, item, key) ?: return null
         try {
             saveMeta(context, existing + verified, key)
@@ -631,8 +671,13 @@ object VaultStore {
         val group = VaultAlbumGroup(UUID.randomUUID().toString(), safeLabel)
         val key = vaultKey()
         val index = list(context).toMutableList()
-        runVaultAlbumCopy(
-            input = input,
+        // Lewati yang sudah di vault (termasuk dari salinan album lain)
+        // supaya album yang sama tidak menggandakan isi vault.
+        val alreadyInVault = index.mapNotNull { it.sourceKey }.toHashSet()
+        val fresh = input.filter { it.key !in alreadyInVault }
+        if (fresh.isEmpty()) return VaultAlbumCopyProgress(total = input.size, skipped = input.size)
+        val copied = runVaultAlbumCopy(
+            input = fresh,
             stopRequested = stopRequested,
             stage = { stageVerifiedCopy(context, it, key, group) },
             persist = { pending ->
@@ -649,6 +694,7 @@ object VaultStore {
             rollback = { itemFile(context, it.id).delete() },
             onProgress = onProgress,
         )
+        copied.copy(total = input.size, skipped = input.size - fresh.size)
     }
 
     /** Perbarui status "asli masih di library" sesudah permintaan hapus. */

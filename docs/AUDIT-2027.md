@@ -83,3 +83,9 @@ References: [APK Analyzer](https://developer.android.com/studio/debug/apk-analyz
 - Hot-path: urutan album pintar pinned-first kini di-`remember` per perubahan daftar (sebelumnya sort ulang tiap rekomposisi grid Koleksi), dan grid widget memakai `itemsIndexed` menggantikan `records.indexOf(record)` per item. Tanpa klaim FPS; pengukuran perangkat tetap pending.
 - CI: CI #158 gagal cepat (42 detik) pada gelombang androidTest; task diganti `assembleDebugAndroidTest` yang sekaligus membuktikan packaging test APK, dan penyebab persisnya dibaca dari log run berikutnya bila masih merah. Rule Compose test memakai paket v2 (v1 deprecated di BOM sekarang).
 - Belum diperbaiki gelombang ini: duplikat Vault (item 46, butuh pemetaan sumber + migrasi metadata), snapshot viewer sesudah trash dari layar lain (44), posisi sesudah process death (45), lockout PIN jam dinding (48), dan P1 app-lock + picker eksternal RC2. Semuanya butuh desain/uji perangkat, bukan tambalan semalam.
+
+### 24 Des malam — duplikat Vault (46) + lockout PIN (48)
+
+- Vault: metadata terenkripsi kini menyimpan kunci URI sumber (`src`, hanya di metadata terenkripsi). `add()` mengembalikan salinan yang sudah ada tanpa membuat duplikat; salinan album melewati yang sudah di vault dan melaporkan jumlah `skipped`; picker menandai item "Di Vault" dan tidak bisa dipilih lagi. Item lama/impor tanpa `src` tetap terbaca (migrasi aditif, versi metadata tetap 1).
+- PIN: jeda lockout memakai jam monotonik + boot count (`PinLockoutLogic`), jadi mengubah jam dinding tidak memotong jeda dalam boot yang sama; sesudah reboot sisa dicap durasi awal. Unit test `PinLockoutLogicTest` menutup ubah-jam, reboot, dan state lama.
+- Belum teruji di perangkat: picker Vault dan gerbang PIN fisik di POCO F6.
