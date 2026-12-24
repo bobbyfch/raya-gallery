@@ -142,7 +142,7 @@ internal class RayaDocumentDraftSlot {
     fun <T> take(owner: String, token: Long, authorized: Boolean): T? {
         val value = payload
         val matches = authorized && this.owner == owner && this.token == token
-        owner = null; token = 0L; payload = null
+        this.owner = null; this.token = 0L; this.payload = null
         // A handed-out payload is the consumer's to wipe after use; a
         // refused take must not leave secret bytes orphaned in memory.
         if (!matches) wipe(value)

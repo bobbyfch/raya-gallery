@@ -1,7 +1,6 @@
 package com.limaraya.raya.data
 
 import android.Manifest
-import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.content.Context
@@ -845,7 +844,7 @@ object VaultStore {
             // Trashed still counts as existing: it is recoverable, so
             // "original still in the library" stays the honest label.
             val args = android.os.Bundle().apply {
-                putInt(ContentResolver.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+                putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
             }
             context.contentResolver.query(
                 uri, arrayOf(MediaStore.MediaColumns._ID), args, null,
