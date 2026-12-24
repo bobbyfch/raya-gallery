@@ -767,9 +767,10 @@ fun CollectionsScreen(
                         batch.isNotEmpty() && batch.all { it in allowed }
                     }
                     val deleteItems = rememberGalleryDeletion(
+                        "gallery-delete-collections",
                         prefs.settings.copy(deleteBehavior = com.limaraya.raya.data.DeleteBehavior.AndroidTrash, confirmMoveToTrash = true),
                         onDeleteResult, authorize = authorizeDelete)
-                    val deleteForever = rememberGalleryDeletion(prefs.settings, onDeleteResult,
+                    val deleteForever = rememberGalleryDeletion("gallery-delete-collections-permanent", prefs.settings, onDeleteResult,
                         forcePermanent = true, authorize = authorizeDelete)
                     deleteReview?.let { reviewed ->
                         val matches = reviewed.isNotEmpty() && reviewed == currentSelection()

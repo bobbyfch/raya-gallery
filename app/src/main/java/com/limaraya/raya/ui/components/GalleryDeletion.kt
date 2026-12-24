@@ -24,6 +24,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.limaraya.raya.data.ConsentCheck
+import com.limaraya.raya.data.ConsentCheckKind
+import com.limaraya.raya.data.ConsentJournal
+import com.limaraya.raya.data.ConsentJournalEntry
 import com.limaraya.raya.data.DeleteBehavior
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.RayaSettings
@@ -59,63 +63,229 @@ private data class DeleteProgress(
     val index: Int = 0,
 )
 
-private data class DeleteResult(val complete: Boolean, val attempted: Boolean)
+private data class DeleteResult(
+    val complete: Boolean,
+    val attempted: Boolean,
+    val done: Int = 0,
+    val total: Int = 0,
+)
 
+/**
+ * Chunked trash/delete through the broker consent above the lock gate.
+ * Each chunk is one system consent; the next chunk is never launched
+ * automatically — after a chunk the user sees the partial receipt and
+ * taps continue explicitly. The operation snapshot rides the broker
+ * draft slot, the awaiting-continue state the opaque held slot, and a
+ * journal entry is written before each consent for process-death
+ * reconcile. Callbacks run only below auth.
+ */
 @Composable
 private fun rememberDeletionRunner(
+    owner: String,
     authorize: (List<MediaItem>) -> Boolean = { true },
+    onPartial: (done: Int, total: Int) -> Unit = { _, _ -> },
     onFinish: (DeleteResult) -> Unit,
 ): (List<MediaItem>, Boolean, Boolean) -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val finish by rememberUpdatedState(onFinish)
     val allowed by rememberUpdatedState(authorize)
-    var active by remember { mutableStateOf<DeleteProgress?>(null) }
-    val send = remember { arrayOfNulls<(DeleteProgress) -> Unit>(1) }
-    val launcher = rememberMediaRequestLauncher { ok ->
-        val current = active ?: return@rememberMediaRequestLauncher
-        if (!ok) {
-            active = null
-            finish(DeleteResult(complete = false, attempted = current.index > 0))
-        } else {
-            scope.launch {
-                val end = (current.index + REQUEST_CHUNK).coerceAtMost(current.items.size)
-                val verified = !current.verifyTrash || withContext(Dispatchers.IO) {
-                    allTrashed(context, current.items.subList(current.index, end))
-                }
-                if (!verified || end == current.items.size) {
-                    active = null
-                    finish(DeleteResult(complete = verified, attempted = true))
+    var awaiting by remember(owner) { mutableStateOf<DeleteProgress?>(null) }
+    var launching by remember(owner) { mutableStateOf(false) }
+
+    fun toastReceipt(done: Int, failed: Int, notAttempted: Int, total: Int) {
+        Toast.makeText(
+            context, consentReceiptText(done, failed, notAttempted, total), Toast.LENGTH_LONG,
+        ).show()
+    }
+    fun clearJournal() {
+        scope.launch { withContext(Dispatchers.IO) { ConsentJournal.clear(context, owner) } }
+    }
+
+    lateinit var consent: BrokerConsent
+    fun launchChunk(operation: DeleteProgress, fromContinue: Boolean) {
+        val end = (operation.index + REQUEST_CHUNK).coerceAtMost(operation.items.size)
+        val chunk = operation.items.subList(operation.index, end)
+        if (!allowed(chunk)) {
+            if (fromContinue) {
+                awaiting = operation
+                consent.putHeld(operation)
+            }
+            toastReceipt(operation.index, chunk.size, operation.items.size - end, operation.items.size)
+            if (!fromContinue) finish(DeleteResult(false, operation.index > 0, operation.index, operation.items.size))
+            return
+        }
+        launching = true
+        scope.launch {
+            val journaled = withContext(Dispatchers.IO) {
+                ConsentJournal.write(
+                    context,
+                    ConsentJournalEntry(
+                        owner, operation.index, operation.items.size,
+                        chunk.map {
+                            ConsentCheck(
+                                it.uri.toString(),
+                                if (operation.permanent) ConsentCheckKind.Gone
+                                else ConsentCheckKind.Trashed,
+                            )
+                        },
+                    ),
+                )
+            }
+            val request = if (journaled) try {
+                if (operation.permanent) deleteRequest(context, chunk)
+                else trashRequest(context, chunk, trash = true)
+            } catch (_: Exception) { null } else null
+            val receipt = consentReceiptText(
+                operation.index, 0, operation.items.size - operation.index, operation.items.size,
+            )
+            val launched = request != null &&
+                consent.launch(request, draftPayload = operation, receipt = receipt)
+            launching = false
+            if (!launched) {
+                withContext(Dispatchers.IO) { ConsentJournal.clear(context, owner) }
+                Toast.makeText(
+                    context,
+                    if (journaled) consentBusyText() else t(
+                        "Couldn't prepare the request. Nothing was changed.",
+                        "Permintaan tidak bisa disiapkan. Tidak ada yang diubah.",
+                    ),
+                    Toast.LENGTH_LONG,
+                ).show()
+                if (fromContinue) {
+                    awaiting = operation
+                    consent.putHeld(operation)
                 } else {
-                    send[0]?.invoke(current.copy(index = end))
+                    finish(DeleteResult(false, operation.index > 0, operation.index, operation.items.size))
                 }
             }
         }
     }
-    send[0] = { operation ->
-        val next = operation.items.subList(
-            operation.index, (operation.index + REQUEST_CHUNK).coerceAtMost(operation.items.size),
-        )
-        active = operation
-        try {
-            if (!allowed(next)) throw SecurityException("Media scope changed")
-            val request = if (operation.permanent) deleteRequest(context, next)
-            else trashRequest(context, next, trash = true)
-            checkNotNull(request)
-            launcher(request)
-        } catch (_: Exception) {
-            active = null
-            finish(DeleteResult(complete = false, attempted = operation.index > 0))
+
+    consent = rememberBrokerConsent(owner) { approved, token ->
+        val operation = consent.takeDraft<DeleteProgress>(token)
+        if (operation == null) {
+            // Draft lost: journal reconcile decides at next start; report
+            // explicitly instead of claiming success.
+            consent.depositReceipt(t(
+                "A delete request finished but its details were lost. " +
+                    "Check Trash before trying again.",
+                "Permintaan hapus selesai tetapi rinciannya hilang. " +
+                    "Cek Sampah sebelum mencoba lagi.",
+            ))
+            finish(DeleteResult(false, true))
+            return@rememberBrokerConsent
+        }
+        val end = (operation.index + REQUEST_CHUNK).coerceAtMost(operation.items.size)
+        if (!approved) {
+            clearJournal()
+            if (operation.items.size > REQUEST_CHUNK || operation.index > 0) {
+                toastReceipt(
+                    operation.index, end - operation.index,
+                    operation.items.size - end, operation.items.size,
+                )
+            }
+            finish(DeleteResult(false, operation.index > 0, operation.index, operation.items.size))
+            return@rememberBrokerConsent
+        }
+        scope.launch {
+            val verified = !operation.verifyTrash || withContext(Dispatchers.IO) {
+                allTrashed(context, operation.items.subList(operation.index, end))
+            }
+            clearJournal()
+            when {
+                !verified -> {
+                    toastReceipt(
+                        operation.index, end - operation.index,
+                        operation.items.size - end, operation.items.size,
+                    )
+                    finish(DeleteResult(false, true, operation.index, operation.items.size))
+                }
+                end == operation.items.size -> {
+                    consent.clearHeld()
+                    if (operation.items.size > REQUEST_CHUNK) {
+                        toastReceipt(end, 0, 0, operation.items.size)
+                    }
+                    finish(DeleteResult(true, true, end, operation.items.size))
+                }
+                else -> {
+                    // Partial receipt + explicit continue tap; never
+                    // auto-launch the next chunk consent.
+                    val next = operation.copy(index = end)
+                    awaiting = next
+                    consent.putHeld(next)
+                    onPartial(end, operation.items.size)
+                }
+            }
         }
     }
-    return remember {
+    // Restore an awaiting-continue operation held above the gate across a
+    // lock that disposed this consumer.
+    LaunchedEffect(owner) {
+        if (awaiting == null) awaiting = consent.peekHeld<DeleteProgress>()
+    }
+
+    awaiting?.let { operation ->
+        val state = ConsentChunkState(operation.index, operation.items.size, REQUEST_CHUNK)
+        RayaAlertDialog(
+            onDismissRequest = {
+                awaiting = null
+                consent.clearHeld()
+                toastReceipt(state.done, 0, state.remaining, state.total)
+                finish(DeleteResult(false, true, state.done, state.total))
+            },
+            title = { Text(t("Partly done", "Sebagian selesai")) },
+            text = {
+                Text(
+                    consentReceiptText(state.done, 0, state.remaining, state.total) + " " + t(
+                        "Continue with the next ${state.nextChunk} items? Android will ask again.",
+                        "Lanjutkan ${state.nextChunk} item berikutnya? Android akan meminta izin lagi.",
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !launching,
+                    onClick = {
+                        awaiting = null
+                        consent.clearHeld()
+                        launchChunk(operation, fromContinue = true)
+                    },
+                ) { Text(t("Continue", "Lanjutkan")) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    awaiting = null
+                    consent.clearHeld()
+                    toastReceipt(state.done, 0, state.remaining, state.total)
+                    finish(DeleteResult(false, true, state.done, state.total))
+                }) { Text(t("Stop here", "Berhenti di sini")) }
+            },
+        )
+    }
+
+    return remember(owner, consent) {
         { items, permanent, verifyTrash ->
-            if (active == null && items.isNotEmpty()) {
-                val snapshot = items.distinctBy { it.uri }
-                if (snapshot.all(::frameworkCanManageMedia)) {
-                    send[0]?.invoke(DeleteProgress(snapshot, permanent, verifyTrash))
-                } else {
-                    finish(DeleteResult(complete = false, attempted = false))
+            when {
+                items.isEmpty() -> Unit
+                consent.busy || launching -> Toast.makeText(
+                    context, consentBusyText(), Toast.LENGTH_LONG,
+                ).show()
+                awaiting != null -> Toast.makeText(
+                    context,
+                    t(
+                        "Finish or stop the partly done deletion first.",
+                        "Selesaikan atau hentikan penghapusan yang sebagian dulu.",
+                    ),
+                    Toast.LENGTH_LONG,
+                ).show()
+                else -> {
+                    val snapshot = items.distinctBy { it.uri }
+                    if (snapshot.all(::frameworkCanManageMedia)) {
+                        launchChunk(DeleteProgress(snapshot, permanent, verifyTrash), fromContinue = false)
+                    } else {
+                        finish(DeleteResult(false, false, 0, snapshot.size))
+                    }
                 }
             }
         }
@@ -125,6 +295,7 @@ private fun rememberDeletionRunner(
 /** Shared single/batch deletion UX, independent of the viewer or grid that requested it. */
 @Composable
 internal fun rememberGalleryDeletion(
+    owner: String,
     settings: RayaSettings,
     onChanged: (Boolean) -> Unit,
     forcePermanent: Boolean = false,
@@ -134,9 +305,9 @@ internal fun rememberGalleryDeletion(
     val permanent = forcePermanent || settings.deleteBehavior == DeleteBehavior.Permanent
     val ask = settings.deleteBehavior.requiresGalleryConfirmation(settings.confirmMoveToTrash, forcePermanent)
     var pending by remember(permanent, ask) { mutableStateOf<Pair<List<MediaItem>, Boolean>?>(null) }
-    val run = rememberDeletionRunner(authorize = authorize) { result ->
+    val run = rememberDeletionRunner(owner, authorize = authorize) { result ->
         if (result.attempted) onChanged(result.complete)
-        if (!result.complete && result.attempted) {
+        if (!result.complete && result.attempted && result.total <= REQUEST_CHUNK) {
             Toast.makeText(context, t("Some items may not have changed.", "Sebagian item mungkin belum diproses."), Toast.LENGTH_SHORT).show()
         }
     }
@@ -223,7 +394,7 @@ internal fun CollectionDeleteDialog(
             invalidated = true
         }
     }
-    val run = rememberDeletionRunner(authorize = { chunk ->
+    val run = rememberDeletionRunner("collection-delete-contents", authorize = { chunk ->
         trashReviewMatches(chunk, candidates, fullAccess, exact = false, key = MediaItem::key)
     }) { result ->
         running = false

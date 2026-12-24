@@ -1,9 +1,6 @@
 package com.limaraya.raya.feature.collections
 
-import android.app.Activity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +28,11 @@ import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.*
 import com.limaraya.raya.ui.components.RayaAlertDialog
 import com.limaraya.raya.ui.components.LocalMediaScopeReview
+import com.limaraya.raya.ui.components.clearJournal
+import com.limaraya.raya.ui.components.consentBusyText
+import com.limaraya.raya.ui.components.consentReceiptText
+import com.limaraya.raya.ui.components.launchJournaled
+import com.limaraya.raya.ui.components.rememberBrokerConsent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -67,18 +69,28 @@ fun BatchFileEditDialog(
     }
     // The provider revalidates generation, identity and path individually again after consent.
     fun stillSelected(): Boolean = vm.items.value.filter { !it.trashed && it.key in requestedKeys }.toSet().containsAll(requested)
-    val grant = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { response ->
-        val agreedDate = pendingDate
+    // Broker consent above the lock gate; the agreed date rides the
+    // draft slot and a journal entry covers process death mid-consent.
+    lateinit var grant: com.limaraya.raya.ui.components.BrokerConsent
+    grant = rememberBrokerConsent("batch-file-date") { approved, token ->
+        val agreedDate = grant.takeDraft<Long>(token) ?: pendingDate
         pendingDate = null
-        if (response.resultCode != Activity.RESULT_OK || agreedDate == null) {
+        if (!approved || agreedDate == null) {
+            grant.clearJournal(context)
             busy = false
-            error = t("Android did not authorize changes. No dates edited.", "Android tidak mengizinkan perubahan. Tanggal tidak diubah.")
+            error = t("Android did not authorize changes. ", "Android tidak mengizinkan perubahan. ") +
+                consentReceiptText(0, requested.size, 0, requested.size)
         } else {
-            // ActivityResult can arrive alongside the resume-triggered limited
-            // permission check. Keep authorization separate from execution.
+            // Keep authorization separate from execution; the granted
+            // effect below revalidates selection and scope review.
+            copyMode = false
             grantedDate = agreedDate
         }
     }
+    // Busy follows the broker so a lock/recompose cannot re-enable the
+    // action while its consent result is still waiting below auth.
+    val brokerBusy = grant.busy
+    LaunchedEffect(brokerBusy) { if (brokerBusy) busy = true }
     LaunchedEffect(grantedDate, scopeReviewing) {
         val agreedDate = grantedDate ?: return@LaunchedEffect
         if (scopeReviewing) return@LaunchedEffect
@@ -87,14 +99,24 @@ fun BatchFileEditDialog(
         delay(120)
         grantedDate = null
         if (!stillSelected()) {
+            grant.clearJournal(context)
             busy = false
-            error = t("Selection changed. No dates edited.", "Pilihan berubah. Tanggal tidak diubah.")
+            error = t("Selection changed. ", "Pilihan berubah. ") +
+                consentReceiptText(0, requested.size, 0, requested.size)
         } else scope.launch {
             try {
                 result = applyBatchDate(context, requested, agreedDate)
+                grant.clearJournal(context)
                 vm.refresh()
-            } catch (cancelled: CancellationException) { throw cancelled }
+            } catch (cancelled: CancellationException) {
+                grant.depositReceipt(t(
+                    "Date operation interrupted. Check the affected files before retrying. ",
+                    "Operasi tanggal terhenti. Periksa file sebelum mencoba lagi. ",
+                ) + consentReceiptText(0, requested.size, 0, requested.size))
+                throw cancelled
+            }
             catch (_: Exception) {
+                grant.clearJournal(context)
                 error = t("Date operation interrupted. Check the affected files before retrying.", "Operasi tanggal terhenti. Periksa file sebelum mencoba lagi.")
                 vm.refresh()
             } finally { busy = false }
@@ -187,7 +209,25 @@ fun BatchFileEditDialog(
                                 error = t("Cannot verify the selected files or request Android write access.", "File terpilih tidak dapat diverifikasi atau izin tulis Android tidak tersedia.")
                             } else {
                                 pendingDate = date
-                                grant.launch(IntentSenderRequest.Builder(request.intentSender).build())
+                                val launched = grant.launchJournaled(
+                                    context,
+                                    ConsentJournalEntry(
+                                        "batch-file-date", 0, requested.size,
+                                        requested.map {
+                                            ConsentCheck(
+                                                it.uri.toString(),
+                                                ConsentCheckKind.Date, date.toString(),
+                                            )
+                                        },
+                                    ),
+                                    IntentSenderRequest.Builder(request.intentSender).build(),
+                                    draftPayload = date,
+                                )
+                                if (!launched) {
+                                    pendingDate = null
+                                    busy = false
+                                    error = consentBusyText()
+                                }
                             }
                         } catch (cancelled: CancellationException) { throw cancelled }
                         catch (_: Exception) {

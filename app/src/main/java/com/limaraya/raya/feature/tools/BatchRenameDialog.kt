@@ -1,9 +1,6 @@
 package com.limaraya.raya.feature.tools
 
-import android.app.Activity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -61,6 +58,12 @@ import androidx.compose.ui.unit.dp
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.*
 import com.limaraya.raya.ui.components.LocalMediaScopeReview
+import com.limaraya.raya.ui.components.RayaAlertDialog
+import com.limaraya.raya.ui.components.clearJournal
+import com.limaraya.raya.ui.components.consentBusyText
+import com.limaraya.raya.ui.components.consentReceiptText
+import com.limaraya.raya.ui.components.launchJournaled
+import com.limaraya.raya.ui.components.rememberBrokerConsent
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaPhotoPicker
 import kotlinx.coroutines.CancellationException
@@ -90,6 +93,12 @@ private fun BatchFileStatus.label(): String = when (this) {
     BatchFileStatus.SourceChanged -> t("Source changed or unavailable", "Sumber berubah atau tidak dapat diakses")
     BatchFileStatus.Unverified -> t("Not verified. Check actual filename.", "Tidak terverifikasi. Periksa nama file.")
 }
+
+private data class BatchRenameDraft(
+    val targets: List<BatchFileTarget>,
+    val drafts: List<RenameDraft>,
+    val selected: List<MediaItem>,
+)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -150,16 +159,32 @@ internal fun BatchRenameDialog(
         return latestVisible.filter { !it.trashed && it.key in keys }.toSet().containsAll(original) &&
             vm.items.value.filter { !it.trashed && it.key in keys }.toSet().containsAll(original)
     }
-    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { response ->
-        val request = pending
+    // Broker consent above the lock gate; the reviewed targets ride the
+    // draft slot so a lock disposing this dialog cannot lose them, and a
+    // journal entry covers process death mid-consent.
+    lateinit var consent: com.limaraya.raya.ui.components.BrokerConsent
+    consent = rememberBrokerConsent("batch-rename") { approved, token ->
+        val draft = consent.takeDraft<BatchRenameDraft>(token)
         pending = null
-        if (response.resultCode == Activity.RESULT_OK && request != null) {
-            granted = request
+        if (draft != null) {
+            selected = draft.selected
+            submittedDrafts = draft.drafts
+            preview = true
+        }
+        if (approved && draft != null) {
+            granted = draft.targets
         } else {
+            consent.clearJournal(context)
             busy = false
-            error = t("Android did not authorize changes. No files renamed.", "Android tidak mengizinkan perubahan. Nama file tetap.")
+            val total = draft?.targets?.size ?: 0
+            error = t("Android did not authorize changes. ", "Android tidak mengizinkan perubahan. ") +
+                consentReceiptText(0, total, 0, total)
         }
     }
+    // Busy follows the broker so a lock/recompose cannot re-enable the
+    // action while its consent result is still waiting below auth.
+    val brokerBusy = consent.busy
+    LaunchedEffect(brokerBusy) { if (brokerBusy) busy = true }
     LaunchedEffect(granted, scopeReviewing) {
         val request = granted ?: return@LaunchedEffect
         if (scopeReviewing) return@LaunchedEffect
@@ -167,16 +192,24 @@ internal fun BatchRenameDialog(
         delay(120)
         granted = null
         if (!stillVisible(request)) {
+            consent.clearJournal(context)
             busy = false
-            error = t("Selection changed or permissions were withdrawn. No files renamed.",
-                "Pilihan atau izin berubah. Tidak ada file diganti nama.")
+            error = t("Selection changed or permissions were withdrawn. ",
+                "Pilihan atau izin berubah. ") +
+                consentReceiptText(0, request.size, 0, request.size)
         } else scope.launch {
             try {
                 completed = applyBatchRename(context, request)
+                consent.clearJournal(context)
                 vm.refresh()
             } catch (cancelled: CancellationException) {
+                consent.depositReceipt(t(
+                    "Rename interrupted. Check actual filenames before retrying. ",
+                    "Penggantian nama terhenti. Periksa nama file sebelum mengulangi. ",
+                ) + consentReceiptText(0, request.size, 0, request.size))
                 throw cancelled
             } catch (_: Exception) {
+                consent.clearJournal(context)
                 error = t("Rename interrupted. Check actual filenames before retrying.",
                     "Penggantian nama terhenti. Periksa nama file sebelum mengulangi.")
                 vm.refresh()
@@ -186,6 +219,18 @@ internal fun BatchRenameDialog(
         }
     }
     if (scopeReviewing) return
+    if (consent.busy && completed == null && granted == null && selected.isEmpty()) {
+        RayaAlertDialog(
+            onDismissRequest = {},
+            title = { Text(t("Waiting for Android", "Menunggu Android")) },
+            text = { Text(t(
+                "A rename request is still open. Finish it to see the result here.",
+                "Permintaan ganti nama masih terbuka. Selesaikan untuk melihat hasilnya di sini.",
+            )) },
+            confirmButton = {},
+        )
+        return
+    }
 
     val results = completed
     val colors = MaterialTheme.colorScheme
@@ -329,7 +374,27 @@ internal fun BatchRenameDialog(
                                     "File tidak dapat diverifikasi atau izin tulis tidak tersedia.")
                             } else {
                                 pending = targets
-                                consent.launch(IntentSenderRequest.Builder(request.intentSender).build())
+                                val launched = consent.launchJournaled(
+                                    context,
+                                    ConsentJournalEntry(
+                                        "batch-rename", 0, targets.size,
+                                        targets.map {
+                                            ConsentCheck(
+                                                it.item.uri.toString(),
+                                                ConsentCheckKind.Name, it.name,
+                                            )
+                                        },
+                                    ),
+                                    IntentSenderRequest.Builder(request.intentSender).build(),
+                                    draftPayload = BatchRenameDraft(
+                                        targets, submittedDrafts, selected,
+                                    ),
+                                )
+                                if (!launched) {
+                                    pending = null
+                                    busy = false
+                                    error = consentBusyText()
+                                }
                             }
                         } catch (cancelled: CancellationException) {
                             throw cancelled

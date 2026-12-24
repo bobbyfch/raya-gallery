@@ -125,11 +125,15 @@ import com.limaraya.raya.ui.components.SelectionBarState
 import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.ShareSheet
 import com.limaraya.raya.ui.components.rememberGalleryDeletion
-import com.limaraya.raya.ui.components.rememberMediaRequestLauncher
+import com.limaraya.raya.ui.components.rememberBrokerConsent
+import com.limaraya.raya.ui.components.launchJournaled
+import com.limaraya.raya.ui.components.clearJournal
+import com.limaraya.raya.ui.components.consentBusyText
 import com.limaraya.raya.ui.components.trashRequest
 import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -747,7 +751,7 @@ fun AlbumDetailScreen(
     var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
     var tagItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var fileEditItems by remember { mutableStateOf<List<MediaItem>?>(null) }
-    val deleteItems = rememberGalleryDeletion(prefs.settings, { complete ->
+    val deleteItems = rememberGalleryDeletion("gallery-delete-albums", prefs.settings, { complete ->
         if (complete) vm.clearSelection()
         vm.reload()
     })
@@ -993,14 +997,44 @@ fun TrashScreen(
     val selected by vm.selected.collectAsStateWithLifecycle()
     BackHandler(enabled = selected.isNotEmpty()) { vm.clearSelection() }
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
-    val launchRequest = rememberMediaRequestLauncher { ok ->
+    val restoreScope = androidx.compose.runtime.rememberCoroutineScope()
+    lateinit var restoreConsent: com.limaraya.raya.ui.components.BrokerConsent
+    restoreConsent = rememberBrokerConsent("trash-restore") { ok, token ->
+        val count = restoreConsent.takeDraft<Int>(token) ?: 0
+        restoreConsent.clearJournal(context)
         if (ok) {
             vm.clearSelection()
             vm.reload()
+        } else if (count > 0) {
+            android.widget.Toast.makeText(context, com.limaraya.raya.data.t(
+                "Restore cancelled. 0 of $count restored.",
+                "Pemulihan dibatalkan. 0 dari $count dipulihkan.",
+            ), android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    fun launchRestore(items: List<MediaItem>) {
+        if (items.isEmpty()) return
+        restoreScope.launch {
+            val launched = restoreConsent.launchJournaled(
+                context,
+                com.limaraya.raya.data.ConsentJournalEntry(
+                    "trash-restore", 0, items.size,
+                    items.map {
+                        com.limaraya.raya.data.ConsentCheck(
+                            it.uri.toString(), com.limaraya.raya.data.ConsentCheckKind.Restored,
+                        )
+                    },
+                ),
+                trashRequest(context, items, trash = false),
+                draftPayload = items.size,
+            )
+            if (!launched) android.widget.Toast.makeText(
+                context, consentBusyText(), android.widget.Toast.LENGTH_LONG,
+            ).show()
         }
     }
 
-    val deleteItems = rememberGalleryDeletion(prefs.settings, { complete ->
+    val deleteItems = rememberGalleryDeletion("gallery-delete-trash", prefs.settings, { complete ->
         if (complete) vm.clearSelection()
         vm.reload()
     }, forcePermanent = true)
@@ -1108,9 +1142,7 @@ fun TrashScreen(
                                 SelectionActionId.Pulihkan,
                                 R.drawable.ic_raya_arrow_counter_clockwise_regular, t("Restore", "Pulihkan"),
                             ) {
-                                launchRequest(
-                                    trashRequest(context, chosen, trash = false),
-                                )
+                                launchRestore(chosen)
                             },
                             SelectionAction(
                                 SelectionActionId.HapusPermanen,

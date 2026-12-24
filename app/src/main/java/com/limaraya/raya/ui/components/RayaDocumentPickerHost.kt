@@ -173,6 +173,21 @@ internal class RayaDocumentPickerHostState {
     private var originProbe: () -> String? = { null }
     internal var launchTransport: ((RayaDocumentRequest, RayaDocumentLaunchParams) -> Unit)? = null
     private val draft = RayaDocumentDraftSlot()
+    // Partial-operation receipt bound to the pending consent token (counts
+    // only, never names/URIs). If the result is interrupted or expires
+    // before its consumer can run below auth, the interruption notice
+    // reports these counts instead of a generic failure.
+    private var receiptToken: Long = 0L
+    private var receiptText: String? = null
+    private var interruptedReceipt by mutableStateOf<String?>(null)
+    // Receipt deposited by a consumer whose coroutine was cancelled by a
+    // lock/dispose mid-operation; shown once below auth, then cleared.
+    private var depositedReceipt by mutableStateOf<String?>(null)
+    // Opaque held operation state (e.g. a chunked deletion awaiting the
+    // user's explicit continue tap), bound to owner + origin so a lock
+    // disposing the consumer does not lose it, and a different origin
+    // never resurrects it. Never composed above the gate.
+    private val held = mutableMapOf<String, Pair<String?, Any>>()
 
     val pendingToken: Long? get() = queue.pending?.token
     /** Owner whose system UI is on screen right now, if any. Consumers use
@@ -181,6 +196,7 @@ internal class RayaDocumentPickerHostState {
     val transportOwner: String? get() = queue.transport?.owner
     val hasReturned: Boolean get() = queue.returned != null
     val interrupted: Boolean get() = queue.interrupted
+    val noticeReceipt: String? get() = depositedReceipt ?: interruptedReceipt
     val busy: Boolean get() = queue.transport != null || queue.pending != null
 
     fun contextChanged(origin: String?, authorized: Boolean, originProbe: () -> String?, authorizationProbe: () -> Boolean) {
@@ -190,7 +206,10 @@ internal class RayaDocumentPickerHostState {
         val pendingToken = queue.pending?.token
         queue = queue.withOrigin(origin)
         // Origin change interrupted the request; its draft must not outlive it.
-        if (pendingToken != null && queue.pending == null) draft.clearForToken(pendingToken)
+        if (pendingToken != null && queue.pending == null) {
+            draft.clearForToken(pendingToken)
+            captureReceipt(pendingToken)
+        }
     }
     private fun currentOrigin(): String? = originProbe()
     private fun isAuthorized(): Boolean = authorized && authorizationProbe()
@@ -225,12 +244,13 @@ internal class RayaDocumentPickerHostState {
      * opaque [draftPayload] binds to owner + token like [launchWithDraft].
      */
     fun launchConsent(owner: String, request: IntentSenderRequest,
-        fingerprint: String? = null, draftPayload: Any? = null): Boolean =
+        fingerprint: String? = null, draftPayload: Any? = null,
+        receipt: String? = null): Boolean =
         launchInternal(owner, RayaDocumentKind.Consent,
-            RayaDocumentLaunchParams(intentSenderRequest = request), fingerprint, draftPayload)
+            RayaDocumentLaunchParams(intentSenderRequest = request), fingerprint, draftPayload, receipt)
 
     private fun launchInternal(owner: String, kind: RayaDocumentKind, params: RayaDocumentLaunchParams,
-        fingerprint: String?, draftPayload: Any?): Boolean {
+        fingerprint: String?, draftPayload: Any?, receipt: String? = null): Boolean {
         if (kind == RayaDocumentKind.VisualMultiple && params.maxItems < 2) return false
         // Consent is reachable only through launchConsent with a real
         // request, and no other transport may smuggle one in.
@@ -241,9 +261,12 @@ internal class RayaDocumentPickerHostState {
         val launch = launchTransport ?: return false
         queue = next
         if (draftPayload != null) draft.put(owner, request.token, draftPayload)
+        receiptToken = request.token
+        receiptText = receipt
         return try { launch(request, params); true }
         catch (_: Exception) {
             draft.clearForToken(request.token)
+            if (receiptToken == request.token) { receiptToken = 0L; receiptText = null }
             queue = queue.cancel(token = request.token, report = false).copy(transport = null)
             false
         }
@@ -296,23 +319,54 @@ internal class RayaDocumentPickerHostState {
         queue = queue.complete(kind, value, currentOrigin())
         // A completion that interrupts instead of returning (origin moved,
         // request cancelled meanwhile) must not leave its draft behind.
-        if (pendingToken != null && queue.pending == null) draft.clearForToken(pendingToken)
+        if (pendingToken != null && queue.pending == null) {
+            draft.clearForToken(pendingToken)
+            captureReceipt(pendingToken)
+        }
     }
+    private fun captureReceipt(token: Long) {
+        if (receiptToken == token) {
+            receiptText?.let { interruptedReceipt = it }
+            receiptToken = 0L
+            receiptText = null
+        }
+    }
+    /** Deposit an explicit partial receipt from a consumer cancelled by a
+     * lock/dispose. Shown once below auth by the interruption notice. */
+    fun depositReceipt(text: String) {
+        depositedReceipt = listOfNotNull(depositedReceipt, text).joinToString("\n")
+    }
+    fun putHeld(owner: String, payload: Any) { held[owner] = currentOrigin() to payload }
+    @Suppress("UNCHECKED_CAST")
+    fun <T> peekHeld(owner: String): T? {
+        if (!isAuthorized()) return null
+        val entry = held[owner] ?: return null
+        return if (entry.first == currentOrigin()) entry.second as T? else null
+    }
+    fun clearHeld(owner: String) { held.remove(owner) }
     fun result(owner: String): RayaDocumentReturned<RayaDocumentValue>? = queue.result(owner, currentOrigin(), isAuthorized())
     fun consume(owner: String, token: Long): RayaDocumentReturned<RayaDocumentValue>? {
         val (next, value) = queue.consume(owner, token, currentOrigin(), isAuthorized())
         queue = next
+        if (value != null && receiptToken == token) { receiptToken = 0L; receiptText = null }
         return value
     }
     fun cancelOwner(owner: String) {
+        val pendingToken = queue.pending?.takeIf { it.owner == owner }?.token
         queue = queue.cancel(owner = owner)
         draft.clearForOwner(owner)
+        if (pendingToken != null && queue.pending == null) captureReceipt(pendingToken)
     }
     fun expire(token: Long) {
         queue = queue.cancel(token = token)
         draft.clearForToken(token)
+        if (queue.pending == null) captureReceipt(token)
     }
-    fun acknowledgeInterruption() { queue = queue.copy(interrupted = false) }
+    fun acknowledgeInterruption() {
+        queue = queue.copy(interrupted = false)
+        interruptedReceipt = null
+        depositedReceipt = null
+    }
 }
 
 internal val LocalRayaDocumentPicker = staticCompositionLocalOf<RayaDocumentPickerHostState?> { null }
@@ -458,10 +512,11 @@ internal suspend fun consumeRayaDocument(
 internal fun RayaDocumentInterruptionNotice(host: RayaDocumentPickerHostState) {
     val context = LocalContext.current
     val interrupted = host.interrupted
-    LaunchedEffect(interrupted) {
-        if (interrupted) {
+    val receipt = host.noticeReceipt
+    LaunchedEffect(interrupted, receipt) {
+        if (interrupted || receipt != null) {
             host.acknowledgeInterruption()
-            Toast.makeText(context, t(
+            Toast.makeText(context, receipt ?: t(
                 "Couldn't finish. Try again; the output file may be empty.",
                 "Belum selesai. Coba lagi; file hasil mungkin masih kosong.",
             ), Toast.LENGTH_LONG).show()

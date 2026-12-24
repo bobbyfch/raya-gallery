@@ -3,9 +3,6 @@ package com.limaraya.raya.feature.albums
 import android.app.Activity
 import android.app.PendingIntent
 import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,10 +24,15 @@ import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import com.limaraya.raya.ui.components.RayaDocumentKind
 import com.limaraya.raya.ui.components.RayaPickerResultEffect
 import com.limaraya.raya.ui.components.activity
+import com.limaraya.raya.ui.components.BrokerConsent
+import com.limaraya.raya.ui.components.ConsentApproveGate
+import com.limaraya.raya.ui.components.approve
+import com.limaraya.raya.ui.components.consentReceiptText
+import com.limaraya.raya.ui.components.rememberBrokerConsentHandle
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -59,7 +61,11 @@ internal fun AlbumRemovalDialog(
     var progress by remember { mutableIntStateOf(0) }
     var result by remember { mutableStateOf<String?>(null) }
     var offerCleanup by remember { mutableStateOf(false) }
-    var approval by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
+    val moveConsent = rememberBrokerConsentHandle("album-removal-move")
+    val trashConsent = rememberBrokerConsentHandle("album-removal-trash")
+    val moveGate = remember { ConsentApproveGate() }
+    val trashGate = remember { ConsentApproveGate() }
+    var journalEntry by remember { mutableStateOf<ConsentJournalEntry?>(null) }
     val full = albumFullMediaAccess(context) && !reviewing
     val destinations by produceState(emptyList<SelectionFolder>(), library, existingFolders, target.identity) {
         value = withContext(Dispatchers.Default) {
@@ -70,19 +76,38 @@ internal fun AlbumRemovalDialog(
     LaunchedEffect(reviewing) { if (reviewing) stop.set(true) }
     DisposableEffect(Unit) { onDispose { stop.set(true) } }
 
-    val requester = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-        approval?.complete(it.resultCode == Activity.RESULT_OK)
-    }
-    suspend fun approve(intent: PendingIntent): Boolean {
+    // Consent goes through the broker above the lock gate. The first
+    // consent launches from the user's start tap; later chunk consents
+    // wait for an explicit continue tap. A lock cancelling the operation
+    // deposits an explicit partial receipt instead of hanging.
+    suspend fun approveWith(
+        consent: BrokerConsent, gate: ConsentApproveGate, intent: PendingIntent,
+    ): Boolean {
         if (stop.get() || latestReview) return false
-        val pending = CompletableDeferred<Boolean>()
-        approval = pending
-        return try {
-            requester.launch(IntentSenderRequest.Builder(intent.intentSender).build())
-            pending.await()
-        } catch (cancel: CancellationException) { throw cancel }
-        catch (_: Exception) { false }
-        finally { approval = null }
+        journalEntry?.let { entry ->
+            val updated = entry.copy(doneBefore = progress.coerceIn(0, entry.total))
+            journalEntry = updated
+            withContext(Dispatchers.IO) { ConsentJournal.write(context, updated) }
+        }
+        val receipt = t(
+            "$progress of ${target.items.size} checked; the rest not attempted yet.",
+            "$progress dari ${target.items.size} diperiksa; sisanya belum diproses.",
+        )
+        return consent.approve(gate, intent, receipt) { stop.get() || latestReview }
+    }
+    suspend fun approveMove(intent: PendingIntent): Boolean =
+        approveWith(moveConsent, moveGate, intent)
+    suspend fun approveTrash(intent: PendingIntent): Boolean =
+        approveWith(trashConsent, trashGate, intent)
+    suspend fun journalOrFail(entry: ConsentJournalEntry): Boolean {
+        val written = withContext(Dispatchers.IO) { ConsentJournal.write(context, entry) }
+        if (written) journalEntry = entry
+        return written
+    }
+    suspend fun clearJournal() {
+        val owner = journalEntry?.owner ?: return
+        journalEntry = null
+        withContext(Dispatchers.IO) { ConsentJournal.clear(context, owner) }
     }
     fun finish(text: String, cleanup: Boolean = false) {
         result = text
@@ -138,15 +163,25 @@ internal fun AlbumRemovalDialog(
     fun move() {
         val to = destination ?: return
         if (busy || !full || !albumMoveDestination(target.identity, AlbumFolderIdentity(to.volume, to.path))) return
-        busy = true; progress = 0; stop.set(false)
+        busy = true; progress = 0; stop.set(false); moveGate.reset()
         scope.launch {
             try {
                 if (!albumRemovalCurrent(context, target)) {
                     finish(t("Album changed. Reopen it before moving.", "Isi album berubah. Buka ulang sebelum memindahkan."))
                     return@launch
                 }
+                if (!journalOrFail(ConsentJournalEntry(
+                        "album-removal-move", 0, target.items.size,
+                        target.items.map {
+                            ConsentCheck(it.uri.toString(), ConsentCheckKind.Path, to.path)
+                        },
+                    ))) {
+                    finish(t("Couldn't prepare the move. Nothing was moved.",
+                        "Pemindahan tidak bisa disiapkan. Tidak ada file dipindah."))
+                    return@launch
+                }
                 val report = transferSelectionRoutes(context, target.items.map { SelectionFolderRoute(it, to) },
-                    SelectionTransferMode.Move, ::approve, { stop.get() || latestReview },
+                    SelectionTransferMode.Move, ::approveMove, { stop.get() || latestReview },
                     { progress = it.processed }, skipVisibleNameConflicts = true)
                 val allMoved = !report.stopped && report.progress.succeeded == target.items.size &&
                     !latestReview && albumMoveVerified(context, target, to)
@@ -155,21 +190,50 @@ internal fun AlbumRemovalDialog(
                     "${report.progress.succeeded} file dipindahkan ke ${to.label}. Periksa folder lama sebelum menghapusnya."
                 ), cleanup = removableAlbumFolder(target.identity))
                 else finish(t(
-                    "${report.progress.succeeded}/${target.items.size} moves completed. The old folder was left untouched.",
-                    "${report.progress.succeeded}/${target.items.size} file selesai dipindahkan. Folder lama tidak dihapus."
+                    "${report.progress.succeeded}/${target.items.size} moves completed. " +
+                        consentReceiptText(report.progress.succeeded,
+                            report.progress.failed + report.progress.skipped,
+                            report.progress.remaining, target.items.size) +
+                        " The old folder was left untouched.",
+                    "${report.progress.succeeded}/${target.items.size} file selesai dipindahkan. " +
+                        consentReceiptText(report.progress.succeeded,
+                            report.progress.failed + report.progress.skipped,
+                            report.progress.remaining, target.items.size) +
+                        " Folder lama tidak dihapus."
                 ))
-            } catch (cancel: CancellationException) { throw cancel }
+                clearJournal()
+            } catch (cancel: CancellationException) {
+                moveConsent.depositReceipt(t(
+                    "Album move interrupted. $progress of ${target.items.size} checked; " +
+                        "check both albums before trying again.",
+                    "Pemindahan album terputus. $progress dari ${target.items.size} diperiksa; " +
+                        "cek kedua album sebelum mencoba lagi.",
+                ))
+                withContext(NonCancellable) { onChanged() }
+                throw cancel
+            }
             catch (_: Exception) {
                 finish(t("Move stopped. Check both albums; the old folder was not removed.", "Pemindahan terhenti. Periksa kedua album; folder lama tidak dihapus."))
+                clearJournal()
             } finally { busy = false; onChanged() }
         }
     }
     fun trash() {
         if (busy || !full || target.items.isEmpty()) return
-        busy = true; progress = 0; stop.set(false)
+        busy = true; progress = 0; stop.set(false); trashGate.reset()
         scope.launch {
             try {
-                val receipt = trashVerifiedAlbum(context, target, ::approve, { stop.get() || latestReview }) { progress = it }
+                if (!journalOrFail(ConsentJournalEntry(
+                        "album-removal-trash", 0, target.items.size,
+                        target.items.map {
+                            ConsentCheck(it.uri.toString(), ConsentCheckKind.Trashed)
+                        },
+                    ))) {
+                    finish(t("Couldn't prepare the request. Nothing was moved to Trash.",
+                        "Permintaan tidak bisa disiapkan. Tidak ada yang masuk Sampah."))
+                    return@launch
+                }
+                val receipt = trashVerifiedAlbum(context, target, ::approveTrash, { stop.get() || latestReview }) { progress = it }
                 finish(if (receipt.stopped) t(
                     "${receipt.verified}/${receipt.total} files verified. Check Trash; the folder stays for restore.",
                     "${receipt.verified}/${receipt.total} file terverifikasi. Cek Sampah; folder tetap ada untuk pemulihan."
@@ -177,9 +241,20 @@ internal fun AlbumRemovalDialog(
                     "${receipt.verified}/${receipt.total} files moved to Android Trash. The folder stays for restore.",
                     "${receipt.verified}/${receipt.total} file dipindahkan ke Sampah Android. Folder tetap ada untuk pemulihan."
                 ))
-            } catch (cancel: CancellationException) { throw cancel }
+                clearJournal()
+            } catch (cancel: CancellationException) {
+                trashConsent.depositReceipt(t(
+                    "Move to Trash interrupted. $progress of ${target.items.size} verified; " +
+                        "check Trash before trying again.",
+                    "Pemindahan ke Sampah terputus. $progress dari ${target.items.size} terverifikasi; " +
+                        "cek Sampah sebelum mencoba lagi.",
+                ))
+                withContext(NonCancellable) { onChanged() }
+                throw cancel
+            }
             catch (_: Exception) {
                 finish(t("Couldn't verify all files. Check Trash; the folder was kept.", "Tidak semua file bisa dipastikan. Cek Sampah; folder tetap ada."))
+                clearJournal()
             } finally { busy = false; onChanged() }
         }
     }
@@ -218,6 +293,15 @@ internal fun AlbumRemovalDialog(
                     LinearProgressIndicator(progress = { progress.toFloat() / target.items.size.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
                     Text(t("$progress of ${target.items.size} checked", "$progress dari ${target.items.size} diperiksa"))
                     Text(t("The folder will not be removed automatically.", "Folder tidak dihapus otomatis."), style = MaterialTheme.typography.bodySmall)
+                    if (moveGate.awaitingTap || trashGate.awaitingTap) {
+                        Text(t(
+                            "Partly done. Continue with the next batch? Android will ask again.",
+                            "Sebagian selesai. Lanjutkan batch berikutnya? Android akan meminta izin lagi.",
+                        ))
+                        Button(onClick = { moveGate.continueTapped(); trashGate.continueTapped() }) {
+                            Text(t("Continue", "Lanjutkan"))
+                        }
+                    }
                 }
             } else if (step == AlbumRemovalStep.Destinations) {
                 LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -281,7 +365,9 @@ internal fun AlbumRemovalDialog(
         confirmButton = {
             when {
                 busy && deletingFolder -> Unit
-                busy -> TextButton(onClick = { stop.set(true) }) { Text(t("Stop", "Berhenti")) }
+                busy -> TextButton(onClick = {
+                    stop.set(true); moveGate.stopTapped(); trashGate.stopTapped()
+                }) { Text(t("Stop", "Berhenti")) }
                 step == AlbumRemovalStep.ConfirmMove -> Button(onClick = ::move, enabled = full) { Text(t("Move files", "Pindahkan file")) }
                 step == AlbumRemovalStep.ConfirmTrash -> Button(onClick = ::trash, enabled = full) { Text(t("Move to Trash", "Ke Sampah")) }
                 step == AlbumRemovalStep.ConfirmEmpty -> Button(onClick = ::chooseExactFolder, enabled = full && !selectingTree) { Text(t("Choose folder", "Pilih folder")) }

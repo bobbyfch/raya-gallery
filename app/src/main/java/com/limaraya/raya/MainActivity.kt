@@ -113,6 +113,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.limaraya.raya.data.AppLock
 import com.limaraya.raya.data.VaultStore
+import com.limaraya.raya.data.ConsentJournal
 import com.limaraya.raya.data.GalleryLockMethod
 import com.limaraya.raya.data.authenticateGalleryDevice
 import com.limaraya.raya.data.IncomingMedia
@@ -717,6 +718,26 @@ private fun RayaApp(
                     "Vault sudah memeriksa permintaan hapus sebelumnya dan memperbarui labelnya."
                 else
                     "Permintaan hapus Vault sebelumnya tidak bisa diverifikasi.",
+            ), android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // Below the lock gate only: reconcile a broker-consent journal left by
+    // process death mid-consent from MediaStore truth and report explicit
+    // partial counts. Once per process; never replays consent.
+    LaunchedEffect(Unit) {
+        val result = withContext(Dispatchers.IO) { ConsentJournal.reconcileAtStart(context) }
+        if (result != null) {
+            android.widget.Toast.makeText(context, t(
+                "An earlier operation was interrupted: ${result.verifiedDone} of " +
+                    "${result.entry.total} verified done, ${result.failedOrUnverified} " +
+                    "failed or unverified, ${result.notAttempted} not attempted. " +
+                    "It was not repeated automatically.",
+                "Operasi sebelumnya terputus: ${result.verifiedDone} dari " +
+                    "${result.entry.total} terverifikasi selesai, " +
+                    "${result.failedOrUnverified} gagal atau belum terverifikasi, " +
+                    "${result.notAttempted} belum diproses. " +
+                    "Operasi tidak diulang otomatis.",
             ), android.widget.Toast.LENGTH_LONG).show()
         }
     }

@@ -1,10 +1,6 @@
 package com.limaraya.raya.feature.albums
 
-import android.app.Activity
 import android.app.PendingIntent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,7 +54,15 @@ import com.limaraya.raya.data.SelectionFolder
 import com.limaraya.raya.data.SelectionFolderRoute
 import com.limaraya.raya.data.SelectionTransferMode
 import com.limaraya.raya.data.SelectionTransferProgress
+import com.limaraya.raya.data.ConsentCheck
+import com.limaraya.raya.data.ConsentCheckKind
+import com.limaraya.raya.data.ConsentJournal
+import com.limaraya.raya.data.ConsentJournalEntry
 import com.limaraya.raya.data.canRetryFolderTransfer
+import com.limaraya.raya.ui.components.ConsentApproveGate
+import com.limaraya.raya.ui.components.approve
+import com.limaraya.raya.ui.components.consentReceiptText
+import com.limaraya.raya.ui.components.rememberBrokerConsentHandle
 import com.limaraya.raya.data.galleryToolRevision
 import com.limaraya.raya.data.mediaVolumeVersions
 import com.limaraya.raya.data.organizerKey
@@ -70,8 +74,8 @@ import com.limaraya.raya.data.transferSelectionRoutes
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -107,29 +111,30 @@ internal fun OrganizeFoldersSheet(
     var retrySkipped by remember { mutableStateOf(0) }
     var previewVersions by remember { mutableStateOf(emptyMap<String, String>()) }
     var error by remember { mutableStateOf<String?>(null) }
-    var approval by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
+    val consent = rememberBrokerConsentHandle("organize-folders")
+    val gate = remember { ConsentApproveGate() }
+    var journalEntry by remember { mutableStateOf<ConsentJournalEntry?>(null) }
     val stop = remember { AtomicBoolean(false) }
     var stopTapped by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { receipt = FolderTransferReceipts.load(context) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = {
         it != SheetValue.Hidden || !busy
     })
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-        approval?.complete(it.resultCode == Activity.RESULT_OK)
-    }
+    // Broker consent above the lock gate: first consent from the start
+    // tap, later batch consents only after an explicit continue tap.
     suspend fun approve(intent: PendingIntent): Boolean {
-        val answer = CompletableDeferred<Boolean>()
-        approval = answer
-        return try {
-            launcher.launch(IntentSenderRequest.Builder(intent.intentSender).build())
-            answer.await()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: IllegalStateException) {
-            false
-        } finally {
-            approval = null
+        val current = progressing
+        journalEntry?.let { entry ->
+            val updated = entry.copy(
+                doneBefore = (current?.processed ?: entry.doneBefore).coerceIn(0, entry.total),
+            )
+            journalEntry = updated
+            withContext(Dispatchers.IO) { ConsentJournal.write(context, updated) }
         }
+        val receipt = current?.let {
+            consentReceiptText(it.succeeded, it.failed + it.skipped, it.remaining, it.total)
+        }
+        return consent.approve(gate, intent, receipt, stop::get)
     }
     val physicalFolders by produceState(emptyList<SelectionFolder>(), libraryItems, savedFolders, initialTarget) {
         value = withContext(Dispatchers.Default) {
@@ -224,6 +229,7 @@ internal fun OrganizeFoldersSheet(
         error = null
         stop.set(false)
         stopTapped = false
+        gate.reset()
         scope.launch {
             val failures = mutableListOf<FolderRetryRow>()
             var checkpoint = includingPreviewSkips(SelectionTransferProgress(request.size))
@@ -245,6 +251,24 @@ internal fun OrganizeFoldersSheet(
                     error = t("Nothing transferred. Couldn't start the local receipt.",
                         "Belum ada file ditransfer. Ringkasan lokal tidak bisa dibuat.")
                     return@launch
+                }
+                if (action == SelectionTransferMode.Move) {
+                    val entry = ConsentJournalEntry(
+                        "organize-folders", excludedBeforeStart,
+                        request.size + excludedBeforeStart,
+                        request.map {
+                            ConsentCheck(it.item.uri.toString(), ConsentCheckKind.Path, it.destination.path)
+                        },
+                    )
+                    val journaled = withContext(Dispatchers.IO) {
+                        ConsentJournal.write(context, entry)
+                    }
+                    if (!journaled) {
+                        error = t("Nothing transferred. Couldn't prepare the request.",
+                            "Belum ada file ditransfer. Permintaan tidak bisa disiapkan.")
+                        return@launch
+                    }
+                    journalEntry = entry
                 }
                 val result = transferSelectionRoutes(
                     context, request, action, ::approve, stop::get,
@@ -268,17 +292,36 @@ internal fun OrganizeFoldersSheet(
                 val finalReceipt = FolderTransferReceipt(action, includingPreviewSkips(result.progress), inProgress = false,
                     stopped = result.stopped, retry = failures)
                 val saved = save(finalReceipt)
+                journalEntry = null
+                withContext(Dispatchers.IO) { ConsentJournal.clear(context, "organize-folders") }
                 receipt = finalReceipt
                 if (result.progress.succeeded > 0) onChanged()
                 if (!saved) error = t("Couldn't save the receipt.", "Ringkasan transfer tidak tersimpan.")
                 step = OrganizeStep.Receipt
             } catch (cancelled: CancellationException) {
+                // Lock/dispose mid-transfer: persist the interrupted
+                // receipt, deposit explicit counts, keep the journal for
+                // process-death reconcile. Never auto-continue.
+                val interrupted = FolderTransferReceipt(action, checkpoint, inProgress = true, stopped = true)
+                withContext(NonCancellable) {
+                    save(interrupted)
+                    if (checkpoint.succeeded > 0) onChanged()
+                }
+                consent.depositReceipt(t(
+                    "Organizing interrupted. ",
+                    "Perapian folder terputus. ",
+                ) + consentReceiptText(
+                    checkpoint.succeeded, checkpoint.failed + checkpoint.skipped,
+                    checkpoint.remaining, checkpoint.total,
+                ))
                 throw cancelled
             } catch (_: Exception) {
                 // Do not offer retry after an interrupted transfer; an operation may have completed
                 // without a recorded status. The next run must be a fresh explicit preview.
                 val interrupted = FolderTransferReceipt(action, checkpoint, inProgress = true, stopped = true)
                 save(interrupted)
+                journalEntry = null
+                withContext(Dispatchers.IO) { ConsentJournal.clear(context, "organize-folders") }
                 receipt = interrupted
                 if (checkpoint.succeeded > 0) onChanged()
                 step = OrganizeStep.Receipt
@@ -469,9 +512,25 @@ internal fun OrganizeFoldersSheet(
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         when {
+                            busy && gate.awaitingTap -> {
+                                Text(
+                                    t("Partly done. Continue with the next batch?",
+                                        "Sebagian selesai. Lanjutkan batch berikutnya?"),
+                                    Modifier.weight(1f),
+                                )
+                                TextButton(onClick = {
+                                    stopTapped = true
+                                    stop.set(true)
+                                    gate.stopTapped()
+                                }) { Text(t("Stop", "Berhenti")) }
+                                Button(onClick = { gate.continueTapped() }) {
+                                    Text(t("Continue", "Lanjutkan"))
+                                }
+                            }
                             busy && progress != null -> TextButton(enabled = !stopTapped, onClick = {
                                 stopTapped = true
                                 stop.set(true)
+                                gate.stopTapped()
                             }) { Text(t("Stop after this file", "Berhenti setelah file ini")) }
                             busy -> Unit
                             else -> {

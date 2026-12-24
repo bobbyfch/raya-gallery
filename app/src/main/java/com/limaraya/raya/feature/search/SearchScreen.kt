@@ -262,7 +262,7 @@ fun SearchScreen(
     val selectedInResults = remember(ready, results, selected) {
         if (ready && selected.isNotEmpty()) results.filter { it.key in selected } else emptyList()
     }
-    val deleteItems = rememberGalleryDeletion(prefs.settings, { complete ->
+    val deleteItems = rememberGalleryDeletion("gallery-delete-search", prefs.settings, { complete ->
         if (complete) vm.clearSelection()
         vm.reload()
     })

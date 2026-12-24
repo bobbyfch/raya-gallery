@@ -1,6 +1,5 @@
 package com.limaraya.raya.ui.components
 
-import android.app.Activity
 import android.content.Context
 import android.content.ClipData
 import android.content.ComponentName
@@ -9,21 +8,8 @@ import com.limaraya.raya.MainActivity
 import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import com.limaraya.raya.data.MediaItem
-
-/** Launcher untuk request sistem (trash/restore/delete permanen). */
-@Composable
-fun rememberMediaRequestLauncher(onDone: (Boolean) -> Unit): (IntentSenderRequest?) -> Unit {
-    val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult(),
-    ) { result -> onDone(result.resultCode == Activity.RESULT_OK) }
-    return remember(launcher) { { request -> if (request != null) launcher.launch(request) } }
-}
 
 fun trashRequest(context: Context, items: List<MediaItem>, trash: Boolean): IntentSenderRequest? {
     if (items.isEmpty()) return null

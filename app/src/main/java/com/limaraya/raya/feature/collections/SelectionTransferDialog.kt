@@ -4,13 +4,13 @@ import androidx.compose.ui.semantics.semantics
 
 import androidx.compose.ui.semantics.heading
 
-import android.app.Activity
 import android.app.PendingIntent
 import android.content.Context
 import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
+import com.limaraya.raya.ui.components.ConsentApproveGate
+import com.limaraya.raya.ui.components.approve
+import com.limaraya.raya.ui.components.consentReceiptText
+import com.limaraya.raya.ui.components.rememberBrokerConsentHandle
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
@@ -82,8 +82,9 @@ import com.limaraya.raya.data.SelectionTransferStatus
 import com.limaraya.raya.data.selectionFolders
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.transferSelectionToFolder
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
@@ -153,21 +154,28 @@ fun SelectionTransferDialog(
     var progress by remember { mutableStateOf<SelectionTransferProgress?>(null) }
     var report by remember { mutableStateOf<SelectionTransferReport?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var approval by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-        approval?.complete(it.resultCode == Activity.RESULT_OK)
+    val consent = rememberBrokerConsentHandle("selection-transfer")
+    val gate = remember { ConsentApproveGate() }
+    var journalEntry by remember {
+        mutableStateOf<com.limaraya.raya.data.ConsentJournalEntry?>(null)
     }
+    // Broker consent above the lock gate: first consent from the start
+    // tap, later batch consents only after an explicit continue tap.
     suspend fun approve(intent: PendingIntent): Boolean {
-        val result = CompletableDeferred<Boolean>()
-        approval = result
-        return try {
-            launcher.launch(IntentSenderRequest.Builder(intent.intentSender).build())
-            result.await()
-        } catch (_: IllegalStateException) {
-            false
-        } finally {
-            approval = null
+        val current = progress
+        journalEntry?.let { entry ->
+            val updated = entry.copy(
+                doneBefore = (current?.processed ?: 0).coerceIn(0, entry.total),
+            )
+            journalEntry = updated
+            withContext(Dispatchers.IO) {
+                com.limaraya.raya.data.ConsentJournal.write(context, updated)
+            }
         }
+        val receipt = current?.let {
+            consentReceiptText(it.succeeded, it.failed + it.skipped, it.remaining, it.total)
+        }
+        return consent.approve(gate, intent, receipt, stopSignal::get)
     }
     fun record(ids: List<String>) {
         recents = (ids + recents).distinct().take(12)
@@ -194,17 +202,63 @@ fun SelectionTransferDialog(
         error = null
         stop = false
         stopSignal.set(false)
+        gate.reset()
         busy = true
         scope.launch {
             try {
+                if (mode == SelectionTransferMode.Move) {
+                    val entry = com.limaraya.raya.data.ConsentJournalEntry(
+                        "selection-transfer", 0, sources.size,
+                        sources.map {
+                            com.limaraya.raya.data.ConsentCheck(
+                                it.uri.toString(),
+                                com.limaraya.raya.data.ConsentCheckKind.Path,
+                                destination.path,
+                            )
+                        },
+                    )
+                    val journaled = withContext(Dispatchers.IO) {
+                        com.limaraya.raya.data.ConsentJournal.write(context, entry)
+                    }
+                    if (!journaled) {
+                        error = t("Nothing transferred. Couldn't prepare the request.",
+                            "Belum ada file ditransfer. Permintaan tidak bisa disiapkan.")
+                        return@launch
+                    }
+                    journalEntry = entry
+                }
                 val result = transferSelectionToFolder(context, sources, destination, mode, ::approve,
                     stopRequested = stopSignal::get, onProgress = { progress = it })
+                journalEntry = null
+                withContext(Dispatchers.IO) {
+                    com.limaraya.raya.data.ConsentJournal.clear(context, "selection-transfer")
+                }
                 report = result
                 if (result.progress.succeeded > 0) {
                     record(listOf(destination.transferId))
                     onCompleted()
                 }
+            } catch (cancelled: CancellationException) {
+                val current = progress
+                consent.depositReceipt(t(
+                    "Transfer interrupted. ",
+                    "Transfer terputus. ",
+                ) + if (current != null) consentReceiptText(
+                    current.succeeded, current.failed + current.skipped,
+                    current.remaining, current.total,
+                ) else t(
+                    "0 of ${sources.size} done.",
+                    "0 dari ${sources.size} selesai.",
+                ))
+                withContext(NonCancellable) {
+                    if ((progress?.succeeded ?: 0) > 0) onCompleted()
+                }
+                throw cancelled
             } catch (_: java.io.IOException) {
+                journalEntry = null
+                withContext(Dispatchers.IO) {
+                    com.limaraya.raya.data.ConsentJournal.clear(context, "selection-transfer")
+                }
                 error = t("Transfer stopped. Check the destination before retrying.", "Transfer berhenti. Cek folder tujuan sebelum mencoba lagi.")
             } finally {
                 busy = false
@@ -286,8 +340,23 @@ fun SelectionTransferDialog(
                 else LinearProgressIndicator(progress = { (current.processed.toFloat() / current.total.coerceAtLeast(1)).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth())
                 Text(t("Processing ${current?.processed ?: 0} of ${sources.size}", "Memproses ${current?.processed ?: 0} dari ${sources.size}"))
-                TextButton(onClick = { stopSignal.set(true); stop = true }, enabled = !stop && approval == null) {
-                    Text(if (stop) t("Stopping…", "Menghentikan…") else t("Stop after current file", "Hentikan setelah file ini"))
+                if (gate.awaitingTap) {
+                    Text(t(
+                        "Partly done. Continue with the next batch? Android will ask again.",
+                        "Sebagian selesai. Lanjutkan batch berikutnya? Android akan meminta izin lagi.",
+                    ))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = {
+                            stopSignal.set(true); stop = true; gate.stopTapped()
+                        }) { Text(t("Stop", "Berhenti")) }
+                        Button(onClick = { gate.continueTapped() }) {
+                            Text(t("Continue", "Lanjutkan"))
+                        }
+                    }
+                } else {
+                    TextButton(onClick = { stopSignal.set(true); stop = true }, enabled = !stop) {
+                        Text(if (stop) t("Stopping…", "Menghentikan…") else t("Stop after current file", "Hentikan setelah file ini"))
+                    }
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

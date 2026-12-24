@@ -228,7 +228,10 @@ import com.limaraya.raya.ui.components.rememberGalleryDeletion
 import com.limaraya.raya.data.DeleteBehavior
 import com.limaraya.raya.ui.components.openWith
 import com.limaraya.raya.ui.components.pressScale
-import com.limaraya.raya.ui.components.rememberMediaRequestLauncher
+import com.limaraya.raya.ui.components.rememberBrokerConsent
+import com.limaraya.raya.ui.components.launchJournaled
+import com.limaraya.raya.ui.components.clearJournal
+import com.limaraya.raya.ui.components.consentBusyText
 import com.limaraya.raya.ui.components.setWallpaper
 import com.limaraya.raya.ui.components.trashRequest
 import kotlinx.coroutines.delay
@@ -489,14 +492,41 @@ fun ViewerScreen(
     // Do not mutate chrome during predictive transition preview: cancellation
     // should leave the current viewer exactly as it was.
 
-    val launchRequest = rememberMediaRequestLauncher { ok ->
+    lateinit var restoreConsent: com.limaraya.raya.ui.components.BrokerConsent
+    restoreConsent = rememberBrokerConsent("viewer-restore") { ok, token ->
+        restoreConsent.takeDraft<String>(token)
+        restoreConsent.clearJournal(context)
         if (ok) {
             vm.reload()
             onBack()
+        } else {
+            android.widget.Toast.makeText(context, t(
+                "Restore cancelled. 0 of 1 restored.",
+                "Pemulihan dibatalkan. 0 dari 1 dipulihkan.",
+            ), android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    fun launchRestore() {
+        val item = current
+        scope.launch {
+            val launched = restoreConsent.launchJournaled(
+                context,
+                com.limaraya.raya.data.ConsentJournalEntry(
+                    "viewer-restore", 0, 1,
+                    listOf(com.limaraya.raya.data.ConsentCheck(
+                        item.uri.toString(), com.limaraya.raya.data.ConsentCheckKind.Restored,
+                    )),
+                ),
+                trashRequest(context, listOf(item), trash = false),
+                draftPayload = item.key,
+            )
+            if (!launched) android.widget.Toast.makeText(
+                context, consentBusyText(), android.widget.Toast.LENGTH_LONG,
+            ).show()
         }
     }
 
-    val deleteItem = rememberGalleryDeletion(prefs.settings, { complete ->
+    val deleteItem = rememberGalleryDeletion("gallery-delete-viewer", prefs.settings, { complete ->
         vm.reload()
         if (complete) onBack()
     }, forcePermanent = current.trashed)
@@ -852,7 +882,7 @@ fun ViewerScreen(
                                     text = { Text(t("Restore", "Pulihkan")) },
                                     onClick = {
                                         showMenu = false
-                                        launchRequest(trashRequest(context, listOf(current), trash = false))
+                                        launchRestore()
                                     },
                                 )
                             }
@@ -990,7 +1020,7 @@ fun ViewerScreen(
             if (current.trashed) {
                 ViewerAction(R.drawable.ic_raya_arrow_counter_clockwise_regular, t("Restore", "Pulihkan"),
                     actionModifier, showLabel = labels) {
-                    launchRequest(trashRequest(context, listOf(current), trash = false))
+                    launchRestore()
                 }
                 ViewerAction(R.drawable.ic_raya_info_regular, t("Info", "Info"),
                     actionModifier, showLabel = labels) { showInfo = true }

@@ -77,7 +77,7 @@ fun CollectionScreen(
     var shareItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var tagItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var fileEditItems by remember { mutableStateOf<List<MediaItem>?>(null) }
-    val deleteItems = rememberGalleryDeletion(prefs.settings, { complete ->
+    val deleteItems = rememberGalleryDeletion("gallery-delete-collection", prefs.settings, { complete ->
         if (complete) vm.clearSelection()
         vm.reload()
     })

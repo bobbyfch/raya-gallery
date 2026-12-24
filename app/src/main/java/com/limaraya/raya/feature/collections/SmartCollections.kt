@@ -258,9 +258,10 @@ internal fun SmartAlbumContents(
         batch.isNotEmpty() && batch.all { it in allowed }
     }
     val deleteItems = rememberGalleryDeletion(
+        "gallery-delete-smart",
         prefs.settings.copy(deleteBehavior = com.limaraya.raya.data.DeleteBehavior.AndroidTrash, confirmMoveToTrash = true),
         onDeleteResult, authorize = authorizeDelete)
-    val deleteForever = rememberGalleryDeletion(prefs.settings, onDeleteResult, forcePermanent = true, authorize = authorizeDelete)
+    val deleteForever = rememberGalleryDeletion("gallery-delete-smart-permanent", prefs.settings, onDeleteResult, forcePermanent = true, authorize = authorizeDelete)
     val back = { if (selected.isNotEmpty()) selected = emptySet() else onDismiss() }
     Dialog(
         onDismissRequest = back,

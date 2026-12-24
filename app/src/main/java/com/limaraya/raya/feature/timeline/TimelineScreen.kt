@@ -371,7 +371,7 @@ fun TimelineScreen(
     val returnKey = vm.pendingReturnKey?.takeIf { interactionsReady }
         ?.let { key -> coverForHidden[key]?.takeUnless { it in exposed } ?: key }
 
-    val deleteItems = rememberGalleryDeletion(prefs.settings, { complete ->
+    val deleteItems = rememberGalleryDeletion("gallery-delete-timeline", prefs.settings, { complete ->
         if (complete) vm.clearSelection()
         vm.reload()
     })

@@ -75,7 +75,11 @@ import com.limaraya.raya.ui.components.SelectionAction
 import com.limaraya.raya.ui.components.SelectionBarState
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
-import com.limaraya.raya.ui.components.rememberMediaRequestLauncher
+import com.limaraya.raya.ui.components.rememberBrokerConsent
+import com.limaraya.raya.ui.components.launchJournaled
+import com.limaraya.raya.ui.components.clearJournal
+import com.limaraya.raya.ui.components.consentBusyText
+import com.limaraya.raya.ui.components.consentReceiptText
 import com.limaraya.raya.ui.components.trashRequest
 import java.io.FileInputStream
 import java.security.MessageDigest
@@ -202,16 +206,41 @@ fun CleanupScreen(
         selectedKeys = selectedKeys.filterTo(mutableSetOf()) { it in validKeys && it !in protectedKeys }
     }
 
-    val launchTrash = rememberMediaRequestLauncher { ok ->
+    lateinit var trashConsent: com.limaraya.raya.ui.components.BrokerConsent
+    trashConsent = rememberBrokerConsent("cleanup-trash") { ok, token ->
+        val sent = trashConsent.takeDraft<Set<String>>(token) ?: sentToTrash
+        trashConsent.clearJournal(context)
         if (ok) {
-            selectedKeys = selectedKeys - sentToTrash
-            val count = I18n.count(sentToTrash.size, "item", "items", "item")
+            selectedKeys = selectedKeys - sent
+            val count = I18n.count(sent.size, "item", "items", "item")
             scanMessage = t("$count moved to Trash.", "$count dipindahkan ke Sampah.")
             onChanged()
-        } else if (sentToTrash.isNotEmpty()) {
-            scanMessage = t("Canceled. Nothing moved.", "Dibatalkan. Tidak ada yang dipindahkan.")
+        } else if (sent.isNotEmpty()) {
+            scanMessage = t("Canceled. ", "Dibatalkan. ") +
+                consentReceiptText(0, sent.size, 0, sent.size)
         }
         sentToTrash = emptySet()
+    }
+    fun launchTrash(items: List<MediaItem>) {
+        scope.launch {
+            val launched = trashConsent.launchJournaled(
+                context,
+                com.limaraya.raya.data.ConsentJournalEntry(
+                    "cleanup-trash", 0, items.size,
+                    items.map {
+                        com.limaraya.raya.data.ConsentCheck(
+                            it.uri.toString(), com.limaraya.raya.data.ConsentCheckKind.Trashed,
+                        )
+                    },
+                ),
+                trashRequest(context, items, trash = true),
+                draftPayload = items.mapTo(mutableSetOf()) { it.key },
+            )
+            if (!launched) {
+                sentToTrash = emptySet()
+                scanMessage = consentBusyText()
+            }
+        }
     }
 
     fun toggle(item: MediaItem) {
@@ -535,17 +564,11 @@ fun CleanupScreen(
                 TextButton(
                     enabled = allowTrash && reviewed.isNotEmpty() && sentToTrash.isEmpty(),
                     onClick = {
-                        try {
-                            val request = trashRequest(context, reviewed, trash = true)
-                            if (request != null) {
-                                sentToTrash = reviewed.mapTo(mutableSetOf()) { it.key }
-                                launchTrash(request)
-                            } else {
-                                scanMessage = t("No items could be moved.", "Tidak ada item yang bisa dipindahkan.")
-                            }
-                        } catch (_: Exception) {
-                            sentToTrash = emptySet()
-                            scanMessage = t("Couldn't open the Trash confirmation.", "Konfirmasi Sampah tidak bisa dibuka.")
+                        if (reviewed.isNotEmpty()) {
+                            sentToTrash = reviewed.mapTo(mutableSetOf()) { it.key }
+                            launchTrash(reviewed)
+                        } else {
+                            scanMessage = t("No items could be moved.", "Tidak ada item yang bisa dipindahkan.")
                         }
                         reviewedKeys = null
                     },
