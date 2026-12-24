@@ -141,6 +141,13 @@ kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
+    // Instrumented tests exercise internal widget rendering budgets; grant
+    // the androidTest compilation friend access instead of widening the API.
+    compilations.configureEach {
+        if (name == "debugAndroidTest") {
+            associateWith(compilations.getByName("debug"))
+        }
+    }
 }
 
 // Ikon memakai subset vector drawable lokal, berbasis Iconoir;
