@@ -155,6 +155,7 @@ fun TimelineScreen(
 ) {
     val snapshot by vm.timelineSnapshot.collectAsStateWithLifecycle()
     val sourceItems by vm.items.collectAsStateWithLifecycle()
+    val libraryComplete by vm.libraryComplete.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
     val scope = TimelineScope.from(prefs, filter)
@@ -172,7 +173,6 @@ fun TimelineScreen(
     }
     val selected by vm.selected.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
-    val libraryComplete by vm.libraryComplete.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
     var sortMenu by remember { mutableStateOf(false) }
