@@ -353,7 +353,7 @@ internal class RayaDocumentPickerHostState(
 
     fun hasPendingOrReturned(owner: String): Boolean = queue.pending?.owner == owner
     fun completeVisual(uri: Uri?) {
-        val kind = queue.transport?.kind ?: return
+        val kind = queue.transport?.kind ?: return markOrphan()
         if (kind == RayaDocumentKind.VisualImage || kind == RayaDocumentKind.VisualVideo)
             complete(kind, uri)
     }
@@ -361,7 +361,7 @@ internal class RayaDocumentPickerHostState(
         completeValue(kind, RayaDocumentValue.Single(uri?.takeIf { it.scheme == "content" }))
 
     fun completeMultiple(uris: List<Uri>) {
-        val request = queue.transport ?: return
+        val request = queue.transport ?: return markOrphan()
         if (request.kind != RayaDocumentKind.VisualMultiple) return
         val capped = uris.filter { it.scheme == "content" }
             .let { if (request.maxItems > 0) it.take(request.maxItems) else it }
@@ -372,7 +372,7 @@ internal class RayaDocumentPickerHostState(
      * decides, and resultCode/flags reach the consumer for its own grant
      * checks. Non-content URIs never cross. */
     fun completeActivity(resultCode: Int, uri: Uri?, flags: Int) {
-        val kind = queue.transport?.kind ?: return
+        val kind = queue.transport?.kind ?: return markOrphan()
         if (kind != RayaDocumentKind.LocalImage && kind != RayaDocumentKind.Tree) return
         completeValue(kind, RayaDocumentValue.Activity(
             resultCode, uri?.takeIf { it.scheme == "content" }, flags))
@@ -381,20 +381,19 @@ internal class RayaDocumentPickerHostState(
     /** Consent transports report only the resultCode; there is no URI or
      * grant for a consumer to read, and the request is already gone. */
     fun completeConsent(resultCode: Int) {
-        val kind = queue.transport?.kind ?: return
+        val kind = queue.transport?.kind ?: return markOrphan()
         if (kind != RayaDocumentKind.Consent) return
         completeValue(kind, RayaDocumentValue.Activity(resultCode, null, 0))
     }
 
+    /** Orphan callback: the process died while the system UI was open
+     * and Android redelivered the result to a fresh broker with no
+     * pending request. Never drop it silently; the interruption notice
+     * below auth says it did not finish. */
+    private fun markOrphan() { queue = queue.copy(interrupted = true) }
+
     private fun completeValue(kind: RayaDocumentKind, value: RayaDocumentValue) {
-        if (queue.transport == null) {
-            // Orphan callback: the process died while the system UI was
-            // open and Android redelivered the result to a fresh broker
-            // with no pending request. Never drop it silently; the
-            // interruption notice below auth says it did not finish.
-            queue = queue.copy(interrupted = true)
-            return
-        }
+        if (queue.transport == null) return markOrphan()
         val pendingToken = queue.pending?.token
         queue = queue.complete(kind, value, currentOrigin())
         // A completion that interrupts instead of returning (origin moved,
