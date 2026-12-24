@@ -27,6 +27,9 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- ⚡ Thumbnail tidak dimuat dua kali saat scroll berhenti. Cache badge dibaca ulang tanpa menyimpan foto atau metadata asli; pemindaian hanya untuk media yang terlihat saat galeri diam.
+- 🫧 Mode Glass otomatis meringankan efek selama gulir. Kembali dari album, foto, dan video memakai transisi yang mengikuti konteks; pratinjau video tidak memindahkan surface pemutar.
+
 - ⚡ Badge AI yang sudah diketahui tampil langsung, hasil pindai dipakai ulang, dan pencarian metadata menunggu saat galeri tidak sedang digulir untuk menghemat baterai.
 
 - ⚡ Pratinjau aspek asli memuat foto dengan ukuran decode yang lebih terjaga, termasuk panorama. Cache dan prefetch mengikuti mode tampilan; gambar yang batal dimuat tidak ditahan.

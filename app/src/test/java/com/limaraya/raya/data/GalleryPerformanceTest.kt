@@ -4,13 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GalleryPerformanceTest {
-    @Test fun adaptiveQualityOnlyReducesMovingOrConstrainedPreviews() {
+    @Test fun adaptiveQualityUsesOneStableDecodeTierPerTile() {
         val auto = GalleryPreviewPolicy.resolve(GalleryPerformanceMode.Automatic, false, 512)
-        assertEquals(320, auto.movingSize)
+        assertEquals(512, auto.movingSize)
         assertEquals(512, auto.settledSize)
         assertTrue(auto.prefetch)
+        assertEquals(768, GalleryPreviewPolicy.resolve(GalleryPerformanceMode.Automatic, false, 1024).settledSize)
         val conserving = GalleryPreviewPolicy.resolve(GalleryPerformanceMode.Automatic, true, 512)
-        assertEquals(256, conserving.movingSize)
+        assertEquals(384, conserving.movingSize)
         assertEquals(384, conserving.settledSize)
         assertFalse(conserving.prefetch)
         assertEquals(conserving, GalleryPreviewPolicy.resolve(GalleryPerformanceMode.BatterySaver, false, 512))
@@ -23,7 +24,7 @@ class GalleryPerformanceTest {
         for (n in listOf(-1, 0, 128, 192, 1024, 5000)) {
             for (mode in GalleryPerformanceMode.entries) {
                 val p = GalleryPreviewPolicy.resolve(mode, true, n)
-                assertTrue(p.movingSize in 128..p.settledSize)
+                assertEquals(p.settledSize, p.movingSize)
                 assertTrue(p.settledSize in 128..1024)
             }
         }

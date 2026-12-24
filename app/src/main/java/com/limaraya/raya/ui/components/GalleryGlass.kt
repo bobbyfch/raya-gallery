@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import android.view.View
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +18,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -26,6 +28,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -42,6 +46,10 @@ import com.kyant.backdrop.effects.lens
 import com.limaraya.raya.data.GalleryGlassMaterial
 import com.limaraya.raya.data.GalleryGlassMode
 import com.limaraya.raya.data.resolveGalleryGlassMaterial
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * A route-local media display list, never a bitmap or an app screenshot.
@@ -50,8 +58,11 @@ import com.limaraya.raya.data.resolveGalleryGlassMaterial
  * glass. Secure routes, editors and full-screen video are not hosted here.
  */
 @Stable
-private class GlassHostState(val material: GalleryGlassMaterial) {
+private class GlassHostState(val material: GalleryGlassMaterial, val automatic: Boolean) {
     var source by mutableStateOf<LayerBackdrop?>(null)
+    var moving by mutableStateOf(false)
+    var motionOwner: Any? = null
+    val useMovingScrim: Boolean get() = automatic && moving
 }
 
 private val LocalGalleryGlass = staticCompositionLocalOf<GlassHostState?> { null }
@@ -146,8 +157,8 @@ internal fun GalleryGlassHost(
         mode, Build.VERSION.SDK_INT, hardwareAccelerated, highContrast,
         batterySaver, lowRam, thermalConstrained, totalRam,
     ) else GalleryGlassMaterial.Solid
-    val host = remember(material) {
-        if (material == GalleryGlassMaterial.Solid) null else GlassHostState(material)
+    val host = remember(material, mode) {
+        if (material == GalleryGlassMaterial.Solid) null else GlassHostState(material, mode == GalleryGlassMode.Auto)
     }
     // One provider and one content call location. No Home subtree remount or
     // scroll reset when a preference, focus, power or thermal state changes.
@@ -168,7 +179,57 @@ internal fun Modifier.galleryGlassSource(): Modifier {
         host.source = backdrop
         onDispose { if (host.source === backdrop) host.source = null }
     }
-    return this.layerBackdrop(backdrop)
+    // Automatic mode releases the expensive capture while content is moving.
+    // Forced Liquid remains explicitly selected; no layout or scroll state changes.
+    return if (host.useMovingScrim) this else this.layerBackdrop(backdrop)
+}
+
+/** One quiet motion observer for a whole scrolling surface. Only the
+ * start and stop update Compose state; individual scroll pixels do not. */
+private class GlassScrollObserver(
+    private val host: GlassHostState,
+    private val scope: CoroutineScope,
+) : NestedScrollConnection {
+    private val owner = Any()
+    private var lastMovement = 0L
+    private var idleJob: Job? = null
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (consumed.y.isFinite() && consumed.y != 0f && kotlin.math.abs(consumed.y) >= kotlin.math.abs(consumed.x)) {
+            lastMovement = SystemClock.uptimeMillis()
+            host.motionOwner = owner
+            host.moving = true
+            if (idleJob?.isActive != true) {
+                idleJob = scope.launch {
+                    while (true) {
+                        val remaining = 180L - (SystemClock.uptimeMillis() - lastMovement)
+                        if (remaining <= 0L) break
+                        delay(remaining)
+                    }
+                    if (host.motionOwner === owner) {
+                        host.motionOwner = null
+                        host.moving = false
+                    }
+                }
+            }
+        }
+        return Offset.Zero
+    }
+    fun dispose() {
+        idleJob?.cancel()
+        if (host.motionOwner === owner) {
+            host.motionOwner = null
+            host.moving = false
+        }
+    }
+}
+
+@Composable
+internal fun rememberGalleryGlassScrollObserver(): NestedScrollConnection? {
+    val host = LocalGalleryGlass.current?.takeIf { it.automatic } ?: return null
+    val scope = rememberCoroutineScope()
+    val observer = remember(host, scope) { GlassScrollObserver(host, scope) }
+    DisposableEffect(observer) { onDispose(observer::dispose) }
+    return observer
 }
 
 /** One restrained effect per navigation surface, not per cell/control. */
@@ -177,7 +238,16 @@ internal fun Modifier.renderGalleryGlass(top: Boolean, highContrast: Boolean, st
     val palette = MaterialTheme.colorScheme
     val host = LocalGalleryGlass.current
     val source = host?.source
-    return if (highContrast || host == null || source == null) {
+    return if (host?.useMovingScrim == true && !highContrast) {
+        // Same chrome silhouette and tint, without live GPU backdrop capture.
+        drawWithCache {
+            val opacity = if (statusBar) .94f else if (top) .90f else .94f
+            onDrawBehind {
+                drawRect(palette.surface.copy(alpha = opacity))
+                drawBoundary(top, false, palette.onSurface)
+            }
+        }
+    } else if (highContrast || host == null || source == null) {
         // Solid really is solid: no media behind chrome in high contrast,
         // low resource conditions, unsupported Android or the selected mode.
         drawWithCache {

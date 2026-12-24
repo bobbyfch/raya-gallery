@@ -225,7 +225,9 @@ internal fun knownBadgeFlags(cache: Map<BadgeRevisionKey, BadgeFlags>, key: Badg
 internal fun knownBadgeFlags(key: BadgeRevisionKey): BadgeFlags =
     synchronized(badgeCache) { knownBadgeFlags(badgeCache, key) }
 
-private fun cacheBadgeObservation(item: MediaItem, scanGps: Boolean, scanAi: Boolean, flags: BadgeFlags) {
+internal fun clearBadgeObservations() = synchronized(badgeCache) { badgeCache.clear() }
+
+internal fun cacheBadgeObservation(item: MediaItem, scanGps: Boolean, scanAi: Boolean, flags: BadgeFlags) {
     if (item.id < 0 || item.uri.authority != "media" || item.trashed) return
     val key = badgeRevisionKey(item, scanGps, scanAi)
     synchronized(badgeCache) { badgeCache[key] = flags }

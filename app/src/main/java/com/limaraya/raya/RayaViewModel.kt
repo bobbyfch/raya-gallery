@@ -16,6 +16,7 @@ import com.limaraya.raya.data.MediaFilter
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.inVisibleLibrary
 import com.limaraya.raya.data.filterRetainingSource
+import com.limaraya.raya.data.SourceGroupingCache
 import com.limaraya.raya.data.MediaRepository
 import com.limaraya.raya.data.PrefsStore
 import com.limaraya.raya.data.RayaPrefs
@@ -29,6 +30,8 @@ import com.limaraya.raya.data.TimelineGrouping
 import com.limaraya.raya.data.sortedByMode
 import com.limaraya.raya.data.toggleSelection
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
@@ -244,10 +247,14 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     // Clearing replay on every tab/viewer exit caused an empty screen and another
     // full regroup after just 5 seconds. Source/scope checks still reject stale rows.
     private val albumScope = prefs.map { it.pinnedBuckets to it.hiddenBuckets }.distinctUntilChanged()
+    // This cache is used exclusively by the single eager albumSnapshot collector.
+    // Pin/hide edits reuse member lists; a new authoritative source rebuilds them.
+    private val albumGroups = SourceGroupingCache(MediaItem::bucketId)
     internal val albumSnapshot: StateFlow<AlbumSnapshot?> = combine(_items, albumScope) { items, (pinned, hidden) ->
         // _items selalu urut sortTimeMs menurun dan groupBy mempertahankan
         // urutan dalam grup, jadi isi album tidak perlu di-sort ulang.
-        val albums = items.groupBy { it.bucketId }
+        val context = currentCoroutineContext()
+        val albums = albumGroups.groupsFor(items, context::ensureActive)
             .map { (id, list) ->
                 Album(
                     bucketId = id,

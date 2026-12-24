@@ -200,6 +200,7 @@ import com.limaraya.raya.data.clampPanOffset
 import com.limaraya.raya.data.doubleTapZoomTarget
 import com.limaraya.raya.data.pinchZoomOffset
 import com.limaraya.raya.data.viewerSharedElementEnabled
+import com.limaraya.raya.data.videoPosterSharedElementEnabled
 import com.limaraya.raya.data.zoomOffsetForTap
 import com.limaraya.raya.feature.tools.CompressPhotoDialog
 import com.limaraya.raya.feature.video.VideoEditorDialog
@@ -228,6 +229,7 @@ fun ViewerScreen(
     onOpenEditor: () -> Unit = {},
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
+    predictiveBackPreview: Boolean = false,
     onOpenRelated: ((List<MediaItem>, MediaItem) -> Unit)? = null,
     onShowInTimeline: ((MediaItem) -> Unit)? = null,
 ) {
@@ -496,15 +498,15 @@ fun ViewerScreen(
                 val isCurrent = page == pagerState.currentPage
                 val item = if (isCurrent) current else items[page]
                 val isSettled = page == pagerState.settledPage
-                // Only a settled, fit, ordinary SDR still may participate.
-                // HDR candidates (including an unfinished gain-map probe),
-                // video, RAW, animation, gesture/zoom all use the cheap fade.
-                val sharedEnabled = motion == MotionMode.Penuh && isCurrent && isSettled &&
-                    !item.isVideo && !item.isAnimated && item.rawFormat == null &&
-                    !item.needsExternalDecoder && hdrProbeReady && hdrPhoto == null &&
-                    !motionAvailable && !playMotion && !videoCinema &&
-                    !photoGestureLocked && !photoPinchClosing && !dismissInProgress && !overlayOpen &&
-                    viewerSharedElementEnabled(isSettledPage = true, isVideo = false, zoomed = zoomed)
+                // Video participates using only its static poster, never the
+                // native player surface. Still photos keep their fit/SDR rules.
+                val commonShared = motion == MotionMode.Penuh && isCurrent && isSettled &&
+                    item.id >= 0 && !item.isAnimated && item.rawFormat == null &&
+                    !item.needsExternalDecoder && !videoCinema && !overlayOpen && !predictiveBackPreview
+                val stillShared = !item.isVideo && hdrProbeReady && hdrPhoto == null &&
+                    !motionAvailable && !playMotion && !photoGestureLocked && !photoPinchClosing &&
+                    !dismissInProgress && viewerSharedElementEnabled(isSettledPage = true, isVideo = false, zoomed = zoomed)
+                val sharedEnabled = commonShared && (stillShared || item.isVideo && videoPosterSharedElementEnabled(isSettled))
                 val sharedModifier =
                     if (sharedEnabled && sharedTransitionScope != null &&
                         animatedVisibilityScope != null
@@ -528,6 +530,7 @@ fun ViewerScreen(
                         item = item,
                         isCurrent = isCurrent && routeActive && showVideoEditor == null,
                         autoplayEligible = isCurrent && isSettled && routeActive && showVideoEditor == null,
+                        showNativeSurface = !predictiveBackPreview && routeActive,
                         chromeVisible = chromeVisible,
                         presentationFullscreen = videoCinema,
                         browseInset = if (prefs.settings.showFilmstrip && !videoCinema) with(density) { videoStripPx.toDp() } else 0.dp,
@@ -1637,6 +1640,7 @@ private fun VideoPage(
     item: MediaItem,
     isCurrent: Boolean,
     autoplayEligible: Boolean,
+    showNativeSurface: Boolean,
     chromeVisible: Boolean,
     presentationFullscreen: Boolean,
     browseInset: androidx.compose.ui.unit.Dp,
@@ -2188,7 +2192,7 @@ private fun VideoPage(
             showDurationBadge = false,
             sizePx = 720,
         )
-        if (isCurrent && player != null) {
+        if (isCurrent && player != null && showNativeSurface) {
             AndroidView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {

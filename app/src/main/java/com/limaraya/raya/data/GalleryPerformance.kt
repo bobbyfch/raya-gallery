@@ -24,9 +24,11 @@ internal data class GalleryPreviewPolicy(
             val conserving = mode == GalleryPerformanceMode.BatterySaver ||
                 (mode == GalleryPerformanceMode.Automatic && powerSave)
             return when {
-                conserving -> GalleryPreviewPolicy(fraction(1, 2), fraction(3, 4), false)
+                conserving -> fraction(3, 4).let { GalleryPreviewPolicy(it, it, false) }
                 mode == GalleryPerformanceMode.HighQuality -> GalleryPreviewPolicy(full, full, !powerSave)
-                else -> GalleryPreviewPolicy(fraction(5, 8), full, true)
+                // One stable, provider-friendly decode tier per tile. Avoid
+                // restarting every visible request when the fling settles.
+                else -> minOf(full, 768).let { GalleryPreviewPolicy(it, it, true) }
             }
         }
     }

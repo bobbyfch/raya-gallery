@@ -8,12 +8,9 @@ import android.os.BatteryManager
 import android.os.PowerManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import com.limaraya.raya.data.GalleryPreviewPolicy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -68,16 +65,4 @@ internal fun rememberGallerySettled(gridState: LazyGridState): Boolean {
         }
     }
     return settled
-}
-
-@Composable
-internal fun rememberGalleryPreviewSize(key: Any, policy: GalleryPreviewPolicy, settled: Boolean): Int {
-    var previewSize by remember(key, policy) {
-        mutableIntStateOf(if (settled) policy.settledSize else policy.movingSize)
-    }
-    LaunchedEffect(settled, policy) {
-        // Never downgrade an already loaded cell just because browsing starts.
-        if (settled) previewSize = policy.settledSize
-    }
-    return previewSize
 }

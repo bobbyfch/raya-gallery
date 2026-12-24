@@ -49,13 +49,14 @@ assert "Modifier.fillMaxSize().clipToBounds()" in opaque and "MaterialTheme.colo
 assert "remember { OpaqueRouteDecorator() }" in main
 predictive = main.split("private fun predictiveRouteTransition", 1)[1].split("class MainActivity", 1)[0]
 assert "slideOutHorizontally" in predictive and "BackEventCompat.EDGE_RIGHT" in predictive
-# Fade only the viewer's outgoing opaque chrome so the stationary grid is
-# visible; never cross-fade both destinations or scale the entire viewer.
-# Disable matched shared bounds throughout the physical predictive gesture.
-assert "fadeIn(" not in predictive and "scaleOut(" not in predictive
-assert predictive.count("fadeOut(") == 1
+# Predictive back seeks one opaque outgoing route, not two transparent pages.
+assert "fadeIn(" not in predictive and "fadeOut(" not in predictive
+assert predictive.count("scaleOut(") == 1
 assert "motion == MotionMode.Penuh && viewing" in predictive
-assert "EnterTransition.None togetherWith fadeOut(tween(220" in predictive
+assert "EnterTransition.None togetherWith scaleOut(tween(220" in predictive
+viewer = (root / "feature/viewer/ViewerScreen.kt").read_text()
+assert "showNativeSurface = !predictiveBackPreview && routeActive" in viewer
+assert "videoPosterSharedElementEnabled(isSettled)" in viewer
 assert "activity.navigationEventDispatcher.transitionState" in main
 assert "NavigationEventTransitionState.InProgress" in main and "morphSuppressedEpoch = morphEpoch" in main
 assert main.count("morphSuppressedEpoch != morphEpoch") == 2
@@ -74,11 +75,17 @@ album = (root / "feature/albums/AlbumsScreen.kt").read_text()
 assert "buildMediaThumbRequest(context, item, sizePx, animate, placeholderSizePx, fit)" in thumb
 assert "buildMediaThumbRequest(context, item, policy.settledSize, false, fit = fit)" in grid and "is GridEntry.Cell -> sequenceOf(Triple(entry.item, previewPolicy, false))" in grid
 assert "MediaStoreThumbnailFactory" in thumb
-assert "knownBadgeFlags(revision)" in grid and "thumbnailAiDetection(null, item.name)" in grid
-assert "settings.badgeAi && !filenameAi" in grid
-assert "if (scrolling) return@collectLatest" in grid and "scanBadgeFlags(context, item, settings.badgeGps, scanAi)" in grid
+assert "knownBadgeFlags(request.key)" in grid and "thumbnailAiDetection(null, item.name)" in grid
+assert "ai && !filenameAi" in grid
+assert "BadgeObservationDisk.restore(misses, versions)" in grid
+assert "gridState.isScrollInProgress" in grid and "scanBadgeFlags(context, request.item, request.key.gps, request.key.ai)" in grid
+assert grid.count("scanBadgeFlags(context,") == 1
+assert "rememberGalleryPreviewSize" not in grid and "val previewSize = previewPolicy.settledSize" in grid
 assert "scale(if (fit) Scale.FIT else Scale.FILL)" in thumb
-assert "if (!fit && usesProviderThumbnail" in thumb
+assert "(!fit || item.width > 0 && item.height > 0)" in thumb
+provider = (root / "data/MediaStoreThumbnail.kt").read_text()
+assert "providerThumbnailAccepted(plan, bitmap.width, bitmap.height)" in provider
+assert "outputRatio / ratio !in .88f..1.12f" in provider
 assert "allowProvider = !fit" in thumb and "fitSuffix" in thumb
 assert "entry.block.aspectRatios != null)" in grid
 assert "SharingStarted.WhileSubscribed(5_000L, 0L)" not in vm
@@ -86,5 +93,7 @@ assert "val flatPresentation" in grid and "object : AbstractList<GridEntry>(), I
 assert "GroupedGridIndex" in grid and "GalleryPreviewPolicy.resolve" in grid
 assert "val albumSnapshot by vm.albumSnapshot" in album
 assert "createdFolders.isEmpty()" in album
+assert "rememberGalleryPreviewSize" not in album
+assert "if (host.useMovingScrim) this else this.layerBackdrop(backdrop)" in (root / "ui/components/GalleryGlass.kt").read_text()
 
 print("PASS: adaptive Tools/You; instantaneous thumbnails; idle-only optional gallery animation; revision-aware cache.")

@@ -179,7 +179,9 @@ internal fun GalleryScrollLayout(
         })
     }
     val safeDrawing = WindowInsets.safeDrawing
-    SubcomposeLayout(modifier.fillMaxSize().clipToBounds().nestedScroll(state)) { constraints ->
+    val glassScrollObserver = rememberGalleryGlassScrollObserver()
+    val glassScrollModifier = if (glassScrollObserver == null) Modifier else Modifier.nestedScroll(glassScrollObserver)
+    SubcomposeLayout(modifier.fillMaxSize().clipToBounds().then(glassScrollModifier).nestedScroll(state)) { constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         // Take the real status/cutout/caption inset, never a fixed dp. The

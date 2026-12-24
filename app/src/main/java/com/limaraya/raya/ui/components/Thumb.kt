@@ -76,9 +76,10 @@ internal fun buildMediaThumbRequest(
         // Do not extend the visible placeholder after decode completes.
         .crossfade(false)
         .apply {
-            if (!fit && usesProviderThumbnail(item.id, item.uri.authority, sizePx, item.isAnimated,
+            if ((!fit || item.width > 0 && item.height > 0) &&
+                usesProviderThumbnail(item.id, item.uri.authority, sizePx, item.isAnimated,
                     item.rawFormat != null, item.needsExternalDecoder)) {
-                fetcherFactory(MediaStoreThumbnailFactory(item.uri, sizePx))
+                fetcherFactory(MediaStoreThumbnailFactory(item.uri, sizePx, item.width, item.height, fit))
             }
         }
         .diskCacheKey("thumb-${item.uri}" + revisionKey + fitSuffix)
@@ -156,7 +157,7 @@ fun MediaThumb(
     val animate = item.isAnimated && animateGif && motion == MotionMode.Penuh
     val revisionKey = item.thumbnailRevisionKey()
     val fit = contentScale == ContentScale.Fit
-    val request = remember(item.uri, item.id, revisionKey, item.rawCacheSuffix(), sizePx, item.isAnimated, animate, placeholderSizePx, fit) {
+    val request = remember(item.uri, item.id, revisionKey, item.rawCacheSuffix(), sizePx, item.isAnimated, item.width, item.height, animate, placeholderSizePx, fit) {
         buildMediaThumbRequest(context, item, sizePx, animate, placeholderSizePx, fit)
     }
     Box(

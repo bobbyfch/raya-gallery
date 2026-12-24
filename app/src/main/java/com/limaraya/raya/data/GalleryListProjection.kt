@@ -45,3 +45,28 @@ internal inline fun <T> partitionRetainingSource(
     }
     return (primary ?: source) to (secondary ?: emptyList())
 }
+
+/** Cache ordered grouping for the current immutable source only. One collector
+ * owns the cache; scope-only changes must not allocate a new list for every
+ * album. Identity is intentional: an equal-but-new source may represent a
+ * different provider/permission revision. Failed/cancelled builds never replace
+ * the prior entry. */
+internal class SourceGroupingCache<T, K>(private val keyOf: (T) -> K) {
+    private var source: List<T>? = null
+    private var groups: Map<K, List<T>> = emptyMap()
+
+    fun groupsFor(items: List<T>, checkCancelled: () -> Unit = {}): Map<K, List<T>> {
+        checkCancelled()
+        if (source === items) return groups
+        val next = LinkedHashMap<K, MutableList<T>>()
+        var index = 0
+        for (item in items) {
+            if ((index++ and 255) == 0) checkCancelled()
+            next.getOrPut(keyOf(item)) { ArrayList() }.add(item)
+        }
+        checkCancelled()
+        source = items
+        groups = next
+        return groups
+    }
+}

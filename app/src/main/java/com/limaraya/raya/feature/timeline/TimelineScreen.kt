@@ -300,7 +300,9 @@ fun TimelineScreen(
                 openStack == null && !sortMenu && shareItems == null
         }.collectLatest { allowed ->
             if (!allowed || finished) return@collectLatest
-            delay(400)
+            // Let the first visible thumbnails and badges settle before optional
+            // similarity analysis. Yield periodically; scroll cancels this pass.
+            delay(1200)
             while (cursor < candidates.size) {
                 coroutineContext.ensureActive()
                 val index = candidates[cursor]
@@ -309,6 +311,7 @@ fun TimelineScreen(
                     cachedStackSignature(context.contentResolver, item)?.let { signatures[index] = it }
                 }
                 cursor++
+                if (cursor % 8 == 0) delay(80)
             }
             val found = withContext(Dispatchers.Default) {
                 findSimilarPhotoStacks(plan.frames, signatures)

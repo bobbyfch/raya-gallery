@@ -34,6 +34,9 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.togetherWith
@@ -121,6 +124,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
 import androidx.navigationevent.NavigationEventTransitionState
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -235,17 +239,27 @@ private data class PendingMakerAudio(
     val selected: Uri? = null,
 )
 
-/** Short committed transitions. Reduced/Off stay immediate; the chosen
- * still photo may morph independently without animating the thumbnail grid. */
+/** Keep the parent destination still. Shared photo/poster bounds render in the
+ * overlay; only one opaque route moves. No full-screen crossfade. */
 private fun routeTransition(
     scope: AnimatedContentTransitionScope<Scene<Route>>,
     motion: MotionMode,
+    popping: Boolean = false,
 ): ContentTransform {
-    val viewing = scope.targetState.key == Route.Viewer || scope.initialState.key == Route.Viewer
-    return if (motion == MotionMode.Penuh) {
-        val enterMs = if (viewing) 150 else 130
-        fadeIn(tween(enterMs)) togetherWith fadeOut(tween(90))
-    } else EnterTransition.None togetherWith ExitTransition.None
+    if (motion != MotionMode.Penuh) return EnterTransition.None togetherWith ExitTransition.None
+    val from = scope.initialState.key
+    val to = scope.targetState.key
+    return when {
+        from == Route.Viewer && popping -> EnterTransition.None togetherWith (
+            scaleOut(tween(220), targetScale = .82f) + fadeOut(tween(45, delayMillis = 175))
+        )
+        to == Route.Viewer && !popping -> (scaleIn(tween(180), initialScale = .96f) + fadeIn(tween(100))) togetherWith ExitTransition.None
+        from is Route.AlbumDetail && to == Route.Home ->
+            EnterTransition.None togetherWith slideOutHorizontally(tween(200)) { it }
+        to is Route.AlbumDetail -> slideInHorizontally(tween(200)) { it } togetherWith ExitTransition.None
+        popping -> EnterTransition.None togetherWith slideOutHorizontally(tween(170)) { it }
+        else -> slideInHorizontally(tween(170)) { it } togetherWith ExitTransition.None
+    }
 }
 
 /** A predictive gesture renders both the current and previous destinations.
@@ -284,16 +298,11 @@ private fun activeRouteProvider(
     }
 }
 
-/** NavDisplay seeks and reverses this transition during predictive back.
- * Viewer: fade only the opaque route/chrome, revealing the stationary grid.
- * Shared registration is suppressed through interactive predictive back,
- * including cancellation, so NavDisplay is the single transition owner.
- * Regular thumbnail taps and committed non-predictive returns may still
- * use the selected photo morph. Other routes keep the
- * native edge-directed reveal. No chrome or stack state changes on cancel. */
+/** Predictive back seeks only one opaque route. The destination remains
+ * stationary; the interactive gesture never races a shared-bounds overlay. */
 private fun predictiveRouteTransition(motion: MotionMode, swipeEdge: Int, viewing: Boolean): ContentTransform =
     if (motion == MotionMode.Penuh && viewing) {
-        EnterTransition.None togetherWith fadeOut(tween(220, easing = LinearEasing))
+        EnterTransition.None togetherWith scaleOut(tween(220, easing = LinearEasing), targetScale = .82f)
     } else if (motion == MotionMode.Penuh) {
         EnterTransition.None togetherWith slideOutHorizontally(
             animationSpec = tween(180, easing = LinearEasing),
@@ -434,18 +443,26 @@ private fun RayaApp(
     var returnOriginTab by remember { mutableStateOf<RayaTab?>(null) }
     var morphEpoch by remember { mutableStateOf(0) }
     var morphSuppressedEpoch by remember { mutableStateOf<Int?>(null) }
-    // The Activity dispatcher is the physical gesture source used by Nav3.
-    // Observe only Idle/InProgress, never each progress frame. Once a system
-    // back has started, drop both shared registrations for this viewer session
-    // through commit OR cancellation; a canceled preview must not re-match
-    // shared bounds while the underlying grid is animating away.
+    // A predictive gesture owns the opaque route; hide any independent video
+    // SurfaceView while seeking. Re-arm shared matching only after cancellation
+    // has settled and the same viewer is still the top route.
+    var viewerPredictivePreview by remember { mutableStateOf(false) }
     LaunchedEffect(activity) {
         activity.navigationEventDispatcher.transitionState
             .map { it is NavigationEventTransitionState.InProgress }
             .distinctUntilChanged()
-            .collect { inProgress ->
-                if (inProgress && backStack.lastOrNull() == Route.Viewer)
+            .collectLatest { inProgress ->
+                if (inProgress && backStack.lastOrNull() == Route.Viewer) {
                     morphSuppressedEpoch = morphEpoch
+                    viewerPredictivePreview = true
+                } else if (!inProgress) {
+                    val suppressed = morphSuppressedEpoch
+                    delay(250)
+                    viewerPredictivePreview = false
+                    if (suppressed == morphEpoch && backStack.lastOrNull() == Route.Viewer) {
+                        morphSuppressedEpoch = null
+                    }
+                }
             }
     }
     val morphScopeJob = rememberCoroutineScope()
@@ -733,6 +750,7 @@ private fun RayaApp(
 
     fun openViewer(list: List<MediaItem>, item: MediaItem) {
         morphEpoch++
+        viewerPredictivePreview = false
         returnOrigin = null
         returnOriginTab = null
         viewerOrigin = backStack.lastOrNull().takeIf { item.id >= 0 && it != Route.Viewer }
@@ -1385,7 +1403,7 @@ private fun RayaApp(
             entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), remember { OpaqueRouteDecorator() }),
             onBack = { pop() },
             transitionSpec = { routeTransition(this, motion) },
-            popTransitionSpec = { routeTransition(this, motion) },
+            popTransitionSpec = { routeTransition(this, motion, popping = true) },
             predictivePopTransitionSpec = { swipeEdge ->
                 predictiveRouteTransition(motion, swipeEdge, backStack.lastOrNull() == Route.Viewer)
             },
@@ -1757,6 +1775,7 @@ private fun RayaApp(
                                 motion == MotionMode.Penuh && morphSuppressedEpoch != morphEpoch
                         },
                         animatedVisibilityScope = LocalNavAnimatedContentScope.current,
+                        predictiveBackPreview = viewerPredictivePreview,
                         onOpenRelated = { rows, chosen ->
                             if (!reviewingMediaScope && backStack.lastOrNull() == Route.Viewer) {
                                 val p = vm.prefs.value

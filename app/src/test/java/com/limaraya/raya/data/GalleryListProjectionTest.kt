@@ -31,6 +31,39 @@ class GalleryListProjectionTest {
     }
 
     @Test
+    fun groupingReusesOrderedMembershipOnlyForTheSameSource() {
+        var evaluations = 0
+        val cache = SourceGroupingCache<Int, Int> { row -> evaluations++; row % 2 }
+        val source = (0 until 100_000).toList()
+        val grouped = cache.groupsFor(source)
+        assertEquals(listOf(0, 1), grouped.keys.toList())
+        assertEquals(listOf(1, 3, 5), grouped.getValue(1).take(3))
+        assertSame(grouped, cache.groupsFor(source))
+        assertSame(grouped.getValue(0), cache.groupsFor(source).getValue(0))
+        assertEquals(source.size, evaluations)
+        val replacement = source.toList()
+        val rebuilt = cache.groupsFor(replacement)
+        assertEquals(grouped, rebuilt)
+        assertEquals(source.size * 2, evaluations)
+        org.junit.Assert.assertNotSame(grouped, rebuilt)
+    }
+
+    @Test
+    fun cancelledGroupingDoesNotPoisonCache() {
+        val cache = SourceGroupingCache<Int, Int> { it % 2 }
+        val old = listOf(1, 2, 3)
+        val grouped = cache.groupsFor(old)
+        var checks = 0
+        val failure = runCatching {
+            cache.groupsFor((0 until 1000).toList()) {
+                if (++checks == 3) throw java.util.concurrent.CancellationException()
+            }
+        }.exceptionOrNull()
+        org.junit.Assert.assertTrue(failure is java.util.concurrent.CancellationException)
+        assertSame(grouped, cache.groupsFor(old))
+    }
+
+    @Test
     fun emptyAndFullyExcludedRemainEmpty() {
         val source = emptyList<Int>()
         assertSame(source, filterRetainingSource(source) { false })
