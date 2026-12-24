@@ -1,4 +1,7 @@
 package com.limaraya.raya.feature.viewer
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.RayaDocumentKind
+import com.limaraya.raya.ui.components.RayaPickerResultEffect
 import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1927,7 +1930,9 @@ private fun VideoPage(
         exo.prepare()
         exo.playWhenReady = continuePlaying
     }
-    val openSubtitle = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { selected ->
+    val pickerHost = LocalRayaDocumentPicker.current
+    RayaPickerResultEffect("viewer-subtitle") { returned ->
+        val selected = returned.value
         if (selected != null && isCurrent) actionScope.launch {
             val subtitle = readRayaSubtitle(context, selected)
             if (!currentIsCurrent) return@launch
@@ -2706,7 +2711,10 @@ private fun VideoPage(
             confirmButton = {
                 TextButton(onClick = {
                     subtitleMenu = false
-                    openSubtitle.launch(arrayOf("*/*"))
+                    pickerHost?.launch(
+                        "viewer-subtitle", RayaDocumentKind.Open,
+                        mimeTypes = arrayOf("*/*"),
+                    )
                 }) { Text(if (activeSubtitle == null) t("Add file", "Tambah file") else t("Replace file", "Ganti file")) }
             },
             dismissButton = {

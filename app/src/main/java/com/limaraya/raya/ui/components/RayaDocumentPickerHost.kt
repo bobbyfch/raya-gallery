@@ -3,6 +3,7 @@ package com.limaraya.raya.ui.components
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,7 +12,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -20,7 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
-internal enum class RayaDocumentKind { Open, Json, Zip }
+internal enum class RayaDocumentKind { Open, Json, Zip, VisualImage, VisualVideo, AudioContent }
 
 internal data class RayaDocumentRequest(
     val token: Long,
@@ -113,6 +116,11 @@ internal class RayaDocumentPickerHostState {
             false
         }
     }
+    fun completeVisual(uri: Uri?) {
+        val kind = queue.transport?.kind ?: return
+        if (kind == RayaDocumentKind.VisualImage || kind == RayaDocumentKind.VisualVideo)
+            complete(kind, uri)
+    }
     fun complete(kind: RayaDocumentKind, uri: Uri?) {
         queue = queue.complete(kind, uri?.takeIf { it.scheme == "content" }, currentOrigin())
     }
@@ -147,6 +155,15 @@ internal fun rememberRayaDocumentPickerHost(
     val zip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) {
         host.complete(RayaDocumentKind.Zip, it)
     }
+    // Visual/audio pickers live above the lock gate too: immediate auto-lock
+    // disposes the requesting screen, but the result must survive until the
+    // user re-authenticates and the owner recomposes (RC2 P1).
+    val visual = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
+        host.completeVisual(it)
+    }
+    val audio = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
+        host.complete(RayaDocumentKind.AudioContent, it)
+    }
     SideEffect {
         host.contextChanged(currentOrigin, currentlyAuthorized, origin, authorized)
         host.launchTransport = { request, name, mimeTypes ->
@@ -154,6 +171,11 @@ internal fun rememberRayaDocumentPickerHost(
                 RayaDocumentKind.Open -> open.launch(checkNotNull(mimeTypes))
                 RayaDocumentKind.Json -> json.launch(checkNotNull(name))
                 RayaDocumentKind.Zip -> zip.launch(checkNotNull(name))
+                RayaDocumentKind.VisualImage -> visual.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                RayaDocumentKind.VisualVideo -> visual.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                RayaDocumentKind.AudioContent -> audio.launch(checkNotNull(mimeTypes).first())
             }
         }
     }
@@ -166,6 +188,27 @@ internal fun rememberRayaDocumentPickerHost(
         }
     }
     return host
+}
+
+/**
+ * Owner-side result delivery for simple picker consumers. Call only below the
+ * authentication return; the callback runs after the resumed frame settles,
+ * and only while origin + authorization still match the request.
+ */
+@Composable
+internal fun RayaPickerResultEffect(
+    owner: String,
+    onResult: (RayaDocumentReturned<Uri>) -> Unit,
+) {
+    val host = LocalRayaDocumentPicker.current ?: return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val latest by rememberUpdatedState(onResult)
+    val returned = host.result(owner)
+    LaunchedEffect(returned?.request?.token) {
+        val token = returned?.request?.token ?: return@LaunchedEffect
+        val result = consumeRayaDocument(host, owner, token, lifecycle) ?: return@LaunchedEffect
+        if (host.canProcess(result.request)) latest(result)
+    }
 }
 
 /** Call only below the authentication return. Do not read the selected URI

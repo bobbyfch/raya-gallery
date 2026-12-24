@@ -1,9 +1,10 @@
 package com.limaraya.raya.feature.viewer
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.RayaDocumentKind
+import com.limaraya.raya.ui.components.RayaPickerResultEffect
 
 import android.net.Uri
 import android.media.MediaMetadataRetriever
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -140,9 +141,8 @@ internal fun VoiceStorySection(item: MediaItem, vm: RayaViewModel) {
             loading = false
         }
     }
-    val launchAudio = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        selected = uri
-    }
+    val pickerHost = LocalRayaDocumentPicker.current
+    RayaPickerResultEffect("voice-story") { selected = it.value }
     LaunchedEffect(selected, visible, reviewing) {
         val chosen = selected ?: return@LaunchedEffect
         if (reviewing || !visible) return@LaunchedEffect
@@ -184,7 +184,12 @@ internal fun VoiceStorySection(item: MediaItem, vm: RayaViewModel) {
         }
         if (loading) Text(t("Checking attachment…", "Memeriksa lampiran…"), style = MaterialTheme.typography.bodySmall)
         else if (attachment == null) FilledTonalButton(
-            onClick = { if (authorized()) launchAudio.launch("audio/*") }, enabled = !busy,
+            onClick = {
+                if (authorized()) pickerHost?.launch(
+                    "voice-story", RayaDocumentKind.AudioContent,
+                    mimeTypes = arrayOf("audio/*"),
+                )
+            }, enabled = !busy,
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
             RayaIcon(R.drawable.ic_raya_plus_regular, null, Modifier.size(18.dp),

@@ -1,8 +1,9 @@
 package com.limaraya.raya.feature.tools
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.RayaDocumentKind
+import com.limaraya.raya.ui.components.RayaPickerResultEffect
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
@@ -132,11 +133,13 @@ internal fun CompressVideoDialog(
             cancelled = false
         }
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { acceptVideo(it) }
+    val pickerHost = LocalRayaDocumentPicker.current
+    RayaPickerResultEffect("compress-video") { acceptVideo(it.value) }
     fun chooseSystemVideo() {
-        runCatching {
-            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-        }.onFailure { result = VideoCompressionResult.Unavailable }
+        val launched = pickerHost?.launch(
+            "compress-video", RayaDocumentKind.VisualVideo,
+        ) == true
+        if (!launched) result = VideoCompressionResult.Unavailable
     }
     fun chooseVideo() {
         if (items.any(PickerMediaType.Videos::accepts)) localPicker = true else chooseSystemVideo()

@@ -1,10 +1,11 @@
 package com.limaraya.raya.feature.tools
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.RayaDocumentKind
+import com.limaraya.raya.ui.components.RayaPickerResultEffect
 
 import android.net.Uri
 
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -115,11 +116,13 @@ fun CompressPhotoDialog(
             cancelled = false
         }
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { acceptPhoto(it) }
+    val pickerHost = LocalRayaDocumentPicker.current
+    RayaPickerResultEffect("compress-photo") { acceptPhoto(it.value) }
     fun chooseSystemPhoto() {
-        runCatching {
-            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        }.onFailure { result = CompressionResult.Unavailable }
+        val launched = pickerHost?.launch(
+            "compress-photo", RayaDocumentKind.VisualImage,
+        ) == true
+        if (!launched) result = CompressionResult.Unavailable
     }
 
     fun choosePhoto() {

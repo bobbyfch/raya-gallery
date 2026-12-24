@@ -54,4 +54,15 @@ class RayaDocumentPickerQueueTest {
         origin = "Albums"
         assertFalse(host.canProcess(request))
     }
+
+    @Test fun visualAndAudioKindsAreBoundToTheirOwner() {
+        val pending = idle.begin("compress-photo", "Home", RayaDocumentKind.VisualImage, null, true)
+        // A late document callback must not satisfy a visual request.
+        assertSame(pending, pending.complete(RayaDocumentKind.Open, "content://doc", "Home"))
+        val returned = pending.complete(RayaDocumentKind.VisualImage, "content://img", "Home")
+        assertEquals("content://img", returned.result("compress-photo", "Home", true)?.value)
+        assertNull(returned.result("compress-video", "Home", true))
+        val audio = idle.begin("voice-story", "Viewer", RayaDocumentKind.AudioContent, null, true)
+        assertNull(audio.complete(RayaDocumentKind.VisualVideo, "content://v", "Viewer").returned)
+    }
 }

@@ -27,6 +27,7 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- 🔒 Pilihan foto, video, audio, dan subtitle dari pemilih sistem tidak hilang kalau kunci aplikasi aktif di tengah jalan.
 - 🖼️ Foto yang sudah masuk Sampah tidak lagi muncul di penampil lama, dan posisi foto kembali sesudah aplikasi dimulai ulang sistem.
 - 🔒 Foto yang sudah di Vault kini ditandai dan tidak disalin dua kali; jeda sesudah PIN salah tidak bisa dipotong dengan mengubah jam.
 - ♿ Tombol dan pilihan kini lebih jelas terbaca pembaca layar, termasuk mana yang sedang dipilih.

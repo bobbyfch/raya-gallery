@@ -1,10 +1,11 @@
 package com.limaraya.raya.feature.tools
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.RayaDocumentKind
+import com.limaraya.raya.ui.components.RayaPickerResultEffect
 
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Canvas
@@ -124,11 +125,14 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit, items: List<GalleryMediaI
             handoffError = false
         }
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { acceptVideo(it) }
+    val pickerHost = LocalRayaDocumentPicker.current
+    RayaPickerResultEffect("extract-audio") { acceptVideo(it.value) }
     fun chooseSystemVideo() {
         previewRequested = false
-        runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
-            .onFailure { result = AudioExtractionResult.Unavailable }
+        val launched = pickerHost?.launch(
+            "extract-audio", RayaDocumentKind.VisualVideo,
+        ) == true
+        if (!launched) result = AudioExtractionResult.Unavailable
     }
     fun chooseVideo() {
         previewRequested = false
