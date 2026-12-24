@@ -8,7 +8,7 @@
 | Media | Coil 3.7.0, Media3 1.11.2 (ExoPlayer/UI/Transformer), MediaStore, Storage Access Framework |
 | Editor | Bitmap/Canvas, transformasi warna dan 3D LUT lokal, ExifInterface 1.4.2 |
 | Keamanan | Android Keystore, AES-GCM, BiometricPrompt, scoped storage, URI grants |
-| Android | min API 30 · target 36 · compile 37.2 |
+| Android | min API 30 · target 37 · compile 37.2 |
 | Build | AGP 9.5.3 · Gradle 9.9.4 · JDK 21 / JVM target 17 · JUnit 4 · lint · R8 |
 | Rilis | GitHub Actions, signed rolling Nightly, numbered RC dan Stable, checksum, verifikasi signer/versionCode, target ringan 8 MiB, batas 12 MB |
 

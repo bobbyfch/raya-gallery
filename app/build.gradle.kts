@@ -45,7 +45,7 @@ android {
     defaultConfig {
         applicationId = "com.limaraya.raya"
         minSdk = 30
-        targetSdk = 36
+        targetSdk = 37
         val baseVersion = providers.gradleProperty("raya.baseVersion").get()
         val buildVersion = providers.gradleProperty("raya.versionName").orElse(baseVersion).get()
         val versionParts = buildVersion.substringBefore('-').split('.').map(String::toInt)

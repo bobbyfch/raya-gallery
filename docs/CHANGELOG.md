@@ -27,6 +27,7 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- 📱 Raya kini mengikuti standar Android 17 terbaru, tetap untuk Android 11 ke atas.
 - 🖼️ Saat membuka atau kembali, hanya gambar yang bergerak menuju thumbnail yang cocok; bilah kontrol tetap di tempat. Jika thumbnail tidak tersedia, layar memudar tanpa menyusut.
 - 👆 Zoom lebih presisi untuk foto panorama dan potret. Usap tengah video ke bawah untuk kembali, ke atas untuk info; tepi tetap untuk volume dan kecerahan.
 
