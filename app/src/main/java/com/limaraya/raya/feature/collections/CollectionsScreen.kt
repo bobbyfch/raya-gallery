@@ -1020,7 +1020,7 @@ fun CollectionsScreen(
                         returnKey = vm.pendingReturnKey,
                         onReturnConsumed = { vm.pendingReturnKey = null },
                         emptyContent = {
-                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                            Box(Modifier.fillMaxSize()) {
                                 EmptyState(
                                     title = when {
                                         openedFolder != null -> t("No visible media in this album", "Tidak ada media yang terlihat di album ini")
