@@ -217,13 +217,24 @@ def start_moments(reporter):
     reporter.assert_label("Moments", "Momen")
 
 
+def assert_tool_row_alignment(first, second):
+    if first[0] != second[0] and abs(first[1] - second[1]) <= 1:
+        if abs(first[3] - second[3]) > 1:
+            raise SmokeError(f"Tool tiles sharing a row have mismatched heights: {first}, {second}")
+
+
 def smoke_tools_and_favorites(reporter, prefix):
     # Start from known root to avoid storage-dependent scroll positions.
     start_moments(reporter)
     reporter.tap("Tools", "Alat")
     reporter.capture(f"{prefix}-tools", "Collage", "Kolase")
-    tile, _ = reporter.wait("Collage", "Kolase", click=True)
+    tile, root = reporter.wait("Collage", "Kolase", click=True)
     check_bounds(tile, *display_config(), click=True)
+    # A two-column row must have a shared visual height, not unrelated
+    # bottoms when one localized label wraps. Single-column reflow is valid.
+    screenshot_tile = find_node(root, ("Long screenshot", "Screenshot panjang"), click=True)
+    if screenshot_tile is not None:
+        assert_tool_row_alignment(bounds(tile), bounds(screenshot_tile))
     # A real unique screen heading distinguishes an actual navigated surface
     # from the persistent bottom/rail tab label.
     start_moments(reporter)
@@ -232,6 +243,79 @@ def smoke_tools_and_favorites(reporter, prefix):
     reporter.capture(f"{prefix}-favorites", "No favorites yet", "Belum ada favorit")
     reporter.back()
     reporter.assert_label("You", "Kamu")
+
+
+def visible_selectable_photos(root, w, h, density):
+    names = dict.fromkeys(label for node in root.iter("node")
+                          if node.get("package") == PKG
+                          for label in exact_labels(node)
+                          if re.fullmatch(r"Photo-\d{6}\.png", label))
+    cells = []
+    # Avoid partially occluded photos underneath the edge-attached bars.
+    for name in names:
+        node = find_node(root, (name,), click=True)
+        if node is None or node.get("long-clickable") != "true":
+            continue
+        rect = bounds(node)
+        if (0 <= rect[0] < rect[2] <= w and h * .2 <= rect[1] < rect[3] <= h * .78 and
+            min(rect[2]-rect[0], rect[3]-rect[1]) * 160 / density >= 44):
+            cells.append((name, rect))
+    return sorted(cells, key=lambda cell: (cell[1][1], cell[1][0]))
+
+
+def adjacent_photo_pair(cells):
+    # Stay in one row: two adjacent cells allow us to assert exactly two
+    # selections from one continuous horizontal hold+drag.
+    for first, second in zip(cells, cells[1:]):
+        a, b = first[1], second[1]
+        if abs(a[1]-b[1]) <= 2 and b[0] >= a[2] and b[0] - a[2] <= 32:
+            return first, second
+    raise SmokeError("No fully visible adjacent synthetic photo pair")
+
+
+def photo_is_marked(root, name):
+    target = find_node(root, (name,), click=True)
+    if target is None:
+        return False
+    for node in target.iter("node"):
+        if node.get("selected") == "true" or node.get("checked") == "true":
+            return True
+        if exact_labels(node).intersection({"selected", "terpilih"}):
+            return True
+    return False
+
+
+def smoke_drag_marking(reporter, prefix):
+    pair = None
+    for _ in range(5):
+        root = reporter.dump()
+        try:
+            pair = adjacent_photo_pair(visible_selectable_photos(root, *display_config()))
+            break
+        except SmokeError:
+            time.sleep(.6)
+    if pair is None:
+        raise SmokeError("No ready synthetic photo pair for drag marking")
+    (start_name, start), (end_name, end) = pair
+    # Start inside the trailing edge of the first tile, where the former
+    # content-padding hit test could disagree with the actual held cell.
+    x0 = start[2] - 1
+    y0 = (start[1] + start[3]) // 2
+    x1 = (end[0] + end[2]) // 2
+    y1 = (end[1] + end[3]) // 2
+    # AOSP input draganddrop sends DOWN, waits for long-press timeout, then
+    # MOVE events and UP with the same pointer. Not two taps or a fresh swipe.
+    adb("shell", "input", "touchscreen", "draganddrop",
+        str(x0), str(y0), str(x1), str(y1), "850")
+    reporter.capture(f"{prefix}-drag-marking", "2 selected", "2 terpilih")
+    root = ET.fromstring(reporter.last_xml)
+    if not all(photo_is_marked(root, name) for name in (start_name, end_name)):
+        raise SmokeError(f"Marking count changed but actual held/target files not selected: {start_name}, {end_name}")
+    reporter.tap("Close selection", "Tutup seleksi")
+    # Explicit close must clear marking before a fresh contact.
+    root = reporter.dump()
+    if any(photo_is_marked(root, name) for name in (start_name, end_name)):
+        raise SmokeError("Close selection left marked synthetic photos")
 
 
 def tap_synthetic_photo(reporter, exclude=()):
@@ -305,6 +389,13 @@ def run_layout(out, name, focused=False):
         start_moments(reporter)
         time.sleep(3)
         reporter.capture("01-moments", "Moments", "Momen")
+        if not focused and name == "phone-320dp":
+            smoke_drag_marking(reporter, "01a-moments")
+            reporter.tap("Albums", "Album")
+            reporter.tap("Album-000")
+            reporter.assert_label("Album-000")
+            smoke_drag_marking(reporter, "01a-album")
+            start_moments(reporter)
         if focused:
             smoke_tools_and_favorites(reporter, "02")
             return reporter.steps
@@ -340,7 +431,11 @@ def run_layout(out, name, focused=False):
                     raise
                 reporter.swipe()
         reporter.capture("05-collections-root", "Collections", "Koleksi")
-        reporter.assert_label("New collection", "Koleksi baru")
+        new_collection, _ = reporter.wait("New collection", "Koleksi baru", click=True)
+        check_bounds(new_collection, *display_config(), click=True)
+        reporter.tap("Collection options", "Opsi koleksi")
+        reporter.capture("05a-collections-options", "Back up or restore collections", "Cadangkan atau pulihkan koleksi")
+        reporter.back()
         # Return to the top via force-stop/restart so the personal shortcut
         # can be found regardless of where the collections header was.
         start_moments(reporter)
@@ -434,6 +529,21 @@ def self_test():
     tools = ET.fromstring('<hierarchy><node package="com.limaraya.raya" clickable="true" enabled="true" bounds="[0,0][96,96]" text="Collage, Combine photos"/></hierarchy>')
     assert find_node(tools, ["Collage"], click=True) is not None
     assert find_node(tools, ["Coll"], click=True) is None
+    assert_tool_row_alignment((32,258,312,527), (328,258,608,527))
+    assert_tool_row_alignment((32,258,608,527), (32,533,608,700))
+    try:
+        assert_tool_row_alignment((32,258,312,491), (328,258,608,527))
+        raise AssertionError("uneven tool tile heights should fail")
+    except SmokeError:
+        pass
+    photos = ET.fromstring('<hierarchy>'
+        '<node package="com.limaraya.raya" clickable="true" enabled="true" long-clickable="true" checked="true" bounds="[4,378][212,586]"><node package="com.limaraya.raya" content-desc="Photo-000018.png, selected"/></node>'
+        '<node package="com.limaraya.raya" clickable="true" enabled="true" long-clickable="true" bounds="[216,378][424,586]"><node package="com.limaraya.raya" content-desc="Photo-000099.png"/></node>'
+        '</hierarchy>')
+    pair = adjacent_photo_pair(visible_selectable_photos(photos, 640, 1136, 320))
+    assert [cell[0] for cell in pair] == ["Photo-000018.png", "Photo-000099.png"]
+    assert photo_is_marked(photos, "Photo-000018.png")
+    assert not photo_is_marked(photos, "Photo-000099.png")
     for mode in ("yes", "no", "auto"):
         assert parse_night_mode(f"Night mode: {mode}") == mode
     try:

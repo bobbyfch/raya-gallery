@@ -38,6 +38,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -594,7 +596,7 @@ private fun RayaApp(
     // to the active route and effective app theme, not the device defaults.
     val activeRoute = backStack.lastOrNull()
     val darkChrome = com.limaraya.raya.data.isDarkTheme(prefs.themeMode, isSystemInDarkTheme()) ||
-        (activeRoute == Route.Slideshow && vm.slideshowItems.isNotEmpty())
+        activeRoute == Route.Editor || (activeRoute == Route.Slideshow && vm.slideshowItems.isNotEmpty())
     LaunchedEffect(activity, activeRoute, darkChrome, refreshTick) {
         if (activeRoute != Route.Viewer) {
             val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
@@ -1759,6 +1761,7 @@ private fun RayaApp(
                     Box(
                         Modifier
                             .fillMaxSize()
+                            .background(Color(0xFF111111))
                             .statusBarsPadding(),
                     ) {
                         EditorScreen(vm = vm, smartEditorSuggestions = prefs.settings.smartEditorSuggestions, onBack = { pop() })

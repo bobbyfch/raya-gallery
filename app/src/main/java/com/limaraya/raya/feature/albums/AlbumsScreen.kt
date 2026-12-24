@@ -8,9 +8,8 @@ import com.limaraya.raya.ui.theme.Bloom
 import com.limaraya.raya.ui.components.CenteredGalleryBar
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import com.limaraya.raya.ui.components.ScrollAwayHeader
+import com.limaraya.raya.ui.components.GalleryScrollLayout
+import com.limaraya.raya.ui.components.galleryBottomInset
 import com.limaraya.raya.ui.components.rememberHeaderScrollState
 import com.limaraya.raya.data.t
 
@@ -109,8 +108,6 @@ import com.limaraya.raya.data.adaptiveAlbumColumnLimit
 import com.limaraya.raya.data.adaptiveAlbumColumns
 import com.limaraya.raya.ui.components.AlbumCoverStatusBadge
 import com.limaraya.raya.ui.components.galleryGlassSource
-import com.limaraya.raya.ui.components.galleryGlassTopOverlap
-import com.limaraya.raya.ui.components.galleryGlassTopInset
 import com.limaraya.raya.ui.components.AlbumGridCaption
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
@@ -206,7 +203,6 @@ fun AlbumsScreen(
     }
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
-    val glassInset = galleryGlassTopInset()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Ukuran decode cover album = lebar sel album (bucket 64px).
         val albumWidth = maxWidth.value
@@ -288,10 +284,13 @@ fun AlbumsScreen(
         }
 
         val header = rememberHeaderScrollState()
+        val bottomInset = galleryBottomInset(bottomDockVisible, prefs.settings.largeTouchTargets, prefs.settings.bottomBarLabels)
         val refreshState = rememberPullToRefreshState()
         val coldLoading = prepared == null || (loading && albums.isEmpty() && emptyCreatedFolders.isEmpty())
-        Column(Modifier.fillMaxSize().clipToBounds().nestedScroll(header)) {
-            ScrollAwayHeader(header, forceVisible = coldLoading || (albums.isEmpty() && emptyCreatedFolders.isEmpty())) {
+        GalleryScrollLayout(
+            state = header,
+            forceVisible = coldLoading || (albums.isEmpty() && emptyCreatedFolders.isEmpty()),
+            header = {
                 Box(Modifier.fillMaxWidth()) {
                     CenteredGalleryBar(
                         highContrast = prefs.settings.highContrast,
@@ -313,22 +312,23 @@ fun AlbumsScreen(
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth().galleryGlassTopOverlap().galleryGlassSource()) {
+            },
+            body = { glassInset ->
+            Box(Modifier.fillMaxSize().galleryGlassSource()) {
                 if (coldLoading) {
-                    GalleryLoading(Modifier.fillMaxSize().padding(bottom = if (bottomDockVisible) 104.dp else 8.dp),
+                    GalleryLoading(Modifier.fillMaxSize().padding(top = glassInset, bottom = bottomInset),
                         t("Loading albums", "Memuat album"))
                 } else PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh,
                     modifier = Modifier.fillMaxSize(), state = refreshState,
                     indicator = { PullToRefreshDefaults.Indicator(refreshState, refreshing,
-                        Modifier.align(Alignment.TopCenter)) },
+                        Modifier.align(Alignment.TopCenter).padding(top = glassInset)) },
                 ) {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(albumColumns),
                         state = gridState,
                         userScrollEnabled = dragPoint == null,
                         modifier = Modifier.fillMaxSize().then(albumPinchModifier),
-                        contentPadding = PaddingValues(start = ALBUM_GRID_EDGE_DP.dp, end = ALBUM_GRID_EDGE_DP.dp, top = 6.dp + glassInset, bottom = if (bottomDockVisible) 104.dp else 8.dp),
+                        contentPadding = PaddingValues(start = ALBUM_GRID_EDGE_DP.dp, end = ALBUM_GRID_EDGE_DP.dp, top = 6.dp + glassInset, bottom = bottomInset),
                         horizontalArrangement = Arrangement.spacedBy(ALBUM_GRID_GAP_DP.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -422,7 +422,8 @@ fun AlbumsScreen(
                     }
                 }
             }
-        }
+            },
+        )
     }
     if (creatingDeviceAlbum) CreateDeviceAlbumSheet(
         onDismiss = { creatingDeviceAlbum = false },

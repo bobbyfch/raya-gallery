@@ -40,29 +40,26 @@ class EditorWorkspaceTest {
         assertEquals(520f, workspace.inspectorWidth, .01f)
     }
 
-    @Test fun workspaceAnchorsKeepBothSurfacesAvailable() {
-        val image = editorWorkspace(320f, 520f, 1f, EditorWorkspaceAnchor.Image).controlsHeight(324f)
-        val balanced = editorWorkspace(320f, 520f, 1f).controlsHeight(324f)
-        val tools = editorWorkspace(320f, 520f, 1f, EditorWorkspaceAnchor.Tools).controlsHeight(324f)
-        assertTrue(image < balanced && balanced < tools)
-        assertTrue(520f - 56f - tools >= 72f)
-        val wideImage = editorWorkspace(900f, 620f, 1f, EditorWorkspaceAnchor.Image).inspectorWidth
-        val wideTools = editorWorkspace(900f, 620f, 1f, EditorWorkspaceAnchor.Tools).inspectorWidth
-        assertTrue(wideImage < wideTools)
+    @Test fun tallPortraitAlwaysLeavesMajorityForPhoto() {
+        val workspace = editorWorkspace(393f, 820f, 1f)
+        val cap = workspace.controlsHeight(Float.POSITIVE_INFINITY)
+        assertFalse(workspace.sideBySide)
+        assertTrue(820f - 56f - cap > cap)
+        assertTrue(cap >= 310f)
+        // A short tool can request only its content height; no user-selected
+        // tools-first anchor can override this.
+        assertEquals(176f, workspace.controlsHeight(176f), .01f)
     }
 
-    @Test fun wideInspectorDividerSelectsTheClosestStableAnchor() {
-        val width = 1280f
-        val height = 720f
-        val image = editorWorkspace(width, height, 1f, EditorWorkspaceAnchor.Image).inspectorWidth
-        val tools = editorWorkspace(width, height, 1f, EditorWorkspaceAnchor.Tools).inspectorWidth
-        assertTrue(image < tools)
-        assertEquals(EditorWorkspaceAnchor.Image, editorInspectorAnchor(width, height, 1f, image + 2f))
-        assertEquals(EditorWorkspaceAnchor.Tools, editorInspectorAnchor(width, height, 1f, tools - 2f))
+    @Test fun enlargedTextGetsMoreInspectorRoomWithoutLosingPhoto() {
+        val normal = editorWorkspace(393f, 820f, 1f).controlsHeight(Float.POSITIVE_INFINITY)
+        val large = editorWorkspace(393f, 820f, 2f).controlsHeight(Float.POSITIVE_INFINITY)
+        assertTrue(large > normal)
+        assertTrue(820f - 56f - large >= 200f)
     }
 
     @Test fun veryShortWindowNeverClaimsMoreSpaceThanIsAvailable() {
-        val workspace = editorWorkspace(320f, 156f, 1f, EditorWorkspaceAnchor.Tools)
+        val workspace = editorWorkspace(320f, 156f, 1f)
         val controls = workspace.controlsHeight(324f)
         assertTrue(controls in 0f..100f)
     }

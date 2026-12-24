@@ -23,12 +23,8 @@ import com.limaraya.raya.data.ImportedLutLimit
 import com.limaraya.raya.data.editorInputColorMatrix
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -234,8 +230,6 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
     var tab by rememberSaveable(item.key) { mutableStateOf(EditorTab.Preset) }
     var lightCurves by rememberSaveable(item.key) { mutableStateOf(false) }
     var gradeMode by rememberSaveable(item.key) { mutableStateOf(GradeMode.Balance) }
-    var portraitAnchor by rememberSaveable { mutableStateOf(EditorWorkspaceAnchor.Balanced) }
-    var landscapeAnchor by rememberSaveable { mutableStateOf(EditorWorkspaceAnchor.Balanced) }
     var filmEffects by rememberSaveable(item.key) { mutableStateOf(true) }
     var focus by remember(item.key) { mutableStateOf<EditFocus?>(null) }
     var baseline by remember(item.key) { mutableStateOf<EditorState?>(null) }
@@ -519,27 +513,13 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
     CompositionLocalProvider(LocalEditorHaptics provides editorPrefs.settings.haptics) {
     BoxWithConstraints(Modifier.fillMaxSize().background(EditCanvas).navigationBarsPadding()) {
         val fontScale = LocalDensity.current.fontScale
-        val baseLayout = editorWorkspace(maxWidth.value, maxHeight.value, fontScale)
-        val activeAnchor = if (baseLayout.sideBySide) landscapeAnchor else portraitAnchor
-        val layout = editorWorkspace(maxWidth.value, maxHeight.value, fontScale, activeAnchor)
-        val workspaceWidth = maxWidth.value
-        val workspaceHeight = maxHeight.value
-        val density = LocalDensity.current.density
-        val canResizeInspector = layout.sideBySide && !layout.shortLandscape && workspaceWidth >= 840f && focus == null
-        val minInspector = editorWorkspace(workspaceWidth, workspaceHeight, fontScale, EditorWorkspaceAnchor.Image).inspectorWidth
-        val maxInspector = editorWorkspace(workspaceWidth, workspaceHeight, fontScale, EditorWorkspaceAnchor.Tools).inspectorWidth
-        var dividerOffset by remember(workspaceWidth, workspaceHeight, activeAnchor) { mutableFloatStateOf(0f) }
-        val shownInspector = if (canResizeInspector)
-            (layout.inspectorWidth - dividerOffset).coerceIn(minInspector, maxInspector)
-            else layout.inspectorWidth
+        val layout = editorWorkspace(maxWidth.value, maxHeight.value, fontScale)
+        // The portrait panel is measured to its content, with a cap for longer
+        // tool lists. Don't reserve a fixed fraction of the screen for empty
+        // controls; the preview gets every dp the current tool doesn't need.
         val controlsHeight = layout.controlsHeight(
-            (if (focus != null) 166f else when (tab) {
-                EditorTab.Crop -> 296f
-                EditorTab.Film -> 316f
-                EditorTab.Adjust -> if (lightCurves) 364f else 268f
-                EditorTab.Grade -> 288f
-                EditorTab.Preset -> 264f
-            }) + (fontScale - 1f).coerceAtLeast(0f) * 36f,
+            requested = if (focus != null) 176f + (fontScale - 1f).coerceAtLeast(0f) * 60f
+                else Float.POSITIVE_INFINITY,
         ).dp
         val previewPane: @Composable (Modifier) -> Unit = { pane ->
             Column(pane, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -665,7 +645,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                 if (!layout.sideBySide) HorizontalDivider(color = EditBorder)
                 if (focus == null && !layout.shortLandscape) EditorDock(tab = tab, onSelect = selectTab)
                 Column(
-                    Modifier.fillMaxWidth().weight(1f)
+                    Modifier.fillMaxWidth().weight(1f, fill = layout.sideBySide)
                         .verticalScroll(panelScroll),
                     verticalArrangement = if (focus == null) Arrangement.Top else Arrangement.Center,
                 ) {
@@ -885,21 +865,6 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                 )
                             }
                             RayaDropdownMenuItem(
-                                text = { Text(
-                                    t("Workspace", "Area kerja") + " · " + when (activeAnchor) {
-                                        EditorWorkspaceAnchor.Balanced -> t("Balanced", "Seimbang")
-                                        EditorWorkspaceAnchor.Image -> t("Photo", "Foto")
-                                        EditorWorkspaceAnchor.Tools -> t("Tools", "Alat")
-                                    }
-                                ) },
-                                leadingIcon = { RayaIcon(R.drawable.ic_raya_sliders_horizontal_regular, null) },
-                                onClick = {
-                                    showMore = false
-                                    val next = EditorWorkspaceAnchor.entries[(activeAnchor.ordinal + 1) % EditorWorkspaceAnchor.entries.size]
-                                    if (layout.sideBySide) landscapeAnchor = next else portraitAnchor = next
-                                },
-                            )
-                            RayaDropdownMenuItem(
                                 text = { Text(t("Saved recipes", "Resep tersimpan")) },
                                 leadingIcon = { RayaIcon(R.drawable.ic_raya_notebook_light, null) },
                                 enabled = bitmap != null,
@@ -1024,43 +989,14 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                             EditorDock(tab = tab, iconOnly = true, onSelect = selectTab)
                         }
                     } else previewPane(Modifier.weight(1f).fillMaxHeight())
-                    if (canResizeInspector) {
-                        Box(Modifier.width(48.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                            Box(Modifier.width(1.dp).fillMaxHeight().background(EditBorder))
-                            val drag = rememberDraggableState { delta ->
-                                dividerOffset = (dividerOffset + delta / density).coerceIn(
-                                    layout.inspectorWidth - maxInspector, layout.inspectorWidth - minInspector,
-                                )
-                            }
-                            Box(
-                                Modifier.size(width = 48.dp, height = 72.dp)
-                                    .draggable(
-                                        state = drag, orientation = Orientation.Horizontal,
-                                        onDragStopped = {
-                                            landscapeAnchor = editorInspectorAnchor(workspaceWidth, workspaceHeight, fontScale,
-                                                layout.inspectorWidth - dividerOffset)
-                                            dividerOffset = 0f
-                                        },
-                                    )
-                                    .clickable(role = Role.Button) {
-                                        landscapeAnchor = EditorWorkspaceAnchor.entries[
-                                            (activeAnchor.ordinal + 1) % EditorWorkspaceAnchor.entries.size]
-                                    }
-                                    .semantics { contentDescription = t("Resize editor workspace", "Ubah ukuran area kerja editor") },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Box(Modifier.size(width = 6.dp, height = 30.dp)
-                                    .clip(RoundedCornerShape(6.dp)).background(EditMuted))
-                            }
-                        }
-                    } else Box(Modifier.width(1.dp).fillMaxHeight().background(EditBorder))
-                    toolsPane(Modifier.width(shownInspector.dp).fillMaxHeight())
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(EditBorder))
+                    toolsPane(Modifier.width(layout.inspectorWidth.dp).fillMaxHeight())
                 }
             } else {
                 previewPane(Modifier.weight(1f).fillMaxWidth())
                 toolsPane(
                     Modifier.widthIn(max = 640.dp).fillMaxWidth()
-                        .height(controlsHeight).align(Alignment.CenterHorizontally),
+                        .heightIn(max = controlsHeight).align(Alignment.CenterHorizontally),
                 )
             }
         }
@@ -1238,6 +1174,7 @@ private fun EditorToolIcon(
     selected: Boolean,
     modified: Boolean = false,
     showLabel: Boolean = false,
+    stackLabel: Boolean = false,
     onClick: () -> Unit,
     glyph: @Composable (Color) -> Unit,
 ) {
@@ -1247,19 +1184,34 @@ private fun EditorToolIcon(
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Row(
-            Modifier.heightIn(min = 36.dp).widthIn(min = 38.dp).clip(RoundedCornerShape(10.dp))
-                .background(if (selected) EditBlue.copy(alpha = .16f) else Color.Transparent)
-                .padding(horizontal = if (showLabel) 10.dp else 0.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            glyph(if (selected || modified) EditBlue else EditMuted)
-            if (showLabel) {
-                Spacer(Modifier.width(5.dp))
-                Text(label, style = MaterialTheme.typography.labelMedium,
-                    color = if (selected) EditBlue else EditMuted, maxLines = 1, softWrap = false,
-                    modifier = Modifier.clearAndSetSemantics {})
+        val tint = if (selected || modified) EditBlue else EditMuted
+        val pill = Modifier.heightIn(min = 36.dp).widthIn(min = 38.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (selected) EditBlue.copy(alpha = .16f) else Color.Transparent)
+        val caption: @Composable () -> Unit = {
+            Text(label, style = MaterialTheme.typography.labelMedium,
+                color = if (selected) EditBlue else EditMuted, maxLines = 1, softWrap = false,
+                modifier = Modifier.clearAndSetSemantics {})
+        }
+        if (showLabel && stackLabel) {
+            Column(
+                pill.padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                glyph(tint)
+                Spacer(Modifier.height(3.dp))
+                caption()
+            }
+        } else {
+            Row(
+                pill.padding(horizontal = if (showLabel) 10.dp else 0.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                glyph(tint)
+                if (showLabel) {
+                    Spacer(Modifier.width(5.dp))
+                    caption()
+                }
             }
         }
         if (modified && !selected) Box(
@@ -1272,7 +1224,7 @@ private fun EditorToolIcon(
 @Composable
 private fun ToolUnderline(label: String, selected: Boolean, modified: Boolean = false, onClick: () -> Unit) {
     Column(
-        Modifier.heightIn(min = 48.dp)
+        Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1357,6 +1309,9 @@ private fun EditorPreview(
     Box(
         Modifier
             .aspectRatio(displayAspect.coerceIn(0.01f, 100f))
+            .semantics {
+                contentDescription = t("Photo preview", "Pratinjau foto")
+            }
             .clipToBounds()
             .background(Color.Black)
             .pointerInput(cropMode, sampleEnabled) {
@@ -1740,8 +1695,15 @@ private fun FilmPanel(
         FilmGroup.Stamp -> emptyList()
         FilmGroup.Border -> listOf(FilmControl.BorderWidth)
     }
+    val groupStrip = rememberLazyListState()
+    LaunchedEffect(group) {
+        val index = FilmGroup.entries.indexOf(group)
+        if (groupStrip.layoutInfo.visibleItemsInfo.none { it.index == index && it.offset >= 0 &&
+                it.offset + it.size <= groupStrip.layoutInfo.viewportEndOffset }) groupStrip.scrollToItem(index)
+    }
     LazyRow(
         Modifier.fillMaxWidth().selectableGroup(),
+        state = groupStrip,
         contentPadding = PaddingValues(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -1752,7 +1714,7 @@ private fun FilmPanel(
                 FilmGroup.Finish -> state.glow > 0f || state.halation > 0f
                 FilmGroup.Stamp -> state.timestamp && !state.timestampText.isNullOrBlank()
                 FilmGroup.Border -> state.border > 0f
-            }, onClick = { groupName = value.name }) { tint ->
+            }, showLabel = true, stackLabel = true, onClick = { groupName = value.name }) { tint ->
                 RayaIcon(value.icon, null, Modifier.size(21.dp), tint)
             }
         }
@@ -1769,17 +1731,7 @@ private fun FilmPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items(controls, key = { it.name }) { control ->
-                val icon = when (control) {
-                    FilmControl.GrainSize, FilmControl.BorderWidth -> R.drawable.ic_raya_arrows_left_right_light
-                    FilmControl.GrainRoughness -> R.drawable.ic_raya_grain
-                    FilmControl.Glow -> R.drawable.ic_raya_sparkle_regular
-                    FilmControl.Halation -> R.drawable.ic_raya_sun_regular
-                    FilmControl.LeakColor -> R.drawable.ic_raya_palette_light
-                    else -> R.drawable.ic_raya_sliders_horizontal_regular
-                }
-                EditorToolIcon(control.label(), selected = control == selected, onClick = { controlName = control.name }) { tint ->
-                    RayaIcon(icon, null, Modifier.size(20.dp), tint)
-                }
+                ToolUnderline(control.label(), selected = control == selected) { controlName = control.name }
             }
             if (group == FilmGroup.Leak) item("side") {
                 IconButton(onClick = { onCommit(state.copy(lightLeakSide = if (state.lightLeakSide > 0f) -1f else 1f)) }) {
@@ -1795,7 +1747,7 @@ private fun FilmPanel(
     activeControls.forEach { control ->
         androidx.compose.runtime.key(control) {
             AdjustSlider(
-                label = control.label(),
+                label = if (group == FilmGroup.Finish) control.label() else "${group.label()} · ${control.label()}",
                 value = control.value(state),
                 range = control.range,
                 valueText = { "${(it * 100).roundToInt()}%" },
@@ -1828,11 +1780,11 @@ private fun FilmStampRow(state: EditAdjustments, onCommit: (EditAdjustments) -> 
         FilledTonalButton(
             onClick = { draft = applied.orEmpty(); editing = true },
             modifier = Modifier.weight(1f),
-            colors = ButtonDefaults.filledTonalButtonColors(containerColor = EditPanel, contentColor = EditInk),
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = EditBlue.copy(alpha = .14f), contentColor = EditInk),
         ) {
             RayaIcon(R.drawable.ic_raya_calendar_blank_regular, null, Modifier.size(16.dp), EditBlue)
             Spacer(Modifier.width(8.dp))
-            Text(applied ?: t("Add a date", "Tambahkan tanggal"), maxLines = 1)
+            Text(applied ?: t("Add a date", "Tambahkan tanggal"))
         }
         if (applied != null) IconButton(onClick = { onCommit(state.copy(timestamp = false, timestampText = null)) }) {
             RayaIcon(R.drawable.ic_raya_x_regular, t("Remove date stamp", "Hapus cap tanggal"), tint = EditInk)
@@ -1951,21 +1903,30 @@ private fun AdjustPanel(
             Spacer(Modifier.width(6.dp))
             Text(t("White balance picker", "Pipet keseimbangan putih"), color = EditBlue)
         }
-    } else LazyRow(
-        Modifier.fillMaxWidth().selectableGroup(),
-        contentPadding = PaddingValues(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        if (group == AdjustmentGroup.Color) item("white-balance") {
-            IconButton(onClick = onPickNeutral, modifier = Modifier.size(48.dp)) {
-                RayaIcon(R.drawable.ic_raya_pipette, t("White balance picker", "Pipet keseimbangan putih"),
-                    Modifier.size(20.dp), EditBlue)
-            }
+    } else {
+        val toolStrip = rememberLazyListState()
+        LaunchedEffect(active) {
+            val index = group.tools.indexOf(active) + if (group == AdjustmentGroup.Color) 1 else 0
+            if (toolStrip.layoutInfo.visibleItemsInfo.none { it.index == index && it.offset >= 0 &&
+                    it.offset + it.size <= toolStrip.layoutInfo.viewportEndOffset }) toolStrip.scrollToItem(index)
         }
-        items(group.tools, key = { it.name }) { tool ->
-            EditorToolIcon(tool.label(), tool == active, modified = tool.value(adj) != 0f,
-                onClick = { toolName = tool.name }) { tint ->
-                AdjustmentGlyph(tool, tint)
+        LazyRow(
+            Modifier.fillMaxWidth().selectableGroup(),
+            state = toolStrip,
+            contentPadding = PaddingValues(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (group == AdjustmentGroup.Color) item("white-balance") {
+                IconButton(onClick = onPickNeutral, modifier = Modifier.size(48.dp)) {
+                    RayaIcon(R.drawable.ic_raya_pipette, t("White balance picker", "Pipet keseimbangan putih"),
+                        Modifier.size(20.dp), EditBlue)
+                }
+            }
+            items(group.tools, key = { it.name }) { tool ->
+                EditorToolIcon(tool.label(), tool == active, modified = tool.value(adj) != 0f,
+                    showLabel = true, stackLabel = true, onClick = { toolName = tool.name }) { tint ->
+                    AdjustmentGlyph(tool, tint)
+                }
             }
         }
     }
@@ -2072,7 +2033,7 @@ private fun GradePanel(
                         1 -> AdjustmentTool.Contrast
                         else -> AdjustmentTool.Highlights
                     }
-                    EditorToolIcon(label, index == target, onClick = { targetIndex = index }) { tint ->
+                    EditorToolIcon(label, index == target, showLabel = true, stackLabel = true, onClick = { targetIndex = index }) { tint ->
                         AdjustmentGlyph(icon, tint)
                     }
                 } else ToolUnderline(label, selected = index == target) { targetIndex = index }
@@ -2879,16 +2840,8 @@ private fun CropPanel(
             "h" to t("Horizontal perspective", "Perspektif mendatar"),
             "v" to t("Vertical perspective", "Perspektif tegak")).forEach { (tool, label) ->
             val selected = geometryTool == tool
-            Box(
-                Modifier.size(48.dp).semantics { contentDescription = label }
-                    .selectable(selected, role = Role.Tab, onClick = { geometryTool = tool }),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(width = 42.dp, height = 32.dp).clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) EditBlue.copy(alpha = .15f) else Color.Transparent),
-                    contentAlignment = Alignment.Center) {
-                    CropGeometryGlyph(tool, if (selected) EditBlue else EditInk)
-                }
+            EditorToolIcon(label, selected, onClick = { geometryTool = tool }) { tint ->
+                CropGeometryGlyph(tool, tint)
             }
         }
         Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(24.dp).background(EditBorder))

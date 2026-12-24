@@ -1,6 +1,5 @@
 """Guard the deliberate no-animation defaults on the hot browsing path."""
 from pathlib import Path
-import re
 
 root = Path(__file__).resolve().parents[1] / "app/src/main/java/com/limaraya/raya"
 tools = (root / "feature/tools/ToolsScreen.kt").read_text()
@@ -10,17 +9,22 @@ thumb = (root / "ui/components/Thumb.kt").read_text()
 prefs = (root / "data/Prefs.kt").read_text()
 main = (root / "MainActivity.kt").read_text()
 
-assert "columns = GridCells.Fixed(columns)" in tools
+assert "LazyColumn(" in tools and "toolGridColumns(maxWidth.value, fontScale)" in tools
+assert "Modifier.fillMaxWidth().height(IntrinsicSize.Min)" in tools
+assert "Modifier.weight(1f).fillMaxHeight()" in tools
+assert "repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }" in tools
+assert "minLines =" not in tools
 assert "val fontScale = LocalDensity.current.fontScale" in tools
-assert "toolGridColumns(maxWidth.value, fontScale)" in tools
-assert not re.search(r"items\([^\n]*span\s*=", tools)
-assert all('contentType = "heading"' in line for line in tools.splitlines() if "GridItemSpan(maxLineSpan)" in line)
+assert 'contentType = { "tool-row" }' in tools
+assert 'key = "group:pinned", contentType = "heading"' in tools
 # Personal shortcuts use the same lazy grid, never a full-width last row.
 assert "columns = GridCells.Fixed(columns)" in you
 personal = [line for line in you.splitlines() if 'key = "personal:' in line]
 assert len(personal) == 6 and all("span" not in line for line in personal)
 assert 'key = "personal:quick-review"' in you and 'key = "personal:memories"' in you
 assert 'R.drawable.ic_raya_check_square_light' in you
+assert 'Button(onClick = create, modifier = Modifier.heightIn(min = Bloom.target))' in you
+assert 'collectionOptionsMenu' in you and 'openedUtility = "backup"' in you
 assert ".animateItem(" not in tools and ".animateItem(" not in grid and ".animateItem(" not in you
 # Only the current origin photo may register shared bounds; never every tile.
 assert "SharedTransitionLayout {" in main and grid.count(".sharedBounds(") == 1

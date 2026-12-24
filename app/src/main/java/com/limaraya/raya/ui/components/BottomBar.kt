@@ -43,6 +43,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -127,6 +130,13 @@ private fun compactDockLabelHeight(fontScale: Float): Dp =
 private fun effectiveChromeFontScale(): Float =
     androidx.compose.ui.platform.LocalDensity.current.fontScale *
         (MaterialTheme.typography.labelSmall.fontSize.value / 11f)
+
+/** Actual dock geometry, shared by every Home page. The body remains behind
+ * the dock; only the end of the scrollable list reserves this much space. */
+@Composable
+internal fun galleryBottomInset(visible: Boolean, largeTargets: Boolean, labels: Boolean): Dp =
+    if (!visible) 8.dp else bottomChromeHeight(largeTargets, labels, effectiveChromeFontScale()) +
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 8.dp
 
 /** Satu aksi seleksi: id logika + tampilan + handler permukaan asal. */
 data class SelectionAction(

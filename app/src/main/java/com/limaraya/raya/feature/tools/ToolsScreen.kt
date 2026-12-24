@@ -16,6 +16,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,10 +27,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.key
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -77,8 +81,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.limaraya.raya.ui.components.CenteredGalleryBar
 import com.limaraya.raya.ui.components.galleryGlassSource
-import com.limaraya.raya.ui.components.galleryGlassTopInset
-import com.limaraya.raya.ui.components.galleryGlassTopOverlap
+import com.limaraya.raya.ui.components.galleryBottomInset
+import com.limaraya.raya.ui.components.GalleryScrollLayout
+import com.limaraya.raya.ui.components.rememberHeaderScrollState
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.hapticType
 import com.limaraya.raya.ui.components.pressScale
@@ -173,7 +178,10 @@ fun ToolsScreen(
             ToolEntry.Redact -> showRedact = true
         }
     }
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+    GalleryScrollLayout(
+        state = rememberHeaderScrollState(),
+        forceVisible = true,
+        header = {
         CenteredGalleryBar(
             highContrast = prefs.settings.highContrast,
             start = {
@@ -198,53 +206,56 @@ fun ToolsScreen(
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        BoxWithConstraints(Modifier.widthIn(max = 960.dp).weight(1f).fillMaxWidth()) {
-            val fontScale = LocalDensity.current.fontScale
+        },
+        body = { glassInset ->
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        BoxWithConstraints(Modifier.widthIn(max = 960.dp).fillMaxSize()) {
+            val fontScale = LocalDensity.current.fontScale * prefs.settings.fontScale
             val columns = toolGridColumns(maxWidth.value, fontScale)
-            val cellWidth = (maxWidth.value - 32f - (columns - 1) * 8f) / columns
-            val horizontalTiles = cellWidth >= 210f * fontScale.coerceAtLeast(1f)
-            val narrowTiles = columns > 1 && !horizontalTiles
-            val tileFor: @Composable (ToolEntry) -> Unit = { entry ->
+            val cellWidth = (maxWidth.value - 32f - (columns - 1) * Bloom.step.value) / columns
+            val horizontalTiles = columns == 1 || cellWidth >= 210f * fontScale.coerceAtLeast(1f)
+            val tileFor: @Composable (ToolEntry, Modifier) -> Unit = { entry, modifier ->
                 ToolTile(entry, prefs.settings.haptics, prefs.settings.hapticIntensity,
                     pinned = entry.name in pinned, onManage = { manage = entry },
-                    onClick = { openTool(entry) }, narrowTile = narrowTiles, horizontalTile = horizontalTiles)
+                    onClick = { openTool(entry) }, modifier = modifier, horizontalTile = horizontalTiles)
             }
-            // Every tool occupies exactly one cell, even alone in its group.
-            // A large text or narrow-window fallback uses a single readable column.
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(columns),
-                modifier = Modifier.fillMaxSize().galleryGlassTopOverlap().galleryGlassSource(),
-                contentPadding = PaddingValues(start = 16.dp, top = 10.dp + galleryGlassTopInset(), end = 16.dp, bottom = if (bottomDockVisible) 112.dp else 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+            // Only ten tools: lazy rows measure each card's content at the available
+            // width, then give all cells in that row the tallest cell's height.
+            // This keeps localized labels readable without padding phantom title lines.
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().galleryGlassSource(),
+                contentPadding = PaddingValues(start = Bloom.gutter, top = Bloom.step + glassInset, end = Bloom.gutter, bottom = galleryBottomInset(bottomDockVisible, prefs.settings.largeTouchTargets, prefs.settings.bottomBarLabels)),
                 verticalArrangement = Arrangement.spacedBy(Bloom.step),
             ) {
                 if (pinnedTools.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "group:pinned", contentType = "heading") {
+                    item(key = "group:pinned", contentType = "heading") {
                         ToolGroupHeading(t("Pinned", "Disematkan"))
                     }
-                    items(pinnedTools, key = { it.name }, contentType = { "tool" }) { tileFor(it) }
+                    toolRows(pinnedTools, columns, tileFor)
                 }
                 if (sort == ToolSort.Category) {
                     ToolGroup.entries.forEach { group ->
                         val tools = otherTools.filter { it.group == group }
                         if (tools.isNotEmpty()) {
-                            item(span = { GridItemSpan(maxLineSpan) }, key = "group:${group.name}", contentType = "heading") {
+                            item(key = "group:${group.name}", contentType = "heading") {
                                 ToolGroupHeading(group.label)
                             }
-                            items(tools, key = { it.name }, contentType = { "tool" }) { tileFor(it) }
+                            toolRows(tools, columns, tileFor)
                         }
                     }
                 } else {
                     if (pinnedTools.isNotEmpty() && otherTools.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "group:other", contentType = "heading") {
+                        item(key = "group:other", contentType = "heading") {
                             ToolGroupHeading(t("Other tools", "Alat lain"))
                         }
                     }
-                    items(otherTools, key = { it.name }, contentType = { "tool" }) { tileFor(it) }
+                    toolRows(otherTools, columns, tileFor)
                 }
             }
         }
-    }
+        }
+        },
+    )
 
     manage?.let { entry ->
         // Begin manual ordering from the order users actually see, not the
@@ -321,10 +332,33 @@ internal fun toolGridColumns(widthDp: Float, fontScale: Float): Int {
     } ?: if (expanded && (width - 40f) / 2f >= 134f * scale) 2 else 1
 }
 
+/** Keep ordering and grouping intact; an incomplete row has empty, inert cells. */
+internal fun toolGridRows(entries: List<ToolEntry>, columns: Int): List<List<ToolEntry>> =
+    entries.chunked(columns.coerceAtLeast(1))
+
+private fun LazyListScope.toolRows(
+    entries: List<ToolEntry>,
+    columns: Int,
+    tileFor: @Composable (ToolEntry, Modifier) -> Unit,
+) {
+    items(toolGridRows(entries, columns), key = { row -> "tool-row:" + row.joinToString(",") { it.name } },
+        contentType = { "tool-row" }) { row ->
+        Row(
+            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+        ) {
+            row.forEach { entry ->
+                key(entry) { tileFor(entry, Modifier.weight(1f).fillMaxHeight()) }
+            }
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
 @Composable
 private fun ToolGroupHeading(label: String) {
     Text(
-        label, Modifier.padding(top = Bloom.step).semantics { heading() },
+        label, Modifier.padding(top = Bloom.fine).semantics { heading() },
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -340,14 +374,13 @@ private fun ToolTile(
     onManage: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    narrowTile: Boolean = true,
     horizontalTile: Boolean = false,
 ) {
     val interaction = remember(entry) { MutableInteractionSource() }
     val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(Bloom.panelRadius)
-    val tile = modifier.fillMaxWidth().heightIn(min = if (horizontalTile) 84.dp else 88.dp)
+    val tile = modifier.fillMaxWidth().heightIn(min = if (horizontalTile) 64.dp else 84.dp)
         .pressScale(interaction, pressedScale = 0.985f)
         .clip(shape)
         .background(colors.surfaceContainer)
@@ -365,21 +398,19 @@ private fun ToolTile(
         )
         .padding(Bloom.compactGutter)
     val icon: @Composable () -> Unit = {
-        RayaIcon(toolIcon(entry), null, Modifier.size(26.dp), tint = colors.primary)
+        RayaIcon(toolIcon(entry), null, Modifier.size(Bloom.icon), tint = colors.primary)
     }
     val pin: @Composable () -> Unit = {
         if (pinned) RayaIcon(R.drawable.ic_raya_push_pin_fill, null,
             Modifier.size(15.dp), tint = colors.primary)
     }
     val copy: @Composable () -> Unit = {
-        // Keep all labels scalable; only compact two-up cards reserve a
-        // second title line for adjacent labels. Wide cards do not pad with
-        // invisible lines, so more of the tool grid fits on tablets.
-        Text(entry.title, style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold, color = colors.onSurface,
-            minLines = if (narrowTile) 2 else 1)
-        Text(entry.description, style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(entry.title, style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+            Text(entry.description, style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant)
+        }
     }
     if (horizontalTile) {
         Row(tile, verticalAlignment = Alignment.CenterVertically,
@@ -389,7 +420,7 @@ private fun ToolTile(
             pin()
         }
     } else {
-        Column(tile, verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
+        Column(tile, verticalArrangement = Arrangement.spacedBy(Bloom.fine)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) { icon(); pin() }
             copy()

@@ -107,8 +107,9 @@ import com.limaraya.raya.data.t
 import com.limaraya.raya.data.visibleLibrary
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.galleryGlassSource
-import com.limaraya.raya.ui.components.galleryGlassTopOverlap
-import com.limaraya.raya.ui.components.galleryGlassTopInset
+import com.limaraya.raya.ui.components.galleryBottomInset
+import com.limaraya.raya.ui.components.GalleryScrollLayout
+import com.limaraya.raya.ui.components.rememberHeaderScrollState
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
@@ -205,12 +206,13 @@ fun CollectionsScreen(
     var busy by remember { mutableStateOf(false) }
     var categoryFilter by rememberSaveable { mutableStateOf<CollectionKind?>(null) }
     var categoryMenu by remember { mutableStateOf(false) }
+    var collectionOptionsMenu by remember { mutableStateOf(false) }
     var createMenu by remember { mutableStateOf(false) }
     val collectionKinds = remember(collections) { collections.map { it.kind }.distinct().sortedBy { it.ordinal } }
     val activeCategory = categoryFilter?.takeIf { it in collectionKinds && collectionKinds.size > 1 }
     val rootVisible = openId == null && picker == null && openSmartId == null &&
         smartDraft == null && deleteSmartId == null && openedUtility == null &&
-        !categoryMenu && !createMenu && !naming && !deleting && !removing && !discardDraft && !busy &&
+        !categoryMenu && !collectionOptionsMenu && !createMenu && !naming && !deleting && !removing && !discardDraft && !busy &&
         shareItems == null && packageItems == null && curationItems == null && tagItems == null && fileEditItems == null
     val rootVisibilityCallback by rememberUpdatedState(onRootVisibilityChanged)
     DisposableEffect(rootVisible) {
@@ -300,6 +302,10 @@ fun CollectionsScreen(
                             },
                         )
                     }
+                    GalleryScrollLayout(
+                        state = rememberHeaderScrollState(),
+                        forceVisible = true,
+                        header = {
                     CenteredGalleryBar(
                         highContrast = prefs.settings.highContrast,
                         start = {
@@ -317,10 +323,11 @@ fun CollectionsScreen(
                             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    val glassInset = galleryGlassTopInset()
+                        },
+                        body = { glassInset ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     BoxWithConstraints(
-                        Modifier.weight(1f).align(Alignment.CenterHorizontally)
-                            .widthIn(max = 780.dp).fillMaxWidth().galleryGlassTopOverlap(),
+                        Modifier.widthIn(max = 780.dp).fillMaxSize(),
                     ) {
                         val columns = youGridColumns(
                             contentWidthDp = maxWidth.value - 2 * Bloom.gutter.value,
@@ -331,7 +338,7 @@ fun CollectionsScreen(
                             modifier = Modifier.fillMaxSize().galleryGlassSource(),
                             contentPadding = PaddingValues(
                                 start = Bloom.gutter, end = Bloom.gutter, top = Bloom.step + glassInset,
-                                bottom = if (bottomDockVisible) 104.dp else Bloom.gutter,
+                                bottom = galleryBottomInset(bottomDockVisible, prefs.settings.largeTouchTargets, prefs.settings.bottomBarLabels),
                             ),
                             verticalArrangement = Arrangement.spacedBy(Bloom.step),
                             horizontalArrangement = Arrangement.spacedBy(Bloom.step),
@@ -384,8 +391,23 @@ fun CollectionsScreen(
                                             }
                                         }
                                     }
-                                    IconButton(onClick = { openedUtility = "backup" }, enabled = libraryReady) {
-                                        RayaIcon(R.drawable.ic_archive, t("Back up or restore collections", "Cadangkan atau pulihkan koleksi"))
+                                    // Archive is a distinct media destination above, not a backup action.
+                                    // Keep collection backup/restore available even before the first collection.
+                                    Box {
+                                        IconButton(onClick = { collectionOptionsMenu = true }) {
+                                            RayaIcon(R.drawable.ic_raya_dots_three_vertical_light,
+                                                t("Collection options", "Opsi koleksi"))
+                                        }
+                                        RayaDropdownMenu(expanded = collectionOptionsMenu, onDismissRequest = { collectionOptionsMenu = false }) {
+                                            RayaDropdownMenuItem(
+                                                text = { Text(t("Back up or restore collections", "Cadangkan atau pulihkan koleksi")) },
+                                                enabled = libraryReady && !reviewingScope,
+                                                onClick = {
+                                                    collectionOptionsMenu = false
+                                                    openedUtility = "backup"
+                                                },
+                                            )
+                                        }
                                     }
                                     if (!noCollections) createControl(false)
                                 }
@@ -409,16 +431,16 @@ fun CollectionsScreen(
                                         Text(
                                             if (prefs.settings.showSmartAlbums && smartAlbums.isNotEmpty())
                                                 t("No regular collections yet", "Belum ada koleksi biasa")
-                                            else t("Keep related moments together", "Simpan momen terkait"),
+                                            else t("No collections yet", "Belum ada koleksi"),
                                             style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                         Text(
-                                            t("Choose photos and folders without moving the original files.",
-                                                "Pilih foto dan folder tanpa memindahkan file asli."),
+                                            t("Gather photos and albums without moving the originals.",
+                                                "Satukan foto dan album tanpa memindahkan file asli."),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
+                                        Spacer(Modifier.size(Bloom.fine))
                                         createControl(true)
                                     }
                                 }
@@ -452,6 +474,9 @@ fun CollectionsScreen(
                             }
                         }
                     }
+                    }
+                        },
+                    )
                 }
                 open == null -> {
                     CollectionHeader(t("Collections", "Koleksi"), onBack = ::goBack)
@@ -1085,13 +1110,14 @@ private fun CollectionCreateAction(
     val create = { if (allowAutomatic) expanded = true else onRegular() }
     Box {
         if (showLabel) {
-            TextButton(onClick = create) {
-                RayaIcon(R.drawable.ic_raya_plus_light, null, Modifier.size(Bloom.smallIcon))
-                Spacer(Modifier.width(Bloom.fine))
+            Button(onClick = create, modifier = Modifier.heightIn(min = Bloom.target)) {
+                RayaIcon(R.drawable.ic_raya_plus_light, null, Modifier.size(Bloom.smallIcon),
+                    tint = MaterialTheme.colorScheme.onPrimary)
+                Spacer(Modifier.width(Bloom.step))
                 Text(t("New collection", "Koleksi baru"))
             }
         } else {
-            IconButton(onClick = create) {
+            FilledTonalIconButton(onClick = create) {
                 RayaIcon(R.drawable.ic_raya_plus_light, t("New collection", "Koleksi baru"))
             }
         }

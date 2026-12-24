@@ -25,10 +25,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -56,9 +54,6 @@ private class GlassHostState(val material: GalleryGlassMaterial) {
 }
 
 private val LocalGalleryGlass = staticCompositionLocalOf<GlassHostState?> { null }
-// Geometry must not change when glass falls back during thermal/energy change.
-private val LocalGalleryGlassLayout = staticCompositionLocalOf { false }
-private val TopUnderlay = 12.dp
 private val ChromeShape = RoundedCornerShape(0.dp)
 
 @Composable
@@ -157,7 +152,6 @@ internal fun GalleryGlassHost(
     // scroll reset when a preference, focus, power or thermal state changes.
     CompositionLocalProvider(
         LocalGalleryGlass provides host,
-        LocalGalleryGlassLayout provides true,
         content = content,
     )
 }
@@ -175,39 +169,6 @@ internal fun Modifier.galleryGlassSource(): Modifier {
     }
     return this.layerBackdrop(backdrop)
 }
-
-/**
- * Allow a small portion of the header to genuinely overlay the scrolling body.
- * Apply galleryGlassTopInset() in its lazy content padding, not outside the
- * scrolling viewport; the resting position remains unchanged.
- *
- * The underlay is always the same for hosted Home, including Solid mode. A
- * power/thermal fallback only stops recording/render effects, not reflow.
- */
-@Composable
-internal fun Modifier.galleryGlassTopOverlap(): Modifier {
-    if (!LocalGalleryGlassLayout.current) return this
-    return this.layout { measurable, constraints ->
-        if (!constraints.hasBoundedHeight || constraints.maxHeight <= 0) {
-            val placeable = measurable.measure(constraints)
-            layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
-        } else {
-            val overlap = TopUnderlay.roundToPx()
-            val placeable = measurable.measure(
-                constraints.copy(
-                    minHeight = constraints.minHeight + overlap,
-                    maxHeight = constraints.maxHeight + overlap,
-                ),
-            )
-            layout(placeable.width, placeable.height - overlap) {
-                placeable.placeRelative(0, -overlap)
-            }
-        }
-    }
-}
-
-@Composable
-internal fun galleryGlassTopInset(): Dp = if (LocalGalleryGlassLayout.current) TopUnderlay else 0.dp
 
 /** One restrained effect per navigation surface, not per cell/control. */
 @Composable
@@ -250,7 +211,7 @@ internal fun Modifier.renderGalleryGlass(top: Boolean, highContrast: Boolean): M
             onDrawSurface = {
                 // Preserve legible labels atop saturated real thumbnails.
                 // Bottom chrome is frosted more heavily than the top.
-                drawRect(palette.surface.copy(alpha = if (top) .73f else .82f))
+                drawRect(palette.surface.copy(alpha = if (top) .66f else .74f))
             },
             onDrawFront = { drawBoundary(top, false, palette.onSurface) },
         )

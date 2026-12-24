@@ -8,45 +8,71 @@ import org.junit.Test
 class HeaderScrollStateTest {
     private fun measured() = HeaderScrollState().also { it.setMeasuredHeight(120) }
 
-    @Test fun consumesOnlyTheMovedHeaderPixelsAndReversesContinuously() {
+    private fun drag(header: HeaderScrollState, consumed: Float, available: Float = 0f) {
+        val source = NestedScrollSource.UserInput
+        assertEquals(Offset.Zero, header.onPreScroll(Offset(0f, consumed + available), source))
+        assertEquals(Offset.Zero, header.onPostScroll(Offset(0f, consumed), Offset(0f, available), source))
+    }
+
+    @Test fun gridMovesFreelyAndHeaderTracksActualConsumedDistance() {
         val header = measured()
-        assertEquals(Offset(0f, -24f), header.onPreScroll(Offset(0f, -24f), NestedScrollSource.UserInput))
+        drag(header, -24f)
         assertEquals(24f, header.collapsedPx, .001f)
-        assertEquals(Offset(0f, -96f), header.onPreScroll(Offset(0f, -150f), NestedScrollSource.UserInput))
+        drag(header, -150f)
         assertEquals(120f, header.collapsedPx, .001f)
-        assertEquals(Offset(0f, 15f), header.onPreScroll(Offset(0f, 15f), NestedScrollSource.UserInput))
+        drag(header, 15f)
         assertEquals(105f, header.collapsedPx, .001f)
-        assertEquals(Offset(0f, 105f), header.onPreScroll(Offset(0f, 200f), NestedScrollSource.UserInput))
+        // Reverse even slightly: settle fully visible instead of snapping closed.
+        assertEquals(0f, header.settleTarget(), .001f)
+        drag(header, 200f)
         assertEquals(0f, header.collapsedPx, .001f)
     }
 
     @Test fun horizontalAndUnrelatedProgrammaticScrollDontMoveHeader() {
         val header = measured()
         assertEquals(Offset.Zero, header.onPreScroll(Offset(40f,-3f), NestedScrollSource.UserInput))
-        assertEquals(Offset.Zero, header.onPreScroll(Offset(0f,-50f), NestedScrollSource.SideEffect))
+        assertEquals(Offset.Zero, header.onPostScroll(Offset(40f,-3f), Offset.Zero, NestedScrollSource.UserInput))
+        assertEquals(Offset.Zero, header.onPostScroll(Offset(0f,-50f), Offset.Zero, NestedScrollSource.SideEffect))
         assertEquals(0f, header.collapsedPx, .001f)
+    }
+
+    @Test fun noContentMovementAtBottomDoesNotHideChrome() {
+        val header = measured()
+        drag(header, 0f, -100f)
+        assertEquals(0f, header.collapsedPx, .001f)
+    }
+
+    @Test fun pullAtStartCanRevealChrome() {
+        val header = measured()
+        drag(header, -150f)
+        drag(header, 0f, 20f)
+        assertEquals(100f, header.collapsedPx, .001f)
+        assertEquals(0f, header.settleTarget(), .001f)
     }
 
     @Test fun explicitJumpToTopRestoresHeaderAndIgnoresOldFling() {
         val header = measured()
-        header.onPreScroll(Offset(0f,-150f), NestedScrollSource.UserInput)
+        drag(header, -150f)
         assertEquals(120f, header.collapsedPx, .001f)
         header.reveal()
         assertEquals(0f, header.collapsedPx, .001f)
-        assertEquals(Offset.Zero, header.onPreScroll(Offset(0f,-30f), NestedScrollSource.SideEffect))
-        assertEquals(Offset(0f,-30f), header.onPreScroll(Offset(0f,-30f), NestedScrollSource.UserInput))
+        assertEquals(Offset.Zero, header.onPostScroll(Offset(0f,-30f), Offset.Zero, NestedScrollSource.SideEffect))
+        assertEquals(0f, header.collapsedPx, .001f)
+        drag(header, -30f)
+        assertEquals(30f, header.collapsedPx, .001f)
     }
 
     @Test fun partialHeaderSettlesAndPreservesFractionOnResize() {
         val header = measured()
-        header.onPreScroll(Offset(0f,-30f), NestedScrollSource.UserInput)
+        drag(header, -30f)
         assertEquals(0f, header.settleTarget(), .001f)
-        header.onPreScroll(Offset(0f,-35f), NestedScrollSource.UserInput)
+        drag(header, -35f)
         assertEquals(120f, header.settleTarget(), .001f)
         header.setMeasuredHeight(240)
         assertEquals(130f, header.collapsedPx, .001f)
         header.configure(forceVisible = true, durationMillis = 0)
         assertEquals(0f, header.collapsedPx, .001f)
-        assertEquals(Offset.Zero, header.onPreScroll(Offset(0f,-100f), NestedScrollSource.UserInput))
+        drag(header, -100f)
+        assertEquals(0f, header.collapsedPx, .001f)
     }
 }

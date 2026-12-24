@@ -4,8 +4,11 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -33,10 +36,9 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Native-style enter-always: the header owns only the vertical distance that
- * actually changes its measured height. Remaining pixels go to the grid.
- * Layout reads the offset in measure, so a drag never toggles an entire toolbar
- * in/out of composition or reserves a stale spacer.
+ * Enter-always overlay: observe the grid's actual movement, never consume it.
+ * Header placement is independent of the lazy viewport and content padding.
+ * This keeps media under the complete glass surface without scroll jumps.
  */
 internal class HeaderScrollState : NestedScrollConnection {
     private var heightPx = 0f
@@ -44,6 +46,7 @@ internal class HeaderScrollState : NestedScrollConnection {
     private var gesture = false
     private var epoch = 0L
     private var snapMillis = 120
+    private var lastUserDelta = 0f
     var collapsedPx by mutableFloatStateOf(0f)
         private set
 
@@ -53,6 +56,7 @@ internal class HeaderScrollState : NestedScrollConnection {
             forced = forceVisible
             epoch++
             gesture = false
+            lastUserDelta = 0f
             if (forced) collapsedPx = 0f
         }
     }
@@ -67,25 +71,44 @@ internal class HeaderScrollState : NestedScrollConnection {
         }
     }
 
+    private fun vertical(offset: Offset): Boolean =
+        offset.y.isFinite() && offset.x.isFinite() && offset.y != 0f && abs(offset.y) >= abs(offset.x)
+
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (forced || !available.y.isFinite() || !available.x.isFinite() || available.y == 0f || abs(available.y) < abs(available.x)) return Offset.Zero
-        if (source == NestedScrollSource.UserInput) {
+        if (!forced && vertical(available) && source == NestedScrollSource.UserInput) {
+            if (!gesture) lastUserDelta = 0f
             gesture = true
-            epoch++ // invalidate an interrupted settling animation
-        } else if (!gesture) return Offset.Zero
-        val before = collapsedPx
-        collapsedPx = (before - available.y).coerceIn(0f, heightPx)
-        return Offset(0f, before - collapsedPx)
+            epoch++ // a new drag invalidates a settling animation
+        }
+        return Offset.Zero
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (forced || !gesture) return Offset.Zero
+        val movement = when {
+            vertical(consumed) -> consumed.y
+            // At the very top a downward pull can reveal a hidden header.
+            source == NestedScrollSource.UserInput && vertical(available) && available.y > 0f -> available.y
+            else -> return Offset.Zero
+        }
+        if (source == NestedScrollSource.UserInput) lastUserDelta = movement
+        collapsedPx = (collapsedPx - movement).coerceIn(0f, heightPx)
+        return Offset.Zero
     }
 
     /** Explicit return to the top invalidates an interrupted settle animation. */
     fun reveal() {
         epoch++
         gesture = false
+        lastUserDelta = 0f
         collapsedPx = 0f
     }
 
-    internal fun settleTarget(): Float = if (collapsedPx >= heightPx * .5f) heightPx else 0f
+    internal fun settleTarget(): Float = when {
+        lastUserDelta > 0f -> 0f // a short reverse drag reveals the whole bar
+        collapsedPx >= heightPx * .5f -> heightPx
+        else -> 0f
+    }
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
         if (!gesture || forced) return Velocity.Zero
@@ -105,12 +128,19 @@ internal class HeaderScrollState : NestedScrollConnection {
 @Composable
 internal fun rememberHeaderScrollState(): HeaderScrollState = remember { HeaderScrollState() }
 
+/**
+ * Measure both siblings once at the same size. The body uses the expanded
+ * header height as leading content padding, so its first row starts below the
+ * bar; scrolling takes that padding away naturally. Only placement observes
+ * collapsedPx: no per-frame viewport resize, remount or change to lazy padding.
+ */
 @Composable
-internal fun ScrollAwayHeader(
+internal fun GalleryScrollLayout(
     state: HeaderScrollState,
     forceVisible: Boolean = false,
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
+    header: @Composable () -> Unit,
+    body: @Composable (Dp) -> Unit,
 ) {
     val motion = LocalMotionMode.current
     SideEffect {
@@ -120,14 +150,21 @@ internal fun ScrollAwayHeader(
             MotionMode.Penuh -> 120
         })
     }
-    Layout(
-        content = { Box(Modifier.fillMaxWidth().onSizeChanged { state.setMeasuredHeight(it.height) }) { content() } },
-        modifier = modifier.zIndex(1f).clipToBounds(),
-    ) { measurables, constraints ->
-        val child = measurables.single().measure(constraints.copy(minHeight = 0))
-        val offset = if (forceVisible) 0 else state.collapsedPx.roundToInt().coerceIn(0, child.height)
-        layout(child.width, child.height - offset) {
-            child.placeRelative(0, -offset)
+    SubcomposeLayout(modifier.fillMaxSize().clipToBounds().nestedScroll(state)) { constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val headerPlaceable = subcompose("header") {
+            Box(Modifier.fillMaxWidth()) { header() }
+        }.single().measure(constraints.copy(minHeight = 0))
+        state.setMeasuredHeight(headerPlaceable.height)
+        val inset = headerPlaceable.height.toDp()
+        val bodyPlaceable = subcompose("body") {
+            Box(Modifier.fillMaxSize()) { body(inset) }
+        }.single().measure(Constraints.fixed(width, height))
+        layout(width, height) {
+            bodyPlaceable.placeRelative(0, 0)
+            val offset = if (forceVisible) 0 else state.collapsedPx.roundToInt().coerceIn(0, headerPlaceable.height)
+            headerPlaceable.placeRelative(0, -offset, zIndex = 1f)
         }
     }
 }

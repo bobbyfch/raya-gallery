@@ -27,6 +27,11 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- 👆 Tahan lalu geser untuk menandai deretan foto tanpa mengetuk satu per satu.
+- 🫧 Foto dapat bergulir di belakang seluruh bilah atas dan bawah. Geser balik sedikit untuk memunculkan bilah atas Momen dan Album.
+- 🎨 Foto di editor mendapat ruang lebih luas; ikon efek punya nama, pengaturan area kerja tak diperlukan.
+- 📁 Kartu Alat lebih ringkas dan sejajar; tombol Koleksi baru dan opsi cadangan lebih jelas.
+
 - 🫧 Pilih tampilan bilah navigasi: Otomatis, Liquid Glass, atau Solid.
 - 🎨 Editor lebih lega di HP kecil, landscape dan tablet, dengan kontrol warna yang lebih mudah dijangkau dan tombol simpan terlihat.
 - 📷 Detail foto lebih ringkas: info berkas, tag, cerita, dan audio tanpa formulir panjang.

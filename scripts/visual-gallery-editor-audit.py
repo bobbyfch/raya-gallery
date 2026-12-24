@@ -69,6 +69,56 @@ def assert_action(reporter, *labels):
     node, _ = reporter.wait(*labels, click=True, seconds=10)
     return smoke.check_bounds(node, *smoke.display_config(), click=True)
 
+
+def assert_editor_preview(reporter):
+    """The synthetic media are square; don't silently stretch or shrink the
+    preview to make room for an empty inspector. Measure the real semantics
+    rectangle rather than estimating from physical device dimensions."""
+    node, _ = reporter.wait("Photo preview", "Pratinjau foto", seconds=15)
+    w, h, density = smoke.display_config()
+    x1, y1, x2, y2 = smoke.check_bounds(node, w, h, density)
+    width_dp, height_dp = (x2 - x1) * 160 / density, (y2 - y1) * 160 / density
+    if abs(width_dp - height_dp) > 2:
+        raise SmokeError(f"Square fixture preview distorted: {width_dp:.1f}×{height_dp:.1f}dp")
+    if min(width_dp, height_dp) < 72:
+        raise SmokeError(f"Preview starved: {width_dp:.1f}×{height_dp:.1f}dp")
+    if w < h and h * 160 / density >= 750 and w * 160 / density >= 380:
+        if height_dp < min(w * 160 / density - 12, 300):
+            raise SmokeError(f"Tall phone preview unnecessarily small: {height_dp:.1f}dp")
+    return {"bounds": [x1, y1, x2, y2], "size_dp": [width_dp, height_dp]}
+
+
+def assert_grain_slider_reachable(reporter):
+    # Large-font/short-landscape panels intentionally scroll. Verify the actual
+    # precise-value control can be reached without dragging across the photo.
+    labels = ("Set Grain · Amount precisely · 0%", "Atur Grain · Intensitas dengan presisi · 0%")
+    reporter.reveal_in_form(*labels)
+    for _ in range(4):
+        root = reporter.dump()
+        detail = smoke.find_node(root, ("Detail",), click=True)
+        if detail is not None:
+            try:
+                smoke.check_bounds(detail, *smoke.display_config(), click=True)
+                return
+            except SmokeError:
+                pass
+        x1, y1, x2, y2 = smoke.form_scroll_bounds(root, *smoke.display_config())
+        x = (x1 + x2) // 2
+        travel = y2 - y1
+        adb("shell", "input", "swipe", str(x), str(y1 + travel//5), str(x), str(y1 + travel*4//5), "350")
+        time.sleep(.4)
+    raise SmokeError("Unable to restore editor panel to its top")
+
+
+def assert_workspace_removed(reporter):
+    tap(reporter, "More", "Lainnya")
+    tree = reporter.dump()
+    for node in tree.iter("node"):
+        if any(label.startswith(("Workspace ·", "Area kerja ·", "Resize editor workspace",
+                                 "Ubah ukuran area kerja editor")) for label in smoke.exact_labels(node)):
+            raise SmokeError("Redundant workspace choice still present")
+    reporter.back()
+
 def write_issue(reporter, name, error):
     if reporter.last_xml:
         (reporter.out / f"{name}-failure.xml").write_bytes(reporter.last_xml)
@@ -114,6 +164,21 @@ def editor(reporter, full):
     reporter.capture("08-hsl", "Red", "Merah")
     tap_editor_tab(reporter, "Effects", "Efek")
     reporter.capture("09-effects", "Effects", "Efek")
+    preview = assert_editor_preview(reporter)
+    reporter.assert_label("Grain")
+    assert_grain_slider_reachable(reporter)
+    # On a tall phone, the exact reported regression is actionable without
+    # vertical scrolling: named grain controls and (non-starved) live preview.
+    w, h, density = smoke.display_config()
+    if w < h and h * 160 / density >= 750 and w * 160 / density >= 380:
+        reporter.assert_label("Grain · Amount", "Grain · Intensitas")
+        tap(reporter, "Size", "Ukuran")
+        reporter.assert_label("Grain · Size", "Grain · Ukuran")
+        reporter.capture("09b-grain-size", "Grain · Size", "Grain · Ukuran")
+        assert_editor_preview(reporter)
+    (reporter.out / "editor-preview.json").write_text(json.dumps(preview, indent=2))
+    if full:
+        assert_workspace_removed(reporter)
     tap(reporter, "Detail")
     reporter.capture("10-detail", "Sharpness", "Tajam")
     tap_editor_tab(reporter, "Crop", "Potong")

@@ -322,11 +322,15 @@ fun MediaGrid(
         }
     }
     val hold = remember { GridHold() }
-    val stableOnHold: (MediaItem, Boolean) -> Unit = remember(presentedGeneration) {
-        { item, wasSelecting ->
-            if (presentedGeneration.matchesPresentation(currentReadyGeneration)) {
-                hold.note(item.key, !wasSelecting)
-                if (!wasSelecting) currentOnStartSelection(item)
+    val stableOnHold: (MediaItem, Int, Boolean) -> Unit = remember(presentedGeneration) {
+        { item, flatIndex, wasSelecting ->
+            if (presentedGeneration.matchesPresentation(currentReadyGeneration) &&
+                items.getOrNull(flatIndex)?.key == item.key) {
+                // The child that actually won the long press supplies the anchor.
+                // Do not re-hit-test its old down coordinate: padding, header
+                // motion and selection chrome can all change grid geometry.
+                if (hold.note(flatIndex, !wasSelecting) != GridHoldResult.Blocked &&
+                    !wasSelecting) currentOnStartSelection(item)
             }
         }
     }
@@ -368,13 +372,20 @@ fun MediaGrid(
         }
     }
 
+    val leftContentPaddingPx = with(density) {
+        contentPadding.calculateLeftPadding(layoutDirection).roundToPx()
+    }
     val hitCell: (Offset) -> GridEntry.Cell? = hit@{ offset ->
         if (!readyGeneration.matchesPresentation(currentReadyGeneration)) return@hit null
         val layout = gridState.layoutInfo
-        val y = offset.y + layout.viewportStartOffset
         layout.visibleItemsInfo.firstOrNull { info ->
-            offset.x >= info.offset.x && offset.x < info.offset.x + info.size.width &&
-                y >= info.offset.y && y < info.offset.y + info.size.height
+            gridCellContainsTouch(
+                x = offset.x, y = offset.y,
+                leftPaddingPx = leftContentPaddingPx,
+                viewportStartOffset = layout.viewportStartOffset,
+                itemX = info.offset.x, itemY = info.offset.y,
+                itemWidth = info.size.width, itemHeight = info.size.height,
+            )
         }?.let { info ->
             // The layout can still report the previous frame's indices after rows update.
             (entries.getOrNull(info.index) as? GridEntry.Cell)?.takeIf { it.item.key == info.key }
@@ -383,7 +394,8 @@ fun MediaGrid(
     var edgeDrag by remember { mutableStateOf<GridEdgeDrag?>(null) }
     val currentHitCell by rememberUpdatedState(hitCell)
     val currentDragSelect by rememberUpdatedState(onDragSelect)
-    LaunchedEffect(gridState, readyGeneration, edgeDrag?.anchor, edgeDrag?.velocityPxPerSecond?.let { it > 0f }) {
+    LaunchedEffect(gridState, readyGeneration, edgeDrag?.contact, edgeDrag?.anchor,
+        edgeDrag?.velocityPxPerSecond?.let { it > 0f }) {
         if (readyGeneration == null || edgeDrag?.epoch !== readyGeneration) return@LaunchedEffect
         var previousFrame = withFrameNanos { it }
         while (true) {
@@ -391,7 +403,8 @@ fun MediaGrid(
             val elapsed = ((frame - previousFrame) / 1_000_000_000f).coerceIn(0f, .05f)
             previousFrame = frame
             val drag = edgeDrag ?: break
-            if (!drag.epoch.matchesPresentation(currentReadyGeneration)) break
+            if (!drag.epoch.matchesPresentation(currentReadyGeneration) ||
+                hold.contact !== drag.contact || hold.anchor != drag.anchor) break
             // Integrate elapsed time rather than pixels per frame (120Hz would
             // otherwise select twice as fast as 60Hz). Back off at content bounds.
             if (gridState.scrollBy(drag.velocityPxPerSecond * elapsed) == 0f) {
@@ -399,11 +412,16 @@ fun MediaGrid(
                 previousFrame = withFrameNanos { it }
                 continue
             }
-            if (!drag.epoch.matchesPresentation(currentReadyGeneration)) break
-            val target = currentHitCell(drag.position)?.flatIndex ?: continue
+            // scrollBy suspends; a lift/cancel during it must not select one
+            // more photo, nor should the next contact inherit this range.
+            val liveDrag = edgeDrag ?: break
+            if (!liveDrag.epoch.matchesPresentation(currentReadyGeneration) ||
+                hold.anchor != drag.anchor || liveDrag.anchor != drag.anchor ||
+                hold.contact !== drag.contact || liveDrag.contact !== drag.contact) break
+            val target = currentHitCell(liveDrag.position)?.flatIndex ?: continue
             if (target != hold.lastTarget) {
                 hold.lastTarget = target
-                currentDragSelect(drag.anchor, target, false, drag.forceAdd)
+                currentDragSelect(liveDrag.anchor, target, false, liveDrag.forceAdd)
             }
         }
     }
@@ -424,7 +442,6 @@ fun MediaGrid(
             }
         },
         flatIndexAt = { hitCell(it)?.flatIndex },
-        keyAt = { hitCell(it)?.item?.key },
         hold = hold,
         gestureEpoch = readyGeneration,
         onDragEdge = { edgeDrag = it },
@@ -501,6 +518,7 @@ fun MediaGrid(
                     is GridEntry.Cell -> GridCell(
                         modifier = Modifier,
                         item = entry.item,
+                        flatIndex = entry.flatIndex,
                         stackCount = stackCounts[entry.item.key] ?: 1,
                         isSelected = entry.item.key in selected,
                         isFavorite = entry.item.key in favorites,
@@ -579,6 +597,7 @@ private val powerSaveBadgeScans = Semaphore(1)
 private fun GridCell(
     modifier: Modifier,
     item: MediaItem,
+    flatIndex: Int,
     stackCount: Int,
     isSelected: Boolean,
     isFavorite: Boolean,
@@ -595,7 +614,7 @@ private fun GridCell(
     gridState: LazyGridState,
     onOpen: (MediaItem) -> Unit,
     onToggleSelect: (MediaItem) -> Unit,
-    onStartSelection: (MediaItem, Boolean) -> Unit,
+    onStartSelection: (MediaItem, Int, Boolean) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     Box(
@@ -632,7 +651,7 @@ private fun GridCell(
                     if (settings.haptics) {
                         haptics.performHapticFeedback(hapticType(settings.hapticIntensity, longPress = true))
                     }
-                    onStartSelection(item, selectionMode)
+                    onStartSelection(item, flatIndex, selectionMode)
                 },
             ),
     ) {
@@ -764,30 +783,9 @@ private fun GridCell(
     }
 }
 
-internal class GridHold {
-    var lastTarget: Int? = null
-    private var downKey: String? = null
-    var key: String? = null
-        private set
-    var forceAdd = false
-        private set
-
-    fun begin(itemKey: String?) {
-        downKey = itemKey
-        lastTarget = null
-        key = null
-        forceAdd = false
-    }
-
-    fun note(itemKey: String, add: Boolean) {
-        if (itemKey != downKey) return
-        key = itemKey
-        forceAdd = add
-    }
-}
-
 internal data class GridEdgeDrag(
-    val anchor: Int, val position: Offset, val velocityPxPerSecond: Float, val forceAdd: Boolean, val epoch: Any?,
+    val anchor: Int, val position: Offset, val velocityPxPerSecond: Float, val forceAdd: Boolean,
+    val epoch: Any?, val contact: Any,
 )
 
 @Composable
@@ -800,7 +798,6 @@ internal fun rememberGridGestureModifier(
     onPinchStep: () -> Unit,
     onDragSelect: ((Int, Int, Boolean, Boolean) -> Unit)?,
     flatIndexAt: ((Offset) -> Int?)?,
-    keyAt: ((Offset) -> String?)? = null,
     hold: GridHold? = null,
     gestureEpoch: Any? = null,
     onDragEdge: ((GridEdgeDrag?) -> Unit)? = null,
@@ -810,15 +807,12 @@ internal fun rememberGridGestureModifier(
     val currentOnPinchStep by rememberUpdatedState(onPinchStep)
     val currentOnDragSelect by rememberUpdatedState(onDragSelect)
     val currentFlatIndexAt by rememberUpdatedState(flatIndexAt)
-    val currentKeyAt by rememberUpdatedState(keyAt)
     val currentOnDragEdge by rememberUpdatedState(onDragEdge)
     return Modifier.pointerInput(hold, gestureEpoch) {
         try {
             awaitPointerEventScope {
                 var downId: PointerId? = null
-                var start = Offset.Zero
-                var anchor: Int? = null
-                var startingKey: String? = null
+                var movement = Offset.Zero
                 var dragging = false
                 var pinchDistance: Float? = null
                 var pinchColumns = currentColumns
@@ -840,7 +834,10 @@ internal fun rememberGridGestureModifier(
                             dragging = false
                             pinchFirst = first
                             pinchSecond = second
-                            pinchValid = pressed.size == 2
+                            // A second finger cancels a marking stroke; it
+                            // cannot convert marking to a column pinch.
+                            pinchValid = pressed.size == 2 && hold?.anchor == null
+                            hold?.reject()
                             pinchColumns = currentColumns
                             pinchLastSent = currentColumns
                         } else if (pressed.size != 2 || !samePinchPair(pinchFirst, pinchSecond, first, second)) {
@@ -869,14 +866,12 @@ internal fun rememberGridGestureModifier(
                         if (dragging || pinchUntilAllUp) event.changes.forEach { it.consume() }
                         currentOnDragEdge?.invoke(null)
                         downId = null
-                        anchor = null
-                        startingKey = null
                         dragging = false
                         pinchDistance = null
                         pinchUntilAllUp = false
                         pinchValid = true
                         scrollWon = false
-                        hold?.begin(null)
+                        hold?.end()
                         continue
                     }
                     val change = pressed.single()
@@ -890,30 +885,38 @@ internal fun rememberGridGestureModifier(
                     if (downId != change.id) {
                         if (change.previousPressed) continue
                         downId = change.id
-                        start = change.position
-                        anchor = currentFlatIndexAt?.invoke(start)
-                        startingKey = currentKeyAt?.invoke(start)
+                        movement = Offset.Zero
                         dragging = false
                         scrollWon = false
-                        hold?.begin(startingKey)
+                        hold?.begin()
                         continue
                     }
-                    val from = anchor ?: continue
-                    val armed = hold != null && hold.key != null && hold.key == startingKey
-                    val movedBeyondSlop = (change.position - start).getDistance() > viewConfiguration.touchSlop
+                    val activeHold = hold ?: continue
+                    val from = activeHold.anchor
+                    // previousPosition is remapped into current local coordinates.
+                    // Accumulate physical deltas so moving chrome/relayout cannot
+                    // turn a stationary long hold into a spurious scroll or drag.
+                    movement += change.position - change.previousPosition
+                    val movedBeyondSlop = movement.getDistance() > viewConfiguration.touchSlop
                     if (scrollWon) continue
-                    if (!armed) {
+                    if (change.isConsumed) {
+                        scrollWon = true
+                        activeHold.reject()
+                        currentOnDragEdge?.invoke(null)
+                        dragging = false
+                        continue
+                    }
+                    if (from == null) {
                         if (movedBeyondSlop) {
                             // A normal scroll/pull-to-refresh owns this contact.
                             // A later hold callback cannot convert it to marking.
                             scrollWon = true
-                            hold?.begin(null)
+                            activeHold.reject()
                         }
                         continue
                     }
                     if (!dragging && !movedBeyondSlop) continue
                     change.consume()
-                    val activeHold = hold ?: continue
                     val forceAdd = activeHold.forceAdd
                     val target = currentFlatIndexAt?.invoke(change.position) ?: activeHold.lastTarget ?: from
                     if (target != activeHold.lastTarget) {
@@ -930,11 +933,12 @@ internal fun rememberGridGestureModifier(
                         velocity,
                         forceAdd,
                         gestureEpoch,
+                        activeHold.contact ?: continue,
                     ))
                 }
             }
         } finally {
-            hold?.begin(null)
+            hold?.end()
             currentOnDragEdge?.invoke(null)
         }
     }

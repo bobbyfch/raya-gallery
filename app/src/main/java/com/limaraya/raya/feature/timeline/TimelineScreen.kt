@@ -5,8 +5,6 @@ import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.CenteredGalleryBar
 import com.limaraya.raya.ui.components.galleryChrome
 import com.limaraya.raya.ui.components.galleryGlassSource
-import com.limaraya.raya.ui.components.galleryGlassTopOverlap
-import com.limaraya.raya.ui.components.galleryGlassTopInset
 import com.limaraya.raya.data.I18n
 import java.text.NumberFormat
 import androidx.compose.ui.semantics.heading
@@ -15,8 +13,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import com.limaraya.raya.ui.components.ScrollAwayHeader
+import com.limaraya.raya.ui.components.GalleryScrollLayout
 import com.limaraya.raya.ui.components.rememberHeaderScrollState
 import com.limaraya.raya.data.t
 
@@ -58,7 +55,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.semantics.Role
 import com.limaraya.raya.ui.theme.Bloom
-import com.limaraya.raya.ui.components.bottomChromeHeight
+import com.limaraya.raya.ui.components.galleryBottomInset
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -516,17 +513,14 @@ fun TimelineScreen(
     )
 
     val header = rememberHeaderScrollState()
-    val bottomInset = if (bottomDockVisible) {
-        bottomChromeHeight(prefs.settings.largeTouchTargets, prefs.settings.bottomBarLabels || selectedCount > 0,
-            LocalDensity.current.fontScale * prefs.settings.fontScale) + 42.dp
-    } else 8.dp // rail-only Home consumes the system navigation inset
+    val bottomInset = galleryBottomInset(bottomDockVisible, prefs.settings.largeTouchTargets,
+        prefs.settings.bottomBarLabels || selectedCount > 0)
     val refreshState = rememberPullToRefreshState()
-    val glassInset = galleryGlassTopInset()
-    // The header and grid share real layout space. There is no stale lazy-grid
-    // top padding: a short swipe that hides the chrome releases its entire height.
-    Box(Modifier.fillMaxSize().clipToBounds().nestedScroll(header)) {
-        Column(Modifier.fillMaxSize()) {
-            ScrollAwayHeader(header, forceVisible = items.isEmpty() || !sourceReady) {
+    Box(Modifier.fillMaxSize().clipToBounds()) {
+        GalleryScrollLayout(
+            state = header,
+            forceVisible = items.isEmpty() || !sourceReady,
+            header = {
                 Column(
                     Modifier.fillMaxWidth()
                         .galleryChrome(top = true, highContrast = prefs.settings.highContrast),
@@ -626,10 +620,11 @@ fun TimelineScreen(
                         ) { filterItems() }
                     }
                 }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth().galleryGlassTopOverlap().galleryGlassSource()) {
+            },
+            body = { glassInset ->
+            Box(Modifier.fillMaxSize().galleryGlassSource()) {
                 if ((loading || !sourceReady) && items.isEmpty()) {
-                    GalleryLoading(Modifier.fillMaxSize().padding(bottom = bottomInset))
+                    GalleryLoading(Modifier.fillMaxSize().padding(top = glassInset, bottom = bottomInset))
                 } else {
                     // Tarik ke bawah = refresh manual; refresh otomatis dari
                     // ContentObserver tidak memunculkan indikator ini.
@@ -638,7 +633,7 @@ fun TimelineScreen(
                         onRefresh = vm::refresh,
                         modifier = Modifier.fillMaxSize(),
                         state = refreshState,
-                        indicator = { PullToRefreshDefaults.Indicator(refreshState, refreshing, Modifier.align(Alignment.TopCenter)) },
+                        indicator = { PullToRefreshDefaults.Indicator(refreshState, refreshing, Modifier.align(Alignment.TopCenter).padding(top = glassInset)) },
                     ) {
                     MediaGrid(
                         items = visibleItems,
@@ -677,6 +672,7 @@ fun TimelineScreen(
                         ),
                         emptyContent = {
                             EmptyState(
+                                modifier = Modifier.padding(top = glassInset, bottom = bottomInset),
                                 title = when (filter) {
                                     MediaFilter.Favorit -> t("No favorites yet", "Belum ada favorit")
                                     MediaFilter.Screenshot -> t("No screenshots", "Tidak ada screenshot")
@@ -699,7 +695,8 @@ fun TimelineScreen(
                     }
                 }
             }
-        }
+            },
+        )
         if (sortMenu) {
             TimelineOptions(
                 sort = prefs.sortMode,
