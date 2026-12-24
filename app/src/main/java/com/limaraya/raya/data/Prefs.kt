@@ -208,7 +208,7 @@ data class RayaSettings(
     val badgeFavorite: Boolean = true,
     val badgeFormat: Boolean = false,
     val bottomBarLabels: Boolean = true,
-    val galleryGlassMode: GalleryGlassMode = GalleryGlassMode.Auto,
+    val galleryGlassMode: GalleryGlassMode = GalleryGlassMode.Solid,
     val bottomBarOrder: List<RayaTab> = DEFAULT_TAB_ORDER,
     val showMotif: Boolean = true,
     val fontScale: Float = 1f,

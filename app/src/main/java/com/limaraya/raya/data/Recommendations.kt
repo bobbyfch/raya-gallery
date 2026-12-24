@@ -40,7 +40,7 @@ fun recommendedSettings(current: RayaSettings, device: DeviceProfile): RayaSetti
                 device.refreshHz <= 70f) && current.motion == MotionMode.Penuh -> MotionMode.Ringan
             else -> current.motion
         },
-        galleryGlassMode = GalleryGlassMode.Auto,
+        galleryGlassMode = GalleryGlassMode.Solid,
         galleryPerformance = GalleryPerformanceMode.Automatic,
         largeTouchTargets = largeUi,
         thumbCacheLimitMb = cacheLimit,

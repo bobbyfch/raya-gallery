@@ -642,14 +642,14 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 },
                 choiceRow(
                     id = "navigation-glass",
-                    title = t("Navigation material", "Material navigasi"),
+                    title = t("Navigation glass", "Efek kaca navigasi"),
                     keywords = "glass liquid frosted solid transparansi kaca navigasi blur",
-                    desc = t("Auto adapts to your device.", "Otomatis menyesuaikan perangkat."),
-                    options = GalleryGlassMode.entries.map { mode ->
+                    desc = null,
+                    options = listOf(GalleryGlassMode.Solid, GalleryGlassMode.Auto, GalleryGlassMode.Liquid).map { mode ->
                         mode to when (mode) {
                             GalleryGlassMode.Auto -> t("Auto", "Otomatis")
                             GalleryGlassMode.Liquid -> "Liquid Glass"
-                            GalleryGlassMode.Solid -> t("Solid", "Solid")
+                            GalleryGlassMode.Solid -> t("Off", "Mati")
                         }
                     },
                     selected = s.galleryGlassMode,

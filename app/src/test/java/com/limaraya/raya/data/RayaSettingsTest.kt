@@ -105,13 +105,13 @@ class RayaSettingsTest {
 
     @Test
     fun glassModeDefaultsAndRoundTripsWithoutChangingOtherPreferences() {
-        assertEquals(GalleryGlassMode.Auto, RayaSettings.fromMap(emptyMap()).galleryGlassMode)
-        assertEquals(GalleryGlassMode.Auto, RayaSettings.fromMap(mapOf("galleryGlassMode" to "unknown")).galleryGlassMode)
+        assertEquals(GalleryGlassMode.Solid, RayaSettings.fromMap(emptyMap()).galleryGlassMode)
+        assertEquals(GalleryGlassMode.Solid, RayaSettings.fromMap(mapOf("galleryGlassMode" to "unknown")).galleryGlassMode)
         GalleryGlassMode.entries.forEach { mode ->
             val settings = RayaSettings(galleryGlassMode = mode, albumColumns = 4)
             assertEquals(settings, RayaSettings.deserialize(settings.serialize()))
             assertEquals(mode, RayaSettings.parseExport(settings.toJson())!!.settings.galleryGlassMode)
-            assertEquals(GalleryGlassMode.Auto, settings.resetSection(SettingsSection.Tampilan).galleryGlassMode)
+            assertEquals(GalleryGlassMode.Solid, settings.resetSection(SettingsSection.Tampilan).galleryGlassMode)
         }
     }
 

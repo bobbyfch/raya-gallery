@@ -27,6 +27,8 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- 🫧 Efek kaca navigasi mati secara bawaan. Aktifkan kembali kapan saja di Pengaturan.
+
 - ⚡ Buka foto biasa tanpa decode HDR ganda; pemutar tidak memperbarui kontrol tersembunyi. Pilihan foto di koleksi dan alat lebih ringan.
 
 - ⚡ Thumbnail tidak dimuat dua kali saat scroll berhenti. Cache badge dibaca ulang tanpa menyimpan foto atau metadata asli; pemindaian hanya untuk media yang terlihat saat galeri diam.

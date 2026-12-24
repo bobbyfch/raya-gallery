@@ -71,7 +71,7 @@ private val ChromeShape = RoundedCornerShape(0.dp)
 @Composable
 internal fun GalleryGlassHost(
     highContrast: Boolean,
-    mode: GalleryGlassMode = GalleryGlassMode.Auto,
+    mode: GalleryGlassMode = GalleryGlassMode.Solid,
     content: @Composable () -> Unit,
 ) {
     val view = LocalView.current
