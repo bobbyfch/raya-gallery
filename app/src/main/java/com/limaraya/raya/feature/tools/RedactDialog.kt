@@ -74,6 +74,30 @@ private fun MediaItem.redactPick() = RedactPick(
 )
 private fun MediaItem.redactEligible() = !isVideo && !isGif && !trashed && !needsExternalDecoder && uri.scheme == "content"
 
+/**
+ * Redact draft held above the lock gate in the broker session slot
+ * (owner + origin bound, auth-bound restore, 30-minute expiry refreshed
+ * on every edit). Snapshot/prepared files live only in this workspace;
+ * explicit dismiss or expiry wipes them via [wipe]. Never written to a
+ * new plaintext draft on disk.
+ */
+private class RedactDraftState(val workspace: RedactWorkspace) {
+    var picks: List<RedactPick> = emptyList()
+    var activeKey: String? = null
+    var edits: Map<String, RedactEdits> = emptyMap()
+    var snapshots: Map<String, RedactSnapshot> = emptyMap()
+    var prepared: Map<String, RedactPrepared> = emptyMap()
+    var saved: Map<String, Uri> = emptyMap()
+    var selected: Int? = null
+    var shape: RedactShape = RedactShape.Rectangle
+    var effect: RedactEffect = RedactEffect.Solid
+    var strength: Int = 70
+    var brushSize: Int = 22
+    var tool: RedactTool = RedactTool.Draw
+    var message: String? = null
+    fun wipe() { workspace.close() }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RedactDialog(
@@ -81,20 +105,34 @@ internal fun RedactDialog(
     initialItems: List<MediaItem> = emptyList(),
     onDismiss: () -> Unit,
     onSaved: () -> Unit = {},
+    reopenOwner: String = "redact-tools",
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val available = remember(items) { items.filter { it.redactEligible() }.associateBy { it.photoPickerIdentity() } }
-    val workspace = remember { RedactWorkspace(context.applicationContext) }
-    val stop = remember { AtomicBoolean(false) }
-    DisposableEffect(workspace) { onDispose { stop.set(true); workspace.close() } }
+    val pickerHost = LocalRayaDocumentPicker.current
     val initial = remember { initialItems.filter { it.redactEligible() }.map { it.redactPick() }.distinctBy { it.key }.take(REDACT_MAX_PHOTOS) }
-    var picks by remember { mutableStateOf(initial) }
-    var activeKey by remember { mutableStateOf(initial.firstOrNull()?.key) }
-    var edits by remember { mutableStateOf<Map<String, RedactEdits>>(emptyMap()) }
-    var snapshots by remember { mutableStateOf<Map<String, RedactSnapshot>>(emptyMap()) }
-    var prepared by remember { mutableStateOf<Map<String, RedactPrepared>>(emptyMap()) }
-    var saved by remember { mutableStateOf<Map<String, Uri>>(emptyMap()) }
+    // Restore the draft held above the gate after a lock disposed this
+    // dialog; peek is auth + origin bound, so a locked or moved restore
+    // fails closed to a fresh draft.
+    val draft = remember {
+        pickerHost?.peekSessionDraft<RedactDraftState>(reopenOwner)
+            ?: RedactDraftState(RedactWorkspace(context.applicationContext)).also {
+                it.picks = initial
+                it.activeKey = initial.firstOrNull()?.key
+            }
+    }
+    val workspace = draft.workspace
+    val stop = remember { AtomicBoolean(false) }
+    // Dispose (lock) must not wipe the draft workspace; explicit dismiss
+    // and broker expiry own the wipe.
+    DisposableEffect(workspace) { onDispose { stop.set(true) } }
+    var picks by remember { mutableStateOf(draft.picks) }
+    var activeKey by remember { mutableStateOf(draft.activeKey) }
+    var edits by remember { mutableStateOf(draft.edits) }
+    var snapshots by remember { mutableStateOf(draft.snapshots) }
+    var prepared by remember { mutableStateOf(draft.prepared) }
+    var saved by remember { mutableStateOf(draft.saved) }
     var source by remember { mutableStateOf<RedactSource?>(null) }
     var preview by remember { mutableStateOf<RedactPreview?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -102,17 +140,17 @@ internal fun RedactDialog(
     var running by remember { mutableStateOf(false) }
     var stopping by remember { mutableStateOf(false) }
     var interacting by remember { mutableStateOf(false) }
-    var showingPicker by remember { mutableStateOf(initial.isEmpty() && available.isNotEmpty()) }
+    var showingPicker by remember { mutableStateOf(picks.isEmpty() && available.isNotEmpty()) }
     var confirmClose by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf(draft.message) }
     var progress by remember { mutableIntStateOf(0) }
-    var selected by remember { mutableStateOf<Int?>(null) }
-    var shape by remember { mutableStateOf(RedactShape.Rectangle) }
-    var effect by remember { mutableStateOf(RedactEffect.Solid) }
-    var strength by remember { mutableIntStateOf(70) }
-    var brushSize by remember { mutableIntStateOf(22) }
-    var tool by remember { mutableStateOf(RedactTool.Draw) }
+    var selected by remember { mutableStateOf(draft.selected) }
+    var shape by remember { mutableStateOf(draft.shape) }
+    var effect by remember { mutableStateOf(draft.effect) }
+    var strength by remember { mutableIntStateOf(draft.strength) }
+    var brushSize by remember { mutableIntStateOf(draft.brushSize) }
+    var tool by remember { mutableStateOf(draft.tool) }
     var transform by remember { mutableStateOf(RedactTransform()) }
     val reviewing = LocalMediaScopeReview.current
     val currentPick = picks.firstOrNull { it.key == activeKey }
@@ -172,11 +210,27 @@ internal fun RedactDialog(
         picks = retained
         if (activeKey?.let { it in keys } != true) switchTo(retained.firstOrNull()?.key)
     }
-    val pickerHost = LocalRayaDocumentPicker.current
-    // Picker result survives an immediate lock above the gate; picks/edits
-    // themselves are still plain remember (full draft is a later wave), so a
-    // returned pick is merged into whatever picks exist on recompose and an
-    // expired/orphaned result surfaces as the broker interruption notice.
+    // Keep the above-gate draft current on every edit; each sync also
+    // refreshes the 30-minute expiry and the reopen registration, so an
+    // unlock reopens this dialog with picks/edits/snapshots intact.
+    LaunchedEffect(picks, activeKey, edits, snapshots, prepared, saved, selected,
+        shape, effect, strength, brushSize, tool, message) {
+        draft.picks = picks; draft.activeKey = activeKey; draft.edits = edits
+        draft.snapshots = snapshots; draft.prepared = prepared; draft.saved = saved
+        draft.selected = selected; draft.shape = shape; draft.effect = effect
+        draft.strength = strength; draft.brushSize = brushSize; draft.tool = tool
+        draft.message = message
+        if (picks.isNotEmpty()) {
+            pickerHost?.putSessionDraft(reopenOwner, draft, wipe = draft::wipe,
+                expiryNotice = t(
+                    "The redact draft expired and was deleted. Originals are unchanged.",
+                    "Draft sensor kedaluwarsa dan sudah dihapus. Foto asli tetap utuh.",
+                ), clearOnResultExpiry = false)
+            pickerHost?.markReopen(reopenOwner)
+        }
+    }
+    // Picker result and draft both survive an immediate lock above the
+    // gate; a returned pick merges into the restored picks.
     RayaPickerResultEffect("redact") { returned ->
         val uris = returned.uris
         if (uris.isNotEmpty()) {
@@ -191,7 +245,10 @@ internal fun RedactDialog(
         if (!launched) message = t("Couldn't open the photo picker.", "Pemilih foto gagal dibuka.")
     }
     fun dismiss() {
+        // Explicit dismiss wipes the draft and its snapshot/prepared files.
+        pickerHost?.clearSession(reopenOwner)
         pickerHost?.cancelOwner("redact")
+        draft.wipe()
         onDismiss()
     }
     fun choosePhoto() {

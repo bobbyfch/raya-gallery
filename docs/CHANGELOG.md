@@ -10,6 +10,7 @@
 - 🔒 Pilihan foto dan folder untuk tempel tone, sensor foto, resep, LUT, pola kolase, dan album perangkat tetap aman bila galeri terkunci di tengah jalan.
 - 🔒 Ekspor, impor, dan hapus file asli Vault tetap aman bila galeri terkunci di tengah jalan; label file asli diperiksa ulang otomatis.
 - 🔒 Konfirmasi Android untuk hapus, pulihkan, pindah, dan ganti nama tetap aman bila galeri terkunci di tengah jalan, dengan ringkasan hasil sebagian yang jelas.
+- 🔒 Draft sensor foto dan dialog paket/ganti nama/rapikan folder terbuka lagi dengan hasil yang sama sesudah galeri dibuka kuncinya.
 
 Kandidat pengujian, bukan rilis final.
 

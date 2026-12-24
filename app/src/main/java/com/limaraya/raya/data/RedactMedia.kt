@@ -45,7 +45,7 @@ internal data class RedactPrepared(val file: File, val digest: String, val bytes
 
 /** Private cache only. No original snapshot is published or handed to a share provider. */
 internal class RedactWorkspace(context: Context) {
-    private val directory = File(context.cacheDir, "redact/${UUID.randomUUID()}")
+    val directory = File(context.cacheDir, "redact/${UUID.randomUUID()}")
     private var closed = false
     @Synchronized fun createFile(): File {
         if (closed) throw RedactStopped()
@@ -62,6 +62,16 @@ internal class RedactWorkspace(context: Context) {
     @Synchronized fun close() {
         closed = true
         directory.deleteRecursively()
+    }
+}
+
+/** Delete orphaned redact workspaces (process death left plaintext
+ * snapshots in private cache). [keep] is the live draft workspace, if any;
+ * callers must skip the sweep while another draft session is held. */
+internal fun sweepRedactWorkspaces(context: Context, keep: File? = null) {
+    val root = File(context.cacheDir, "redact")
+    root.listFiles()?.forEach { child ->
+        if (keep == null || child.canonicalPath != keep.canonicalPath) child.deleteRecursively()
     }
 }
 

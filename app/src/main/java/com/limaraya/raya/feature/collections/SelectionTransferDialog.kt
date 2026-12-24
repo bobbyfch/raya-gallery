@@ -11,6 +11,7 @@ import com.limaraya.raya.ui.components.ConsentApproveGate
 import com.limaraya.raya.ui.components.approve
 import com.limaraya.raya.ui.components.consentReceiptText
 import com.limaraya.raya.ui.components.rememberBrokerConsentHandle
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
@@ -92,6 +93,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 private enum class DestinationKind { Folder, Collection }
 
 @OptIn(ExperimentalMaterial3Api::class)
+internal class SelectionTransferSession(
+    val items: List<MediaItem>,
+    val originCollectionId: String?,
+    val fromInbox: Boolean,
+) {
+    var report: SelectionTransferReport? = null
+    var receiptText: String? = null
+}
 @Composable
 fun SelectionTransferDialog(
     items: List<MediaItem>,
@@ -148,12 +157,23 @@ fun SelectionTransferDialog(
     var moveRefs by rememberSaveable(originCollectionId) { mutableStateOf(false) }
     var fileMode by rememberSaveable { mutableStateOf(SelectionTransferMode.Copy) }
     var confirming by rememberSaveable { mutableStateOf(false) }
+    val sessionHost = LocalRayaDocumentPicker.current
+    val session = remember {
+        sessionHost?.peekSessionDraft<SelectionTransferSession>("selection-transfer")
+            ?.takeIf { it.items.map(MediaItem::key) == items.map(MediaItem::key) }
+            ?: SelectionTransferSession(items, originCollectionId, fromInbox)
+    }
+    fun saveSession() {
+        sessionHost?.putSessionDraft("selection-transfer", session)
+        sessionHost?.markReopen("selection-transfer")
+    }
+    fun closeDialog() { sessionHost?.clearSession("selection-transfer"); onDismiss() }
     var busy by remember { mutableStateOf(false) }
     var stop by remember { mutableStateOf(false) }
     val stopSignal = remember { AtomicBoolean(false) }
     var progress by remember { mutableStateOf<SelectionTransferProgress?>(null) }
-    var report by remember { mutableStateOf<SelectionTransferReport?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var report by remember { mutableStateOf(session.report) }
+    var error by remember { mutableStateOf(session.receiptText) }
     val consent = rememberBrokerConsentHandle("selection-transfer")
     val gate = remember { ConsentApproveGate() }
     var journalEntry by remember {
@@ -204,6 +224,7 @@ fun SelectionTransferDialog(
         stopSignal.set(false)
         gate.reset()
         busy = true
+        session.report = null; session.receiptText = null; saveSession()
         scope.launch {
             try {
                 if (mode == SelectionTransferMode.Move) {
@@ -234,13 +255,14 @@ fun SelectionTransferDialog(
                     com.limaraya.raya.data.ConsentJournal.clear(context, "selection-transfer")
                 }
                 report = result
+                session.report = result; saveSession()
                 if (result.progress.succeeded > 0) {
                     record(listOf(destination.transferId))
                     onCompleted()
                 }
             } catch (cancelled: CancellationException) {
                 val current = progress
-                consent.depositReceipt(t(
+                val receiptText = t(
                     "Transfer interrupted. ",
                     "Transfer terputus. ",
                 ) + if (current != null) consentReceiptText(
@@ -249,7 +271,9 @@ fun SelectionTransferDialog(
                 ) else t(
                     "0 of ${sources.size} done.",
                     "0 dari ${sources.size} selesai.",
-                ))
+                )
+                session.receiptText = receiptText; saveSession()
+                consent.depositReceipt(receiptText)
                 withContext(NonCancellable) {
                     if ((progress?.succeeded ?: 0) > 0) onCompleted()
                 }
@@ -270,6 +294,7 @@ fun SelectionTransferDialog(
         val ids = activeCollections.mapTo(linkedSetOf()) { it.id }
         error = null
         busy = true
+        session.report = null; session.receiptText = null; saveSession()
         scope.launch {
             try {
                 val changed = if (moveRefs && originCollectionId != null)
@@ -280,10 +305,18 @@ fun SelectionTransferDialog(
                         withContext(Dispatchers.IO) { markInboxItemsReviewed(context, sources) }
                     }
                     onCompleted()
-                    onDismiss()
+                    closeDialog()
                 } else {
                     error = t("Nothing changed.", "Tidak ada perubahan.")
                 }
+            } catch (cancelled: CancellationException) {
+                val receiptText = t(
+                    "Updating collections was interrupted. Check the collections before retrying.",
+                    "Pembaruan koleksi terputus. Periksa koleksi sebelum mencoba lagi.",
+                )
+                session.receiptText = receiptText; saveSession()
+                consent.depositReceipt(receiptText)
+                throw cancelled
             } catch (_: java.io.IOException) {
                 error = t("Couldn’t update collections. Files were not changed.", "Koleksi gagal diperbarui. File tidak berubah.")
             } finally {
@@ -296,7 +329,7 @@ fun SelectionTransferDialog(
     val confirmSheet = remember { { target: SheetValue -> target != SheetValue.Hidden || !currentBusy } }
     BackHandler(busy) { }
     ModalBottomSheet(
-        onDismissRequest = { if (!busy) onDismiss() },
+        onDismissRequest = { if (!busy) closeDialog() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = confirmSheet),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
@@ -333,7 +366,7 @@ fun SelectionTransferDialog(
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text(t("Done", "Selesai")) }
+                Button(onClick = ::closeDialog, modifier = Modifier.fillMaxWidth()) { Text(t("Done", "Selesai")) }
             } else if (busy && kind == DestinationKind.Folder) {
                 val current = progress
                 if (current == null) LinearProgressIndicator(Modifier.fillMaxWidth())

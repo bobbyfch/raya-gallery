@@ -33,9 +33,17 @@ import com.limaraya.raya.ui.components.consentBusyText
 import com.limaraya.raya.ui.components.consentReceiptText
 import com.limaraya.raya.ui.components.launchJournaled
 import com.limaraya.raya.ui.components.rememberBrokerConsent
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+internal class BatchFileSession(val items: List<MediaItem>) {
+    var result: List<BatchFileOutcome>? = null
+    var error: String? = null
+    var copyMode: Boolean = true
+    var input: String = ""
+}
 
 @Composable
 fun BatchFileEditDialog(
@@ -43,19 +51,34 @@ fun BatchFileEditDialog(
     items: List<MediaItem>,
     onDismiss: () -> Unit,
     onApplied: () -> Unit,
+    reopenOwner: String = "batch-file-date",
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val requested = remember(items) { items.distinctBy(MediaItem::key) }
     val requestedKeys = remember(requested) { requested.mapTo(HashSet()) { it.key } }
-    var copyMode by remember { mutableStateOf(true) }
-    var input by remember { mutableStateOf("") }
+    val sessionHost = LocalRayaDocumentPicker.current
+    val session = remember {
+        sessionHost?.peekSessionDraft<BatchFileSession>(reopenOwner)
+            ?.takeIf { it.items.map(MediaItem::key) == items.map(MediaItem::key) }
+            ?: BatchFileSession(items)
+    }
+    fun saveSession() {
+        sessionHost?.putSessionDraft(reopenOwner, session)
+        sessionHost?.markReopen(reopenOwner)
+    }
+    fun closeDialog(applied: Boolean = false) {
+        sessionHost?.clearSession(reopenOwner)
+        if (applied) onApplied() else onDismiss()
+    }
+    var copyMode by remember { mutableStateOf(session.copyMode) }
+    var input by remember { mutableStateOf(session.input) }
     var busy by remember { mutableStateOf(false) }
     var pendingDate by remember { mutableStateOf<Long?>(null) }
     var grantedDate by remember { mutableStateOf<Long?>(null) }
     val scopeReviewing = LocalMediaScopeReview.current
-    var result by remember { mutableStateOf<List<BatchFileOutcome>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf(session.result) }
+    var error by remember { mutableStateOf(session.error) }
     val plan = remember(input, requested) {
         requested.mapIndexedNotNull { index, item ->
             numberedCopyName(input, item.name, index + 1)?.let { BatchFileTarget(item, it) }
@@ -80,6 +103,7 @@ fun BatchFileEditDialog(
             busy = false
             error = t("Android did not authorize changes. ", "Android tidak mengizinkan perubahan. ") +
                 consentReceiptText(0, requested.size, 0, requested.size)
+            session.error = error; session.copyMode = false; saveSession()
         } else {
             // Keep authorization separate from execution; the granted
             // effect below revalidates selection and scope review.
@@ -106,13 +130,17 @@ fun BatchFileEditDialog(
         } else scope.launch {
             try {
                 result = applyBatchDate(context, requested, agreedDate)
+                session.result = result; session.error = null; session.copyMode = false
+                saveSession()
                 grant.clearJournal(context)
                 vm.refresh()
             } catch (cancelled: CancellationException) {
-                grant.depositReceipt(t(
+                val receipt = t(
                     "Date operation interrupted. Check the affected files before retrying. ",
                     "Operasi tanggal terhenti. Periksa file sebelum mencoba lagi. ",
-                ) + consentReceiptText(0, requested.size, 0, requested.size))
+                ) + consentReceiptText(0, requested.size, 0, requested.size)
+                session.error = receipt; session.copyMode = false; saveSession()
+                grant.depositReceipt(receipt)
                 throw cancelled
             }
             catch (_: Exception) {
@@ -127,7 +155,7 @@ fun BatchFileEditDialog(
     if (scopeReviewing) return
     fun close() {
         if (busy) return
-        if (result == null) onDismiss() else onApplied()
+        closeDialog(applied = result != null)
     }
     RayaAlertDialog(
         onDismissRequest = ::close,
@@ -185,18 +213,29 @@ fun BatchFileEditDialog(
             TextButton(enabled = !busy && (result != null ||
                 validCount && if (copyMode) fits && plan.size == requested.size else date != null),
                 onClick = {
-                    if (result != null) { onApplied(); return@TextButton }
+                    if (result != null) { closeDialog(applied = true); return@TextButton }
                     if (!stillSelected()) {
                         error = t("Selection changed. Reopen this action.", "Pilihan berubah. Buka kembali aksi ini.")
                         return@TextButton
                     }
                     busy = true
                     error = null
+                    session.copyMode = copyMode; session.input = input
+                    session.result = null; session.error = null; saveSession()
                     if (copyMode) scope.launch {
                         try {
                             result = copyBatchFiles(context, plan)
+                            session.result = result; saveSession()
                             vm.refresh()
-                        } catch (cancelled: CancellationException) { throw cancelled }
+                        } catch (cancelled: CancellationException) {
+                            val receipt = t(
+                                "Copy interrupted. Check the destination before retrying. ",
+                                "Salinan terhenti. Periksa folder tujuan sebelum mencoba lagi. ",
+                            ) + consentReceiptText(0, requested.size, 0, requested.size)
+                            session.error = receipt; saveSession()
+                            grant.depositReceipt(receipt)
+                            throw cancelled
+                        }
                         catch (_: Exception) {
                             error = t("Copy interrupted. Check the destination before retrying.", "Salinan terhenti. Periksa folder tujuan sebelum mencoba lagi.")
                             vm.refresh()
@@ -238,6 +277,6 @@ fun BatchFileEditDialog(
                     }
                 }) { Text(if (result != null) t("Done", "Selesai") else if (copyMode) t("Create copies", "Buat salinan") else t("Request date change", "Minta ubah tanggal")) }
         },
-        dismissButton = { if (result == null) TextButton(enabled = !busy, onClick = onDismiss) { Text(t("Cancel", "Batal")) } },
+        dismissButton = { if (result == null) TextButton(enabled = !busy, onClick = { closeDialog() }) { Text(t("Cancel", "Batal")) } },
     )
 }

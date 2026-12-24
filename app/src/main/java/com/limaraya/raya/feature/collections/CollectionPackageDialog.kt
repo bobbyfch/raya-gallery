@@ -59,6 +59,16 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 
+internal class CollectionPackageSession(
+    val collection: RayaCollection,
+    val items: List<MediaItem>,
+    val selectedKeys: Set<String>,
+) {
+    var status: String? = null
+    var done: Boolean = false
+    var mode: CollectionPackageMode = CollectionPackageMode.VoidStills
+    var includeStory: Boolean = false
+}
 private data class PendingPackage(
     val collection: RayaCollection,
     val items: List<MediaItem>,
@@ -88,12 +98,24 @@ internal fun CollectionPackageDialog(
     val currentCollection by rememberUpdatedState(collection)
     val currentSettings by rememberUpdatedState(settings)
     val currentScope by rememberUpdatedState(sourceStillCurrent)
-    var mode by remember { mutableStateOf(CollectionPackageMode.VoidStills) }
-    var includeStory by remember { mutableStateOf(false) }
+    val sessionHost = LocalRayaDocumentPicker.current
+    val sessionOwner = "collection-package:" + collection.id
+    val session = remember {
+        sessionHost?.peekSessionDraft<CollectionPackageSession>(sessionOwner)
+            ?.takeIf { it.items.map(MediaItem::key) == selectedMedia.map(MediaItem::key) }
+            ?: CollectionPackageSession(collection, selectedMedia,
+                selectedMedia.mapTo(HashSet()) { it.key })
+    }
+    fun saveSession() {
+        sessionHost?.putSessionDraft(sessionOwner, session)
+        sessionHost?.markReopen(sessionOwner)
+    }
+    var mode by remember { mutableStateOf(session.mode) }
+    var includeStory by remember { mutableStateOf(session.includeStory) }
     var busy by remember { mutableStateOf(false) }
-    var done by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf(session.done) }
     var progress by remember { mutableStateOf<CollectionPackageProgress?>(null) }
-    var status by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf(session.status) }
     var work by remember { mutableStateOf<Job?>(null) }
 
     val items = remember(selectedMedia) { selectedMedia.distinctBy { it.key } }
@@ -119,6 +141,7 @@ internal fun CollectionPackageDialog(
     fun stale() {
         status = t("Selection or access changed. Select the media again.",
             "Pilihan atau akses berubah. Pilih ulang medianya.")
+        session.status = status; saveSession()
     }
 
     val documentHost = LocalRayaDocumentPicker.current
@@ -132,6 +155,7 @@ internal fun CollectionPackageDialog(
         val host = documentHost
         if (host != null && host.hasPendingOrReturned(documentOwner))
             host.cancelOwner(documentOwner)
+        host?.clearSession(documentOwner)
         onDismiss()
     }
     fun receiveDocument(document: RayaDocumentReturned<RayaDocumentValue>) {
@@ -142,6 +166,7 @@ internal fun CollectionPackageDialog(
         if (request == null) {
             status = t("Package details are no longer available, so nothing was written. The chosen file may be empty; export again.",
                 "Detail paket sudah tidak tersedia, jadi tidak ada yang ditulis. Berkas pilihan mungkin kosong; ekspor kembali.")
+            session.status = status; saveSession()
         } else if (!host.canProcess(document.request)) {
             stale()
         } else {
@@ -169,16 +194,21 @@ internal fun CollectionPackageDialog(
                     done = true
                     status = t("Package saved: ${result.written} items, ${result.skipped} skipped. Originals untouched.",
                         "Paket tersimpan: ${result.written} item, ${result.skipped} dilewati. Berkas asli tetap utuh.")
+                    session.done = true; session.status = status; saveSession()
                 } catch (error: CancellationException) {
                     status = t("Export cancelled. An incomplete ZIP may remain; do not use it.",
                         "Ekspor dibatalkan. ZIP belum lengkap mungkin tersisa; jangan gunakan.")
+                    session.status = status; saveSession()
+                    documentHost?.depositReceipt(status!!)
                     throw error
                 } catch (_: CollectionPackageStale) {
                     status = t("Library access changed. Export stopped; an incomplete ZIP may remain.",
                         "Akses galeri berubah. Ekspor dihentikan; ZIP belum lengkap mungkin tersisa.")
+                    session.status = status; saveSession()
                 } catch (_: Exception) {
                     status = t("Couldn’t finish the package. An incomplete ZIP may remain.",
                         "Paket gagal diselesaikan. ZIP belum lengkap mungkin tersisa.")
+                    session.status = status; saveSession()
                 } finally {
                     busy = false
                 }
@@ -276,6 +306,9 @@ internal fun CollectionPackageDialog(
                     else if (documentHost?.launchWithDraft(documentOwner, RayaDocumentKind.Zip,
                             name = "Raya-keepsake.zip", draftPayload = request) != true) {
                         status = t("Document picker unavailable or busy.", "Pemilih berkas tidak tersedia atau sedang digunakan.")
+                    } else {
+                        session.mode = mode; session.includeStory = includeStory
+                        session.status = null; session.done = false; saveSession()
                     }
                 })
             if (busy) RayaDialogSecondary(t("Cancel export", "Batal ekspor"), onClick = { work?.cancel() })

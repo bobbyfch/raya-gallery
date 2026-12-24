@@ -161,10 +161,75 @@ internal class RayaDocumentDraftSlot {
     }
 }
 
+/**
+ * Opaque in-memory session drafts above the lock gate (wave 5): a dialog
+ * disposed by an immediate lock keeps its draft/receipt here, bound to
+ * owner + origin, handed back only below auth, wiped on explicit dismiss
+ * or expiry. Payloads are never composed, previewed, logged or written to
+ * disk by the broker; [wipe] lets the owner delete private temp files.
+ * An existing entry may be updated while locked (a coroutine cancelled by
+ * the lock depositing its receipt), but a new entry requires auth.
+ */
+internal class RayaSessionDraftStore(private val nowMs: () -> Long) {
+    internal class Entry(
+        val origin: String?,
+        var expiresAtMs: Long,
+        var payload: Any,
+        var wipe: () -> Unit,
+        var expiryNotice: String?,
+        val clearOnResultExpiry: Boolean,
+    )
+    private val entries = mutableMapOf<String, Entry>()
+
+    fun put(owner: String, origin: String?, authorized: Boolean, ttlMs: Long,
+            payload: Any, wipe: () -> Unit, expiryNotice: String?,
+            clearOnResultExpiry: Boolean): Boolean {
+        val existing = entries[owner]
+        if (existing == null && (!authorized || origin == null)) return false
+        if (existing != null && existing.origin != origin) {
+            if (!authorized || origin == null) return false
+            existing.wipe()
+            entries.remove(owner)
+        } else if (existing != null && existing.payload !== payload) {
+            existing.wipe()
+        }
+        entries[owner] = Entry(origin, nowMs() + ttlMs, payload, wipe, expiryNotice, clearOnResultExpiry)
+        return true
+    }
+    @Suppress("UNCHECKED_CAST")
+    fun <T> peek(owner: String, origin: String?, authorized: Boolean): T? {
+        if (!authorized) return null
+        val entry = entries[owner] ?: return null
+        if (entry.origin != origin || nowMs() >= entry.expiresAtMs) return null
+        return entry.payload as T?
+    }
+    fun has(owner: String): Boolean = entries.containsKey(owner)
+    fun survivesResultExpiry(owner: String): Boolean =
+        entries[owner]?.clearOnResultExpiry == false
+    fun clear(owner: String) { entries.remove(owner)?.wipe() }
+    fun clearIfResultExpiry(owner: String) {
+        // Session owners may carry a parent suffix (batch-file-date-albums)
+        // while the broker request owner is the bare consent owner.
+        entries.keys.filter { it == owner || it.startsWith("$owner-") }
+            .filter { entries[it]?.clearOnResultExpiry == true }
+            .forEach { clear(it) }
+    }
+    /** Wipe expired entries; returns their expiry notices. */
+    fun sweepExpired(): List<String> {
+        val now = nowMs()
+        val expired = entries.filterValues { now >= it.expiresAtMs }
+        expired.keys.forEach { entries.remove(it) }
+        expired.values.forEach { it.wipe() }
+        return expired.values.mapNotNull { it.expiryNotice }
+    }
+}
+
 /** Activity-composition lifetime only, mounted above AppLockScreen. No
  * rememberSaveable, URI persistence, provider read/write, preview or callback
  * invoking application work here. Consumers must be mounted below auth. */
-internal class RayaDocumentPickerHostState {
+internal class RayaDocumentPickerHostState(
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
+) {
     private var queue by mutableStateOf(RayaDocumentQueue<RayaDocumentValue>())
     private var authorized by mutableStateOf(false)
     // Dynamic checks read the actual root lock/navigation state on Main,
@@ -188,6 +253,12 @@ internal class RayaDocumentPickerHostState {
     // disposing the consumer does not lose it, and a different origin
     // never resurrects it. Never composed above the gate.
     private val held = mutableMapOf<String, Pair<String?, Any>>()
+    private val sessionDrafts = RayaSessionDraftStore(nowMs)
+    // Reopen registry: owner -> (origin, expiry). Marked while a dialog's
+    // result/receipt/draft is waiting, cleared on explicit dismiss, so the
+    // parent screen reopens the dialog below auth after an unlock instead
+    // of the result expiring silently behind a toast.
+    private var reopen by mutableStateOf<Map<String, Pair<String?, Long>>>(emptyMap())
 
     val pendingToken: Long? get() = queue.pending?.token
     /** Owner whose system UI is on screen right now, if any. Consumers use
@@ -203,6 +274,7 @@ internal class RayaDocumentPickerHostState {
         this.authorized = authorized
         this.originProbe = originProbe
         this.authorizationProbe = authorizationProbe
+        sweepExpiredSessions()
         val pendingToken = queue.pending?.token
         queue = queue.withOrigin(origin)
         // Origin change interrupted the request; its draft must not outlive it.
@@ -315,6 +387,14 @@ internal class RayaDocumentPickerHostState {
     }
 
     private fun completeValue(kind: RayaDocumentKind, value: RayaDocumentValue) {
+        if (queue.transport == null) {
+            // Orphan callback: the process died while the system UI was
+            // open and Android redelivered the result to a fresh broker
+            // with no pending request. Never drop it silently; the
+            // interruption notice below auth says it did not finish.
+            queue = queue.copy(interrupted = true)
+            return
+        }
         val pendingToken = queue.pending?.token
         queue = queue.complete(kind, value, currentOrigin())
         // A completion that interrupts instead of returning (origin moved,
@@ -351,15 +431,62 @@ internal class RayaDocumentPickerHostState {
         if (value != null && receiptToken == token) { receiptToken = 0L; receiptText = null }
         return value
     }
+    /** Store/update an opaque session draft above the gate. New entries
+     * require auth + origin; updates to an existing entry are allowed
+     * while locked so a cancelled operation can deposit its receipt. */
+    fun putSessionDraft(owner: String, payload: Any, ttlMs: Long = 1_800_000L,
+                        wipe: () -> Unit = {}, expiryNotice: String? = null,
+                        clearOnResultExpiry: Boolean = true): Boolean =
+        sessionDrafts.put(owner, currentOrigin(), isAuthorized(), ttlMs, payload, wipe,
+            expiryNotice, clearOnResultExpiry)
+    fun <T> peekSessionDraft(owner: String): T? =
+        sessionDrafts.peek(owner, currentOrigin(), isAuthorized())
+    fun hasSessionDraft(owner: String): Boolean = sessionDrafts.has(owner)
+    fun clearSessionDraft(owner: String) { sessionDrafts.clear(owner) }
+    fun markReopen(owner: String, ttlMs: Long = 1_800_000L) {
+        if (!isAuthorized() || currentOrigin() == null) return
+        reopen = reopen + (owner to (currentOrigin() to nowMs() + ttlMs))
+    }
+    fun reopenWaiting(owner: String): Boolean {
+        if (!isAuthorized()) return false
+        val entry = reopen[owner] ?: return false
+        return entry.first == currentOrigin() && nowMs() < entry.second
+    }
+    fun clearReopen(owner: String) { if (owner in reopen) reopen = reopen - owner }
+    /** First waiting reopen owner with [prefix] (e.g. collection-package:),
+     * for parents that do not know the exact owner suffix. */
+    fun reopenWaitingOwner(prefix: String): String? =
+        reopen.keys.firstOrNull { it.startsWith(prefix) && reopenWaiting(it) }
+    /** Explicit dismiss of a waiting dialog: registry + draft die together. */
+    fun clearSession(owner: String) { clearReopen(owner); sessionDrafts.clear(owner) }
+    /** Wipe expired drafts/reopen entries; expiry is an explicit notice,
+     * never a silent loss. Called on a timer above the gate and whenever
+     * auth/origin context changes. */
+    fun sweepExpiredSessions() {
+        sessionDrafts.sweepExpired().forEach { depositReceipt(it) }
+        val now = nowMs()
+        val live = reopen.filterValues { now < it.second }
+        if (live.size != reopen.size) reopen = live
+    }
     fun cancelOwner(owner: String) {
         val pendingToken = queue.pending?.takeIf { it.owner == owner }?.token
         queue = queue.cancel(owner = owner)
         draft.clearForOwner(owner)
+        clearSession(owner)
         if (pendingToken != null && queue.pending == null) captureReceipt(pendingToken)
     }
     fun expire(token: Long) {
+        val owner = queue.pending?.takeIf { it.token == token }?.owner
         queue = queue.cancel(token = token)
         draft.clearForToken(token)
+        if (owner != null && queue.pending == null) {
+            // The waiting result is gone: do not reopen a stale dialog.
+            // Drafts that outlive a picker result (Redact edits) opt out.
+            reopen.keys.filter { it == owner || it.startsWith("$owner-") }
+                .filter { !sessionDrafts.survivesResultExpiry(it) }
+                .forEach { clearReopen(it) }
+            sessionDrafts.clearIfResultExpiry(owner)
+        }
         if (queue.pending == null) captureReceipt(token)
     }
     fun acknowledgeInterruption() {
@@ -469,6 +596,14 @@ internal fun rememberRayaDocumentPickerHost(
             // the owner recomposing; browsing the picker itself gets longer.
             delay(if (returned) 300_000L else 900_000L)
             host.expire(token)
+        }
+    }
+    // Session drafts/reopen entries expire above the gate too, so private
+    // temp files are wiped even if the user never unlocks again.
+    LaunchedEffect(host) {
+        while (true) {
+            delay(15_000L)
+            host.sweepExpiredSessions()
         }
     }
     return host

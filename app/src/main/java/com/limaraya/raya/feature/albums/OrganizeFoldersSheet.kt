@@ -63,6 +63,7 @@ import com.limaraya.raya.ui.components.ConsentApproveGate
 import com.limaraya.raya.ui.components.approve
 import com.limaraya.raya.ui.components.consentReceiptText
 import com.limaraya.raya.ui.components.rememberBrokerConsentHandle
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import com.limaraya.raya.data.galleryToolRevision
 import com.limaraya.raya.data.mediaVolumeVersions
 import com.limaraya.raya.data.organizerKey
@@ -80,6 +81,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class OrganizeStep { Sources, Destination, Review, Receipt }
+internal class OrganizeSession { var receiptText: String? = null }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,7 +95,18 @@ internal fun OrganizeFoldersSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var step by remember { mutableStateOf(if (initialMedia.isEmpty()) OrganizeStep.Sources else OrganizeStep.Destination) }
+    val sessionHost = LocalRayaDocumentPicker.current
+    val session = remember {
+        sessionHost?.peekSessionDraft<OrganizeSession>("organize-folders") ?: OrganizeSession()
+    }
+    fun saveSession() {
+        sessionHost?.putSessionDraft("organize-folders", session)
+        sessionHost?.markReopen("organize-folders")
+    }
+    fun closeDialog() { sessionHost?.clearSession("organize-folders"); onDismiss() }
+    var step by remember { mutableStateOf(
+        if (session.receiptText != null) OrganizeStep.Receipt
+        else if (initialMedia.isEmpty()) OrganizeStep.Sources else OrganizeStep.Destination) }
     var showingFolders by remember { mutableStateOf(initialMedia.isEmpty()) }
     var query by remember { mutableStateOf("") }
     var sourceFolders by remember { mutableStateOf(emptySet<SelectionFolder>()) }
@@ -110,7 +123,7 @@ internal fun OrganizeFoldersSheet(
     var retryReview by remember { mutableStateOf(false) }
     var retrySkipped by remember { mutableStateOf(0) }
     var previewVersions by remember { mutableStateOf(emptyMap<String, String>()) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf(session.receiptText) }
     val consent = rememberBrokerConsentHandle("organize-folders")
     val gate = remember { ConsentApproveGate() }
     var journalEntry by remember { mutableStateOf<ConsentJournalEntry?>(null) }
@@ -227,6 +240,7 @@ internal fun OrganizeFoldersSheet(
                 processed = progress.processed + excludedBeforeStart, skipped = progress.skipped + excludedBeforeStart)
         busy = true
         error = null
+        session.receiptText = null; saveSession()
         stop.set(false)
         stopTapped = false
         gate.reset()
@@ -295,6 +309,11 @@ internal fun OrganizeFoldersSheet(
                 journalEntry = null
                 withContext(Dispatchers.IO) { ConsentJournal.clear(context, "organize-folders") }
                 receipt = finalReceipt
+                session.receiptText = consentReceiptText(
+                    finalReceipt.progress.succeeded,
+                    finalReceipt.progress.failed + finalReceipt.progress.skipped,
+                    finalReceipt.progress.remaining, finalReceipt.progress.total)
+                saveSession()
                 if (result.progress.succeeded > 0) onChanged()
                 if (!saved) error = t("Couldn't save the receipt.", "Ringkasan transfer tidak tersimpan.")
                 step = OrganizeStep.Receipt
@@ -307,13 +326,15 @@ internal fun OrganizeFoldersSheet(
                     save(interrupted)
                     if (checkpoint.succeeded > 0) onChanged()
                 }
-                consent.depositReceipt(t(
+                val receiptText = t(
                     "Organizing interrupted. ",
                     "Perapian folder terputus. ",
                 ) + consentReceiptText(
                     checkpoint.succeeded, checkpoint.failed + checkpoint.skipped,
                     checkpoint.remaining, checkpoint.total,
-                ))
+                )
+                session.receiptText = receiptText; saveSession()
+                consent.depositReceipt(receiptText)
                 throw cancelled
             } catch (_: Exception) {
                 // Do not offer retry after an interrupted transfer; an operation may have completed
@@ -331,7 +352,7 @@ internal fun OrganizeFoldersSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, sheetState = sheet) {
+    ModalBottomSheet(onDismissRequest = { if (!busy) closeDialog() }, sheetState = sheet) {
         Column(
             Modifier.fillMaxHeight(0.88f).fillMaxWidth().padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -391,7 +412,7 @@ internal fun OrganizeFoldersSheet(
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) }
+                        TextButton(onClick = ::closeDialog) { Text(t("Cancel", "Batal")) }
                         Button(enabled = sourceFolders.isNotEmpty() || sourceItems.isNotEmpty(), onClick = {
                             step = OrganizeStep.Destination
                             query = ""
@@ -458,7 +479,7 @@ internal fun OrganizeFoldersSheet(
                         TextButton(enabled = !busy, onClick = { step = OrganizeStep.Sources }) { Text(t("Back", "Kembali")) }
                         if (last?.retry?.isNotEmpty() == true && !last.inProgress) {
                             Button(enabled = !busy, onClick = ::previewRetry) { Text(t("Review failed files", "Tinjau file gagal")) }
-                        } else Button(enabled = !busy, onClick = onDismiss) { Text(t("Done", "Selesai")) }
+                        } else Button(enabled = !busy, onClick = ::closeDialog) { Text(t("Done", "Selesai")) }
                     }
                 }
                 OrganizeStep.Review -> {

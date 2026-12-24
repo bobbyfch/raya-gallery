@@ -63,6 +63,7 @@ import com.limaraya.raya.ui.components.consentBusyText
 import com.limaraya.raya.ui.components.consentReceiptText
 import com.limaraya.raya.ui.components.launchJournaled
 import com.limaraya.raya.ui.components.rememberBrokerConsent
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaPhotoPicker
 import kotlinx.coroutines.CancellationException
@@ -93,6 +94,12 @@ private fun BatchFileStatus.label(): String = when (this) {
     BatchFileStatus.Unverified -> t("Not verified. Check actual filename.", "Tidak terverifikasi. Periksa nama file.")
 }
 
+internal class BatchRenameSession {
+    var outcomes: List<BatchFileOutcome>? = null
+    var drafts: List<RenameDraft> = emptyList()
+    var selected: List<MediaItem> = emptyList()
+    var error: String? = null
+}
 private data class BatchRenameDraft(
     val targets: List<BatchFileTarget>,
     val drafts: List<RenameDraft>,
@@ -111,16 +118,22 @@ internal fun BatchRenameDialog(
     val scopeReviewing = LocalMediaScopeReview.current
     val latestVisible by rememberUpdatedState(visibleItems)
 
-    var selected by remember { mutableStateOf(emptyList<MediaItem>()) }
-    var preview by remember { mutableStateOf(false) }
+    val sessionHost = LocalRayaDocumentPicker.current
+    val session = remember {
+        sessionHost?.peekSessionDraft<BatchRenameSession>("batch-rename") ?: BatchRenameSession()
+    }
+    fun saveSession() { sessionHost?.putSessionDraft("batch-rename", session) }
+    fun closeDialog() { sessionHost?.clearSession("batch-rename"); onDismiss() }
+    var selected by remember { mutableStateOf(session.selected) }
+    var preview by remember { mutableStateOf(session.outcomes != null || session.error != null) }
     var pattern by remember { mutableStateOf(BatchRenamePattern.Sequence) }
     var prefix by remember { mutableStateOf("Raya") }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf(session.error) }
     var pending by remember { mutableStateOf<List<BatchFileTarget>?>(null) }
     var granted by remember { mutableStateOf<List<BatchFileTarget>?>(null) }
-    var completed by remember { mutableStateOf<List<BatchFileOutcome>?>(null) }
-    var submittedDrafts by remember { mutableStateOf(emptyList<RenameDraft>()) }
+    var completed by remember { mutableStateOf(session.outcomes) }
+    var submittedDrafts by remember { mutableStateOf(session.drafts) }
 
     // Work off the UI thread: large galleries should not jank when opening the tool or changing search text.
     val eligible by produceState<List<MediaItem>?>(null, visibleItems) {
@@ -178,6 +191,8 @@ internal fun BatchRenameDialog(
             val total = draft?.targets?.size ?: 0
             error = t("Android did not authorize changes. ", "Android tidak mengizinkan perubahan. ") +
                 consentReceiptText(0, total, 0, total)
+            session.error = error; session.selected = selected; session.drafts = submittedDrafts
+            saveSession()
         }
     }
     // Busy follows the broker so a lock/recompose cannot re-enable the
@@ -199,13 +214,18 @@ internal fun BatchRenameDialog(
         } else scope.launch {
             try {
                 completed = applyBatchRename(context, request)
+                session.outcomes = completed; session.drafts = submittedDrafts
+                session.selected = selected; session.error = null; saveSession()
                 consent.clearJournal(context)
                 vm.refresh()
             } catch (cancelled: CancellationException) {
-                consent.depositReceipt(t(
+                val receipt = t(
                     "Rename interrupted. Check actual filenames before retrying. ",
                     "Penggantian nama terhenti. Periksa nama file sebelum mengulangi. ",
-                ) + consentReceiptText(0, request.size, 0, request.size))
+                ) + consentReceiptText(0, request.size, 0, request.size)
+                session.error = receipt; session.drafts = submittedDrafts
+                session.selected = selected; saveSession()
+                consent.depositReceipt(receipt)
                 throw cancelled
             } catch (_: Exception) {
                 consent.clearJournal(context)
@@ -248,7 +268,7 @@ internal fun BatchRenameDialog(
         RayaPhotoPicker(
             photos = selectableRows, existing = selected.map { it.photoPickerIdentity() },
             title = t("Batch rename", "Ganti nama massal"), minimum = 1, maximum = MAX_BATCH_FILE_ITEMS,
-            mediaType = PickerMediaType.All, onDismiss = onDismiss,
+            mediaType = PickerMediaType.All, onDismiss = ::closeDialog,
             onApply = { chosen -> selected = chosen; preview = true; error = null },
         )
         return
@@ -261,11 +281,11 @@ internal fun BatchRenameDialog(
     val goBack: () -> Unit = {
         if (!busy) {
             if (preview && results == null) { preview = false; error = null }
-            else onDismiss()
+            else closeDialog()
         }
     }
     ModalBottomSheet(
-        onDismissRequest = { if (!busy) onDismiss() },
+        onDismissRequest = { if (!busy) closeDialog() },
         sheetState = sheet,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !busy),
         containerColor = colors.surface,
@@ -297,7 +317,7 @@ internal fun BatchRenameDialog(
                     } else t("${selected.size} / $MAX_BATCH_FILE_ITEMS selected", "${selected.size} / $MAX_BATCH_FILE_ITEMS dipilih"),
                         style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 }
-                IconButton(onClick = { if (!busy) onDismiss() }, enabled = !busy) {
+                IconButton(onClick = { if (!busy) closeDialog() }, enabled = !busy) {
                     RayaIcon(R.drawable.ic_raya_x_regular, t("Close", "Tutup"))
                 }
             }
@@ -363,7 +383,7 @@ internal fun BatchRenameDialog(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                 enabled = !busy && (results != null || (preview && ready.isNotEmpty())),
                 onClick = action@{
-                    if (results != null) { onDismiss(); return@action }
+                    if (results != null) { closeDialog(); return@action }
                     if (!preview) { preview = true; error = null; return@action }
                     if (!stillVisible(ready)) {
                         error = t("Selection changed. Return to selection.", "Pilihan berubah. Kembali ke pemilihan.")
@@ -402,6 +422,12 @@ internal fun BatchRenameDialog(
                                     pending = null
                                     busy = false
                                     error = consentBusyText()
+                                } else {
+                                    session.selected = selected
+                                    session.drafts = submittedDrafts
+                                    session.error = null; session.outcomes = null
+                                    saveSession()
+                                    sessionHost?.markReopen("batch-rename")
                                 }
                             }
                         } catch (cancelled: CancellationException) {

@@ -38,6 +38,11 @@ import kotlinx.coroutines.withContext
 
 private enum class AlbumRemovalStep { Options, Destinations, ConfirmMove, ConfirmTrash, ConfirmEmpty, Result }
 
+internal class AlbumRemovalSession(val target: AlbumRemovalTarget) {
+    var receiptText: String? = null
+}
+private val albumRemovalOwners = listOf("album-removal-move", "album-removal-trash", "album-removal-tree")
+
 @Composable
 internal fun AlbumRemovalDialog(
     target: AlbumRemovalTarget,
@@ -53,13 +58,44 @@ internal fun AlbumRemovalDialog(
     val stop = remember { AtomicBoolean(false) }
     val reviewing = LocalMediaScopeReview.current
     val latestReview by rememberUpdatedState(reviewing)
-    var step by remember(target) { mutableStateOf(AlbumRemovalStep.Options) }
+    val sessionHost = LocalRayaDocumentPicker.current
+    val restoredSession = remember {
+        albumRemovalOwners.firstNotNullOfOrNull { owner ->
+            sessionHost?.peekSessionDraft<AlbumRemovalSession>(owner)
+                ?.takeIf { it.target.folder == target.folder }
+        }
+    }
+    fun saveSession(owner: String, receiptText: String? = null) {
+        val session = sessionHost?.peekSessionDraft<AlbumRemovalSession>(owner)
+            ?: AlbumRemovalSession(target)
+        if (receiptText != null) session.receiptText = receiptText
+        sessionHost?.putSessionDraft(owner, session)
+        sessionHost?.markReopen(owner)
+    }
+    fun saveReceipt(receiptText: String) {
+        // Update whichever operation session is waiting; if none exists
+        // yet (tree delete), the caller creates it first.
+        albumRemovalOwners.forEach { owner ->
+            sessionHost?.peekSessionDraft<AlbumRemovalSession>(owner)?.let {
+                it.receiptText = receiptText
+                sessionHost.putSessionDraft(owner, it)
+                sessionHost.markReopen(owner)
+            }
+        }
+    }
+    fun closeDialog() {
+        albumRemovalOwners.forEach { sessionHost?.clearSession(it) }
+        onDismiss()
+    }
+    var step by remember(target) { mutableStateOf(
+        if (restoredSession?.receiptText != null) AlbumRemovalStep.Result
+        else AlbumRemovalStep.Options) }
     var destination by remember(target) { mutableStateOf<SelectionFolder?>(null) }
     var creating by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var deletingFolder by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
-    var result by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf(restoredSession?.receiptText) }
     var offerCleanup by remember { mutableStateOf(false) }
     val moveConsent = rememberBrokerConsentHandle("album-removal-move")
     val trashConsent = rememberBrokerConsentHandle("album-removal-trash")
@@ -110,6 +146,7 @@ internal fun AlbumRemovalDialog(
         withContext(Dispatchers.IO) { ConsentJournal.clear(context, owner) }
     }
     fun finish(text: String, cleanup: Boolean = false) {
+        saveReceipt(text)
         result = text
         offerCleanup = cleanup
         step = AlbumRemovalStep.Result
@@ -146,13 +183,22 @@ internal fun AlbumRemovalDialog(
                     EmptyAlbumRemoval.CannotVerify -> t("Couldn't verify an empty folder. Nothing removed.", "Folder kosong tidak bisa dipastikan. Tidak ada yang dihapus.")
                     EmptyAlbumRemoval.Denied -> t("Android cannot safely remove this folder here. Use the system Files app to check it.", "Android tidak mengizinkan penghapusan folder secara aman dari Raya. Periksa di aplikasi File bawaan.")
                 }, cleanup = outcome == EmptyAlbumRemoval.WrongFolder && (offerCleanup || target.items.isEmpty()))
-            } catch (cancel: CancellationException) { throw cancel }
+            } catch (cancel: CancellationException) {
+                val receiptText = t(
+                    "Empty-folder check interrupted. Check the folder before trying again.",
+                    "Pemeriksaan folder kosong terputus. Periksa folder sebelum mencoba lagi.",
+                )
+                saveSession("album-removal-tree", receiptText)
+                treePickerHost?.depositReceipt(receiptText)
+                throw cancel
+            }
             catch (_: Exception) { finish(t("Folder not removed.", "Folder tidak dihapus.")) }
             finally { deletingFolder = false; busy = false; onChanged() }
         }
     }
     fun chooseExactFolder() {
         if (!full || busy || selectingTree) return
+        saveSession("album-removal-tree")
         val launched = treePickerHost?.launch(
             "album-removal-tree", RayaDocumentKind.Tree,
             treeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
@@ -164,6 +210,7 @@ internal fun AlbumRemovalDialog(
         val to = destination ?: return
         if (busy || !full || !albumMoveDestination(target.identity, AlbumFolderIdentity(to.volume, to.path))) return
         busy = true; progress = 0; stop.set(false); moveGate.reset()
+        saveSession("album-removal-move")
         scope.launch {
             try {
                 if (!albumRemovalCurrent(context, target)) {
@@ -203,12 +250,14 @@ internal fun AlbumRemovalDialog(
                 ))
                 clearJournal()
             } catch (cancel: CancellationException) {
-                moveConsent.depositReceipt(t(
+                val receiptText = t(
                     "Album move interrupted. $progress of ${target.items.size} checked; " +
                         "check both albums before trying again.",
                     "Pemindahan album terputus. $progress dari ${target.items.size} diperiksa; " +
                         "cek kedua album sebelum mencoba lagi.",
-                ))
+                )
+                saveSession("album-removal-move", receiptText)
+                moveConsent.depositReceipt(receiptText)
                 withContext(NonCancellable) { onChanged() }
                 throw cancel
             }
@@ -221,6 +270,7 @@ internal fun AlbumRemovalDialog(
     fun trash() {
         if (busy || !full || target.items.isEmpty()) return
         busy = true; progress = 0; stop.set(false); trashGate.reset()
+        saveSession("album-removal-trash")
         scope.launch {
             try {
                 if (!journalOrFail(ConsentJournalEntry(
@@ -243,12 +293,14 @@ internal fun AlbumRemovalDialog(
                 ))
                 clearJournal()
             } catch (cancel: CancellationException) {
-                trashConsent.depositReceipt(t(
+                val receiptText = t(
                     "Move to Trash interrupted. $progress of ${target.items.size} verified; " +
                         "check Trash before trying again.",
                     "Pemindahan ke Sampah terputus. $progress dari ${target.items.size} terverifikasi; " +
                         "cek Sampah sebelum mencoba lagi.",
-                ))
+                )
+                saveSession("album-removal-trash", receiptText)
+                trashConsent.depositReceipt(receiptText)
                 withContext(NonCancellable) { onChanged() }
                 throw cancel
             }
@@ -282,7 +334,7 @@ internal fun AlbumRemovalDialog(
         else -> target.folder.label
     }
     RayaAlertDialog(
-        onDismissRequest = { if (!busy && !selectingTree) onDismiss() },
+        onDismissRequest = { if (!busy && !selectingTree) closeDialog() },
         title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             if (busy) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -337,7 +389,7 @@ internal fun AlbumRemovalDialog(
                             t("Only if no file or subfolder remains.", "Hanya jika tidak ada file atau subfolder."),
                             full && removableAlbumFolder(target.identity)) { step = AlbumRemovalStep.ConfirmEmpty }
                         onHide?.let { hide -> AlbumRemovalOption(R.drawable.ic_visibility_off, t("Hide from Moments", "Sembunyikan dari Momen"),
-                            t("Keep the files and album.", "File dan album tetap ada."), true) { hide(); onDismiss() } }
+                            t("Keep the files and album.", "File dan album tetap ada."), true) { hide(); closeDialog() } }
                     }
                     AlbumRemovalStep.ConfirmMove -> {
                         Text(t("Move ${target.items.size} files to ${destination?.label.orEmpty()}?",
@@ -374,12 +426,12 @@ internal fun AlbumRemovalDialog(
                 step == AlbumRemovalStep.Result && offerCleanup -> Button(onClick = { step = AlbumRemovalStep.ConfirmEmpty }, enabled = full) {
                     Text(t("Check empty folder", "Periksa folder kosong"))
                 }
-                else -> TextButton(onClick = onDismiss) { Text(t("Close", "Tutup")) }
+                else -> TextButton(onClick = ::closeDialog) { Text(t("Close", "Tutup")) }
             }
         },
         dismissButton = if (!busy && !selectingTree && step != AlbumRemovalStep.Options) ({
             TextButton(onClick = {
-                if (step == AlbumRemovalStep.Result) onDismiss() else step = AlbumRemovalStep.Options
+                if (step == AlbumRemovalStep.Result) closeDialog() else step = AlbumRemovalStep.Options
             }) { Text(if (step == AlbumRemovalStep.Result) t("Done", "Selesai") else t("Back", "Kembali")) }
         }) else null,
     )

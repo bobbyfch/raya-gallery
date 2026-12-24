@@ -77,6 +77,12 @@ fun CollectionScreen(
     var shareItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var tagItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var fileEditItems by remember { mutableStateOf<List<MediaItem>?>(null) }
+    val pickerHost = com.limaraya.raya.ui.components.LocalRayaDocumentPicker.current
+    com.limaraya.raya.ui.components.RayaReopenEffect(
+        "batch-file-date-collection", fileEditItems != null) {
+        pickerHost?.peekSessionDraft<com.limaraya.raya.feature.collections.BatchFileSession>(
+            "batch-file-date-collection")?.let { fileEditItems = it.items }
+    }
     val deleteItems = rememberGalleryDeletion("gallery-delete-collection", prefs.settings, { complete ->
         if (complete) vm.clearSelection()
         vm.reload()
@@ -267,7 +273,9 @@ fun CollectionScreen(
         }
     }
     fileEditItems?.let { batch ->
-        BatchFileEditDialog(vm, batch, onDismiss = { fileEditItems = null }, onApplied = { fileEditItems = null; vm.clearSelection() })
+        BatchFileEditDialog(vm, batch, onDismiss = { fileEditItems = null },
+            onApplied = { fileEditItems = null; vm.clearSelection() },
+            reopenOwner = "batch-file-date-collection")
     }
     tagItems?.let { batch ->
         BatchTagDialog(vm, batch, onDismiss = { tagItems = null }, onApplied = { tagItems = null; vm.clearSelection() })

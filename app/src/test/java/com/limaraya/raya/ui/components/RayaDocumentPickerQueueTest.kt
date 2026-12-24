@@ -245,13 +245,14 @@ class RayaDocumentPickerQueueTest {
         var origin: String? = "Vault"
         host.contextChanged(origin, true, { origin }, { true })
         host.launchTransport = { _, _ -> }
-        // The generic launch cannot start a consent without a request, and
-        // a stray consent callback with no transport is a no-op.
+        // The generic launch cannot start a consent without a request. A
+        // callback with no transport is an orphan redelivery after process
+        // death: it must surface as an interruption, never drop silently.
         assertFalse(host.launch("vault-delete", RayaDocumentKind.Consent))
         assertNull(host.pendingToken)
         host.completeConsent(-1)
         assertNull(host.pendingToken)
-        assertFalse(host.interrupted)
+        assertTrue(host.interrupted)
     }
 
     @Test fun secretDraftPayloadsAreWipedUnlessHandedOut() {
@@ -276,5 +277,88 @@ class RayaDocumentPickerQueueTest {
         slot.put("vault-export", 5L, "next")
         assertTrue(replaced.all { it == 0.toByte() })
         slot.clearForOwner("vault-export")
+    }
+
+    @Test fun sessionDraftIsAuthOriginBoundAndWipedOnExpiryAndClear() {
+        var now = 0L
+        val store = RayaSessionDraftStore { now }
+        var wipes = 0
+        // New entries require auth + origin.
+        assertFalse(store.put("redact-tools", "Home|Tools", false, 1_000, "draft",
+            { wipes++ }, "expired", clearOnResultExpiry = false))
+        assertFalse(store.put("redact-tools", null, true, 1_000, "draft",
+            { wipes++ }, "expired", clearOnResultExpiry = false))
+        assertTrue(store.put("redact-tools", "Home|Tools", true, 1_000, "draft",
+            { wipes++ }, "expired", clearOnResultExpiry = false))
+        assertNull(store.peek<String>("redact-tools", "Home|Tools", false))
+        assertNull(store.peek<String>("redact-tools", "Home|Albums", true))
+        assertEquals("draft", store.peek<String>("redact-tools", "Home|Tools", true))
+        // Update while locked (receipt deposit) keeps the same entry and
+        // does not wipe the live payload it replaces by identity.
+        val payload = StringBuilder("receipt")
+        assertTrue(store.put("redact-tools", "Home|Tools", false, 1_000, payload,
+            { wipes++ }, "expired", clearOnResultExpiry = false))
+        assertEquals(1, wipes) // replaced "draft" payload wiped once
+        now = 1_001
+        assertNull(store.peek<StringBuilder>("redact-tools", "Home|Tools", true))
+        assertEquals(listOf("expired"), store.sweepExpired())
+        assertEquals(2, wipes)
+        assertFalse(store.has("redact-tools"))
+        // Explicit clear wipes too.
+        assertTrue(store.put("batch-rename", "Home|Tools", true, 1_000, "x",
+            { wipes++ }, null, clearOnResultExpiry = true))
+        store.clear("batch-rename")
+        assertEquals(3, wipes)
+    }
+
+    @Test fun reopenRegistryWaitsForAuthAndDiesOnResultExpiry() {
+        var now = 0L
+        val host = RayaDocumentPickerHostState { now }
+        var unlocked = true
+        var origin: String? = "Home|Tools"
+        host.contextChanged(origin, true, { origin }, { unlocked })
+        host.launchTransport = { _, _ -> }
+        assertTrue(host.putSessionDraft("batch-rename", "session"))
+        host.markReopen("batch-rename")
+        assertTrue(host.reopenWaiting("batch-rename"))
+        // Locked: neither reopen nor draft restore is visible.
+        unlocked = false
+        host.contextChanged(origin, false, { origin }, { unlocked })
+        assertFalse(host.reopenWaiting("batch-rename"))
+        assertNull(host.peekSessionDraft<String>("batch-rename"))
+        // Unlock at the same origin: dialog reopens with its session.
+        unlocked = true
+        host.contextChanged(origin, true, { origin }, { unlocked })
+        assertTrue(host.reopenWaiting("batch-rename"))
+        assertEquals("session", host.peekSessionDraft<String>("batch-rename"))
+        // A waiting consent result expiring clears reopen + session so a
+        // stale dialog never resurrects; the receipt notice remains.
+        assertTrue(host.launch("batch-rename", RayaDocumentKind.Open,
+            mimeTypes = arrayOf("*/*")))
+        host.complete(RayaDocumentKind.Open, null)
+        host.expire(host.pendingToken!!)
+        assertFalse(host.reopenWaiting("batch-rename"))
+        assertFalse(host.hasSessionDraft("batch-rename"))
+        assertTrue(host.interrupted)
+    }
+
+    @Test fun redactDraftSurvivesPickerResultExpiry() {
+        val host = RayaDocumentPickerHostState()
+        var origin: String? = "Home|Tools"
+        host.contextChanged(origin, true, { origin }, { true })
+        host.launchTransport = { _, _ -> }
+        assertTrue(host.putSessionDraft("redact-tools", "draft",
+            clearOnResultExpiry = false))
+        host.markReopen("redact-tools")
+        assertTrue(host.launch("redact", RayaDocumentKind.VisualMultiple, maxItems = 6))
+        host.completeMultiple(emptyList())
+        host.expire(host.pendingToken!!)
+        // Picker result expired (explicit interruption), edits remain.
+        assertTrue(host.interrupted)
+        assertTrue(host.reopenWaiting("redact-tools"))
+        assertEquals("draft", host.peekSessionDraft<String>("redact-tools"))
+        host.clearSession("redact-tools")
+        assertFalse(host.reopenWaiting("redact-tools"))
+        assertFalse(host.hasSessionDraft("redact-tools"))
     }
 }

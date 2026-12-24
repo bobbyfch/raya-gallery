@@ -92,6 +92,7 @@ import com.limaraya.raya.ui.components.GalleryScrollLayout
 import com.limaraya.raya.ui.components.rememberHeaderScrollState
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.RayaPhotoPicker
+import com.limaraya.raya.ui.components.RayaReopenEffect
 import com.limaraya.raya.ui.components.hapticType
 import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.theme.Bloom
@@ -132,6 +133,13 @@ fun ToolsScreen(
         if (!hasCopiedTone && activeTool == ToolEntry.PasteTone) activeTool = null
     }
     val dismissTool = { activeTool = null }
+    // Dialogs whose result/receipt/draft waits above the lock gate reopen
+    // below auth after an unlock; explicit dismiss cleared the registry.
+    RayaReopenEffect("redact-tools", activeTool != null) { activeTool = ToolEntry.Redact }
+    RayaReopenEffect("batch-rename", activeTool != null) { activeTool = ToolEntry.BatchRename }
+    RayaReopenEffect("organize-folders", organizerSeed != null || activeTool != null) {
+        organizerSeed = emptySet()
+    }
 
     val context = LocalContext.current.applicationContext
     val toolsPrefs = remember(context) { context.getSharedPreferences("raya_tools_layout", 0) }

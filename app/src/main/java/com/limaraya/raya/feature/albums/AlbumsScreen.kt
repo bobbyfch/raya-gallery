@@ -2,6 +2,9 @@ package com.limaraya.raya.feature.albums
 
 import com.limaraya.raya.feature.collections.BatchTagDialog
 import com.limaraya.raya.feature.collections.BatchFileEditDialog
+import com.limaraya.raya.feature.collections.BatchFileSession
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.RayaReopenEffect
 import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.PresentationSnapshot
 import com.limaraya.raya.ui.theme.Bloom
@@ -178,6 +181,14 @@ fun AlbumsScreen(
     var organizerTarget by remember { mutableStateOf<SelectionFolder?>(null) }
     var removalTarget by remember { mutableStateOf<AlbumRemovalTarget?>(null) }
     var removalError by remember { mutableStateOf(false) }
+    val pickerHost = LocalRayaDocumentPicker.current
+    RayaReopenEffect("organize-folders", organizingFolders) { organizingFolders = true }
+    listOf("album-removal-move", "album-removal-trash", "album-removal-tree").forEach { owner ->
+        RayaReopenEffect(owner, removalTarget != null) {
+            pickerHost?.peekSessionDraft<AlbumRemovalSession>(owner)
+                ?.let { removalTarget = it.target }
+        }
+    }
     fun manageCurrent(album: Album) {
         val target = liveAlbum(album.bucketId)?.let(::physicalAlbumRemovalTarget)
         if (target != null) removalTarget = target else removalError = true
@@ -751,6 +762,17 @@ fun AlbumDetailScreen(
     var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
     var tagItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var fileEditItems by remember { mutableStateOf<List<MediaItem>?>(null) }
+    val pickerHost = LocalRayaDocumentPicker.current
+    RayaReopenEffect("batch-file-date-albums", fileEditItems != null) {
+        pickerHost?.peekSessionDraft<BatchFileSession>("batch-file-date-albums")
+            ?.let { fileEditItems = it.items }
+    }
+    listOf("album-removal-move", "album-removal-trash", "album-removal-tree").forEach { owner ->
+        RayaReopenEffect(owner, removalTarget != null) {
+            pickerHost?.peekSessionDraft<AlbumRemovalSession>(owner)
+                ?.let { removalTarget = it.target }
+        }
+    }
     val deleteItems = rememberGalleryDeletion("gallery-delete-albums", prefs.settings, { complete ->
         if (complete) vm.clearSelection()
         vm.reload()
@@ -950,7 +972,9 @@ fun AlbumDetailScreen(
         }
     }
     fileEditItems?.let { batch ->
-        BatchFileEditDialog(vm, batch, onDismiss = { fileEditItems = null }, onApplied = { fileEditItems = null; vm.clearSelection() })
+        BatchFileEditDialog(vm, batch, onDismiss = { fileEditItems = null },
+            onApplied = { fileEditItems = null; vm.clearSelection() },
+            reopenOwner = "batch-file-date-albums")
     }
     tagItems?.let { batch ->
         BatchTagDialog(vm, batch, onDismiss = { tagItems = null }, onApplied = { tagItems = null; vm.clearSelection() })

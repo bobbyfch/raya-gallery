@@ -114,6 +114,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import com.limaraya.raya.data.AppLock
 import com.limaraya.raya.data.VaultStore
 import com.limaraya.raya.data.ConsentJournal
+import com.limaraya.raya.data.sweepRedactWorkspaces
 import com.limaraya.raya.data.GalleryLockMethod
 import com.limaraya.raya.data.authenticateGalleryDevice
 import com.limaraya.raya.data.IncomingMedia
@@ -178,6 +179,9 @@ import com.limaraya.raya.ui.components.LocalMediaScopeReview
 import com.limaraya.raya.ui.components.rememberRayaDocumentPickerHost
 import com.limaraya.raya.ui.components.RayaDocumentInterruptionNotice
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.RayaReopenEffect
+import com.limaraya.raya.feature.collections.BatchFileSession
+import com.limaraya.raya.feature.collections.SelectionTransferSession
 import com.limaraya.raya.ui.components.FavoriteUndoHost
 import com.limaraya.raya.ui.components.RayaBottomBar
 import com.limaraya.raya.ui.components.RayaNavigationRail
@@ -614,9 +618,15 @@ private fun RayaApp(
     // lock. Its result receiver and the small draft must survive *above* auth,
     // but the gallery/Maker itself must still be uncomposed while locked.
     var pendingMakerAudio by remember { mutableStateOf<PendingMakerAudio?>(null) }
+    var makerAudioOrphan by remember { mutableStateOf(false) }
     var makerPickerInFlight by remember { mutableStateOf(false) }
     var makerPickerSerial by remember { mutableStateOf(0L) }
     val storyAudioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (!makerPickerInFlight && uri != null) {
+            // Orphan result after process death: explicit notice below
+            // auth instead of silently dropping the chosen audio.
+            makerAudioOrphan = true
+        }
         if (makerPickerInFlight) {
             makerPickerInFlight = false
             pendingMakerAudio?.let { request ->
@@ -704,7 +714,7 @@ private fun RayaApp(
     // Below the lock gate only: settle a Vault delete-originals journal
     // left by a lost consent callback (process death) from MediaStore
     // truth. Cheap when no journal exists; never relaunches consent.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(access) {
         val reconciled = withContext(Dispatchers.IO) {
             VaultStore.reconcilePendingDeleteOriginals(context)
         }
@@ -725,7 +735,7 @@ private fun RayaApp(
     // Below the lock gate only: reconcile a broker-consent journal left by
     // process death mid-consent from MediaStore truth and report explicit
     // partial counts. Once per process; never replays consent.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(access) {
         val result = withContext(Dispatchers.IO) { ConsentJournal.reconcileAtStart(context) }
         if (result != null) {
             android.widget.Toast.makeText(context, t(
@@ -739,6 +749,24 @@ private fun RayaApp(
                     "${result.notAttempted} belum diproses. " +
                     "Operasi tidak diulang otomatis.",
             ), android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    LaunchedEffect(makerAudioOrphan) {
+        if (makerAudioOrphan) {
+            makerAudioOrphan = false
+            android.widget.Toast.makeText(context, t(
+                "The audio choice didn't finish. Choose it again in the maker.",
+                "Pilihan audio belum selesai. Pilih lagi di pembuat video.",
+            ), android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    // Process death can orphan plaintext redact snapshots in private
+    // cache; sweep them below auth unless a live draft session holds one.
+    LaunchedEffect(Unit) {
+        if (!documentPicker.hasSessionDraft("redact-tools") &&
+            !documentPicker.hasSessionDraft("redact-quick")) {
+            withContext(Dispatchers.IO) { sweepRedactWorkspaces(context) }
         }
     }
 
@@ -1140,6 +1168,16 @@ private fun RayaApp(
         if (safe.isNotEmpty()) transferSelection = TransferRequest(safe, originCollectionId, fromInbox)
     }
 
+    // Reopen waiting batch/transfer dialogs below auth after an unlock.
+    RayaReopenEffect(documentPicker, "batch-file-date", batchFileItems != null) {
+        documentPicker.peekSessionDraft<BatchFileSession>("batch-file-date")
+            ?.let { batchFileItems = it.items }
+    }
+    RayaReopenEffect(documentPicker, "selection-transfer", transferSelection != null) {
+        documentPicker.peekSessionDraft<SelectionTransferSession>("selection-transfer")
+            ?.let { transferSelection = TransferRequest(it.items, it.originCollectionId, it.fromInbox) }
+    }
+
     fun selectionActions(state: SelectionBarState?, chosen: Set<String>): SelectionBarState? {
         if (state == null || chosen.isEmpty() || state.count != chosen.size) return null
         fun selectionAtTap(): List<MediaItem> {
@@ -1252,7 +1290,11 @@ private fun RayaApp(
     LaunchedEffect(atHome, incoming, navigationGeneration) {
         if (!atHome || incoming != null) quickPanel = null
     }
+    RayaReopenEffect(documentPicker, "redact-quick", quickPanel != null) {
+        if (atHome) quickPanel = QuickDestination.Redact
+    }
     if (atHome && !reviewingMediaScope && access != MediaAccess.None && incoming == null) {
+        CompositionLocalProvider(LocalRayaDocumentPicker provides documentPicker) {
         when (quickPanel) {
             QuickDestination.Editor -> com.limaraya.raya.ui.components.RayaPhotoPicker(
                 photos = visibleItems.filterNot { it.isVideo || it.trashed }, existing = emptyList(),
@@ -1267,9 +1309,10 @@ private fun RayaApp(
                     }
                 },
             )
-            QuickDestination.Redact -> com.limaraya.raya.feature.tools.RedactDialog(items = visibleItems, onDismiss = { quickPanel = null }, onSaved = { vm.reload() })
+            QuickDestination.Redact -> com.limaraya.raya.feature.tools.RedactDialog(items = visibleItems, onDismiss = { quickPanel = null }, onSaved = { vm.reload() }, reopenOwner = "redact-quick")
             QuickDestination.Compress -> com.limaraya.raya.feature.tools.CompressMediaDialog(onDismiss = { quickPanel = null }, onSaved = { vm.reload() }, items = visibleItems)
             else -> Unit
+        }
         }
     }
     // Dispose any potentially stale preview synchronously during permission
@@ -1326,7 +1369,10 @@ private fun RayaApp(
     // permission scope is checked; the dialog itself is hidden during review.
     // Its callback waits for the fresh scope and revalidates each provider row.
     batchFileItems?.takeIf { reviewingMediaScope || present(it) }?.let { items ->
-        CompositionLocalProvider(LocalMediaScopeReview provides reviewingMediaScope) {
+        CompositionLocalProvider(
+            LocalMediaScopeReview provides reviewingMediaScope,
+            LocalRayaDocumentPicker provides documentPicker,
+        ) {
             BatchFileEditDialog(vm, items, onDismiss = { batchFileItems = null }, onApplied = {
                 batchFileItems = null
                 vm.clearSelection()
@@ -1352,6 +1398,7 @@ private fun RayaApp(
             )
         }
         transferSelection?.takeIf { valid(it.items) }?.let { (files, origin, fromInbox) ->
+            CompositionLocalProvider(LocalRayaDocumentPicker provides documentPicker) {
             SelectionTransferDialog(
                 items = files,
                 libraryItems = visibleItems,
@@ -1361,6 +1408,7 @@ private fun RayaApp(
                 onDismiss = { transferSelection = null },
                 onCompleted = { vm.reload() },
             )
+            }
         }
     }
     if (reviewingMediaScope && !externalViewer) {

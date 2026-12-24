@@ -221,6 +221,24 @@ fun CollectionsScreen(
     var curationItems by remember { mutableStateOf<Pair<RayaCollection, List<MediaItem>>?>(null) }
     var tagItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var fileEditItems by remember { mutableStateOf<List<MediaItem>?>(null) }
+    val pickerHost = com.limaraya.raya.ui.components.LocalRayaDocumentPicker.current
+    com.limaraya.raya.ui.components.RayaReopenEffect(
+        "batch-file-date-collections", fileEditItems != null) {
+        pickerHost?.peekSessionDraft<BatchFileSession>("batch-file-date-collections")
+            ?.let { fileEditItems = it.items }
+    }
+    // Collection package waiting above the gate reopens with its exact
+    // collection, batch and selection restored below auth.
+    val packageReopenOwner = pickerHost?.reopenWaitingOwner("collection-package:")
+    androidx.compose.runtime.LaunchedEffect(packageReopenOwner, packageItems) {
+        if (packageReopenOwner != null && packageItems == null) {
+            pickerHost.peekSessionDraft<CollectionPackageSession>(packageReopenOwner)?.let { session ->
+                openId = session.collection.id
+                selected = session.selectedKeys
+                packageItems = session.collection to session.items
+            }
+        }
+    }
     var busy by remember { mutableStateOf(false) }
     var categoryFilter by rememberSaveable { mutableStateOf<CollectionKind?>(null) }
     var categoryMenu by remember { mutableStateOf(false) }
@@ -1103,7 +1121,9 @@ fun CollectionsScreen(
             onDismiss = { shareItems = null }, onShared = { selected = emptySet() })
     }
     fileEditItems?.let { batch ->
-        BatchFileEditDialog(vm, batch, onDismiss = { fileEditItems = null }, onApplied = { fileEditItems = null; selected = emptySet() })
+        BatchFileEditDialog(vm, batch, onDismiss = { fileEditItems = null },
+            onApplied = { fileEditItems = null; selected = emptySet() },
+            reopenOwner = "batch-file-date-collections")
     }
     tagItems?.let { batch ->
         BatchTagDialog(vm, batch, onDismiss = { tagItems = null }, onApplied = { tagItems = null; selected = emptySet() })

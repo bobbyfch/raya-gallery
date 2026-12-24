@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.PendingIntent
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -214,5 +215,28 @@ internal suspend fun BrokerConsent.launchJournaled(
 internal fun BrokerConsent.clearJournal(context: android.content.Context) {
     kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
         com.limaraya.raya.data.ConsentJournal.clear(context, owner)
+    }
+}
+
+/**
+ * Parent-side reopen: when a dialog marked itself waiting in the broker
+ * (result/receipt/draft held above the gate) and this screen recomposes
+ * below auth after an unlock, reopen it once. Explicit dismiss clears
+ * the registration inside the dialog before the parent flag drops, so
+ * this never resurrects a dialog the user closed.
+ */
+@Composable
+internal fun RayaReopenEffect(owner: String, active: Boolean, onReopen: () -> Unit) {
+    RayaReopenEffect(LocalRayaDocumentPicker.current, owner, active, onReopen)
+}
+
+@Composable
+internal fun RayaReopenEffect(
+    host: RayaDocumentPickerHostState?, owner: String, active: Boolean, onReopen: () -> Unit,
+) {
+    val waiting = host?.reopenWaiting(owner) == true
+    val latest by rememberUpdatedState(onReopen)
+    LaunchedEffect(waiting, active) {
+        if (waiting && !active) latest()
     }
 }
