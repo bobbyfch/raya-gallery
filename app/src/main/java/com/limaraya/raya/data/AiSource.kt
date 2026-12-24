@@ -1,7 +1,7 @@
 package com.limaraya.raya.data
 
 /**
- * Database label AI Raya, versi 2026-12-19.
+ * Database label AI Raya, versi 2026-12-24.
  *
  * Sumber AI-generated yang dikenali dari metadata header file
  * (C2PA / XMP / IPTC / EXIF teks / PNG text chunk / atom MP4-MOV).
@@ -20,7 +20,7 @@ package com.limaraya.raya.data
  * 4. Kata ambigu (grok, flux, wan, kling, pika, luma, veo) butuh
  *    konteks generator/model/AI di sekitarnya atau field provenance.
  */
-const val AI_LABEL_DB_VERSION = "2026-12-19"
+const val AI_LABEL_DB_VERSION = "2026-12-24"
 
 enum class AiSource(val displayName: String) {
     OpenAI("OpenAI"),
@@ -31,6 +31,8 @@ enum class AiSource(val displayName: String) {
     ComfyUI("ComfyUI"),
     xAI("Grok"),
     MetaAI("Meta AI"),
+    Muse("Muse"),
+    Seedance("Seedance"),
     Seedream("Seedream"),
     Flux("Flux"),
     Ideogram("Ideogram"),
@@ -45,6 +47,14 @@ enum class AiSource(val displayName: String) {
     Wan("Wan"),
     Hunyuan("Hunyuan"),
     Qwen("Qwen Image"),
+    Higgsfield("Higgsfield"),
+    PixVerse("PixVerse"),
+    Vidu("Vidu"),
+    Ltx("LTX"),
+    MicrosoftImage("MAI Image"),
+    Krea("Krea"),
+    ZImage("Z-Image"),
+    Reve("Reve"),
     Generic("AI"),
 }
 
@@ -68,7 +78,14 @@ fun detectAiSource(header: ByteArray, length: Int = header.size): AiDetection? {
         if (c in 65..90) c += 32
         chars[i] = c.toChar()
     }
-    return detectInLowercase(String(chars))
+    val text = String(chars)
+    val result = detectInLowercase(text)
+    // Only inspect container bytes when the inexpensive header scan found a container clue.
+    if ((result == null || result.source == AiSource.Generic) &&
+        ("jumb" in text || "c2pa" in text || "uuid" in text)) {
+        declaredC2paAiSource(if (n == header.size) header else header.copyOf(n))?.let { return it }
+    }
+    return result
 }
 
 fun detectAiSourceFromText(text: String): AiDetection? =
@@ -84,15 +101,26 @@ private data class Rule(
     val needsContext: Boolean = false,
     /** Prioritas dasar; lebih besar menang bila skor field sama. */
     val priority: Int = 50,
+    val fieldOnly: Boolean = false,
 )
 
 private val RULES: List<Rule> = listOf(
     // Seedream/ByteDance — diperiksa dengan prioritas tinggi agar
     // tidak kalah kata ambigu lain di prompt/caption.
     Rule("seedream", AiSource.Seedream, "Seedream", "Seedream", priority = 90),
-    Rule("seedance", AiSource.Seedream, "Seedance", "Seedance", priority = 90),
-    Rule("bytedance", AiSource.Seedream, "Seedream", "ByteDance", needsContext = true, priority = 70),
+    Rule("seedance", AiSource.Seedance, "Seedance", "Seedance", priority = 94),
+    Rule("bytedance", AiSource.Seedream, "ByteDance", "ByteDance", needsContext = true, priority = 70),
     Rule("dreamina", AiSource.Seedream, "Dreamina", "Dreamina", priority = 85),
+    // Current model families, only known declarations for ambiguous new aliases.
+    Rule("muse image", AiSource.Muse, "Muse Image", "Muse Image", priority = 95, fieldOnly = true),
+    Rule("muse-image", AiSource.Muse, "Muse Image", "Muse Image", priority = 95, fieldOnly = true),
+    Rule("muse video", AiSource.Muse, "Muse Video", "Muse Video", priority = 95, fieldOnly = true),
+    Rule("muse-video", AiSource.Muse, "Muse Video", "Muse Video", priority = 95, fieldOnly = true),
+    Rule("meta muse", AiSource.Muse, "Muse", "Meta Muse", priority = 92, fieldOnly = true),
+    Rule("muse ai", AiSource.Muse, "Muse", "Muse AI", priority = 91, fieldOnly = true),
+    Rule("gemini omni", AiSource.Google, "Gemini", "Gemini Omni", priority = 92, fieldOnly = true),
+    Rule("gemini-omni", AiSource.Google, "Gemini", "Gemini Omni", priority = 92, fieldOnly = true),
+    Rule("nano-banana", AiSource.Google, "Gemini", "Nano Banana", priority = 89, fieldOnly = true),
     // OpenAI
     Rule("openai", AiSource.OpenAI, "OpenAI", "OpenAI", priority = 88),
     Rule("chatgpt", AiSource.OpenAI, "OpenAI", "ChatGPT", priority = 88),
@@ -106,7 +134,7 @@ private val RULES: List<Rule> = listOf(
     Rule("imagen", AiSource.Google, "Imagen", "Imagen", priority = 87),
     Rule("nano banana", AiSource.Google, "Gemini", "Nano Banana", priority = 87),
     Rule("gemini", AiSource.Google, "Gemini", "Gemini", priority = 86),
-    Rule("synthid", AiSource.Google, "Google AI", "SynthID", priority = 84),
+    // SynthID can be used by partner models; never attribute it to Google alone.
     Rule("google ai", AiSource.Google, "Google AI", "Google AI", priority = 80),
     Rule("google deepmind", AiSource.Google, "Google AI", "Google DeepMind", priority = 80),
     Rule("veo", AiSource.Veo, "Veo", "Veo", needsContext = true, priority = 82),
@@ -123,6 +151,7 @@ private val RULES: List<Rule> = listOf(
     Rule("invokeai", AiSource.StableDiffusion, "Stable Diffusion", "InvokeAI", priority = 80),
     // Flux / Ideogram / Leonardo / Recraft
     Rule("black forest labs", AiSource.Flux, "Flux", "Black Forest Labs", priority = 84),
+    Rule("flux.2", AiSource.Flux, "Flux", "FLUX.2", priority = 85, fieldOnly = true),
     Rule("flux.1", AiSource.Flux, "Flux", "FLUX.1", priority = 84),
     Rule("flux", AiSource.Flux, "Flux", "Flux", needsContext = true, priority = 74),
     Rule("ideogram", AiSource.Ideogram, "Ideogram", "Ideogram", priority = 86),
@@ -131,6 +160,7 @@ private val RULES: List<Rule> = listOf(
     Rule("recraft", AiSource.Recraft, "Recraft", "Recraft", priority = 86),
     // Video generators
     Rule("runway", AiSource.Runway, "Runway", "Runway", needsContext = true, priority = 80),
+    Rule("runway gen-4.5", AiSource.Runway, "Runway", "Gen-4.5", priority = 88, fieldOnly = true),
     Rule("gen-4", AiSource.Runway, "Runway", "Gen-4", needsContext = true, priority = 78),
     Rule("gen-3", AiSource.Runway, "Runway", "Gen-3", needsContext = true, priority = 78),
     Rule("kling", AiSource.Kling, "Kling", "Kling", needsContext = true, priority = 82),
@@ -140,6 +170,9 @@ private val RULES: List<Rule> = listOf(
     Rule("lumalabs", AiSource.Luma, "Luma", "LumaLabs", priority = 84),
     Rule("hailuo", AiSource.Hailuo, "Hailuo", "Hailuo", priority = 86),
     Rule("minimax", AiSource.Hailuo, "Hailuo", "MiniMax", needsContext = true, priority = 78),
+    Rule("wan 2", AiSource.Wan, "Wan", "Wan", priority = 85, fieldOnly = true),
+    Rule("wan-2", AiSource.Wan, "Wan", "Wan", priority = 85, fieldOnly = true),
+    Rule("grok imagine", AiSource.xAI, "Grok", "Grok Imagine", priority = 84, fieldOnly = true),
     Rule("wan2", AiSource.Wan, "Wan", "Wan2", needsContext = true, priority = 80),
     Rule("wan-video", AiSource.Wan, "Wan", "Wan-Video", priority = 82),
     Rule("hunyuan", AiSource.Hunyuan, "Hunyuan", "Hunyuan", priority = 86),
@@ -154,6 +187,28 @@ private val RULES: List<Rule> = listOf(
     Rule("meta ai", AiSource.MetaAI, "Meta AI", "Meta AI", priority = 82),
     Rule("meta.ai", AiSource.MetaAI, "Meta AI", "Meta AI", priority = 82),
     Rule("meta imagine", AiSource.MetaAI, "Meta AI", "Meta Imagine", priority = 82),
+    Rule("higgsfield", AiSource.Higgsfield, "Higgsfield", "Higgsfield", priority = 84, fieldOnly = true),
+    Rule("soul cinema", AiSource.Higgsfield, "Higgsfield", "Soul Cinema", priority = 89, fieldOnly = true),
+    Rule("pixverse", AiSource.PixVerse, "PixVerse", "PixVerse", priority = 86, fieldOnly = true),
+    Rule("vidu", AiSource.Vidu, "Vidu", "Vidu", priority = 85, fieldOnly = true),
+    Rule("ltx-video", AiSource.Ltx, "LTX", "LTX Video", priority = 86, fieldOnly = true),
+    Rule("ltx video", AiSource.Ltx, "LTX", "LTX Video", priority = 86, fieldOnly = true),
+    Rule("ltx 2", AiSource.Ltx, "LTX", "LTX", priority = 86, fieldOnly = true),
+    Rule("ltx-2", AiSource.Ltx, "LTX", "LTX", priority = 86, fieldOnly = true),
+    Rule("lightricks", AiSource.Ltx, "LTX", "Lightricks", priority = 82, fieldOnly = true),
+    Rule("mai-image", AiSource.MicrosoftImage, "MAI Image", "MAI Image", priority = 86, fieldOnly = true),
+    Rule("mai image", AiSource.MicrosoftImage, "MAI Image", "MAI Image", priority = 86, fieldOnly = true),
+    Rule("krea-2", AiSource.Krea, "Krea", "Krea 2", priority = 86, fieldOnly = true),
+    Rule("krea 2", AiSource.Krea, "Krea", "Krea 2", priority = 86, fieldOnly = true),
+    Rule("z-image", AiSource.ZImage, "Z-Image", "Z-Image", priority = 86, fieldOnly = true),
+    Rule("reve/2", AiSource.Reve, "Reve", "Reve", priority = 86, fieldOnly = true),
+    Rule("reve 2", AiSource.Reve, "Reve", "Reve", priority = 86, fieldOnly = true),
+    Rule("reve image", AiSource.Reve, "Reve", "Reve Image", priority = 85, fieldOnly = true),
+    Rule("minimax h3", AiSource.Hailuo, "MiniMax", "MiniMax H3", priority = 86, fieldOnly = true),
+    Rule("minimax/h3", AiSource.Hailuo, "MiniMax", "MiniMax H3", priority = 86, fieldOnly = true),
+    Rule("wan 3", AiSource.Wan, "Wan", "Wan", priority = 85, fieldOnly = true),
+    Rule("wan-3", AiSource.Wan, "Wan", "Wan", priority = 85, fieldOnly = true),
+    Rule("content seal", AiSource.MetaAI, "Meta AI", "Content Seal", priority = 81, fieldOnly = true),
 )
 
 private val CONTEXT_WORDS = listOf(
@@ -167,13 +222,44 @@ private val CONTEXT_WORDS = listOf(
 /** Field provenance yang nilainya dibaca khusus, urut prioritas. */
 private val PROVENANCE_FIELDS = listOf(
     "claim_generator", "claim generator", "creatortool", "creator tool",
-    "software", "generator", "encoder", "model",
+    "software", "generator", "encoder", "model", "aisystemused", "modelname", "aimodel", "aisystemversionused",
 )
 
 private data class Candidate(val rule: Rule, val score: Int, val field: String)
 
+// Bound complete, adjacent declaration values before legacy byte-window hints.
+// Captions, prompt text and arbitrary nearby words must not override them.
+private val declaredXml = Regex("""<(?:[\w.-]+:)?(aisystemused|aisystemversionused|aimodel|modelname|creatortool|software|generator|encoder|model)\s*>([^<>]{1,260})</(?:[\w.-]+:)?\1\s*>""")
+private val declaredAttributes = Regex("""[\w.-]+:(aisystemused|aisystemversionused|aimodel|modelname|creatortool|software|generator|encoder|model)\s*=\s*(['"])([^<>"']{1,260})\2""")
+private val declaredJson = Regex("""["'](aisystemused|aisystemversionused|aimodel|modelname|creatortool|software|generator|encoder|model|claim_generator)["']\s*:\s*["']([^"'\\]{1,260})["']""")
+private fun declarationPriority(field: String): Int = when (field) {
+    "aisystemused", "aimodel", "modelname", "model" -> 3300
+    "aisystemversionused" -> 3200
+    "creatortool", "software", "generator", "encoder" -> 3000
+    else -> 2700
+}
+internal fun detectDeclaredAiSource(value: String): AiDetection? {
+    if (value.isBlank() || value.length > 260) return null
+    val lower = value.lowercase()
+    val best = RULES.filter { lower.hasBounded(it.pattern) }.maxByOrNull { it.priority }
+        ?: return if (lower.hasSoraContext() || lower == "sora")
+            AiDetection(AiSource.OpenAI, "OpenAI", "Sora", AiConfidence.Tinggi, "declaration")
+        else null
+    return AiDetection(best.source, best.display, best.evidence, AiConfidence.Tinggi, "declaration")
+}
+
+
 private fun detectInLowercase(text: String): AiDetection? {
     val candidates = ArrayList<Candidate>()
+    // Prefer exact, complete values, with origin system/model ahead of export tools.
+    fun exact(field: String, value: String) {
+        RULES.filter { value.hasBounded(it.pattern) }.forEach {
+            candidates += Candidate(it, declarationPriority(field) + it.priority, field)
+        }
+    }
+    declaredXml.findAll(text).take(64).forEach { exact(it.groupValues[1], it.groupValues[2]) }
+    declaredAttributes.findAll(text).take(64).forEach { exact(it.groupValues[1], it.groupValues[3]) }
+    declaredJson.findAll(text).take(64).forEach { exact(it.groupValues[1], it.groupValues[2]) }
     // 1) Nilai field provenance: jendela sesudah nama field.
     for (field in PROVENANCE_FIELDS) {
         var from = 0
@@ -182,7 +268,7 @@ private fun detectInLowercase(text: String): AiDetection? {
             if (i < 0) break
             val window = text.substring(i, minOf(text.length, i + 160))
             for (rule in RULES) {
-                if (window.hasBounded(rule.pattern)) {
+                if (!rule.fieldOnly && window.hasBounded(rule.pattern)) {
                     candidates += Candidate(rule, 1000 + rule.priority, field)
                 }
             }
@@ -191,6 +277,7 @@ private fun detectInLowercase(text: String): AiDetection? {
     }
     // 2) Seluruh header, token persis; kata ambigu butuh konteks.
     for (rule in RULES) {
+        if (rule.fieldOnly) continue
         if (rule.needsContext) {
             if (text.hasBoundedNear(rule.pattern, CONTEXT_WORDS, radius = 80)) {
                 candidates += Candidate(rule, 500 + rule.priority, "header")
@@ -232,6 +319,9 @@ private fun detectInLowercase(text: String): AiDetection? {
             field = best.field,
         )
     }
+    // Structured GB 45438 AIGC declarations are generic unless a provider is actually named.
+    if (aigcDeclaration(text) == "1") return generic("AIGC metadata")
+    if (text.hasBounded("synthid")) return generic("SynthID")
     // 3) Generik IPTC / frasa / C2PA tanpa nama generator.
     if (text.hasBounded("compositewithtrainedalgorithmicmedia")) {
         return generic("compositeWithTrainedAlgorithmicMedia")
@@ -273,6 +363,9 @@ fun detectAiSourceFromFileName(name: String): AiDetection? {
     val n = name.lowercase()
     val weak = listOf(
         "seedream" to AiSource.Seedream,
+        "seedance" to AiSource.Seedance,
+        "muse-image" to AiSource.Muse,
+        "muse-video" to AiSource.Muse,
         "chatgpt image" to AiSource.OpenAI,
         "dall-e" to AiSource.OpenAI,
         "midjourney" to AiSource.Midjourney,
@@ -351,4 +444,25 @@ private fun String.hasSoraContext(): Boolean {
         }
         from = i + 1
     }
+}
+
+/** GB 45438-2025 Annex E: bounded, complete object containing the actual Label,
+ * producer and creation ID. A label 1 is a declaration, 2/3 are only possible/suspected.
+ * This does not authenticate the producer ID or decode visual watermarks. */
+private val aigcObject = Regex("""["']aigc["']\s*:\s*\{([^{}]{1,4096})}""", RegexOption.IGNORE_CASE)
+private val aigcPair = Regex("""["']([a-z][a-z0-9]*)["']\s*:\s*["']([^"'\\]{0,512})["']""", RegexOption.IGNORE_CASE)
+internal fun aigcDeclaration(text: String): String? {
+    val labels = aigcObject.findAll(text).take(8).mapNotNull { match ->
+        val body = match.groupValues[1]
+        val pairs = aigcPair.findAll(body).toList()
+        if (pairs.isEmpty() || body.substring(0, pairs.first().range.first).isNotBlank() ||
+            body.substring(pairs.last().range.last + 1).isNotBlank()) return@mapNotNull null
+        if (pairs.zipWithNext().any { (a, b) -> body.substring(a.range.last + 1, b.range.first).trim() != "," }) return@mapNotNull null
+        val entries = pairs.map { it.groupValues[1].lowercase() to it.groupValues[2] }
+        if (entries.map { it.first }.distinct().size != entries.size) return@mapNotNull null
+        val fields = entries.toMap()
+        if (fields["contentproducer"].isNullOrBlank() || fields["produceid"].isNullOrBlank()) return@mapNotNull null
+        fields["label"]?.takeIf { it in setOf("1", "2", "3") }
+    }.distinct().toList()
+    return labels.singleOrNull()
 }

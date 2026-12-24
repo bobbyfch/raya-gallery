@@ -131,4 +131,50 @@ class AiProvenanceTest {
         val truncated = """<iptc:DigitalSourceType>${types}trainedAlgorithmicMedia"""
         assertNull(describeAiProvenance(listOf(truncated.encodeToByteArray()), null))
     }
+
+    @Test fun updatedProvidersWithExactModelMetadata() {
+        val cases = listOf(
+            Triple("Muse Image 2", "Meta AI", "Muse Image 2"),
+            Triple("muse-video-2.0", "Meta AI", "Muse Video 2"),
+            Triple("dola-seedream-5-5-261028", "ByteDance", "Seedream 5.5"),
+            Triple("dreamina-seedance-2.6", "ByteDance", "Seedance 2.6"),
+            Triple("Gemini Omni Flash", "Google", "Gemini Omni Flash"),
+            Triple("Nano Banana 3", "Google", "Nano Banana 3"),
+            Triple("GPT Image 2.6 Sunburst", "OpenAI", "GPT Image 2.6 Sunburst"),
+            Triple("MAI Image 2.7", "Microsoft", "MAI Image 2.7"),
+        )
+        for ((name, provider, model) in cases) {
+            val xmp = """<rdf:Description iptc:DigitalSourceType="${types}trainedAlgorithmicMedia" iptc:AISystemUsed="$name"/>"""
+            val info = requireNotNull(describeAiProvenance(listOf(xmp.encodeToByteArray()), null))
+            assertEquals(name, provider, info.provider)
+            assertEquals(name, model, info.model)
+            assertEquals("High confidence", mediaProvenanceConfidenceLabel(info))
+        }
+    }
+
+    @Test fun aigcLabelHasNoInferredProviderAndConfidenceIsHonest() {
+        val label = """{"AIGC":{"Label":"1","ContentProducer":"opaque","ProduceID":"p"}}"""
+        val first = requireNotNull(describeAiProvenance(listOf(label.encodeToByteArray()), null))
+        assertEquals(AiMediaAction.Labeled, first.action)
+        assertNull(first.provider)
+        assertEquals("Medium confidence", mediaProvenanceConfidenceLabel(first))
+        val possible = requireNotNull(describeAiProvenance(listOf(label.replace("1","2").encodeToByteArray()), null))
+        assertEquals(AiMediaAction.Possible, possible.action)
+        assertEquals("Low confidence", mediaProvenanceConfidenceLabel(possible))
+        assertNull(mediaProvenanceConfidenceLabel(AiProvenance(AiMediaAction.Credentials, evidence = "C2PA")))
+    }
+
+    @Test fun museC2paAgentCanNameGridOnlyWithDeclaredAiAction() {
+        fun encoded(value: String): ByteArray {
+            val bytes = value.encodeToByteArray()
+            return (if (bytes.size < 24) byteArrayOf((0x60 + bytes.size).toByte())
+                else byteArrayOf(0x78, bytes.size.toByte())) + bytes
+        }
+        val agent = "jumb c2pa.actions".encodeToByteArray() + encoded("softwareAgent") +
+            byteArrayOf(0xa1.toByte()) + encoded("name") + encoded("Muse Video 2")
+        val typed = agent + encoded("digitalSourceType") + encoded("${types}trainedAlgorithmicMedia")
+        assertEquals(AiSource.Muse, detectAiSource(typed)?.source)
+        assertEquals("Muse Video", detectAiSource(typed)?.displayName)
+        assertNull(declaredC2paAiSource(agent))
+    }
 }

@@ -1,6 +1,6 @@
 # AI label database
 
-Version: 2026-12-19. Code: `data/AiSource.kt` (`AI_LABEL_DB_VERSION`).
+Version: 2026-12-24. Code: `data/AiSource.kt` (`AI_LABEL_DB_VERSION`).
 
 ## What detail labels mean
 
@@ -19,10 +19,16 @@ References: [IPTC photo metadata](https://www.iptc.org/std/photometadata/specifi
 
 ## Grid and legacy hints
 
+Model aliases refreshed from current official catalogs: Meta Muse Image 1/2 and Muse Video 2, ByteDance Seedream 5.5 / Seedance 2.6 (including Dola/Dreamina API IDs), Google Gemini Omni / Nano Banana 3, OpenAI GPT Image 2.6, FLUX.2, Wan 3, Qwen Image 3, MiniMax H3, PixVerse V7, Vidu Q4, LTX 2.5, MAI Image, Higgsfield Soul Cinema, Krea and Z-Image. Existing families remain supported. This is a declared-name catalog, not a claim that every vendor embeds metadata or every model export was tested.
+
+Sources: [Meta Model API](https://dev.meta.ai/docs/media-generation), [BytePlus release notes](https://docs.byteplus.com/en/docs/modelark/model-release-announcement), [Seedream 5.5](https://seed.bytedance.com/en/seedream5_5/), [Google Omni and C2PA](https://deepmind.google/models/gemini-omni/), [Nano Banana 3](https://deepmind.google/models/model-cards/nano-banana-3/), [OpenAI Images 2.6](https://deploymentsafety.openai.com/chatgpt-images-2-6/introduction), [fal model releases](https://fal.ai/changelog), [FLUX.2](https://docs.bfl.ai/flux_2/flux2_overview), [Higgsfield Soul Cinema](https://higgsfield.ai/soul-cinema).
+
+GB 45438-2025 Annex E AIGC metadata: a bounded complete object with Label, ContentProducer and ProduceID is recognized. Label 1 is a declaration; 2/3 are possible/suspected, not affirmative. Opaque provider IDs are never guessed. [Official standard](https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=F32EA2A561F1886CD8D606513512D547), [Annex E text](https://www.tc260.org.cn/zgwabwtzggfile/1742009439794081593/1742009439794081593.pdf#page=17). SynthID is also used by OpenAI and other partners, so its name alone does not identify Google; Content Seal is not detected from pixels. The detail UI shows the provider/model, with a high/medium/low confidence label for readable declarations and hints, rather than technical evidence by default. Credentials alone are not an AI classification. Privacy disclosure explains the file-info basis. Unknown or future names can be displayed only from an explicit AI system/model field, not invented by the catalog.
+
 Recognized sources: OpenAI (ChatGPT/DALL·E/GPT Image/Sora), Google
 (Gemini/Imagen/Nano Banana/SynthID), Veo, Midjourney, Adobe Firefly,
 Stable Diffusion (+AUTOMATIC1111/InvokeAI), ComfyUI, xAI Grok,
-Meta AI, Seedream/Seedance/Dreamina (ByteDance), Flux (Black Forest
+Meta AI, Seedream / Seedance / Dreamina (ByteDance), Muse (Meta AI), Flux (Black Forest
 Labs), Ideogram, Leonardo, Recraft, Runway, Kling (Kuaishou), Pika,
 Luma, Hailuo (MiniMax), Wan, Hunyuan, Qwen Image, plus generic
 IPTC/C2PA AI markers.
@@ -60,3 +66,9 @@ supports them. No native JXL/RAW decoder is bundled: it would add
 megabytes for formats most phones cannot open either. JXL/TIFF/
 SVG/DNG/RAW show an honest format tile and open in an external app
 from the viewer instead of crashing or vanishing.
+
+## Editing and export tools (detail only)
+
+Read explicit EXIF software, XMP CreatorTool and dated XMP history actions, complete PNG Software text chunks (with CRC), embedded C2PA app-name markers, the bounded MP4/MOV encoder atom and Matroska/WebM Info writing/muxing application fields. Names are open-ended: Photoshop, Lightroom, Capture One, Affinity, GIMP, Snapseed, VSCO, Dazz Cam, CapCut, Premiere Pro, After Effects, DaVinci Resolve, Final Cut Pro, VN, InShot, Canva, Picsart, Photopea, Darktable, RawTherapee, Blender, FFmpeg and newer software can all be shown when their names are actually present in these fields. Creator or encoder names do not establish that pixels were edited; create/edit/process/save actions remain distinct. No thumbnail software badges; no additional media reads on scrolling. The bounded parser does not authenticate C2PA or guarantee recovery of stripped fields, arbitrary proprietary containers, sidecars or invisible watermarks.
+
+References: [Adobe ResourceEvent](https://developer.adobe.com/xmp/docs/xmp-namespaces/xmp-data-types/resource-event/), [Adobe XMP CreatorTool](https://developer.adobe.com/xmp/docs/xmp-namespaces/xmp/), [PNG standard](https://www.w3.org/TR/png-3/), [QuickTime encoder field](https://exiftool.org/TagNames/QuickTime.html), [Matroska elements](https://www.matroska.org/technical/elements.html).

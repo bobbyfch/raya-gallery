@@ -22,27 +22,50 @@ private val modelFields = setOf("aimodel", "modelname", "aisystemversionused", "
 
 private data class ModelLabel(val pattern: Regex, val provider: String)
 private val modelLabels = listOf(
-    """gpt[ -]image[ -]\d+(?:\.\d+)?(?:[ -](?:mini|latest))?|dall[-· ]e[ -][23]|sora[ -]2(?:[ -]pro)?""" to "OpenAI",
-    """imagen[ -][234](?:[ -](?:fast|ultra))?|veo[ -][23](?:\.\d+)?(?:[ -]fast)?|nano banana(?: pro| [12])?""" to "Google",
-    """seedream[ -]\d(?:\.\d+)?|seedance[ -]\d(?:\.\d+)?(?:[ -](?:pro|lite))?""" to "ByteDance",
+    """gpt[ -]image[ -]\d+(?:\.\d+)?(?:[ -](?:mini|latest|sunburst|flash))?|dall[-· ]e[ -][23]|sora[ -]2(?:[ -]pro)?""" to "OpenAI",
+    """imagen[ -][234](?:[ -](?:fast|ultra))?|veo[ -]?[23](?:\.\d+)?(?:[ -]fast)?|nano[ -]banana(?:[ -](?:pro|[123])(?:[ -](?:lite|pro))?)?|gemini[ -]omni(?:[ -]flash)?|gemini[ -][234](?:\.\d+)?[ -](?:pro|flash(?:[ -]lite)?)[ -]image""" to "Google",
+    """(?:dola[ -])?seedream[ -/v]+\d(?:[.-]\d+)?(?:[ -](?:pro|lite))?|(?:dreamina[ -])?seedance[ -/v]+\d(?:[.-]\d+)?(?:[ -/](?:pro|lite|flash))?""" to "ByteDance",
+    """muse[ -](?:image|video)[ -]?[12](?:\.\d+)?""" to "Meta AI",
+    """pixverse[ /-]v?\d+(?:\.\d+)?""" to "PixVerse",
+    """vidu[ /-]q\d+(?:\.\d+)?""" to "Vidu",
+    """ltx[ -]2(?:\.\d+)?(?:[ -](?:pro|fast))?""" to "Lightricks",
+    """mai[ -]image[ -]\d+(?:\.\d+)?""" to "Microsoft",
+    """reve[ /-]2(?:\.\d+)?""" to "Reve",
+    """krea[ -]2(?:[ -]turbo)?""" to "Krea",
+    """z[ -]image(?:[ -]turbo)?""" to "Alibaba",
+    """soul cinema|higgsfield[ -]soul(?:[ -]\d+(?:\.\d+)?)?""" to "Higgsfield",
+    """wan[ -]3(?:\.\d+)?""" to "Alibaba",
+    """minimax[ /-]h3(?:[ -](?:max|turbo))?""" to "MiniMax",
     """firefly(?: image| video)?(?: model)?[ -][1-5](?:[ -](?:ultra|fast))?""" to "Adobe",
     """gen[ -][234](?:\.\d+)?(?:[ -](?:alpha|turbo))?""" to "Runway",
-    """flux[. -][12](?:\.\d+)?(?:[ -](?:pro|dev|schnell|flex))?""" to "Black Forest Labs",
+    """flux[. -][12](?:\.\d+)?(?:[ -](?:pro|dev|schnell|flex|klein|max))?""" to "Black Forest Labs",
     """stable diffusion xl|stable diffusion[ -]\d(?:\.\d+)?|sdxl[ -]1\.0""" to "Stability AI",
     """kling(?: ai)?[ -]\d(?:\.\d+)?|kling[ -]o1""" to "Kling AI",
     """midjourney[ -]v?\d(?:\.\d+)?|niji[ -]\d(?:\.\d+)?""" to "Midjourney",
-    """qwen[ -]image(?:[ -]edit)?(?:[ -]\d{4})?""" to "Alibaba",
+    """qwen[ -]image(?:[ -]edit)?(?:[ -]\d+(?:\.\d+)?)?""" to "Alibaba",
     """wan[ -]2\.\d|hunyuan[ -]video(?:[ -]1\.\d)?|grok[ -]imagine(?:[ -]1\.\d)?|ray[ -][23](?:\.\d+)?|hailuo[ -]\d(?:\.\d+)?|ideogram[ -]\d(?:\.\d+)?|recraft[ -]v?\d""" to "",
 ).map { (pattern, provider) -> ModelLabel(Regex("""(?<![\w.])(?:$pattern)(?![\w.])""", RegexOption.IGNORE_CASE), provider) }
+
+/** Only normalize known model ID spellings. Retain other declared versions verbatim. */
+private fun readableModel(value: String): String = when {
+    Regex("""(?i)(?:dola[ -])?seedream[ -/v]+5[.-]5(?:-\d{6})?""").matches(value) -> "Seedream 5.5"
+    Regex("""(?i)(?:dreamina[ -])?seedance[ -/v]+2[.-]6(?:-\d{6})?""").matches(value) -> "Seedance 2.6"
+    Regex("""(?i)muse[ -]image[ -]2(?:\.0)?""").matches(value) -> "Muse Image 2"
+    Regex("""(?i)muse[ -]video[ -]2(?:\.0)?""").matches(value) -> "Muse Video 2"
+    else -> value
+}
 
 private fun providerFor(detection: AiDetection): String? = when (detection.source) {
     AiSource.OpenAI -> "OpenAI"
     AiSource.Google, AiSource.Veo -> "Google"
     AiSource.AdobeFirefly -> "Adobe"
-    AiSource.Seedream -> "ByteDance"
+    AiSource.Seedream, AiSource.Seedance -> "ByteDance"
+    AiSource.Muse, AiSource.MetaAI -> "Meta AI"
+    AiSource.Ltx -> "Lightricks"
+    AiSource.MicrosoftImage -> "Microsoft"
     AiSource.Flux -> "Black Forest Labs"
     AiSource.Hailuo -> "MiniMax"
-    AiSource.Wan, AiSource.Qwen -> "Alibaba"
+    AiSource.Wan, AiSource.Qwen, AiSource.ZImage -> "Alibaba"
     AiSource.Hunyuan -> "Tencent"
     AiSource.Kling -> "Kling AI"
     AiSource.Generic -> null
@@ -139,6 +162,24 @@ private fun ByteArray.credentialInlineSoftwareAgents(): List<String> {
     return names.toList()
 }
 
+/** The lightweight grid may name an action agent only when the bounded
+ * container also has an explicit generative AI source declaration. */
+internal fun declaredC2paAiSource(bytes: ByteArray): AiDetection? {
+    if (!bytes.hasC2paContainer()) return null
+    val kinds = bytes.credentialTextValues("digitalSourceType").mapNotNull {
+        typeUri.matchEntire(it)?.groupValues?.get(1)?.lowercase()
+    }.toSet()
+    if (typeAction(kinds) == null) return null
+    val candidates = (bytes.credentialTextValues("softwareAgent") + bytes.credentialInlineSoftwareAgents())
+        .mapNotNull(::detectDeclaredAiSource).distinctBy { it.source }
+    return candidates.singleOrNull()?.copy(field = "C2PA action agent")
+}
+
+internal fun declaredC2paSoftware(bytes: ByteArray): List<String> =
+    if (!bytes.hasC2paContainer()) emptyList() else
+        (bytes.credentialTextValues("softwareAgent") + bytes.credentialInlineSoftwareAgents() +
+            bytes.credentialTextValues("claim_generator")).mapNotNull { it.cleanSoftware() }.distinct().take(12)
+
 private fun declaredAiProvider(value: String): String? = when (value.trim().lowercase()) {
     "google", "google deepmind" -> "Google"
     "adobe" -> "Adobe"
@@ -146,13 +187,13 @@ private fun declaredAiProvider(value: String): String? = when (value.trim().lowe
     "microsoft" -> "Microsoft"
     "tencent" -> "Tencent"
     "alibaba" -> "Alibaba"
-    else -> detectAiSourceFromText(value)?.let(::providerFor)
+    else -> detectDeclaredAiSource(value)?.let(::providerFor)
 }
 
 private val pngSignature = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
 
 /** Read bounded, complete PNG text chunks; compressed input never expands beyond the cap. */
-private fun ByteArray.pngFields(): Map<String, String> {
+internal fun ByteArray.pngFields(): Map<String, String> {
     if (size < 20 || pngSignature.indices.any { this[it] != pngSignature[it] }) return emptyMap()
     val fields = LinkedHashMap<String, String>()
     var cursor = 8
@@ -167,11 +208,15 @@ private fun ByteArray.pngFields(): Map<String, String> {
         cursor = end + 4
         if (kind == "IEND") break
         if (kind !in setOf("tEXt", "iTXt", "zTXt") || length !in 3..131072) continue
+        val crc = java.util.zip.CRC32().apply { update(this@pngFields, start - 4, length.toInt() + 4) }.value
+        var expected = 0L
+        for (i in end until end + 4) expected = (expected shl 8) or (this[i].toLong() and 255)
+        if (crc != expected) continue
         var separator = start
         while (separator < minOf(end, start + 80) && this[separator] != 0.toByte()) separator++
         if (separator >= minOf(end, start + 80)) continue
         val key = decodeToString(start, separator).lowercase()
-        if (key !in setOf("parameters", "prompt", "workflow", "xml:com.adobe.xmp")) continue
+        if (key !in setOf("parameters", "prompt", "workflow", "xml:com.adobe.xmp", "aigc", "software", "model", "generator")) continue
         var value = separator + 1
         var compressed = false
         if (kind == "zTXt") {
@@ -201,7 +246,7 @@ private fun ByteArray.pngFields(): Map<String, String> {
             }
         }.getOrNull() else decodeToString(value, end)
         if (decoded != null) fields.putIfAbsent(key, decoded)
-        if (fields.size == 4) break
+        if (fields.size == 8) break
     }
     return fields
 }
@@ -248,7 +293,8 @@ internal fun describeAiProvenance(
     val softwareAgents = credentials.flatMap {
         it.credentialTextValues("softwareAgent") + it.credentialInlineSoftwareAgents()
     }
-    val possibleModelFields = fields.filter { it.first in modelFields || it.first in providerFields }.map { it.second } + softwareAgents
+    val pngDeclared = listOfNotNull(png["model"], png["software"], png["generator"])
+    val possibleModelFields = fields.filter { it.first in modelFields || it.first in providerFields }.map { it.second } + softwareAgents + pngDeclared
     val modelMatches = possibleModelFields.flatMap { fieldValue ->
         modelLabels.mapNotNull { item -> item.pattern.find(fieldValue)?.value?.let { it to item.provider } }
     }.distinctBy { it.first.lowercase() }
@@ -256,10 +302,10 @@ internal fun describeAiProvenance(
         declaredAiProvider(value)
     }.distinct()
     val declaredProviders = fields.filter { it.first in providerFields && it.first != "aisystemused" }
-        .mapNotNull { (_, value) -> detectAiSourceFromText(value)?.let(::providerFor) }.distinct()
-    val softwareHint = exifSoftware?.let(::detectAiSourceFromText)?.let(::providerFor)
+        .mapNotNull { (_, value) -> detectDeclaredAiSource(value)?.let(::providerFor) }.distinct()
+    val softwareHint = exifSoftware?.let(::detectDeclaredAiSource)?.let(::providerFor)
     val signerTools = credentials.flatMap { it.credentialTextValues("claim_generator") }
-        .mapNotNull { value -> detectAiSourceFromText(value)?.let(::providerFor) }.distinct()
+        .mapNotNull { value -> detectDeclaredAiSource(value)?.let(::providerFor) }.distinct()
     val associatedProviders = modelMatches.map { it.second }.filter(String::isNotBlank).distinct()
     val actionProviders = softwareAgents.mapNotNull(::declaredAiProvider).distinct()
     val provider = when {
@@ -279,11 +325,12 @@ internal fun describeAiProvenance(
             candidate.provider.isNotBlank() && candidate.provider != provider && candidate.pattern.containsMatchIn(value)
         }
     val compatibleMatches = modelMatches.filter { (_, maker) -> provider == null || maker.isBlank() || maker == provider }
-    val model = compatibleMatches.singleOrNull()?.first ?: explicitModel?.takeIf(::agreesWithProvider) ?: system?.let { name ->
+    val declaredModel = compatibleMatches.singleOrNull()?.first ?: explicitModel?.takeIf(::agreesWithProvider) ?: system?.let { name ->
         if (!agreesWithProvider(name)) null
         else version?.takeIf(::agreesWithProvider)?.let { "$name · $it" }
             ?: name.takeUnless { it.equals(provider, ignoreCase = true) }
     }
+    val model = declaredModel?.let(::readableModel)
     if (action != null) return AiProvenance(action, provider, model,
         if (xmpAction != null) "IPTC Digital Source Type (XMP)" else "Content Credentials",
         softwareHint = softwareHint.takeIf { provider == null })
@@ -291,7 +338,16 @@ internal fun describeAiProvenance(
         AiMediaAction.Credentials, provider ?: signerTools.singleOrNull(), model, "Content Credentials",
         softwareHint = softwareHint.takeIf { provider == null && signerTools.singleOrNull() == null },
     )
-    if (provider != null || model != null) return AiProvenance(AiMediaAction.Labeled, provider, model, "XMP")
+    val aigc = (texts.mapNotNull { raw -> aigcDeclaration(raw.replace("&quot;", "\"")) } +
+        listOfNotNull(png["aigc"]?.let { value -> aigcDeclaration(value) ?: aigcDeclaration("{\"AIGC\":$value}") }))
+        .distinct().singleOrNull()
+    if (aigc != null) return AiProvenance(if (aigc == "1") AiMediaAction.Labeled else AiMediaAction.Possible,
+        provider, model, "AIGC metadata")
+    if (provider != null || model != null) return AiProvenance(AiMediaAction.Labeled, provider, model,
+        if (pngDeclared.isNotEmpty() && fields.isEmpty()) "PNG metadata" else "XMP")
+    pngDeclared.mapNotNull { detectDeclaredAiSource(it)?.let(::providerFor) }.distinct().singleOrNull()?.let {
+        return AiProvenance(AiMediaAction.Labeled, it, evidence = "PNG metadata")
+    }
     val settings = png["parameters"]
     if (settings != null && listOf("Steps:", "Sampler:", "CFG scale:", "Seed:").all(settings::contains)) {
         return AiProvenance(AiMediaAction.Labeled, "Stable Diffusion", evidence = "PNG parameters")

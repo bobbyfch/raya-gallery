@@ -753,7 +753,7 @@ private fun GridCell(
                     scanned
                 }
             } else BadgeFlags()
-            GridIdentityBadges(settings, flags.ai, flags.gps, isFavorite)
+            GridIdentityBadges(settings, flags.ai, flags.gps, isFavorite, flags.aiName, compactThumbnailBadges)
         }
         if (selectionMode) {
             Box(

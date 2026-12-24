@@ -32,15 +32,14 @@ internal fun mediaProvenanceTitle(info: AiProvenance): String {
     }
 }
 
-internal fun mediaProvenanceEvidence(info: AiProvenance): String {
-    val evidence = when (info.evidence) {
-        "Filename" -> t("Clue from filename", "Petunjuk dari nama file")
-        "Header" -> t("Clue from file info", "Petunjuk dari info file")
-        "EXIF Software" -> t("App name in file · Not verified", "Nama aplikasi di file · Belum dipastikan")
-        else -> t("${info.evidence} · Not verified", "${info.evidence} · Belum diverifikasi")
-    }
-    val software = info.softwareHint ?: return evidence
-    return t("$evidence · App: $software", "$evidence · Aplikasi: $software")
+/** Confidence describes the readable AI marker, not cryptographic authenticity. */
+internal fun mediaProvenanceConfidenceLabel(info: AiProvenance): String? = when (info.action) {
+    AiMediaAction.Generated, AiMediaAction.Edited ->
+        if (info.provider == null && info.softwareHint != null) t("Medium confidence", "Keyakinan sedang")
+        else t("High confidence", "Keyakinan tinggi")
+    AiMediaAction.Labeled -> t("Medium confidence", "Keyakinan sedang")
+    AiMediaAction.Possible -> t("Low confidence", "Keyakinan rendah")
+    AiMediaAction.Credentials -> null // camera credentials alone do not identify AI
 }
 
 internal fun mediaInfoSummary(

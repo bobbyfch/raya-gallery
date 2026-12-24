@@ -27,6 +27,8 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- 🤖 **Sumber AI:** merek, model gambar dan video terbaru, serta tingkat keyakinan. Nama aplikasi pembuat, edit, dan ekspor tersedia di detail.
+
 - 📚 **Album:** pindah atau hapus isi dengan konfirmasi, hapus folder kosong bila izin Android memungkinkan; ikon aplikasi pada direktori yang terverifikasi.
 - 🎬 **Video:** penanda HD, FHD, 4K, dan 8K sesuai resolusi.
 - 🌸 **Widget Studio:** tujuh bentuk, pilih banyak foto atau album, slideshow, kolase, dan pintasan alat. Atur dari launcher yang mendukung.

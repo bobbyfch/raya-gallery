@@ -122,6 +122,7 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
             aiField = aiDetection?.field,
             traces = traces.values.toList(),
             aiProvenance = provenance,
+            editAttribution = mediaSoftwareAttribution(info.editAttribution, listOfNotNull(header, mediaTail), item.isVideo),
             sourceHeaderReadable = header != null && header.isNotEmpty(),
         )
     }

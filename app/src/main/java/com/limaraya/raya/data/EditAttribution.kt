@@ -9,6 +9,11 @@ import org.xml.sax.helpers.DefaultHandler
 internal data class EditAttribution(
     val software: List<String>,
     val editedBy: String?,
+    val createdBy: List<String> = emptyList(),
+    val editedHistory: List<String> = emptyList(),
+    val processedBy: List<String> = emptyList(),
+    val savedBy: List<String> = emptyList(),
+    val containerTools: List<String> = emptyList(),
 )
 
 private const val RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
@@ -17,7 +22,7 @@ private const val MM = "http://ns.adobe.com/xap/1.0/mm/"
 private const val EVENT = "http://ns.adobe.com/xap/1.0/sType/ResourceEvent#"
 private val blockedMarkup = Regex("<!\\s*(?:DOCTYPE|ENTITY)\\b", RegexOption.IGNORE_CASE)
 
-private fun String?.cleanSoftware(): String? = this?.trim()?.takeIf {
+internal fun String?.cleanSoftware(): String? = this?.trim()?.takeIf {
     it.length in 1..120 && it.none { ch -> ch.isISOControl() || ch in '\u202A'..'\u202E' ||
         ch in '\u2066'..'\u2069' || ch == '\uFFFD' }
 }
@@ -38,12 +43,22 @@ internal fun describeEditAttribution(exifSoftware: String?, xmp: ByteArray?): Ed
         }.getOrNull()
     }
     val software = listOfNotNull(history?.creator, exif).distinctBy { it.lowercase() }
-    return if (software.isNotEmpty() || history?.editor != null) EditAttribution(software, history?.editor) else null
+    val result = EditAttribution(software, history?.editor,
+        history?.creators.orEmpty(), history?.editors.orEmpty(), history?.processors.orEmpty(), history?.savers.orEmpty())
+    return result.takeIf { it.software.isNotEmpty() || it.editedBy != null || it.createdBy.isNotEmpty() ||
+        it.processedBy.isNotEmpty() || it.savedBy.isNotEmpty() }
 }
 
 private class XmpEditFacts : DefaultHandler() {
     var creator: String? = null
     var editor: String? = null
+    val creators = mutableListOf<String>()
+    val editors = mutableListOf<String>()
+    val processors = mutableListOf<String>()
+    val savers = mutableListOf<String>()
+    private fun MutableList<String>.record(text: String) {
+        if (size < 12 && none { it.equals(text, true) }) add(text)
+    }
     private var depth = 0
     private var historyDepth = 0
     private var eventDepth = 0
@@ -104,8 +119,13 @@ private class XmpEditFacts : DefaultHandler() {
             captureDepth = 0
         }
         if (depth == eventDepth) {
-            if (action.equals("edited", ignoreCase = true) || action.equals("cropped", ignoreCase = true)) {
-                agent?.let { editor = it }
+            agent?.let { name ->
+                when (action?.lowercase()) {
+                    "created" -> creators.record(name)
+                    "edited", "cropped" -> { editor = name; editors.record(name) }
+                    "filtered", "resized", "converted", "formatted", "produced" -> processors.record(name)
+                    "saved", "published", "exported", "version_updated" -> savers.record(name)
+                }
             }
             eventDepth = 0
         }

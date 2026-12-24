@@ -66,10 +66,10 @@ class AiSourceTest {
     }
 
     @Test
-    fun `SynthID dan Google AI generik tampil Google AI`() {
+    fun `SynthID alone is not evidence of provider`() {
         val synthid = detectAiSourceFromText("""{"watermark":"SynthID"}""")
-        assertEquals(AiSource.Google, synthid?.source)
-        assertEquals("Google AI", synthid?.displayName)
+        assertEquals(AiSource.Generic, synthid?.source)
+        assertEquals("AI", synthid?.displayName)
         assertEquals("SynthID", synthid?.evidence)
 
         val generik = detectAiSourceFromText("<xmp:CreatorTool>Google AI</xmp:CreatorTool>")
@@ -359,5 +359,45 @@ class AiSourceTest {
         assertEquals(AiSource.Seedream, hasil?.source)
         assertEquals(AiConfidence.Rendah, hasil?.confidence)
         assertNull(detectAiSourceFromFileName("IMG_20261219.jpg"))
+    }
+
+    @Test fun latestDeclaredImageAndVideoFamilies() {
+        val examples = mapOf(
+            "muse-image-2.0" to AiSource.Muse, "muse-video-2.0" to AiSource.Muse,
+            "dola-seedream-5-5-261028" to AiSource.Seedream, "dreamina-seedance-2-6-261215" to AiSource.Seedance,
+            "bytedance/seedream/v5.5/text-to-image" to AiSource.Seedream,
+            "bytedance/seedance-2.6/flash/image-to-video" to AiSource.Seedance,
+            "gemini-omni-flash" to AiSource.Google, "nano banana 3" to AiSource.Google,
+            "GPT Image 2.6 Sunburst" to AiSource.OpenAI, "flux.2-klein" to AiSource.Flux,
+            "pixverse/v7/text-to-video" to AiSource.PixVerse, "vidu/q4" to AiSource.Vidu,
+            "lightricks/ltx-2.5" to AiSource.Ltx, "MAI-Image-2.7" to AiSource.MicrosoftImage,
+            "Krea 2 turbo" to AiSource.Krea, "Z-Image Turbo" to AiSource.ZImage,
+            "Higgsfield Soul Cinema" to AiSource.Higgsfield, "alibaba/wan-3.0" to AiSource.Wan,
+            "minimax/h3-max" to AiSource.Hailuo,
+        )
+        examples.forEach { (name, source) ->
+            assertEquals(name, source, detectAiSourceFromText("""{"model":"$name"}""")?.source)
+        }
+    }
+
+    @Test fun explicitModelOutranksCaptionAndExportTool() {
+        assertEquals(AiSource.Muse, detectAiSourceFromText(
+            """<rdf:Description xmp:CreatorTool="Adobe Firefly" iptc:AISystemUsed="Muse Image 2"/> <dc:description>Seedream style</dc:description>"""
+        )?.source)
+        assertEquals(AiSource.Seedance, detectAiSourceFromText(
+            """{"model":"dreamina-seedance-2.6","description":"Seedream and Grok"}"""
+        )?.source)
+        assertNull(detectAiSourceFromText("The muse appeared in the painting"))
+        assertNull(detectAiSourceFromText("A portrait inspired by Muse Image 2"))
+    }
+
+    @Test fun structuredAigcMetadataIsGenericAndDoesNotResolveOpaqueProvider() {
+        val text = """{"AIGC":{"Label":"1","ContentProducer":"opaque-id","ProduceID":"p-id"}}"""
+        assertEquals("1", aigcDeclaration(text))
+        assertEquals(AiSource.Generic, detectAiSourceFromText(text)?.source)
+        assertNull(aigcDeclaration("""{"AIGC":{"Label":"1"}}"""))
+        assertEquals("2", aigcDeclaration(text.replace("1","2")))
+        assertNull(detectAiSourceFromText(text.replace("1","3")))
+        assertNull(aigcDeclaration("""{"AIGC":{"Label":"1","Label":"2","ContentProducer":"id","ProduceID":"p"}}"""))
     }
 }

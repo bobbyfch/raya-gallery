@@ -94,7 +94,7 @@ import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.fullDateLabel
 import com.limaraya.raya.data.inVisibleLibrary
-import com.limaraya.raya.data.mediaProvenanceEvidence
+import com.limaraya.raya.data.mediaProvenanceConfidenceLabel
 import com.limaraya.raya.data.mediaProvenanceTitle
 import com.limaraya.raya.data.mediaInfoEdits
 import com.limaraya.raya.data.parseCaptureDateEstimate
@@ -441,11 +441,13 @@ internal fun InfoSheet(
                             provenance.model?.let { model ->
                                 Text(model, style = MaterialTheme.typography.bodySmall)
                             }
-                            Text(
-                                mediaProvenanceEvidence(provenance),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            if (provenance.provider == null) provenance.softwareHint?.let { appName ->
+                                Text(t("App: $appName", "Aplikasi: $appName"), style = MaterialTheme.typography.bodySmall)
+                            }
+                            mediaProvenanceConfidenceLabel(provenance)?.let { confidence ->
+                                Text(confidence, style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                     }
@@ -458,12 +460,16 @@ internal fun InfoSheet(
                         else t("Source clues found", "Ada petunjuk sumber"),
                 ) {
                     exif.editAttribution?.let { declared ->
-                        declared.editedBy?.let { editor ->
-                            InfoField(t("Editing history", "Riwayat edit"), editor)
-                        }
-                        if (declared.software.isNotEmpty()) {
-                            InfoField(t("Saved app name", "Nama aplikasi tercatat"), declared.software.joinToString(" · "))
-                        }
+                        fun names(values: List<String>) = values.distinct().joinToString(" · ")
+                        if (declared.createdBy.isNotEmpty()) InfoField(t("Created with", "Dibuat dengan"), names(declared.createdBy))
+                        val editors = declared.editedHistory.ifEmpty { listOfNotNull(declared.editedBy) }
+                        if (editors.isNotEmpty()) InfoField(t("Edited with", "Diedit dengan"), names(editors))
+                        if (declared.processedBy.isNotEmpty()) InfoField(t("Processed with", "Diolah dengan"), names(declared.processedBy))
+                        if (declared.savedBy.isNotEmpty()) InfoField(t("Saved with", "Disimpan dengan"), names(declared.savedBy))
+                        val other = declared.software.filterNot { it in declared.createdBy + editors + declared.processedBy + declared.savedBy }
+                        if (other.isNotEmpty()) InfoField(t("App recorded in file", "Aplikasi tercatat"), names(other))
+                        val container = declared.containerTools.filterNot { it in declared.software }
+                        if (container.isNotEmpty()) InfoField(t("Export / file tools", "Aplikasi ekspor / file"), names(container))
                     }
                     val traces = if (provenance == null) exif.traces else exif.traces.filterNot {
                         it.label.startsWith("AI", ignoreCase = true) ||
@@ -476,8 +482,8 @@ internal fun InfoSheet(
                         else t("Couldn't read the file details.", "Info file tidak bisa dibaca."),
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Text(t("File info only. Authenticity and visible marks are not verified.",
-                        "Hanya info file. Keaslian dan tanda pada gambar belum diperiksa."),
+                    Text(t("Labels come from file information, not visual appearance.",
+                        "Label berdasarkan info file, bukan tampilan foto."),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
