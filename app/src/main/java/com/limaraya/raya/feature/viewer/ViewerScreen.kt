@@ -216,6 +216,7 @@ import com.limaraya.raya.data.fittedMediaSize
 import com.limaraya.raya.feature.tools.CompressPhotoDialog
 import com.limaraya.raya.feature.video.VideoEditorDialog
 import com.limaraya.raya.data.MotionMode
+import com.limaraya.raya.data.reconcileViewerSnapshot
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.ShareSheet
@@ -246,7 +247,16 @@ fun ViewerScreen(
     onShowInTimeline: ((MediaItem) -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val items = remember { vm.viewerItems }
+    val snapshot = remember { vm.viewerItems }
+    val liveItems by vm.items.collectAsState()
+    val liveTrashed by vm.trashed.collectAsState()
+    val libraryLoading by vm.loading.collectAsState()
+    // Snapshot menyusut mengikuti library: yang sudah di-trash dari layar
+    // lain atau hilang tidak tetap bisa dibuka dari daftar lama.
+    val items = remember(snapshot, liveItems, liveTrashed, libraryLoading) {
+        if (libraryLoading) snapshot
+        else reconcileViewerSnapshot(snapshot, liveItems, liveTrashed, vm.viewerFromTrash)
+    }
     val prefs by vm.prefs.collectAsState()
     val routeActive = LocalRouteActive.current
     if (items.isEmpty()) {
@@ -254,9 +264,24 @@ fun ViewerScreen(
         return
     }
     val pagerState = rememberPagerState(
-        initialPage = vm.viewerStartIndex.coerceIn(0, items.size - 1),
+        initialPage = items.indexOfFirst { it.key == vm.viewerCurrentKey }
+            .takeIf { it >= 0 } ?: vm.viewerStartIndex.coerceIn(0, items.size - 1),
         pageCount = { items.size },
     )
+    // Daftar menyusut (trash/hilang): tetap di item yang sama bila masih
+    // ada, kalau tidak mundur ke halaman terakhir yang valid.
+    var anchoredKey by remember { mutableStateOf(vm.viewerCurrentKey) }
+    LaunchedEffect(items) {
+        if (items.isEmpty()) return@LaunchedEffect
+        val anchorIndex = items.indexOfFirst { it.key == anchoredKey }
+        val target = when {
+            anchorIndex >= 0 -> anchorIndex
+            pagerState.currentPage > items.lastIndex -> items.lastIndex
+            else -> pagerState.currentPage
+        }
+        if (target != pagerState.currentPage) pagerState.scrollToPage(target)
+        anchoredKey = items[target].key
+    }
     val scope = rememberCoroutineScope()
     val motion = LocalMotionMode.current
     var chromeVisible by remember { mutableStateOf(true) }
@@ -276,8 +301,6 @@ fun ViewerScreen(
     val snapshotCurrent = items[pagerState.currentPage.coerceIn(0, items.lastIndex)]
     // Nama/path/tanggal mengikuti data terbaru sesudah rename/pindah;
     // snapshot pager sendiri tetap untuk urutan halaman.
-    val liveItems by vm.items.collectAsState()
-    val liveTrashed by vm.trashed.collectAsState()
     val current = remember(snapshotCurrent, liveItems, liveTrashed) {
         // Keep the external grant's read-only identity even if this URI also
         // appears in MediaStore under broad gallery access.
@@ -370,8 +393,11 @@ fun ViewerScreen(
     // independently running full-size bitmaps on every swipe.
     // Target kembali = halaman yang benar-benar settle, bukan halaman
     // yang sedang disapu. Grid asal scroll ke item ini sebelum morph.
-    LaunchedEffect(pagerState.settledPage) {
-        vm.updateViewerPosition(pagerState.settledPage.coerceIn(0, items.lastIndex))
+    LaunchedEffect(pagerState.settledPage, items) {
+        items.getOrNull(pagerState.settledPage.coerceIn(0, items.lastIndex))?.let {
+            anchoredKey = it.key
+            vm.updateViewerPositionByKey(it.key)
+        }
     }
     val haptics = LocalHapticFeedback.current
 

@@ -151,3 +151,57 @@ internal fun predictiveRouteTransition(
             }
     }
 }
+
+/** Saved-state encoding for process-death restore (route names only). */
+internal fun encodeRoute(route: Route): String = when (route) {
+    Route.Home -> "Home"
+    Route.Search -> "Search"
+    is Route.AlbumDetail -> "AlbumDetail:${route.bucketId}"
+    Route.Trash -> "Trash"
+    Route.Favorites -> "Favorites"
+    Route.Archive -> "Archive"
+    Route.Viewer -> "Viewer"
+    Route.Editor -> "Editor"
+    Route.Settings -> "Settings"
+    Route.Vault -> "Vault"
+    Route.Cleanup -> "Cleanup"
+    Route.Memories -> "Memories"
+    Route.Slideshow -> "Slideshow"
+    Route.Collage -> "Collage"
+}
+
+internal fun decodeRoute(value: String): Route? = when {
+    value == "Home" -> Route.Home
+    value == "Search" -> Route.Search
+    value.startsWith("AlbumDetail:") ->
+        value.removePrefix("AlbumDetail:").toLongOrNull()?.let { Route.AlbumDetail(it) }
+    value == "Trash" -> Route.Trash
+    value == "Favorites" -> Route.Favorites
+    value == "Archive" -> Route.Archive
+    value == "Viewer" -> Route.Viewer
+    value == "Editor" -> Route.Editor
+    value == "Settings" -> Route.Settings
+    value == "Vault" -> Route.Vault
+    value == "Cleanup" -> Route.Cleanup
+    value == "Memories" -> Route.Memories
+    value == "Slideshow" -> Route.Slideshow
+    value == "Collage" -> Route.Collage
+    else -> null
+}
+
+/**
+ * Routes that can be restored after process death from saved state alone.
+ * Editor/Slideshow/Collage/Vault depend on transient session state (draft,
+ * item lists, unlocked vault) and are dropped instead of restored empty;
+ * the vault relocks, which is the safe behavior.
+ */
+internal fun restorableBackStack(saved: List<String>): List<Route> {
+    val routes = saved.mapNotNull(::decodeRoute).filter {
+        it != Route.Editor && it != Route.Slideshow &&
+            it != Route.Collage && it != Route.Vault
+    }
+    val withHome = if (routes.firstOrNull() == Route.Home) routes else listOf(Route.Home) + routes
+    // Viewer only makes sense on top; anything above it was transient.
+    val viewerIndex = withHome.indexOfLast { it == Route.Viewer }
+    return if (viewerIndex >= 0) withHome.take(viewerIndex + 1) else withHome
+}

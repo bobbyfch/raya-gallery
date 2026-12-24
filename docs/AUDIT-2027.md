@@ -89,3 +89,9 @@ References: [APK Analyzer](https://developer.android.com/studio/debug/apk-analyz
 - Vault: metadata terenkripsi kini menyimpan kunci URI sumber (`src`, hanya di metadata terenkripsi). `add()` mengembalikan salinan yang sudah ada tanpa membuat duplikat; salinan album melewati yang sudah di vault dan melaporkan jumlah `skipped`; picker menandai item "Di Vault" dan tidak bisa dipilih lagi. Item lama/impor tanpa `src` tetap terbaca (migrasi aditif, versi metadata tetap 1).
 - PIN: jeda lockout memakai jam monotonik + boot count (`PinLockoutLogic`), jadi mengubah jam dinding tidak memotong jeda dalam boot yang sama; sesudah reboot sisa dicap durasi awal. Unit test `PinLockoutLogicTest` menutup ubah-jam, reboot, dan state lama.
 - Belum teruji di perangkat: picker Vault dan gerbang PIN fisik di POCO F6.
+
+### 24 Des malam — snapshot viewer (44) + posisi process death (45)
+
+- Viewer: snapshot di-reconcile ke library hidup (`ViewerReconcile`): urutan dipertahankan, item yang di-trash dari layar lain atau hilang keluar dari pager, viewer dari Sampah tetap menampilkan sampahnya, item eksternal tidak disentuh. Pager re-anchor ke item yang sama sesudah daftar menyusut.
+- Process death: back stack + jendela kunci snapshot viewer (±250) + kunci posisi disimpan di saved state (bukan disk); route transient (Editor/Slideshow/Collage/Vault) dibuang saat restore, vault terkunci lagi. Restore viewer jalan sesudah gerbang kunci dan library selesai dimuat; item yang sudah hilang membuat route Viewer ditutup rapi. Slideshow/kolase belum dipulihkan posisinya.
+- Unit test `ViewerReconcileTest` + `RouteRestoreTest`. Belum teruji di perangkat: process death nyata dan gesture pager sesudah daftar menyusut di POCO F6.

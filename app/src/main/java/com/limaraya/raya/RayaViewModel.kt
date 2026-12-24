@@ -31,6 +31,7 @@ import com.limaraya.raya.data.RangeSelectionSession
 import com.limaraya.raya.data.TimelineGrouping
 import com.limaraya.raya.data.sortedByMode
 import com.limaraya.raya.data.toggleSelection
+import com.limaraya.raya.data.restoreViewerItems
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -175,6 +176,9 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     /** Snapshot daftar yang sedang dibuka di viewer + indeks awal. */
     var viewerItems: List<MediaItem> = emptyList()
         private set
+    /** Viewer dibuka dari Sampah: item sampah memang isinya. */
+    var viewerFromTrash: Boolean = false
+        private set
     var editorItem: MediaItem? = null
         private set
 
@@ -256,6 +260,21 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         val item = viewerItems.getOrNull(index) ?: return
         viewerCurrentIndex = index
         viewerCurrentKey = item.key
+    }
+
+    /** Posisi dari daftar hasil reconcile, yang bisa lebih pendek dari snapshot. */
+    internal fun updateViewerPositionByKey(key: String) {
+        viewerCurrentKey = key
+        viewerCurrentIndex = viewerItems.indexOfFirst { it.key == key }
+    }
+
+    /** Pulihkan viewer sesudah process death dari kunci tersimpan. */
+    internal fun restoreViewer(keys: List<String>, currentKey: String?): Boolean {
+        val restored = restoreViewerItems(keys, _items.value, _trashed.value)
+        val current = restored.firstOrNull { it.key == currentKey } ?: restored.firstOrNull()
+            ?: return false
+        openViewer(restored, current)
+        return true
     }
 
     /** Pending collection picks survive a configuration change, without entering the saved-instance bundle. */
@@ -446,6 +465,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     fun openViewer(list: List<MediaItem>, item: MediaItem) {
         if (item.id < 0) previousLibrary = null
         viewerItems = list
+        viewerFromTrash = list.isNotEmpty() && list.all { it.trashed }
         viewerStartIndex = list.indexOfFirst { it.key == item.key }.coerceAtLeast(0)
         viewerCurrentIndex = viewerStartIndex.takeIf { list.getOrNull(it)?.key == item.key } ?: -1
         viewerCurrentKey = item.key

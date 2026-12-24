@@ -71,6 +71,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -125,6 +128,7 @@ import com.limaraya.raya.data.t
 import com.limaraya.raya.data.DeleteBehavior
 import com.limaraya.raya.data.MediaAccess
 import com.limaraya.raya.data.gallerySnapshotRevoked
+import com.limaraya.raya.data.viewerRestoreWindow
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.MediaRepository
 import com.limaraya.raya.data.partitionGalleryScope
@@ -317,7 +321,16 @@ private fun RayaApp(
     var refreshTick by remember { mutableStateOf(0) }
     var askedOnce by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(RayaTab.Timeline) }
-    val backStack = remember { mutableStateListOf<Route>(Route.Home) }
+    // Back stack + posisi viewer bertahan melewati process death lewat
+    // saved state (bukan disk). Route transient dibuang saat restore.
+    val backStack = rememberSaveable(
+        saver = listSaver<SnapshotStateList<Route>, String>(
+            save = { stack -> stack.map(::encodeRoute) },
+            restore = { saved -> restorableBackStack(saved).toMutableStateList() },
+        ),
+    ) { mutableStateListOf<Route>(Route.Home) }
+    var savedViewerKeys by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var savedViewerKey by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingVaultAlbum by remember { mutableStateOf<VaultAlbumImport?>(null) }
     var reviewingMediaScope by remember { mutableStateOf(access != MediaAccess.Full) }
     var scopeReviewNotice by remember { mutableStateOf(false) }
@@ -639,6 +652,34 @@ private fun RayaApp(
         LaunchedEffect(vm) { vm.lockTransientWork() }
         AppLockScreen(lockSettings.galleryLockMethod, onUnlocked = { unlocked = true })
         return
+    }
+
+    // Catat jendela snapshot + posisi viewer untuk restore process death.
+    LaunchedEffect(backStack.lastOrNull(), vm.viewerCurrentKey) {
+        if (backStack.lastOrNull() == Route.Viewer &&
+            vm.viewerItems.isNotEmpty() && vm.viewerItems.all { it.id >= 0 }
+        ) {
+            savedViewerKeys = viewerRestoreWindow(
+                vm.viewerItems.map { it.key }, vm.viewerCurrentKey,
+            )
+            savedViewerKey = vm.viewerCurrentKey
+        }
+    }
+    // Sesudah process death route Viewer bisa kembali sebelum snapshot-nya:
+    // bangun ulang dari kunci tersimpan begitu library selesai dimuat.
+    // Efek ini sesudah gerbang kunci, jadi tidak ada media ter-compose
+    // sebelum autentikasi.
+    val libraryLoading by vm.loading.collectAsState()
+    val libraryItems by vm.items.collectAsState()
+    LaunchedEffect(backStack.lastOrNull(), libraryLoading, libraryItems) {
+        if (backStack.lastOrNull() == Route.Viewer && vm.viewerItems.isEmpty() &&
+            savedViewerKeys.isNotEmpty() && !libraryLoading
+        ) {
+            if (!vm.restoreViewer(savedViewerKeys, savedViewerKey)) {
+                backStack.removeAt(backStack.lastIndex)
+                if (backStack.isEmpty()) backStack.add(Route.Home)
+            }
+        }
     }
 
     val requiredUpdate = updateInfo
