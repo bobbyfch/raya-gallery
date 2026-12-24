@@ -4,78 +4,56 @@
 
 <p align="center">
   <strong>Rayakan setiap momen.</strong><br>
-  Galeri Android dengan editor foto, warna film, dan ruang untuk kenanganmu.
+  Galeri pribadi, editor foto dan kenangan. Ringan, tanpa iklan, tanpa akun.<br>
+  <sub>Private Android gallery · film-inspired photo editor · local-first</sub>
 </p>
 
 <p align="center">
   <a href="https://github.com/bobbyfch/raya-gallery/releases"><img src="https://img.shields.io/badge/Android-11+-2948B8?style=flat&logo=android&logoColor=white" alt="Android 11+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-2948B8" alt="Apache 2.0"></a>
   <a href="https://github.com/bobbyfch/raya-gallery/releases"><img src="https://img.shields.io/github/downloads/bobbyfch/raya-gallery/total?color=2948B8&label=Downloads" alt="Total unduhan GitHub"></a>
+  <a href="https://github.com/bobbyfch/raya-gallery/stargazers"><img src="https://img.shields.io/github/stars/bobbyfch/raya-gallery?style=flat&color=2948B8" alt="GitHub stars"></a>
   <a href="https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml"><img src="https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml/badge.svg" alt="Status build"></a>
 </p>
 
-## 📲 Install
-
-Gratis, tanpa akun, iklan, atau unggahan foto oleh Raya. Android 11 ke atas.
+## 📲 Unduh Raya
 
 <p>
-  <a href="https://github.com/bobbyfch/raya-gallery/releases"><img src="https://img.shields.io/badge/Unduh_APK-Rilis_terbaru-2948B8?style=for-the-badge&logo=android&logoColor=white" alt="Unduh APK, kandidat rilis terbaru"></a>
-  <a href="https://github.com/bobbyfch/raya-gallery/releases/tag/nightly"><img src="https://img.shields.io/badge/Coba-Nightly-111B42?style=for-the-badge&logo=github&logoColor=white" alt="Coba Nightly"></a>
+  <a href="https://github.com/bobbyfch/raya-gallery/releases"><img src="https://img.shields.io/badge/UNDUH_APK-Kandidat_rilis-2948B8?style=for-the-badge&logo=android&logoColor=white" alt="Unduh APK kandidat rilis"></a>
+  <a href="https://github.com/bobbyfch/raya-gallery/releases/tag/nightly"><img src="https://img.shields.io/badge/COBA_NIGHTLY-Fitur_terbaru-111B42?style=for-the-badge&logo=github&logoColor=white" alt="Unduh Nightly terbaru"></a>
 </p>
 
-1. Pilih kandidat rilis (RC) terbaru dan unduh file `.apk` di **Assets**.
-2. Buka APK untuk memasang Raya; izinkan penginstalan dari sumber tersebut bila diminta Android.
-3. Buka Raya dan beri akses foto/video yang kamu pilih.
+Android 11 ke atas. Unduh `.apk` dari **Assets**, buka file, lalu beri akses foto dan video yang kamu pilih. Raya masih dalam tahap uji coba.
 
-Nightly memuat fitur paling baru. Keduanya masih dalam tahap uji coba.
+## 🌼 Satu galeri, banyak cara merayakan
 
-## 🌼 Jelajahi Raya
-
-### Galeri
-- 🖼️ **Momen & Album** — grid fleksibel, sematkan album.
-- 🔍 **Pencarian** — tanggal, nama, folder, tag dan format.
-- 📚 **Koleksi** — gabungkan album dan foto tanpa duplikat.
-- 🧹 **Rapikan** — cari foto serupa, duplikat dan folder berantakan.
-
-### Studio
-- 🎞️ **Camera Lab** — 100+ gaya film dan kamera, LUT.
-- 🎨 **Editor foto** — Auto Enhance, crop, curves, HSL, grain.
-- 🧩 **Kolase** — banyak rasio dan filter per foto.
-- 🎬 **Video** — subtitle, kecepatan, trim dan tangkap frame.
-- 🪄 **Edit massal** — salin warna, kompres dan konversi.
-
-### Privasi & tampilan
-- 🔒 **Vault** — foto pribadi, PIN atau biometrik.
-- 🛡️ **Void** — bagikan foto tanpa metadata.
-- 🗑️ **Sampah** — pulihkan media yang terhapus.
-- 📷 **Info foto** — kamera, lokasi, EXIF dan jejak AI.
-- 🌈 **Personalisasi** — tema, grid, font, ikon dan urutan tab.
-
-### 🌙 Terbaru di Nightly
-- 💌 **Kenangan** — kilas balik, kapsul waktu, recap tahunan.
-- 📅 **Kalender visual** — jelajahi tanggal dan momen terkait.
-- 🎥 **Film kenangan** — video Story/Reels 9:16 dengan audio pilihan.
-- 🎞️ **Slideshow** — empat gaya gerak, sesuai suasana.
-- 💙 **Kurasi** — swipe pilih foto, urungkan, buat koleksi.
-- 📖 **Jurnal & kartu** — berkarya dan simpan kenangan.
-- 🗂️ **Paket koleksi** — simpan salinan foto atau media asli.
-- 🧰 **Alat praktis** — rename massal, screenshot panjang, sensor, ekstrak audio.
-- 🖼️ **Widget & wallpaper** — foto favorit di layar utama.
-- ⚡ **Galeri adaptif** — hemat baterai, navigasi nyaman di layar lebar.
+- 🖼️ **Galeri** · foto, video, album, favorit dan pencarian.
+- 💌 **Kenangan** · kilas balik, kalender visual, kapsul waktu dan recap.
+- 🎞️ **Camera Lab** · 100+ gaya film dan kamera, dukungan LUT.
+- 🎨 **Editor** · Auto Enhance, crop, curves, HSL, grain dan efek film.
+- 🧩 **Kolase** · berbagai rasio, grid dan filter per foto.
+- 🎬 **Video** · subtitle, kecepatan, trim dan tangkap frame.
+- 🎥 **Film kenangan** · Story/Reels vertikal dan slideshow.
+- 🧹 **Rapikan** · foto duplikat, foto serupa dan saran organisasi.
+- 📚 **Koleksi** · album dan foto dalam satu ruang, tanpa duplikat.
+- 🧰 **Alat praktis** · kompres, konversi, sensor, rename, screenshot panjang dan ekstrak audio.
+- 🔒 **Privasi** · Vault, Void sharing, metadata dan tempat Sampah.
+- 🌈 **Personalisasi** · ikon, tema, font, grid dan urutan tab.
+- ⚡ **Ringan & adaptif** · untuk HP maupun layar lebar.
 
 ## 🌈 Gaya kamu, pilihanmu
 
 <p align="center">
-  <img src="docs/assets/raya-icon-catalog.webp" alt="13 ikon Raya Bloom dalam varian terang dan gelap" width="520">
+  <img src="docs/assets/raya-icon-catalog.webp" alt="Pilihan warna ikon Raya Bloom" width="520">
 </p>
 
-13 ikon Raya Bloom. Terang, gelap, AMOLED dan aksen warna personal.
+Artistic Blue, pilihan warna Raya Bloom, tema terang, gelap dan AMOLED.
 
-<sub>RAW, HDR, subtitle dan ikon launcher mengikuti kemampuan perangkat. Pengaturan tertentu dapat dicadangkan oleh sistem Android. Void untuk foto; label AI adalah petunjuk dari metadata, bukan bukti keaslian.</sub>
+<sub>Fitur terbaru tersedia di Nightly. RAW, HDR, subtitle dan ikon launcher mengikuti kemampuan perangkat. Void untuk foto; label AI berasal dari metadata, bukan bukti keaslian. Pengaturan tertentu dapat dicadangkan Android.</sub>
 
-[Yang baru](docs/CHANGELOG.md) · [Editor](docs/EDITOR.md) · [Organisasi](docs/ORGANIZE.md) · [Kompatibilitas](docs/QA.md)
+[Yang baru](docs/CHANGELOG.md) · [Panduan editor](docs/EDITOR.md) · [Kompatibilitas](docs/QA.md)
 
-## 🛠️ Dibangun dengan
+## 🛠️ Dibuat dengan
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2948B8?logo=kotlin&logoColor=white)](gradle/libs.versions.toml)
 [![Jetpack Compose](https://img.shields.io/badge/Compose-2948B8?logo=jetpackcompose&logoColor=white)](gradle/libs.versions.toml)
@@ -85,7 +63,7 @@ Nightly memuat fitur paling baru. Keduanya masih dalam tahap uji coba.
 [![Iconoir](https://img.shields.io/badge/Iconoir-2948B8)](docs/assets/iconoir/mapping.json)
 [![Gradle](https://img.shields.io/badge/Gradle-2948B8?logo=gradle&logoColor=white)](gradle/wrapper/gradle-wrapper.properties)
 
-[Build & kontribusi](docs/DEVELOPMENT.md) · [Kontribusi](CONTRIBUTING.md)
+[Panduan pengembang](docs/DEVELOPMENT.md) · [Kontribusi](CONTRIBUTING.md)
 
 ---
 

@@ -62,14 +62,13 @@ References: [Create Baseline Profiles](https://developer.android.com/topic/perfo
 
 ### Hosted emulator (optional)
 
-The `Gallery benchmark (opt-in)` workflow has no push/schedule trigger.
+The `Gallery benchmark and visual smoke` workflow is manual-only. Run it only on an explicit request; routine Nightly publishing does not wait for it.
 Dispatch it on main from Actions, choosing 100 items first to validate
 setup. It installs a release-equivalent APK with an ephemeral QA-only
 signature, grants media access on a disposable emulator, generates the
 selected corpus, requires exact MediaStore count and the actual Moments
 count in the UI hierarchy, then executes five startups and deterministic
-vertical scrolls. The automated path does not simulate pinch, viewer,
-video, color editing, battery usage or actual hardware. See the artifact
+vertical scrolls. The optional visual smoke and extended editor suite add gesture, viewer and editor checks; these still do not establish battery usage or actual hardware performance. See the artifact
 for screenshots, indexed count, logs, raw frame/memory metrics. On a
 nonzero run, inspect the recorded diagnostics; no metrics are implied.
 Use this workflow as an emulator smoke test, not proof of Poco F6 performance.

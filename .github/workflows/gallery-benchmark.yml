@@ -1,17 +1,6 @@
 name: Gallery benchmark and visual smoke
+# Manual-only: never start an emulator from a routine code push.
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/gallery-benchmark.yml'
-      - 'scripts/visual-gallery-smoke.py'
-      - 'scripts/visual-gallery-editor-audit.py'
-      - 'scripts/marking-hold-stroke.py'
-      - 'app/src/main/java/com/limaraya/raya/MainActivity.kt'
-      - 'app/src/main/java/com/limaraya/raya/feature/**'
-      - 'app/src/main/java/com/limaraya/raya/ui/**'
-      - 'app/src/main/res/**'
-      - 'docs/RC2-AUDIT.md'
   workflow_dispatch:
     inputs:
       media_count:
@@ -139,7 +128,7 @@ jobs:
         run: |
           timeout 600 bash scripts/benchmark-gallery-device.sh "$MEDIA_COUNT" "$RUNNER_TEMP/qa-results/run"
       - name: Optional visual navigation and layout smoke
-        if: github.event_name == 'push' || inputs.visual_smoke
+        if: inputs.visual_smoke
         env:
           MEDIA_COUNT: ${{ inputs.media_count || '100' }}
           RAYA_QA_DEVICE: disposable
@@ -149,7 +138,7 @@ jobs:
       - name: Extended editor, details and output QA
         # A passing gate always runs the extended suite. A failed gate stops
         # early unless the operator explicitly requests more diagnostics.
-        if: ${{ !cancelled() && steps.seed.outcome == 'success' && (github.event_name == 'push' || inputs.visual_smoke) && (success() || inputs.extended_on_failure) }}
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' && inputs.visual_smoke && (success() || inputs.extended_on_failure) }}
         env:
           MEDIA_COUNT: ${{ inputs.media_count || '100' }}
           RAYA_QA_DEVICE: disposable

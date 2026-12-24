@@ -54,3 +54,8 @@ The exact RC2 candidate passed the required CI and emulator gate. This does not 
 - Grid owns long-press timeout and continuous pointer, stable ancestor swipe modifier, ordinary scroll/tap preserved. Two separate marking strokes and tap toggle tested by planned synthetic harness. Physical hardware still requires feedback.
 - Main media underlays actual safe status inset with restrained blur; permission UI and solid fallback remain protected.
 - CI and visual benchmark run concurrently on main, Nightly waits for exact applicable visual success and publishes once; numbered RC gate unchanged. Local YAML, conditional fixture, launcher and smoke self-tests passed. Android compilation, device screenshot review, and signed release verification pending.
+
+
+### Nightly policy (24 Dec, 09:42 WIB)
+
+Bobby requested emulator execution only on explicit request. Routine Nightly uses exact-current-main CI (unit tests, lint, APK build and integrity), signed release checks, signer/version continuity and upload digest. Benchmark and screenshot QA are manual-only; numbered RC still separately requires executed visual QA for the exact commit. The current accessibility/gesture/status-bar changes have passed CI, but new emulator and POCO feedback are not verified. The prior exact visual run failed on Maven Central HTTP 429 before boot; no device result is implied.
