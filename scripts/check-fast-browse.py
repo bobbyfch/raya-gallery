@@ -45,7 +45,8 @@ assert "buildMediaThumbRequest(context, item, policy.settledSize, false, fit = f
 rename = (root / "feature/tools/BatchRenameDialog.kt").read_text()
 assert "ModalBottomSheet(" in rename and "RayaPhotoPicker(" in rename
 assert "RayaAlertDialog(" not in rename and "stillVisible(request)" in rename
-assert "ActivityResultContracts.StartIntentSenderForResult()" in rename and "applyBatchRename(context, request)" in rename
+assert "StartIntentSenderForResult" not in rename and 'rememberBrokerConsent("batch-rename")' in rename
+assert "applyBatchRename(context, request)" in rename
 picker = (root / "ui/components/RayaPhotoPicker.kt").read_text()
 assert "LazyVerticalGrid(" in picker and "GridCells.Adaptive(" in picker
 assert "withContext(Dispatchers.Default)" in picker and "rememberGridGestureModifier(" in picker

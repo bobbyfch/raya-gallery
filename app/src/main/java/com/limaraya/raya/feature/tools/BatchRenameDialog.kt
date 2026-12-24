@@ -58,7 +58,6 @@ import androidx.compose.ui.unit.dp
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.*
 import com.limaraya.raya.ui.components.LocalMediaScopeReview
-import com.limaraya.raya.ui.components.RayaAlertDialog
 import com.limaraya.raya.ui.components.clearJournal
 import com.limaraya.raya.ui.components.consentBusyText
 import com.limaraya.raya.ui.components.consentReceiptText
@@ -220,15 +219,24 @@ internal fun BatchRenameDialog(
     }
     if (scopeReviewing) return
     if (consent.busy && completed == null && granted == null && selected.isEmpty()) {
-        RayaAlertDialog(
+        ModalBottomSheet(
             onDismissRequest = {},
-            title = { Text(t("Waiting for Android", "Menunggu Android")) },
-            text = { Text(t(
-                "A rename request is still open. Finish it to see the result here.",
-                "Permintaan ganti nama masih terbuka. Selesaikan untuk melihat hasilnya di sini.",
-            )) },
-            confirmButton = {},
-        )
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(t("Waiting for Android", "Menunggu Android"),
+                    style = MaterialTheme.typography.titleLarge)
+                Text(t(
+                    "A rename request is still open. Finish it to see the result here.",
+                    "Permintaan ganti nama masih terbuka. Selesaikan untuk melihat hasilnya di sini.",
+                ))
+                CircularProgressIndicator()
+            }
+        }
         return
     }
 
