@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.limaraya.raya.data.VoidFailureReason
 import com.limaraya.raya.data.VoidPreviewSummary
 import com.limaraya.raya.data.VoidTraceCategory
 import com.limaraya.raya.data.formatSize
@@ -27,7 +28,8 @@ internal fun VoidPreviewDetails(summary: VoidPreviewSummary, modifier: Modifier 
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
-                    t("${summary.verified} of ${summary.selected} copies verified", "${summary.verified} dari ${summary.selected} salinan terverifikasi"),
+                    if (summary.verified == 0) t("No copies ready", "Belum ada salinan yang siap")
+                    else t("${summary.verified} of ${summary.selected} copies ready", "${summary.verified} dari ${summary.selected} salinan siap"),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 if (summary.verified > 0) {
@@ -36,20 +38,20 @@ internal fun VoidPreviewDetails(summary: VoidPreviewSummary, modifier: Modifier 
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(t(
-                        "Output containers checked for GPS, EXIF, XMP/IPTC and AI metadata blocks. New neutral filenames.",
-                        "Wadah file diperiksa untuk blok GPS, EXIF, XMP/IPTC dan metadata AI. Nama file baru dinetralkan.",
+                        "Copies checked for hidden file details and given new filenames.",
+                        "Salinan sudah diperiksa dan diberi nama baru.",
                     ), style = MaterialTheme.typography.bodySmall)
                 } else {
-                    Text(t("Nothing can be shared or saved.", "Tidak ada yang bisa dibagikan atau disimpan."), style = MaterialTheme.typography.bodySmall)
+                    Text(t("The originals stay unchanged.", "Foto asli tetap utuh."), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
         if (summary.verified > 0) {
-            Text(t("Detected in sources · absent from verified copies", "Terdeteksi pada sumber · tidak ada pada salinan terverifikasi"), style = MaterialTheme.typography.labelLarge)
+            Text(t("Found in the originals, not in copies", "Info yang ditemukan dan tidak disalin"), style = MaterialTheme.typography.labelLarge)
             if (summary.detected.isEmpty()) {
                 Text(t(
-                    "No known metadata markers detected in readable source headers.",
-                    "Tidak ada penanda metadata yang dikenali pada header sumber yang terbaca.",
+                    "No known hidden details were found.",
+                    "Tidak ditemukan info tersembunyi yang dikenali.",
                 ), style = MaterialTheme.typography.bodySmall)
             }
             for ((category, count) in summary.detected) {
@@ -59,33 +61,38 @@ internal fun VoidPreviewDetails(summary: VoidPreviewSummary, modifier: Modifier 
                 }
             }
             Text(t(
-                "Source inspection is limited to accessible header data; metadata may be outside the scan.",
-                "Pemeriksaan sumber terbatas pada data header yang dapat diakses; metadata lain mungkin di luar pindai.",
+                "The scan may not find every detail in the originals.",
+                "Pemeriksaan mungkin tidak menemukan semua info di foto asli.",
             ), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (summary.unknownSources > 0) Text(t(
-                "${summary.unknownSources} source headers could not be read. Their outputs passed structural checks, but source removals cannot be listed.",
-                "${summary.unknownSources} header sumber tidak terbaca. Output lolos pemeriksaan struktur, tetapi jejak sumbernya tidak bisa dirinci.",
+                "The original details of ${summary.unknownSources} photos could not be read, but their copies passed the check.",
+                "Info asli pada ${summary.unknownSources} foto tidak terbaca, tetapi salinannya lolos pemeriksaan.",
             ), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(t("Still visible", "Tetap terlihat"), style = MaterialTheme.typography.labelLarge)
             Text(t(
-                "Faces, landmarks, text, watermarks and other details in the image pixels remain. The photo may be resized, converted or recompressed; output format and dimensions remain readable.",
-                "Wajah, lokasi yang tampak, teks, watermark dan detail piksel lain tetap terlihat. Foto dapat diubah ukuran, format atau kompresinya; format dan dimensi keluaran tetap terbaca.",
+                "Faces, places, text and watermarks in the photo remain visible. Size and format may change.",
+                "Wajah, tempat, teks dan tanda air di foto tetap terlihat. Ukuran dan format bisa berubah.",
             ), style = MaterialTheme.typography.bodySmall)
         }
         if (summary.unsupported > 0 || summary.notVerified > 0 || summary.limitReached > 0) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(t("Not included", "Tidak disertakan"), style = MaterialTheme.typography.labelLarge)
                 if (summary.unsupported > 0) Text(t(
-                    "${summary.unsupported} unsupported files (such as video or GIF).",
-                    "${summary.unsupported} file tidak didukung (misalnya video atau GIF).",
+                    "${summary.unsupported} files are not supported. Use still photos, not videos or animations.",
+                    "${summary.unsupported} file tidak didukung. Gunakan foto biasa, bukan video atau animasi.",
                 ), style = MaterialTheme.typography.bodySmall)
-                if (summary.notVerified > 0) Text(t(
-                    "${summary.notVerified} outputs could not be verified. The originals remain unchanged.",
-                    "${summary.notVerified} keluaran tidak lolos pemeriksaan. File asli tetap utuh.",
+                for ((reason, count) in summary.failureReasons) {
+                    Text(reason.explanation(count), style = MaterialTheme.typography.bodySmall)
+                }
+                val unclassified = summary.notVerified - summary.failureReasons.values.sum()
+                if (unclassified > 0) Text(t(
+                    "$unclassified copies could not be checked.",
+                    "$unclassified salinan gagal diperiksa.",
                 ), style = MaterialTheme.typography.bodySmall)
+                if (summary.notVerified > 0) Text(t("Originals unchanged.", "Foto asli tetap utuh."), style = MaterialTheme.typography.bodySmall)
                 if (summary.limitReached > 0) Text(t(
-                    "${summary.limitReached} exceed the preview storage or file-count limit. Try a smaller selection or free space.",
-                    "${summary.limitReached} melebihi batas penyimpanan atau jumlah file preview. Coba pilih lebih sedikit atau kosongkan ruang.",
+                    "${summary.limitReached} files skipped. Select fewer photos or free up space.",
+                    "${summary.limitReached} foto dilewati. Pilih lebih sedikit atau kosongkan penyimpanan.",
                 ), style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -93,10 +100,21 @@ internal fun VoidPreviewDetails(summary: VoidPreviewSummary, modifier: Modifier 
 }
 
 private fun VoidTraceCategory.label() = when (this) {
-    VoidTraceCategory.Gps -> t("GPS location", "Lokasi GPS")
-    VoidTraceCategory.DeviceExif -> t("Camera / device / software", "Kamera / perangkat / perangkat lunak")
-    VoidTraceCategory.CaptureDetails -> t("Capture date / EXIF settings", "Tanggal foto / pengaturan EXIF")
-    VoidTraceCategory.Xmp -> t("XMP metadata", "Metadata XMP")
-    VoidTraceCategory.Iptc -> t("IPTC metadata", "Metadata IPTC")
-    VoidTraceCategory.AiCredentials -> t("AI / content credentials", "AI / kredensial konten")
+    VoidTraceCategory.Gps -> t("Location", "Lokasi")
+    VoidTraceCategory.DeviceExif -> t("Camera and device", "Kamera dan perangkat")
+    VoidTraceCategory.CaptureDetails -> t("Photo date and settings", "Tanggal dan pengaturan foto")
+    VoidTraceCategory.Xmp -> t("Editing details", "Info edit")
+    VoidTraceCategory.Iptc -> t("File details", "Info file")
+    VoidTraceCategory.AiCredentials -> t("AI or origin markers", "Penanda AI atau asal")
+}
+
+
+private fun VoidFailureReason.explanation(count: Int) = when (this) {
+    VoidFailureReason.Unsupported -> t("$count unsupported files.", "$count file tidak didukung.")
+    VoidFailureReason.Access -> t("$count photos cannot be accessed. Check photo permissions.", "$count foto tidak bisa diakses. Periksa izin foto.")
+    VoidFailureReason.Decode -> t("$count photos could not be opened. Try a different photo.", "$count foto gagal dibuka. Coba foto lain.")
+    VoidFailureReason.Encode -> t("$count copies could not be made. Try a different output format.", "$count salinan gagal dibuat. Coba format lain di pengaturan berbagi.")
+    VoidFailureReason.Verify -> t("$count copies did not pass the privacy check. Try JPEG or PNG in sharing settings.", "$count salinan gagal pemeriksaan privasi. Coba JPEG atau PNG di pengaturan berbagi.")
+    VoidFailureReason.Memory -> t("Not enough memory for $count photos. Reduce the maximum size in sharing settings.", "Memori tidak cukup untuk $count foto. Kurangi ukuran di pengaturan berbagi.")
+    VoidFailureReason.Storage -> t("$count copies could not be written. Check available storage.", "$count salinan gagal ditulis. Periksa ruang penyimpanan.")
 }

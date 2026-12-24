@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -62,6 +63,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.limaraya.raya.ui.components.RayaFullscreenDialogBars
 import com.limaraya.raya.R
 import com.limaraya.raya.data.REDACT_MAX_BOXES
 import com.limaraya.raya.data.RedactBox
@@ -246,10 +248,11 @@ internal fun RedactDialog(onDismiss: () -> Unit, onSaved: () -> Unit = {}) {
     Dialog(
         onDismissRequest = { if (!running) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false,
-            dismissOnBackPress = !running, dismissOnClickOutside = false),
+            dismissOnBackPress = !running, dismissOnClickOutside = false, decorFitsSystemWindows = false),
     ) {
+        RayaFullscreenDialogBars(MaterialTheme.colorScheme.surface)
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -277,8 +280,8 @@ internal fun RedactDialog(onDismiss: () -> Unit, onSaved: () -> Unit = {}) {
                                 RayaIcon(R.drawable.ic_raya_shield_check_light, null, Modifier.size(48.dp))
                                 Text(t("Hide private details before sharing", "Tutup detail pribadi sebelum berbagi"),
                                     style = MaterialTheme.typography.titleMedium)
-                                Text(t("Draw solid black boxes over sensitive content. Raya creates a new PNG without source metadata.",
-                                    "Gambar kotak hitam pekat di atas informasi sensitif. Raya membuat PNG baru tanpa metadata sumber."),
+                                Text(t("Cover private details. Save a new PNG without the original file info.",
+                                    "Tutup detail pribadi. Simpan PNG baru tanpa info file asli."),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodyMedium)
                             }

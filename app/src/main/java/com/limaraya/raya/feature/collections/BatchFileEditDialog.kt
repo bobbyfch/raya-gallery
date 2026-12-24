@@ -135,10 +135,10 @@ fun BatchFileEditDialog(
                         FilterChip(selected = !copyMode, enabled = !busy, onClick = { if (copyMode) { copyMode = false; input = ""; error = null } },
                             label = { Text(t("Date", "Tanggal")) })
                     }
-                    Text(if (copyMode) t("Create numbered copies in Pictures/Raya or Movies/Raya. Originals and embedded metadata stay untouched. Occupied names are skipped.",
-                        "Buat salinan bernomor di Pictures/Raya atau Movies/Raya. File dan metadata asli tetap utuh. Nama yang sudah ada dilewati.")
-                    else t("Set the MediaStore capture date to 12:00 local time for all selected files. This does not change embedded EXIF, and Android may restore the indexed date when rescanning.",
-                        "Atur tanggal pengambilan MediaStore ke pukul 12.00 waktu setempat. EXIF tidak diubah; Android mungkin mengembalikan tanggal indeks saat memindai ulang."),
+                    Text(if (copyMode) t("Create numbered copies in Raya. Originals stay unchanged; existing names are skipped.",
+                        "Buat salinan bernomor di Raya. File asli tetap utuh; nama yang sudah ada dilewati.")
+                    else t("Set the gallery date to 12:00 for all selected files. Original dates in the files stay; Android may reset the gallery date.",
+                        "Atur tanggal galeri ke pukul 12.00. Tanggal dalam file tetap utuh; Android bisa mengembalikan tanggal galeri."),
                         style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
                         value = input, onValueChange = { input = it.take(64); error = null },

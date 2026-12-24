@@ -220,8 +220,8 @@ fun CompressPhotoDialog(
                                 "Pakai rekomendasi · ${suggestion.maxEdge} px · ${suggestion.quality}%")) }
                         }
                         if (!canVerifySmallerCopy(before.size, requireSmaller)) Text(
-                            t("Original size is unknown. Choose Convert to save an unverified-size copy.",
-                                "Ukuran file asli tidak diketahui. Pilih Konversi untuk menyimpan salinan tanpa memastikan lebih kecil."),
+                            t("Original size unknown. Convert to save a copy; it may not be smaller.",
+                                "Ukuran asli tidak diketahui. Konversi untuk menyimpan salinan; belum tentu lebih kecil."),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
                         )
                         Text(t("Exports an SDR copy without source metadata. Resize may reduce resolution.",
@@ -234,8 +234,8 @@ fun CompressPhotoDialog(
                             t("Output may be larger; photos limited to 8 MP.", "Hasil bisa lebih besar; foto maksimal 8 MP."),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (targetBytes != null) Text(
-                            if (format == PhotoCompressionFormat.Png) t("PNG encoding is lossless; resizing still changes resolution. Lower the edge if it misses the target.",
-                                "Encoding PNG tanpa rugi; perubahan ukuran tetap mengubah resolusi. Kecilkan sisi jika target belum tercapai.")
+                            if (format == PhotoCompressionFormat.Png) t("PNG keeps image quality at the chosen resolution. Reduce dimensions for a smaller file.",
+                                "PNG menjaga kualitas pada resolusi pilihan. Kecilkan dimensi agar ukuran file turun.")
                             else t("Quality may be lowered to reach the target. If it cannot, no copy is saved.",
                                 "Kualitas dapat diturunkan untuk mencapai target. Jika gagal, salinan tidak disimpan."),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

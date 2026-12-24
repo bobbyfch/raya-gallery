@@ -224,10 +224,10 @@ internal fun CollectionBackupDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         message = {
             Column(verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
-                Text(t("Keep collection names, captions, categories and links in a portable JSON file. No media or Vault data is exported.",
-                    "Simpan nama, cerita, kategori dan tautan koleksi ke JSON portabel. Tidak ada media atau data Brankas yang ikut."))
-                Text(t("Verification reads referenced files to identify exact copies. Keep the backup private; it contains collection names and folder paths.",
-                    "Verifikasi membaca berkas tertaut untuk mengenali salinan identik. Jaga kerahasiaan cadangan karena memuat nama koleksi dan jalur album."),
+                Text(t("Back up collection names, notes, categories and links. No photos, videos or Vault data.",
+                    "Cadangkan nama, cerita, kategori dan tautan koleksi. Tanpa foto, video atau data Brankas."))
+                Text(t("Raya checks for exact copies. Keep this backup private: it includes collection names and folder paths.",
+                    "Raya mencari salinan yang sama persis. Jaga cadangan ini: ada nama koleksi dan lokasi folder."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (busy) {
                     if (progress.second > 0) {
@@ -250,8 +250,8 @@ internal fun CollectionBackupDialog(
                         "${plan.conflicts} ID bertabrakan dipisahkan; data lama tidak diubah."))
                     Text(t("${resolved.matched} verified links · ${resolved.missing} missing or ambiguous",
                         "${resolved.matched} tautan terverifikasi · ${resolved.missing} hilang atau ambigu"))
-                    Text(t("Only byte-identical files are reconnected. Unmatched references stay in the backup file, not in the gallery.",
-                        "Hanya berkas identik yang ditautkan lagi. Referensi yang tidak ditemukan tetap di berkas cadangan, bukan di galeri."),
+                    Text(t("Only exact matches are restored. Missing files remain listed in the backup.",
+                        "Hanya file yang sama persis dipulihkan. File yang belum ditemukan tetap tercatat di cadangan."),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (resolved.folderLinks + resolved.skippedFolderLinks > 0) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {

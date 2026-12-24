@@ -2,5 +2,5 @@
     <string name="raya_photo_widget_label">Raya photo</string>
     <string name="raya_photo_widget_photo">Photo chosen for the home screen</string>
     <string name="raya_photo_widget_empty">Choose a photo in Raya</string>
-    <string name="raya_photo_widget_description">One photo you choose to display outside the app.</string>
+    <string name="raya_photo_widget_description">Choose a photo and shape for your home screen.</string>
 </resources>

@@ -387,16 +387,16 @@ internal fun MemoryVideoMakerDialog(
                     Text(t("This is the actual video. Saving uses these exact frames and sound.",
                         "Ini video yang sebenarnya. Penyimpanan memakai gambar dan suara yang sama."),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (playerFailed) Text(t("Preview playback failed on this device. Edit again to try a different plan.",
-                        "Video tidak dapat diputar pada perangkat ini. Ubah rencana untuk mencoba lagi."),
+                    if (playerFailed) Text(t("Preview can't play. Try changing the video.",
+                        "Pratinjau gagal diputar. Coba ubah videonya."),
                         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     else if (!playerReady) Text(t("Waiting for playable preview…", "Menunggu video siap diputar…"),
                         style = MaterialTheme.typography.bodySmall)
                 } else if (plan == null) {
                     Text(t("Choose accessible JPG, PNG, HEIF or supported video clips.", "Pilih foto JPG, PNG, HEIF atau video yang dapat diakses."))
                 } else {
-                    Text(t("An automatic portrait montage. Photos and video clips are never repeated to fill time.",
-                        "Montase potret otomatis. Foto dan klip tidak diulang untuk memenuhi durasi."),
+                    Text(t("Automatic vertical video, without repeating clips or photos.",
+                        "Video vertikal otomatis, tanpa mengulang foto atau klip."),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(plan.clips, key = { it.key }) { clip ->

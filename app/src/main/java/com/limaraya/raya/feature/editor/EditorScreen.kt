@@ -610,8 +610,8 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                     }
                 }
                 (status ?: when {
-                    draftReadFailed -> t("Previous draft could not be read. It is kept; export a copy to save this edit.",
-                        "Draf sebelumnya tidak bisa dibaca dan tidak ditimpa. Ekspor salinan untuk menyimpan edit ini.")
+                    draftReadFailed -> t("Couldn't open your previous draft. It's untouched; save a copy of this edit.",
+                        "Draf lama tidak bisa dibuka, tapi tetap utuh. Simpan salinan edit ini.")
                     autoDraftFailed -> t("Draft recovery could not be saved. Export a copy to preserve your work.",
                         "Draf pemulihan gagal disimpan. Ekspor salinan untuk menyimpan hasil edit.")
                     else -> null
@@ -1060,8 +1060,8 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
             editor = true,
             onDismissRequest = { if (!closing) onBack() },
             title = { Text(t("Resume your edit?", "Lanjut editan?")) },
-            text = { Text(t("Your unsaved edit is still here. Undo and redo history will be restored.",
-                "Editan yang belum disimpan masih ada. Riwayat urungkan dan ulangi akan dipulihkan.")) },
+            text = { Text(t("Your unsaved edit is here, including Undo and Redo.",
+                "Edit yang belum disimpan masih ada, termasuk riwayat Urungkan dan Ulangi.")) },
             confirmButton = {
                 TextButton(enabled = !closing, onClick = {
                     state = draft.state

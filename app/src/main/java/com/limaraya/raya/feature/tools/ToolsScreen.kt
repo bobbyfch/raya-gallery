@@ -527,8 +527,8 @@ fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
                         ), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (result.withGps > 0 || result.withAiLabel > 0) Text(
                             t(
-                                "For a metadata-removal preview, select photos in Moments, then More → Remove metadata. For sharing, review Safe or Void.",
-                                "Untuk pratinjau pembersihan metadata, pilih foto di Momen, lalu Lainnya → Bersihkan metadata. Saat berbagi, tinjau Aman atau Void.",
+                                "To clean copies, select photos → More → Remove metadata. For sharing, choose Safe or Void.",
+                                "Pilih foto → Lainnya → Bersihkan metadata. Untuk berbagi, pilih Aman atau Void.",
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                         )

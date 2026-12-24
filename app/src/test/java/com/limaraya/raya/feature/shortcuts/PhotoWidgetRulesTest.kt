@@ -30,4 +30,27 @@ class PhotoWidgetRulesTest {
         assertNull(photoWidgetDecodeSize(0,100))
         assertTrue(PHOTO_WIDGET_MAX_EDGE*PHOTO_WIDGET_MAX_EDGE*4 < 1024*1024)
     }
+    @Test fun widgetShapesStayBoundedAndKeepTheirSilhouette() {
+        assertEquals(384 to 192, photoWidgetRenderSize(PhotoWidgetStyle.Rounded, 400, 100))
+        assertEquals(192 to 384, photoWidgetRenderSize(PhotoWidgetStyle.Rounded, 100, 400))
+        assertEquals(384 to 384, photoWidgetRenderSize(PhotoWidgetStyle.Rounded, 0, 0))
+        assertEquals(384 to 384, photoWidgetRenderSize(PhotoWidgetStyle.Bloom, 400, 100))
+        assertEquals(384 to 384, photoWidgetRenderSize(PhotoWidgetStyle.Circle, 100, 400))
+        assertEquals(307 to 384, photoWidgetRenderSize(PhotoWidgetStyle.Print, 400, 100))
+        val peak = -kotlin.math.PI / 2.0
+        for (petal in 0 until 5) {
+            val angle = peak + 2.0 * kotlin.math.PI * petal / 5.0
+            assertEquals(1.0, bloomWidgetRadius(angle), 0.00001)
+            assertEquals(0.58, bloomWidgetRadius(angle + kotlin.math.PI / 5.0), 0.00001)
+        }
+        assertEquals(PhotoWidgetStyle.entries.size, PhotoWidgetStyle.entries.map { it.storageKey }.distinct().size)
+    }
+    @Test fun pinRequiresCorrectLiveTokenAndBoundWidgetId() {
+        assertTrue(acceptPhotoWidgetPin("t", "t", 100L, 101L, 7, true))
+        assertFalse(acceptPhotoWidgetPin("t", null, 100L, 101L, 7, true))
+        assertFalse(acceptPhotoWidgetPin("t", "x", 100L, 101L, 7, true))
+        assertFalse(acceptPhotoWidgetPin("t", "t", 102L, 101L, 7, true))
+        assertFalse(acceptPhotoWidgetPin("t", "t", 100L, 101L, 0, true))
+        assertFalse(acceptPhotoWidgetPin("t", "t", 100L, 101L, 7, false))
+    }
 }

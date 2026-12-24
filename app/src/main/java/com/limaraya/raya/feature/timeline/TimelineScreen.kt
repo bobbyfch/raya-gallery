@@ -521,11 +521,12 @@ fun TimelineScreen(
         GalleryScrollLayout(
             state = header,
             statusUnderlay = statusUnderlay,
+            highContrast = prefs.settings.highContrast,
             forceVisible = items.isEmpty() || !sourceReady,
             header = {
                 Column(
-                    Modifier.fillMaxWidth()
-                        .galleryChrome(top = true, highContrast = prefs.settings.highContrast),
+                    Modifier.fillMaxWidth().then(if (statusUnderlay) Modifier else
+                        Modifier.galleryChrome(top = true, highContrast = prefs.settings.highContrast)),
                 ) {
                     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Bloom.gutter)) {
                         val largeType = LocalDensity.current.fontScale * prefs.settings.fontScale

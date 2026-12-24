@@ -189,8 +189,8 @@ internal fun RayaDocumentInterruptionNotice(host: RayaDocumentPickerHostState) {
         if (interrupted) {
             host.acknowledgeInterruption()
             Toast.makeText(context, t(
-                "Document action stopped before Raya processed the selected file. Try again; an output file from the picker may be empty.",
-                "Tindakan dokumen berhenti sebelum Raya memproses berkas pilihan. Coba lagi; berkas hasil dari pemilih mungkin kosong.",
+                "Couldn't finish. Try again; the output file may be empty.",
+                "Belum selesai. Coba lagi; file hasil mungkin masih kosong.",
             ), Toast.LENGTH_LONG).show()
         }
     }

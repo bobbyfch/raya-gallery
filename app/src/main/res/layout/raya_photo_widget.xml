@@ -3,21 +3,20 @@
     android:id="@+id/raya_photo_widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/raya_widget_background"
-    android:clipToOutline="true"
     android:clickable="true"
     android:focusable="true">
     <ImageView
         android:id="@+id/raya_photo_widget_image"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:scaleType="centerCrop"
+        android:scaleType="fitCenter"
         android:visibility="gone"
         android:contentDescription="@string/raya_photo_widget_photo" />
     <LinearLayout
         android:id="@+id/raya_photo_widget_empty"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:background="@drawable/raya_widget_background"
         android:orientation="vertical"
         android:gravity="center"
         android:padding="12dp">

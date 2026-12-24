@@ -206,3 +206,11 @@ Run 51375492453 on the exact app source passed release-equivalent APK, unit test
 - Tools: two cards in a row are equal heights with localized labels; odd counts do not stretch a tile across both columns. Collection creation remains one clear action; backup and restore remain available in options.
 - Editor: square synthetic image preview uses available space, Grain and its parameters are named, Workspace selector is removed; system status and navigation bars use the editing canvas. Verify labels and reachable controls at standard and 200% fonts, narrow portrait, landscape and tablet.
 - Automated checks cover geometry/state and continuous gesture on the synthetic corpus. These are acceptance checks, not physical POCO, full codec, or subjective glass equivalence certification.
+
+
+### Photo widgets, connected chrome and clean copies
+
+- Add a still photo via Info → Widget, pick one of the four shapes, and confirm the launcher prompt. Verify the actual widget appears with the photo; a successful request alone is not acceptance. If unsupported or no widget appears, add Foto Raya manually from the launcher and revisit Info. Test two slots independently, resize, clear, legacy shared-copy migration, removal, denial, timeout, and access revocation. Widget copies are explicitly visible on the home screen even when Raya is locked; no Vault or hidden-media automatic sources.
+- On light, dark and AMOLED, scroll Momen/Album down and reverse slightly; the connected top surface must match the status strip and never show header controls behind system icons. Check Sensor foto, compare, smart collections, video editor, About and permission-review surfaces. Verify cutouts and three-button navigation; regular dialog scrims remain intentional.
+- Clean JPEG/PNG/WebP stills that include encoder color information and private metadata. The original stays unchanged; the independent structural verifier must pass on the new copy, with save readback. Review clear errors for unsupported media, revoked access, memory, storage and malformed outputs.
+- The new Kotlin fixtures cover header offset, widget geometry and callback validation, and encoded metadata containers. Device/launcher and real visual validation are opt-in; do not claim physical POCO coverage from a CI pass.

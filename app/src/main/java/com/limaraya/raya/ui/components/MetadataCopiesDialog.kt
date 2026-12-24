@@ -40,7 +40,10 @@ internal fun MetadataCopiesDialog(
     onSaved: () -> Unit,
 ) {
     if (LocalMediaScopeReview.current) return
-    key(items, settings) { MetadataCopiesDialogContent(items, settings, onDismiss, onSaved) }
+    var attempt by remember(items, settings) { mutableIntStateOf(0) }
+    key(items, settings, attempt) {
+        MetadataCopiesDialogContent(items, settings, onDismiss, onSaved, onRetry = { attempt++ })
+    }
 }
 
 @Composable
@@ -49,6 +52,7 @@ private fun MetadataCopiesDialogContent(
     settings: RayaSettings,
     onDismiss: () -> Unit,
     onSaved: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -62,6 +66,10 @@ private fun MetadataCopiesDialogContent(
     val total = items.size
     val final = result
     val reviewed = summary
+    val canRetry = final == null && (
+        (reviewed != null && reviewed.verified == 0 && (reviewed.notVerified > 0 || reviewed.limitReached > 0)) ||
+            (failure && reviewed == null)
+        )
     RayaAlertDialog(
         onDismissRequest = { if (!busy || reviewed == null) onDismiss() },
         title = { Text(t("Remove metadata", "Bersihkan metadata")) },
@@ -72,10 +80,11 @@ private fun MetadataCopiesDialogContent(
             ) {
                 when {
                     final != null -> {
-                        Text(t("${final.saved} copies saved in Pictures/Raya.", "${final.saved} salinan disimpan di Pictures/Raya."))
+                        Text(if (final.saved == 0) t("No copies saved.", "Tidak ada salinan tersimpan.")
+                            else t("${final.saved} copies saved in the Raya album.", "${final.saved} salinan tersimpan di album Raya."))
                         if (final.skipped > 0 || final.failed > 0) Text(t(
-                            "${final.skipped} unsupported · ${final.failed} not saved. Originals untouched; retry with a smaller selection.",
-                            "${final.skipped} tidak didukung · ${final.failed} tidak disimpan. File asli tetap utuh; coba lagi dengan pilihan lebih sedikit.",
+                            "${final.skipped} unsupported · ${final.failed} not saved. Originals unchanged.",
+                            "${final.skipped} tidak didukung · ${final.failed} gagal disimpan. Foto asli tetap utuh.",
                         ))
                     }
                     busy -> {
@@ -84,23 +93,26 @@ private fun MetadataCopiesDialogContent(
                         Text(if (reviewed == null) t("Preparing $done of $limit", "Menyiapkan $done dari $limit") else t("Saving $done of $limit", "Menyimpan $done dari $limit"))
                     }
                     failure -> Text(if (reviewed == null) t(
-                        "The preview could not be completed. No new media was published. Close this dialog and retry with fewer files.",
-                        "Preview tidak selesai. Tidak ada media baru yang diterbitkan. Tutup dialog dan coba dengan lebih sedikit file.",
+                        "Could not make copies. Try fewer photos.",
+                        "Salinan gagal dibuat. Coba pilih lebih sedikit foto.",
                     ) else t(
-                        "Saving was interrupted. Some copies may already be in Pictures/Raya. Originals are untouched.",
-                        "Penyimpanan terhenti. Sebagian salinan mungkin sudah ada di Pictures/Raya. File asli tetap utuh.",
+                        "Saving stopped. Check the Raya album. Originals unchanged.",
+                        "Penyimpanan terhenti. Cek album Raya. Foto asli tetap utuh.",
                     ))
                     reviewed != null -> VoidPreviewDetails(reviewed)
                     else -> Text(t(
-                        "Preview verified still-photo copies before saving. The originals stay untouched.",
-                        "Tinjau salinan foto diam yang terverifikasi sebelum menyimpan. File asli tetap utuh.",
+                        "Make new photo copies without hidden details like location or camera info. The originals stay unchanged.",
+                        "Buat salinan tanpa info tersembunyi seperti lokasi atau kamera. Foto asli tetap utuh.",
                     ))
                 }
             }
         },
         confirmButton = {
             Button(enabled = !busy && total > 0, onClick = {
-                if (final != null || failure || reviewed?.verified == 0) {
+                if (canRetry) {
+                    session.close()
+                    onRetry()
+                } else if (final != null || failure || reviewed?.verified == 0) {
                     onDismiss()
                 } else {
                     busy = true
@@ -128,13 +140,14 @@ private fun MetadataCopiesDialogContent(
                     }
                 }
             }) { Text(when {
+                canRetry -> t("Try again", "Coba lagi")
                 final != null || failure || reviewed?.verified == 0 -> t("Done", "Selesai")
-                reviewed == null -> t("Preview copies", "Tinjau salinan")
+                reviewed == null -> t("Prepare copies", "Siapkan salinan")
                 else -> t("Save ${reviewed.verified} copies", "Simpan ${reviewed.verified} salinan")
             }) }
         },
-        dismissButton = if ((!busy || reviewed == null) && final == null && !failure) ({
-            TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) }
+        dismissButton = if ((!busy || reviewed == null) && final == null && (!failure || canRetry)) ({
+            TextButton(onClick = onDismiss) { Text(if (canRetry) t("Close", "Tutup") else t("Cancel", "Batal")) }
         }) else null,
     )
 }

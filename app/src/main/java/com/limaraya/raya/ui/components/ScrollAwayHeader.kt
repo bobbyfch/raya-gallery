@@ -8,6 +8,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Constraints
@@ -147,6 +148,9 @@ internal fun leadingGridDepthPx(layout: LazyGridLayoutInfo): Float {
     return first?.let { (-it.offset.y).coerceAtLeast(0).toFloat() } ?: Float.POSITIVE_INFINITY
 }
 
+internal fun HeaderScrollState.placementOffsetPx(height: Int, forceVisible: Boolean): Int =
+    if (forceVisible) 0 else visibleCollapsePx.roundToInt().coerceIn(0, height)
+
 @Composable
 internal fun rememberHeaderScrollState(): HeaderScrollState = remember { HeaderScrollState() }
 
@@ -162,6 +166,7 @@ internal fun GalleryScrollLayout(
     forceVisible: Boolean = false,
     modifier: Modifier = Modifier,
     statusUnderlay: Boolean = false,
+    highContrast: Boolean = false,
     header: @Composable () -> Unit,
     body: @Composable (Dp) -> Unit,
 ) {
@@ -181,26 +186,39 @@ internal fun GalleryScrollLayout(
         // media can scroll through it, while chrome controls always start below it.
         val statusPx = if (statusUnderlay) safeDrawing.getTop(this).coerceIn(0, height) else 0
         val headerPlaceable = subcompose("header") {
-            Box(Modifier.fillMaxWidth().then(if (statusUnderlay) Modifier.drawWithContent {
-                // Header may slide up behind the permanent system-bar glass,
-                // but its text/buttons must never appear in the icon region.
-                val clipTop = if (forceVisible) 0f else state.visibleCollapsePx.coerceIn(0f, size.height)
-                clipRect(top = clipTop) { this@drawWithContent.drawContent() }
-            } else Modifier)) { header() }
+            if (statusUnderlay) {
+                // A fixed viewport begins below the system icons. Only its child
+                // moves, so both drawing and pointer bounds stay out of that strip.
+                Layout(content = { Box(Modifier.fillMaxWidth()) { header() } },
+                    modifier = Modifier.fillMaxWidth().clipToBounds()) { measurables, headerConstraints ->
+                    val child = measurables.single().measure(headerConstraints)
+                    layout(child.width, child.height) {
+                        child.placeRelative(0, -state.placementOffsetPx(child.height, forceVisible))
+                    }
+                }
+            } else Box(Modifier.fillMaxWidth()) { header() }
         }.single().measure(constraints.copy(minHeight = 0, maxHeight = height - statusPx))
         state.setMeasuredHeight(headerPlaceable.height)
         val inset = (headerPlaceable.height + statusPx).toDp()
         val bodyPlaceable = subcompose("body") {
             Box(Modifier.fillMaxSize()) { body(inset) }
         }.single().measure(Constraints.fixed(width, height))
-        val statusPlaceable = if (statusPx > 0) subcompose("status-glass") {
-            Box(Modifier.fillMaxSize().renderGalleryGlass(top = true, highContrast = false, statusBar = true))
-        }.single().measure(Constraints.fixed(width, statusPx)) else null
+        val headerHeightPx = headerPlaceable.height
+        val chromeHeightPx = statusPx + headerHeightPx
+        // Fixed backdrop capture; its bottom draw clip follows the header.
+        val topChrome = if (statusUnderlay && chromeHeightPx > 0) subcompose("connected-top-glass") {
+            Box(Modifier.fillMaxSize().drawWithContent {
+                val offset = state.placementOffsetPx(headerHeightPx, forceVisible)
+                clipRect(bottom = (size.height - offset).coerceAtLeast(0f)) {
+                    this@drawWithContent.drawContent()
+                }
+            }.renderGalleryGlass(top = true, highContrast = highContrast, statusBar = true))
+        }.single().measure(Constraints.fixed(width, chromeHeightPx)) else null
         layout(width, height) {
             bodyPlaceable.placeRelative(0, 0)
-            val offset = if (forceVisible) 0 else state.visibleCollapsePx.roundToInt().coerceIn(0, headerPlaceable.height)
-            headerPlaceable.placeRelative(0, statusPx - offset, zIndex = 1f)
-            statusPlaceable?.placeRelative(0, 0, zIndex = 2f)
+            topChrome?.placeRelative(0, 0, zIndex = 1f)
+            val offset = state.placementOffsetPx(headerHeightPx, forceVisible)
+            headerPlaceable.placeRelative(0, if (statusUnderlay) statusPx else -offset, zIndex = 2f)
         }
     }
 }

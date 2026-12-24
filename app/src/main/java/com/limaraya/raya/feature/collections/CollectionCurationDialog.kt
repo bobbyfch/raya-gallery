@@ -162,8 +162,8 @@ internal fun CollectionCurationDialog(
                             singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth(),
                             isError = duplicate || (title.isNotBlank() && normalized == null),
                             supportingText = if (duplicate) ({ Text(t("Name already in use", "Nama sudah dipakai")) }) else null)
-                        Text(t("The new collection references chosen photos. No files are copied or moved.",
-                            "Koleksi baru menautkan foto pilihan. Tidak ada berkas yang disalin atau dipindah."),
+                        Text(t("Create a collection without copying or moving files.",
+                            "Buat koleksi tanpa menyalin atau memindahkan file."),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else Text(t("Nothing to save yet. Undo a choice or close.", "Belum ada yang disimpan. Batalkan satu pilihan atau tutup."))
                 } else if (visiblePhoto != null) {

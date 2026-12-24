@@ -54,6 +54,20 @@ class HeaderScrollStateTest {
         assertEquals(0f, header.visibleCollapsePx, .001f)
     }
 
+    @Test fun connectedChromeAndControlsUseTheSameRoundedOffset() {
+        val header = measured()
+        drag(header, -39.6f)
+        assertEquals(40, header.placementOffsetPx(120, false))
+        header.setLeadingContentDepth(12f)
+        assertEquals(12, header.placementOffsetPx(120, false))
+        assertEquals(0, header.placementOffsetPx(120, true))
+        header.setLeadingContentDepth(Float.POSITIVE_INFINITY)
+        drag(header, -150f)
+        assertEquals(120, header.placementOffsetPx(120, false))
+        drag(header, 15f)
+        assertEquals(105, header.placementOffsetPx(120, false))
+    }
+
     @Test fun noContentMovementAtBottomDoesNotHideChrome() {
         val header = measured()
         drag(header, 0f, -100f)

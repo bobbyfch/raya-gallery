@@ -80,8 +80,8 @@ fun BatchTagDialog(
                     if (completed.atLimit > 0) Text(t("${completed.atLimit} unchanged because their tag limit is full.",
                         "${completed.atLimit} tidak diubah karena batas tag penuh."), style = MaterialTheme.typography.bodySmall)
                 } ?: run {
-                    Text(t("Tag ${keys.size} selected items. This only changes Raya's local labels.",
-                        "Beri tag pada ${keys.size} item terpilih. Hanya label lokal Raya yang berubah."),
+                    Text(t("Tag ${keys.size} items in Raya only.",
+                        "Beri tag ${keys.size} item, hanya di Raya."),
                         style = MaterialTheme.typography.bodyMedium)
                     requested.take(3).forEach { item ->
                         Text(item.name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

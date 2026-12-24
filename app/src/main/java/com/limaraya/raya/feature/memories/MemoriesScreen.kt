@@ -268,7 +268,7 @@ fun MemoriesScreen(
                         title = t("No memories yet", "Belum ada kenangan"),
                         message = if (hiddenGroups.isNotEmpty() || exclusionKeys.isNotEmpty())
                             t("Hidden memories can be restored from the options menu.", "Kenangan tersembunyi bisa ditampilkan kembali lewat menu opsi.")
-                        else t("Memories appear when photos or videos have usable dates.", "Kenangan muncul saat foto atau video memiliki tanggal yang dapat digunakan."),
+                        else t("Memories appear when media has a date.", "Kenangan muncul dari foto atau video bertanggal."),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp),
                         icon = R.drawable.ic_memories,
                     )
@@ -323,8 +323,8 @@ fun MemoriesScreen(
             onDismissRequest = { pendingExclusion = null },
             title = { Text(t("Hide from automatic memories?", "Sembunyikan dari kenangan otomatis?")) },
             text = { Text(t(
-                "Media matching ${exclusion.description} will no longer appear in automatic memories, annual recaps or Raya Days. Manually created capsules and original files stay unchanged. Restore from Memories options.",
-                "Media yang cocok dengan ${exclusion.description} tidak akan tampil di kenangan otomatis, rangkuman tahun atau Hari Raya. Kapsul manual dan file asli tetap utuh. Pulihkan lewat opsi Kenangan.",
+                "Hide ${exclusion.description} from automatic memories. Capsules and originals stay. Restore in Memories options.",
+                "Sembunyikan ${exclusion.description} dari kenangan otomatis. Kapsul dan foto asli tetap utuh. Pulihkan di opsi Kenangan.",
             )) },
             confirmButton = { TextButton(onClick = {
                 setExclusions(exclusionKeys + exclusion.key)

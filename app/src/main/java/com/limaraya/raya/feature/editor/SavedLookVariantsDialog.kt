@@ -97,8 +97,8 @@ internal fun SavedLookVariantsDialog(
         ) {
             item {
                 Text(t("Edit variations", "Variasi edit"), style = MaterialTheme.typography.titleLarge)
-                Text(t("Save different edits of this photo without creating copies. Apply a variation to preview it; Undo restores your previous edit.",
-                    "Simpan beberapa edit foto ini tanpa membuat salinan. Terapkan untuk melihat hasilnya; Urungkan mengembalikan edit sebelumnya."),
+                Text(t("Save different edits without copies. Apply to preview; Undo takes you back.",
+                    "Simpan variasi edit tanpa salinan. Terapkan untuk melihat hasil, lalu Urungkan jika ingin kembali."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (!loaded || busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }

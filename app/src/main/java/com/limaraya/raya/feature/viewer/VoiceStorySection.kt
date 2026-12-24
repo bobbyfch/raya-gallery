@@ -251,8 +251,8 @@ internal fun VoiceStorySection(item: MediaItem, vm: RayaViewModel) {
     if (confirmRemove) AlertDialog(
         onDismissRequest = { confirmRemove = false },
         title = { Text(t("Remove voice story?", "Lepas cerita suara?")) },
-        text = { Text(t("Only Raya's audio attachment will be removed. The photo and original audio file are unchanged.",
-            "Hanya lampiran audio Raya yang dihapus. Foto dan berkas audio asli tetap utuh.")) },
+        text = { Text(t("Your photo and original audio stay. Only this voice story is removed.",
+            "Hanya cerita suara ini dihapus. Foto dan audio asli tetap utuh.")) },
         confirmButton = { TextButton(onClick = {
             confirmRemove = false
             stop()

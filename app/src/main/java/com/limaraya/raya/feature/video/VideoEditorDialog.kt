@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.limaraya.raya.ui.components.RayaFullscreenDialogBars
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -188,6 +189,7 @@ fun VideoEditorDialog(item: MediaItem, onDismiss: () -> Unit, onSaved: () -> Uni
             dismissOnClickOutside = false, decorFitsSystemWindows = false,
         ),
     ) {
+        RayaFullscreenDialogBars(MaterialTheme.colorScheme.background)
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 val previewHeight = (maxHeight * 0.42f).coerceIn(140.dp, 420.dp)

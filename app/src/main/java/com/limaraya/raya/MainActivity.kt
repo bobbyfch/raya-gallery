@@ -1317,8 +1317,9 @@ private fun RayaApp(
                 usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
             ),
         ) {
+            com.limaraya.raya.ui.components.RayaFullscreenDialogBars(MaterialTheme.colorScheme.background)
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator()
                         Text(t("Checking media access…", "Memeriksa akses media…"), Modifier.padding(top = 16.dp))

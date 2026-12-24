@@ -85,6 +85,7 @@ internal suspend fun prepareVoidPreview(
 ): VoidPreviewSummary = withContext(Dispatchers.IO) {
     var unsupported = 0
     var failed = 0
+    val failures = linkedMapOf<VoidFailureReason, Int>()
     var limited = 0
     var bytes = 0L
     var prepared = 0
@@ -106,22 +107,31 @@ internal suspend fun prepareVoidPreview(
                 VoidSourceObservation(false, emptySet())
             }
             ensureActive()
-            val file = encodeVoid(context, item, settings)
-            if (file == null) failed++ else {
-                val size = file.length()
-                if (size <= 0 || size > PREVIEW_BYTE_LIMIT - bytes ||
-                    context.cacheDir.usableSpace < DISK_RESERVE) {
-                    file.delete()
-                    limited++
-                } else {
-                    val format = VoidFormat.forItem(item, settings)
-                    if (!session.track(PreparedVoidCopy(file, format, observation))) {
-                        throw CancellationException("Void preview closed")
+            when (val encoded = encodeVoidResult(context, item, settings)) {
+                is VoidEncodeResult.Failed -> {
+                    if (encoded.reason == VoidFailureReason.Unsupported) unsupported++
+                    else {
+                        failed++
+                        failures[encoded.reason] = (failures[encoded.reason] ?: 0) + 1
                     }
-                    observations += observation
-                    formats += format.suffix.uppercase()
-                    prepared++
-                    bytes += size
+                }
+                is VoidEncodeResult.Ready -> {
+                    val file = encoded.file
+                    val size = file.length()
+                    if (size <= 0 || size > PREVIEW_BYTE_LIMIT - bytes ||
+                        context.cacheDir.usableSpace < DISK_RESERVE) {
+                        file.delete()
+                        limited++
+                    } else {
+                        val format = VoidFormat.forItem(item, settings)
+                        if (!session.track(PreparedVoidCopy(file, format, observation))) {
+                            throw CancellationException("Void preview closed")
+                        }
+                        observations += observation
+                        formats += format.suffix.uppercase()
+                        prepared++
+                        bytes += size
+                    }
                 }
             }
         }
@@ -129,7 +139,7 @@ internal suspend fun prepareVoidPreview(
             withContext(Dispatchers.Main.immediate) { progress(index + 1) }
         }
     }
-    summarizeVoidPreview(items.size, observations, formats, bytes, unsupported, failed, limited)
+    summarizeVoidPreview(items.size, observations, formats, bytes, unsupported, failed, limited, failures)
 }
 
 internal data class VoidShareTargets(

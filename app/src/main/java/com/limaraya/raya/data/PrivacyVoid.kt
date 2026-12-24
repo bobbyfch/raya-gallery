@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
+import android.os.Build
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
@@ -39,12 +40,22 @@ private class NotStillImage : RuntimeException()
 internal fun supportsVoid(item: MediaItem) =
     !item.isVideo && !item.isGif && !item.trashed && item.uri.scheme == "content"
 
-internal fun encodeVoid(context: Context, item: MediaItem, settings: RayaSettings): File? {
-    if (!supportsVoid(item)) return null
+internal sealed interface VoidEncodeResult {
+    data class Ready(val file: File) : VoidEncodeResult
+    data class Failed(val reason: VoidFailureReason) : VoidEncodeResult
+}
+
+// Compatibility for collection packages and direct shares: never return failed bytes.
+internal fun encodeVoid(context: Context, item: MediaItem, settings: RayaSettings): File? =
+    (encodeVoidResult(context, item, settings) as? VoidEncodeResult.Ready)?.file
+
+internal fun encodeVoidResult(context: Context, item: MediaItem, settings: RayaSettings): VoidEncodeResult {
+    if (!supportsVoid(item)) return VoidEncodeResult.Failed(VoidFailureReason.Unsupported)
     val format = VoidFormat.forItem(item, settings)
     var bitmap: Bitmap? = null
     var output: File? = null
     var ready = false
+    var phase = VoidFailureReason.Decode
     return try {
         val decoded = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, item.uri)) { decoder, info, _ ->
             if (info.isAnimated) throw NotStillImage()
@@ -54,37 +65,51 @@ internal fun encodeVoid(context: Context, item: MediaItem, settings: RayaSetting
             decoder.setTargetSize(dims.width, dims.height)
         }
         bitmap = decoded
-        if (format == VoidFormat.Jpeg && decoded.hasAlpha()) {
-            val flat = Bitmap.createBitmap(decoded.width, decoded.height, Bitmap.Config.ARGB_8888)
-            bitmap = flat
+        // Gainmaps can produce a second embedded image and XMP in Ultra HDR JPEG.
+        // Void intentionally exports a single ordinary SDR image.
+        if (Build.VERSION.SDK_INT >= 34) decoded.setGainmap(null)
+        val flatten = format == VoidFormat.Jpeg && decoded.hasAlpha()
+        // A decoder may not honor the requested color space. Convert to sRGB
+        // before removing any generated color profile, not merely relabel pixels.
+        if (flatten || decoded.colorSpace?.isSrgb != true) {
+            val converted = Bitmap.createBitmap(decoded.width, decoded.height, Bitmap.Config.ARGB_8888)
+            bitmap = converted
             try {
-                Canvas(flat).apply { drawColor(Color.WHITE); drawBitmap(decoded, 0f, 0f, null) }
+                Canvas(converted).apply {
+                    if (flatten) drawColor(Color.WHITE)
+                    drawBitmap(decoded, 0f, 0f, null)
+                }
             } finally {
                 decoded.recycle()
             }
         }
+        phase = VoidFailureReason.Storage
         val dir = File(context.cacheDir, "share").apply { mkdirs() }
         val file = File(dir, "raya_${UUID.randomUUID()}.${format.suffix}")
         output = file
         val written = file.outputStream().buffered().use {
+            phase = VoidFailureReason.Encode
             checkNotNull(bitmap).compress(format.codec, settings.amanPlusQuality.coerceIn(1, 100), it)
         }
-        if (!written || !file.inputStream().use { isCleanImageContainer(it, format.mime) }) null
+        if (!written) VoidEncodeResult.Failed(VoidFailureReason.Encode)
         else {
-            ready = true
-            file
+            phase = VoidFailureReason.Verify
+            if (!sanitizeFreshEncodedImage(file, format.mime)) VoidEncodeResult.Failed(VoidFailureReason.Verify)
+            else {
+                ready = true
+                VoidEncodeResult.Ready(file)
+            }
         }
     } catch (_: NotStillImage) {
-        null
+        VoidEncodeResult.Failed(VoidFailureReason.Unsupported)
     } catch (_: IOException) {
-        null
+        VoidEncodeResult.Failed(phase)
     } catch (_: IllegalArgumentException) {
-        null
+        VoidEncodeResult.Failed(phase)
     } catch (_: SecurityException) {
-        null
+        VoidEncodeResult.Failed(VoidFailureReason.Access)
     } catch (_: OutOfMemoryError) {
-        // Large/low-RAM decode can fail even with a target size. Never return an unverified copy.
-        null
+        VoidEncodeResult.Failed(VoidFailureReason.Memory)
     } finally {
         bitmap?.recycle()
         if (!ready) output?.delete()

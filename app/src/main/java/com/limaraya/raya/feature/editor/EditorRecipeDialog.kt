@@ -177,8 +177,8 @@ internal fun EditorRecipeDialog(current: EditAdjustments, onApply: (EditAdjustme
         val payload = encodePortableEditorRecipe(recipe)
         notice = null
         if (payload == null) {
-            problem = t("This look cannot be exported. Imported LUTs are device-local; choose a built-in look or no LUT.",
-                "Look ini tidak bisa diekspor. LUT impor tersimpan di perangkat; pilih look bawaan atau tanpa LUT.")
+            problem = t("This look uses an imported LUT. Choose a built-in look or no LUT to export.",
+                "Gaya ini memakai LUT impor. Pilih gaya bawaan atau tanpa LUT untuk menyimpan resep.")
             return
         }
         pendingExport = payload.toString(Charsets.UTF_8)

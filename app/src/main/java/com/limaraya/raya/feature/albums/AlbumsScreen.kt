@@ -298,10 +298,12 @@ fun AlbumsScreen(
         GalleryScrollLayout(
             state = header,
             statusUnderlay = statusUnderlay,
+            highContrast = prefs.settings.highContrast,
             forceVisible = coldLoading || (albums.isEmpty() && emptyCreatedFolders.isEmpty()),
             header = {
                 Box(Modifier.fillMaxWidth()) {
                     CenteredGalleryBar(
+                        frosted = !statusUnderlay,
                         highContrast = prefs.settings.highContrast,
                         start = {
                             AlbumSortMenu(

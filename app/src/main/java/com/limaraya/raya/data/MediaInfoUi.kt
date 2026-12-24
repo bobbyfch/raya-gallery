@@ -34,13 +34,13 @@ internal fun mediaProvenanceTitle(info: AiProvenance): String {
 
 internal fun mediaProvenanceEvidence(info: AiProvenance): String {
     val evidence = when (info.evidence) {
-        "Filename" -> t("Filename hint only", "Petunjuk dari nama file")
-        "Header" -> t("Metadata hint only", "Indikasi dari metadata")
-        "EXIF Software" -> t("Software listed in EXIF · Origin not verified", "Software tercatat di EXIF · Asal belum terverifikasi")
+        "Filename" -> t("Clue from filename", "Petunjuk dari nama file")
+        "Header" -> t("Clue from file info", "Petunjuk dari info file")
+        "EXIF Software" -> t("App name in file · Not verified", "Nama aplikasi di file · Belum dipastikan")
         else -> t("${info.evidence} · Not verified", "${info.evidence} · Belum diverifikasi")
     }
     val software = info.softwareHint ?: return evidence
-    return t("$evidence · EXIF software: $software", "$evidence · Software EXIF: $software")
+    return t("$evidence · App: $software", "$evidence · Aplikasi: $software")
 }
 
 internal fun mediaInfoSummary(

@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/bobbyfch/raya-gallery/releases"><img src="https://img.shields.io/badge/Android-11+-2948B8?style=flat&logo=android&logoColor=white" alt="Android 11+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-2948B8" alt="Apache 2.0"></a>
-  <a href="https://github.com/bobbyfch/raya-gallery/releases"><img src="https://img.shields.io/github/downloads/bobbyfch/raya-gallery/total?color=2948B8&label=Downloads" alt="Total unduhan GitHub"></a>
+  <a href="https://github.com/bobbyfch/raya-gallery/releases"><img src="https://img.shields.io/github/downloads/bobbyfch/raya-gallery/total?color=2948B8&label=Release%20downloads" alt="Unduhan aset rilis yang tersedia di GitHub"></a>
   <a href="https://github.com/bobbyfch/raya-gallery/stargazers"><img src="https://img.shields.io/github/stars/bobbyfch/raya-gallery?style=flat&color=2948B8" alt="GitHub stars"></a>
   <a href="https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml"><img src="https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml/badge.svg" alt="Status build"></a>
 </p>
@@ -19,7 +19,7 @@
 ## 📲 Unduh Raya
 
 <p>
-  <a href="https://github.com/bobbyfch/raya-gallery/releases"><img src="https://img.shields.io/badge/UNDUH_APK-Kandidat_rilis-2948B8?style=for-the-badge&logo=android&logoColor=white" alt="Unduh APK kandidat rilis"></a>
+  <a href="https://github.com/bobbyfch/raya-gallery/releases/tag/v0.5.0-rc.2"><img src="https://img.shields.io/badge/UNDUH_APK-Kandidat_rilis-2948B8?style=for-the-badge&logo=android&logoColor=white" alt="Unduh APK kandidat rilis"></a>
   <a href="https://github.com/bobbyfch/raya-gallery/releases/tag/nightly"><img src="https://img.shields.io/badge/COBA_NIGHTLY-Fitur_terbaru-111B42?style=for-the-badge&logo=github&logoColor=white" alt="Unduh Nightly terbaru"></a>
 </p>
 
@@ -39,6 +39,7 @@ Android 11 ke atas. Unduh `.apk` dari **Assets**, buka file, lalu beri akses fot
 - 🧰 **Alat praktis** · kompres, konversi, sensor, rename, screenshot panjang dan ekstrak audio.
 - 🔒 **Privasi** · Vault, Void sharing, metadata dan tempat Sampah.
 - 🌈 **Personalisasi** · ikon, tema, font, grid dan urutan tab.
+- 🌸 **Widget foto** · Klasik, Kelopak Raya, Lingkaran, Cetak. Pilih foto sendiri.
 - ⚡ **Ringan & adaptif** · untuk HP maupun layar lebar.
 
 ## 🌈 Gaya kamu, pilihanmu

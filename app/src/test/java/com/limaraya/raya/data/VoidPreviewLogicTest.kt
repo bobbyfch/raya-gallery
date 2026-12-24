@@ -45,6 +45,22 @@ class VoidPreviewLogicTest {
         assertEquals(1, report.verified)
     }
 
+    @Test
+    fun distinguishesFailedPreparationReasonsWithoutClaimingUnsupportedAsVerified() {
+        val reasons = mapOf(VoidFailureReason.Decode to 1, VoidFailureReason.Verify to 2)
+        val report = summarizeVoidPreview(5, listOf(VoidSourceObservation(true, emptySet())),
+            setOf("JPG"), 1200, 1, 3, 0, reasons)
+        assertEquals(1, report.verified)
+        assertEquals(1, report.unsupported)
+        assertEquals(3, report.notVerified)
+        assertEquals(reasons, report.failureReasons)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun failureCountCannotExceedActualFailures() {
+        summarizeVoidPreview(1, emptyList(), emptySet(), 0, 0, 1, 0, mapOf(VoidFailureReason.Verify to 2))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun inconsistentCountsCannotClaimSuccess() {
         summarizeVoidPreview(10, emptyList(), emptySet(), 0, 0, 0, 0)

@@ -46,6 +46,7 @@ import com.limaraya.raya.R
 import com.limaraya.raya.ui.components.RayaIcon
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.limaraya.raya.ui.components.RayaFullscreenDialogBars
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -82,6 +83,7 @@ internal fun RayaAboutDocumentDialog(
     Dialog(onDismissRequest = onBack ?: onClose, properties = DialogProperties(
         usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
     )) {
+        RayaFullscreenDialogBars(MaterialTheme.colorScheme.background)
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 18.dp)) {

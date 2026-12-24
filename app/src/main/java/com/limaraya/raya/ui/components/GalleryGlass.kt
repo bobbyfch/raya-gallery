@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -211,9 +212,12 @@ internal fun Modifier.renderGalleryGlass(top: Boolean, highContrast: Boolean, st
             onDrawSurface = {
                 // Preserve legible labels atop saturated real thumbnails.
                 // Bottom chrome is frosted more heavily than the top.
-                // The permanent system strip needs stronger contrast for
-                // OS-drawn icons than app-owned chrome. No lens in that strip.
-                drawRect(palette.surface.copy(alpha = if (statusBar) .88f else if (top) .66f else .74f))
+                // The connected top/status surface must preserve OS icon and
+                // secondary label contrast even over a bright or dark photo.
+                val opacity = if (statusBar) {
+                    if (palette.surface.luminance() > .5f) .82f else .80f
+                } else if (top) .66f else .74f
+                drawRect(palette.surface.copy(alpha = opacity))
             },
             onDrawFront = { drawBoundary(top, false, palette.onSurface) },
         )

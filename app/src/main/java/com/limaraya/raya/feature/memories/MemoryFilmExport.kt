@@ -321,8 +321,8 @@ internal fun MemoryFilmDialog(
                         FilterChip(selected = daily, onClick = { daily = true },
                             modifier = Modifier.weight(1f), label = { Text(t("One a day", "Sehari satu")) })
                     }
-                    if (daily) Text(t("One photo from each of the latest 31 represented capture days, 1 second each. Undated photos and days without photos are skipped.",
-                        "Satu foto dari tiap hari pengambilan yang tersedia, maksimal 31 hari terbaru, masing-masing 1 detik. Foto tanpa tanggal dan hari tanpa foto dilewati."),
+                    if (daily) Text(t("One photo per day, 1 second each, up to 31 days with dated photos.",
+                        "Satu foto per hari, masing-masing 1 detik, hingga 31 hari yang punya foto bertanggal."),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (selected.isNotEmpty() && !writing) {

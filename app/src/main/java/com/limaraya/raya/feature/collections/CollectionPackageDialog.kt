@@ -204,8 +204,8 @@ internal fun CollectionPackageDialog(
                         RadioButton(selected = mode == CollectionPackageMode.VoidStills, onClick = null, enabled = !busy)
                         Column(Modifier.weight(1f)) {
                             Text(t("Privacy-first photos", "Foto lebih privat"))
-                            Text(t("Up to $safeCount photos; Void removes supported metadata. Videos, animations and failed copies are skipped.",
-                                "Hingga $safeCount foto; Void menghapus metadata yang didukung. Video, animasi dan salinan gagal dilewati."),
+                            Text(t("Up to $safeCount photos can be cleaned. Videos, animations and failed copies are skipped.",
+                                "Hingga $safeCount foto bisa dibersihkan. Video, animasi dan salinan gagal dilewati."),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -215,8 +215,8 @@ internal fun CollectionPackageDialog(
                         RadioButton(selected = mode == CollectionPackageMode.Originals, onClick = null, enabled = !busy)
                         Column(Modifier.weight(1f)) {
                             Text(t("Original media", "Media asli"))
-                            Text(t("Includes selected videos and animations. GPS, device data, audio and other embedded metadata remain in the files.",
-                                "Menyertakan video dan animasi pilihan. GPS, data perangkat, audio dan metadata tertanam lainnya tetap ada."),
+                            Text(t("Videos and animations included. Location, device info, audio and other file details remain.",
+                                "Video dan animasi ikut. Lokasi, info perangkat, audio dan info file lainnya tetap ada."),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -229,14 +229,14 @@ internal fun CollectionPackageDialog(
                     }
                     Text(
                         if (mode == CollectionPackageMode.VoidStills)
-                            t("Final ZIP size may differ because photos are resized and re-encoded. Visible text and watermarks remain.",
-                                "Ukuran akhir ZIP bisa berbeda karena foto diubah ukuran dan dikodekan ulang. Teks dan watermark di gambar tetap ada.")
+                            t("ZIP size may vary. Visible text and watermarks remain.",
+                                "Ukuran ZIP bisa berbeda. Teks dan tanda pada foto tetap ada.")
                         else t("Only ZIP entry names are neutral. Original embedded metadata is not removed.",
                             "Hanya nama berkas di ZIP yang dinetralisasi. Metadata tertanam asli tidak dihapus."),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text(t("Saved to the location you choose. Raya does not upload files; your storage provider may sync them.",
-                        "Disimpan ke lokasi pilihanmu. Raya tidak mengunggah berkas; penyedia penyimpananmu dapat menyinkronkannya."),
+                    Text(t("Saved to your chosen location. Your storage app may sync it.",
+                        "Tersimpan di lokasi pilihanmu. Aplikasi penyimpananmu mungkin menyinkronkannya."),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (busy) {
