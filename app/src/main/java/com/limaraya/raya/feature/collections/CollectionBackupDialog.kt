@@ -197,7 +197,7 @@ internal fun CollectionBackupDialog(
         when (result.request.kind) {
             RayaDocumentKind.Json -> receiveExport(result)
             RayaDocumentKind.Open -> receiveRestore(result)
-            RayaDocumentKind.Zip -> Unit
+            else -> Unit
         }
     }
 

@@ -19,28 +19,53 @@ enum class TimelineGrouping {
     }
 }
 
-/** Preserve density preference while using the wider window for more tiles. */
+/**
+ * Columns from a target tile size, not breakpoint steps (Material 3 adaptive
+ * feed guidance: derive columns from a minimum/target tile width). The old
+ * +2/+4/+5 ladder dropped tile size ~40% at 600dp and again at 840dp content;
+ * target-tile keeps pref-3 tiles at 105-138dp from 320dp to 1600dp with no
+ * cliff, and columns never decrease as the window grows. The preference is a
+ * floor on narrow phones (320dp pref-3 stays 3) bounded by a 56dp min tile.
+ */
 fun adaptiveGridColumns(preferred: Int, widthDp: Int): Int {
-    val extra = when {
-        widthDp >= 1200 -> 5
-        widthDp >= 840 -> 4
-        widthDp >= 600 -> 2
-        else -> 0
+    val pref = preferred.coerceIn(2, 6)
+    val targetTileDp = when (pref) {
+        2 -> 192
+        3 -> 128
+        4 -> 96
+        5 -> 80
+        else -> 64
     }
-    val cap = if (widthDp in 1..359) 5 else 10
-    return (preferred.coerceIn(2, 6) + extra).coerceAtMost(cap)
+    val gapDp = 2
+    val byTarget = ((widthDp + gapDp).toFloat() / (targetTileDp + gapDp)).roundToInt()
+    val prefFloor = minOf(pref, maxOf(1, (widthDp + gapDp) / (56 + gapDp)))
+    return maxOf(byTarget, prefFloor).coerceIn(1, 16)
 }
 
 /** Width of the Moments/Albums pane, not of the separate settings route. */
 internal const val GALLERY_RAIL_WIDTH_DP = 84
 internal fun usesGalleryRail(widthDp: Int, heightDp: Int): Boolean =
-    (widthDp >= 840 && heightDp >= 400) ||
+    // Medium (600-839dp) and up: M3 navigation rail for 3-7 destinations;
+    // a bottom bar stretched across 600dp+ wastes vertical browsing room.
+    (widthDp >= 600 && heightDp >= 480) ||
+        (widthDp >= 840 && heightDp >= 400) ||
         // A short, wide phone window needs vertical browsing room more than
         // a bottom dock. Keep the rail scrollable for tiny windows/large text.
         (widthDp >= 520 && heightDp >= 240 && widthDp > heightDp && heightDp < 440)
 
 internal fun galleryContentWidthDp(widthDp: Int, heightDp: Int): Int =
     (widthDp - if (usesGalleryRail(widthDp, heightDp)) GALLERY_RAIL_WIDTH_DP else 0).coerceAtLeast(1)
+
+
+/**
+ * List-detail pane widths for expanded windows (M3 canonical layout):
+ * list pane 36% clamped to 300-380dp, detail takes the rest and stays
+ * >=440dp whenever the content width is >=840dp.
+ */
+internal fun albumPaneWidthsDp(contentWidthDp: Int): Pair<Int, Int> {
+    val list = (contentWidthDp * 0.36f).roundToInt().coerceIn(300, 380)
+    return list to (contentWidthDp - list - 1).coerceAtLeast(0)
+}
 
 internal const val ALBUM_GRID_EDGE_DP = 16
 internal const val ALBUM_GRID_GAP_DP = 16

@@ -548,9 +548,32 @@ fun TimelineScreen(
                                             modifier = Modifier.size(Bloom.icon), tint = MaterialTheme.colorScheme.primary)
                                     }
                                 }
-                                IconButton(onClick = onOpenSearch, modifier = Modifier.size(Bloom.target)) {
-                                    RayaIcon(R.drawable.ic_raya_magnifying_glass_light, t("Search", "Cari"),
-                                        modifier = Modifier.size(Bloom.icon))
+                                if (availableWidth >= 600f && largeType <= 1.3f) {
+                                    // M3 search app bar pattern on medium+: a
+                                    // 48dp pill, capped so the title keeps room.
+                                    Row(
+                                        Modifier
+                                            .width(minOf(420f, availableWidth * 0.45f).dp)
+                                            .height(Bloom.target)
+                                            .clip(RoundedCornerShape(24.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                            .clickable(role = Role.Button, onClick = onOpenSearch)
+                                            .padding(horizontal = Bloom.gutter),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+                                    ) {
+                                        RayaIcon(R.drawable.ic_raya_magnifying_glass_light, null,
+                                            modifier = Modifier.size(Bloom.icon))
+                                        Text(t("Search photos, albums…", "Cari foto, album…"),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1)
+                                    }
+                                } else {
+                                    IconButton(onClick = onOpenSearch, modifier = Modifier.size(Bloom.target)) {
+                                        RayaIcon(R.drawable.ic_raya_magnifying_glass_light, t("Search", "Cari"),
+                                            modifier = Modifier.size(Bloom.icon))
+                                    }
                                 }
                                 IconButton(onClick = { sortMenu = true }, modifier = Modifier.size(Bloom.target)) {
                                     RayaIcon(R.drawable.ic_raya_sliders_horizontal_light, t("Moments options", "Tampilan Momen"),

@@ -27,6 +27,7 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- 📱 Di layar lebar, grid foto kini ukurannya stabil tanpa lompatan, navigasi pindah ke samping, dan pencarian tampil sebagai kolom pencarian yang jelas.
 - 🔒 Pilihan foto, video, audio, dan subtitle dari pemilih sistem tidak hilang kalau kunci aplikasi aktif di tengah jalan.
 - 🖼️ Foto yang sudah masuk Sampah tidak lagi muncul di penampil lama, dan posisi foto kembali sesudah aplikasi dimulai ulang sistem.
 - 🔒 Foto yang sudah di Vault kini ditandai dan tidak disalin dua kali; jeda sesudah PIN salah tidak bisa dipotong dengan mengubah jam.

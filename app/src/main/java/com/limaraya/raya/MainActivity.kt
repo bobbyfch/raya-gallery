@@ -43,6 +43,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -139,6 +141,7 @@ import com.limaraya.raya.data.QUICK_TAB_EXTRA
 import com.limaraya.raya.data.QuickDestination
 import com.limaraya.raya.data.quickDestination
 import com.limaraya.raya.data.SelectionActionId
+import com.limaraya.raya.data.Album
 import com.limaraya.raya.feature.albums.AlbumDetailScreen
 import com.limaraya.raya.feature.albums.AlbumsScreen
 import com.limaraya.raya.feature.albums.TrashScreen
@@ -321,6 +324,7 @@ private fun RayaApp(
     var refreshTick by remember { mutableStateOf(0) }
     var askedOnce by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(RayaTab.Timeline) }
+    var albumDetailId by rememberSaveable { mutableStateOf<Long?>(null) }
     // Back stack + posisi viewer bertahan melewati process death lewat
     // saved state (bukan disk). Route transient dibuang saat restore.
     val backStack = rememberSaveable(
@@ -669,11 +673,11 @@ private fun RayaApp(
     // bangun ulang dari kunci tersimpan begitu library selesai dimuat.
     // Efek ini sesudah gerbang kunci, jadi tidak ada media ter-compose
     // sebelum autentikasi.
-    val libraryLoading by vm.loading.collectAsState()
+    val restoreLibraryLoading by vm.loading.collectAsState()
     val libraryItems by vm.items.collectAsState()
-    LaunchedEffect(backStack.lastOrNull(), libraryLoading, libraryItems) {
+    LaunchedEffect(backStack.lastOrNull(), restoreLibraryLoading, libraryItems) {
         if (backStack.lastOrNull() == Route.Viewer && vm.viewerItems.isEmpty() &&
-            savedViewerKeys.isNotEmpty() && !libraryLoading
+            savedViewerKeys.isNotEmpty() && !restoreLibraryLoading
         ) {
             if (!vm.restoreViewer(savedViewerKeys, savedViewerKey)) {
                 backStack.removeAt(backStack.lastIndex)
@@ -1439,7 +1443,7 @@ private fun RayaApp(
                             .background(MaterialTheme.colorScheme.surface)
                             .then(if (galleryStatusEdge) Modifier else Modifier.statusBarsPadding()),
                     ) {
-                        val useRail = com.limaraya.raya.data.usesGalleryRail(maxWidth.value.toInt(), window.screenHeightDp)
+                        val useRail = com.limaraya.raya.data.usesGalleryRail(maxWidth.value.toInt(), maxHeight.value.toInt())
                         val bottomDockVisible = !useRail || vmSelected.isNotEmpty()
                         val railOnly = useRail && !hideTabNavigation && vmSelected.isEmpty()
                         Box(
@@ -1485,25 +1489,87 @@ private fun RayaApp(
                                         sharedTransitionScope = null,
                                         animatedVisibilityScope = null,
                                     )
-                                    RayaTab.Album -> AlbumsScreen(
-                                        vm = vm,
-                                        bottomDockVisible = bottomDockVisible,
-                                        statusUnderlay = galleryStatusEdge,
-                                        onOpenAlbum = { bucketId ->
-                                            vm.clearSelection()
-                                            backStack.add(
-                                                Route.AlbumDetail(bucketId),
-                                            )
-                                        },
-                                        onAddAlbumToVault = { album ->
+                                    RayaTab.Album -> {
+                                        val contentWidthDp = maxWidth.value.toInt() -
+                                            if (useRail && !hideTabNavigation)
+                                                com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP else 0
+                                        val addToVault: (Album) -> Unit = { album ->
                                             val snapshot = album.items.filterNot { it.trashed }
                                             if (snapshot.isNotEmpty()) {
                                                 vm.clearSelection()
                                                 pendingVaultAlbum = VaultAlbumImport(album.name, snapshot.toList())
                                                 backStack.add(Route.Vault)
                                             }
-                                        },
-                                    )
+                                        }
+                                        if (contentWidthDp >= 840) {
+                                            // M3 canonical list-detail on expanded:
+                                            // album list stays visible beside detail.
+                                            val (listWidthDp, _) =
+                                                com.limaraya.raya.data.albumPaneWidthsDp(contentWidthDp)
+                                            BackHandler(
+                                                enabled = albumDetailId != null && vmSelected.isEmpty(),
+                                            ) { albumDetailId = null }
+                                            Row(Modifier.fillMaxSize()) {
+                                                Box(Modifier.width(listWidthDp.dp).fillMaxHeight()) {
+                                                    AlbumsScreen(
+                                                        vm = vm,
+                                                        bottomDockVisible = bottomDockVisible,
+                                                        statusUnderlay = galleryStatusEdge,
+                                                        onOpenAlbum = { bucketId ->
+                                                            vm.clearSelection()
+                                                            albumDetailId = bucketId
+                                                        },
+                                                        onAddAlbumToVault = addToVault,
+                                                    )
+                                                }
+                                                Box(
+                                                    Modifier.width(1.dp).fillMaxHeight()
+                                                        .background(MaterialTheme.colorScheme.outlineVariant),
+                                                )
+                                                Box(Modifier.weight(1f).fillMaxHeight()) {
+                                                    val detailId = albumDetailId
+                                                    if (detailId != null) {
+                                                        AlbumDetailScreen(
+                                                            vm = vm,
+                                                            bucketId = detailId,
+                                                            onBack = { albumDetailId = null },
+                                                            onOpenViewer = ::openViewer,
+                                                            onSlideshow = ::openSlideshow,
+                                                            onCollage = ::openCollage,
+                                                            onTransfer = { openTransfer(it) },
+                                                            onMetadataCopies = ::openMetadataCopies,
+                                                            onCompare = { compareItems = it },
+                                                            sharedTransitionScope = null,
+                                                            animatedVisibilityScope = null,
+                                                        )
+                                                    } else {
+                                                        Box(
+                                                            Modifier.fillMaxSize(),
+                                                            contentAlignment = Alignment.Center,
+                                                        ) {
+                                                            Text(
+                                                                t("Pick an album to see its photos here.",
+                                                                    "Pilih album untuk melihat fotonya di sini."),
+                                                                style = MaterialTheme.typography.bodyLarge,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            AlbumsScreen(
+                                                vm = vm,
+                                                bottomDockVisible = bottomDockVisible,
+                                                statusUnderlay = galleryStatusEdge,
+                                                onOpenAlbum = { bucketId ->
+                                                    vm.clearSelection()
+                                                    backStack.add(Route.AlbumDetail(bucketId))
+                                                },
+                                                onAddAlbumToVault = addToVault,
+                                            )
+                                        }
+                                    }
                                     RayaTab.Tools -> ToolsScreen(
                                         vm = vm,
                                         onOpenStory = ::createStory,

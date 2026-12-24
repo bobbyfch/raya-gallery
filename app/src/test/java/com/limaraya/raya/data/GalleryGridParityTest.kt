@@ -14,7 +14,7 @@ class GalleryGridParityTest {
         assertEquals(568, galleryContentWidthDp(568, 720))
         assertEquals(756, galleryContentWidthDp(840, 600))
         assertEquals(1160, galleryContentWidthDp(1244, 800))
-        assertEquals(6, adaptiveGridColumns(4, galleryContentWidthDp(840, 600)))
+        assertEquals(8, adaptiveGridColumns(4, galleryContentWidthDp(840, 600)))
         assertEquals(5, adaptiveGridColumns(6, galleryContentWidthDp(320, 640)))
         assertEquals(4, adaptiveAlbumColumns(5, 320))
         assertEquals(5, adaptiveAlbumColumns(5, 390))
