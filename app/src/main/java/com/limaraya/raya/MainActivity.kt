@@ -1444,6 +1444,8 @@ private fun RayaApp(
                             .then(if (galleryStatusEdge) Modifier else Modifier.statusBarsPadding()),
                     ) {
                         val useRail = com.limaraya.raya.data.usesGalleryRail(maxWidth.value.toInt(), maxHeight.value.toInt())
+                        val galleryContentWidthDp = maxWidth.value.toInt() -
+                            if (useRail) com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP else 0
                         val bottomDockVisible = !useRail || vmSelected.isNotEmpty()
                         val railOnly = useRail && !hideTabNavigation && vmSelected.isEmpty()
                         Box(
@@ -1490,9 +1492,7 @@ private fun RayaApp(
                                         animatedVisibilityScope = null,
                                     )
                                     RayaTab.Album -> {
-                                        val contentWidthDp = maxWidth.value.toInt() -
-                                            if (useRail && !hideTabNavigation)
-                                                com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP else 0
+                                        val contentWidthDp = galleryContentWidthDp
                                         val addToVault: (Album) -> Unit = { album ->
                                             val snapshot = album.items.filterNot { it.trashed }
                                             if (snapshot.isNotEmpty()) {
