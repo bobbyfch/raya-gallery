@@ -13,6 +13,7 @@
 - 🔒 Konfirmasi Android untuk hapus, pulihkan, pindah, dan ganti nama tetap aman bila galeri terkunci di tengah jalan, dengan ringkasan hasil sebagian yang jelas.
 - 🔒 Draft sensor foto dan dialog paket/ganti nama/rapikan folder terbuka lagi dengan hasil yang sama sesudah galeri dibuka kuncinya.
 - ⚡ Galeri dibuka lebih sat set: foto terbaru tampil duluan sambil sisanya dimuat, tanpa layar loading yang menahan.
+- 📍 Deteksi lokasi GPS di detail foto dan pindai privasi kini benar-benar membaca lokasi asli sesudah izin lokasi media diberikan, di semua Android yang didukung.
 
 Kandidat pengujian, bukan rilis final.
 

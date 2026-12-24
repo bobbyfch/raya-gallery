@@ -51,7 +51,8 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
         // Satu kali buka stream: header yang sama dipakai untuk
         // penanda metadata dan EXIF terstruktur.
         val header = runCatching {
-            context.contentResolver.openInputStream(item.uri)?.use { input ->
+            // URI original agar GPS EXIF tidak ter-redact scoped storage.
+            context.contentResolver.openInputStream(originalMediaUri(context, item.uri))?.use { input ->
                 input.readNBytesCompat(512 * 1024)
             }
         }.getOrNull()

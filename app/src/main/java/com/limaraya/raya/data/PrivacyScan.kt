@@ -65,7 +65,7 @@ suspend fun scanPrivacy(
                 for (index in worker until total step workers) {
                     ensureActive()
                     val item = items[index]
-                    val inspection = scanItemLabels(resolver, item)
+                    val inspection = scanItemLabels(context, resolver, item)
                     if (!inspection.readable) unreadable.incrementAndGet()
                     val labels = inspection.labels
                     if (labels.isNotEmpty()) {
@@ -108,13 +108,15 @@ suspend fun scanPrivacy(
 private data class PrivacyHeaderInspection(val readable: Boolean, val labels: Set<String>)
 
 private fun scanItemLabels(
+    context: Context,
     resolver: android.content.ContentResolver,
     item: MediaItem,
 ): PrivacyHeaderInspection {
     val labels = LinkedHashSet<String>()
     try {
         var headerLength = 0
-        val header = resolver.openInputStream(item.uri)?.use { input ->
+        // URI original agar GPS EXIF tidak ter-redact scoped storage.
+        val header = resolver.openInputStream(originalMediaUri(context, item.uri))?.use { input ->
             val buffer = ByteArray(HEADER_BYTES)
             var total = 0
             while (total < HEADER_BYTES) {

@@ -59,7 +59,8 @@ suspend fun makeShareCopy(
         var gpsAltitude: String? = null
         val deviceTags = LinkedHashMap<String, String>()
         runCatching {
-            resolver.openInputStream(item.uri)?.use { input ->
+            // URI original agar GPS yang dipertahankan tidak ter-redact.
+            resolver.openInputStream(originalMediaUri(context, item.uri))?.use { input ->
                 val exif = ExifInterface(input)
                 orientation = exif.getAttributeInt(
                     ExifInterface.TAG_ORIENTATION,
