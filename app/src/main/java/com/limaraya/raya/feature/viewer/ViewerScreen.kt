@@ -167,6 +167,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
 import com.limaraya.raya.data.galleryImageModel
+import com.limaraya.raya.data.jpegMayContainGainMap
 import com.limaraya.raya.data.rawCacheSuffix
 import coil3.gif.repeatCount
 import coil3.request.ImageRequest
@@ -274,7 +275,7 @@ fun ViewerScreen(
     val current = remember(snapshotCurrent, liveItems, liveTrashed) {
         // Keep the external grant's read-only identity even if this URI also
         // appears in MediaStore under broad gallery access.
-        if (snapshotCurrent.id < 0) snapshotCurrent
+        if (snapshotCurrent.id < 0 || items === liveItems || items === liveTrashed) snapshotCurrent
         else liveItems.firstOrNull { it.key == snapshotCurrent.key }
             ?: liveTrashed.firstOrNull { it.key == snapshotCurrent.key }
             ?: snapshotCurrent
@@ -366,9 +367,27 @@ fun ViewerScreen(
         value = null
         val source = hdrSource ?: return@produceState
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val bitmap = withContext(Dispatchers.IO) { decodeUltraHdrPhoto(context, source) }
-            // Distinguish an SDR result from a probe still in flight.
-            value = source to bitmap
+            var undelivered: Bitmap? = null
+            try {
+                val bitmap = withContext(Dispatchers.IO) {
+                    val mayHaveGainMap = try {
+                        context.contentResolver.openInputStream(source)?.buffered()?.use {
+                            jpegMayContainGainMap(it)
+                        } ?: true
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        true
+                    }
+                    if (mayHaveGainMap) decodeUltraHdrPhoto(context, source).also { undelivered = it }
+                    else null
+                }
+                // Distinguish SDR from a probe still in flight.
+                value = source to bitmap
+                undelivered = null
+            } finally {
+                undelivered?.recycle()
+            }
         }
     }
     val hdrPhoto = detectedHdr?.takeIf { it.first == hdrSource }?.second
@@ -1495,6 +1514,8 @@ private fun PhotoPage(
                 // (1220px) itu >2x lebar layar sehingga zoom tetap
                 // crisp, tapi foto 50MP tidak lagi menelan ratusan MB.
                 .size(2560, 2560)
+                .scale(coil3.size.Scale.FIT)
+                .crossfade(false)
                 .memoryCacheKey("full-${item.uri}" + revisionKey + item.rawCacheSuffix() + animationKey)
                 .build()
         }
@@ -1974,20 +1995,23 @@ private fun VideoPage(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(isCurrent, playing, scrubbing, player) {
+    LaunchedEffect(isCurrent, playing, scrubbing, player, chromeVisible) {
         val active = player ?: return@LaunchedEffect
-        if (!isCurrent || scrubbing) return@LaunchedEffect
+        if (!isCurrent || scrubbing || !chromeVisible) return@LaunchedEffect
         positionMs = active.currentPosition
-        var lastResumeCheckpoint = android.os.SystemClock.elapsedRealtime()
         while (playing) {
             delay(250)
             if (player !== active || !playing || scrubbing) break
             positionMs = active.currentPosition
-            val now = android.os.SystemClock.elapsedRealtime()
-            if (now - lastResumeCheckpoint >= 15_000L) {
-                checkpoint(active)
-                lastResumeCheckpoint = now
-            }
+        }
+    }
+    LaunchedEffect(isCurrent, playing, scrubbing, player) {
+        val active = player ?: return@LaunchedEffect
+        if (!isCurrent || scrubbing) return@LaunchedEffect
+        while (playing) {
+            delay(15_000)
+            if (player !== active || !playing || scrubbing) break
+            checkpoint(active)
         }
     }
     // Restore the window setting as soon as this page is no longer current,

@@ -1,0 +1,8 @@
+# Raya Gallery engineering
+
+- Work from the latest `main`, not retired snapshots. Check remote HEAD and local changes first. Prefer SSH; if unavailable, use the authorized GitHub connection. No extra branches or force pushes.
+- Every change includes a hot-path and regression review, not just a compile. Check startup, media queries and thumbnail decoding, cached badges, scrolling, selection, album/collection routes, viewer transitions, editing and export, settings and accessibility as affected. Inspect I/O, allocations, repeated filtering/sorting, unnecessary recomposition, state written every frame, cancellation and lifecycle. Keep work bounded and avoid background scans that compete with user interaction.
+- Prefer the simplest effective solution; reuse the current architecture and platform APIs. Verify current upstream Kotlin, Android and Compose guidance when relevant. Upgrade dependencies only when the benefit and compatibility are demonstrated. Preserve privacy, storage grants, data integrity, and update/signing continuity.
+- Verify responsive layouts and reduced motion by code and existing tests. Do not start an emulator unless Bobby explicitly asks. Report device-only visual, frame-time, battery and performance checks as unverified unless measured on a device.
+- Before pushing, run the relevant unit tests, source checks, lint and debug build where available; inspect CI for the exact commit. Verify the signed Nightly and public download when requested. Do not call an unverified build stable.
+- Keep user-facing copy short and plain; describe visible benefits, not implementation jargon. Keep README, changelog, defaults and documentation consistent with actual behavior.

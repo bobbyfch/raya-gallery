@@ -52,8 +52,9 @@ internal fun RayaPhotoPicker(
     val order = remember(selection) { selection.withIndex().associate { it.value to it.index + 1 } }
     var tab by rememberSaveable { mutableStateOf(if (preferScreenshots) PickerTab.Screenshots else PickerTab.Photos) }
     var albumId by rememberSaveable { mutableStateOf<String?>(null) }
-    val albums = remember(byIdentity) {
-        byIdentity.values.groupBy { it.photoPickerAlbumIdentity() }.entries.sortedWith(
+    val browsingAlbums = tab == PickerTab.Albums
+    val albums = remember(byIdentity, browsingAlbums) {
+        if (!browsingAlbums) emptyList() else byIdentity.values.groupBy { it.photoPickerAlbumIdentity() }.entries.sortedWith(
             Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.value.first().bucketName, b.value.first().bucketName) }
         )
     }

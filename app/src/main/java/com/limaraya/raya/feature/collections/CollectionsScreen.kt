@@ -264,12 +264,14 @@ fun CollectionsScreen(
     val requestedHidden = prefs.hiddenBuckets
     val requestedArchive = prefs.archived
     val libraryRevision = remember(requestedItems, requestedHidden, requestedArchive) { Any() }
-    val libraryResult by produceState<Pair<Any, List<MediaItem>>?>(null, libraryRevision) {
-        value = withContext(Dispatchers.Default) {
-            libraryRevision to requestedItems.visibleLibrary(requestedHidden, requestedArchive)
+    val currentLibrary = if (requestedHidden.isEmpty() && requestedArchive.isEmpty()) requestedItems else {
+        val libraryResult by produceState<Pair<Any, List<MediaItem>>?>(null, libraryRevision) {
+            value = withContext(Dispatchers.Default) {
+                libraryRevision to requestedItems.visibleLibrary(requestedHidden, requestedArchive)
+            }
         }
+        libraryResult?.takeIf { it.first === libraryRevision }?.second
     }
-    val currentLibrary = libraryResult?.takeIf { it.first === libraryRevision }?.second
     val library = currentLibrary.orEmpty()
     val libraryReady = currentLibrary != null
     fun liveLibraryMatches(): Boolean {
@@ -735,13 +737,19 @@ fun CollectionsScreen(
                         merged -> members
                         else -> workspace?.direct.orEmpty()
                     }
-                    val visibleKeys = remember(gridItems) { gridItems.mapTo(HashSet()) { it.key } }
+                    val positionsByKey = remember(gridItems) { gridItems.withIndex().associate { (index, row) -> row.key to index } }
+                    val visibleKeys = positionsByKey.keys
                     LaunchedEffect(contentRevision, visibleKeys) {
                         if (contents != null) selected = selected.intersect(visibleKeys)
                     }
                     val currentVisibleSelected = remember(selected, visibleKeys) { selected.intersect(visibleKeys) }
                     val selectedMedia = remember(gridItems, currentVisibleSelected) {
-                        gridItems.filter { it.key in currentVisibleSelected }
+                        when {
+                            currentVisibleSelected.isEmpty() -> emptyList()
+                            currentVisibleSelected.size <= gridItems.size / 8 ->
+                                currentVisibleSelected.mapNotNull(positionsByKey::get).sorted().map(gridItems::get)
+                            else -> gridItems.filter { it.key in currentVisibleSelected }
+                        }
                     }
                     fun currentSelection(): List<MediaItem> =
                         selectedMedia.takeIf {

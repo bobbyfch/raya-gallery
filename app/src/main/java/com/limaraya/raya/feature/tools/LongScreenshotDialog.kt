@@ -58,6 +58,7 @@ internal fun LongScreenshotDialog(items: List<MediaItem>, onDismiss:()->Unit,onS
     val colors=MaterialTheme.colorScheme
     val available = remember(items) { items.filterNot { it.isVideo || it.trashed || it.isGif || it.needsExternalDecoder }
         .filter { it.uri.scheme == "content" }.associateBy { it.photoPickerIdentity() } }
+    val pickablePhotos = remember(available) { available.values.toList() }
     var selectedIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val rows = remember(selectedIds, available) {
         pickerSelection(selectedIds, available.keys, LONG_SHOT_LIMIT).mapNotNull(available::get)
@@ -142,7 +143,7 @@ internal fun LongScreenshotDialog(items: List<MediaItem>, onDismiss:()->Unit,onS
     if(scopeReview)return
     if(showingPicker && !running){
         RayaPhotoPicker(
-            photos=available.values.toList(), existing=selectedIds, title=t("Choose screenshots","Pilih screenshot"),
+            photos=pickablePhotos, existing=selectedIds, title=t("Choose screenshots","Pilih screenshot"),
             minimum=2,maximum=LONG_SHOT_LIMIT,preferScreenshots=true,
             onDismiss={showingPicker=false;if(photos.size<2)onDismiss()},
             onApply={ chosen->

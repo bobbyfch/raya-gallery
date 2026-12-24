@@ -229,7 +229,15 @@ internal fun SmartAlbumContents(
     var snapshotBusy by remember { mutableStateOf(false) }
     var snapshotError by remember(revision) { mutableStateOf(false) }
 
-    val selectedMedia = remember(output, selected) { output.orEmpty().filter { it.key in selected } }
+    val rows = output.orEmpty()
+    val positionsByKey = remember(output) { rows.withIndex().associate { (index, row) -> row.key to index } }
+    val selectedMedia = remember(output, selected) {
+        when {
+            selected.isEmpty() -> emptyList()
+            selected.size <= rows.size / 8 -> selected.mapNotNull(positionsByKey::get).sorted().map(rows::get)
+            else -> rows.filter { it.key in selected }
+        }
+    }
     val selectedKeys = remember(selectedMedia) { selectedMedia.mapTo(HashSet()) { it.key } }
     fun currentResults(): List<MediaItem>? = output?.takeIf {
         currentOutput === it && vm.items.value === capturedSource &&
@@ -239,7 +247,7 @@ internal fun SmartAlbumContents(
     fun currentSelection(): List<MediaItem> =
         selectedMedia.takeIf { currentResults() != null && selected == selectedKeys }.orEmpty()
     LaunchedEffect(output, selected) {
-        if (output != null && currentOutput === output) selected = selected.intersect(selectedKeys)
+        if (output != null && currentOutput === output && selected != selectedKeys) selected = selectedKeys
     }
     val onDeleteResult: (Boolean) -> Unit = { complete ->
         if (complete) selected = emptySet()
