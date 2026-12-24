@@ -114,6 +114,13 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
         val legacy = aiDetection ?: detectAiSourceFromFileName(item.name)
         val mediaTail = if (item.isVideo) readVideoMetadataTail(context, item.uri) else null
         val provenance = describeAiProvenance(listOfNotNull(header, mediaTail), legacy, info.software)
+        if (header != null && header.isNotEmpty()) {
+            currentCoroutineContext().ensureActive()
+            cacheBadgeObservation(item, true, true, BadgeFlags(
+                gps = info.location != null || hasGpsHeaderMarker(header),
+                ai = thumbnailAiDetection(aiDetection, item.name) != null,
+            ))
+        }
         info.copy(
             aiName = aiDetection?.displayName,
             aiEvidence = aiDetection?.evidence,
@@ -139,6 +146,9 @@ internal suspend fun readAiCollectionLabel(context: Context, item: MediaItem): O
         val software = if (item.isVideo) null else runCatching {
             ExifInterface(java.io.ByteArrayInputStream(header)).getAttribute(ExifInterface.TAG_SOFTWARE)
         }.getOrNull()
+        currentCoroutineContext().ensureActive()
+        cacheBadgeObservation(item, false, true,
+            BadgeFlags(ai = thumbnailAiDetection(headerDetection, item.name) != null))
         ObservedAiLabel(describeAiProvenance(listOfNotNull(header, tail), legacy, software)?.let(::aiCollectionGroup))
     }
 
@@ -178,15 +188,48 @@ internal data class BadgeRevisionKey(
 
 internal fun badgeRevisionKey(item: MediaItem, scanGps: Boolean, scanAi: Boolean) =
     BadgeRevisionKey(item.key, item.sizeBytes, item.dateAddedSec, item.generationModified,
-        item.dateModifiedSec, item.isVideo, scanGps, scanAi, if (scanAi) item.name else "")
+        item.dateModifiedSec, item.isVideo, scanGps, scanAi, item.name)
 
-private val badgeCache = object : LinkedHashMap<BadgeRevisionKey, BadgeFlags>(128, 0.75f, true) {
-    override fun removeEldestEntry(eldest: Map.Entry<BadgeRevisionKey, BadgeFlags>) = size > 512
+private val badgeCache = object : LinkedHashMap<BadgeRevisionKey, BadgeFlags>(256, 0.75f, true) {
+    // Only booleans and revision keys, never photos, coordinates or raw metadata.
+    override fun removeEldestEntry(eldest: Map.Entry<BadgeRevisionKey, BadgeFlags>) = size > 4096
+}
+
+/** A successful full read can answer either toggle and successful separate
+ * reads can be combined. Never treat a missing result as a negative. */
+internal fun resolveBadgeFlags(cache: Map<BadgeRevisionKey, BadgeFlags>, key: BadgeRevisionKey): BadgeFlags? {
+    if (!key.gps && !key.ai) return BadgeFlags()
+    fun mask(flags: BadgeFlags) = BadgeFlags(key.gps && flags.gps, key.ai && flags.ai)
+    cache[key]?.let { return mask(it) }
+    cache[key.copy(gps = true, ai = true)]?.let { return mask(it) }
+    if (key.gps && key.ai) {
+        val gps = cache[key.copy(ai = false)] ?: return null
+        val ai = cache[key.copy(gps = false)] ?: return null
+        return BadgeFlags(gps.gps, ai.ai)
+    }
+    return null
 }
 
 /** Cache lookup has no I/O; safe even while scrolling or saving power. */
 internal fun cachedBadgeFlags(key: BadgeRevisionKey): BadgeFlags? =
-    synchronized(badgeCache) { badgeCache[key] }
+    synchronized(badgeCache) { resolveBadgeFlags(badgeCache, key) }
+
+/** Show a successfully observed partial flag even when the other toggle
+ * has not been scanned yet. The scan itself still needs both answers. */
+internal fun knownBadgeFlags(cache: Map<BadgeRevisionKey, BadgeFlags>, key: BadgeRevisionKey): BadgeFlags =
+    resolveBadgeFlags(cache, key) ?: BadgeFlags(
+        gps = key.gps && resolveBadgeFlags(cache, key.copy(ai = false))?.gps == true,
+        ai = key.ai && resolveBadgeFlags(cache, key.copy(gps = false))?.ai == true,
+    )
+
+internal fun knownBadgeFlags(key: BadgeRevisionKey): BadgeFlags =
+    synchronized(badgeCache) { knownBadgeFlags(badgeCache, key) }
+
+private fun cacheBadgeObservation(item: MediaItem, scanGps: Boolean, scanAi: Boolean, flags: BadgeFlags) {
+    if (item.id < 0 || item.uri.authority != "media" || item.trashed) return
+    val key = badgeRevisionKey(item, scanGps, scanAi)
+    synchronized(badgeCache) { badgeCache[key] = flags }
+}
 
 /** Lightweight grid badges, separate from full metadata review. */
 suspend fun scanBadgeFlags(
@@ -218,10 +261,12 @@ suspend fun scanBadgeFlags(
             }.getOrDefault(false)
         }
         BadgeFlags(gps = gps, ai = aiDetection != null)
-    } ?: return BadgeFlags(ai = scanAi && thumbnailAiDetection(null, item.name) != null)
+    } ?: return knownBadgeFlags(key).let { known ->
+        if (scanAi && thumbnailAiDetection(null, item.name) != null) known.copy(ai = true) else known
+    }
     // Failed reads are never cached as negative findings.
     currentCoroutineContext().ensureActive()
-    synchronized(badgeCache) { badgeCache[key] = flags }
+    cacheBadgeObservation(item, scanGps, scanAi, flags)
     return flags
 }
 
@@ -343,7 +388,7 @@ private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
         if (read <= 0) break
         total += read
     }
-    return buffer.copyOf(total)
+    return if (total == max) buffer else buffer.copyOf(total)
 }
 
 private fun trimNumber(value: Double): String =

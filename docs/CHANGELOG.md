@@ -27,6 +27,8 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- ⚡ Badge AI yang sudah diketahui tampil langsung, hasil pindai dipakai ulang, dan pencarian metadata menunggu saat galeri tidak sedang digulir untuk menghemat baterai.
+
 - ⚡ Pratinjau aspek asli memuat foto dengan ukuran decode yang lebih terjaga, termasuk panorama. Cache dan prefetch mengikuti mode tampilan; gambar yang batal dimuat tidak ditahan.
 - 🛠️ Pemutakhiran komponen stabil, pengamanan unduhan Gradle, serta pembaruan panduan fitur Raya.
 

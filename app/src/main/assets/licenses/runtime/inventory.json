@@ -1505,9 +1505,9 @@
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "media3-common-1.11.1.aar",
-      "artifact_sha256": "50813cf219c7c93ed8a32a750891ca6d1280729ecf7a90c49567adacd67ef31b",
-      "coordinate": "androidx.media3:media3-common:1.11.1",
+      "artifact_name": "media3-common-1.11.2.aar",
+      "artifact_sha256": "0a0a63a7b8a04373dcec765d9172c3b5013f3945ffe5dc98192bbadc4f9f6d8e",
+      "coordinate": "androidx.media3:media3-common:1.11.2",
       "notices": [],
       "pom": {
         "licenses": [
@@ -1518,16 +1518,16 @@
         ],
         "parent": null,
         "scm": "https://github.com/androidx/media",
-        "sha256": "146d4b5763b1393f6ce63075fe6e4a6b20a25bd88642081337d5e1d0856d18ce",
+        "sha256": "7b3355f3505026f401da126cd052c15e0b8010b3291886c4d17a97d5f59349c4",
         "url": null
       },
       "pom_error": null,
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "media3-container-1.11.1.aar",
+      "artifact_name": "media3-container-1.11.2.aar",
       "artifact_sha256": "930fca2f018f06f1d08c12599f8c97f31eddbd728edee5de06eb53a882f8fc54",
-      "coordinate": "androidx.media3:media3-container:1.11.1",
+      "coordinate": "androidx.media3:media3-container:1.11.2",
       "notices": [],
       "pom": {
         "licenses": [
@@ -1538,16 +1538,16 @@
         ],
         "parent": null,
         "scm": "https://github.com/androidx/media",
-        "sha256": "1ef9ab1218b7c78ed5cf79455c8dc082e5c1277495ee36a3bcd5fb5e00164447",
+        "sha256": "2307d72a70bec5411326af56bfb2591a0a691c340ca8d5389959b92323152bfc",
         "url": null
       },
       "pom_error": null,
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "media3-database-1.11.1.aar",
+      "artifact_name": "media3-database-1.11.2.aar",
       "artifact_sha256": "520e6f814e42a7d428db187ac073b453c0fcba0f4f5f4edd1cf33fafd2cfb740",
-      "coordinate": "androidx.media3:media3-database:1.11.1",
+      "coordinate": "androidx.media3:media3-database:1.11.2",
       "notices": [],
       "pom": {
         "licenses": [
@@ -1558,16 +1558,16 @@
         ],
         "parent": null,
         "scm": "https://github.com/androidx/media",
-        "sha256": "1b7e2419d3f839764d3646a1d8552092c1e7e58b8e75371502cee9055841a3c9",
+        "sha256": "cdacb0f9151723669a0ab66ba630f36f612d9e4d8494541c935ce9eb7d8005fd",
         "url": null
       },
       "pom_error": null,
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "media3-datasource-1.11.1.aar",
+      "artifact_name": "media3-datasource-1.11.2.aar",
       "artifact_sha256": "490fd23c7562a6a1183d63bf854b291ae3a77dce5a151450aa1937148c80c60b",
-      "coordinate": "androidx.media3:media3-datasource:1.11.1",
+      "coordinate": "androidx.media3:media3-datasource:1.11.2",
       "notices": [],
       "pom": {
         "licenses": [
@@ -1578,16 +1578,16 @@
         ],
         "parent": null,
         "scm": "https://github.com/androidx/media",
-        "sha256": "947de388b37b2c3209bee98f3af6b5ba900485c1f8ca5cb25869dd11b6fedca9",
+        "sha256": "96b0027039d54e503f859f0085b9f6d4e3cf9f03221fff44b88dc3a4bf01fec6",
         "url": null
       },
       "pom_error": null,
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "media3-decoder-1.11.1.aar",
+      "artifact_name": "media3-decoder-1.11.2.aar",
       "artifact_sha256": "c3bcd704959026e0d644b0260f9e682a2e26e7357c2cf82d990bcb323f800d49",
-      "coordinate": "androidx.media3:media3-decoder:1.11.1",
+      "coordinate": "androidx.media3:media3-decoder:1.11.2",
       "notices": [],
       "pom": {
         "licenses": [
@@ -1598,16 +1598,16 @@
         ],
         "parent": null,
         "scm": "https://github.com/androidx/media",
-        "sha256": "a0e4e32378b098da0399303e787d6b05ab3e928a38364ed54cbf6873516eb81f",
+        "sha256": "6a0a3dc38031aec886558ddbbba595401d6c01738e771aeff64c608da353437c",
         "url": null
       },
       "pom_error": null,
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "media3-effect-1.11.1.aar",
+      "artifact_name": "media3-effect-1.11.2.aar",
       "artifact_sha256": "aacaf7d4cc410ee0e4fe731a1d1b156d22ce263a45bc6bf17a6dbd6f2182f0ab",
-      "coordinate": "androidx.media3:media3-effect:1.11.1",
+      "coordinate": "androidx.media3:media3-effect:1.11.2",
       "notices": [],
       "pom": {
         "licenses": [
@@ -1618,16 +1618,16 @@
         ],
         "parent": null,
         "scm": "https://github.com/androidx/media",
-        "sha256": "4be0bfb33569c2ed7671ed1fdd45eff93cd0cd89454ca2b68bc1394544380cfe",
+        "sha256": "98f6b7387252a11ca0dc6f72e778652bfb4ebd54444b685b8fdfce1caf03469b",
         "url": null
       },
       "pom_error": null,
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "media3-exoplayer-1.11.1.aar",
-      "artifact_sha256": "588592baec110837c33ce0c82bb76464203e6b0621177bbe5d88779001a6f1ed",
-      "coordinate": "androidx.media3:media3-exoplayer:1.11.1",
+      "artifact_name": "media3-exoplayer-1.11.2.aar",
+      "artifact_sha256": "80f9c174ffd0fbdda8aa0078cd48c756a1954ec11b289a1e6fac41f6d02c8f17",
+      "coordinate": "androidx.media3:media3-exoplayer:1.11.2",
       "notices": [],
       "pom": {
         "licenses": [
@@ -1638,16 +1638,16 @@
         ],
         "parent": null,
         "scm": "https://github.com/androidx/media",
-        "sha256": "f540fd426f3ed2cf58792fad094052876817d764f88b2a072e530105dfe9d797",
+        "sha256": "b7b8f46ea4842c8d91631ab6084d0031400d12ad8011cfc2d84d2c8902bcc6ec",
         "url": null
       },
       "pom_error": null,
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "media3-extractor-1.11.1.aar",
+      "artifact_name": "media3-extractor-1.11.2.aar",
       "artifact_sha256": "6b2d58d23a0c53425249d8b7c945600019d61a8b404c8fb8cd9ca860c5738508",
-      "coordinate": "androidx.media3:media3-extractor:1.11.1",
+      "coordinate": "androidx.media3:media3-extractor:1.11.2",
       "notices": [],
       "pom": {
         "licenses": [
@@ -1658,16 +1658,16 @@
         ],
         "parent": null,
         "scm": "https://github.com/androidx/media",
-        "sha256": "c8d99e648dbcb0197c6d85bd2dd10014fc8d2dd1ea2ea3e1fd51507bdfc0f500",
+        "sha256": "13eb6c82cf1a29ac7e50092b645d1ec8d0dc7a674846fb0990f48fdd09cddf72",
         "url": null
       },
       "pom_error": null,
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "media3-muxer-1.11.1.aar",
-      "artifact_sha256": "f68fa5996882a5f08ea0925463bc56e1c2b20ead3f556dadba24686fc4c979f1",
-      "coordinate": "androidx.media3:media3-muxer:1.11.1",
+      "artifact_name": "media3-muxer-1.11.2.aar",
+      "artifact_sha256": "a576c2313d27164daf85330b6ecc3a4b24aac687a8259436f850cac35605b4dd",
+      "coordinate": "androidx.media3:media3-muxer:1.11.2",
       "notices": [],
       "pom": {
         "licenses": [
@@ -1678,16 +1678,16 @@
         ],
         "parent": null,
         "scm": "https://github.com/androidx/media",
-        "sha256": "f10b2937ce651477e8e594d7c15eeb3ffdeea0fba6d0f11eae45da30ea9ad6e1",
+        "sha256": "34dce4db72d7a46343267168fb464be0a582e4feaf0edd7b304a4727226f8569",
         "url": null
       },
       "pom_error": null,
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "media3-transformer-1.11.1.aar",
-      "artifact_sha256": "86cef51c2b7602a1bacd0c172e24fdd562b4601b616b56f3a39bb85ae1b46218",
-      "coordinate": "androidx.media3:media3-transformer:1.11.1",
+      "artifact_name": "media3-transformer-1.11.2.aar",
+      "artifact_sha256": "19d94280c0e452186d7905d8b7136fa8be1f942fa1422f5ccfb7f5fc01013f03",
+      "coordinate": "androidx.media3:media3-transformer:1.11.2",
       "notices": [],
       "pom": {
         "licenses": [
@@ -1698,16 +1698,16 @@
         ],
         "parent": null,
         "scm": "https://github.com/androidx/media",
-        "sha256": "7493c9e60ae37962f03bf121c3227e6a6df9dc56f548a3608c4883d15b35c4ed",
+        "sha256": "0d1c010ec9f49a195e6b526f557288a29b89fa0ff5dc4857d6902f27c332dacc",
         "url": null
       },
       "pom_error": null,
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "media3-ui-1.11.1.aar",
+      "artifact_name": "media3-ui-1.11.2.aar",
       "artifact_sha256": "bbd94f6d0e504931235d87275c3c5bf4f0a48e0008d8d12efc79f96fc8a3011f",
-      "coordinate": "androidx.media3:media3-ui:1.11.1",
+      "coordinate": "androidx.media3:media3-ui:1.11.2",
       "notices": [],
       "pom": {
         "licenses": [
@@ -1718,7 +1718,7 @@
         ],
         "parent": null,
         "scm": "https://github.com/androidx/media",
-        "sha256": "d8b304aa239e0d09ab8bc841e1eb37e4d26a28bf87cfed99279376e8eb20da30",
+        "sha256": "40c55b2af454f7afdc703aaeb1c882386d15f4f878ad714e4121657a19a98077",
         "url": null
       },
       "pom_error": null,
@@ -2936,117 +2936,6 @@
   ],
   "exact_duplicate_count": 1,
   "resolved_input_count": 123,
-  "review_summary": {
-    "additional_upstream_sources": [
-      {
-        "git_blob_sha1": "e29d7cc03d2595fe32466a3ff9f3d7bc75d56339",
-        "path": "LICENSE",
-        "ref": "2.0.2",
-        "repo": "Kyant0/AndroidLiquidGlass",
-        "sha256": "4b9f7e7c2821a5a1822a6cf1e4a34e877bba48a99b9bba1f03e5e2eccf6dec56"
-      },
-      {
-        "git_blob_sha1": "856f53e45203e83acd58f7bb3acb93a79a65522a",
-        "path": "LICENSE",
-        "ref": "1.2.1",
-        "repo": "Kyant0/Shapes",
-        "sha256": "16a47a85a8cb1e113fb45f7cde7cd9df4846d5f3dc5dd216f7109e9991fee7f7"
-      },
-      {
-        "git_blob_sha1": "4c4a741bfd6103cc173315b0c699ea93bfe71383",
-        "path": "LICENSE.txt",
-        "ref": "26.1.0",
-        "repo": "JetBrains/java-annotations",
-        "sha256": "8c1e966c7855fb54027bcaf6ebe7a43abe4785791e8cf9148c363761d493d097"
-      }
-    ],
-    "embedded_notice_artifact_count": 73,
-    "explicit_license_counts": {
-      "Apache-2.0": 117,
-      "BSD-3-Clause": 1,
-      "MIT": 1,
-      "no_direct_POM_license": 3
-    },
-    "inherited_parent_license_counts": {
-      "Apache-2.0": 3
-    },
-    "license_classification_counts": {
-      "Apache-2.0": 120,
-      "BSD-3-Clause": 1,
-      "MIT": 1
-    },
-    "limitations": [
-      "Resolved inputs, not final DEX reachability.",
-      "No GPL/LGPL declared in inspected metadata. This does not establish absence of unembedded licenses or third-party code.",
-      "Archive notice files are preserved verbatim; separately packaged upstream license texts supplement incomplete metadata.",
-      "Exact DataStore shaded protobuf version remains unresolved.",
-      "All review flags remain unapproved."
-    ],
-    "no_embedded_notice_artifact_count": 49,
-    "parent_evidence": {
-      "exact_Maven_parent_26.0-android": {
-        "license": "Apache-2.0",
-        "sha256": "f8698ab46ca996ce889c1afc8ca4f25eb8ac6b034dc898d4583742360016cc04",
-        "url": "https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/26.0-android/guava-parent-26.0-android.pom"
-      },
-      "exact_Maven_parent_33.3.1-android": {
-        "license": "Apache-2.0",
-        "sha256": "6e11986ea7250b51f847157e2dc937f32a306804dfce0007a5e81ddb9b95c579",
-        "url": "https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/33.3.1-android/guava-parent-33.3.1-android.pom"
-      },
-      "status": "source-evidence-not-approval",
-      "upstream_sources": [
-        {
-          "path": "license/LICENSE.txt",
-          "ref": "v2.5.0",
-          "repo": "JetBrains/kotlin",
-          "sha": "d645695673349e3947e8e5ae42332d0ac3164cd7",
-          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-        },
-        {
-          "bundled_equivalent": "Kotlin-2.5.0-Apache-2.0.txt",
-          "path": "LICENSE",
-          "ref": "v33.3.1",
-          "repo": "google/guava",
-          "sha": "d645695673349e3947e8e5ae42332d0ac3164cd7",
-          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-        },
-        {
-          "licenses": [
-            {
-              "name": "Apache License, Version 2.0",
-              "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
-            }
-          ],
-          "path": "pom.xml",
-          "ref": "v33.3.1",
-          "repo": "google/guava",
-          "sha": "12c82a046ff012bb99e41e40789f7b4c9f77fef0",
-          "sha256": "55441db27e8869dfefe053059bdf478bdc7e95585642bf391f0023345fd56287"
-        },
-        {
-          "licenses": [
-            {
-              "name": "The Apache Software License, Version 2.0",
-              "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
-            }
-          ],
-          "path": "pom.xml",
-          "ref": "v26.0",
-          "repo": "google/guava",
-          "sha": "39a28f16cc309a69e51d53b5790a675396da1438",
-          "sha256": "bb7d5cd417c0d7def5e3e27092fdd23522d3fc251ad8a07956c13ce0573aeaa3"
-        }
-      ]
-    },
-    "status": "evidence-reviewed-no-compliance-claim"
-  },
-  "source": {
-    "artifact_id": 17678527548,
-    "artifact_sha256": "10a565b3243b35ee6a3fe51da6e0fb71da5a12b04ec2dcbb0dad30a0aeaa9f39",
-    "head_sha": "68c639c446abb53f07d0d5adaf0985277915759c",
-    "workflow_run": 51366947595
-  },
   "status": "unreviewed",
   "variant": "release"
 }

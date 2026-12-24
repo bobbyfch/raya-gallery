@@ -34,11 +34,13 @@ class RayaApplication : Application(), SingletonImageLoader.Factory {
         VaultStore.clearAbandonedTemp(this)
         ImportedLuts.install(filesDir.resolve("film-cubes"))
         FilmStockLuts.install { path -> assets.open(path).use { it.readBytes() } }
-        // Drop only the app-private copy from the withdrawn Nightly. Never touch Downloads.
-        val legacyDetector = filesDir.resolve("sensitive-v3-320n.onnx")
-        if (legacyDetector.isFile) legacyDetector.delete()
-        deleteSharedPreferences("sensitive_previews")
         CoroutineScope(Dispatchers.IO).launch {
+            // Retired app-private model/preferences are never read by the new
+            // gallery. Remove them off the startup thread; Vault cleanup above
+            // must remain synchronous before any private media can open.
+            val legacyDetector = filesDir.resolve("sensitive-v3-320n.onnx")
+            if (legacyDetector.isFile) legacyDetector.delete()
+            deleteSharedPreferences("sensitive_previews")
             runCatching { pruneTemporaryGalleryCache(cacheDir) }
             RayaQuickLinks.publish(this@RayaApplication)
         }

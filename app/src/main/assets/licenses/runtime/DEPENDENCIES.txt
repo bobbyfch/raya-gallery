@@ -1,4 +1,4 @@
-Resolved release runtime dependencies (CI 51366947595; commit 68c639c)
+Resolved release runtime dependencies (CI 51527515403; commit 68e8e99)
 122 distinct artifact files, 123 input observations. Shared exact license texts are in texts/; mapping and SHA-256 in inventory.json.
 49 artifacts have no embedded notice detected; this index does not assert exhaustive copyright or NOTICE coverage.
 
@@ -60,17 +60,17 @@ androidx.lifecycle:lifecycle-viewmodel-android:2.11.1 | The Apache Software Lice
 androidx.lifecycle:lifecycle-viewmodel-compose-android:2.11.1 | The Apache Software License, Version 2.0
 androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.1 | The Apache Software License, Version 2.0
 androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.11.1 | The Apache Software License, Version 2.0
-androidx.media3:media3-common:1.11.1 | The Apache Software License, Version 2.0
-androidx.media3:media3-container:1.11.1 | The Apache Software License, Version 2.0
-androidx.media3:media3-database:1.11.1 | The Apache Software License, Version 2.0
-androidx.media3:media3-datasource:1.11.1 | The Apache Software License, Version 2.0
-androidx.media3:media3-decoder:1.11.1 | The Apache Software License, Version 2.0
-androidx.media3:media3-effect:1.11.1 | The Apache Software License, Version 2.0
-androidx.media3:media3-exoplayer:1.11.1 | The Apache Software License, Version 2.0
-androidx.media3:media3-extractor:1.11.1 | The Apache Software License, Version 2.0
-androidx.media3:media3-muxer:1.11.1 | The Apache Software License, Version 2.0
-androidx.media3:media3-transformer:1.11.1 | The Apache Software License, Version 2.0
-androidx.media3:media3-ui:1.11.1 | The Apache Software License, Version 2.0
+androidx.media3:media3-common:1.11.2 | The Apache Software License, Version 2.0
+androidx.media3:media3-container:1.11.2 | The Apache Software License, Version 2.0
+androidx.media3:media3-database:1.11.2 | The Apache Software License, Version 2.0
+androidx.media3:media3-datasource:1.11.2 | The Apache Software License, Version 2.0
+androidx.media3:media3-decoder:1.11.2 | The Apache Software License, Version 2.0
+androidx.media3:media3-effect:1.11.2 | The Apache Software License, Version 2.0
+androidx.media3:media3-exoplayer:1.11.2 | The Apache Software License, Version 2.0
+androidx.media3:media3-extractor:1.11.2 | The Apache Software License, Version 2.0
+androidx.media3:media3-muxer:1.11.2 | The Apache Software License, Version 2.0
+androidx.media3:media3-transformer:1.11.2 | The Apache Software License, Version 2.0
+androidx.media3:media3-ui:1.11.2 | The Apache Software License, Version 2.0
 androidx.navigation3:navigation3-runtime-android:1.2.2 | The Apache Software License, Version 2.0
 androidx.navigation3:navigation3-ui-android:1.2.2 | The Apache Software License, Version 2.0
 androidx.navigationevent:navigationevent-android:1.1.1 | The Apache Software License, Version 2.0

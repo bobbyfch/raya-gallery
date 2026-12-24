@@ -251,23 +251,29 @@ internal fun detectDeclaredAiSource(value: String): AiDetection? {
 
 private fun detectInLowercase(text: String): AiDetection? {
     val candidates = ArrayList<Candidate>()
+    // Every exact/window match must contain the literal token. Filter once
+    // first, avoiding expensive declaration regexes and N×rules work on
+    // ordinary headers without changing field priority or word boundaries.
+    val possibleRules = RULES.filter { text.contains(it.pattern) }
     // Prefer exact, complete values, with origin system/model ahead of export tools.
     fun exact(field: String, value: String) {
-        RULES.filter { value.hasBounded(it.pattern) }.forEach {
+        possibleRules.filter { value.hasBounded(it.pattern) }.forEach {
             candidates += Candidate(it, declarationPriority(field) + it.priority, field)
         }
     }
-    declaredXml.findAll(text).take(64).forEach { exact(it.groupValues[1], it.groupValues[2]) }
-    declaredAttributes.findAll(text).take(64).forEach { exact(it.groupValues[1], it.groupValues[3]) }
-    declaredJson.findAll(text).take(64).forEach { exact(it.groupValues[1], it.groupValues[2]) }
+    if (possibleRules.isNotEmpty()) {
+        declaredXml.findAll(text).take(64).forEach { exact(it.groupValues[1], it.groupValues[2]) }
+        declaredAttributes.findAll(text).take(64).forEach { exact(it.groupValues[1], it.groupValues[3]) }
+        declaredJson.findAll(text).take(64).forEach { exact(it.groupValues[1], it.groupValues[2]) }
+    }
     // 1) Nilai field provenance: jendela sesudah nama field.
-    for (field in PROVENANCE_FIELDS) {
+    for (field in if (possibleRules.isEmpty()) emptyList() else PROVENANCE_FIELDS) {
         var from = 0
         while (true) {
             val i = text.indexOf(field, from)
             if (i < 0) break
             val window = text.substring(i, minOf(text.length, i + 160))
-            for (rule in RULES) {
+            for (rule in possibleRules) {
                 if (!rule.fieldOnly && window.hasBounded(rule.pattern)) {
                     candidates += Candidate(rule, 1000 + rule.priority, field)
                 }
@@ -276,7 +282,7 @@ private fun detectInLowercase(text: String): AiDetection? {
         }
     }
     // 2) Seluruh header, token persis; kata ambigu butuh konteks.
-    for (rule in RULES) {
+    for (rule in possibleRules) {
         if (rule.fieldOnly) continue
         if (rule.needsContext) {
             if (text.hasBoundedNear(rule.pattern, CONTEXT_WORDS, radius = 80)) {
@@ -357,6 +363,33 @@ private fun generic(evidence: String) = AiDetection(
     AiConfidence.Sedang, "header",
 )
 
+private val FILE_NAME_HINTS = listOf(
+    "seedream" to AiSource.Seedream,
+    "seedance" to AiSource.Seedance,
+    "muse-image" to AiSource.Muse,
+    "muse image" to AiSource.Muse,
+    "muse-video" to AiSource.Muse,
+    "muse video" to AiSource.Muse,
+    "chatgpt image" to AiSource.OpenAI,
+    "chatgpt-image" to AiSource.OpenAI,
+    "gpt-image" to AiSource.OpenAI,
+    "nano-banana" to AiSource.Google,
+    "nano banana" to AiSource.Google,
+    "gemini-omni" to AiSource.Google,
+    "pixverse" to AiSource.PixVerse,
+    "z-image" to AiSource.ZImage,
+    "qwen-image" to AiSource.Qwen,
+    "krea-2" to AiSource.Krea,
+    "mai-image" to AiSource.MicrosoftImage,
+    "dall-e" to AiSource.OpenAI,
+    "midjourney" to AiSource.Midjourney,
+    "firefly" to AiSource.AdobeFirefly,
+    "ideogram" to AiSource.Ideogram,
+    "recraft" to AiSource.Recraft,
+    "hailuo" to AiSource.Hailuo,
+    "hunyuan" to AiSource.Hunyuan,
+)
+
 /**
  * Bukti lemah terakhir: pola nama file unduhan generator. Hanya
  * dipakai pemanggil bila header tidak memberi hasil; keyakinan
@@ -365,34 +398,8 @@ private fun generic(evidence: String) = AiDetection(
 fun detectAiSourceFromFileName(name: String): AiDetection? {
     val n = name.lowercase()
     val normalized = n.replace('_', '-')
-    val weak = listOf(
-        "seedream" to AiSource.Seedream,
-        "seedance" to AiSource.Seedance,
-        "muse-image" to AiSource.Muse,
-        "muse image" to AiSource.Muse,
-        "muse-video" to AiSource.Muse,
-        "muse video" to AiSource.Muse,
-        "chatgpt image" to AiSource.OpenAI,
-        "chatgpt-image" to AiSource.OpenAI,
-        "gpt-image" to AiSource.OpenAI,
-        "nano-banana" to AiSource.Google,
-        "nano banana" to AiSource.Google,
-        "gemini-omni" to AiSource.Google,
-        "pixverse" to AiSource.PixVerse,
-        "z-image" to AiSource.ZImage,
-        "qwen-image" to AiSource.Qwen,
-        "krea-2" to AiSource.Krea,
-        "mai-image" to AiSource.MicrosoftImage,
-        "dall-e" to AiSource.OpenAI,
-        "midjourney" to AiSource.Midjourney,
-        "firefly" to AiSource.AdobeFirefly,
-        "ideogram" to AiSource.Ideogram,
-        "recraft" to AiSource.Recraft,
-        "hailuo" to AiSource.Hailuo,
-        "hunyuan" to AiSource.Hunyuan,
-    )
-    for ((token, source) in weak) {
-        if (normalized.hasBounded(token) || n.hasBounded(token)) {
+    for ((token, source) in FILE_NAME_HINTS) {
+        if (normalized.hasBounded(token) || (normalized != n && n.hasBounded(token))) {
             return AiDetection(
                 source, source.displayName, "file name: $token",
                 AiConfidence.Rendah, "file name",

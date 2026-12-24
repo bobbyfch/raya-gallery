@@ -105,6 +105,8 @@ import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.scanBadgeFlags
 import com.limaraya.raya.data.badgeRevisionKey
 import com.limaraya.raya.data.cachedBadgeFlags
+import com.limaraya.raya.data.knownBadgeFlags
+import com.limaraya.raya.data.thumbnailAiDetection
 import com.limaraya.raya.data.RayaSettings
 import com.limaraya.raya.data.GalleryPreviewPolicy
 import com.limaraya.raya.data.GroupedGridIndex
@@ -853,29 +855,34 @@ private fun GridCell(
         if (!selectionMode) {
             val flags = if (settings.badgeGps || settings.badgeAi) {
                 val context = LocalContext.current
+                val filenameAi = remember(item.name, settings.badgeAi) {
+                    settings.badgeAi && thumbnailAiDetection(null, item.name) != null
+                }
+                val scanAi = settings.badgeAi && !filenameAi
                 val revision = remember(item.key, item.sizeBytes, item.dateAddedSec, item.generationModified,
-                    item.dateModifiedSec, item.isVideo, item.name, settings.badgeGps, settings.badgeAi) {
-                    badgeRevisionKey(item, settings.badgeGps, settings.badgeAi)
+                    item.dateModifiedSec, item.isVideo, item.name, settings.badgeGps, scanAi) {
+                    badgeRevisionKey(item, settings.badgeGps, scanAi)
                 }
                 val routeActive = LocalRouteActive.current
                 androidx.compose.runtime.key(revision) {
-                    val scanned by produceState(cachedBadgeFlags(revision) ?: BadgeFlags(),
+                    val scanned by produceState(knownBadgeFlags(revision),
                         allowBackgroundWork, interactionEnabled, routeActive) {
-                        value = cachedBadgeFlags(revision) ?: BadgeFlags()
+                        value = knownBadgeFlags(revision)
                         if (cachedBadgeFlags(revision) != null || !interactionEnabled || !routeActive) return@produceState
                         snapshotFlow { gridState.isScrollInProgress }.collectLatest { scrolling ->
                             if (scrolling) return@collectLatest
                             cachedBadgeFlags(revision)?.let { value = it; return@collectLatest }
-                            delay(if (allowBackgroundWork) 280L else 1200L)
+                            // Wait just long enough to avoid transient scroll state; saver remains conservative.
+                            delay(if (allowBackgroundWork) 70L else 500L)
                             val permits = if (allowBackgroundWork) idleBadgeScans else powerSaveBadgeScans
                             permits.withPermit {
                                 if (!gridState.isScrollInProgress) {
-                                    value = scanBadgeFlags(context, item, settings.badgeGps, settings.badgeAi)
+                                    value = scanBadgeFlags(context, item, settings.badgeGps, scanAi)
                                 }
                             }
                         }
                     }
-                    scanned
+                    if (filenameAi && !scanned.ai) scanned.copy(ai = true) else scanned
                 }
             } else BadgeFlags()
             GridIdentityBadges(settings, flags.ai, flags.gps, isFavorite, compactThumbnailBadges)

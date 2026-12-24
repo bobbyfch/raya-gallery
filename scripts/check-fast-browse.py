@@ -74,6 +74,9 @@ album = (root / "feature/albums/AlbumsScreen.kt").read_text()
 assert "buildMediaThumbRequest(context, item, sizePx, animate, placeholderSizePx, fit)" in thumb
 assert "buildMediaThumbRequest(context, item, policy.settledSize, false, fit = fit)" in grid and "is GridEntry.Cell -> sequenceOf(Triple(entry.item, previewPolicy, false))" in grid
 assert "MediaStoreThumbnailFactory" in thumb
+assert "knownBadgeFlags(revision)" in grid and "thumbnailAiDetection(null, item.name)" in grid
+assert "settings.badgeAi && !filenameAi" in grid
+assert "if (scrolling) return@collectLatest" in grid and "scanBadgeFlags(context, item, settings.badgeGps, scanAi)" in grid
 assert "scale(if (fit) Scale.FIT else Scale.FILL)" in thumb
 assert "if (!fit && usesProviderThumbnail" in thumb
 assert "allowProvider = !fit" in thumb and "fitSuffix" in thumb
