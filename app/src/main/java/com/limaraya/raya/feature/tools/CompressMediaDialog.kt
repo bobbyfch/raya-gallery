@@ -1,5 +1,6 @@
 package com.limaraya.raya.feature.tools
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.uri
 import com.limaraya.raya.ui.components.RayaDocumentKind
 import com.limaraya.raya.ui.components.RayaPickerResultEffect
 
@@ -134,7 +135,7 @@ internal fun CompressVideoDialog(
         }
     }
     val pickerHost = LocalRayaDocumentPicker.current
-    RayaPickerResultEffect("compress-video") { acceptVideo(it.value) }
+    RayaPickerResultEffect("compress-video") { acceptVideo(it.uri) }
     fun chooseSystemVideo() {
         val launched = pickerHost?.launch(
             "compress-video", RayaDocumentKind.VisualVideo,

@@ -15,8 +15,10 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
 import android.provider.MediaStore
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.RayaDocumentKind
+import com.limaraya.raya.ui.components.RayaPickerResultEffect
+import com.limaraya.raya.ui.components.uri
 import com.limaraya.raya.data.EditorColorLuts
 import com.limaraya.raya.data.ImportedLuts
 import com.limaraya.raya.data.ImportedLutLimit
@@ -240,7 +242,6 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
     var pickingWhiteBalance by remember(item.key) { mutableStateOf(false) }
     var whiteBalanceHint by remember(item.key) { mutableStateOf<String?>(null) }
     var showMore by remember { mutableStateOf(false) }
-    var pendingLutExport by remember(item.key) { mutableStateOf<EditAdjustments?>(null) }
     var confirmRemoveLut by remember(item.key) { mutableStateOf<String?>(null) }
     var importOpenOnSelect by remember(item.key) { mutableStateOf(0) }
     var showRecipes by rememberSaveable(item.key) { mutableStateOf(false) }
@@ -380,58 +381,70 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
         importOpenOnSelect++
     }
 
-    val importLut = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            saving = true
-            exported = null
-            status = null
-            scope.launch {
-                try {
-                    val filter = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.buffered()?.use { ImportedLuts.add(it) }
-                            ?: error("Cannot read LUT")
+    val lutPickerHost = LocalRayaDocumentPicker.current
+    // LUT import/export ride the broker above the lock gate; the export
+    // snapshot is the draft payload, so an immediate lock cannot lose it.
+    RayaPickerResultEffect("editor-lut") { returned ->
+        val host = lutPickerHost ?: return@RayaPickerResultEffect
+        when (returned.request.kind) {
+            RayaDocumentKind.Open -> {
+                val uri = returned.uri
+                if (uri != null) {
+                    saving = true
+                    exported = null
+                    status = null
+                    scope.launch {
+                        try {
+                            val filter = withContext(Dispatchers.IO) {
+                                context.contentResolver.openInputStream(uri)?.buffered()?.use { ImportedLuts.add(it) }
+                                    ?: error("Cannot read LUT")
+                            }
+                            useImportedFilter(filter)
+                            status = t("LUT imported", "LUT diimpor")
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: ImportedLutLimit) {
+                            status = t("LUT library is full. Remove a LUT first.", "LUT Saya penuh. Hapus satu LUT dulu.")
+                        } catch (_: IllegalArgumentException) {
+                            status = t("Use a valid 3D .cube file.", "Pakai file 3D .cube yang valid.")
+                        } catch (_: Exception) {
+                            status = t("Couldn’t import this LUT.", "LUT ini tidak bisa diimpor.")
+                        } finally {
+                            saving = false
+                        }
                     }
-                    useImportedFilter(filter)
-                    status = t("LUT imported", "LUT diimpor")
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: ImportedLutLimit) {
-                    status = t("LUT library is full. Remove a LUT first.", "LUT Saya penuh. Hapus satu LUT dulu.")
-                } catch (_: IllegalArgumentException) {
-                    status = t("Use a valid 3D .cube file.", "Pakai file 3D .cube yang valid.")
-                } catch (_: Exception) {
-                    status = t("Couldn’t import this LUT.", "LUT ini tidak bisa diimpor.")
-                } finally {
-                    saving = false
                 }
             }
-        }
-    }
-
-    val exportLut = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        val snapshot = pendingLutExport
-        pendingLutExport = null
-        if (uri != null && snapshot != null) {
-            saving = true
-            exported = null
-            status = null
-            scope.launch {
-                try {
-                    withContext(Dispatchers.IO) {
-                        val table = EditorColorLuts.colored(snapshot)
-                        context.contentResolver.openOutputStream(uri)?.buffered()?.use {
-                            table.writeTo(it, "Raya Color")
-                        } ?: error("Cannot write LUT")
+            RayaDocumentKind.Octet -> {
+                val snapshot = host.takeDraft<EditAdjustments>("editor-lut", returned.request.token)
+                val uri = returned.uri
+                if (uri != null && snapshot == null) {
+                    status = t("LUT data is no longer available, so nothing was written. The chosen file may be empty; export again.",
+                        "Data LUT sudah tidak tersedia, jadi tidak ada yang ditulis. Berkas pilihan mungkin kosong; ekspor kembali.")
+                } else if (uri != null && snapshot != null) {
+                    saving = true
+                    exported = null
+                    status = null
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                val table = EditorColorLuts.colored(snapshot)
+                                context.contentResolver.openOutputStream(uri)?.buffered()?.use {
+                                    table.writeTo(it, "Raya Color")
+                                } ?: error("Cannot write LUT")
+                            }
+                            status = t("LUT exported", "LUT diekspor")
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            status = t("Couldn’t export this LUT.", "LUT ini tidak bisa diekspor.")
+                        } finally {
+                            saving = false
+                        }
                     }
-                    status = t("LUT exported", "LUT diekspor")
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: Exception) {
-                    status = t("Couldn’t export this LUT.", "LUT ini tidak bisa diekspor.")
-                } finally {
-                    saving = false
                 }
             }
+            else -> Unit
         }
     }
 
@@ -882,7 +895,12 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                 text = { Text(t("Import LUT", "Impor LUT")) },
                                 leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null) },
                                 enabled = bitmap != null,
-                                onClick = { showMore = false; importLut.launch(arrayOf("*/*")) },
+                                onClick = {
+                                    showMore = false
+                                    if (lutPickerHost?.launch("editor-lut", RayaDocumentKind.Open,
+                                            mimeTypes = arrayOf("*/*")) != true)
+                                        status = t("The file picker is unavailable.", "Pemilih file tidak tersedia.")
+                                },
                             )
                             RayaDropdownMenuItem(
                                 text = { Text(t("Export color as LUT", "Ekspor warna sebagai LUT")) },
@@ -890,9 +908,11 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                 enabled = bitmap != null,
                                 onClick = {
                                     showMore = false
-                                    pendingLutExport = state.adj
                                     val code = FilmFilters.displayCode(state.adj.filterId).takeUnless { it == "--" }
-                                    exportLut.launch(code?.let { "Raya-$it.cube" } ?: "Raya-Color.cube")
+                                    if (lutPickerHost?.launchWithDraft("editor-lut", RayaDocumentKind.Octet,
+                                            name = code?.let { "Raya-$it.cube" } ?: "Raya-Color.cube",
+                                            draftPayload = state.adj) != true)
+                                        status = t("The file picker is unavailable.", "Pemilih file tidak tersedia.")
                                 },
                             )
                             if (ImportedLuts.byId(state.adj.filterId) != null) {

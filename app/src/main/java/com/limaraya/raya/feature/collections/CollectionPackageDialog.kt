@@ -2,6 +2,8 @@ package com.limaraya.raya.feature.collections
 
 import androidx.compose.runtime.LaunchedEffect
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.uri
+import com.limaraya.raya.ui.components.RayaDocumentValue
 import com.limaraya.raya.ui.components.RayaDocumentKind
 import com.limaraya.raya.ui.components.RayaDocumentReturned
 import com.limaraya.raya.ui.components.consumeRayaDocument
@@ -132,11 +134,11 @@ internal fun CollectionPackageDialog(
             host.cancelOwner(documentOwner)
         onDismiss()
     }
-    fun receiveDocument(document: RayaDocumentReturned<Uri>) {
+    fun receiveDocument(document: RayaDocumentReturned<RayaDocumentValue>) {
         val host = documentHost ?: return
         // Taking first also clears the draft when the picker was cancelled.
         val request = host.takeDraft<PendingPackage>(documentOwner, document.request.token)
-        val uri = document.value ?: return
+        val uri = document.uri ?: return
         if (request == null) {
             status = t("Package details are no longer available, so nothing was written. The chosen file may be empty; export again.",
                 "Detail paket sudah tidak tersedia, jadi tidak ada yang ditulis. Berkas pilihan mungkin kosong; ekspor kembali.")

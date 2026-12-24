@@ -1,5 +1,6 @@
 package com.limaraya.raya.feature.viewer
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.uri
 import com.limaraya.raya.ui.components.RayaDocumentKind
 import com.limaraya.raya.ui.components.RayaPickerResultEffect
 import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
@@ -1932,7 +1933,7 @@ private fun VideoPage(
     }
     val pickerHost = LocalRayaDocumentPicker.current
     RayaPickerResultEffect("viewer-subtitle") { returned ->
-        val selected = returned.value
+        val selected = returned.uri
         if (selected != null && isCurrent) actionScope.launch {
             val subtitle = readRayaSubtitle(context, selected)
             if (!currentIsCurrent) return@launch

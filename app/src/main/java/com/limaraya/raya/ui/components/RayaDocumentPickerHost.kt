@@ -1,9 +1,14 @@
 package com.limaraya.raya.ui.components
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,7 +28,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
-internal enum class RayaDocumentKind { Open, Json, Zip, VisualImage, VisualVideo, AudioContent }
+internal enum class RayaDocumentKind {
+    Open, Json, Zip, Octet, VisualImage, VisualVideo, VisualMultiple, AudioContent, LocalImage, Tree,
+}
 
 internal data class RayaDocumentRequest(
     val token: Long,
@@ -31,8 +38,36 @@ internal data class RayaDocumentRequest(
     val origin: String,
     val kind: RayaDocumentKind,
     val fingerprint: String? = null,
+    val maxItems: Int = 0,
 )
 internal data class RayaDocumentReturned<T>(val request: RayaDocumentRequest, val value: T?)
+
+/** Result payloads by transport. Held above the lock gate only until the
+ * owner consumes under auth or the returned expiry interrupts explicitly. */
+internal sealed interface RayaDocumentValue {
+    data class Single(val uri: Uri?) : RayaDocumentValue
+    data class Multiple(val uris: List<Uri>) : RayaDocumentValue
+    data class Activity(val resultCode: Int, val uri: Uri?, val flags: Int) : RayaDocumentValue
+}
+
+internal val RayaDocumentReturned<RayaDocumentValue>.uri: Uri?
+    get() = (value as? RayaDocumentValue.Single)?.uri
+internal val RayaDocumentReturned<RayaDocumentValue>.uris: List<Uri>
+    get() = (value as? RayaDocumentValue.Multiple)?.uris.orEmpty()
+internal val RayaDocumentReturned<RayaDocumentValue>.activity: RayaDocumentValue.Activity?
+    get() = value as? RayaDocumentValue.Activity
+
+/** Launch-only parameters; never retained in the queue/request. The broker
+ * builds every intent itself, so consumers cannot inject arbitrary intents
+ * above the lock gate. */
+internal data class RayaDocumentLaunchParams(
+    val name: String? = null,
+    val mimeTypes: Array<String>? = null,
+    val maxItems: Int = 0,
+    val initialUri: Uri? = null,
+    val treeFlags: Int = 0,
+    val localOnly: Boolean = false,
+)
 
 /** No auth state, URI grant, media or document bytes in the request itself.
  * Transport remains occupied until its own callback, even after cancellation;
@@ -44,9 +79,9 @@ internal data class RayaDocumentQueue<T>(
     val returned: RayaDocumentReturned<T>? = null,
     val interrupted: Boolean = false,
 ) {
-    fun begin(owner: String, origin: String?, kind: RayaDocumentKind, fingerprint: String?, authorized: Boolean): RayaDocumentQueue<T> {
+    fun begin(owner: String, origin: String?, kind: RayaDocumentKind, fingerprint: String?, authorized: Boolean, maxItems: Int = 0): RayaDocumentQueue<T> {
         if (!authorized || origin == null || transport != null || pending != null) return this
-        val request = RayaDocumentRequest(serial + 1, owner, origin, kind, fingerprint)
+        val request = RayaDocumentRequest(serial + 1, owner, origin, kind, fingerprint, maxItems)
         return copy(serial = request.token, transport = request, pending = request)
     }
 
@@ -114,13 +149,13 @@ internal class RayaDocumentDraftSlot {
  * rememberSaveable, URI persistence, provider read/write, preview or callback
  * invoking application work here. Consumers must be mounted below auth. */
 internal class RayaDocumentPickerHostState {
-    private var queue by mutableStateOf(RayaDocumentQueue<Uri>())
+    private var queue by mutableStateOf(RayaDocumentQueue<RayaDocumentValue>())
     private var authorized by mutableStateOf(false)
     // Dynamic checks read the actual root lock/navigation state on Main,
     // rather than relying only on the next successful recomposition.
     private var authorizationProbe: () -> Boolean = { false }
     private var originProbe: () -> String? = { null }
-    internal var launchTransport: ((RayaDocumentRequest, String?, Array<String>?) -> Unit)? = null
+    internal var launchTransport: ((RayaDocumentRequest, RayaDocumentLaunchParams) -> Unit)? = null
     private val draft = RayaDocumentDraftSlot()
 
     val pendingToken: Long? get() = queue.pending?.token
@@ -141,8 +176,10 @@ internal class RayaDocumentPickerHostState {
     private fun isAuthorized(): Boolean = authorized && authorizationProbe()
     fun canProcess(request: RayaDocumentRequest): Boolean = isAuthorized() && request.origin == currentOrigin()
     fun launch(owner: String, kind: RayaDocumentKind, name: String? = null,
-        mimeTypes: Array<String>? = null, fingerprint: String? = null): Boolean =
-        launchInternal(owner, kind, name, mimeTypes, fingerprint, draftPayload = null)
+        mimeTypes: Array<String>? = null, fingerprint: String? = null, maxItems: Int = 0,
+        initialUri: Uri? = null, treeFlags: Int = 0, localOnly: Boolean = false): Boolean =
+        launchInternal(owner, kind, RayaDocumentLaunchParams(name, mimeTypes, maxItems, initialUri, treeFlags, localOnly),
+            fingerprint, draftPayload = null)
 
     /**
      * Launch with an opaque payload the consumer needs when the result
@@ -153,18 +190,22 @@ internal class RayaDocumentPickerHostState {
      * no origin) leaves any existing draft untouched.
      */
     fun launchWithDraft(owner: String, kind: RayaDocumentKind, name: String? = null,
-        mimeTypes: Array<String>? = null, fingerprint: String? = null, draftPayload: Any): Boolean =
-        launchInternal(owner, kind, name, mimeTypes, fingerprint, draftPayload)
+        mimeTypes: Array<String>? = null, fingerprint: String? = null, maxItems: Int = 0,
+        initialUri: Uri? = null, treeFlags: Int = 0, localOnly: Boolean = false,
+        draftPayload: Any): Boolean =
+        launchInternal(owner, kind, RayaDocumentLaunchParams(name, mimeTypes, maxItems, initialUri, treeFlags, localOnly),
+            fingerprint, draftPayload)
 
-    private fun launchInternal(owner: String, kind: RayaDocumentKind, name: String?,
-        mimeTypes: Array<String>?, fingerprint: String?, draftPayload: Any?): Boolean {
-        val next = queue.begin(owner, currentOrigin(), kind, fingerprint, isAuthorized())
+    private fun launchInternal(owner: String, kind: RayaDocumentKind, params: RayaDocumentLaunchParams,
+        fingerprint: String?, draftPayload: Any?): Boolean {
+        if (kind == RayaDocumentKind.VisualMultiple && params.maxItems < 2) return false
+        val next = queue.begin(owner, currentOrigin(), kind, fingerprint, isAuthorized(), params.maxItems)
         val request = next.pending ?: return false
         if (next === queue) return false
         val launch = launchTransport ?: return false
         queue = next
         if (draftPayload != null) draft.put(owner, request.token, draftPayload)
-        return try { launch(request, name, mimeTypes); true }
+        return try { launch(request, params); true }
         catch (_: Exception) {
             draft.clearForToken(request.token)
             queue = queue.cancel(token = request.token, report = false).copy(transport = null)
@@ -185,15 +226,36 @@ internal class RayaDocumentPickerHostState {
         if (kind == RayaDocumentKind.VisualImage || kind == RayaDocumentKind.VisualVideo)
             complete(kind, uri)
     }
-    fun complete(kind: RayaDocumentKind, uri: Uri?) {
+    fun complete(kind: RayaDocumentKind, uri: Uri?) =
+        completeValue(kind, RayaDocumentValue.Single(uri?.takeIf { it.scheme == "content" }))
+
+    fun completeMultiple(uris: List<Uri>) {
+        val request = queue.transport ?: return
+        if (request.kind != RayaDocumentKind.VisualMultiple) return
+        val capped = uris.filter { it.scheme == "content" }
+            .let { if (request.maxItems > 0) it.take(request.maxItems) else it }
+        completeValue(request.kind, RayaDocumentValue.Multiple(capped))
+    }
+
+    /** StartActivity transports (LocalImage/Tree): the pending transport kind
+     * decides, and resultCode/flags reach the consumer for its own grant
+     * checks. Non-content URIs never cross. */
+    fun completeActivity(resultCode: Int, uri: Uri?, flags: Int) {
+        val kind = queue.transport?.kind ?: return
+        if (kind != RayaDocumentKind.LocalImage && kind != RayaDocumentKind.Tree) return
+        completeValue(kind, RayaDocumentValue.Activity(
+            resultCode, uri?.takeIf { it.scheme == "content" }, flags))
+    }
+
+    private fun completeValue(kind: RayaDocumentKind, value: RayaDocumentValue) {
         val pendingToken = queue.pending?.token
-        queue = queue.complete(kind, uri?.takeIf { it.scheme == "content" }, currentOrigin())
+        queue = queue.complete(kind, value, currentOrigin())
         // A completion that interrupts instead of returning (origin moved,
         // request cancelled meanwhile) must not leave its draft behind.
         if (pendingToken != null && queue.pending == null) draft.clearForToken(pendingToken)
     }
-    fun result(owner: String): RayaDocumentReturned<Uri>? = queue.result(owner, currentOrigin(), isAuthorized())
-    fun consume(owner: String, token: Long): RayaDocumentReturned<Uri>? {
+    fun result(owner: String): RayaDocumentReturned<RayaDocumentValue>? = queue.result(owner, currentOrigin(), isAuthorized())
+    fun consume(owner: String, token: Long): RayaDocumentReturned<RayaDocumentValue>? {
         val (next, value) = queue.consume(owner, token, currentOrigin(), isAuthorized())
         queue = next
         return value
@@ -210,6 +272,25 @@ internal class RayaDocumentPickerHostState {
 }
 
 internal val LocalRayaDocumentPicker = staticCompositionLocalOf<RayaDocumentPickerHostState?> { null }
+
+/** PickMultipleVisualMedia with the limit chosen per request: the platform
+ * contract bakes maxItems into registration, so delegate intent creation and
+ * result parsing to a per-launch instance to keep each consumer's exact cap
+ * (and the photo-picker fallback intent) without registering per consumer. */
+internal class RayaPickMultipleVisualMedia : ActivityResultContract<Int, List<Uri>>() {
+    override fun createIntent(context: Context, input: Int): Intent =
+        ActivityResultContracts.PickMultipleVisualMedia(input).createIntent(
+            context, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    override fun parseResult(resultCode: Int, intent: Intent?): List<Uri> {
+        // Same shape as the platform contract: clipData wins, single data
+        // otherwise, cancelled/empty yields no items. The broker caps to the
+        // request's maxItems, so parsing must not cap here.
+        if (resultCode != Activity.RESULT_OK || intent == null) return emptyList()
+        val clip = intent.clipData
+        if (clip != null) return List(clip.itemCount) { clip.getItemAt(it).uri }.filterNotNull()
+        return listOfNotNull(intent.data)
+    }
+}
 
 @Composable
 internal fun rememberRayaDocumentPickerHost(
@@ -238,18 +319,42 @@ internal fun rememberRayaDocumentPickerHost(
     val audio = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
         host.complete(RayaDocumentKind.AudioContent, it)
     }
+    val octet = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) {
+        host.complete(RayaDocumentKind.Octet, it)
+    }
+    val visualMultiple = rememberLauncherForActivityResult(RayaPickMultipleVisualMedia()) {
+        host.completeMultiple(it)
+    }
+    val activity = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        host.completeActivity(it.resultCode, it.data?.data, it.data?.flags ?: 0)
+    }
     SideEffect {
         host.contextChanged(currentOrigin, currentlyAuthorized, origin, authorized)
-        host.launchTransport = { request, name, mimeTypes ->
+        host.launchTransport = { request, params ->
             when (request.kind) {
-                RayaDocumentKind.Open -> open.launch(checkNotNull(mimeTypes))
-                RayaDocumentKind.Json -> json.launch(checkNotNull(name))
-                RayaDocumentKind.Zip -> zip.launch(checkNotNull(name))
+                RayaDocumentKind.Open -> open.launch(checkNotNull(params.mimeTypes))
+                RayaDocumentKind.Json -> json.launch(checkNotNull(params.name))
+                RayaDocumentKind.Zip -> zip.launch(checkNotNull(params.name))
+                RayaDocumentKind.Octet -> octet.launch(checkNotNull(params.name))
                 RayaDocumentKind.VisualImage -> visual.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 RayaDocumentKind.VisualVideo -> visual.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                RayaDocumentKind.AudioContent -> audio.launch(checkNotNull(mimeTypes).first())
+                RayaDocumentKind.VisualMultiple -> visualMultiple.launch(params.maxItems)
+                RayaDocumentKind.AudioContent -> audio.launch(checkNotNull(params.mimeTypes).first())
+                // Local-only document pick: same intent the collage pattern
+                // import built below the gate, now broker-built above it.
+                RayaDocumentKind.LocalImage -> activity.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "image/*"
+                    putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                })
+                RayaDocumentKind.Tree -> activity.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                    if (params.localOnly) putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                    params.initialUri?.let { putExtra(DocumentsContract.EXTRA_INITIAL_URI, it) }
+                    addFlags(params.treeFlags)
+                })
             }
         }
     }
@@ -274,7 +379,7 @@ internal fun rememberRayaDocumentPickerHost(
 @Composable
 internal fun RayaPickerResultEffect(
     owner: String,
-    onResult: (RayaDocumentReturned<Uri>) -> Unit,
+    onResult: (RayaDocumentReturned<RayaDocumentValue>) -> Unit,
 ) {
     val host = LocalRayaDocumentPicker.current ?: return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -291,7 +396,7 @@ internal fun RayaPickerResultEffect(
  * before the result is consumed and the resumed frame/auth has settled. */
 internal suspend fun consumeRayaDocument(
     host: RayaDocumentPickerHostState, owner: String, token: Long, lifecycle: Lifecycle,
-): RayaDocumentReturned<Uri>? {
+): RayaDocumentReturned<RayaDocumentValue>? {
     val ready = withTimeoutOrNull(15_000L) {
         lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
         withFrameNanos { }

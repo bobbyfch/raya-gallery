@@ -2,6 +2,7 @@ package com.limaraya.raya.feature.tools
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import com.limaraya.raya.ui.components.RayaDocumentKind
 import com.limaraya.raya.ui.components.RayaPickerResultEffect
+import com.limaraya.raya.ui.components.uri
 
 import android.net.Uri
 
@@ -117,7 +118,7 @@ fun CompressPhotoDialog(
         }
     }
     val pickerHost = LocalRayaDocumentPicker.current
-    RayaPickerResultEffect("compress-photo") { acceptPhoto(it.value) }
+    RayaPickerResultEffect("compress-photo") { acceptPhoto(it.uri) }
     fun chooseSystemPhoto() {
         val launched = pickerHost?.launch(
             "compress-photo", RayaDocumentKind.VisualImage,

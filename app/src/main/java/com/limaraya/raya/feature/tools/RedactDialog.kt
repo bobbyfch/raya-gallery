@@ -4,9 +4,10 @@ import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.RayaDocumentKind
+import com.limaraya.raya.ui.components.RayaPickerResultEffect
+import com.limaraya.raya.ui.components.uris
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -171,15 +172,27 @@ internal fun RedactDialog(
         picks = retained
         if (activeKey?.let { it in keys } != true) switchTo(retained.firstOrNull()?.key)
     }
-    val externalPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(REDACT_MAX_PHOTOS)) { uris ->
+    val pickerHost = LocalRayaDocumentPicker.current
+    // Picker result survives an immediate lock above the gate; picks/edits
+    // themselves are still plain remember (full draft is a later wave), so a
+    // returned pick is merged into whatever picks exist on recompose and an
+    // expired/orphaned result surfaces as the broker interruption notice.
+    RayaPickerResultEffect("redact") { returned ->
+        val uris = returned.uris
         if (uris.isNotEmpty()) {
             replacePicks(picks + uris.map { RedactPick(it.toString(), it, null) })
             showingPicker = false
         }
     }
     fun pickExternal() {
-        runCatching { externalPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-            .onFailure { message = t("Couldn't open the photo picker.", "Pemilih foto gagal dibuka.") }
+        val launched = pickerHost?.launch(
+            "redact", RayaDocumentKind.VisualMultiple, maxItems = REDACT_MAX_PHOTOS,
+        ) == true
+        if (!launched) message = t("Couldn't open the photo picker.", "Pemilih foto gagal dibuka.")
+    }
+    fun dismiss() {
+        pickerHost?.cancelOwner("redact")
+        onDismiss()
     }
     fun choosePhoto() {
         if (available.isNotEmpty()) showingPicker = true else pickExternal()
@@ -187,7 +200,7 @@ internal fun RedactDialog(
     fun requestClose() {
         if (running) return
         if (picks.any { (edits[it.key]?.regions?.isNotEmpty() == true) && it.key !in saved }) confirmClose = true
-        else onDismiss()
+        else dismiss()
     }
     suspend fun permitted(pick: RedactPick): Boolean {
         if (pick.item != null) return pickerSourcesCurrent(context.applicationContext, listOf(pick.item))
@@ -201,7 +214,7 @@ internal fun RedactDialog(
     LaunchedEffect(available, reviewing, picks.map { it.key }) {
         if (reviewing) {
             stop.set(true)
-            onDismiss()
+            dismiss()
         } else {
             val valid = picks.filter { it.item == null || it.key in available }
             if (valid.size != picks.size) {
@@ -521,7 +534,7 @@ internal fun RedactDialog(
         onDismissRequest = { confirmClose = false },
         title = { Text(t("Discard edits?", "Buang edit?")) },
         text = { Text(t("Unsaved edits will be lost. Originals are unchanged.", "Edit yang belum disimpan akan hilang. Foto asli tetap utuh.")) },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(t("Discard", "Buang")) } },
+        confirmButton = { TextButton(onClick = ::dismiss) { Text(t("Discard", "Buang")) } },
         dismissButton = { TextButton(onClick = { confirmClose = false }) { Text(t("Continue editing", "Lanjut edit")) } },
     )
 }

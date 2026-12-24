@@ -2,7 +2,6 @@ package com.limaraya.raya.feature.memories
 
 import android.app.Activity
 import android.content.ContentValues
-import android.content.Intent
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -10,8 +9,10 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
 import android.provider.MediaStore
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.RayaDocumentKind
+import com.limaraya.raya.ui.components.RayaPickerResultEffect
+import com.limaraya.raya.ui.components.activity
 import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
@@ -234,9 +235,13 @@ fun CollageScreen(
     var exportJob by remember { mutableStateOf<Job?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var receipt by remember { mutableStateOf<CollageReceipt?>(null) }
-    val choosePattern = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val uri = result.data?.data
-        if (result.resultCode == Activity.RESULT_OK && !saving && uri?.scheme == "content") {
+    val patternPickerHost = LocalRayaDocumentPicker.current
+    // Local-only pattern pick via the broker (LocalImage keeps
+    // EXTRA_LOCAL_ONLY); saving/content-scheme checks stay here.
+    RayaPickerResultEffect("collage-pattern") { returned ->
+        val result = returned.activity
+        val uri = result?.uri
+        if (result?.resultCode == Activity.RESULT_OK && !saving && uri?.scheme == "content") {
             customUri = uri
             importAttempt++
             pattern = null
@@ -502,16 +507,9 @@ fun CollageScreen(
                                     onScale = { patternScale = it; status = null },
                                     onRepeat = { repeat = it; status = null },
                                     onImport = {
-                                        try {
-                                            choosePattern.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                                                addCategory(Intent.CATEGORY_OPENABLE)
-                                                type = "image/*"
-                                                putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            })
-                                        } catch (_: android.content.ActivityNotFoundException) {
+                                        if (patternPickerHost?.launch("collage-pattern",
+                                                RayaDocumentKind.LocalImage) != true)
                                             status = t("No local photo picker is available.", "Pemilih foto lokal tidak tersedia.")
-                                        }
                                     },
                                     onRemoveImport = { customUri = null; status = null },
                                 )

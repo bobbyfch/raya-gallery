@@ -1,8 +1,10 @@
 package com.limaraya.raya.feature.editor
 
 import android.content.Context
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.RayaDocumentKind
+import com.limaraya.raya.ui.components.RayaPickerResultEffect
+import com.limaraya.raya.ui.components.uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -65,15 +67,16 @@ internal fun EditorRecipeDialog(current: EditAdjustments, onApply: (EditAdjustme
     var problem by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
-    var waitingImport by rememberSaveable { mutableStateOf(false) }
-    var pendingExport by rememberSaveable { mutableStateOf<String?>(null) }
     var importedJson by rememberSaveable { mutableStateOf<String?>(null) }
     val imported = remember(importedJson) {
         importedJson?.toByteArray(Charsets.UTF_8)?.let(::decodePortableEditorRecipe)
             ?.let { it as? RecipeImportResult.Accepted }?.recipe
     }
     val recipes = loaded ?: initial
-    val busy = saving || waitingImport || pendingExport != null
+    val documentHost = LocalRayaDocumentPicker.current
+    // Pending picker work lives in the broker above the lock gate; busy
+    // follows it so expiry/interruption can never leave the sheet stuck.
+    val busy = saving || documentHost?.hasPendingOrReturned("editor-recipe") == true
     val listState = rememberLazyListState()
     LaunchedEffect(problem, notice) {
         // Report the result where the user can see it even from a long recipe list.
@@ -109,67 +112,77 @@ internal fun EditorRecipeDialog(current: EditAdjustments, onApply: (EditAdjustme
         }
     }
 
-    val exportRecipe = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        val payload = pendingExport
-        pendingExport = null
-        if (uri != null && payload != null) {
-            saving = true
-            problem = null
-            notice = null
-            scope.launch {
-                try {
-                    withContext(Dispatchers.IO) {
-                        context.contentResolver.openOutputStream(uri, "wt")?.buffered()?.use {
-                            it.write(payload.toByteArray(Charsets.UTF_8))
-                        } ?: error("Cannot open recipe")
-                    }
-                    notice = t("Recipe exported. You can share the file from Files.", "Resep diekspor. Bagikan file melalui aplikasi File.")
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    problem = t("Couldn’t export the recipe. Try another folder.", "Resep gagal diekspor. Coba folder lain.")
-                } finally {
-                    saving = false
-                }
-            }
-        }
-    }
-
-    val importRecipe = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        waitingImport = false
-        if (uri != null) {
-            saving = true
-            problem = null
-            notice = null
-            scope.launch {
-                try {
-                    val result = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.buffered()?.use(::readPortableEditorRecipe)
-                            ?: error("Cannot open recipe")
-                    }
-                    when (result) {
-                        is RecipeImportResult.Accepted -> {
-                            // Keep the accepted color-only recipe through rotation until explicitly saved or applied.
-                            val payload = encodePortableEditorRecipe(result.recipe)
-                                ?: error("Cannot preserve recipe")
-                            importedJson = payload.toString(Charsets.UTF_8)
-                            editing = false
-                            label = result.recipe.name
-                        }
-                        is RecipeImportResult.Rejected -> problem = when (result.reason) {
-                            RecipeImportFailure.Invalid -> t("This is not a valid Raya recipe.", "Ini bukan file resep Raya yang valid.")
-                            RecipeImportFailure.TooLarge -> t("Recipe file is too large.", "File resep terlalu besar.")
-                            RecipeImportFailure.UnavailableLook -> t("This recipe uses a look that is not portable on this device.", "Resep memakai look yang tidak tersedia di perangkat ini.")
+    // Export payload rides the broker draft slot (owner + token) above the
+    // lock gate; import/export results are consumed only under auth.
+    RayaPickerResultEffect("editor-recipe") { returned ->
+        val host = documentHost ?: return@RayaPickerResultEffect
+        when (returned.request.kind) {
+            RayaDocumentKind.Json -> {
+                val payload = host.takeDraft<String>("editor-recipe", returned.request.token)
+                val uri = returned.uri
+                if (uri != null && payload == null) {
+                    problem = t("Recipe data is no longer available, so nothing was written. The chosen file may be empty; export again.",
+                        "Data resep sudah tidak tersedia, jadi tidak ada yang ditulis. Berkas pilihan mungkin kosong; ekspor kembali.")
+                } else if (uri != null && payload != null) {
+                    saving = true
+                    problem = null
+                    notice = null
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                context.contentResolver.openOutputStream(uri, "wt")?.buffered()?.use {
+                                    it.write(payload.toByteArray(Charsets.UTF_8))
+                                } ?: error("Cannot open recipe")
+                            }
+                            notice = t("Recipe exported. You can share the file from Files.", "Resep diekspor. Bagikan file melalui aplikasi File.")
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            problem = t("Couldn’t export the recipe. Try another folder.", "Resep gagal diekspor. Coba folder lain.")
+                        } finally {
+                            saving = false
                         }
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    problem = t("Couldn’t read the recipe file.", "File resep gagal dibaca.")
-                } finally {
-                    saving = false
                 }
             }
+            RayaDocumentKind.Open -> {
+                val uri = returned.uri
+                if (uri != null) {
+                    saving = true
+                    problem = null
+                    notice = null
+                    scope.launch {
+                        try {
+                            val result = withContext(Dispatchers.IO) {
+                                context.contentResolver.openInputStream(uri)?.buffered()?.use(::readPortableEditorRecipe)
+                                    ?: error("Cannot open recipe")
+                            }
+                            when (result) {
+                                is RecipeImportResult.Accepted -> {
+                                    // Keep the accepted color-only recipe through rotation until explicitly saved or applied.
+                                    val payload = encodePortableEditorRecipe(result.recipe)
+                                        ?: error("Cannot preserve recipe")
+                                    importedJson = payload.toString(Charsets.UTF_8)
+                                    editing = false
+                                    label = result.recipe.name
+                                }
+                                is RecipeImportResult.Rejected -> problem = when (result.reason) {
+                                    RecipeImportFailure.Invalid -> t("This is not a valid Raya recipe.", "Ini bukan file resep Raya yang valid.")
+                                    RecipeImportFailure.TooLarge -> t("Recipe file is too large.", "File resep terlalu besar.")
+                                    RecipeImportFailure.UnavailableLook -> t("This recipe uses a look that is not portable on this device.", "Resep memakai look yang tidak tersedia di perangkat ini.")
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            problem = t("Couldn’t read the recipe file.", "File resep gagal dibaca.")
+                        } finally {
+                            saving = false
+                        }
+                    }
+                }
+            }
+            else -> Unit
         }
     }
 
@@ -181,14 +194,13 @@ internal fun EditorRecipeDialog(current: EditAdjustments, onApply: (EditAdjustme
                 "Gaya ini memakai LUT impor. Pilih gaya bawaan atau tanpa LUT untuk menyimpan resep.")
             return
         }
-        pendingExport = payload.toString(Charsets.UTF_8)
         problem = null
-        try {
-            exportRecipe.launch(portableRecipeFileName(recipe.name))
-        } catch (_: Exception) {
-            pendingExport = null
-            problem = t("The file picker is unavailable.", "Pemilih file tidak tersedia.")
-        }
+        val launched = documentHost?.launchWithDraft(
+            "editor-recipe", RayaDocumentKind.Json,
+            name = portableRecipeFileName(recipe.name),
+            draftPayload = payload.toString(Charsets.UTF_8),
+        ) == true
+        if (!launched) problem = t("The file picker is unavailable.", "Pemilih file tidak tersedia.")
     }
 
     ModalBottomSheet(
@@ -227,14 +239,11 @@ internal fun EditorRecipeDialog(current: EditAdjustments, onApply: (EditAdjustme
                         OutlinedButton(onClick = {
                             clearForm()
                             notice = null
-                            waitingImport = true
-                            try {
-                                // Some Android document providers may use an unspecified type for JSON files.
-                                importRecipe.launch(arrayOf("*/*"))
-                            } catch (_: Exception) {
-                                waitingImport = false
-                                problem = t("The file picker is unavailable.", "Pemilih file tidak tersedia.")
-                            }
+                            // Some Android document providers may use an unspecified type for JSON files.
+                            val launched = documentHost?.launch(
+                                "editor-recipe", RayaDocumentKind.Open, mimeTypes = arrayOf("*/*"),
+                            ) == true
+                            if (!launched) problem = t("The file picker is unavailable.", "Pemilih file tidak tersedia.")
                         }, modifier = Modifier.weight(1f), enabled = !busy) { Text(t("Import file", "Impor file")) }
                     }
                     if (recipes.size >= EDITOR_RECIPE_LIMIT) {

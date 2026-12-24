@@ -2,6 +2,7 @@ package com.limaraya.raya.feature.settings
 
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.uri
 import com.limaraya.raya.ui.components.RayaDocumentKind
 import com.limaraya.raya.ui.components.consumeRayaDocument
 import com.limaraya.raya.data.galleryToolRevision
@@ -329,7 +330,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         val host = documentHost ?: return@LaunchedEffect
         val token = returnedDocument?.request?.token ?: return@LaunchedEffect
         val result = consumeRayaDocument(host, documentOwner, token, documentLifecycle) ?: return@LaunchedEffect
-        val uri = result.value ?: return@LaunchedEffect
+        val uri = result.uri ?: return@LaunchedEffect
         handlingDocument = true
         scope.launch {
             try {

@@ -1,12 +1,13 @@
 package com.limaraya.raya.feature.albums
 
 import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.RayaDocumentKind
+import com.limaraya.raya.ui.components.RayaPickerResultEffect
+import com.limaraya.raya.ui.components.activity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -81,20 +82,27 @@ internal fun CreateDeviceAlbumSheet(
             error = notWritableMessage()
         }
     }
-    val pickParent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
-        val data = result.data ?: return@rememberLauncherForActivityResult
-        val uri = data.data
-        if (uri == null || data.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION == 0) {
+    val treePickerHost = LocalRayaDocumentPicker.current
+    // Tree pick via the broker: initial URI, local-only and grant flags are
+    // launch parameters, result flags come back for the write-grant check.
+    RayaPickerResultEffect("device-album-parent") { returned ->
+        val result = returned.activity ?: return@RayaPickerResultEffect
+        if (result.resultCode != Activity.RESULT_OK) return@RayaPickerResultEffect
+        val uri = result.uri
+        if (uri == null || result.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION == 0) {
             parent = null
             selectedTree = null
             error = notWritableMessage()
-            return@rememberLauncherForActivityResult
+            return@RayaPickerResultEffect
         }
         error = null
         parent = null
         selectedTree = uri
         parentRevision++
+    }
+    fun dismiss() {
+        treePickerHost?.cancelOwner("device-album-parent")
+        onDismiss()
     }
     val cleanName = validDeviceAlbumName(name)
 
@@ -102,7 +110,7 @@ internal fun CreateDeviceAlbumSheet(
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden || !creationActive },
     )
-    ModalBottomSheet(onDismissRequest = { if (!creationActive) onDismiss() }, sheetState = sheetState) {
+    ModalBottomSheet(onDismissRequest = { if (!creationActive) dismiss() }, sheetState = sheetState) {
         Column(
             Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
@@ -116,7 +124,7 @@ internal fun CreateDeviceAlbumSheet(
             val done = notice
             if (done != null) {
                 Text(done, style = MaterialTheme.typography.bodyMedium)
-                Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = ::dismiss, modifier = Modifier.fillMaxWidth()) {
                     Text(t("Done", "Selesai"))
                 }
             } else {
@@ -150,21 +158,16 @@ internal fun CreateDeviceAlbumSheet(
                     enabled = !creationActive,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        try {
-                            val initial = parent?.let {
-                                DocumentsContract.buildDocumentUriUsingTree(it.tree, it.documentId)
-                            } ?: DocumentsContract.buildDocumentUri(DEVICE_ALBUM_AUTHORITY, "primary:Pictures")
-                            pickParent.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-                                putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-                                putExtra(DocumentsContract.EXTRA_INITIAL_URI, initial)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                                    or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
-                            })
-                        } catch (_: ActivityNotFoundException) {
-                            error = t("The system folder picker is unavailable.", "Pemilih folder sistem tidak tersedia.")
-                        } catch (_: SecurityException) {
-                            error = t("The system folder picker could not open.", "Pemilih folder sistem gagal dibuka.")
-                        }
+                        val initial = parent?.let {
+                            DocumentsContract.buildDocumentUriUsingTree(it.tree, it.documentId)
+                        } ?: DocumentsContract.buildDocumentUri(DEVICE_ALBUM_AUTHORITY, "primary:Pictures")
+                        val launched = treePickerHost?.launch(
+                            "device-album-parent", RayaDocumentKind.Tree,
+                            initialUri = initial, localOnly = true,
+                            treeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,
+                        ) == true
+                        if (!launched) error = t("The system folder picker is unavailable.", "Pemilih folder sistem tidak tersedia.")
                     },
                 ) {
                     Text(if (parent == null) t("Choose folder", "Pilih folder") else t("Change folder", "Ganti folder"))

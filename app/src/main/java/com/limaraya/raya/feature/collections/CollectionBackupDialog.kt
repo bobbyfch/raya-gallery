@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.uri
+import com.limaraya.raya.ui.components.RayaDocumentValue
 import com.limaraya.raya.ui.components.RayaDocumentKind
 import com.limaraya.raya.ui.components.RayaDocumentReturned
 import com.limaraya.raya.ui.components.consumeRayaDocument
@@ -115,11 +117,11 @@ internal fun CollectionBackupDialog(
             host.cancelOwner(documentOwner)
         onDismiss()
     }
-    fun receiveExport(document: RayaDocumentReturned<Uri>) {
+    fun receiveExport(document: RayaDocumentReturned<RayaDocumentValue>) {
         val host = documentHost ?: return
         // Taking first also clears the draft when the picker was cancelled.
         val pending = host.takeDraft<PendingCollectionExport>(documentOwner, document.request.token)
-        val uri = document.value ?: return
+        val uri = document.uri ?: return
         if (pending == null) {
             status = t("Backup data is no longer available, so nothing was written. The chosen file may be empty; export again.",
                 "Data cadangan sudah tidak tersedia, jadi tidak ada yang ditulis. Berkas pilihan mungkin kosong; ekspor kembali.")
@@ -157,9 +159,9 @@ internal fun CollectionBackupDialog(
             }
         }
     }
-    fun receiveRestore(document: RayaDocumentReturned<Uri>) {
+    fun receiveRestore(document: RayaDocumentReturned<RayaDocumentValue>) {
         val host = documentHost ?: return
-        val uri = document.value
+        val uri = document.uri
         if (uri != null && (!host.canProcess(document.request) || !currentScope())) {
             status = t("Library access changed. Verify the backup again.", "Akses galeri berubah. Verifikasi cadangan kembali.")
             return

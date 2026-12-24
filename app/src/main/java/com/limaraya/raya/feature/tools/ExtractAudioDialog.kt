@@ -1,5 +1,6 @@
 package com.limaraya.raya.feature.tools
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.uri
 import com.limaraya.raya.ui.components.RayaDocumentKind
 import com.limaraya.raya.ui.components.RayaPickerResultEffect
 
@@ -126,7 +127,7 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit, items: List<GalleryMediaI
         }
     }
     val pickerHost = LocalRayaDocumentPicker.current
-    RayaPickerResultEffect("extract-audio") { acceptVideo(it.value) }
+    RayaPickerResultEffect("extract-audio") { acceptVideo(it.uri) }
     fun chooseSystemVideo() {
         previewRequested = false
         val launched = pickerHost?.launch(

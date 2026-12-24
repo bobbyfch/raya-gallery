@@ -23,6 +23,10 @@ import com.limaraya.raya.data.*
 import com.limaraya.raya.ui.components.LocalMediaScopeReview
 import com.limaraya.raya.ui.components.RayaAlertDialog
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.RayaDocumentKind
+import com.limaraya.raya.ui.components.RayaPickerResultEffect
+import com.limaraya.raya.ui.components.activity
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -52,7 +56,6 @@ internal fun AlbumRemovalDialog(
     var creating by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var deletingFolder by remember { mutableStateOf(false) }
-    var selectingTree by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
     var result by remember { mutableStateOf<String?>(null) }
     var offerCleanup by remember { mutableStateOf(false) }
@@ -87,15 +90,18 @@ internal fun AlbumRemovalDialog(
         step = AlbumRemovalStep.Result
     }
 
-    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { response ->
-        selectingTree = false
-        if (response.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
-        val payload = response.data
+    val treePickerHost = LocalRayaDocumentPicker.current
+    // Selecting state follows the broker so expiry/interruption cannot leave
+    // the folder pick stuck; consent requester above stays below the gate.
+    val selectingTree = treePickerHost?.hasPendingOrReturned("album-removal-tree") == true
+    RayaPickerResultEffect("album-removal-tree") { returned ->
+        val response = returned.activity ?: return@RayaPickerResultEffect
+        if (response.resultCode != Activity.RESULT_OK) return@RayaPickerResultEffect
         val grant = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        val tree = payload?.data
-        if (tree == null || (payload?.flags ?: 0) and grant != grant || !albumFullMediaAccess(context) || latestReview) {
+        val tree = response.uri
+        if (tree == null || response.flags and grant != grant || !albumFullMediaAccess(context) || latestReview) {
             finish(t("Folder access was not granted. Nothing removed.", "Izin folder tidak diberikan. Tidak ada yang dihapus."))
-            return@rememberLauncherForActivityResult
+            return@RayaPickerResultEffect
         }
         busy = true
         deletingFolder = true
@@ -122,15 +128,11 @@ internal fun AlbumRemovalDialog(
     }
     fun chooseExactFolder() {
         if (!full || busy || selectingTree) return
-        selectingTree = true
-        runCatching {
-            folderPicker.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            ))
-        }.onFailure {
-            selectingTree = false
-            finish(t("Couldn't open the system folder picker.", "Pemilih folder Android gagal dibuka."))
-        }
+        val launched = treePickerHost?.launch(
+            "album-removal-tree", RayaDocumentKind.Tree,
+            treeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+        ) == true
+        if (!launched) finish(t("Couldn't open the system folder picker.", "Pemilih folder Android gagal dibuka."))
     }
 
     fun move() {

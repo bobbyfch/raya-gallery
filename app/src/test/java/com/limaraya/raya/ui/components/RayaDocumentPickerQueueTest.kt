@@ -90,7 +90,7 @@ class RayaDocumentPickerQueueTest {
         var unlocked = true
         var origin: String? = "You"
         host.contextChanged(origin, true, { origin }, { unlocked })
-        host.launchTransport = { _, _, _ -> }
+        host.launchTransport = { _, _ -> }
         assertTrue(host.launchWithDraft("collection-backup", RayaDocumentKind.Json,
             name = "Raya-collections.json", draftPayload = "bytes"))
         val token = host.pendingToken!!
@@ -141,5 +141,79 @@ class RayaDocumentPickerQueueTest {
         assertNull(returned.result("compress-video", "Home", true))
         val audio = idle.begin("voice-story", "Viewer", RayaDocumentKind.AudioContent, null, true)
         assertNull(audio.complete(RayaDocumentKind.VisualVideo, "content://v", "Viewer").returned)
+    }
+
+    @Test fun multipleOctetAndActivityTransportsShareOnePendingSlot() {
+        val pending = idle.begin("batch-tone", "Home", RayaDocumentKind.VisualMultiple, null, true, maxItems = 24)
+        assertEquals(24, pending.pending!!.maxItems)
+        // One pending op globally: a tree pick cannot replace a multi-pick.
+        assertSame(pending, pending.begin("device-album-parent", "Albums", RayaDocumentKind.Tree, null, true))
+        // Wrong-transport callbacks never satisfy the pending request.
+        assertSame(pending, pending.complete(RayaDocumentKind.Tree, "content://tree", "Home"))
+        assertSame(pending, pending.complete(RayaDocumentKind.Octet, "content://lut", "Home"))
+        val returned = pending.complete(RayaDocumentKind.VisualMultiple, "content://a", "Home")
+        assertEquals("content://a", returned.result("batch-tone", "Home", true)?.value)
+        assertNull(returned.result("redact", "Home", true))
+        val tree = idle.begin("album-removal-tree", "Albums", RayaDocumentKind.Tree, null, true)
+        assertNull(tree.complete(RayaDocumentKind.LocalImage, "content://img", "Albums").returned)
+        assertNotNull(tree.complete(RayaDocumentKind.Tree, "content://tree", "Albums").returned)
+    }
+
+    @Test fun hostMultipleAndTreeResultsCarryCapFlagsAndResultCode() {
+        val host = RayaDocumentPickerHostState()
+        var unlocked = true
+        var origin: String? = "Albums"
+        host.contextChanged(origin, true, { origin }, { unlocked })
+        var launchedParams: RayaDocumentLaunchParams? = null
+        host.launchTransport = { _, params -> launchedParams = params }
+        // Multi-pick below the platform minimum is refused before transport.
+        assertFalse(host.launch("redact", RayaDocumentKind.VisualMultiple, maxItems = 1))
+        assertTrue(host.launch("redact", RayaDocumentKind.VisualMultiple, maxItems = 6))
+        assertEquals(6, launchedParams!!.maxItems)
+        // Busy across transports while the multi-pick is in flight.
+        assertFalse(host.launch("device-album-parent", RayaDocumentKind.Tree, treeFlags = 3, localOnly = true))
+        host.completeMultiple(emptyList())
+        val multiToken = host.pendingToken!!
+        unlocked = false
+        assertNull(host.consume("redact", multiToken))
+        unlocked = true
+        assertEquals(emptyList<Any>(), host.consume("redact", multiToken)?.uris)
+
+        assertTrue(host.launch("device-album-parent", RayaDocumentKind.Tree,
+            treeFlags = 3, localOnly = true))
+        assertEquals(3, launchedParams!!.treeFlags)
+        assertTrue(launchedParams!!.localOnly)
+        val treeToken = host.pendingToken!!
+        host.completeActivity(-1, null, 2)
+        val activity = host.consume("device-album-parent", treeToken)?.activity
+        assertEquals(-1, activity?.resultCode)
+        assertEquals(2, activity?.flags)
+        assertNull(activity?.uri)
+
+        // Cancelled tree request: late activity callback interrupts, frees
+        // transport, and never delivers to a replacement owner.
+        assertTrue(host.launch("album-removal-tree", RayaDocumentKind.Tree, treeFlags = 3))
+        host.cancelOwner("album-removal-tree")
+        assertFalse(host.launch("collage-pattern", RayaDocumentKind.LocalImage))
+        host.completeActivity(-1, null, 3)
+        assertTrue(host.interrupted)
+        assertNull(host.result("album-removal-tree"))
+        assertTrue(host.launch("collage-pattern", RayaDocumentKind.LocalImage))
+        host.completeActivity(0, null, 0)
+        assertEquals(0, host.consume("collage-pattern", host.pendingToken!!)?.activity?.resultCode)
+    }
+
+    @Test fun hostOctetExportDraftBindsToToken() {
+        val host = RayaDocumentPickerHostState()
+        var origin: String? = "Editor"
+        host.contextChanged(origin, true, { origin }, { true })
+        host.launchTransport = { _, _ -> }
+        assertTrue(host.launchWithDraft("editor-lut", RayaDocumentKind.Octet,
+            name = "Raya-Color.cube", draftPayload = "snapshot"))
+        val token = host.pendingToken!!
+        host.complete(RayaDocumentKind.Octet, null)
+        val returned = host.consume("editor-lut", token)
+        assertNull(returned?.uri)
+        assertEquals("snapshot", host.takeDraft<String>("editor-lut", token))
     }
 }

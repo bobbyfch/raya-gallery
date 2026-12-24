@@ -1,9 +1,10 @@
 package com.limaraya.raya.feature.tools
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.RayaDocumentKind
+import com.limaraya.raya.ui.components.RayaPickerResultEffect
+import com.limaraya.raya.ui.components.uris
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
@@ -62,13 +63,19 @@ internal fun BatchToneDialog(
             pickerFailed = false
         }
     }
-    val picker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(TONE_BATCH_LIMIT),
-    ) { result -> acceptPhotos(result) }
+    val pickerHost = LocalRayaDocumentPicker.current
+    RayaPickerResultEffect("batch-tone") { acceptPhotos(it.uris) }
     fun chooseSystemPhotos() {
-        runCatching {
-            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        }.onFailure { pickerFailed = true }
+        val launched = pickerHost?.launch(
+            "batch-tone", RayaDocumentKind.VisualMultiple, maxItems = TONE_BATCH_LIMIT,
+        ) == true
+        if (!launched) pickerFailed = true
+    }
+    // Explicit dismiss cancels a pending/returned pick; disposal by an
+    // immediate lock must not (the broker holds the result above the gate).
+    fun dismiss() {
+        pickerHost?.cancelOwner("batch-tone")
+        onDismiss()
     }
 
     fun choosePhotos() {
@@ -76,7 +83,7 @@ internal fun BatchToneDialog(
     }
 
     if (!localPicker) AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = ::dismiss,
         title = { Text(t("Paste tone", "Tempel tone")) },
         text = {
             Column(
@@ -108,7 +115,7 @@ internal fun BatchToneDialog(
         },
         confirmButton = {
             when {
-                tone == null -> TextButton(onClick = onDismiss) { Text(t("Close", "Tutup")) }
+                tone == null -> TextButton(onClick = ::dismiss) { Text(t("Close", "Tutup")) }
                 photos.isEmpty() -> TextButton(onClick = ::choosePhotos) { Text(t("Choose photos", "Pilih foto")) }
                 else -> TextButton(onClick = {
                     val recipe = tone ?: return@TextButton
@@ -132,13 +139,13 @@ internal fun BatchToneDialog(
                             ToneFailure.Save -> CopyFailure.Save
                         }
                     }
-                    if (accepted) onDismiss() else queueFull = true
+                    if (accepted) dismiss() else queueFull = true
                 }) { Text(t("Save copies", "Simpan salinan")) }
             }
         },
         dismissButton = {
             if (tone != null) {
-                TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) }
+                TextButton(onClick = ::dismiss) { Text(t("Cancel", "Batal")) }
             }
         },
     )

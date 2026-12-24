@@ -1,5 +1,6 @@
 package com.limaraya.raya.feature.viewer
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.uri
 import com.limaraya.raya.ui.components.RayaDocumentKind
 import com.limaraya.raya.ui.components.RayaPickerResultEffect
 
@@ -142,7 +143,7 @@ internal fun VoiceStorySection(item: MediaItem, vm: RayaViewModel) {
         }
     }
     val pickerHost = LocalRayaDocumentPicker.current
-    RayaPickerResultEffect("voice-story") { selected = it.value }
+    RayaPickerResultEffect("voice-story") { selected = it.uri }
     LaunchedEffect(selected, visible, reviewing) {
         val chosen = selected ?: return@LaunchedEffect
         if (reviewing || !visible) return@LaunchedEffect
