@@ -146,6 +146,7 @@ data class SmartAlbum(
     val id: String,
     val name: String,
     val query: String,
+    val pinned: Boolean = false,
 )
 
 private val Context.orgDataStore by preferencesDataStore(name = "raya_org")
@@ -227,6 +228,33 @@ class OrganizeStore(private val context: Context) {
         }
     }
 
+    suspend fun setSmartPinnedSelected(expected: List<SmartAlbum>, pinned: Boolean): Boolean {
+        var changed = false
+        context.orgDataStore.edit { prefs ->
+            val current = decodeSmartAlbums(prefs[Keys.smartAlbums])
+            if (expected.isNotEmpty() && current.containsAll(expected)) {
+                val ids = expected.mapTo(HashSet()) { it.id }
+                val after = current.map { if (it.id in ids) it.copy(pinned = pinned) else it }
+                if (after != current) { prefs[Keys.smartAlbums] = encodeSmartAlbums(after); changed = true }
+            }
+        }
+        return changed
+    }
+
+    /** Removes rules only, using the exact selected rows. Original files are untouched. */
+    suspend fun deleteSmartAlbumsSelected(expected: List<SmartAlbum>): Boolean {
+        var changed = false
+        context.orgDataStore.edit { prefs ->
+            val current = decodeSmartAlbums(prefs[Keys.smartAlbums])
+            if (expected.isNotEmpty() && current.containsAll(expected)) {
+                val ids = expected.mapTo(HashSet()) { it.id }
+                prefs[Keys.smartAlbums] = encodeSmartAlbums(current.filterNot { it.id in ids })
+                changed = true
+            }
+        }
+        return changed
+    }
+
     private fun encodeSmartAlbums(albums: List<SmartAlbum>): String {
         val arr = JSONArray()
         for (album in albums) {
@@ -234,7 +262,7 @@ class OrganizeStore(private val context: Context) {
                 JSONObject()
                     .put("id", album.id)
                     .put("name", album.name)
-                    .put("query", album.query),
+                    .put("query", album.query).put("pinned", album.pinned),
             )
         }
         return arr.toString()
@@ -255,6 +283,7 @@ class OrganizeStore(private val context: Context) {
                             id = id,
                             name = obj.optString("name"),
                             query = obj.optString("query"),
+                            pinned = obj.optBoolean("pinned", false),
                         ),
                     )
                 }

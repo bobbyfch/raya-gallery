@@ -18,6 +18,7 @@ internal data class RayaCollection(
     val kind: CollectionKind = CollectionKind.General,
     /** Same reference key as mediaKeys; resolved only against the visible collection. */
     val preferredCoverKey: String? = null,
+    val pinned: Boolean = false,
 )
 
 /** Contains references only. No source items are copied, rewritten or moved. */
@@ -243,4 +244,20 @@ internal data class CollectionSelection(
     val isNotEmpty: Boolean get() = media.isNotEmpty() || albums.isNotEmpty()
     fun toggleMedia(key: String) = copy(media = if (key in media) media - key else media + key)
     fun toggleAlbum(key: CollectionFolderKey) = copy(albums = if (key in albums) albums - key else albums + key)
+}
+
+
+/** Lossless union of references when no exclusion would need interpretation across folders.
+ * The source collections are left intact; no library snapshot or media transfer is involved. */
+internal fun mergeManualCollectionReferences(
+    sources: List<RayaCollection>,
+    id: String,
+    name: String,
+): RayaCollection? {
+    if (sources.size < 2 || sources.any { it.excludedKeys.isNotEmpty() }) return null
+    val title = normalizedCollectionName(name) ?: return null
+    return RayaCollection(
+        id, title, sources.flatMapTo(HashSet()) { it.folderKeys },
+        sources.flatMapTo(HashSet()) { it.mediaKeys },
+    )
 }

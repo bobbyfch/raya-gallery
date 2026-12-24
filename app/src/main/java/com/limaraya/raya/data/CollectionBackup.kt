@@ -323,13 +323,13 @@ internal fun mergeCollectionBackup(
     var unchanged = 0
     var conflicts = 0
     fun sameContent(left: RayaCollection, right: RayaCollection) =
-        left == right.copy(id = left.id, name = left.name)
+        left == right.copy(id = left.id, name = left.name, pinned = left.pinned)
     for (entry in incoming) {
         if (ids[entry.id]?.let { sameContent(it, entry) } == true) { unchanged++; continue }
         var id = entry.id
         if (id in ids) {
             val fingerprint = canonicalJson(JSONObject(encodeCollections(listOf(
-                entry.copy(folderKeys = entry.folderKeys.sortedWith(compareBy({ it.volume }, { it.relativePath })).toSet(),
+                entry.copy(pinned = false, folderKeys = entry.folderKeys.sortedWith(compareBy({ it.volume }, { it.relativePath })).toSet(),
                     mediaKeys = entry.mediaKeys.sorted().toSet(), excludedKeys = entry.excludedKeys.sorted().toSet()),
             ))))
             id = UUID.nameUUIDFromBytes(("raya/import/" + fingerprint).toByteArray(Charsets.UTF_8)).toString()

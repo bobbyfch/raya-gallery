@@ -128,12 +128,13 @@ internal fun rememberGalleryDeletion(
     settings: RayaSettings,
     onChanged: (Boolean) -> Unit,
     forcePermanent: Boolean = false,
+    authorize: (List<MediaItem>) -> Boolean = { true },
 ): (List<MediaItem>) -> Unit {
     val context = LocalContext.current
     val permanent = forcePermanent || settings.deleteBehavior == DeleteBehavior.Permanent
     val ask = settings.deleteBehavior.requiresGalleryConfirmation(settings.confirmMoveToTrash, forcePermanent)
     var pending by remember(permanent, ask) { mutableStateOf<Pair<List<MediaItem>, Boolean>?>(null) }
-    val run = rememberDeletionRunner { result ->
+    val run = rememberDeletionRunner(authorize = authorize) { result ->
         if (result.attempted) onChanged(result.complete)
         if (!result.complete && result.attempted) {
             Toast.makeText(context, t("Some items may not have changed.", "Sebagian item mungkin belum diproses."), Toast.LENGTH_SHORT).show()

@@ -14,6 +14,25 @@ class RayaCollectionsTest {
     private val c = CollectionMediaRef("photo-c", downloads)
     private val cardPhoto = CollectionMediaRef("photo-card", cardCamera)
 
+    @Test fun manualMergePreservesDynamicFoldersAndDistinctReferencesWithoutTouchingSources() {
+        val left = RayaCollection("left", "Left", setOf(camera), setOf(c.key))
+        val right = RayaCollection("right", "Right", setOf(cardCamera), setOf(c.key))
+        val combined = mergeManualCollectionReferences(listOf(left, right), "new", "Merged")!!
+        assertEquals(setOf(camera, cardCamera), combined.folderKeys)
+        assertEquals(setOf(c.key), combined.mediaKeys)
+        assertEquals(listOf(a, b, c, cardPhoto), resolveCollection(combined, listOf(a, b, c, cardPhoto)) { it })
+        assertEquals(setOf(camera), left.folderKeys)
+        assertNull(mergeManualCollectionReferences(listOf(left, right.copy(excludedKeys = setOf(a.key))), "new", "Merged"))
+        assertNull(mergeManualCollectionReferences(listOf(left), "new", "Merged"))
+    }
+
+    @Test fun optionalPinnedFieldRoundTripsAndOldCollectionsDefaultUnpinned() {
+        val plain = RayaCollection("plain", "Plain", setOf(camera))
+        val pinned = plain.copy(id = "pin", name = "Pinned", pinned = true)
+        assertEquals(listOf(plain, pinned), decodeCollections(encodeCollections(listOf(plain, pinned))))
+        assertEquals(false, decodeCollections(encodeCollections(listOf(plain)))!!.single().pinned)
+    }
+
     @Test fun dynamicFolderIncludesFuturePhotosAndVideosButNotOtherStorage() {
         val collection = RayaCollection("1", "Camera", setOf(camera), setOf(c.key))
         val items = listOf(a, cardPhoto, a, c, b, CollectionMediaRef("trash", camera, trashed = true))

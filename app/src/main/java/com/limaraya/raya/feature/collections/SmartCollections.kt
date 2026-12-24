@@ -51,6 +51,27 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.limaraya.raya.ui.components.RayaFullscreenDialogBars
 import com.limaraya.raya.R
+import com.limaraya.raya.RayaViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
+import com.limaraya.raya.data.RayaCollectionsStore
+import com.limaraya.raya.data.normalizedCollectionName
+import com.limaraya.raya.data.pickerSourcesCurrent
+import com.limaraya.raya.data.SelectionActionId
+import com.limaraya.raya.data.selectionMembership
+import com.limaraya.raya.feature.viewer.canComparePhotos
+import com.limaraya.raya.ui.components.favoriteSelectionActions
+import com.limaraya.raya.ui.components.MediaGrid
+import com.limaraya.raya.ui.components.RouteSelectionBar
+import com.limaraya.raya.ui.components.SelectionAction
+import com.limaraya.raya.ui.components.SelectionBarState
+import com.limaraya.raya.ui.components.ShareSheet
+import com.limaraya.raya.ui.components.rememberGalleryDeletion
+import com.limaraya.raya.ui.components.frameworkCanManageMedia
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.ItemMeta
 import com.limaraya.raya.data.SmartAlbum
@@ -173,6 +194,7 @@ internal fun SmartAlbumEditor(
 
 @Composable
 internal fun SmartAlbumContents(
+    vm: RayaViewModel,
     smart: SmartAlbum,
     allItems: List<MediaItem>,
     itemMeta: Map<String, ItemMeta>,
@@ -181,6 +203,8 @@ internal fun SmartAlbumContents(
     onDelete: () -> Unit,
     onOpen: (List<MediaItem>, MediaItem) -> Unit,
     onSlideshow: (List<MediaItem>) -> Unit,
+    onCollage: ((List<MediaItem>) -> Unit)? = null,
+    onCompare: ((List<MediaItem>) -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     val revision = remember(smart.query, allItems, itemMeta) { Any() }
@@ -188,8 +212,50 @@ internal fun SmartAlbumContents(
         value = withContext(Dispatchers.Default) { revision to evalSmartAlbum(smart.query, allItems, itemMeta) }
     }
     val output = latest?.takeIf { it.first === revision }?.second
+    val prefs by vm.prefs.collectAsStateWithLifecycle()
+    val source by vm.items.collectAsStateWithLifecycle()
+    val capturedSource = source
+    val currentOutput by rememberUpdatedState(output)
+    var selected by remember(smart.id) { mutableStateOf(emptySet<String>()) }
+    var dragBase by remember(revision) { mutableStateOf(emptySet<String>()) }
+    var dragAdd by remember(revision) { mutableStateOf(true) }
+    var share by remember(revision) { mutableStateOf<List<MediaItem>?>(null) }
+    var deleteReview by remember(revision) { mutableStateOf<List<MediaItem>?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val collectionStore = remember(context.applicationContext) { RayaCollectionsStore(context.applicationContext) }
+    var snapshotReview by remember(revision) { mutableStateOf<List<MediaItem>?>(null) }
+    var snapshotName by remember(revision) { mutableStateOf("") }
+    var snapshotBusy by remember { mutableStateOf(false) }
+    var snapshotError by remember(revision) { mutableStateOf(false) }
+
+    val selectedMedia = remember(output, selected) { output.orEmpty().filter { it.key in selected } }
+    val selectedKeys = remember(selectedMedia) { selectedMedia.mapTo(HashSet()) { it.key } }
+    fun currentResults(): List<MediaItem>? = output?.takeIf {
+        currentOutput === it && vm.items.value === capturedSource &&
+            vm.prefs.value.hiddenBuckets == prefs.hiddenBuckets &&
+            vm.prefs.value.archived == prefs.archived && vm.itemMeta.value === itemMeta
+    }
+    fun currentSelection(): List<MediaItem> =
+        selectedMedia.takeIf { currentResults() != null && selected == selectedKeys }.orEmpty()
+    LaunchedEffect(output, selected) {
+        if (output != null && currentOutput === output) selected = selected.intersect(selectedKeys)
+    }
+    val onDeleteResult: (Boolean) -> Unit = { complete ->
+        if (complete) selected = emptySet()
+        vm.reload()
+    }
+    val authorizeDelete: (List<MediaItem>) -> Boolean = { batch ->
+        val allowed = currentSelection().toHashSet()
+        batch.isNotEmpty() && batch.all { it in allowed }
+    }
+    val deleteItems = rememberGalleryDeletion(
+        prefs.settings.copy(deleteBehavior = com.limaraya.raya.data.DeleteBehavior.AndroidTrash, confirmMoveToTrash = true),
+        onDeleteResult, authorize = authorizeDelete)
+    val deleteForever = rememberGalleryDeletion(prefs.settings, onDeleteResult, forcePermanent = true, authorize = authorizeDelete)
+    val back = { if (selected.isNotEmpty()) selected = emptySet() else onDismiss() }
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = back,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         RayaFullscreenDialogBars(MaterialTheme.colorScheme.background)
@@ -200,11 +266,12 @@ internal fun SmartAlbumContents(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = back) {
                         RayaIcon(R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali"))
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(smart.name, Modifier.semantics { heading() },
+                        Text(if (selectedKeys.isEmpty()) smart.name else
+                            t("${selectedKeys.size} selected", "${selectedKeys.size} dipilih"), Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleLarge,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(displaySmartRule(smart.query),
@@ -212,14 +279,14 @@ internal fun SmartAlbumContents(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Box {
+                    if (selectedKeys.isEmpty()) Box {
                         IconButton(onClick = { menu = true }) {
                             RayaIcon(R.drawable.ic_raya_dots_three_light, t("Collection options", "Opsi koleksi"))
                         }
                         SmartAlbumMenu(
                             menu, { menu = false }, onEdit, onDelete,
                             onSlideshow = output?.takeIf { it.isNotEmpty() }?.let { items ->
-                                { onSlideshow(items) }
+                                { currentResults()?.takeIf { it === items }?.let(onSlideshow) }
                             },
                         )
                     }
@@ -234,31 +301,163 @@ internal fun SmartAlbumContents(
                         icon = R.drawable.raya_smart_album,
                     )
                 } else {
-                    val thumbnailPx = with(LocalDensity.current) { 128.dp.roundToPx() }
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                        LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = 104.dp),
-                            modifier = Modifier.widthIn(max = 1080.dp).fillMaxSize(),
-                            contentPadding = PaddingValues(8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            items(results, key = { it.key }) { item ->
-                                MediaThumb(
-                                    item = item,
-                                    modifier = Modifier.fillMaxWidth().aspectRatio(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(role = Role.Button) { onOpen(results, item) },
-                                    contentDescription = item.name,
-                                    cornerRadius = 8,
-                                    sizePx = thumbnailPx,
-                                )
-                            }
-                        }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        MediaGrid(
+                            items = results,
+                            columns = prefs.columns,
+                            grouped = false,
+                            onColumnsChange = vm::setColumns,
+                            favorites = prefs.favorites,
+                            settings = prefs.settings,
+                            selected = selectedKeys,
+                            selectionMode = selectedKeys.isNotEmpty(),
+                            interactionScope = revision,
+                            interactionEnabled = currentResults() != null,
+                            onOpen = { item -> currentResults()?.let { onOpen(it, item) } },
+                            onToggleSelect = { if (currentResults() != null)
+                                selected = if (it.key in selected) selected - it.key else selected + it.key },
+                            onStartSelection = { if (currentResults() != null) selected = selected + it.key },
+                            onDragSelect = { anchor, current, start, forceAdd ->
+                                val live = currentResults()
+                                if (live != null && anchor in live.indices && current in live.indices) {
+                                    if (start) {
+                                        dragBase = selected
+                                        dragAdd = forceAdd || live[anchor].key !in selected
+                                    }
+                                    val range = live.subList(minOf(anchor, current), maxOf(anchor, current) + 1)
+                                        .mapTo(HashSet()) { it.key }
+                                    selected = if (dragAdd) dragBase + range else dragBase - range
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 3.dp, end = 3.dp, bottom = 110.dp),
+                            emptyContent = {},
+                        )
+                        RouteSelectionBar(
+                            state = if (selectedMedia.isEmpty()) null else SelectionBarState(
+                                count = selectedMedia.size,
+                                onClose = { selected = emptySet() },
+                                currentItems = ::currentSelection,
+                                actions = listOf(
+                                    SelectionAction(SelectionActionId.Bagikan, R.drawable.ic_raya_share_network_regular,
+                                        t("Share", "Bagikan")) { currentSelection().takeIf { it.isNotEmpty() }?.let { share = it } },
+                                ) + favoriteSelectionActions(selectionMembership(selectedKeys, prefs.favorites)) { favorite ->
+                                    currentSelection().takeIf { it.isNotEmpty() }?.let {
+                                        vm.setFavoritesFor(it, favorite)
+                                        selected = emptySet()
+                                    }
+                                } + listOf(
+                                    SelectionAction(SelectionActionId.PindahSalin, R.drawable.ic_raya_folder_light,
+                                        t("Save as collection", "Simpan sebagai koleksi")) {
+                                        val chosen = currentSelection()
+                                        if (chosen.isNotEmpty()) { snapshotReview = chosen; snapshotName = ""; snapshotError = false }
+                                    },
+                                    SelectionAction(SelectionActionId.PilihSemua, R.drawable.ic_done_all,
+                                        t("Select all", "Pilih semua")) {
+                                        currentResults()?.let { selected = it.mapTo(HashSet()) { item -> item.key } }
+                                    },
+                                    SelectionAction(SelectionActionId.Slideshow, R.drawable.ic_slideshow,
+                                        t("Slideshow", "Slideshow")) {
+                                        currentSelection().takeIf { it.isNotEmpty() }?.let {
+                                            selected = emptySet()
+                                            onSlideshow(it)
+                                        }
+                                    },
+                                ) + listOfNotNull(
+                                    if (selectedMedia.all(::frameworkCanManageMedia)) SelectionAction(
+                                        SelectionActionId.Hapus, R.drawable.ic_raya_trash_regular,
+                                        t("Delete original files", "Hapus file asli"), destructive = true,
+                                    ) {
+                                        currentSelection().takeIf { it.isNotEmpty() }?.let { deleteReview = it }
+                                    } else null,
+                                    onCollage?.takeIf { selectedMedia.any { !it.isVideo } }?.let { callback ->
+                                        SelectionAction(SelectionActionId.Kolase, R.drawable.ic_dashboard,
+                                            t("Collage", "Kolase")) {
+                                            currentSelection().filterNot(MediaItem::isVideo).takeIf { it.isNotEmpty() }?.let {
+                                                selected = emptySet()
+                                                callback(it)
+                                            }
+                                        }
+                                    },
+                                    onCompare?.takeIf { canComparePhotos(selectedMedia) }?.let { callback ->
+                                        SelectionAction(SelectionActionId.Bandingkan, R.drawable.ic_photo_album,
+                                            t("Compare photos", "Bandingkan foto")) {
+                                            currentSelection().takeIf(::canComparePhotos)?.let(callback)
+                                        }
+                                    },
+                                ),
+                            ),
+                            hapticsEnabled = prefs.settings.haptics,
+                            hapticIntensity = prefs.settings.hapticIntensity,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
                     }
                 }
             }
         }
+        snapshotReview?.let { reviewed ->
+            val name = normalizedCollectionName(snapshotName)
+            val matches = reviewed.isNotEmpty() && currentSelection() == reviewed
+            AlertDialog(
+                onDismissRequest = { if (!snapshotBusy) snapshotReview = null },
+                title = { Text(t("Save as manual collection", "Simpan sebagai koleksi manual")) },
+                text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(t("${reviewed.size} selected items. Future matches stay separate.", "${reviewed.size} item terpilih. Hasil baru tidak ikut otomatis."))
+                    OutlinedTextField(snapshotName, { if (it.length <= 64) snapshotName = it; snapshotError = false },
+                        label = { Text(t("Name", "Nama")) }, singleLine = true, enabled = !snapshotBusy,
+                        modifier = Modifier.fillMaxWidth(), isError = snapshotError)
+                    if (snapshotError) Text(t("Couldn't save. Check the name and media access.", "Tidak tersimpan. Periksa nama dan akses media."),
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                } },
+                confirmButton = { TextButton(enabled = !snapshotBusy && matches && name != null, onClick = {
+                    val title = name ?: return@TextButton
+                    val chosen = currentSelection()
+                    if (chosen != reviewed) return@TextButton
+                    snapshotBusy = true
+                    scope.launch {
+                        try {
+                            val valid = pickerSourcesCurrent(context, chosen)
+                            if (valid && currentSelection() == reviewed && collectionStore.createWithItems(title, chosen) != null) {
+                                snapshotReview = null
+                                selected = emptySet()
+                            } else snapshotError = true
+                        } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                        catch (_: Exception) { snapshotError = true }
+                        finally { snapshotBusy = false }
+                    }
+                }) { Text(t("Save", "Simpan")) } },
+                dismissButton = { TextButton(enabled = !snapshotBusy, onClick = { snapshotReview = null }) { Text(t("Cancel", "Batal")) } },
+            )
+        }
+        deleteReview?.let { reviewed ->
+            val current = currentSelection()
+            val matches = reviewed.isNotEmpty() && reviewed == current
+            AlertDialog(
+                onDismissRequest = { deleteReview = null },
+                title = { Text(t("Delete selected original files?", "Hapus file asli terpilih?")) },
+                text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(t(
+                        "${reviewed.size} selected originals may appear in other collections and albums. The automatic rule stays.",
+                        "${reviewed.size} file asli terpilih mungkin juga ada di koleksi dan album lain. Aturan otomatis tetap ada.",
+                    ) + "\n\n" + reviewed.take(4).joinToString("\n") { it.name } +
+                        if (reviewed.size > 4) "\n…" else "")
+                    TextButton(enabled = matches, onClick = {
+                        val verified = currentSelection()
+                        deleteReview = null
+                        if (verified == reviewed) deleteForever(verified)
+                    }) { Text(t("Delete permanently…", "Hapus permanen…"), color = MaterialTheme.colorScheme.error) }
+                } },
+                confirmButton = { TextButton(enabled = matches, onClick = {
+                    val verified = currentSelection()
+                    deleteReview = null
+                    if (verified == reviewed) deleteItems(verified)
+                }) { Text(t("Move to Trash", "Pindah ke Sampah")) } },
+                dismissButton = { TextButton(onClick = { deleteReview = null }) { Text(t("Cancel", "Batal")) } },
+            )
+        }
+        share?.takeIf { currentResults() != null }?.let { batch ->
+            ShareSheet(items = batch, defaultMode = prefs.shareMode, settings = prefs.settings,
+                onDismiss = { share = null }, onShared = { selected = emptySet() })
+        }
     }
 }
-

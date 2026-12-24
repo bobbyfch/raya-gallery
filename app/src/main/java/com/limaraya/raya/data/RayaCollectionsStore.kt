@@ -99,6 +99,25 @@ internal class RayaCollectionsStore(context: Context) {
         return result?.takeIf { changed || it.added == 0 }
     }
 
+    suspend fun setPinnedSelected(expected: List<RayaCollection>, pinned: Boolean): Boolean = mutate { current ->
+        if (expected.isEmpty() || !current.containsAll(expected)) current
+        else current.map { row -> if (expected.any { it.id == row.id }) row.copy(pinned = pinned) else row }
+    }
+
+    suspend fun deleteSelected(expected: List<RayaCollection>): Boolean = mutate { current ->
+        if (expected.isEmpty() || !current.containsAll(expected)) current
+        else current.filterNot { entry -> expected.any { it.id == entry.id } }
+    }
+
+    suspend fun mergeSelected(expected: List<RayaCollection>, name: String): String? {
+        val id = UUID.randomUUID().toString()
+        val combined = mergeManualCollectionReferences(expected, id, name) ?: return null
+        return if (mutate { current ->
+            if (!current.containsAll(expected) || current.any { it.name.equals(combined.name, true) }) current
+            else current + combined
+        }) id else null
+    }
+
     suspend fun delete(id: String): Boolean = mutate { current -> current.filterNot { it.id == id } }
 
     suspend fun addItems(collectionIds: Set<String>, items: List<MediaItem>): Boolean {
@@ -165,6 +184,7 @@ internal fun encodeCollections(collections: List<RayaCollection>): String =
                     if (collection.description.isNotEmpty()) put("description", collection.description)
                     if (collection.kind != CollectionKind.General) put("kind", collection.kind.name)
                     collection.preferredCoverKey?.let { put("cover", it) }
+                    if (collection.pinned) put("pinned", true)
                     put("files", JSONArray(collection.mediaKeys.toList()))
                     put("excluded", JSONArray(collection.excludedKeys.toList()))
                     put("folders", JSONArray().also { folders ->
@@ -214,7 +234,7 @@ internal fun decodeCollections(raw: String?): List<RayaCollection>? {
                 } else CollectionKind.General
                 val cover = if (row.has("cover")) row.getString("cover").takeIf { it.isNotBlank() }
                     ?: return null else null
-                add(RayaCollection(id, name, keys, files, excluded, description, kind, cover))
+                add(RayaCollection(id, name, keys, files, excluded, description, kind, cover, row.optBoolean("pinned", false)))
             }
         }
     } catch (_: JSONException) {

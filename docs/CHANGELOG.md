@@ -27,6 +27,8 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- 📚 **Koleksi:** tampilan kosong yang tepat, sematkan dan pilih banyak koleksi, gabungkan tautan manual, simpan pilihan otomatis sebagai koleksi manual. Grid foto, video, badge dan marking mengikuti Momen/Album. Hapus tautan atau file asli secara terpisah.
+
 - 🤖 **Sumber AI:** merek, model gambar dan video terbaru, serta tingkat keyakinan. Nama aplikasi pembuat, edit, dan ekspor tersedia di detail.
 
 - 📚 **Album:** pindah atau hapus isi dengan konfirmasi, hapus folder kosong bila izin Android memungkinkan; ikon aplikasi pada direktori yang terverifikasi.

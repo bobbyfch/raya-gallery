@@ -83,4 +83,11 @@ class CollectionBackupTest {
         assertEquals(1, second.unchanged)
         assertEquals(first.collections, second.collections)
     }
+
+    @Test fun localPinDoesNotDuplicateCollectionOnImport() {
+        val pinned = original.copy(pinned = true)
+        val preview = mergeCollectionBackup(listOf(pinned), listOf(original))
+        assertEquals(0, preview.added)
+        assertEquals(listOf(pinned), preview.collections)
+    }
 }

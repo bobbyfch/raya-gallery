@@ -35,7 +35,7 @@ Android 11 ke atas. Unduh `.apk` dari **Assets**, buka file, lalu beri akses fot
 - 🎬 **Video** · subtitle, kecepatan, trim dan tangkap frame.
 - 🎥 **Film kenangan** · Story/Reels vertikal dan slideshow.
 - 🧹 **Rapikan** · foto duplikat, foto serupa dan saran organisasi.
-- 📚 **Koleksi** · album dan foto dalam satu ruang, tanpa duplikat.
+- 📚 **Koleksi** · ruang kerja manual/otomatis, album dan foto, pilih banyak, sematkan dan gabung tautan.
 - 🧰 **Alat praktis** · kompres, konversi, sensor hitam, blur, mozaik, rename, screenshot panjang dan ekstrak audio.
 - 🔒 **Privasi** · Vault, Void sharing, metadata dan tempat Sampah.
 - 🌈 **Personalisasi** · ikon, tema, font, grid dan urutan tab.
