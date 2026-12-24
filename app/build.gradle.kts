@@ -46,6 +46,7 @@ android {
         applicationId = "com.limaraya.raya"
         minSdk = 30
         targetSdk = 37
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val baseVersion = providers.gradleProperty("raya.baseVersion").get()
         val buildVersion = providers.gradleProperty("raya.versionName").orElse(baseVersion).get()
         val versionParts = buildVersion.substringBefore('-').split('.').map(String::toInt)
@@ -180,4 +181,11 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Host-JVM implementation of Android's org.json API.
     testImplementation("org.json:json:20240303")
+    // Instrumented tests only; nothing here enters the release runtime.
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    // Empty host activity for createComposeRule(); debug builds only.
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

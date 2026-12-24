@@ -53,8 +53,8 @@ jobs:
           python3 scripts/test-hide-older-releases.py
           python3 scripts/test-apk-size-report.py
 
-      - name: Unit tests, lint, debug APK
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --stacktrace
+      - name: Unit tests, lint, debug APK, instrumented test compile
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug compileDebugAndroidTest --stacktrace
 
       - name: Collect resolved release runtime license evidence
         run: |
