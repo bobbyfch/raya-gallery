@@ -19,5 +19,5 @@ internal fun videoQuality(isVideo: Boolean, width: Int, height: Int): VideoQuali
     }
 }
 
-internal fun videoQualityBadge(isVideo: Boolean, width: Int, height: Int, enabled: Boolean, compact: Boolean): String? =
-    if (enabled && !compact) videoQuality(isVideo, width, height)?.label else null
+internal fun videoQualityBadge(isVideo: Boolean, width: Int, height: Int, enabled: Boolean): String? =
+    if (enabled) videoQuality(isVideo, width, height)?.label else null

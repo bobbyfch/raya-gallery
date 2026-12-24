@@ -112,6 +112,7 @@ import com.limaraya.raya.data.ALBUM_GRID_EDGE_DP
 import com.limaraya.raya.data.ALBUM_GRID_GAP_DP
 import com.limaraya.raya.data.adaptiveAlbumColumnLimit
 import com.limaraya.raya.data.adaptiveAlbumColumns
+import com.limaraya.raya.data.compactGridBadges
 import com.limaraya.raya.ui.components.AlbumCoverStatusBadge
 import com.limaraya.raya.ui.components.galleryGlassSource
 import com.limaraya.raya.ui.components.AlbumGridCaption
@@ -227,9 +228,9 @@ fun AlbumsScreen(
         val albumColumns = adaptiveAlbumColumns(
             prefs.settings.albumColumns, albumWidth.toInt(), maxHeight.value.toInt(), density.fontScale * prefs.settings.fontScale,
         )
+        val cellDp = (albumWidth - ALBUM_GRID_EDGE_DP * 2 - ALBUM_GRID_GAP_DP * (albumColumns - 1)) / albumColumns
+        val compactBadges = compactGridBadges(cellDp, density.fontScale)
         val coverSizePx = remember(albumColumns, albumWidth, density.density) {
-            val cellDp = (albumWidth - ALBUM_GRID_EDGE_DP * 2 - ALBUM_GRID_GAP_DP * (albumColumns - 1)) /
-                albumColumns
             (ceil(cellDp * density.density / 64f) * 64).toInt().coerceIn(128, 1024)
         }
         val powerSave = rememberGalleryPowerSave()
@@ -386,7 +387,7 @@ fun AlbumsScreen(
                             }
                             items(visiblePinned, key = { it.bucketId }) { album ->
                                 val section = reorderSections[false to true].orEmpty()
-                                AlbumCell(album, coverPolicy, settled, prefs.settings.badgeAlbumApp, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent,
+                                AlbumCell(album, coverPolicy, settled, prefs.settings.badgeAlbumApp, compactBadges, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent,
                                     if (orderedMode) AlbumReorder(
                                         section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                                     ) else null)
@@ -397,7 +398,7 @@ fun AlbumsScreen(
                                 AlbumSectionTitle(t("Common albums", "Album utama"))
                             }
                             items(essentials, key = { it.bucketId }) { album ->
-                                AlbumCell(album, coverPolicy, settled, prefs.settings.badgeAlbumApp, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent, null)
+                                AlbumCell(album, coverPolicy, settled, prefs.settings.badgeAlbumApp, compactBadges, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent, null)
                             }
                         }
                         if ((visiblePinned.isNotEmpty() || essentials.isNotEmpty()) && (otherAlbums.isNotEmpty() || emptyCreatedFolders.isNotEmpty())) {
@@ -407,7 +408,7 @@ fun AlbumsScreen(
                         }
                         items(otherAlbums, key = { it.bucketId }) { album ->
                             val section = reorderSections[false to false].orEmpty()
-                            AlbumCell(album, coverPolicy, settled, prefs.settings.badgeAlbumApp, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent,
+                            AlbumCell(album, coverPolicy, settled, prefs.settings.badgeAlbumApp, compactBadges, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent,
                                 if (orderedMode) AlbumReorder(
                                     section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                                 ) else null)
@@ -443,7 +444,7 @@ fun AlbumsScreen(
                             }
                             items(hidden, key = { "hidden-${it.bucketId}" }) { album ->
                                 val section = reorderSections[true to album.pinned].orEmpty()
-                                AlbumCell(album, coverPolicy, settled, prefs.settings.badgeAlbumApp, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent,
+                                AlbumCell(album, coverPolicy, settled, prefs.settings.badgeAlbumApp, compactBadges, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent,
                                     if (orderedMode) AlbumReorder(
                                         section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                                     ) else null)
@@ -542,6 +543,7 @@ private fun AlbumCell(
     coverPolicy: GalleryPreviewPolicy,
     settled: Boolean,
     showAppBadge: Boolean,
+    compactBadges: Boolean,
     onOpen: (Long) -> Unit,
     onTogglePin: (Long) -> Unit,
     onToggleHide: (Long) -> Unit,
@@ -620,6 +622,7 @@ private fun AlbumCell(
                     cornerRadius = ALBUM_COVER_CORNER_DP,
                     sizePx = previewSize,
                     placeholderSizePx = coverPolicy.movingSize.takeIf { it < previewSize } ?: 0,
+                    compactDuration = compactBadges,
                 )
             }
             if (reorder?.dropHere == true) {
@@ -660,8 +663,8 @@ private fun AlbumCell(
                     }
                 }
             }
-            AlbumCoverStatusBadge(album.pinned, album.hidden)
-            AlbumAppBadge(album, showAppBadge)
+            AlbumCoverStatusBadge(album.pinned, album.hidden, compactBadges)
+            AlbumAppBadge(album, showAppBadge, compactBadges)
             Box(Modifier.align(Alignment.TopStart)) {
                 RayaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     RayaDropdownMenuItem(

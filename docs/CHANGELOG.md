@@ -30,7 +30,7 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 - 📚 **Koleksi:** tampilan kosong yang tepat, sematkan dan pilih banyak koleksi, gabungkan tautan manual, simpan pilihan otomatis sebagai koleksi manual. Grid foto, video, badge dan marking mengikuti Momen/Album. Hapus tautan atau file asli secara terpisah.
 
 - 🤖 **Sumber AI:** badge AI ringkas untuk semua tingkat keyakinan; merek, model yang terbaca, dan aplikasi pembuat/edit/ekspor hanya di detail.
-- 🎬 Durasi video tetap utuh hingga 24 jam lebih; badge resolusi menyesuaikan ruang.
+- 🎬 Durasi video tetap utuh hingga 24 jam lebih; badge AI, lokasi, favorit, format dan resolusi punya tinggi, warna dan gaya konsisten di setiap ukuran grid.
 
 - 📚 **Album:** pindah atau hapus isi dengan konfirmasi, hapus folder kosong bila izin Android memungkinkan; ikon aplikasi pada direktori yang terverifikasi.
 - 🎬 **Video:** penanda HD, FHD, 4K, dan 8K sesuai resolusi.

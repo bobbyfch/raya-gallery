@@ -16,15 +16,14 @@ class VideoQualityTest {
         assertNull(videoQuality(true,0,4320))
         assertNull(videoQuality(false,7680,4320))
     }
-    @Test fun fourKSearchUsesLowerBoundAndCompactBadgeNeverInventsQuality() {
+    @Test fun fourKSearchAndBadgeUseTheSameRealQualityRegardlessOfGridDensity() {
         assertTrue(videoQuality(true,2160,3840)!!.is4kOrGreater)
         assertTrue(videoQuality(true,7680,4320)!!.is4kOrGreater)
         assertFalse(videoQuality(true,3839,2160)!!.is4kOrGreater)
         assertFalse(videoQuality(true,3840,2159)!!.is4kOrGreater)
-        assertEquals("4K", videoQualityBadge(true,2160,3840,true,false))
-        assertNull(videoQualityBadge(true,2160,3840,false,false))
-        assertNull(videoQualityBadge(true,2160,3840,true,true))
-        assertNull(videoQualityBadge(false,2160,3840,true,false))
-        assertNull(videoQualityBadge(true,0,0,true,false))
+        assertEquals("4K", videoQualityBadge(true,2160,3840,true))
+        assertNull(videoQualityBadge(true,2160,3840,false))
+        assertNull(videoQualityBadge(false,2160,3840,true))
+        assertNull(videoQualityBadge(true,0,0,true))
     }
 }

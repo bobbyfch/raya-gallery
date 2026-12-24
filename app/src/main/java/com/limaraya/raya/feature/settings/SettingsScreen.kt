@@ -157,6 +157,8 @@ import com.limaraya.raya.ui.components.AlbumGridCaption
 import com.limaraya.raya.ui.components.GridDateHeading
 import com.limaraya.raya.ui.components.GridIdentityBadges
 import com.limaraya.raya.ui.components.ThumbnailFileBadges
+import com.limaraya.raya.ui.components.ThumbnailBadgeIcon
+import com.limaraya.raya.ui.components.thumbnailBadgeScale
 import com.limaraya.raya.data.resetSection
 import com.limaraya.raya.data.StorageAlbumUsage
 import com.limaraya.raya.data.largestStorageAlbums
@@ -2701,7 +2703,9 @@ private fun SettingsGridPreview(
     ) else adaptiveGridColumns(columns, contentWidth)
     val edge = if (album) ALBUM_GRID_EDGE_DP else 2
     val gap = if (album) ALBUM_GRID_GAP_DP else s.thumbSpacingDp
-    val galleryTileWidth = galleryTileWidthDp(contentWidth.toFloat(), edge * 2f, gap, count)
+    val maximumWidth = (count * 110 + edge * 2 + gap * (count - 1)).coerceAtMost(620)
+    val previewWidth = minOf(maximumWidth, (contentWidth - 40).coerceAtLeast(1))
+    val galleryTileWidth = galleryTileWidthDp(previewWidth.toFloat(), edge * 2f, gap, count)
     val compactBadges = compactGridBadges(galleryTileWidth, LocalDensity.current.fontScale)
     val zone = remember { java.time.ZoneId.systemDefault() }
     val exampleTime = remember(zone) { java.time.LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli() }
@@ -2712,7 +2716,6 @@ private fun SettingsGridPreview(
             if (!album && grouping != TimelineGrouping.None) {
                 GridDateHeading(grouping.headerLabel(exampleTime, zone))
             }
-            val maximumWidth = (count * 110 + edge * 2 + gap * (count - 1)).coerceAtMost(620)
             Row(
                 Modifier.widthIn(max = maximumWidth.dp).fillMaxWidth().padding(horizontal = edge.dp),
                 horizontalArrangement = Arrangement.spacedBy(gap.dp),
@@ -2728,19 +2731,15 @@ private fun SettingsGridPreview(
                             if (album) {
                                 RayaIcon(R.drawable.ic_raya_folder_light, null,
                                     Modifier.align(Alignment.Center).size(24.dp), tint = colors.onPrimaryContainer)
-                                AlbumCoverStatusBadge(pinned = index == 0, hidden = false)
-                                if (s.badgeAlbumApp && index == 0) Surface(
-                                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
-                                    shape = RoundedCornerShape(8.dp), color = colors.surface,
-                                ) {
-                                    Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
-                                        RayaIcon(R.drawable.ic_app_menu, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
-                                    }
-                                }
+                                AlbumCoverStatusBadge(pinned = index == 0, hidden = false, compact = compactBadges)
+                                if (s.badgeAlbumApp && index == 0) ThumbnailBadgeIcon(
+                                    R.drawable.ic_app_menu, null, compactBadges,
+                                    Modifier.align(Alignment.TopStart).padding(thumbnailBadgeScale(compactBadges).insetDp.dp),
+                                )
                             } else {
                                 val samples = index % 3
                                 val format = if (s.badgeFormat) when (samples) { 0 -> "MP4"; 1 -> "JPG"; else -> "GIF" } else null
-                                GridIdentityBadges(s, ai = samples == 1, gps = samples == 1, favorite = samples == 1)
+                                GridIdentityBadges(s, ai = samples == 1, gps = samples == 1, favorite = samples == 1, compact = compactBadges)
                                 ThumbnailFileBadges(
                                     duration = if (s.badgeDuration && samples == 0) "0:42" else null,
                                     gif = s.badgeDuration && samples == 2,

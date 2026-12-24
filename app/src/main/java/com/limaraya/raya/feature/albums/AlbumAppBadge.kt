@@ -5,13 +5,9 @@ import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.LruCache
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -23,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.limaraya.raya.data.Album
 import com.limaraya.raya.data.albumAppPackage
+import com.limaraya.raya.ui.components.ThumbnailBadgeFrame
+import com.limaraya.raya.ui.components.thumbnailBadgeScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -42,7 +40,7 @@ private fun installedBadge(context: Context, packageName: String): AppBadge? = r
 }.getOrNull()
 
 @Composable
-internal fun BoxScope.AlbumAppBadge(album: Album, enabled: Boolean) {
+internal fun BoxScope.AlbumAppBadge(album: Album, enabled: Boolean, compact: Boolean = false) {
     if (!enabled || album.items.isEmpty()) return
     val context = LocalContext.current.applicationContext
     val badge by produceState<AppBadge?>(null, album.items, enabled) {
@@ -56,11 +54,12 @@ internal fun BoxScope.AlbumAppBadge(album: Album, enabled: Boolean) {
         }
     }
     badge?.let { result ->
-        Surface(Modifier.align(Alignment.TopStart).padding(6.dp),
-            shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-                Image(result.icon.asImageBitmap(), contentDescription = result.label, modifier = Modifier.size(22.dp))
-            }
+        val scale = thumbnailBadgeScale(compact)
+        ThumbnailBadgeFrame(compact, Modifier.align(Alignment.TopStart).padding(scale.insetDp.dp)) {
+            // Native app artwork stays recognizable; the capsule uses the same
+            // neutral surface and height as the other passive badges.
+            Image(result.icon.asImageBitmap(), contentDescription = result.label,
+                modifier = Modifier.size((scale.heightDp - 4).dp))
         }
     }
 }

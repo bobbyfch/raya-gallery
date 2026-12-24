@@ -1,28 +1,25 @@
 package com.limaraya.raya.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.limaraya.raya.R
 import com.limaraya.raya.data.RayaSettings
 import com.limaraya.raya.data.t
@@ -40,48 +37,50 @@ internal fun BoxScope.GridIdentityBadges(
     ai: Boolean,
     gps: Boolean,
     favorite: Boolean,
+    compact: Boolean = false,
 ) {
     val showAi = settings.badgeAi && ai
     val showGps = settings.badgeGps && gps
     val showFavorite = settings.badgeFavorite && favorite
-    if (showAi || showGps) Row(
-        Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 4.dp, end = if (showFavorite) 20.dp else 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (showAi) Text("AI",
-            Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.65f))
-                .padding(horizontal = 5.dp, vertical = 2.dp),
-            color = Color.White, fontSize = 9.sp, lineHeight = 11.sp,
-            fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-        )
-        if (showGps) Box(
-            Modifier.size(18.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.58f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            RayaIcon(R.drawable.ic_location_on, t("Has GPS location", "Ada lokasi GPS"),
-                Modifier.size(10.dp), tint = Color(0xFFFFB4A2))
+    if (!showAi && !showGps && !showFavorite) return
+    val scale = thumbnailBadgeScale(compact)
+    Layout(
+        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(scale.insetDp.dp),
+        content = {
+            if (showAi) Box { ThumbnailBadgeText("AI", compact) }
+            if (showGps) Box {
+                ThumbnailBadgeIcon(R.drawable.ic_location_on, t("Has GPS location", "Ada lokasi GPS"), compact)
+            }
+            if (showFavorite) Box {
+                ThumbnailBadgeIcon(R.drawable.ic_favorite, t("Favorite", "Favorit"), compact)
+            }
+        },
+    ) { measurables, constraints ->
+        val children = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        val gap = scale.gapDp.dp.roundToPx()
+        val rowHeight = children.maxOf { it.height }
+        val width = constraints.constrainWidth(children.sumOf { it.width } + gap * (children.size - 1))
+        val positions = thumbnailTopBadgePositions(width, maxOf(rowHeight, constraints.maxHeight / 2),
+            children.map { it.width }, rowHeight, gap, showFavorite)
+        val height = constraints.constrainHeight(positions.filterNotNull().maxOfOrNull { it.y + rowHeight } ?: 0)
+        layout(width, height) {
+            children.forEachIndexed { index, child ->
+                positions[index]?.let { point -> child.placeRelative(point.x, point.y) }
+            }
         }
     }
-    if (showFavorite) RayaIcon(
-        R.drawable.ic_favorite, t("Favorite", "Favorit"),
-        Modifier.align(Alignment.TopEnd).padding(5.dp).size(16.dp), tint = MaterialTheme.colorScheme.secondary,
-    )
 }
 
 @Composable
-internal fun BoxScope.AlbumCoverStatusBadge(pinned: Boolean, hidden: Boolean) {
+internal fun BoxScope.AlbumCoverStatusBadge(pinned: Boolean, hidden: Boolean, compact: Boolean = false) {
     if (!pinned && !hidden) return
-    Surface(
-        Modifier.align(Alignment.BottomStart).padding(6.dp),
-        shape = RoundedCornerShape(8.dp),
-        color = if (pinned) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+    val scale = thumbnailBadgeScale(compact)
+    Row(
+        Modifier.align(Alignment.BottomStart).padding(scale.insetDp.dp),
+        horizontalArrangement = Arrangement.spacedBy(scale.gapDp.dp),
     ) {
-        Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
-            RayaIcon(if (pinned) R.drawable.ic_raya_push_pin_fill else R.drawable.ic_visibility_off,
-                contentDescription = null, modifier = Modifier.size(16.dp),
-                tint = if (pinned) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        if (pinned) ThumbnailBadgeIcon(R.drawable.ic_raya_push_pin_fill, t("Pinned", "Disematkan"), compact)
+        if (hidden) ThumbnailBadgeIcon(R.drawable.ic_visibility_off, t("Hidden", "Disembunyikan"), compact)
     }
 }
 
