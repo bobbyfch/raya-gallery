@@ -112,6 +112,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.limaraya.raya.data.AppLock
+import com.limaraya.raya.data.VaultStore
 import com.limaraya.raya.data.GalleryLockMethod
 import com.limaraya.raya.data.authenticateGalleryDevice
 import com.limaraya.raya.data.IncomingMedia
@@ -698,6 +699,27 @@ private fun RayaApp(
     }
 
     RayaDocumentInterruptionNotice(documentPicker)
+
+    // Below the lock gate only: settle a Vault delete-originals journal
+    // left by a lost consent callback (process death) from MediaStore
+    // truth. Cheap when no journal exists; never relaunches consent.
+    LaunchedEffect(Unit) {
+        val reconciled = withContext(Dispatchers.IO) {
+            VaultStore.reconcilePendingDeleteOriginals(context)
+        }
+        if (reconciled != 0) {
+            android.widget.Toast.makeText(context, t(
+                if (reconciled > 0)
+                    "Vault checked an earlier delete request and updated its labels."
+                else
+                    "An earlier Vault delete request couldn't be verified.",
+                if (reconciled > 0)
+                    "Vault sudah memeriksa permintaan hapus sebelumnya dan memperbarui labelnya."
+                else
+                    "Permintaan hapus Vault sebelumnya tidak bisa diverifikasi.",
+            ), android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
 
     fun openViewer(list: List<MediaItem>, item: MediaItem) {
         morphEpoch++

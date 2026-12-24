@@ -1,6 +1,9 @@
 package com.limaraya.raya.data
 
+import android.Manifest
+import android.content.ContentResolver
 import android.content.ContentValues
+import android.content.pm.PackageManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -263,6 +266,34 @@ internal fun visibleVaultAlbumMedia(items: List<MediaItem>): List<MediaItem> =
     vaultAlbumSnapshot(items, MediaItem::key) { isLocalVaultAlbumSource(it.key, it.mimeType, it.trashed) }
 
 internal enum class VaultRestoreResult { Moved, CopyPublishedVaultRetained, CopyPublishedEncryptedFileRetained, Failed }
+
+/** What a MediaStore existence check proved about one pending original. */
+internal enum class VaultOriginalExistence { Exists, Gone, Unverifiable, CheckFailed }
+
+internal data class VaultDeleteReconcileOutcome(
+    /** Pending ids whose original is proven gone: mark not-remaining. */
+    val goneIds: Set<String>,
+    /** Ids kept in the journal for a later retry (check itself failed). */
+    val retainedJournalIds: Set<String>,
+)
+
+/**
+ * Pure reconcile for a journaled delete-originals consent whose callback
+ * may never have arrived (lock, process death). Only a proven-gone
+ * original clears `originalRemaining`; an existing or unverifiable one
+ * keeps it. Ids absent from [existence] are no longer in the Vault and
+ * leave the journal; a failed check stays journaled for the next retry
+ * instead of guessing either way.
+ */
+internal fun reconcilePendingDelete(
+    pendingIds: Set<String>,
+    existence: Map<String, VaultOriginalExistence>,
+): VaultDeleteReconcileOutcome = VaultDeleteReconcileOutcome(
+    goneIds = pendingIds.filterTo(linkedSetOf()) { existence[it] == VaultOriginalExistence.Gone },
+    retainedJournalIds = pendingIds.filterTo(linkedSetOf()) {
+        existence[it] == VaultOriginalExistence.CheckFailed
+    },
+)
 
 object VaultStore {
 
@@ -709,6 +740,168 @@ object VaultStore {
         }
     }
 
+    // --- Jurnal hapus-asli + reconcile -------------------------------------
+    //
+    // Consent hapus asli dijalankan OS; callback-nya bisa hilang (kunci
+    // aplikasi, process death) padahal OS sudah menghapus. Sebelum consent
+    // diluncurkan, id yang menunggu dicatat di jurnal terenkripsi yang sama
+    // format/kuncinya dengan metadata (noBackup: id tidak berarti di
+    // perangkat lain). Callback normal membersihkan jurnalnya; yang
+    // tertinggal di-reconcile dari keberadaan asli di MediaStore, tidak
+    // pernah dengan meluncurkan consent ulang diam-diam.
+
+    private const val PENDING_DELETE_NAME = "vault_pending_delete.rayav"
+    private const val PENDING_DELETE_ORIGIN = "vault-delete-originals"
+
+    private fun pendingDeleteFile(context: Context): File =
+        File(context.noBackupFilesDir, PENDING_DELETE_NAME)
+
+    /** Baca jurnal; null bila berkas tidak ada, melempar bila rusak. */
+    private fun readPendingDelete(context: Context): Set<String>? {
+        val file = pendingDeleteFile(context)
+        if (!file.isFile) return null
+        val plain = FileInputStream(file).use { input ->
+            val out = ByteArrayOutputStream()
+            decryptStream(input, out, vaultKey())
+            out.toByteArray()
+        }
+        val root = JSONObject(String(plain, Charsets.UTF_8))
+        require((root.opt("version") as? Number)?.toDouble() == 1.0) { "Unsupported delete journal" }
+        val array = root.getJSONArray("ids")
+        require(array.length() <= 10_000) { "Delete journal too large" }
+        return (0 until array.length()).mapTo(linkedSetOf()) { array.getString(it) }
+            .filterTo(linkedSetOf()) { isCanonicalVaultId(it) }
+    }
+
+    /** Tulis jurnal atomik (tmp + sync + rename); set kosong = hapus berkas. */
+    private fun writePendingDelete(context: Context, ids: Set<String>) {
+        val file = pendingDeleteFile(context)
+        if (ids.isEmpty()) {
+            file.delete()
+            return
+        }
+        val json = JSONObject()
+            .put("version", 1)
+            .put("createdMs", System.currentTimeMillis())
+            .put("origin", PENDING_DELETE_ORIGIN)
+            .put("ids", JSONArray(ids.toList()))
+            .toString().toByteArray(Charsets.UTF_8)
+        val tmp = File(context.noBackupFilesDir, "$PENDING_DELETE_NAME.tmp")
+        try {
+            FileOutputStream(tmp).use { out ->
+                out.write(encryptBytes(json, vaultKey()))
+                out.fd.sync()
+            }
+            if (!tmp.renameTo(file)) throw IOException("Delete journal commit failed")
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    /**
+     * Catat id yang akan dimintakan consent hapus, digabung dengan jurnal
+     * lama yang belum ter-reconcile. False = jangan luncurkan consent;
+     * tanpa jurnal, callback yang hilang meninggalkan metadata basi.
+     */
+    internal fun journalPendingDelete(context: Context, ids: Set<String>): Boolean =
+        synchronized(lock) {
+            if (ids.isEmpty() || isDisabled(context)) return false
+            runCatching {
+                val existing = readPendingDelete(context).orEmpty()
+                writePendingDelete(context, existing + ids)
+                true
+            }.getOrDefault(false)
+        }
+
+    /** Keluarkan id yang hasil consent-nya sudah diketahui dari jurnal. */
+    internal fun clearPendingDelete(context: Context, ids: Set<String>) {
+        if (ids.isEmpty()) return
+        synchronized(lock) {
+            runCatching {
+                val existing = readPendingDelete(context) ?: return
+                writePendingDelete(context, existing - ids)
+            }
+        }
+    }
+
+    private fun hasFullMediaAccess(context: Context): Boolean {
+        fun granted(permission: String) =
+            context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        // Partial (selected-photos) access would make unselected originals
+        // look deleted, so reconcile only under full access.
+        return if (Build.VERSION.SDK_INT >= 33)
+            granted(Manifest.permission.READ_MEDIA_IMAGES) &&
+                granted(Manifest.permission.READ_MEDIA_VIDEO)
+        else granted(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+
+    private fun originalExistence(context: Context, item: VaultItem): VaultOriginalExistence {
+        val source = item.sourceKey?.takeIf { it.isNotBlank() }
+            ?: return VaultOriginalExistence.Unverifiable
+        val uri = runCatching { Uri.parse(source) }.getOrNull()
+            ?.takeIf { it.scheme == "content" }
+            ?: return VaultOriginalExistence.Unverifiable
+        return try {
+            // Trashed still counts as existing: it is recoverable, so
+            // "original still in the library" stays the honest label.
+            val args = android.os.Bundle().apply {
+                putInt(ContentResolver.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+            }
+            context.contentResolver.query(
+                uri, arrayOf(MediaStore.MediaColumns._ID), args, null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) VaultOriginalExistence.Exists
+                else VaultOriginalExistence.Gone
+            } ?: VaultOriginalExistence.CheckFailed
+        } catch (_: Exception) {
+            VaultOriginalExistence.CheckFailed
+        }
+    }
+
+    /**
+     * Reconcile a leftover delete journal against MediaStore. Returns how
+     * many items stopped being "original still in the library", 0 when
+     * nothing changed or the check must wait (no journal, Vault off, no
+     * full media access, unreadable metadata — journal kept for retry),
+     * and -1 when the journal itself was unreadable and has been dropped
+     * (originals keep their remaining label; nothing is guessed).
+     * Never launches consent and never deletes an original itself.
+     */
+    internal fun reconcilePendingDeleteOriginals(context: Context): Int = synchronized(lock) {
+        if (isDisabled(context) || !pendingDeleteFile(context).isFile) return 0
+        val pending = try {
+            readPendingDelete(context)
+        } catch (_: Exception) {
+            pendingDeleteFile(context).delete()
+            return -1
+        } ?: return 0
+        if (pending.isEmpty()) {
+            runCatching { writePendingDelete(context, emptySet()) }
+            return 0
+        }
+        if (!hasFullMediaAccess(context)) return 0
+        val items = runCatching { list(context) }.getOrNull() ?: return 0
+        val byId = items.associateBy { it.id }
+        val existence = pending.mapNotNull { id ->
+            byId[id]?.let { id to originalExistence(context, it) }
+        }.toMap()
+        val outcome = reconcilePendingDelete(pending, existence)
+        val changed = items.count { it.id in outcome.goneIds && it.originalRemaining }
+        try {
+            if (changed > 0) {
+                saveMeta(context, items.map {
+                    if (it.id in outcome.goneIds) it.copy(originalRemaining = false) else it
+                })
+            }
+            // Journal last: if this fails, the next reconcile re-proves the
+            // same state and retries the cleanup instead of losing track.
+            writePendingDelete(context, outcome.retainedJournalIds)
+        } catch (_: Exception) {
+            return 0
+        }
+        changed
+    }
+
     /** Hapus permanen dari vault (berkas + metadata). */
     fun delete(context: Context, item: VaultItem): Boolean = synchronized(lock) {
         if (isDisabled(context)) return false
@@ -921,13 +1114,23 @@ object VaultStore {
      * dengan kunci ekspor PBKDF2 — plaintext tidak pernah menyentuh disk.
      * Mengembalikan jumlah item terekspor, atau -1 bila gagal.
      */
-    fun exportTo(context: Context, password: String, output: OutputStream): Int =
+    fun exportTo(context: Context, password: String, output: OutputStream): Int {
+        val chars = password.toCharArray()
+        return try {
+            exportTo(context, chars, output)
+        } finally {
+            chars.fill('\u0000')
+        }
+    }
+
+    /** [password] stays the caller's to wipe; it is never logged or stored. */
+    fun exportTo(context: Context, password: CharArray, output: OutputStream): Int =
         synchronized(lock) {
             runCatching {
                 val items = list(context)
                 val salt = randomBytes(SALT_BYTES)
                 val exportKey = SecretKeySpec(
-                    pbkdf2(password.toCharArray(), salt, PBKDF2_ITERATIONS),
+                    pbkdf2(password, salt, PBKDF2_ITERATIONS),
                     "AES",
                 )
                 val manifest = JSONObject().apply {

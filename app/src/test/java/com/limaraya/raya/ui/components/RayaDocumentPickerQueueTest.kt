@@ -216,4 +216,65 @@ class RayaDocumentPickerQueueTest {
         assertNull(returned?.uri)
         assertEquals("snapshot", host.takeDraft<String>("editor-lut", token))
     }
+
+    @Test fun consentTransportReturnsOnlyResultCodeAndSharesThePendingSlot() {
+        val pending = idle.begin("vault-delete", "Vault", RayaDocumentKind.Consent, null, true)
+        // One pending op globally, and no other transport's callback can
+        // satisfy a consent request (or vice versa).
+        assertSame(pending, pending.begin("vault-export", "Vault", RayaDocumentKind.Octet, null, true))
+        assertSame(pending, pending.complete(RayaDocumentKind.Octet, "content://x", "Vault"))
+        assertSame(pending, pending.complete(RayaDocumentKind.Tree, "content://x", "Vault"))
+        val returned = pending.complete(RayaDocumentKind.Consent, "ok", "Vault")
+        // Result waits for auth like every transport; expiry drops it.
+        assertNull(returned.result("vault-delete", "Vault", false))
+        assertEquals("ok", returned.result("vault-delete", "Vault", true)?.value)
+        assertNull(returned.cancel(token = pending.pending!!.token)
+            .result("vault-delete", "Vault", true))
+        // A cancelled consent frees the slot only when its late callback
+        // arrives, and that callback never reaches a replacement owner.
+        val cancelled = pending.cancel(owner = "vault-delete")
+        assertSame(cancelled, cancelled.begin("vault-import", "Vault", RayaDocumentKind.Open, null, true))
+        val late = cancelled.complete(RayaDocumentKind.Consent, "ok", "Vault")
+        assertNull(late.result("vault-delete", "Vault", true))
+        assertTrue(late.interrupted)
+        assertNotNull(late.begin("vault-import", "Vault", RayaDocumentKind.Open, null, true).pending)
+    }
+
+    @Test fun consentIsReachableOnlyThroughLaunchConsent() {
+        val host = RayaDocumentPickerHostState()
+        var origin: String? = "Vault"
+        host.contextChanged(origin, true, { origin }, { true })
+        host.launchTransport = { _, _ -> }
+        // The generic launch cannot start a consent without a request, and
+        // a stray consent callback with no transport is a no-op.
+        assertFalse(host.launch("vault-delete", RayaDocumentKind.Consent))
+        assertNull(host.pendingToken)
+        host.completeConsent(-1)
+        assertNull(host.pendingToken)
+        assertFalse(host.interrupted)
+    }
+
+    @Test fun secretDraftPayloadsAreWipedUnlessHandedOut() {
+        val slot = RayaDocumentDraftSlot()
+        val handedOut = "secret".toCharArray()
+        slot.put("vault-export", 1L, handedOut)
+        assertSame(handedOut, slot.take<CharArray>("vault-export", 1L, true))
+        assertEquals("secret", String(handedOut))
+
+        val refused = "secret".toCharArray()
+        slot.put("vault-export", 2L, refused)
+        assertNull(slot.take<CharArray>("vault-export", 2L, false))
+        assertTrue(refused.all { it == '\u0000' })
+
+        val expired = "secret".toCharArray()
+        slot.put("vault-export", 3L, expired)
+        slot.clearForToken(3L)
+        assertTrue(expired.all { it == '\u0000' })
+
+        val replaced = byteArrayOf(1, 2, 3)
+        slot.put("vault-export", 4L, replaced)
+        slot.put("vault-export", 5L, "next")
+        assertTrue(replaced.all { it == 0.toByte() })
+        slot.clearForOwner("vault-export")
+    }
 }

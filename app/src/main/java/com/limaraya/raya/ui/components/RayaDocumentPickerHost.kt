@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,7 +30,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal enum class RayaDocumentKind {
-    Open, Json, Zip, Octet, VisualImage, VisualVideo, VisualMultiple, AudioContent, LocalImage, Tree,
+    Open, Json, Zip, Octet, VisualImage, VisualVideo, VisualMultiple, AudioContent, LocalImage, Tree, Consent,
 }
 
 internal data class RayaDocumentRequest(
@@ -67,6 +68,10 @@ internal data class RayaDocumentLaunchParams(
     val initialUri: Uri? = null,
     val treeFlags: Int = 0,
     val localOnly: Boolean = false,
+    // Consent only: handed to the launcher synchronously at launch and
+    // never retained in the queue, a draft, or any persistent state. The
+    // result that comes back is just the resultCode.
+    val intentSenderRequest: IntentSenderRequest? = null,
 )
 
 /** No auth state, URI grant, media or document bytes in the request itself.
@@ -127,6 +132,7 @@ internal class RayaDocumentDraftSlot {
     private var payload: Any? = null
 
     fun put(owner: String, token: Long, payload: Any) {
+        wipe(this.payload)
         this.owner = owner
         this.token = token
         this.payload = payload
@@ -136,13 +142,23 @@ internal class RayaDocumentDraftSlot {
     fun <T> take(owner: String, token: Long, authorized: Boolean): T? {
         val value = payload
         val matches = authorized && this.owner == owner && this.token == token
-        clear()
+        owner = null; token = 0L; payload = null
+        // A handed-out payload is the consumer's to wipe after use; a
+        // refused take must not leave secret bytes orphaned in memory.
+        if (!matches) wipe(value)
         return if (matches) value as T? else null
     }
 
     fun clearForOwner(owner: String) { if (this.owner == owner) clear() }
     fun clearForToken(token: Long) { if (payload != null && this.token == token) clear() }
-    fun clear() { owner = null; token = 0L; payload = null }
+    fun clear() { wipe(payload); owner = null; token = 0L; payload = null }
+
+    private fun wipe(value: Any?) {
+        when (value) {
+            is CharArray -> value.fill('\u0000')
+            is ByteArray -> value.fill(0)
+        }
+    }
 }
 
 /** Activity-composition lifetime only, mounted above AppLockScreen. No
@@ -159,6 +175,10 @@ internal class RayaDocumentPickerHostState {
     private val draft = RayaDocumentDraftSlot()
 
     val pendingToken: Long? get() = queue.pending?.token
+    /** Owner whose system UI is on screen right now, if any. Consumers use
+     * this to know when an expected system dialog has actually finished,
+     * including after a lock disposed and recomposed them. */
+    val transportOwner: String? get() = queue.transport?.owner
     val hasReturned: Boolean get() = queue.returned != null
     val interrupted: Boolean get() = queue.interrupted
     val busy: Boolean get() = queue.transport != null || queue.pending != null
@@ -196,9 +216,25 @@ internal class RayaDocumentPickerHostState {
         launchInternal(owner, kind, RayaDocumentLaunchParams(name, mimeTypes, maxItems, initialUri, treeFlags, localOnly),
             fingerprint, draftPayload)
 
+    /**
+     * Launch a system consent dialog (e.g. MediaStore delete) above the
+     * lock gate. The [IntentSenderRequest] is launch-only: it is passed to
+     * the launcher synchronously and never stored in the queue, the draft
+     * slot, or disk, so process death mid-consent cannot replay it. Only
+     * the resultCode returns, as [RayaDocumentValue.Activity]. An optional
+     * opaque [draftPayload] binds to owner + token like [launchWithDraft].
+     */
+    fun launchConsent(owner: String, request: IntentSenderRequest,
+        fingerprint: String? = null, draftPayload: Any? = null): Boolean =
+        launchInternal(owner, RayaDocumentKind.Consent,
+            RayaDocumentLaunchParams(intentSenderRequest = request), fingerprint, draftPayload)
+
     private fun launchInternal(owner: String, kind: RayaDocumentKind, params: RayaDocumentLaunchParams,
         fingerprint: String?, draftPayload: Any?): Boolean {
         if (kind == RayaDocumentKind.VisualMultiple && params.maxItems < 2) return false
+        // Consent is reachable only through launchConsent with a real
+        // request, and no other transport may smuggle one in.
+        if ((kind == RayaDocumentKind.Consent) != (params.intentSenderRequest != null)) return false
         val next = queue.begin(owner, currentOrigin(), kind, fingerprint, isAuthorized(), params.maxItems)
         val request = next.pending ?: return false
         if (next === queue) return false
@@ -245,6 +281,14 @@ internal class RayaDocumentPickerHostState {
         if (kind != RayaDocumentKind.LocalImage && kind != RayaDocumentKind.Tree) return
         completeValue(kind, RayaDocumentValue.Activity(
             resultCode, uri?.takeIf { it.scheme == "content" }, flags))
+    }
+
+    /** Consent transports report only the resultCode; there is no URI or
+     * grant for a consumer to read, and the request is already gone. */
+    fun completeConsent(resultCode: Int) {
+        val kind = queue.transport?.kind ?: return
+        if (kind != RayaDocumentKind.Consent) return
+        completeValue(kind, RayaDocumentValue.Activity(resultCode, null, 0))
     }
 
     private fun completeValue(kind: RayaDocumentKind, value: RayaDocumentValue) {
@@ -328,6 +372,10 @@ internal fun rememberRayaDocumentPickerHost(
     val activity = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         host.completeActivity(it.resultCode, it.data?.data, it.data?.flags ?: 0)
     }
+    val consent = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()) {
+        host.completeConsent(it.resultCode)
+    }
     SideEffect {
         host.contextChanged(currentOrigin, currentlyAuthorized, origin, authorized)
         host.launchTransport = { request, params ->
@@ -355,6 +403,7 @@ internal fun rememberRayaDocumentPickerHost(
                     params.initialUri?.let { putExtra(DocumentsContract.EXTRA_INITIAL_URI, it) }
                     addFlags(params.treeFlags)
                 })
+                RayaDocumentKind.Consent -> consent.launch(checkNotNull(params.intentSenderRequest))
             }
         }
     }

@@ -15,9 +15,7 @@ import android.view.WindowManager
 import android.widget.MediaController
 import android.widget.VideoView
 import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Image
@@ -118,7 +116,14 @@ import com.limaraya.raya.data.VaultAvailabilityChange
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.fullDateLabel
+import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import com.limaraya.raya.ui.components.MediaThumb
+import com.limaraya.raya.ui.components.RayaDocumentKind
+import com.limaraya.raya.ui.components.RayaDocumentReturned
+import com.limaraya.raya.ui.components.RayaDocumentValue
+import com.limaraya.raya.ui.components.activity
+import com.limaraya.raya.ui.components.consumeRayaDocument
+import com.limaraya.raya.ui.components.uri
 import com.limaraya.raya.ui.components.RayaIcon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -220,8 +225,6 @@ fun VaultScreen(
     var showExportDialog by remember { mutableStateOf(false) }
     var showChangePinDialog by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
-    var pendingExportPassword by remember { mutableStateOf<String?>(null) }
-    var pendingDeleteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     // Dialog sistem (hapus asli / SAF) membuat activity berhenti;
     // itu bukan alasan mengunci di tengah alur.
     var expectingSystemUi by remember { mutableStateOf(false) }
@@ -353,7 +356,32 @@ fun VaultScreen(
     }
 
     LaunchedEffect(unlocked) {
-        if (unlocked) reload()
+        if (unlocked) {
+            // A delete consent whose callback was lost (lock, process
+            // death) is settled from MediaStore truth here, never by
+            // relaunching consent. Notice only when labels actually change.
+            val reconciled = withContext(Dispatchers.IO) {
+                VaultStore.reconcilePendingDeleteOriginals(context)
+            }
+            if (unlocked && reconciled > 0) {
+                status = t(
+                    "Checked the earlier delete request: " +
+                        I18n.count(reconciled, "original was", "originals were", "file asli") +
+                        " already gone from the device, so Vault labels were updated.",
+                    "Permintaan hapus sebelumnya sudah diperiksa: " +
+                        I18n.count(reconciled, "file asli", "file asli", "file asli") +
+                        " ternyata sudah tidak ada di perangkat, label Vault diperbarui.",
+                )
+            } else if (unlocked && reconciled < 0) {
+                status = t(
+                    "An earlier delete request couldn't be verified. " +
+                        "Originals keep their \"still in the library\" label.",
+                    "Permintaan hapus sebelumnya tidak bisa diverifikasi. " +
+                        "File asli tetap berlabel \"masih ada di library\".",
+                )
+            }
+            reload()
+        }
     }
 
     fun prepareAlbum(batch: VaultAlbumImport) {
@@ -414,23 +442,49 @@ fun VaultScreen(
         }
     }
 
-    // --- Launcher: hapus asli sesudah masuk vault -------------------------
-    val deleteLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult(),
-    ) { result ->
-        expectingSystemUi = false
-        val ids = pendingDeleteIds
-        pendingDeleteIds = emptySet()
+    // --- Broker di atas gerbang kunci: hapus asli, ekspor, impor ---------
+    // Hasil hanya dikonsumsi saat aplikasi terautentikasi DAN Vault
+    // terbuka; hasil yang menunggu membuka lagi dialognya sesudah unlock,
+    // dan yang kedaluwarsa jadi pemberitahuan interupsi eksplisit.
+    val documentHost = LocalRayaDocumentPicker.current
+    val vaultTransportActive = documentHost?.transportOwner in
+        setOf("vault-delete", "vault-export", "vault-import")
+    LaunchedEffect(vaultTransportActive) { expectingSystemUi = vaultTransportActive }
+
+    fun receiveDelete(result: RayaDocumentReturned<RayaDocumentValue>) {
+        val host = documentHost ?: return
+        val ids = host.takeDraft<Set<String>>("vault-delete", result.request.token)
+        val approved = result.activity?.resultCode == Activity.RESULT_OK
+        if (!host.canProcess(result.request)) {
+            // Jurnal tetap ada; reconcile saat unlock berikutnya yang
+            // memutuskan dari keberadaan asli, bukan tebakan.
+            status = t(
+                "Access changed. The Vault will re-check the originals " +
+                    "next time it opens.",
+                "Akses berubah. Vault akan memeriksa ulang file asli " +
+                    "saat dibuka lagi.",
+            )
+            return
+        }
         scope.launch {
-            if (result.resultCode == Activity.RESULT_OK) {
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        VaultStore.setOriginalRemaining(
-                            context, ids, remaining = false,
-                        )
+            if (!ids.isNullOrEmpty()) {
+                withContext(Dispatchers.IO) {
+                    if (approved) {
+                        runCatching {
+                            VaultStore.setOriginalRemaining(context, ids, remaining = false)
+                        }
                     }
+                    VaultStore.clearPendingDelete(context, ids)
                 }
-                status = t(
+            } else {
+                // Draft hilang (kedaluwarsa/proses mati): jurnal yang
+                // memutuskan lewat reconcile, bukan callback ini.
+                withContext(Dispatchers.IO) {
+                    VaultStore.reconcilePendingDeleteOriginals(context)
+                }
+            }
+            status = if (approved) {
+                t(
                     "Added to the vault, and the originals were deleted " +
                         "from the device.",
                     "Berhasil masuk vault dan file asli sudah dihapus " +
@@ -438,7 +492,7 @@ fun VaultScreen(
                 )
             } else {
                 // Jujur: salinan terenkripsi ada, tetapi asli masih di library.
-                status = t(
+                t(
                     "Added to the vault, but deletion was cancelled: " +
                         "the originals are still in the library.",
                     "Masuk vault berhasil, tetapi penghapusan dibatalkan: " +
@@ -450,34 +504,43 @@ fun VaultScreen(
         }
     }
 
-    // --- Launcher: ekspor .rayavault via SAF ------------------------------
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/octet-stream"),
-    ) { uri ->
-        expectingSystemUi = false
-        val password = pendingExportPassword
-        pendingExportPassword = null
-        if (uri == null || password == null) {
-            status = if (uri == null) {
-                t("Export cancelled.", "Ekspor dibatalkan.")
-            } else {
-                t(
-                    "Export cancelled: the password was lost midway " +
-                        "(the app process restarted). Try again.",
-                    "Ekspor batal: kata sandi hilang di tengah jalan " +
-                        "(proses aplikasi dimulai ulang). Coba lagi.",
+    fun receiveExport(result: RayaDocumentReturned<RayaDocumentValue>) {
+        val host = documentHost ?: return
+        // Kata sandi hanya hidup sebagai CharArray di slot draft broker,
+        // tidak pernah di state compose; diambil = slot dibersihkan.
+        val password = host.takeDraft<CharArray>("vault-export", result.request.token)
+        val uri = result.uri
+        if (uri == null || password == null || !host.canProcess(result.request)) {
+            password?.fill('\u0000')
+            status = when {
+                uri == null -> t("Export cancelled.", "Ekspor dibatalkan.")
+                password == null -> t(
+                    "Export cancelled: the password was lost midway. " +
+                        "The chosen file may be empty; try again.",
+                    "Ekspor batal: kata sandi hilang di tengah jalan. " +
+                        "Berkas pilihan mungkin masih kosong; coba lagi.",
+                )
+                else -> t(
+                    "Access changed, so nothing was exported. " +
+                        "The chosen file may be empty; try again.",
+                    "Akses berubah, jadi tidak ada yang diekspor. " +
+                        "Berkas pilihan mungkin masih kosong; coba lagi.",
                 )
             }
-            return@rememberLauncherForActivityResult
+            return
         }
         busy = t("Encrypting vault export…", "Mengenkripsi ekspor vault…")
         scope.launch {
-            val count = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        VaultStore.exportTo(context, password, out)
-                    } ?: -1
-                }.getOrDefault(-1)
+            val count = try {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            VaultStore.exportTo(context, password, out)
+                        } ?: -1
+                    }.getOrDefault(-1)
+                }
+            } finally {
+                password.fill('\u0000')
             }
             busy = null
             if (count < 0) {
@@ -507,12 +570,43 @@ fun VaultScreen(
         }
     }
 
-    // --- Launcher: impor .rayavault via SAF -------------------------------
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        expectingSystemUi = false
-        if (uri != null) pendingImportUri = uri
+    fun receiveImport(result: RayaDocumentReturned<RayaDocumentValue>) {
+        val host = documentHost ?: return
+        val uri = result.uri ?: return
+        if (!host.canProcess(result.request)) {
+            status = t(
+                "Access changed, so the vault file wasn't opened. Try again.",
+                "Akses berubah, jadi berkas vault tidak dibuka. Coba lagi.",
+            )
+            return
+        }
+        // Dialog kata sandi membuka lagi sekarang Vault sudah terbuka.
+        pendingImportUri = uri
+    }
+
+    val returnedDelete = if (unlocked) documentHost?.result("vault-delete") else null
+    LaunchedEffect(returnedDelete?.request?.token, unlocked) {
+        val host = documentHost ?: return@LaunchedEffect
+        val token = returnedDelete?.request?.token ?: return@LaunchedEffect
+        val result = consumeRayaDocument(host, "vault-delete", token, lifecycleOwner.lifecycle)
+            ?: return@LaunchedEffect
+        receiveDelete(result)
+    }
+    val returnedExport = if (unlocked) documentHost?.result("vault-export") else null
+    LaunchedEffect(returnedExport?.request?.token, unlocked) {
+        val host = documentHost ?: return@LaunchedEffect
+        val token = returnedExport?.request?.token ?: return@LaunchedEffect
+        val result = consumeRayaDocument(host, "vault-export", token, lifecycleOwner.lifecycle)
+            ?: return@LaunchedEffect
+        receiveExport(result)
+    }
+    val returnedImport = if (unlocked) documentHost?.result("vault-import") else null
+    LaunchedEffect(returnedImport?.request?.token, unlocked) {
+        val host = documentHost ?: return@LaunchedEffect
+        val token = returnedImport?.request?.token ?: return@LaunchedEffect
+        val result = consumeRayaDocument(host, "vault-import", token, lifecycleOwner.lifecycle)
+            ?: return@LaunchedEffect
+        receiveImport(result)
     }
 
     BackHandler(enabled = viewerItem != null || showPicker || albumCandidate != null ||
@@ -636,23 +730,39 @@ fun VaultScreen(
                                     " gagal dienkripsi dan tetap di library.",
                                 )
                             }
-                            // Enkripsi terverifikasi; sekarang minta sistem
-                            // menghapus file asli (dialog konfirmasi Android).
-                            pendingDeleteIds = added.map { it.first.id }.toSet()
-                            expectingSystemUi = true
-                            runCatching {
+                            // Enkripsi terverifikasi. Jurnal dulu, baru
+                            // minta sistem menghapus file asli: callback
+                            // yang hilang tetap bisa di-reconcile.
+                            val deleteIds = added.map { it.first.id }.toSet()
+                            busy = t(
+                                "Preparing the delete request…",
+                                "Menyiapkan permintaan hapus…",
+                            )
+                            val journaled = withContext(Dispatchers.IO) {
+                                VaultStore.journalPendingDelete(context, deleteIds)
+                            }
+                            val launched = journaled && runCatching {
                                 val pendingIntent = MediaStore.createDeleteRequest(
                                     context.contentResolver,
                                     added.map { it.second },
                                 )
-                                deleteLauncher.launch(
+                                expectingSystemUi = true
+                                documentHost?.launchConsent(
+                                    "vault-delete",
                                     IntentSenderRequest.Builder(
                                         pendingIntent.intentSender,
                                     ).build(),
-                                )
-                            }.onFailure {
+                                    draftPayload = deleteIds,
+                                ) == true
+                            }.getOrDefault(false)
+                            busy = null
+                            if (!launched) {
                                 expectingSystemUi = false
-                                pendingDeleteIds = emptySet()
+                                if (journaled) {
+                                    withContext(Dispatchers.IO) {
+                                        VaultStore.clearPendingDelete(context, deleteIds)
+                                    }
+                                }
                                 status = t(
                                     "Added to the vault, but the request to " +
                                         "delete the originals couldn't be " +
@@ -737,7 +847,19 @@ fun VaultScreen(
                                     onClick = {
                                         menuOpen = false
                                         expectingSystemUi = true
-                                        importLauncher.launch(arrayOf("*/*"))
+                                        val launched = documentHost?.launch(
+                                            "vault-import", RayaDocumentKind.Open,
+                                            mimeTypes = arrayOf("*/*"),
+                                        ) == true
+                                        if (!launched) {
+                                            expectingSystemUi = false
+                                            status = t(
+                                                "Another system dialog is still open. " +
+                                                    "Finish it, then import again.",
+                                                "Dialog sistem lain masih terbuka. " +
+                                                    "Selesaikan dulu, lalu impor lagi.",
+                                            )
+                                        }
                                     },
                                 )
                                 RayaDropdownMenuItem(
@@ -962,9 +1084,25 @@ fun VaultScreen(
                             "Vault kosong, tidak ada yang diekspor.",
                         )
                     } else {
-                        pendingExportPassword = password
+                        val chars = password.toCharArray()
                         expectingSystemUi = true
-                        exportLauncher.launch("raya-vault.rayavault")
+                        val launched = documentHost?.launchWithDraft(
+                            "vault-export", RayaDocumentKind.Octet,
+                            name = "raya-vault.rayavault",
+                            draftPayload = chars,
+                        ) == true
+                        if (!launched) {
+                            // Launch ditolak: draft tidak tersimpan, jadi
+                            // salinan ini wajib dihapus di sini.
+                            chars.fill('\u0000')
+                            expectingSystemUi = false
+                            status = t(
+                                "Another system dialog is still open. " +
+                                    "Finish it, then export again.",
+                                "Dialog sistem lain masih terbuka. " +
+                                    "Selesaikan dulu, lalu ekspor lagi.",
+                            )
+                        }
                     }
                 },
             )

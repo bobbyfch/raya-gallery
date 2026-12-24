@@ -8,6 +8,7 @@
 - 📱 Menu, koleksi kosong, dan navigasi lebih rapi di layar kecil dan lebar.
 - 🔒 Cadangan pengaturan lebih aman saat galeri terkunci.
 - 🔒 Pilihan foto dan folder untuk tempel tone, sensor foto, resep, LUT, pola kolase, dan album perangkat tetap aman bila galeri terkunci di tengah jalan.
+- 🔒 Ekspor, impor, dan hapus file asli Vault tetap aman bila galeri terkunci di tengah jalan; label file asli diperiksa ulang otomatis.
 
 Kandidat pengujian, bukan rilis final.
 
