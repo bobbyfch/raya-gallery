@@ -1,6 +1,8 @@
 package com.limaraya.raya.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -23,9 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.decode.BitmapFactoryDecoder
@@ -218,15 +223,34 @@ internal fun BoxScope.ThumbnailFileBadges(
         hasStart && lowerEnd == null -> Box(Modifier.align(Alignment.BottomStart).padding(inset)) {
             ThumbnailStartBadges(qualityLabel, lowerStart, compact, stackCount > 1)
         }
-        hasStart && lowerEnd != null -> Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(inset),
-            horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom,
-        ) {
-            Box(Modifier.weight(if (duration != null) 0.82f else 1f)) {
-                ThumbnailStartBadges(qualityLabel, lowerStart, compact, stackCount > 1)
-            }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.BottomEnd) {
-                ThumbnailFileBadge(lowerEnd, duration != null, compact)
+        hasStart && lowerEnd != null -> Layout(
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(inset),
+            content = {
+                Box { ThumbnailStartBadges(qualityLabel, lowerStart, compact, stackCount > 1) }
+                // Duration owns the full available width first. Drop the play
+                // glyph when it competes with another badge.
+                Box { ThumbnailFileBadge(lowerEnd, duration != null, compact, showPlay = false) }
+            },
+        ) { measurables, constraints ->
+            val loose = constraints.copy(minWidth = 0, minHeight = 0)
+            val end = measurables[1].measure(loose)
+            val start = measurables[0].measure(loose)
+            val gap = 3.dp.roundToPx()
+            val width = constraints.constrainWidth(start.width + gap + end.width)
+            val placement = thumbnailBadgePlacement(width, constraints.maxHeight, start.width, start.height,
+                end.width, end.height, gap)
+            val height = constraints.constrainHeight(when (placement) {
+                ThumbnailBadgePlacement.Inline -> maxOf(start.height, end.height)
+                ThumbnailBadgePlacement.Stack -> start.height + gap + end.height
+                ThumbnailBadgePlacement.EndOnly -> end.height
+            })
+            layout(width, height) {
+                when (placement) {
+                    ThumbnailBadgePlacement.Inline -> start.placeRelative(0, height - start.height)
+                    ThumbnailBadgePlacement.Stack -> start.placeRelative(0, height - end.height - gap - start.height)
+                    ThumbnailBadgePlacement.EndOnly -> Unit
+                }
+                end.placeRelative(width - end.width, height - end.height)
             }
         }
     }
@@ -242,17 +266,26 @@ private fun ThumbnailStartBadges(quality: String?, format: String?, compact: Boo
 }
 
 @Composable
-private fun ThumbnailFileBadge(label: String, video: Boolean, compact: Boolean, burst: Boolean = false, quality: Boolean = false) {
+private fun ThumbnailFileBadge(label: String, video: Boolean, compact: Boolean, burst: Boolean = false, quality: Boolean = false, showPlay: Boolean = true) {
     Row(
         Modifier.background(Color.Black.copy(alpha = if (video || burst || quality) 0.76f else 0.55f), RoundedCornerShape(6.dp))
-            .padding(horizontal = if (compact || quality) 3.dp else if (burst) 5.dp else 6.dp, vertical = 2.dp),
+            .padding(horizontal = if (compact || quality || video) 3.dp else if (burst) 5.dp else 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (video && !compact) RayaIcon(
-            R.drawable.ic_play_arrow, null, Modifier.size(13.dp), tint = Color.White,
+        if (video && !compact && showPlay && label.length <= 5) RayaIcon(
+            R.drawable.ic_play_arrow, null, Modifier.size(11.dp), tint = Color.White,
         )
-        Text(label, color = Color.White,
-            fontSize = if (compact) 9.sp else if (video) 11.sp else 10.sp,
+        if (video) {
+            val maxSize = if (compact) 9.sp else 11.sp
+            BasicText(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(color = Color.White,
+                    fontSize = maxSize, lineHeight = maxSize, fontFeatureSettings = "tnum"),
+                softWrap = false, maxLines = 1, overflow = TextOverflow.Clip,
+                autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = maxSize, stepSize = 1.sp),
+            )
+        } else Text(label, color = Color.White,
+            fontSize = if (compact) 9.sp else 10.sp,
             softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -132,6 +132,26 @@ class AiProvenanceTest {
         assertNull(describeAiProvenance(listOf(truncated.encodeToByteArray()), null))
     }
 
+    @Test fun exactJsonOriginModelIsVisibleWithoutPromotingHintToProof() {
+        val cases = listOf(
+            Triple("GPT Image 2.6 Sunburst", "OpenAI", "GPT Image 2.6 Sunburst"),
+            Triple("muse-video-2.0", "Meta AI", "Muse Video 2"),
+            Triple("dreamina-seedance-2.6", "ByteDance", "Seedance 2.6"),
+            Triple("Nano Banana 3", "Google", "Nano Banana 3"),
+        )
+        for ((name, provider, model) in cases) {
+            val text = """{"model":"$name","description":"inspired by Firefly Image Model 4"}"""
+            val result = requireNotNull(describeAiProvenance(listOf(text.encodeToByteArray()), detectAiSourceFromText(text)))
+            assertEquals(name, provider, result.provider)
+            assertEquals(name, model, result.model)
+            assertEquals(AiMediaAction.Possible, result.action)
+            assertEquals("Low confidence", mediaProvenanceConfidenceLabel(result))
+        }
+        val filename = requireNotNull(detectAiSourceFromFileName("seedream_20261224.png"))
+        assertEquals(AiProvenance(AiMediaAction.Possible, "ByteDance", null, "Filename"),
+            describeAiProvenance(emptyList(), filename))
+    }
+
     @Test fun updatedProvidersWithExactModelMetadata() {
         val cases = listOf(
             Triple("Muse Image 2", "Meta AI", "Muse Image 2"),

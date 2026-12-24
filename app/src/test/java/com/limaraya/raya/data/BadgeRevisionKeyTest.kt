@@ -21,6 +21,7 @@ class BadgeRevisionKeyTest {
             revision.copy(video = true),
             revision.copy(gps = false),
             revision.copy(ai = false),
+            revision.copy(sourceName = "seedream.png"),
         ).forEach { assertNotEquals(revision, it) }
     }
 }

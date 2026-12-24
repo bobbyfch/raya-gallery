@@ -58,7 +58,7 @@ internal suspend fun readMediaInfo(context: Context, item: MediaItem): MediaInfo
         var aiDetection: AiDetection? = null
         if (header != null) {
             val headerDetection = detectAiSource(header)
-            aiDetection = headerDetection ?: detectAiSourceFromFileName(item.name)
+            aiDetection = thumbnailAiDetection(headerDetection, item.name) ?: headerDetection
             scanHeader(header, aiDetection = headerDetection).forEach { traces[it.label] = it }
         }
 
@@ -134,7 +134,8 @@ internal suspend fun readAiCollectionLabel(context: Context, item: MediaItem): O
             context.contentResolver.openInputStream(item.uri)?.use { it.readNBytesCompat(512 * 1024) }
         }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@withContext null
         val tail = if (item.isVideo) readVideoMetadataTail(context, item.uri) else null
-        val legacy = detectAiSource(header) ?: detectAiSourceFromFileName(item.name)
+        val headerDetection = detectAiSource(header)
+        val legacy = thumbnailAiDetection(headerDetection, item.name) ?: headerDetection
         val software = if (item.isVideo) null else runCatching {
             ExifInterface(java.io.ByteArrayInputStream(header)).getAttribute(ExifInterface.TAG_SOFTWARE)
         }.getOrNull()
@@ -157,8 +158,6 @@ private fun readVideoMetadataTail(context: Context, uri: Uri): ByteArray? = runC
 data class BadgeFlags(
     val gps: Boolean = false,
     val ai: Boolean = false,
-    /** Nama sumber AI untuk pill badge ("AI · Gemini"); null bila bukan AI. */
-    val aiName: String? = null,
 )
 
 // Cache LRU hasil pindai badge: grid hanya memindai sel yang terlihat,
@@ -174,11 +173,12 @@ internal data class BadgeRevisionKey(
     val video: Boolean,
     val gps: Boolean,
     val ai: Boolean,
+    val sourceName: String = "",
 )
 
 internal fun badgeRevisionKey(item: MediaItem, scanGps: Boolean, scanAi: Boolean) =
     BadgeRevisionKey(item.key, item.sizeBytes, item.dateAddedSec, item.generationModified,
-        item.dateModifiedSec, item.isVideo, scanGps, scanAi)
+        item.dateModifiedSec, item.isVideo, scanGps, scanAi, if (scanAi) item.name else "")
 
 private val badgeCache = object : LinkedHashMap<BadgeRevisionKey, BadgeFlags>(128, 0.75f, true) {
     override fun removeEldestEntry(eldest: Map.Entry<BadgeRevisionKey, BadgeFlags>) = size > 512
@@ -208,17 +208,18 @@ suspend fun scanBadgeFlags(
             null
         }?.takeIf { it.isNotEmpty() } ?: return@runInterruptible null
 
-        // Filename-only evidence is never a grid badge. No second detection pass.
-        val aiDetection = if (scanAi) detectAiSource(header) else null
+        // Low-confidence hints also receive the same neutral AI badge. Filename
+        // fallback is cheap; no full metadata or model scan during scrolling.
+        val aiDetection = if (scanAi) thumbnailAiDetection(detectAiSource(header), item.name) else null
         var gps = scanGps && hasGpsHeaderMarker(header)
         if (scanGps && !gps && !item.isVideo) {
             gps = runCatching {
                 ExifInterface(java.io.ByteArrayInputStream(header)).latLong != null
             }.getOrDefault(false)
         }
-        val badgeAi = aiDetection?.takeIf { it.confidence != AiConfidence.Rendah }
-        BadgeFlags(gps = gps, ai = badgeAi != null, aiName = badgeAi?.displayName)
-    } ?: return BadgeFlags() // Failed reads are never cached as negative findings.
+        BadgeFlags(gps = gps, ai = aiDetection != null)
+    } ?: return BadgeFlags(ai = scanAi && thumbnailAiDetection(null, item.name) != null)
+    // Failed reads are never cached as negative findings.
     currentCoroutineContext().ensureActive()
     synchronized(badgeCache) { badgeCache[key] = flags }
     return flags

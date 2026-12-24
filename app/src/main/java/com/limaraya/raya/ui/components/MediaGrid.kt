@@ -729,7 +729,7 @@ private fun GridCell(
             val flags = if (settings.badgeGps || settings.badgeAi) {
                 val context = LocalContext.current
                 val revision = remember(item.key, item.sizeBytes, item.dateAddedSec, item.generationModified,
-                    item.dateModifiedSec, item.isVideo, settings.badgeGps, settings.badgeAi) {
+                    item.dateModifiedSec, item.isVideo, item.name, settings.badgeGps, settings.badgeAi) {
                     badgeRevisionKey(item, settings.badgeGps, settings.badgeAi)
                 }
                 val routeActive = LocalRouteActive.current
@@ -753,7 +753,7 @@ private fun GridCell(
                     scanned
                 }
             } else BadgeFlags()
-            GridIdentityBadges(settings, flags.ai, flags.gps, isFavorite, flags.aiName, compactThumbnailBadges)
+            GridIdentityBadges(settings, flags.ai, flags.gps, isFavorite)
         }
         if (selectionMode) {
             Box(

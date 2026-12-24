@@ -44,8 +44,11 @@ Precision rules (fix for "made with Seedream, labeled Grok"):
    wan, firefly, minimax, bytedance) need generator/model/AI
    context nearby.
 4. Confidence: high = provenance field, medium = specific header
-   token, low = file-name pattern only. The grid badge only shows
-   for high/medium; low shows in details with its evidence.
+   token, low = filename or possible AI declaration. All confidence levels
+   can show the same neutral **AI** thumbnail badge; provider/model and
+   confidence stay in details. Plain Content Credentials alone are not AI.
+   Recognized complete JSON model identifiers retain their actual model name
+   as a low-confidence hint; filename-only evidence never invents a model.
 
 Limits: this reads metadata markers only. It is not full C2PA
 signature validation and cannot see visual watermarks. Files whose

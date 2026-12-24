@@ -334,10 +334,15 @@ internal fun describeAiProvenance(
     if (action != null) return AiProvenance(action, provider, model,
         if (xmpAction != null) "IPTC Digital Source Type (XMP)" else "Content Credentials",
         softwareHint = softwareHint.takeIf { provider == null })
-    if (credentials.isNotEmpty() || texts.any(credentialsMarker::containsMatchIn)) return AiProvenance(
-        AiMediaAction.Credentials, provider ?: signerTools.singleOrNull(), model, "Content Credentials",
-        softwareHint = softwareHint.takeIf { provider == null && signerTools.singleOrNull() == null },
-    )
+    if (credentials.isNotEmpty() || texts.any(credentialsMarker::containsMatchIn)) {
+        // A camera's credentials alone are not an AI declaration. A distinct
+        // filename/header AI hint remains visible at low confidence.
+        val hint = legacy?.let { thumbnailAiDetection(it, "") }
+        if (hint == null && provider == null && model == null) return AiProvenance(
+            AiMediaAction.Credentials, signerTools.singleOrNull(), evidence = "Content Credentials",
+            softwareHint = softwareHint.takeIf { signerTools.singleOrNull() == null },
+        )
+    }
     val aigc = (texts.mapNotNull { raw -> aigcDeclaration(raw.replace("&quot;", "\"")) } +
         listOfNotNull(png["aigc"]?.let { value -> aigcDeclaration(value) ?: aigcDeclaration("{\"AIGC\":$value}") }))
         .distinct().singleOrNull()
@@ -357,9 +362,18 @@ internal fun describeAiProvenance(
     }
     if (softwareHint != null) return AiProvenance(AiMediaAction.Labeled, softwareHint, evidence = "EXIF Software")
     if (legacy == null) return null
-    return if (legacy.source == AiSource.Generic && legacy.confidence != AiConfidence.Rendah) {
-        AiProvenance(AiMediaAction.Possible, evidence = "Header")
-    } else {
-        AiProvenance(AiMediaAction.Possible, providerFor(legacy), evidence = if (legacy.field == "filename") "Filename" else "Header")
-    }
+    val hintProvider = providerFor(legacy)
+    val filenameHint = legacy.field.filterNot(Char::isWhitespace).equals("filename", ignoreCase = true)
+    // Raw complete JSON field values may contain the actual model ID while the
+    // legacy scan only names its family. Keep the lower-confidence classification;
+    // never promote a filename, caption, or unrelated export tool to exact model.
+    val hintedModels = if (filenameHint || hintProvider == null) emptyList() else texts
+        .flatMap(::jsonAiMetadataValues)
+        .flatMap { value -> modelLabels.mapNotNull { label ->
+            label.pattern.find(value)?.value?.takeIf { label.provider == hintProvider ||
+                (label.provider.isBlank() && detectDeclaredAiSource(value)?.let(::providerFor) == hintProvider) }
+        } }
+        .map(::readableModel).distinctBy(String::lowercase)
+    return AiProvenance(AiMediaAction.Possible, hintProvider, hintedModels.singleOrNull(),
+        if (filenameHint) "Filename" else "Header")
 }

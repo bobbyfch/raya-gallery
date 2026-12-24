@@ -231,7 +231,7 @@ private data class Candidate(val rule: Rule, val score: Int, val field: String)
 // Captions, prompt text and arbitrary nearby words must not override them.
 private val declaredXml = Regex("""<(?:[\w.-]+:)?(aisystemused|aisystemversionused|aimodel|modelname|creatortool|software|generator|encoder|model)\s*>([^<>]{1,260})</(?:[\w.-]+:)?\1\s*>""")
 private val declaredAttributes = Regex("""[\w.-]+:(aisystemused|aisystemversionused|aimodel|modelname|creatortool|software|generator|encoder|model)\s*=\s*(['"])([^<>"']{1,260})\2""")
-private val declaredJson = Regex("""["'](aisystemused|aisystemversionused|aimodel|modelname|creatortool|software|generator|encoder|model|claim_generator)["']\s*:\s*["']([^"'\\]{1,260})["']""")
+private val declaredJson = Regex("""["'](aisystemused|aisystemversionused|aimodel|modelname|creatortool|software|generator|encoder|model|claim_generator)["']\s*:\s*["']([^"'\\]{1,260})["']""", RegexOption.IGNORE_CASE)
 private fun declarationPriority(field: String): Int = when (field) {
     "aisystemused", "aimodel", "modelname", "model" -> 3300
     "aisystemversionused" -> 3200
@@ -320,7 +320,10 @@ private fun detectInLowercase(text: String): AiDetection? {
         )
     }
     // Structured GB 45438 AIGC declarations are generic unless a provider is actually named.
-    if (aigcDeclaration(text) == "1") return generic("AIGC metadata")
+    when (aigcDeclaration(text)) {
+        "1" -> return generic("AIGC metadata")
+        "2", "3" -> return AiDetection(AiSource.Generic, "AI", "AIGC metadata", AiConfidence.Rendah, "header")
+    }
     if (text.hasBounded("synthid")) return generic("SynthID")
     // 3) Generik IPTC / frasa / C2PA tanpa nama generator.
     if (text.hasBounded("compositewithtrainedalgorithmicmedia")) {
@@ -361,12 +364,25 @@ private fun generic(evidence: String) = AiDetection(
  */
 fun detectAiSourceFromFileName(name: String): AiDetection? {
     val n = name.lowercase()
+    val normalized = n.replace('_', '-')
     val weak = listOf(
         "seedream" to AiSource.Seedream,
         "seedance" to AiSource.Seedance,
         "muse-image" to AiSource.Muse,
+        "muse image" to AiSource.Muse,
         "muse-video" to AiSource.Muse,
+        "muse video" to AiSource.Muse,
         "chatgpt image" to AiSource.OpenAI,
+        "chatgpt-image" to AiSource.OpenAI,
+        "gpt-image" to AiSource.OpenAI,
+        "nano-banana" to AiSource.Google,
+        "nano banana" to AiSource.Google,
+        "gemini-omni" to AiSource.Google,
+        "pixverse" to AiSource.PixVerse,
+        "z-image" to AiSource.ZImage,
+        "qwen-image" to AiSource.Qwen,
+        "krea-2" to AiSource.Krea,
+        "mai-image" to AiSource.MicrosoftImage,
         "dall-e" to AiSource.OpenAI,
         "midjourney" to AiSource.Midjourney,
         "firefly" to AiSource.AdobeFirefly,
@@ -376,7 +392,7 @@ fun detectAiSourceFromFileName(name: String): AiDetection? {
         "hunyuan" to AiSource.Hunyuan,
     )
     for ((token, source) in weak) {
-        if (n.hasBounded(token)) {
+        if (normalized.hasBounded(token) || n.hasBounded(token)) {
             return AiDetection(
                 source, source.displayName, "file name: $token",
                 AiConfidence.Rendah, "file name",
@@ -385,6 +401,17 @@ fun detectAiSourceFromFileName(name: String): AiDetection? {
     }
     return null
 }
+
+/** A thumbnail is a compact hint, even at low confidence. Plain camera
+ * Content Credentials are not an AI marker by themselves. */
+internal fun thumbnailAiDetection(header: AiDetection?, name: String): AiDetection? =
+    header?.takeUnless { it.source == AiSource.Generic &&
+        it.evidence in setOf("Content Credentials", "C2PA") }
+        ?: detectAiSourceFromFileName(name)
+
+/** Model/tool field values only, not prose or prompts; preserve actual case. */
+internal fun jsonAiMetadataValues(text: String): List<String> = declaredJson.findAll(text)
+    .take(64).map { it.groupValues[2].trim() }.filter { it.isNotEmpty() }.distinct().toList()
 
 private val C2PA_CONTEXT = listOf(
     "claim_generator", "claim generator", "assertion", "manifest",

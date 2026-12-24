@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -41,8 +40,6 @@ internal fun BoxScope.GridIdentityBadges(
     ai: Boolean,
     gps: Boolean,
     favorite: Boolean,
-    aiName: String? = null,
-    compact: Boolean = false,
 ) {
     val showAi = settings.badgeAi && ai
     val showGps = settings.badgeGps && gps
@@ -52,9 +49,8 @@ internal fun BoxScope.GridIdentityBadges(
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val sourceLabel = aiName?.takeIf { !compact && !showGps && !showFavorite && it.isNotBlank() && it != "AI" } ?: "AI"
-        if (showAi) Text(sourceLabel,
-            Modifier.widthIn(max = 76.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.65f))
+        if (showAi) Text("AI",
+            Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.65f))
                 .padding(horizontal = 5.dp, vertical = 2.dp),
             color = Color.White, fontSize = 9.sp, lineHeight = 11.sp,
             fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,

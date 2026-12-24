@@ -361,6 +361,17 @@ class AiSourceTest {
         assertNull(detectAiSourceFromFileName("IMG_20261219.jpg"))
     }
 
+    @Test fun thumbnailIncludesLowConfidenceButNotPlainCredentials() {
+        val low = AiDetection(AiSource.Generic, "AI", "AIGC metadata", AiConfidence.Rendah)
+        assertEquals(low, thumbnailAiDetection(low, "IMG.jpg"))
+        assertEquals(AiConfidence.Rendah, thumbnailAiDetection(null, "seedance_20261224.mp4")?.confidence)
+        assertEquals(AiSource.OpenAI, thumbnailAiDetection(null, "ChatGPT_Image_20261224.png")?.source)
+        val strong = AiDetection(AiSource.Google, "Gemini", "Nano Banana", AiConfidence.Tinggi)
+        assertEquals(strong, thumbnailAiDetection(strong, "seedream.png"))
+        assertNull(thumbnailAiDetection(AiDetection(AiSource.Generic, "AI", "Content Credentials"), "IMG.jpg"))
+        assertNull(thumbnailAiDetection(null, "IMG_20261224.jpg"))
+    }
+
     @Test fun latestDeclaredImageAndVideoFamilies() {
         val examples = mapOf(
             "muse-image-2.0" to AiSource.Muse, "muse-video-2.0" to AiSource.Muse,
@@ -397,7 +408,8 @@ class AiSourceTest {
         assertEquals(AiSource.Generic, detectAiSourceFromText(text)?.source)
         assertNull(aigcDeclaration("""{"AIGC":{"Label":"1"}}"""))
         assertEquals("2", aigcDeclaration(text.replace("1","2")))
-        assertNull(detectAiSourceFromText(text.replace("1","3")))
+        assertEquals(AiConfidence.Rendah, detectAiSourceFromText(text.replace("1","3"))?.confidence)
+        assertEquals(AiConfidence.Rendah, detectAiSourceFromText(text.replace("1","2"))?.confidence)
         assertNull(aigcDeclaration("""{"AIGC":{"Label":"1","Label":"2","ContentProducer":"id","ProduceID":"p"}}"""))
     }
 }
