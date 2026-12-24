@@ -13,7 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Only hashed, versioned visible MediaStore revisions + two booleans are persisted.
+/** Only hashed, versioned visible MediaStore revisions + one AI boolean are persisted.
  * No filenames, coordinates, original metadata, or images. The cache is disposable,
  * app-private, excluded from backup, and never used to discover media. */
 internal data class BadgeDiskRequest(val item: MediaItem, val key: BadgeRevisionKey)
@@ -38,7 +38,9 @@ internal object BadgeObservationDisk {
                 val bits = input.readUnsignedByte()
                 require(key.length == 65 && key.last() in '1'..'3' &&
                     key.dropLast(1).all { it in '0'..'9' || it in 'a'..'f' } && bits in 0..3)
-                put(key, BadgeFlags(gps = (bits and 1) != 0, ai = (bits and 2) != 0))
+                // Schema 1 previously stored GPS-only/AI-only/combined rows.
+                // Reuse AI observations, never interpret GPS-only as AI-negative.
+                if (key.last() != '1') put(key.dropLast(1) + "2", BadgeFlags(ai = (bits and 2) != 0))
             }
         }
     }
@@ -50,7 +52,7 @@ internal object BadgeObservationDisk {
         output.writeInt(entries.size)
         entries.forEach { (key, flags) ->
             output.writeUTF(key)
-            output.writeByte((if (flags.gps) 1 else 0) or (if (flags.ai) 2 else 0))
+            output.writeByte(if (flags.ai) 2 else 0)
         }
     }
 
@@ -80,20 +82,8 @@ internal object BadgeObservationDisk {
         return item.galleryToolRevision(version)
     }
 
-    private fun mask(key: BadgeRevisionKey): Int = (if (key.gps) 1 else 0) or (if (key.ai) 2 else 0)
-
-    internal fun lookup(rows: Map<String, BadgeFlags>, prefix: String, mask: Int): BadgeFlags? {
-        if (mask == 0) return BadgeFlags()
-        fun masked(flags: BadgeFlags) = BadgeFlags((mask and 1) != 0 && flags.gps, (mask and 2) != 0 && flags.ai)
-        rows["$prefix$mask"]?.let { return masked(it) }
-        rows["${prefix}3"]?.let { return masked(it) }
-        if (mask == 3) {
-            val gps = rows["${prefix}1"] ?: return null
-            val ai = rows["${prefix}2"] ?: return null
-            return BadgeFlags(gps.gps, ai.ai)
-        }
-        return null
-    }
+    internal fun lookup(rows: Map<String, BadgeFlags>, prefix: String): BadgeFlags? =
+        rows["${prefix}2"]
 
     /** Read only the requests in the current settled viewport. */
     suspend fun restore(requests: List<BadgeDiskRequest>, versions: Map<String, String>): Map<BadgeRevisionKey, BadgeFlags> =
@@ -104,13 +94,7 @@ internal object BadgeObservationDisk {
                 buildMap {
                     requests.forEach { request ->
                         val prefix = prefix(request, versions) ?: return@forEach
-                        val bits = mask(request.key)
-                        val full = lookup(cache, prefix, bits)
-                        if (full != null) put(request.key, full)
-                        else if (bits == 3) {
-                            lookup(cache, prefix, 1)?.let { put(request.key.copy(ai = false), it) }
-                            lookup(cache, prefix, 2)?.let { put(request.key.copy(gps = false), it) }
-                        }
+                        lookup(cache, prefix)?.let { put(request.key, it) }
                     }
                 }
             }
@@ -126,10 +110,8 @@ internal object BadgeObservationDisk {
                 if (versions != lastVersions) return@withLock
                 for (request in requests) {
                     val prefix = prefix(request, versions) ?: continue
-                    val bits = mask(request.key)
-                    if (bits == 0) continue
                     val flags = cachedBadgeFlags(request.key) ?: continue
-                    if (cache.put("$prefix$bits", flags) != flags) dirty = true
+                    if (cache.put("${prefix}2", flags) != flags) dirty = true
                 }
                 while (cache.size > maxEntries) cache.remove(cache.keys.first())
                 val now = SystemClock.elapsedRealtime()

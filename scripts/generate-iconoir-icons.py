@@ -150,16 +150,20 @@ def verify_refs(base):
     drawable.update(p.stem for p in OUT.glob("*.xml"))
     missing={}
     unmapped=set()
+    referenced=set()
     mapping=json.loads(DATA.read_text())["mapping"]
     reserved={"ic_raya_flower_light","ic_splash"}
     for p in (base/"app/src/main").rglob("*"):
         if p.suffix not in {".kt",".xml"}: continue
         for ref in re.findall(r"(?<!android\.)(?:R\.drawable\.|@drawable/)([a-zA-Z0-9_]+)", p.read_text()):
+            referenced.add(ref)
             if ref not in drawable: missing.setdefault(ref,[]).append(str(p.relative_to(base)))
             if ref.startswith("ic_") and not ref.startswith(("ic_launcher_", "ic_about_")) and ref not in mapping and ref not in reserved:
                 unmapped.add(ref)
     if missing: raise ValueError(f"Missing referenced drawable resources: {missing}")
     if unmapped: raise ValueError(f"Unmapped UI icons: {sorted(unmapped)}")
+    unused = set(mapping) - referenced
+    if unused: raise ValueError(f"Unused generated UI icons: {sorted(unused)}")
     # Android vectors encode shapes, not a universal UI color. Material slots
     # provide the enabled/disabled foreground; explicit artwork tints still win.
     components = base / "app/src/main/java/com/limaraya/raya/ui/components"

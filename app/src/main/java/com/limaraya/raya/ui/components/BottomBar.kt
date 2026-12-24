@@ -217,12 +217,12 @@ fun RayaBottomBar(
             targetState = mode,
             transitionSpec = {
                 val enter = when (motion) {
-                    MotionMode.Penuh -> fadeIn(motionEffectsSpec(motion)) + slideInVertically(motionSpec(motion)) { it / 3 }
+                    MotionMode.Penuh -> fadeIn(motionEffectsSpec(motion)) + slideInVertically(GalleryMotion.chrome(motion)) { it / 3 }
                     MotionMode.Ringan -> fadeIn(motionEffectsSpec(motion))
                     MotionMode.Mati -> EnterTransition.None
                 }
                 val exit = when (motion) {
-                    MotionMode.Penuh -> fadeOut(motionEffectsSpec(motion)) + slideOutVertically(motionSpec(motion)) { -it / 3 }
+                    MotionMode.Penuh -> fadeOut(motionEffectsSpec(motion)) + slideOutVertically(GalleryMotion.chrome(motion)) { -it / 3 }
                     MotionMode.Ringan -> fadeOut(motionEffectsSpec(motion))
                     MotionMode.Mati -> ExitTransition.None
                 }
@@ -703,12 +703,12 @@ fun RouteSelectionBar(
     androidx.compose.animation.AnimatedVisibility(
         visible = state != null,
         enter = when (motion) {
-            MotionMode.Penuh -> fadeIn(motionEffectsSpec(motion)) + slideInVertically(motionSpec(motion)) { it / 2 }
+            MotionMode.Penuh -> fadeIn(motionEffectsSpec(motion)) + slideInVertically(GalleryMotion.chrome(motion)) { it / 2 }
             MotionMode.Ringan -> fadeIn(motionEffectsSpec(motion))
             MotionMode.Mati -> EnterTransition.None
         },
         exit = when (motion) {
-            MotionMode.Penuh -> fadeOut(motionEffectsSpec(motion)) + slideOutVertically(motionSpec(motion)) { it / 2 }
+            MotionMode.Penuh -> fadeOut(motionEffectsSpec(motion)) + slideOutVertically(GalleryMotion.chrome(motion)) { it / 2 }
             MotionMode.Ringan -> fadeOut(motionEffectsSpec(motion))
             MotionMode.Mati -> ExitTransition.None
         },

@@ -1,8 +1,6 @@
 package com.limaraya.raya.ui.components
 
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
@@ -132,7 +130,7 @@ internal class HeaderScrollState : NestedScrollConnection {
         val generation = ++epoch
         if (target != collapsedPx) {
             if (snapMillis == 0) collapsedPx = target
-            else animate(collapsedPx, target, animationSpec = tween(snapMillis, easing = FastOutSlowInEasing)) { value, _ ->
+            else animate(collapsedPx, target, animationSpec = GalleryMotion.timed(snapMillis)) { value, _ ->
                 if (generation == epoch && !forced) collapsedPx = value.coerceIn(0f, heightPx)
             }
         }

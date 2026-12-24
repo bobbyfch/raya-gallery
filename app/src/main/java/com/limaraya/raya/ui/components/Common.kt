@@ -6,7 +6,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -25,7 +24,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.ui.theme.LocalMotionMode
-import com.limaraya.raya.ui.theme.Bloom
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -59,8 +57,7 @@ fun <T> motionSpec(mode: MotionMode): FiniteAnimationSpec<T> = when (mode) {
 /** Effects aren't spatial; use a bounded tween (never a bouncing alpha/color). */
 internal fun <T> motionEffectsSpec(mode: MotionMode): FiniteAnimationSpec<T> = when (mode) {
     MotionMode.Mati -> snap()
-    MotionMode.Ringan -> tween(Bloom.motionFeedback)
-    MotionMode.Penuh -> tween(Bloom.motionStandard)
+    MotionMode.Ringan, MotionMode.Penuh -> GalleryMotion.chrome(mode)
 }
 
 /**

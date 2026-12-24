@@ -25,7 +25,6 @@ class RayaSettingsTest {
             badgeDuration = false,
             badgeVideoQuality = false,
             badgeAlbumApp = false,
-            badgeGps = false,
             badgeAi = false,
             badgeFavorite = false,
             badgeFormat = true,
@@ -175,7 +174,17 @@ class RayaSettingsTest {
         // Alpha dipaksa opaque supaya aksen tidak transparan tak terlihat.
         assertEquals(0xFF000000L, s.customAccentArgb and 0xFF000000L)
         assertEquals(DateHeaderStyle.Lengkap, s.dateHeader)
-        assertTrue(s.badgeGps)
+        assertFalse(s.toMap().containsKey("badgeGps"))
+    }
+
+    @Test
+    fun `legacy GPS thumbnail preference is discarded without resetting other preferences`() {
+        for (legacy in listOf("true", "false", "iya")) {
+            val settings = RayaSettings.fromMap(mapOf("badgeGps" to legacy, "badgeAi" to "false", "albumColumns" to "4"))
+            assertFalse(settings.badgeAi)
+            assertEquals(4, settings.albumColumns)
+            assertFalse(settings.toMap().containsKey("badgeGps"))
+        }
     }
 
     @Test

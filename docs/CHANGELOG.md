@@ -27,6 +27,9 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- 👆 Transisi foto, video, album dan navigasi memakai ritme yang sama; efek kembali tidak lagi menunda fade di akhir. Gesture kembali tetap mengikuti sentuhan; foto tidak meloncat saat bilah kontrol muncul atau hilang.
+- 🤖 Thumbnail lebih bersih: badge lokasi dihapus, badge AI tetap tampil. Informasi lokasi tetap tersedia di detail.
+
 - ⚡ Bilah navigasi solid mengikuti tema; efek kaca dan pengaturan terkait telah dihapus.
 - 🗂️ Alat lebih teratur, pilih media dari foto maupun album, dan akses Buat cerita dari satu tempat.
 - 🎨 Tempel tone berjalan di antrean salinan; lihat hasil atau hentikan sisa pekerjaan sambil menjelajah.
@@ -47,7 +50,7 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 - 🤖 **Sumber AI:** badge AI ringkas untuk semua tingkat keyakinan; merek, model yang terbaca, dan aplikasi pembuat/edit/ekspor hanya di detail.
 - 🖼️ Mozaik editorial punya foto besar dan kecil yang saling mengisi. Mode Aspek asli menampilkan proporsi media tanpa memotongnya.
-- 🎬 Durasi video tetap utuh hingga 24 jam lebih; badge AI, lokasi, favorit, format dan resolusi punya tinggi, warna dan gaya konsisten di setiap ukuran grid.
+- 🎬 Durasi video tetap utuh hingga 24 jam lebih; badge AI, favorit, format dan resolusi punya tinggi, warna dan gaya konsisten di setiap ukuran grid.
 
 - 📚 **Album:** pindah atau hapus isi dengan konfirmasi, hapus folder kosong bila izin Android memungkinkan; ikon aplikasi pada direktori yang terverifikasi.
 - 🎬 **Video:** penanda HD, FHD, 4K, dan 8K sesuai resolusi.

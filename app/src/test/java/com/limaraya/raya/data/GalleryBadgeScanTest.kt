@@ -3,6 +3,7 @@ package com.limaraya.raya.data
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class GalleryBadgeScanTest {
@@ -14,6 +15,13 @@ class GalleryBadgeScanTest {
         }
         assertTrue(hasGpsHeaderMarker("abc GPSLatitude xyz".toByteArray()))
         assertFalse(hasGpsHeaderMarker("abc GPSLatitude xyz".toByteArray(), 3))
+    }
+
+    @Test
+    fun gpsRemainsVisibleInPrivacyDetailsButDoesNotCreateAiBadge() {
+        val header = "GPSLatitude GPSLongitude".toByteArray()
+        assertTrue(scanHeader(header).any { it.label == "Lokasi GPS" })
+        assertNull(thumbnailAiDetection(detectAiSource(header), "IMG_0123.jpg"))
     }
 
     @Test

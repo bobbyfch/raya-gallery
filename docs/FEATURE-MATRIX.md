@@ -83,7 +83,7 @@ v0.4.0 hanya ditag sesudah tes perangkat.
   via browser, badge AI pill nama sumber (OpenAI/ChatGPT/DALL-E/Sora,
   Gemini/Imagen/Google AI, Midjourney, Firefly, Stable
   Diffusion/ComfyUI, xAI/Grok, Meta AI, generik "AI") + badge GPS
-  kecil, detail foto berkelompok + aksi cepat. Editor foto ikut
+  kecil (badge lokasi thumbnail kini dihapus; lokasi tetap di detail/privasi dan pill thumbnail AI kini generik), detail foto berkelompok + aksi cepat. Editor foto ikut
   mendarat di gelombang ini (crop/rotate/flip/straighten, 11
   adjustment, 12 filter plesetan Fujiyama/Leika/Kodok/Senja/Hujan/
   Arsip, simpan salinan Pictures/Raya, provenance AI jujur).

@@ -31,7 +31,11 @@ assert 'Button(onClick = create, modifier = Modifier.heightIn(min = Bloom.target
 assert 'collectionOptionsMenu' in you and 'openedUtility = "backup"' in you
 assert ".animateItem(" not in tools and ".animateItem(" not in grid and ".animateItem(" not in you
 # Only the current origin photo may register shared bounds; never every tile.
-assert "SharedTransitionLayout {" in main and grid.count(".sharedBounds(") == 1
+motion = (root / "ui/components/GalleryMotion.kt").read_text()
+assert "SharedTransitionLayout {" in main and motion.count(".sharedBounds(") == 1
+assert ".sharedBounds(" not in grid and grid.count(".galleryMediaMorph(") == 1
+assert "boundsTransform = { _, _ -> GalleryMotion.media() }" in motion
+assert "enter = fadeIn(GalleryMotion.media())" in motion and "exit = fadeOut(GalleryMotion.media())" in motion
 assert "entry.item.key == morphKey && !selectionMode" in grid
 assert "route == viewerOrigin" in main and "LocalGalleryMorphKey provides morphKeyFor(route)" in nav
 assert ".crossfade(false)" in thumb
@@ -55,11 +59,22 @@ predictive = nav.split("internal fun predictiveRouteTransition", 1)[1]
 assert "slideOutHorizontally" in predictive and "BackEventCompat.EDGE_RIGHT" in predictive
 # Predictive back seeks one opaque outgoing route, not two transparent pages.
 assert "fadeIn(" not in predictive and "fadeOut(" not in predictive
-assert predictive.count("scaleOut(") == 1
-assert "motion == MotionMode.Penuh && (leaving == Route.Viewer || leaving is Route.AlbumDetail)" in predictive
-assert "EnterTransition.None togetherWith scaleOut(tween(220" in predictive
+assert "Route.Viewer -> mediaExit(fallback = true, predictive = true)" in predictive
+assert "is Route.AlbumDetail -> albumExit(predictive = true)" in predictive
+assert "scaleOut(GalleryMotion.media(predictive = true)" in nav
+assert "if (predictive) ExitTransition.None else fadeOut(GalleryMotion.media())" in nav
+assert "delayMillis" not in nav
+assert "LinearEasing else settleEasing" in motion
 viewer = (root / "feature/viewer/ViewerScreen.kt").read_text()
-assert "showNativeSurface = !predictiveBackPreview && routeActive" in viewer
+assert "showNativeSurface = !predictiveBackPreview && routeActive && !routeMoving" in viewer
+assert "autoplayEligible = isCurrent && isSettled && routeActive && !routeMoving" in viewer
+assert "it.first == hdrSource && it.second == hdrRevision" in viewer
+assert ".sharedBounds(" not in viewer and viewer.count(".galleryMediaMorph(") == 1
+assert "if (!routeMoving) shareLatched = canShare" in viewer
+assert "val sharedEnabled = canShare && shareLatched" in viewer
+assert 'label = "photoChromeFit"' in viewer
+assert "val progress = photoChromeProgress.value.coerceIn" in viewer
+assert "animatedStageColor.value.copy(alpha = alpha)" in viewer
 assert "videoPosterSharedElementEnabled(isSettled)" in viewer
 assert "activity.navigationEventDispatcher.transitionState" in main
 assert "NavigationEventTransitionState.InProgress" in main and "morphSuppressedEpoch = morphEpoch" in main
@@ -70,6 +85,8 @@ assert "!libraryLoading && !reviewingMediaScope && currentMedia != null" in main
 assert "route == returnOrigin && backStack.lastOrNull() == route" in main
 assert "returnKey != null && interactionEnabled && returnReady" in grid
 assert "LaunchedEffect(returnKey, readyGeneration, returnReady)" in grid
+assert "returnIndexHint?.takeIf { items.getOrNull(it)?.key == key }" in grid
+assert "gridState.requestScrollToItem(entryIndex, offset)" in grid
 assert "predictiveRouteTransition(motion, swipeEdge, backStack.lastOrNull())" in main
 assert "activeRouteProvider(backStack, morphScope," in main
 assert "LocalRouteActive provides (stack.lastOrNull() == route)" in nav
@@ -80,10 +97,17 @@ assert "buildMediaThumbRequest(context, item, sizePx, animate, placeholderSizePx
 assert "buildMediaThumbRequest(context, item, policy.settledSize, false, fit = fit)" in grid and "is GridEntry.Cell -> sequenceOf(Triple(entry.item, previewPolicy, false))" in grid
 assert "MediaStoreThumbnailFactory" in thumb
 assert "knownBadgeFlags(request.key)" in grid and "thumbnailAiDetection(null, item.name)" in grid
-assert "ai && !filenameAi" in grid
+assert "request.disk.takeUnless { request.filenameAi }" in grid
 assert "BadgeObservationDisk.restore(misses, versions)" in grid
-assert "gridState.isScrollInProgress" in grid and "scanBadgeFlags(context, request.item, request.key.gps, request.key.ai)" in grid
+assert "gridState.isScrollInProgress" in grid and "scanBadgeFlags(context, request.item)" in grid
 assert grid.count("scanBadgeFlags(context,") == 1
+# Location stays in privacy details; no per-thumbnail GPS parsing or preference.
+badge = (root / "ui/components/ThumbnailBadge.kt").read_text()
+trace = (root / "data/ExifTrace.kt").read_text()
+scan = trace.split("suspend fun scanBadgeFlags", 1)[1].split("suspend fun scanUriTraces", 1)[0]
+assert "badgeGps" not in grid + prefs and "identityGps" not in grid + thumb
+assert "gpsLabel" not in badge and "hasGpsHeaderMarker" not in scan and "ExifInterface(" not in scan
+assert "val latLong = exif.latLong" in trace
 assert "rememberGalleryPreviewSize" not in grid and "val previewSize = previewPolicy.settledSize" in grid
 assert "scale(if (fit) Scale.FIT else Scale.FILL)" in thumb
 assert "(!fit || item.width > 0 && item.height > 0)" in thumb

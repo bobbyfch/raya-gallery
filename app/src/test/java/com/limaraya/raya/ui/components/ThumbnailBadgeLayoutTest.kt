@@ -9,11 +9,11 @@ import org.junit.Test
 
 class ThumbnailBadgeLayoutTest {
     @Test fun denseVideoKeepsAllLabelsWhenTwoRowsFit() {
-        // Measured widths: AI, GPS, favorite; quality, format, time.
-        val positions = thumbnailBadgeRailPositions(58, 58, listOf(18, 14, 14), listOf(18, 22, 40),
+        // Measured widths: AI, favorite; quality, format, time.
+        val positions = thumbnailBadgeRailPositions(58, 58, listOf(18, 14), listOf(18, 22, 40),
             14, 2, topTrailing = true, bottomTrailing = true)
         assertTrue(positions.all { it != null })
-        assertEquals(ThumbnailBadgePosition(44, 0), positions[2])
+        assertEquals(ThumbnailBadgePosition(44, 0), positions[1])
         assertEquals(ThumbnailBadgePosition(18, 44), positions.last())
     }
 
@@ -61,7 +61,7 @@ class ThumbnailBadgeLayoutTest {
                 val scale = thumbnailBadgeScale(compactGridBadges(tile, fontScale))
                 val width = (tile.toInt() - scale.insetDp * 2).coerceAtLeast(1)
                 val h = maxOf(scale.heightDp, width)
-                val top = listOf(18, scale.heightDp, scale.heightDp).map { it.coerceAtMost(width) }
+                val top = listOf(18, scale.heightDp).map { it.coerceAtMost(width) }
                 val bottom = listOf(22, 18, 25, 40).map { it.coerceAtMost(width) }
                 val sizes = top + bottom
                 val placements = thumbnailBadgeRailPositions(width, h, top, bottom, scale.heightDp,

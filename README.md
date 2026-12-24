@@ -33,7 +33,7 @@ Android 11 ke atas. Unduh `.apk` dari **Assets**, buka file, lalu beri akses fot
 - **Gestur:** cubit grid, tahan-sapu tandai, geser tab, kembali ke atas, Ctrl+A saat grid fokus.
 - **Album:** buat, sematkan, sembunyikan, urutkan, pindah atau salin foto; hapus isi maupun folder sesuai izin Android.
 - **Album pintar:** aturan otomatis, tag, peninjauan cepat dan pengelompokan media.
-- **Badge:** AI, lokasi, favorit, format, durasi dan HD/FHD/4K/8K dengan ukuran yang seragam.
+- **Badge:** AI, favorit, format, durasi dan HD/FHD/4K/8K dengan ukuran yang seragam.
 - **Tampilan bersih:** sembunyikan screenshot dan unduhan dari Momen tanpa menghapus file.
 
 ### 💌 Kenangan & koleksi

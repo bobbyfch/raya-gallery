@@ -18,7 +18,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.compositionLocalOf
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.compose.animation.fadeIn
@@ -152,6 +151,7 @@ internal val LocalGalleryMorphScope = compositionLocalOf<SharedTransitionScope?>
 internal val LocalGalleryMorphKey = compositionLocalOf<String?> { null }
 /** False during permission/source review or for a different return destination. */
 internal val LocalGalleryReturnReady = compositionLocalOf { true }
+internal val LocalGalleryReturnIndex = compositionLocalOf<Int?> { null }
 
 private interface IndexedGridRows {
     fun rowForFlat(index: Int): Int
@@ -218,6 +218,7 @@ fun MediaGrid(
     emptyContent: @Composable () -> Unit,
 ) {
     val returnReady = LocalGalleryReturnReady.current
+    val returnIndexHint = LocalGalleryReturnIndex.current
     if (items.isEmpty()) {
         LaunchedEffect(returnKey, interactionEnabled, returnReady) {
             if (returnKey != null && interactionEnabled && returnReady) onReturnConsumed()
@@ -379,11 +380,13 @@ fun MediaGrid(
     LaunchedEffect(returnKey, readyGeneration, returnReady) {
         val key = returnKey ?: return@LaunchedEffect
         if (!returnReady || !readyGeneration.matchesPresentation(currentReadyGeneration)) return@LaunchedEffect
-        val (entryIndex, flatIndex) = withContext(Dispatchers.Default) {
-            val flat = items.indexOfFirst { it.key == key }
-            val row = if (flat < 0) -1 else (entries as? IndexedGridRows)?.rowForFlat(flat) ?: -1
-            row to flat
-        }
+        // The settled pager index is usually identical to this grid's source.
+        // Validate its key before using it; filters, stacks and reordering may
+        // require the existing off-main lookup.
+        val flatIndex = returnIndexHint?.takeIf { items.getOrNull(it)?.key == key }
+            ?: withContext(Dispatchers.Default) { items.indexOfFirst { it.key == key } }
+        val entryIndex = if (flatIndex < 0) -1 else
+            (entries as? IndexedGridRows)?.rowForFlat(flatIndex) ?: -1
         if (!readyGeneration.matchesPresentation(currentReadyGeneration)) return@LaunchedEffect
         if (entryIndex >= 0) {
             val entry = entries.getOrNull(entryIndex)
@@ -400,7 +403,7 @@ fun MediaGrid(
             if (!tileVisible) {
                 val viewportH = layout.viewportSize.height
                 val offset = (tileRect?.y ?: 0) - viewportH / 3
-                gridState.scrollToItem(entryIndex, offset)
+                gridState.requestScrollToItem(entryIndex, offset)
             }
         }
         if (readyGeneration.matchesPresentation(currentReadyGeneration)) {
@@ -508,8 +511,8 @@ fun MediaGrid(
     // semaphore waiter per composed thumbnail. Visible cached labels update
     // independently; no scans or disk writes during a drag or fling.
     LaunchedEffect(gridState, readyGeneration, activeRoute, selectionMode,
-        settings.badgeGps, settings.badgeAi, badgeWorkNormal) {
-        if (readyGeneration == null || !activeRoute || selectionMode || (!settings.badgeGps && !settings.badgeAi)) return@LaunchedEffect
+        settings.badgeAi, badgeWorkNormal) {
+        if (readyGeneration == null || !activeRoute || selectionMode || !settings.badgeAi) return@LaunchedEffect
         val versions = BadgeObservationDisk.prepare(context.applicationContext)
         snapshotFlow {
             if (gridState.isScrollInProgress) null else gridState.layoutInfo.visibleItemsInfo
@@ -523,8 +526,8 @@ fun MediaGrid(
                     else -> emptySequence()
                 }
             }.distinctBy { it.key }.mapNotNull { item ->
-                val request = gridBadgeRequest(item, settings.badgeGps, settings.badgeAi)
-                request.disk.takeIf { it.key.gps || it.key.ai }
+                val request = gridBadgeRequest(item)
+                request.disk.takeUnless { request.filenameAi }
             }.toList()
             if (requests.isEmpty()) return@collectLatest
             requests.forEach { request -> badgeStates.publish(request.key, knownBadgeFlags(request.key)) }
@@ -533,12 +536,7 @@ fun MediaGrid(
             if (!readyGeneration.matchesPresentation(currentReadyGeneration) || gridState.isScrollInProgress) return@collectLatest
             misses.forEach { request ->
                 val key = request.key
-                val full = restored[key]
-                if (full != null) cacheBadgeObservation(request.item, key.gps, key.ai, full)
-                else if (key.gps && key.ai) {
-                    restored[key.copy(ai = false)]?.let { cacheBadgeObservation(request.item, true, false, it) }
-                    restored[key.copy(gps = false)]?.let { cacheBadgeObservation(request.item, false, true, it) }
-                }
+                restored[key]?.let { cacheBadgeObservation(request.item, it) }
                 badgeStates.publish(key, knownBadgeFlags(key))
             }
             val pending = misses.filter { cachedBadgeFlags(it.key) == null }
@@ -556,7 +554,7 @@ fun MediaGrid(
                         launch {
                             val flags = permits.withPermit {
                                 if (!readyGeneration.matchesPresentation(currentReadyGeneration) || gridState.isScrollInProgress) null
-                                else scanBadgeFlags(context, request.item, request.key.gps, request.key.ai)
+                                else scanBadgeFlags(context, request.item)
                             }
                             if (flags != null && readyGeneration.matchesPresentation(currentReadyGeneration) &&
                                 !gridState.isScrollInProgress) badgeStates.publish(request.key, flags)
@@ -844,9 +842,9 @@ private val powerSaveBadgeScans = Semaphore(1)
 
 private data class GridBadgeRequest(val disk: BadgeDiskRequest, val filenameAi: Boolean)
 
-private fun gridBadgeRequest(item: MediaItem, gps: Boolean, ai: Boolean): GridBadgeRequest {
-    val filenameAi = ai && thumbnailAiDetection(null, item.name) != null
-    return GridBadgeRequest(BadgeDiskRequest(item, badgeRevisionKey(item, gps, ai && !filenameAi)), filenameAi)
+private fun gridBadgeRequest(item: MediaItem): GridBadgeRequest {
+    val filenameAi = thumbnailAiDetection(null, item.name) != null
+    return GridBadgeRequest(BadgeDiskRequest(item, badgeRevisionKey(item)), filenameAi)
 }
 
 /** Listener entries exist only while a cell is composed. Publish touches that
@@ -947,32 +945,18 @@ private fun GridCell(
                 },
             ),
     ) {
-        // Browsing tiles intentionally stay unregistered with the shared
-        // transition engine. A normal route transition handles the viewer
-        // without allocating layout/overlay state for every scroll cell.
+        // Only the selected tile is enrolled in the shared transition.
         val previewSize = previewPolicy.settledSize
         val playAnimated = animateGif && !selectionMode && LocalMotionMode.current == MotionMode.Penuh
-        val morphModifier = if (morphScope != null) {
-            val animatedScope = LocalNavAnimatedContentScope.current
-            with(morphScope) {
-                Modifier.sharedBounds(
-                    rememberSharedContentState(key = "media-${item.key}"),
-                    animatedVisibilityScope = animatedScope,
-                    enter = fadeIn(tween(180)),
-                    exit = fadeOut(tween(180)),
-                    resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
-                    boundsTransform = { _, _ -> tween(220) },
-                )
-            }
-        } else Modifier
-        val flags = if (!selectionMode && (settings.badgeGps || settings.badgeAi)) {
-            val request = remember(item, settings.badgeGps, settings.badgeAi) {
-                gridBadgeRequest(item, settings.badgeGps, settings.badgeAi)
-            }
-            val scanned = if (request.disk.key.gps || request.disk.key.ai)
-                rememberViewportBadgeFlags(badgeStates, request.disk.key) else BadgeFlags()
-            if (request.filenameAi && !scanned.ai) scanned.copy(ai = true) else scanned
-        } else BadgeFlags()
+        val morphModifier = if (morphScope != null) Modifier.galleryMediaMorph(
+            scope = morphScope,
+            visibility = LocalNavAnimatedContentScope.current,
+            mediaKey = item.key,
+        ) else Modifier
+        val isAi = if (!selectionMode && settings.badgeAi) {
+            val request = remember(item) { gridBadgeRequest(item) }
+            if (request.filenameAi) true else rememberViewportBadgeFlags(badgeStates, request.disk.key).ai
+        } else false
         MediaThumb(
             item = item,
             modifier = morphModifier
@@ -998,8 +982,7 @@ private fun GridCell(
             compactDuration = compactThumbnailBadges,
             thumbnailStackCount = stackCount,
             contentScale = if (originalAspect) ContentScale.Fit else ContentScale.Crop,
-            identityAi = !selectionMode && settings.badgeAi && flags.ai,
-            identityGps = !selectionMode && settings.badgeGps && flags.gps,
+            identityAi = isAi,
             identityFavorite = !selectionMode && settings.badgeFavorite && isFavorite,
             selectionIndicatorVisible = selectionMode,
         )

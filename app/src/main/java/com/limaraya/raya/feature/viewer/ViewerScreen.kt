@@ -48,6 +48,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.graphics.toArgb
 import com.limaraya.raya.ui.theme.LocalMotionMode
 import com.limaraya.raya.ui.components.motionSpec
+import com.limaraya.raya.ui.components.GalleryMotion
+import com.limaraya.raya.ui.components.galleryMediaMorph
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.LocalRouteActive
 
@@ -55,10 +57,12 @@ import android.app.Activity
 import android.widget.Toast
 import android.media.AudioManager
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -147,11 +151,13 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -222,6 +228,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -249,11 +256,6 @@ fun ViewerScreen(
     )
     val scope = rememberCoroutineScope()
     val motion = LocalMotionMode.current
-    val chromeMs = when (motion) {
-        MotionMode.Mati -> 0
-        MotionMode.Ringan -> 105
-        MotionMode.Penuh -> 170
-    }
     var chromeVisible by remember { mutableStateOf(true) }
     var zoomed by remember { mutableStateOf(false) }
     var photoGestureLocked by remember { mutableStateOf(false) }
@@ -330,7 +332,24 @@ fun ViewerScreen(
     var videoStripPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val fittedTop = with(density) { topChromePx.toDp() }
-    val fittedBottom = with(density) { bottomChromePx.toDp() }
+    // Keep the pager's own viewport unchanged. Only a photo's fit rectangle
+    // follows the chrome, using the same clock as the bars. No gallery-grid
+    // relayout or global pager resize when moving between video and photo.
+    val photoChromeProgress = animateFloatAsState(
+        targetValue = if (chromeVisible) 1f else 0f,
+        animationSpec = if (motion == MotionMode.Penuh) GalleryMotion.chrome(motion) else snap(),
+        label = "photoChromeFit",
+    )
+    val photoChromeMoving by remember(photoChromeProgress) {
+        derivedStateOf {
+            abs(photoChromeProgress.value - if (chromeVisible) 1f else 0f) > .001f
+        }
+    }
+    val animatedStageColor = animateColorAsState(
+        targetValue = stageColor,
+        animationSpec = if (motion == MotionMode.Penuh) GalleryMotion.chrome(motion) else snap(),
+        label = "viewerStage",
+    )
     val photoFocus = remember { FocusRequester() }
     // Pindah halaman (filmstrip/geser) selalu melepas kunci zoom;
     // dulu zoomed bisa nyangkut true dan pager tidak bisa digeser.
@@ -349,8 +368,7 @@ fun ViewerScreen(
     // Target kembali = halaman yang benar-benar settle, bukan halaman
     // yang sedang disapu. Grid asal scroll ke item ini sebelum morph.
     LaunchedEffect(pagerState.settledPage) {
-        vm.viewerCurrentKey =
-            items[pagerState.settledPage.coerceIn(0, items.lastIndex)].key
+        vm.updateViewerPosition(pagerState.settledPage.coerceIn(0, items.lastIndex))
     }
     val haptics = LocalHapticFeedback.current
 
@@ -358,13 +376,16 @@ fun ViewerScreen(
     val activity = context as? Activity
     // Probe only the settled photo. JPEG/R gain-map presence, a capable display,
     // and Android 14+ are all required; Coil remains the SDR fallback.
+    // Keep the settled source through the outgoing composition. Changing it
+    // to null on pop discards HDR and late-registers an SDR shared bound.
     val hdrSource = current.takeIf {
-        routeActive && prefs.settings.photoHdr && !it.isVideo && !it.isAnimated &&
+        prefs.settings.photoHdr && !it.isVideo && !it.isAnimated &&
             (it.mimeType.equals("image/jpeg", true) || it.formatExt.lowercase() in setOf("jpg", "jpeg", "jpe")) &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
             activity?.display?.isHdr == true && pagerState.currentPage == pagerState.settledPage
     }?.uri
-    val detectedHdr by produceState<Pair<android.net.Uri, Bitmap?>?>(null, hdrSource, current.thumbnailRevisionKey()) {
+    val hdrRevision = current.thumbnailRevisionKey()
+    val detectedHdr by produceState<Triple<android.net.Uri, String, Bitmap?>?>(null, hdrSource, hdrRevision) {
         value = null
         val source = hdrSource ?: return@produceState
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -384,15 +405,19 @@ fun ViewerScreen(
                     else null
                 }
                 // Distinguish SDR from a probe still in flight.
-                value = source to bitmap
+                value = Triple(source, hdrRevision, bitmap)
                 undelivered = null
             } finally {
                 undelivered?.recycle()
             }
         }
     }
-    val hdrPhoto = detectedHdr?.takeIf { it.first == hdrSource }?.second
-    val hdrProbeReady = hdrSource == null || detectedHdr?.first == hdrSource
+    val matchingHdr = detectedHdr?.takeIf { it.first == hdrSource && it.second == hdrRevision }
+    val hdrPhoto = matchingHdr?.third
+    val hdrProbeReady = hdrSource == null || matchingHdr != null
+    val navTransition = animatedVisibilityScope?.transition
+    val routeMoving = navTransition?.let { it.isRunning || it.currentState != it.targetState } == true
+    val viewerRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     DisposableEffect(activity, hdrPhoto != null) {
         val window = activity?.window
         val previous = window?.colorMode
@@ -447,6 +472,22 @@ fun ViewerScreen(
     // Drag distance and thresholds are physical dp, not raw density-dependent pixels.
     val dismissDistance = with(density) { 270.dp.toPx() }
     val dismissInProgress by remember { derivedStateOf { dismissOffset != 0f } }
+    fun settleDismiss() {
+        // A committed route owns outgoing geometry; a pointer cancellation
+        // during its removal must not pull the image back to the center.
+        if (!routeActive) return
+        dismissReset?.cancel()
+        if (motion != MotionMode.Penuh) {
+            dismissOffset = 0f
+        } else if (dismissOffset != 0f) {
+            dismissReset = scope.launch {
+                Animatable(dismissOffset).animateTo(0f, motionSpec(motion)) {
+                    dismissOffset = value
+                }
+            }
+        }
+    }
+
     // The draw/layer lambdas observe pixel progress directly: dragging at
     // 120 Hz does not need to recompose the pager and both chrome bars.
     val photoKeys = if (keyboardConnected && !current.isVideo) {
@@ -457,7 +498,7 @@ fun ViewerScreen(
             when (event.key) {
                 Key.DirectionLeft, Key.DirectionRight -> {
                     if (zoomed || photoGestureLocked || playMotion) return@onKeyEvent false
-                    val delta = if (event.key == Key.DirectionLeft) -1 else 1
+                    val delta = (if (event.key == Key.DirectionLeft) -1 else 1) * (if (viewerRtl) -1 else 1)
                     val target = (pagerState.currentPage + delta).coerceIn(0, items.lastIndex)
                     scope.launch { pagerState.scrollToPage(target) }
                     true
@@ -481,7 +522,7 @@ fun ViewerScreen(
             .fillMaxSize()
             .drawBehind {
                 val alpha = (1f - dismissOffset / dismissDistance.coerceAtLeast(1f)).coerceIn(.25f, 1f)
-                drawRect(stageColor.copy(alpha = alpha))
+                drawRect(animatedStageColor.value.copy(alpha = alpha))
             }
             .then(photoKeys),
     ) {
@@ -503,13 +544,7 @@ fun ViewerScreen(
         ) {
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxSize().then(
-                    if (chromeVisible && !current.isVideo) {
-                        if (shortLandscape) Modifier.padding(top = fittedTop, end = sideRailWidth)
-                            .navigationBarsPadding()
-                        else Modifier.padding(top = fittedTop, bottom = fittedBottom)
-                    } else Modifier,
-                ),
+                modifier = Modifier.fillMaxSize(),
                 userScrollEnabled = routeActive && !overlayOpen && !zoomed &&
                     !photoGestureLocked && !videoCinema && !playMotion,
                 key = { items[it].key },
@@ -525,32 +560,28 @@ fun ViewerScreen(
                     !item.needsExternalDecoder && !videoCinema && !overlayOpen && !predictiveBackPreview
                 val stillShared = !item.isVideo && hdrProbeReady && hdrPhoto == null &&
                     !motionAvailable && !playMotion && !photoGestureLocked && !photoPinchClosing &&
-                    !dismissInProgress && viewerSharedElementEnabled(isSettledPage = true, isVideo = false, zoomed = zoomed)
-                val sharedEnabled = commonShared && (stillShared || item.isVideo && videoPosterSharedElementEnabled(isSettled))
-                val sharedModifier =
-                    if (sharedEnabled && sharedTransitionScope != null &&
-                        animatedVisibilityScope != null
-                    ) {
-                        with(sharedTransitionScope) {
-                            Modifier.sharedBounds(
-                                rememberSharedContentState(key = "media-${item.key}"),
-                                animatedVisibilityScope = animatedVisibilityScope,
-                                enter = fadeIn(tween(180)),
-                                exit = fadeOut(tween(180)),
-                                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
-                                boundsTransform = { _, _ -> tween(220) },
-                            )
-                        }
-                    } else {
-                        Modifier
-                    }
+                    !dismissInProgress && !photoChromeMoving && viewerSharedElementEnabled(isSettledPage = true, isVideo = false, zoomed = zoomed)
+                val canShare = commonShared && (stillShared || item.isVideo && videoPosterSharedElementEnabled(isSettled))
+                // HDR/metadata/loading may resolve mid-opening. Attach a new
+                // shared bound only before or after navigation, never while
+                // an existing transition is moving. Revocations still disable it immediately.
+                var shareLatched by remember(item.key, isCurrent) { mutableStateOf(canShare) }
+                LaunchedEffect(canShare, routeMoving) {
+                    if (!routeMoving) shareLatched = canShare
+                }
+                val sharedEnabled = canShare && shareLatched
+                val sharedModifier = Modifier.galleryMediaMorph(
+                    scope = sharedTransitionScope.takeIf { sharedEnabled },
+                    visibility = animatedVisibilityScope,
+                    mediaKey = item.key,
+                )
                 if (item.isVideo) {
                     VideoPage(
                         vm = vm,
                         item = item,
                         isCurrent = isCurrent && routeActive && showVideoEditor == null,
-                        autoplayEligible = isCurrent && isSettled && routeActive && showVideoEditor == null,
-                        showNativeSurface = !predictiveBackPreview && routeActive,
+                        autoplayEligible = isCurrent && isSettled && routeActive && !routeMoving && showVideoEditor == null,
+                        showNativeSurface = !predictiveBackPreview && routeActive && !routeMoving,
                         chromeVisible = chromeVisible,
                         presentationFullscreen = videoCinema,
                         browseInset = if (prefs.settings.showFilmstrip && !videoCinema) with(density) { videoStripPx.toDp() } else 0.dp,
@@ -566,80 +597,86 @@ fun ViewerScreen(
                         modifier = sharedModifier,
                     )
                 } else {
-                    PhotoPage(
-                        item = item,
-                        hdrPhoto = hdrPhoto.takeIf { isCurrent },
-                        chromeInk = chromeInk,
-                        isCurrent = isCurrent,
-                        interactionEnabled = routeActive && !overlayOpen && !playMotion,
-                        maxZoom = prefs.settings.maxZoom,
-                        animateGif = prefs.settings.gifAutoplay && isCurrent && isSettled,
-                        hapticsEnabled = prefs.settings.haptics,
-                        hapticIntensity = prefs.settings.hapticIntensity,
-                        doubleTapFavorite =
-                            item.id >= 0 && prefs.settings.doubleTapAction == DoubleTapAction.Favorit,
-                        onDoubleTapFavorite = { if (item.id >= 0) vm.toggleFavorite(item) },
-                        onTap = { chromeVisible = !chromeVisible },
-                        onZoomChange = { if (isCurrent) zoomed = it },
-                        onGestureLock = { if (isCurrent) photoGestureLocked = it },
-                        onPinchDismiss = {
-                            if (isCurrent && routeActive && !overlayOpen && !playMotion) {
-                                // Scale is below fit, not "zoomed". Keep
-                                // the photo out of shared registration until
-                                // this committed exit completes.
-                                photoPinchClosing = true
-                                onBack()
-                                true
-                            } else false
-                        },
-                        onDismissCancel = {
-                            dismissReset?.cancel()
-                            dismissOffset = 0f
-                        },
-                        onSwipeUp = {
-                            if (isCurrent && routeActive && !overlayOpen && !playMotion) showInfo = true
-                        },
-                        onDismissDrag = { delta ->
-                            dismissReset?.cancel()
-                            dismissOffset = (dismissOffset + delta).coerceAtLeast(0f)
-                        },
-                        onDismissRelease = release@{ velocity ->
-                            if (!routeActive || overlayOpen || playMotion) {
-                                dismissReset?.cancel()
-                                dismissOffset = 0f
-                                return@release
-                            }
-                            val sensitivity =
-                                prefs.settings.swipeDownSensitivity.coerceAtLeast(0.2f)
-                            val dragThreshold = with(density) { 112.dp.toPx() } / sensitivity
-                            val velocityThreshold = with(density) { 760.dp.toPx() } / sensitivity
-                            if (shouldCommitVerticalPhotoAction(
-                                    dismissOffset, velocity, dragThreshold, velocityThreshold,
-                                    with(density) { 24.dp.toPx() },
-                                )
-                            ) {
-                                if (prefs.settings.haptics) {
-                                    haptics.performHapticFeedback(
-                                    com.limaraya.raya.ui.components.hapticType(
-                                        prefs.settings.hapticIntensity, longPress = true,
-                                    ),
-                                )
+                    Box(
+                        Modifier.fillMaxSize()
+                            .then(if (shortLandscape) Modifier.navigationBarsPadding() else Modifier)
+                            .layout { measurable, constraints ->
+                                val progress = photoChromeProgress.value.coerceIn(0f, 1f)
+                                val top = (topChromePx * progress).roundToInt().coerceIn(0, constraints.maxHeight)
+                                val end = if (shortLandscape) (sideRailWidth.roundToPx() * progress)
+                                    .roundToInt().coerceIn(0, constraints.maxWidth) else 0
+                                val bottom = if (shortLandscape) 0 else (bottomChromePx * progress)
+                                    .roundToInt().coerceIn(0, constraints.maxHeight - top)
+                                val photo = measurable.measure(constraints.offset(-end, -(top + bottom)))
+                                layout(photo.width + end, photo.height + top + bottom) {
+                                    photo.placeRelative(0, top)
                                 }
-                                onBack()
-                            } else if (motion == MotionMode.Mati) {
-                                dismissOffset = 0f
-                            } else {
+                            },
+                    ) {
+                        PhotoPage(
+                            item = item,
+                            hdrPhoto = hdrPhoto.takeIf { isCurrent },
+                            chromeInk = chromeInk,
+                            isCurrent = isCurrent,
+                            interactionEnabled = routeActive && !overlayOpen && !playMotion,
+                            maxZoom = prefs.settings.maxZoom,
+                            animateGif = prefs.settings.gifAutoplay && isCurrent && isSettled,
+                            hapticsEnabled = prefs.settings.haptics,
+                            hapticIntensity = prefs.settings.hapticIntensity,
+                            doubleTapFavorite =
+                                item.id >= 0 && prefs.settings.doubleTapAction == DoubleTapAction.Favorit,
+                            onDoubleTapFavorite = { if (item.id >= 0) vm.toggleFavorite(item) },
+                            onTap = { chromeVisible = !chromeVisible },
+                            onZoomChange = { if (isCurrent) zoomed = it },
+                            onGestureLock = { if (isCurrent) photoGestureLocked = it },
+                            onPinchDismiss = {
+                                if (isCurrent && routeActive && !overlayOpen && !playMotion) {
+                                    // Scale is below fit, not "zoomed". Keep
+                                    // the photo out of shared registration until
+                                    // this committed exit completes.
+                                    photoPinchClosing = true
+                                    onBack()
+                                    true
+                                } else false
+                            },
+                            onDismissCancel = ::settleDismiss,
+                            onSwipeUp = {
+                                if (isCurrent && routeActive && !overlayOpen && !playMotion) showInfo = true
+                            },
+                            onDismissDrag = { delta ->
                                 dismissReset?.cancel()
-                                dismissReset = scope.launch {
-                                    val anim = Animatable(dismissOffset)
-                                    anim.animateTo(0f, motionSpec(motion)) {
-                                        dismissOffset = value
+                                dismissOffset = (dismissOffset + delta).coerceAtLeast(0f)
+                            },
+                            onDismissRelease = release@{ velocity ->
+                                if (!routeActive) return@release
+                                if (overlayOpen || playMotion) {
+                                    settleDismiss()
+                                    return@release
+                                }
+                                val sensitivity =
+                                    prefs.settings.swipeDownSensitivity.coerceAtLeast(0.2f)
+                                val dragThreshold = with(density) { 112.dp.toPx() } / sensitivity
+                                val velocityThreshold = with(density) { 760.dp.toPx() } / sensitivity
+                                if (shouldCommitVerticalPhotoAction(
+                                        dismissOffset, velocity, dragThreshold, velocityThreshold,
+                                        with(density) { 24.dp.toPx() },
+                                    )
+                                ) {
+                                    if (prefs.settings.haptics) {
+                                        haptics.performHapticFeedback(
+                                        com.limaraya.raya.ui.components.hapticType(
+                                            prefs.settings.hapticIntensity, longPress = true,
+                                        ),
+                                    )
                                     }
+                                    onBack()
+                                } else {
+                                    settleDismiss()
                                 }
-                            }
-                        },
-                        modifier = sharedModifier,
-                    )
+                            },
+                            modifier = sharedModifier,
+                        )
+                    }
                 }
             }
         }
@@ -651,10 +688,10 @@ fun ViewerScreen(
         // Chrome atas
         AnimatedVisibility(
             visible = chromeVisible,
-            enter = fadeIn(tween(chromeMs)) + if (motion == MotionMode.Penuh)
-                slideInVertically(tween(chromeMs)) { -it / 3 } else androidx.compose.animation.EnterTransition.None,
-            exit = fadeOut(tween(chromeMs)) + if (motion == MotionMode.Penuh)
-                slideOutVertically(tween(chromeMs)) { -it / 3 } else androidx.compose.animation.ExitTransition.None,
+            enter = fadeIn(GalleryMotion.chrome(motion)) + if (motion == MotionMode.Penuh)
+                slideInVertically(GalleryMotion.chrome(motion)) { -it / 3 } else androidx.compose.animation.EnterTransition.None,
+            exit = fadeOut(GalleryMotion.chrome(motion)) + if (motion == MotionMode.Penuh)
+                slideOutVertically(GalleryMotion.chrome(motion)) { -it / 3 } else androidx.compose.animation.ExitTransition.None,
             modifier = Modifier.align(Alignment.TopStart),
         ) {
             Row(
@@ -944,7 +981,7 @@ fun ViewerScreen(
         if (!current.isVideo && shortLandscape) {
             AnimatedVisibility(
                 visible = chromeVisible,
-                enter = fadeIn(tween(chromeMs)), exit = fadeOut(tween(chromeMs)),
+                enter = fadeIn(GalleryMotion.chrome(motion)), exit = fadeOut(GalleryMotion.chrome(motion)),
                 modifier = Modifier.align(Alignment.CenterEnd).padding(top = fittedTop)
                     .navigationBarsPadding().width(sideRailWidth).fillMaxHeight(),
             ) {
@@ -970,10 +1007,10 @@ fun ViewerScreen(
         } else if (!current.isVideo) {
             AnimatedVisibility(
                 visible = chromeVisible,
-                enter = fadeIn(tween(chromeMs)) + if (motion == MotionMode.Penuh)
-                    slideInVertically(tween(chromeMs)) { it / 3 } else androidx.compose.animation.EnterTransition.None,
-                exit = fadeOut(tween(chromeMs)) + if (motion == MotionMode.Penuh)
-                    slideOutVertically(tween(chromeMs)) { it / 3 } else androidx.compose.animation.ExitTransition.None,
+                enter = fadeIn(GalleryMotion.chrome(motion)) + if (motion == MotionMode.Penuh)
+                    slideInVertically(GalleryMotion.chrome(motion)) { it / 3 } else androidx.compose.animation.EnterTransition.None,
+                exit = fadeOut(GalleryMotion.chrome(motion)) + if (motion == MotionMode.Penuh)
+                    slideOutVertically(GalleryMotion.chrome(motion)) { it / 3 } else androidx.compose.animation.ExitTransition.None,
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
                 Column(
@@ -1521,7 +1558,6 @@ private fun PhotoPage(
         val request = remember(item.uri, item.id, revisionKey, item.rawCacheSuffix(), animationKey, photoMotion) {
             ImageRequest.Builder(context)
                 .data(item.galleryImageModel(2560))
-                .crossfade(if (item.id >= 0 && photoMotion == MotionMode.Penuh) 100 else 0)
                 .apply {
                     if (item.id < 0) {
                         memoryCachePolicy(CachePolicy.DISABLED)

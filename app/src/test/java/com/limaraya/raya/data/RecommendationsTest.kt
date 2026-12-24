@@ -95,7 +95,7 @@ class RecommendationsTest {
             thumbCornerDp = 8, thumbSpacingDp = 6, gridLayout = GridLayoutMode.Mosaic,
             motion = MotionMode.Mati, gifAutoplay = false, showFilmstrip = false,
             maxZoom = 4f, amanPlusMaxSide = 4096, amanPlusQuality = 95,
-            badgeGps = true, autoPip = true,
+            badgeAi = false, autoPip = true,
         )
         val rec = recommendedSettings(current, DeviceProfile(12.0, 120f, 440, 80.0))
         assertEquals(current.thumbCornerDp, rec.thumbCornerDp)
@@ -107,7 +107,7 @@ class RecommendationsTest {
         assertEquals(current.maxZoom, rec.maxZoom, 0f)
         assertEquals(current.amanPlusMaxSide, rec.amanPlusMaxSide)
         assertEquals(current.amanPlusQuality, rec.amanPlusQuality)
-        assertEquals(current.badgeGps, rec.badgeGps)
+        assertEquals(current.badgeAi, rec.badgeAi)
         assertEquals(current.autoPip, rec.autoPip)
         assertFalse(rec.skipTrashPrompt)
         assertEquals(DeleteBehavior.AndroidTrash, rec.deleteBehavior)

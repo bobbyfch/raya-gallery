@@ -5,14 +5,12 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.ui.draw.clipToBounds
@@ -24,6 +22,7 @@ import com.limaraya.raya.ui.components.LocalRouteActive
 import com.limaraya.raya.ui.components.LocalGalleryMorphKey
 import com.limaraya.raya.ui.components.LocalGalleryMorphScope
 import com.limaraya.raya.ui.components.LocalGalleryReturnReady
+import com.limaraya.raya.ui.components.LocalGalleryReturnIndex
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import com.limaraya.raya.data.MotionMode
+import com.limaraya.raya.ui.components.GalleryMotion
 
 internal sealed interface Route : NavKey {
     data object Home : Route
@@ -49,32 +49,62 @@ internal sealed interface Route : NavKey {
     data object Collage : Route
 }
 
-/** Keep the parent destination still. Shared photo/poster bounds render in the
- * overlay; only one opaque route moves. No full-screen crossfade. */
+/** Keep the parent destination still. Shared media bounds own the spatial
+ * morph; the enclosing viewer canvas only blends when a match is possible.
+ * Unmatched media uses the same short, restrained scale/fade as predictive back. */
 internal fun routeTransition(
     scope: AnimatedContentTransitionScope<Scene<Route>>,
     motion: MotionMode,
     popping: Boolean = false,
+    viewerFallback: Boolean = false,
+    rtl: Boolean = false,
 ): ContentTransform {
-    if (motion != MotionMode.Penuh) return EnterTransition.None togetherWith ExitTransition.None
+    if (motion == MotionMode.Mati) return EnterTransition.None togetherWith ExitTransition.None
+    if (motion == MotionMode.Ringan) {
+        return if (popping) EnterTransition.None togetherWith fadeOut(GalleryMotion.reduced())
+        else fadeIn(GalleryMotion.reduced()) togetherWith ExitTransition.None
+    }
     val from = scope.initialState.key
     val to = scope.targetState.key
+    val direction = if (rtl) -1 else 1
     return when {
-        from == Route.Viewer && popping -> EnterTransition.None togetherWith (
-            scaleOut(tween(220), targetScale = .82f) + fadeOut(tween(45, delayMillis = 175))
-        )
-        to == Route.Viewer && !popping -> (scaleIn(tween(180), initialScale = .96f) + fadeIn(tween(100))) togetherWith ExitTransition.None
-        // Albums are content containers rather than detail panes sliding
-        // across the whole screen. Keep the underlying grid stationary.
+        from == Route.Viewer && popping -> mediaExit(viewerFallback)
+        to == Route.Viewer && !popping -> {
+            val enter = fadeIn(GalleryMotion.media())
+            (if (viewerFallback) enter + scaleIn(GalleryMotion.media(),
+                initialScale = GalleryMotion.viewerFallbackScale) else enter) togetherWith ExitTransition.None
+        }
         from is Route.AlbumDetail && to == Route.Home ->
-            EnterTransition.None togetherWith (scaleOut(tween(200), targetScale = .96f) +
-                fadeOut(tween(90, delayMillis = 110)))
+            albumExit()
         to is Route.AlbumDetail ->
-            (scaleIn(tween(200), initialScale = .96f) + fadeIn(tween(120))) togetherWith ExitTransition.None
-        popping -> EnterTransition.None togetherWith slideOutHorizontally(tween(170)) { it }
-        else -> slideInHorizontally(tween(170)) { it } togetherWith ExitTransition.None
+            (scaleIn(GalleryMotion.media(), initialScale = GalleryMotion.albumScale) +
+                fadeIn(GalleryMotion.media())) togetherWith ExitTransition.None
+        popping -> EnterTransition.None togetherWith
+            (slideOutHorizontally(GalleryMotion.route()) { direction * it / 5 } +
+                fadeOut(GalleryMotion.route()))
+        else -> (slideInHorizontally(GalleryMotion.route()) { direction * it / 5 } +
+            fadeIn(GalleryMotion.route())) togetherWith ExitTransition.None
     }
 }
+
+private fun mediaExit(fallback: Boolean, predictive: Boolean = false): ContentTransform {
+    // Keep the preview opaque throughout an interactive back gesture;
+    // fading it would overlay both chrome bars at partial progress.
+    val exit = if (predictive) {
+        scaleOut(GalleryMotion.media(predictive = true), targetScale = GalleryMotion.viewerFallbackScale)
+    } else {
+        val fade = fadeOut(GalleryMotion.media())
+        if (fallback) fade + scaleOut(GalleryMotion.media(),
+            targetScale = GalleryMotion.viewerFallbackScale) else fade
+    }
+    return EnterTransition.None togetherWith exit
+}
+
+private fun albumExit(predictive: Boolean = false): ContentTransform =
+    EnterTransition.None togetherWith (
+        scaleOut(GalleryMotion.media(predictive), targetScale = GalleryMotion.albumScale) +
+            if (predictive) ExitTransition.None else fadeOut(GalleryMotion.media())
+    )
 
 /** A predictive gesture renders both the current and previous destinations.
  * Give every entry its own opaque, clipped canvas instead of relying on the
@@ -97,6 +127,7 @@ internal fun activeRouteProvider(
     morphScope: SharedTransitionScope,
     morphKeyFor: (Route) -> String?,
     returnReadyFor: (Route) -> Boolean,
+    returnIndexFor: (Route) -> Int?,
     provider: (Route) -> NavEntry<Route>,
 ): (Route) -> NavEntry<Route> = { route ->
     val original = provider(route)
@@ -106,25 +137,25 @@ internal fun activeRouteProvider(
             LocalGalleryMorphKey provides morphKeyFor(route),
             LocalGalleryMorphScope provides morphScope,
             LocalGalleryReturnReady provides returnReadyFor(route),
+            LocalGalleryReturnIndex provides returnIndexFor(route),
         ) {
             original.Content()
         }
     }
 }
 
-/** Predictive back seeks only one opaque route. The destination remains
- * stationary; the interactive gesture never races a shared-bounds overlay. */
+/** Predictive progress maps linearly to the same end geometry as a committed
+ * fallback. No separately delayed fade or conflicting shared-bounds overlay. */
 internal fun predictiveRouteTransition(motion: MotionMode, swipeEdge: Int, leaving: Route?): ContentTransform =
-    if (motion == MotionMode.Penuh && (leaving == Route.Viewer || leaving is Route.AlbumDetail)) {
-        val scale = if (leaving == Route.Viewer) .82f else .96f
-        EnterTransition.None togetherWith scaleOut(tween(220, easing = LinearEasing), targetScale = scale)
-    } else if (motion == MotionMode.Penuh) {
-        EnterTransition.None togetherWith slideOutHorizontally(
-            animationSpec = tween(180, easing = LinearEasing),
-            targetOffsetX = { width ->
-                if (swipeEdge == BackEventCompat.EDGE_RIGHT) -width else width
-            },
-        )
-    } else {
-        EnterTransition.None togetherWith ExitTransition.None
+    when (motion) {
+        MotionMode.Mati -> EnterTransition.None togetherWith ExitTransition.None
+        MotionMode.Ringan -> EnterTransition.None togetherWith ExitTransition.None
+        MotionMode.Penuh -> when (leaving) {
+            Route.Viewer -> mediaExit(fallback = true, predictive = true)
+            is Route.AlbumDetail -> albumExit(predictive = true)
+            else -> EnterTransition.None togetherWith
+                slideOutHorizontally(GalleryMotion.route(predictive = true)) { width ->
+                    if (swipeEdge == BackEventCompat.EDGE_RIGHT) -width / 5 else width / 5
+                }
+        }
     }

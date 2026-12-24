@@ -727,11 +727,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     null, s.badgeAlbumApp,
                 ) { v -> upd { it.copy(badgeAlbumApp = v) } },
                 switchRow(
-                    "badge-gps", t("Location badge (GPS)", "Badge lokasi (GPS)"),
-                    "badge gps lokasi peta geotag",
-                    null, s.badgeGps,
-                ) { v -> upd { it.copy(badgeGps = v) } },
-                switchRow(
                     "badge-ai", t("AI label badge", "Badge label AI"),
                     "badge ai label c2pa generated buatan",
                     null, s.badgeAi,
@@ -1904,7 +1899,7 @@ private fun settingGroups(section: SectionDef): List<Pair<String?, List<RowDef>>
             group(t("Navigation", "Navigasi"), "label-navigasi", "urutan-navigasi"),
             group(t("Moments grid", "Grid Momen"), "kolom-timeline", "layout-grid", "kepala-tanggal", "sudut-thumbnail", "jarak-thumbnail"),
             group(t("Album grid", "Grid album"), "kolom-album", "badge-app-album"),
-            group(t("Badges", "Penanda"), "badge-durasi", "badge-kualitas-video", "badge-gps", "badge-ai", "badge-favorit", "badge-format"),
+            group(t("Badges", "Penanda"), "badge-durasi", "badge-kualitas-video", "badge-ai", "badge-favorit", "badge-format"),
             group(t("Personalization", "Personalisasi"), "motif-bunga", "photo-widget"),
         )
         "gerak" -> listOf(
@@ -2714,7 +2709,6 @@ private fun SettingsGridPreview(
                         val format = if (s.badgeFormat) when (sample) { 0 -> "MP4"; 1 -> "JPG"; else -> "GIF" } else null
                         ThumbnailBadgeRail(
                             ai = s.badgeAi && sample == 1,
-                            gps = s.badgeGps && sample == 1,
                             favorite = s.badgeFavorite && sample == 1,
                             duration = if (s.badgeDuration && sample == 0) "0:42" else null,
                             gif = s.badgeDuration && sample == 2,
@@ -2750,7 +2744,6 @@ private fun SettingsGridPreview(
                                 val format = if (s.badgeFormat) when (samples) { 0 -> "MP4"; 1 -> "JPG"; else -> "GIF" } else null
                                 ThumbnailBadgeRail(
                                     ai = s.badgeAi && samples == 1,
-                                    gps = s.badgeGps && samples == 1,
                                     favorite = s.badgeFavorite && samples == 1,
                                     duration = if (s.badgeDuration && samples == 0) "0:42" else null,
                                     gif = s.badgeDuration && samples == 2,

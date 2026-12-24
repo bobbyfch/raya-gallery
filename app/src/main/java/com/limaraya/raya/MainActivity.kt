@@ -177,6 +177,7 @@ import com.limaraya.raya.ui.components.SelectionAction
 import com.limaraya.raya.ui.components.SelectionBarState
 import com.limaraya.raya.ui.components.openAppSettings
 import com.limaraya.raya.ui.theme.LocalMotionMode
+import com.limaraya.raya.ui.components.GalleryMotion
 import com.limaraya.raya.ui.theme.RayaTheme
 
 private data class TransferRequest(
@@ -343,7 +344,7 @@ private fun RayaApp(
                 } else if (!inProgress) {
                     val suppressed = morphSuppressedEpoch
                     val finishingEpoch = morphEpoch
-                    delay(250)
+                    delay(GalleryMotion.settleGuardMillis.toLong())
                     // A rapid reopen owns a different viewer session. The
                     // previous gesture cannot clear its preview state.
                     if (finishingEpoch == morphEpoch) {
@@ -905,7 +906,7 @@ private fun RayaApp(
             morphScopeJob.launch {
                 // The source may not be visible (removed or filtered item).
                 // Never retain the morph target on unrelated screens.
-                delay(350)
+                delay(GalleryMotion.returnMorphRetireMillis.toLong())
                 if (morphEpoch == closedEpoch && Route.Viewer !in backStack) {
                     viewerOrigin = null
                     viewerOriginTab = null
@@ -1134,6 +1135,8 @@ private fun RayaApp(
         }
     }
     val motion = LocalMotionMode.current
+    val motionRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val viewerFallback = viewerOrigin == null || morphSuppressedEpoch == morphEpoch
     var quickPanel by remember { mutableStateOf<QuickDestination?>(null) }
     val appHasFocus = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
     val hasTransientPanel = quickPanel != null || received != null || receivedMessage != null || metadataSelection != null ||
@@ -1315,8 +1318,8 @@ private fun RayaApp(
             modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
             entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), remember { OpaqueRouteDecorator() }),
             onBack = { pop() },
-            transitionSpec = { routeTransition(this, motion) },
-            popTransitionSpec = { routeTransition(this, motion, popping = true) },
+            transitionSpec = { routeTransition(this, motion, viewerFallback = viewerFallback, rtl = motionRtl) },
+            popTransitionSpec = { routeTransition(this, motion, popping = true, viewerFallback = viewerFallback, rtl = motionRtl) },
             predictivePopTransitionSpec = { swipeEdge ->
                 predictiveRouteTransition(motion, swipeEdge, backStack.lastOrNull())
             },
@@ -1329,6 +1332,10 @@ private fun RayaApp(
             }, { route ->
                 returnProjectionReady && route == returnOrigin && backStack.lastOrNull() == route &&
                     (route != Route.Home || returnOriginTab == tab)
+            }, { route ->
+                vm.viewerCurrentIndex.takeIf {
+                    it >= 0 && route == returnOrigin && vm.pendingReturnKey != null
+                }
             }, entryProvider {
                 entry<Route.Home> {
 

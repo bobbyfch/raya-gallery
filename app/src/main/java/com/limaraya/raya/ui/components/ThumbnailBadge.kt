@@ -86,7 +86,6 @@ private data class MediaBadge(val label: String, @DrawableRes val icon: Int? = n
 @Composable
 internal fun BoxScope.ThumbnailBadgeRail(
     ai: Boolean = false,
-    gps: Boolean = false,
     favorite: Boolean = false,
     duration: String? = null,
     gif: Boolean = false,
@@ -96,14 +95,12 @@ internal fun BoxScope.ThumbnailBadgeRail(
     compact: Boolean = false,
     selectionIndicatorVisible: Boolean = false,
 ) {
-    if (!ai && !gps && !favorite && duration == null && !gif && format.isNullOrBlank() &&
+    if (!ai && !favorite && duration == null && !gif && format.isNullOrBlank() &&
         stackCount <= 1 && quality.isNullOrBlank()) return
-    val gpsLabel = t("Has GPS location", "Ada lokasi GPS")
     val favoriteLabel = t("Favorite", "Favorit")
-    val top = remember(ai, gps, favorite, gpsLabel, favoriteLabel) {
+    val top = remember(ai, favorite, favoriteLabel) {
         buildList {
             if (ai) add(MediaBadge("AI"))
-            if (gps) add(MediaBadge(gpsLabel, R.drawable.ic_location_on))
             if (favorite) add(MediaBadge(favoriteLabel, R.drawable.ic_favorite))
         }
     }

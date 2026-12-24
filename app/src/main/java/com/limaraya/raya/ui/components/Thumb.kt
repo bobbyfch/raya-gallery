@@ -139,7 +139,6 @@ fun MediaThumb(
     showVideoQualityBadge: Boolean = false,
     contentScale: ContentScale = ContentScale.Crop,
     identityAi: Boolean = false,
-    identityGps: Boolean = false,
     identityFavorite: Boolean = false,
     selectionIndicatorVisible: Boolean = false,
 ) {
@@ -192,7 +191,6 @@ fun MediaThumb(
         } else null
         ThumbnailBadgeRail(
             ai = identityAi,
-            gps = identityGps,
             favorite = identityFavorite,
             duration = duration,
             gif = item.isGif && showDurationBadge && !item.isVideo,

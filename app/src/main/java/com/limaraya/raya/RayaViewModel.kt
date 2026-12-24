@@ -186,6 +186,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         editorItem = null
         viewerStartIndex = 0
         viewerCurrentKey = null
+        viewerCurrentIndex = -1
         pendingReturnKey = null
         pipVideo = null
     }
@@ -246,6 +247,16 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
      * shared-element tidak punya tujuan dan foto hilang di tengah).
      */
     var viewerCurrentKey: String? by mutableStateOf<String?>(null)
+    // A verified index hint avoids scanning a large library on the return frame.
+    // The destination must still check the key because its projection may differ.
+    internal var viewerCurrentIndex: Int = -1
+        private set
+
+    internal fun updateViewerPosition(index: Int) {
+        val item = viewerItems.getOrNull(index) ?: return
+        viewerCurrentIndex = index
+        viewerCurrentKey = item.key
+    }
 
     /** Pending collection picks survive a configuration change, without entering the saved-instance bundle. */
     private val _collectionSelection = MutableStateFlow(com.limaraya.raya.data.CollectionSelection())
@@ -436,6 +447,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         if (item.id < 0) previousLibrary = null
         viewerItems = list
         viewerStartIndex = list.indexOfFirst { it.key == item.key }.coerceAtLeast(0)
+        viewerCurrentIndex = viewerStartIndex.takeIf { list.getOrNull(it)?.key == item.key } ?: -1
         viewerCurrentKey = item.key
         pendingReturnKey = null
     }

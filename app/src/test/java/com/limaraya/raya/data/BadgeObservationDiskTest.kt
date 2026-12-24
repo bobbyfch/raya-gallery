@@ -6,15 +6,42 @@ import java.io.*
 
 class BadgeObservationDiskTest {
     private val prefix = "a".repeat(64)
-    @Test fun cacheRoundTripUsesOnlyDigestAndFlags() {
-        val data = mapOf("${prefix}1" to BadgeFlags(gps = true), "${prefix}2" to BadgeFlags(ai = true))
+    @Test fun cacheRoundTripUsesOnlyDigestAndAiFlag() {
+        val other = "b".repeat(64)
+        val data = mapOf("${prefix}2" to BadgeFlags(ai = true), "${other}2" to BadgeFlags(ai = false))
         val bytes = ByteArrayOutputStream().apply { DataOutputStream(this).use { BadgeObservationDisk.write(it, data) } }.toByteArray()
         val stored = DataInputStream(ByteArrayInputStream(bytes)).use(BadgeObservationDisk::read)
         assertEquals(data, stored)
-        assertEquals(BadgeFlags(gps = true, ai = true), BadgeObservationDisk.lookup(stored, prefix, 3))
-        assertNull(BadgeObservationDisk.lookup(stored, "b".repeat(64), 3))
-        assertNull(BadgeObservationDisk.lookup(mapOf("${prefix}1" to BadgeFlags(gps = true)), prefix, 3))
-        assertEquals(BadgeFlags(ai = true), BadgeObservationDisk.lookup(mapOf("${prefix}3" to BadgeFlags(true, true)), prefix, 2))
+        assertEquals(BadgeFlags(ai = true), BadgeObservationDisk.lookup(stored, prefix))
+        assertEquals(BadgeFlags(ai = false), BadgeObservationDisk.lookup(stored, other))
+        assertNull(BadgeObservationDisk.lookup(stored, "c".repeat(64)))
+    }
+
+    @Test fun legacyCombinedObservationMigratesButGpsOnlyDoesNotBecomeAiNegative() {
+        val gpsOnly = "b".repeat(64)
+        val aiOnly = "c".repeat(64)
+        val combinedNegative = "d".repeat(64)
+        val bytes = ByteArrayOutputStream().apply {
+            DataOutputStream(this).use {
+                it.writeInt(1)
+                it.writeUTF(AI_LABEL_DB_VERSION)
+                it.writeInt(4)
+                it.writeUTF("${prefix}3")
+                it.writeByte(3)
+                it.writeUTF("${gpsOnly}1")
+                it.writeByte(1)
+                it.writeUTF("${aiOnly}2")
+                it.writeByte(2)
+                it.writeUTF("${combinedNegative}3")
+                it.writeByte(1)
+            }
+        }.toByteArray()
+        val stored = DataInputStream(ByteArrayInputStream(bytes)).use(BadgeObservationDisk::read)
+        assertEquals(setOf("${prefix}2", "${aiOnly}2", "${combinedNegative}2"), stored.keys)
+        assertEquals(BadgeFlags(ai = true), BadgeObservationDisk.lookup(stored, prefix))
+        assertEquals(BadgeFlags(ai = true), BadgeObservationDisk.lookup(stored, aiOnly))
+        assertEquals(BadgeFlags(ai = false), BadgeObservationDisk.lookup(stored, combinedNegative))
+        assertNull(BadgeObservationDisk.lookup(stored, gpsOnly))
     }
     @Test fun obsoleteSchemaAndMalformedKeysDoNotBecomeObservations() {
         val obsolete = ByteArrayOutputStream().apply { DataOutputStream(this).use { it.writeInt(0) } }.toByteArray()

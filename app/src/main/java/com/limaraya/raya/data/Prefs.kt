@@ -203,7 +203,6 @@ data class RayaSettings(
     val badgeDuration: Boolean = true,
     val badgeVideoQuality: Boolean = true,
     val badgeAlbumApp: Boolean = true,
-    val badgeGps: Boolean = true,
     val badgeAi: Boolean = true,
     val badgeFavorite: Boolean = true,
     val badgeFormat: Boolean = false,
@@ -290,7 +289,6 @@ data class RayaSettings(
         "badgeDuration" to badgeDuration.toString(),
         "badgeVideoQuality" to badgeVideoQuality.toString(),
         "badgeAlbumApp" to badgeAlbumApp.toString(),
-        "badgeGps" to badgeGps.toString(),
         "badgeAi" to badgeAi.toString(),
         "badgeFavorite" to badgeFavorite.toString(),
         "badgeFormat" to badgeFormat.toString(),
@@ -405,7 +403,6 @@ data class RayaSettings(
                 badgeDuration = b("badgeDuration", d.badgeDuration),
                 badgeVideoQuality = b("badgeVideoQuality", d.badgeVideoQuality),
                 badgeAlbumApp = b("badgeAlbumApp", d.badgeAlbumApp),
-                badgeGps = b("badgeGps", d.badgeGps),
                 badgeAi = b("badgeAi", d.badgeAi),
                 badgeFavorite = b("badgeFavorite", d.badgeFavorite),
                 badgeFormat = b("badgeFormat", d.badgeFormat),
@@ -642,7 +639,7 @@ enum class SettingsSection(val keys: Set<String>) {
     Tampilan(
                 setOf(
             "language", "albumColumns", "thumbCornerDp", "thumbSpacingDp", "dateHeader", "gridLayout",
-            "badgeDuration", "badgeVideoQuality", "badgeAlbumApp", "badgeGps", "badgeAi", "badgeFavorite", "badgeFormat",
+            "badgeDuration", "badgeVideoQuality", "badgeAlbumApp", "badgeAi", "badgeFavorite", "badgeFormat",
             "bottomBarLabels", "bottomBarOrder", "showMotif", "fontMode", "customAccentArgb",
         ),
     ),
