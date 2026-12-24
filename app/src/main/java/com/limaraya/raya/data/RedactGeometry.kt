@@ -138,3 +138,109 @@ internal fun redactDecodeSize(width: Int, height: Int): Pair<Int, Int> {
         sqrt(REDACT_MAX_PIXELS.toDouble() / (width.toDouble() * height)))
     return (width * scale).toInt().coerceAtLeast(1) to (height * scale).toInt().coerceAtLeast(1)
 }
+
+internal const val REDACT_MAX_PHOTOS = 6
+internal const val REDACT_MAX_BRUSH_POINTS = 2048
+
+internal enum class RedactShape { Rectangle, Oval, Brush }
+internal enum class RedactEffect { Solid, Mosaic, Blur }
+
+/** Brush points are relative to their bounding box, making resize/move lossless. */
+internal data class RedactRegion(
+    val box: RedactBox,
+    val shape: RedactShape = RedactShape.Rectangle,
+    val effect: RedactEffect = RedactEffect.Solid,
+    val strength: Int = 70,
+    val brushPoints: List<RedactPoint> = emptyList(),
+    val brushRatio: Float = 0f,
+) {
+    init {
+        require(strength in 1..100)
+        if (shape == RedactShape.Brush) {
+            require(brushPoints.size in 1..REDACT_MAX_BRUSH_POINTS)
+            require(brushPoints.all { it.x in 0f..1f && it.y in 0f..1f })
+            require(brushRatio.isFinite() && brushRatio > 0f && brushRatio <= 2f)
+        } else require(brushPoints.isEmpty() && brushRatio == 0f)
+    }
+
+    fun brushPoint(point: RedactPoint) = RedactPoint(
+        box.left + point.x * (box.right - box.left),
+        box.top + point.y * (box.bottom - box.top),
+    )
+}
+
+/** A brush has real width in both axes and is clipped only to the image's edges. */
+internal fun redactBrush(
+    path: List<RedactPoint>, imageWidth: Int, imageHeight: Int, diameterPx: Float,
+    effect: RedactEffect, strength: Int,
+): RedactRegion? {
+    if (path.isEmpty() || path.size > REDACT_MAX_BRUSH_POINTS || imageWidth <= 0 || imageHeight <= 0 ||
+        !diameterPx.isFinite() || diameterPx <= 0f || path.any { !it.x.isFinite() || !it.y.isFinite() }) return null
+    val dx = diameterPx / (imageWidth * 2f)
+    val dy = diameterPx / (imageHeight * 2f)
+    val points = path.map { RedactPoint(it.x.coerceIn(0f, 1f), it.y.coerceIn(0f, 1f)) }
+    val box = RedactBox.from(
+        RedactPoint(points.minOf { it.x } - dx, points.minOf { it.y } - dy),
+        RedactPoint(points.maxOf { it.x } + dx, points.maxOf { it.y } + dy),
+    ) ?: return null
+    val width = box.right - box.left
+    val height = box.bottom - box.top
+    val local = points.map { RedactPoint(
+        ((it.x - box.left) / width).coerceIn(0f, 1f),
+        ((it.y - box.top) / height).coerceIn(0f, 1f),
+    ) }
+    val ratio = (diameterPx / min(width * imageWidth, height * imageHeight)).coerceIn(.001f, 2f)
+    return RedactRegion(box, RedactShape.Brush, effect, strength, local, ratio)
+}
+
+/** All cosmetic effects first, then opaque solid masks. Overlaps cannot uncover solid areas. */
+internal fun redactRenderOrder(regions: List<RedactRegion>): List<RedactRegion> =
+    regions.sortedBy { it.effect == RedactEffect.Solid }
+
+/** Bounded edit history; redo discarded after a new edit, one gesture = one step. */
+internal data class RedactEdits(
+    val regions: List<RedactRegion> = emptyList(),
+    val undo: List<List<RedactRegion>> = emptyList(),
+    val redo: List<List<RedactRegion>> = emptyList(),
+) {
+    fun commit(next: List<RedactRegion>): RedactEdits =
+        if (next == regions || next.size > REDACT_MAX_BOXES) this
+        else RedactEdits(next.toList(), (undo + listOf(regions)).takeLast(32), emptyList())
+    fun undoStep(): RedactEdits = undo.lastOrNull()?.let {
+        RedactEdits(it, undo.dropLast(1), (redo + listOf(regions)).takeLast(32))
+    } ?: this
+    fun redoStep(): RedactEdits = redo.lastOrNull()?.let {
+        RedactEdits(it, (undo + listOf(regions)).takeLast(32), redo.dropLast(1))
+    } ?: this
+}
+
+internal data class RedactTransform(val zoom: Float = 1f, val pan: RedactPoint = RedactPoint(0f, 0f))
+
+/** Pinch preserves the image point under the centroid and bounds each axis. */
+internal fun redactPinch(
+    viewWidth: Int, viewHeight: Int, imageWidth: Int, imageHeight: Int,
+    current: RedactTransform, oldCenter: RedactPoint, nextCenter: RedactPoint, factor: Float,
+): RedactTransform {
+    if (!factor.isFinite() || factor <= 0f || !nextCenter.x.isFinite() || !nextCenter.y.isFinite()) return current
+    val before = redactViewport(viewWidth, viewHeight, imageWidth, imageHeight, current.zoom, current.pan)
+        ?: return current
+    val anchor = before.normalize(oldCenter.x, oldCenter.y, clamp = true) ?: return current
+    val nextZoom = (current.zoom * factor).coerceIn(1f, 4f)
+    val centered = redactViewport(viewWidth, viewHeight, imageWidth, imageHeight, nextZoom) ?: return current
+    fun axis(target: Float, norm: Float, image: Int, view: Int): Float {
+        val overflow = (image - view) / 2f
+        return if (overflow <= 0f) 0f else ((target - norm * image + overflow) / overflow).coerceIn(-1f, 1f)
+    }
+    return RedactTransform(nextZoom, RedactPoint(
+        axis(nextCenter.x, anchor.x, centered.width, viewWidth),
+        axis(nextCenter.y, anchor.y, centered.height, viewHeight),
+    ))
+}
+
+/** Maximum width/height of sampled grids is bounded even on long canvas regions. */
+internal fun redactEffectGrid(width: Int, height: Int, strength: Int): Pair<Int, Int> {
+    require(width > 0 && height > 0)
+    val fraction = strength.coerceIn(1, 100) / 100f
+    val step = (2f + min(width, height) * (.015f + .36f * fraction * fraction)).coerceIn(2f, 320f)
+    return (ceil(width / step).toInt().coerceIn(1, 512) to ceil(height / step).toInt().coerceIn(1, 512))
+}

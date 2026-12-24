@@ -11,10 +11,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -29,17 +29,13 @@ import com.limaraya.raya.ui.theme.Bloom
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Local override lets component slots use native enabled/disabled content color
- * without changing explicit feature tints elsewhere. */
-internal val LocalRayaIconTint = staticCompositionLocalOf<Color?> { null }
-
 /** Local vector drawables (Iconoir and purpose-specific marks, no runtime icon library). */
 @Composable
 fun RayaIcon(
     @DrawableRes res: Int,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    tint: Color = LocalRayaIconTint.current ?: MaterialTheme.colorScheme.onSurface,
+    tint: Color = LocalContentColor.current,
 ) {
     Icon(
         painter = painterResource(res),

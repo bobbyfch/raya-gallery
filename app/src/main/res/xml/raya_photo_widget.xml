@@ -9,6 +9,9 @@
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:initialLayout="@layout/raya_photo_widget"
+    android:previewImage="@drawable/ic_photo"
     android:previewLayout="@layout/raya_photo_widget"
     android:description="@string/raya_photo_widget_description"
-    android:updatePeriodMillis="0" />
+    android:configure="com.limaraya.raya.feature.shortcuts.PhotoWidgetStudioActivity"
+    android:widgetFeatures="reconfigurable"
+    android:updatePeriodMillis="1800000" />

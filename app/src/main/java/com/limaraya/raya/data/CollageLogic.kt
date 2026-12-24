@@ -4,7 +4,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal enum class CollageRatio(val x: Int, val y: Int) {
-    Square(1, 1), Portrait(4, 5), Story(9, 16), Landscape(4, 3), Wide(16, 9);
+    Square(1, 1), Portrait(4, 5), Story(9, 16), Landscape(4, 3), Wide(16, 9), Booth(1, 3);
 
     val aspect: Float get() = x.toFloat() / y
     fun outputSize(maxSide: Int = 2048): Pair<Int, Int> {
@@ -84,19 +84,32 @@ internal fun collageLayouts(count: Int, ratio: CollageRatio): List<CollageLayout
     return candidates.sortedWith(compareBy({ it.first }, { it.second.id })).map { it.second }
 }
 
+/** The photo-booth template reuses a real partition, not a separate export path. */
+internal fun collagePhotoBoothLayout(count: Int): CollageLayout? {
+    if (count !in 2..4) return null
+    return collageLayouts(count, CollageRatio.Booth).firstOrNull { layout ->
+        layout.cells.all { it.left == 0f && it.right == 1f } &&
+            layout.cells.all { abs((it.bottom - it.top) - 1f / count) < .0001f }
+    }
+}
+
 internal fun collagePixelCells(
     layout: CollageLayout,
     width: Int,
     height: Int,
     gapPercent: Float,
+    outerGapPercent: Float? = null,
 ): List<CollagePixelCell> {
     // Half the gap on inside edges = one full gap between adjacent cells.
-    // Outer edges get a full gap. Scale with the short side in both preview and export.
-    val gap = minOf(width, height) * gapPercent.coerceIn(0f, 4f) / 100f
+    // Outer edges follow a full gap unless a separate margin was selected.
+    // Both controls scale with the short side in preview and export.
+    val shortSide = minOf(width, height)
+    val gap = shortSide * gapPercent.coerceIn(0f, 4f) / 100f
+    val outer = outerGapPercent?.let { shortSide * it.coerceIn(0f, 6f) / 100f } ?: gap
     fun start(edge: Float, size: Int): Int =
-        (edge * size + if (edge == 0f) gap else gap / 2).roundToInt().coerceIn(0, size - 1)
+        (edge * size + if (edge == 0f) outer else gap / 2).roundToInt().coerceIn(0, size - 1)
     fun end(edge: Float, size: Int): Int =
-        (edge * size - if (edge == 1f) gap else gap / 2).roundToInt().coerceIn(1, size)
+        (edge * size - if (edge == 1f) outer else gap / 2).roundToInt().coerceIn(1, size)
     return layout.cells.map { slot ->
         val x = start(slot.left, width)
         val y = start(slot.top, height)

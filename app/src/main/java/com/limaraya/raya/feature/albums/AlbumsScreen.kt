@@ -90,6 +90,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.Album
+import com.limaraya.raya.data.AlbumRemovalTarget
+import com.limaraya.raya.data.physicalAlbumRemovalTarget
+import com.limaraya.raya.ui.components.RayaAlertDialog
 import com.limaraya.raya.data.DeleteBehavior
 import com.limaraya.raya.data.selectionFolders
 import com.limaraya.raya.data.SelectionFolder
@@ -171,6 +174,12 @@ fun AlbumsScreen(
     var creatingDeviceAlbum by rememberSaveable { mutableStateOf(false) }
     var organizingFolders by rememberSaveable { mutableStateOf(false) }
     var organizerTarget by remember { mutableStateOf<SelectionFolder?>(null) }
+    var removalTarget by remember { mutableStateOf<AlbumRemovalTarget?>(null) }
+    var removalError by remember { mutableStateOf(false) }
+    fun manageCurrent(album: Album) {
+        val target = liveAlbum(album.bucketId)?.let(::physicalAlbumRemovalTarget)
+        if (target != null) removalTarget = target else removalError = true
+    }
     val sorted = remember(albums, prefs.albumSort, prefs.albumOrder) {
         val byId = albums.associateBy(Album::bucketId)
         val entries = albums.map { album ->
@@ -377,7 +386,7 @@ fun AlbumsScreen(
                             }
                             items(visiblePinned, key = { it.bucketId }) { album ->
                                 val section = reorderSections[false to true].orEmpty()
-                                AlbumCell(album, coverPolicy, settled, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
+                                AlbumCell(album, coverPolicy, settled, prefs.settings.badgeAlbumApp, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent,
                                     if (orderedMode) AlbumReorder(
                                         section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                                     ) else null)
@@ -388,7 +397,7 @@ fun AlbumsScreen(
                                 AlbumSectionTitle(t("Common albums", "Album utama"))
                             }
                             items(essentials, key = { it.bucketId }) { album ->
-                                AlbumCell(album, coverPolicy, settled, openCurrent, onTogglePin, onToggleHide, vaultCurrent, null)
+                                AlbumCell(album, coverPolicy, settled, prefs.settings.badgeAlbumApp, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent, null)
                             }
                         }
                         if ((visiblePinned.isNotEmpty() || essentials.isNotEmpty()) && (otherAlbums.isNotEmpty() || emptyCreatedFolders.isNotEmpty())) {
@@ -398,7 +407,7 @@ fun AlbumsScreen(
                         }
                         items(otherAlbums, key = { it.bucketId }) { album ->
                             val section = reorderSections[false to false].orEmpty()
-                            AlbumCell(album, coverPolicy, settled, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
+                            AlbumCell(album, coverPolicy, settled, prefs.settings.badgeAlbumApp, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent,
                                 if (orderedMode) AlbumReorder(
                                     section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                                 ) else null)
@@ -410,10 +419,20 @@ fun AlbumsScreen(
                                 color = MaterialTheme.colorScheme.surfaceContainer,
                             ) {
                                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                                        Spacer(Modifier.weight(1f))
+                                        IconButton(onClick = {
+                                            if (createdFolders.any { it.volume == folder.volume && it.path == folder.path }) {
+                                                removalTarget = AlbumRemovalTarget(folder, emptyList())
+                                            }
+                                        }) {
+                                            RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Folder actions", "Aksi folder"))
+                                        }
+                                    }
                                     Text(folder.label, style = MaterialTheme.typography.titleSmall,
                                         maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(t("Empty folder", "Folder kosong"), style = MaterialTheme.typography.labelSmall,
+                                    Text(t("No visible media", "Belum ada media"), style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -424,7 +443,7 @@ fun AlbumsScreen(
                             }
                             items(hidden, key = { "hidden-${it.bucketId}" }) { album ->
                                 val section = reorderSections[true to album.pinned].orEmpty()
-                                AlbumCell(album, coverPolicy, settled, openCurrent, onTogglePin, onToggleHide, vaultCurrent,
+                                AlbumCell(album, coverPolicy, settled, prefs.settings.badgeAlbumApp, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent,
                                     if (orderedMode) AlbumReorder(
                                         section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                                     ) else null)
@@ -451,6 +470,14 @@ fun AlbumsScreen(
         onChanged = { vm.reload() },
         initialTarget = organizerTarget,
     )
+    removalTarget?.let { target ->
+        val hideAction: (() -> Unit)? = target.bucketId?.takeIf { liveAlbum(it)?.hidden == false }?.let { id ->
+            { if (liveAlbum(id)?.hidden == false) vm.toggleHideAlbum(id) }
+        }
+        AlbumRemovalDialog(target, allItems, createdFolders, onDismiss = { removalTarget = null },
+            onChanged = { vm.reload() }, onHide = hideAction)
+    }
+    if (removalError) AlbumRemovalUnavailable { removalError = false }
 }
 
 @Composable
@@ -514,10 +541,12 @@ private fun AlbumCell(
     album: Album,
     coverPolicy: GalleryPreviewPolicy,
     settled: Boolean,
+    showAppBadge: Boolean,
     onOpen: (Long) -> Unit,
     onTogglePin: (Long) -> Unit,
     onToggleHide: (Long) -> Unit,
     onAddAlbumToVault: ((Album) -> Unit)?,
+    onManageAlbum: (Album) -> Unit,
     reorder: AlbumReorder?,
 ) {
     val id = album.bucketId
@@ -541,6 +570,7 @@ private fun AlbumCell(
     val toggleHideLabel = if (album.hidden) t("Show in Moments", "Tampilkan di Momen")
         else t("Hide from Moments", "Sembunyikan dari Momen")
     val vaultLabel = t("Add album to Vault", "Simpan album ke Brankas")
+    val manageLabel = t("Manage album", "Kelola album")
     val earlierLabel = t("Move earlier", "Pindah lebih awal")
     val laterLabel = t("Move later", "Pindah lebih akhir")
     val shape = RoundedCornerShape(ALBUM_COVER_CORNER_DP.dp)
@@ -553,6 +583,7 @@ private fun AlbumCell(
                 customActions = buildList {
                     add(CustomAccessibilityAction(togglePinLabel) { onTogglePin(id); true })
                     add(CustomAccessibilityAction(toggleHideLabel) { onToggleHide(id); true })
+                    add(CustomAccessibilityAction(manageLabel) { onManageAlbum(album); true })
                     if (onAddAlbumToVault != null && album.items.isNotEmpty()) {
                         add(CustomAccessibilityAction(vaultLabel) { onAddAlbumToVault(album); true })
                     }
@@ -630,6 +661,7 @@ private fun AlbumCell(
                 }
             }
             AlbumCoverStatusBadge(album.pinned, album.hidden)
+            AlbumAppBadge(album, showAppBadge)
             Box(Modifier.align(Alignment.TopStart)) {
                 RayaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     RayaDropdownMenuItem(
@@ -641,6 +673,11 @@ private fun AlbumCell(
                         text = { Text(toggleHideLabel) },
                         leadingIcon = { RayaIcon(R.drawable.ic_visibility_off, null) },
                         onClick = { onToggleHide(id); menu = false },
+                    )
+                    RayaDropdownMenuItem(
+                        text = { Text(manageLabel) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_raya_trash_regular, null) },
+                        onClick = { menu = false; onManageAlbum(album) },
                     )
                     if (onAddAlbumToVault != null && album.items.isNotEmpty()) {
                         RayaDropdownMenuItem(
@@ -702,6 +739,12 @@ fun AlbumDetailScreen(
     val canCollage = remember(items) { items.asSequence().filterNot(MediaItem::isVideo).take(2).count() == 2 }
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     var showAlbumActions by remember { mutableStateOf(false) }
+    var removalTarget by remember { mutableStateOf<AlbumRemovalTarget?>(null) }
+    var removalError by remember { mutableStateOf(false) }
+    val removalContext = LocalContext.current
+    val removalStore = remember(removalContext.applicationContext) { DeviceAlbumsStore(removalContext.applicationContext) }
+    val removalFolders by removalStore.folders.collectAsStateWithLifecycle(initialValue = emptyList())
+
     var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
     var tagItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var fileEditItems by remember { mutableStateOf<List<MediaItem>?>(null) }
@@ -744,6 +787,17 @@ fun AlbumDetailScreen(
                             text = { Text(t("Play slideshow", "Putar tayangan")) },
                             leadingIcon = { RayaIcon(R.drawable.ic_slideshow, null) },
                             onClick = { showAlbumActions = false; liveItems()?.takeIf { it.isNotEmpty() }?.let(onSlideshow) },
+                        )
+                        RayaDropdownMenuItem(
+                            text = { Text(t("Manage album", "Kelola album")) },
+                            leadingIcon = { RayaIcon(R.drawable.ic_raya_trash_regular, null) },
+                            onClick = {
+                                showAlbumActions = false
+                                val live = liveItems()
+                                val current = vm.albumSnapshot.value?.albums?.firstOrNull { it.bucketId == bucketId }
+                                val target = current?.takeIf { live != null && it.items === live }?.let(::physicalAlbumRemovalTarget)
+                                if (target != null) removalTarget = target else removalError = true
+                            },
                         )
                         if (canCollage) {
                             RayaDropdownMenuItem(
@@ -907,6 +961,24 @@ fun AlbumDetailScreen(
             onShared = { vm.clearSelection() },
         )
     }
+    removalTarget?.let { target ->
+        val hideAction: (() -> Unit)? = target.bucketId?.takeIf { it !in prefs.hiddenBuckets }?.let { id ->
+            { if (vm.albumSnapshot.value?.albums?.any { it.bucketId == id } == true && id !in vm.prefs.value.hiddenBuckets) vm.toggleHideAlbum(id) }
+        }
+        AlbumRemovalDialog(target, sourceItems, removalFolders, onDismiss = { removalTarget = null },
+            onChanged = { vm.reload() }, onHide = hideAction)
+    }
+    if (removalError) AlbumRemovalUnavailable { removalError = false }
+}
+
+@Composable
+private fun AlbumRemovalUnavailable(onDismiss: () -> Unit) {
+    RayaAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(t("Album unavailable", "Album tidak tersedia")) },
+        text = { Text(t("The album no longer matches one device folder. Refresh and try again.", "Album tidak lagi cocok dengan satu folder perangkat. Muat ulang lalu coba lagi.")) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(t("OK", "Oke")) } },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

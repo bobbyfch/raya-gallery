@@ -241,6 +241,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         "gif-grid-autoplay" to recommended.gifGridAutoplay,
         "autoplay-video" to recommended.autoplayVideo,
         "filmstrip" to recommended.showFilmstrip,
+        "badge-kualitas-video" to recommended.badgeVideoQuality,
+        "badge-app-album" to recommended.badgeAlbumApp,
         "target-sentuh" to recommended.largeTouchTargets,
         "editor-suggestions" to recommended.smartEditorSuggestions,
         "hapus-gps" to recommended.stripGps,
@@ -363,14 +365,14 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     } else {
                         // Kunci app sengaja tidak diubah dari file: mengaktifkan kunci
                         // tanpa PIN Vault bisa mengunci pemiliknya sendiri.
-                        val nextSettings = imported.settings.copy(
+                        val nextSettings = imported.settingsWithBadgeFallback(s).copy(
                             appLock = s.appLock, galleryLockMethod = s.galleryLockMethod, autoLockMinutes = s.autoLockMinutes,
                         )
                         previewPersistJob?.cancel()
                         pendingPreview = null
                         settingsOverride = nextSettings
                         vm.updateSettings { current ->
-                            nextSettings.copy(appLock = current.appLock,
+                            imported.settingsWithBadgeFallback(current).copy(appLock = current.appLock,
                                 galleryLockMethod = current.galleryLockMethod, autoLockMinutes = current.autoLockMinutes)
                         }
                         imported.themeMode?.let { mode ->
@@ -727,6 +729,16 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     "badge durasi video lama waktu",
                     null, s.badgeDuration,
                 ) { v -> upd { it.copy(badgeDuration = v) } },
+                switchRow(
+                    "badge-kualitas-video", t("Video quality", "Kualitas video"),
+                    "badge kualitas video HD FHD 4K 8K resolusi resolution",
+                    null, s.badgeVideoQuality,
+                ) { v -> upd { it.copy(badgeVideoQuality = v) } },
+                switchRow(
+                    "badge-app-album", t("App icons on albums", "Ikon aplikasi pada album"),
+                    "badge album app aplikasi ikon sumber folder cover sampul",
+                    null, s.badgeAlbumApp,
+                ) { v -> upd { it.copy(badgeAlbumApp = v) } },
                 switchRow(
                     "badge-gps", t("Location badge (GPS)", "Badge lokasi (GPS)"),
                     "badge gps lokasi peta geotag",
@@ -1904,8 +1916,8 @@ private fun settingGroups(section: SectionDef): List<Pair<String?, List<RowDef>>
             group(t("Style", "Gaya"), "tema", "ikon-aplikasi", "aksen", "jenis-huruf", "bahasa"),
             group(t("Navigation", "Navigasi"), "navigation-glass", "label-navigasi", "urutan-navigasi"),
             group(t("Moments grid", "Grid Momen"), "kolom-timeline", "layout-grid", "kepala-tanggal", "sudut-thumbnail", "jarak-thumbnail"),
-            group(t("Album grid", "Grid album"), "kolom-album"),
-            group(t("Badges", "Penanda"), "badge-durasi", "badge-gps", "badge-ai", "badge-favorit", "badge-format"),
+            group(t("Album grid", "Grid album"), "kolom-album", "badge-app-album"),
+            group(t("Badges", "Penanda"), "badge-durasi", "badge-kualitas-video", "badge-gps", "badge-ai", "badge-favorit", "badge-format"),
             group(t("Personalization", "Personalisasi"), "motif-bunga", "photo-widget"),
         )
         "gerak" -> listOf(
@@ -2717,6 +2729,14 @@ private fun SettingsGridPreview(
                                 RayaIcon(R.drawable.ic_raya_folder_light, null,
                                     Modifier.align(Alignment.Center).size(24.dp), tint = colors.onPrimaryContainer)
                                 AlbumCoverStatusBadge(pinned = index == 0, hidden = false)
+                                if (s.badgeAlbumApp && index == 0) Surface(
+                                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                                    shape = RoundedCornerShape(8.dp), color = colors.surface,
+                                ) {
+                                    Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+                                        RayaIcon(R.drawable.ic_app_menu, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                                    }
+                                }
                             } else {
                                 val samples = index % 3
                                 val format = if (s.badgeFormat) when (samples) { 0 -> "MP4"; 1 -> "JPG"; else -> "GIF" } else null
@@ -2726,6 +2746,7 @@ private fun SettingsGridPreview(
                                     gif = s.badgeDuration && samples == 2,
                                     format = format,
                                     compact = compactBadges,
+                                    quality = "4K".takeIf { s.badgeVideoQuality && samples == 0 },
                                 )
                             }
                         }

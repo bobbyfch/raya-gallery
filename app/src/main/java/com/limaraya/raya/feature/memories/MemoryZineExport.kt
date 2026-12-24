@@ -138,11 +138,12 @@ internal fun MemoryZineDialog(items: List<MediaItem>, onDismiss: () -> Unit, onS
     var pageIndex by rememberSaveable { mutableStateOf(0) }
     var title by rememberSaveable { mutableStateOf("") }
     var caption by rememberSaveable { mutableStateOf("") }
-    var dark by rememberSaveable { mutableStateOf(false) }
+    var paletteName by rememberSaveable { mutableStateOf(MemoryPostcardPalette.Sky.name) }
+    val palette = MemoryPostcardPalette.entries.firstOrNull { it.name == paletteName } ?: MemoryPostcardPalette.White
     val actualDensity = if (eligible.size > density) density else 1
     val pages = remember(eligible, actualDensity, pageCap) { memoryZinePages(eligible, actualDensity, pageCap) }
-    val spec = remember(pages, title, caption, dark) {
-        ZineSpec(pages, title, caption, if (dark) MemoryPostcardPalette.Ink else MemoryPostcardPalette.White)
+    val spec = remember(pages, title, caption, palette) {
+        ZineSpec(pages, title, caption, palette)
     }
     val currentIndex = pageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
     val page = if (pages.isNotEmpty()) spec.postcard(currentIndex) else null
@@ -224,10 +225,7 @@ internal fun MemoryZineDialog(items: List<MediaItem>, onDismiss: () -> Unit, onS
                                 modifier = Modifier.weight(1f), label = { Text("$option") })
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(!dark, { dark = false }, { Text(t("White", "Putih")) }, modifier = Modifier.weight(1f))
-                        FilterChip(dark, { dark = true }, { Text(t("Ink blue", "Biru tinta")) }, modifier = Modifier.weight(1f))
-                    }
+                    LittleLettersPalettePicker(palette) { paletteName = it.name }
                     OutlinedTextField(title, { title = postcardInput(it, MEMORY_POSTCARD_TITLE_LIMIT) }, Modifier.fillMaxWidth(),
                         singleLine = true, label = { Text(t("Title", "Judul")) })
                     OutlinedTextField(caption, { caption = postcardInput(it, MEMORY_POSTCARD_MESSAGE_LIMIT, multiline = true) }, Modifier.fillMaxWidth(),

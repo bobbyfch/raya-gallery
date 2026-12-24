@@ -211,6 +211,19 @@ internal object RayaPhotoWidgetStore {
         delivered
     }
 
+    fun readLegacyCopy(context: Context, id: Int): Pair<PhotoWidgetStyle, Bitmap>? = synchronized(lock) {
+        val installed = ids(context) ?: return@synchronized null
+        if (id !in installed || !migrateLocked(context, installed)) return@synchronized null
+        val old = currentFile(context, id) ?: return@synchronized null
+        readLocked(old.second)?.let { old.first to it }
+    }
+
+    fun discardLegacy(context: Context, id: Int): Boolean = synchronized(lock) {
+        val installed = ids(context) ?: return@synchronized false
+        if (!migrateLocked(context, installed)) return@synchronized false
+        deleteLocked(context, id)
+    }
+
     fun restyle(context: Context, id: Int, style: PhotoWidgetStyle): Boolean = synchronized(lock) {
         val selected = currentFile(context, id) ?: return@synchronized false
         val bitmap = readLocked(selected.second) ?: return@synchronized false
@@ -239,14 +252,19 @@ internal object RayaPhotoWidgetStore {
         refresh(context)
     }
 
-    fun refresh(context: Context) = synchronized(lock) {
+    fun refresh(context: Context, auto: Boolean = false) = synchronized(lock) {
         val installed = ids(context) ?: return@synchronized
         if (!migrateLocked(context, installed)) return@synchronized
         // Reconcile abandoned copies even if a launcher skipped onDeleted.
-        val regex = Regex("^raya_widget_(\\d+)_(rounded|bloom|circle|print)\\.jpg(?:\\.bak|\\.new)?$")
+        val regex = Regex("^raya_widget_(\\d+)_(rounded|bloom|circle|print|star|heart|oval)\\.jpg(?:\\.bak|\\.new)?$")
         context.noBackupFilesDir.listFiles()?.mapNotNull { regex.matchEntire(it.name)?.groupValues?.get(1)?.toIntOrNull() }
             ?.distinct()?.filter { it !in installed }?.forEach { deleteLocked(context, it) }
+        PhotoWidgetStudioStore.reconcile(context, installed)
         installed.forEach { id ->
+            if (PhotoWidgetStudioStore.hasArchive(context, id)) {
+                runCatching { PhotoWidgetStudioStore.refresh(context, id, auto) }
+                return@forEach
+            }
             val selected = currentFile(context, id)
             val image = selected?.second?.let(::readLocked)
             try { runCatching { updateLocked(context, id, image, selected?.first ?: PhotoWidgetStyle.Rounded) } }
@@ -275,7 +293,8 @@ internal object RayaPhotoWidgetStore {
         }
         if (render != null) views.setImageViewBitmap(R.id.raya_photo_widget_image, render)
         else views.setImageViewResource(R.id.raya_photo_widget_image, android.R.color.transparent)
-        val open = PendingIntent.getActivity(context, 7338, QuickLink.Moments.openIntent(context),
+        views.setViewVisibility(R.id.raya_photo_widget_next, View.GONE)
+        val open = PendingIntent.getActivity(context, id, PhotoWidgetStudioActivity.editIntent(context, id),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         views.setOnClickPendingIntent(R.id.raya_photo_widget_root, open)
         try { manager.updateAppWidget(id, views) }
@@ -286,6 +305,19 @@ internal object RayaPhotoWidgetStore {
 /** Same component as the previous version; existing placed widgets stay installed. */
 class RayaPhotoWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == PhotoWidgetStudioStore.PIN_ACTION) {
+            async(context) { app ->
+                PhotoWidgetStudioStore.acceptPin(app, intent.data?.lastPathSegment,
+                    intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID))
+            }
+            return
+        }
+        if (intent.action == PhotoWidgetStudioStore.NEXT_ACTION) {
+            async(context) { app -> intent.data?.lastPathSegment?.toIntOrNull()?.let {
+                PhotoWidgetStudioStore.refresh(app, it, step = true)
+            } }
+            return
+        }
         if (intent.action == RayaPhotoWidgetStore.PIN_ACTION) {
             async(context) { app ->
                 RayaPhotoWidgetStore.acceptPin(app, intent.data?.lastPathSegment,
@@ -297,15 +329,18 @@ class RayaPhotoWidget : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) =
-        async(context, RayaPhotoWidgetStore::refresh)
+        async(context) { RayaPhotoWidgetStore.refresh(it, auto = true) }
 
     override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) =
-        async(context, RayaPhotoWidgetStore::refresh)
+        async(context) { RayaPhotoWidgetStore.refresh(it) }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) =
-        async(context) { RayaPhotoWidgetStore.deleted(it, appWidgetIds) }
+        async(context) { app ->
+            appWidgetIds.forEach { PhotoWidgetStudioStore.delete(app, it) }
+            RayaPhotoWidgetStore.deleted(app, appWidgetIds)
+        }
 
-    override fun onDisabled(context: Context) = async(context, RayaPhotoWidgetStore::refresh)
+    override fun onDisabled(context: Context) = async(context) { RayaPhotoWidgetStore.refresh(it) }
 
     private fun async(context: Context, work: (Context) -> Unit) {
         val pending = goAsync()

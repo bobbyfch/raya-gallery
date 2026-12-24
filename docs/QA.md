@@ -179,7 +179,7 @@ Check Nightly with an older officially signed build and with the current build. 
 
 ### New local tools
 - Long screenshot: test ordered 2–12 images, matching overlaps and unrelated images, manual seam corrections, large images and cancellation. Output as new PNG; original screenshots remain unchanged.
-- Redact: select a photo, draw and adjust multiple solid boxes, zoom/pan and use accessible controls; undo/clear, inspect saved PNG at full zoom for complete opaque coverage and no source metadata; test oversized, transparent, permission-revoked and animated inputs. User must check coverage before sharing.
+- Redact: choose up to six still photos in the gallery picker; draw rectangle, oval, freehand stroke; test solid black, mosaic and blur, zoom/pan, select/move/resize, undo/redo, and individual review before batch saving. Inspect the exact PNG at full zoom; use opaque black for secrets (blur/mosaic are cosmetic). Test oversized, transparent, permission-revoked and animated inputs. Verify clean container and original unchanged.
 - Extract audio: choose video with AAC, other supported codec, no audio, multiple tracks and revoked access. Verify source/saved preview, actual M4A/AAC audio-only output under Music/Raya, Open/Share, cancel/error cleanup. Capture device codec limitations.
 
 ### Compact tool sheets — physical QA
@@ -210,7 +210,15 @@ Run 51375492453 on the exact app source passed release-equivalent APK, unit test
 
 ### Photo widgets, connected chrome and clean copies
 
-- Add a still photo via Info → Widget, pick one of the four shapes, and confirm the launcher prompt. Verify the actual widget appears with the photo; a successful request alone is not acceptance. If unsupported or no widget appears, add Foto Raya manually from the launcher and revisit Info. Test two slots independently, resize, clear, legacy shared-copy migration, removal, denial, timeout, and access revocation. Widget copies are explicitly visible on the home screen even when Raya is locked; no Vault or hidden-media automatic sources.
+- Add Foto Raya from the launcher widget catalog, then configure via Widget Studio (also Info → Widget or Settings). Select photos across albums/collections, mark and deduplicate, preview seven shapes, test single photo, slideshow and 2–4-photo collage. Verify two slots independently, resize, reconfigure, batch shape/interval/clear, legacy migration, callback denial/timeout and permission revocation. Existing copies remain visible when Raya is locked; no Vault/hidden sources or automatic inclusion of new album photos. Test shortcut widgets in compact, wide and grid layouts, including app lock; a successful request alone is not launcher acceptance.
 - On light, dark and AMOLED, scroll Momen/Album down and reverse slightly; the connected top surface must match the status strip and never show header controls behind system icons. Check Sensor foto, compare, smart collections, video editor, About and permission-review surfaces. Verify cutouts and three-button navigation; regular dialog scrims remain intentional.
 - Clean JPEG/PNG/WebP stills that include encoder color information and private metadata. The original stays unchanged; the independent structural verifier must pass on the new copy, with save readback. Review clear errors for unsupported media, revoked access, memory, storage and malformed outputs.
 - The new Kotlin fixtures cover header offset, widget geometry and callback validation, and encoded metadata containers. Device/launcher and real visual validation are opt-in; do not claim physical POCO coverage from a CI pass.
+
+### Bloom stationery and thumbnail labels
+
+- Compare collage preview and export for Bloom colorways, washi and lace, custom image patterns, independent outer margin/gap, and 2–4-photo photostrip; reopen a saved v1 recipe and a new v2 recipe.
+- Repeat postcard and zine in all six paper palettes at different ratios and photo counts. Inspect the same text, layout and photo crop in preview and output.
+- App-sourced directory icons appear only for an exact Android/media package namespace and an installed, visible application. Test ordinary or mixed folders, hidden and uninstalled apps and disabled settings.
+- Check duration and quality in all grid sizes, including narrow cells with enlarged text, rotated video, unknown dimensions and the 4K search filter.
+- Album management: test move-all into a different same-volume folder, Android cancellation, partial results, hidden and archived media, incomplete media permission, and existing name conflicts. On Trash keep the original folder for recovery. For empty-folder removal choose the exact SAF tree; verify wrong folder, pending/trashed rows, subfolders, non-media files and denied access leave everything intact. Atomic empty-directory removal is intentionally unavailable when the OS/provider cannot guarantee it; use Files in that case.

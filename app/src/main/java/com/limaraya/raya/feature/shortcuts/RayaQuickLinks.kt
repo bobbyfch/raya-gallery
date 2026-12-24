@@ -12,16 +12,25 @@ import com.limaraya.raya.MainActivity
 import com.limaraya.raya.R
 import com.limaraya.raya.data.QUICK_TAB_ACTION
 import com.limaraya.raya.data.QUICK_TAB_EXTRA
+import com.limaraya.raya.data.QuickDestination
 
 internal enum class QuickLink(
     val shortcutId: String,
-    val target: String,
+    val destination: QuickDestination,
     @StringRes val label: Int,
     @DrawableRes val icon: Int,
 ) {
-    Moments("raya_moments", "moments", R.string.quick_link_moments, R.drawable.ic_photo),
-    Albums("raya_albums", "albums", R.string.quick_link_albums, R.drawable.ic_photo_album),
-    Collections("raya_collections", "collections", R.string.quick_link_collections, R.drawable.ic_grid_view);
+    Moments("raya_moments", QuickDestination.Moments, R.string.quick_link_moments, R.drawable.ic_photo),
+    Albums("raya_albums", QuickDestination.Albums, R.string.quick_link_albums, R.drawable.ic_photo_album),
+    Collections("raya_collections", QuickDestination.Collections, R.string.quick_link_collections, R.drawable.ic_grid_view),
+    Search("raya_search", QuickDestination.Search, R.string.quick_link_search, R.drawable.ic_raya_magnifying_glass_light),
+    Tools("raya_tools", QuickDestination.Tools, R.string.quick_link_tools, R.drawable.ic_raya_wrench_light),
+    Editor("raya_editor", QuickDestination.Editor, R.string.quick_link_editor, R.drawable.ic_raya_sliders_horizontal_regular),
+    Collage("raya_collage", QuickDestination.Collage, R.string.quick_link_collage, R.drawable.ic_raya_layout_light),
+    Redact("raya_redact", QuickDestination.Redact, R.string.quick_link_redact, R.drawable.ic_visibility_off),
+    Compress("raya_compress", QuickDestination.Compress, R.string.quick_link_compress, R.drawable.ic_raya_arrows_in_light);
+
+    val target: String get() = destination.wireId
 
     // No source URI, collection ID, private metadata, or extras from a caller.
     fun openIntent(context: Context) = Intent(context, MainActivity::class.java)
@@ -48,7 +57,7 @@ internal object RayaQuickLinks {
             val unrelated = (manager.dynamicShortcuts + manager.manifestShortcuts)
                 .filter { it.activity == activity && it.id !in ids }.map { it.id }.toSet().size
             val available = (manager.maxShortcutCountPerActivity - unrelated).coerceAtLeast(0)
-            val links = QuickLink.entries.take(available)
+            val links = QuickLink.entries.take(5).take(available)
             if (links.isEmpty()) return
             val existing = manager.dynamicShortcuts.filter { it.id in ids }
             val desired = links.map { link ->

@@ -202,6 +202,8 @@ data class RayaSettings(
     val stackSimilarPhotos: Boolean = false,
     val gridLayout: GridLayoutMode = GridLayoutMode.Grid,
     val badgeDuration: Boolean = true,
+    val badgeVideoQuality: Boolean = true,
+    val badgeAlbumApp: Boolean = true,
     val badgeGps: Boolean = true,
     val badgeAi: Boolean = true,
     val badgeFavorite: Boolean = true,
@@ -286,6 +288,8 @@ data class RayaSettings(
         "stackSimilarPhotos" to stackSimilarPhotos.toString(),
         "gridLayout" to gridLayout.name,
         "badgeDuration" to badgeDuration.toString(),
+        "badgeVideoQuality" to badgeVideoQuality.toString(),
+        "badgeAlbumApp" to badgeAlbumApp.toString(),
         "badgeGps" to badgeGps.toString(),
         "badgeAi" to badgeAi.toString(),
         "badgeFavorite" to badgeFavorite.toString(),
@@ -398,6 +402,8 @@ data class RayaSettings(
                 stackSimilarPhotos = b("stackSimilarPhotos", d.stackSimilarPhotos),
                 gridLayout = e("gridLayout", d.gridLayout, GridLayoutMode.entries.toTypedArray()),
                 badgeDuration = b("badgeDuration", d.badgeDuration),
+                badgeVideoQuality = b("badgeVideoQuality", d.badgeVideoQuality),
+                badgeAlbumApp = b("badgeAlbumApp", d.badgeAlbumApp),
                 badgeGps = b("badgeGps", d.badgeGps),
                 badgeAi = b("badgeAi", d.badgeAi),
                 badgeFavorite = b("badgeFavorite", d.badgeFavorite),
@@ -493,6 +499,7 @@ data class RayaSettings(
             if (map["_kind"] != "pengaturan" && !hasKnownField) return null
             return SettingsExport(
                 settings = fromMap(map.filterKeys { it in known }),
+                suppliedBadgeKeys = listOf("badgeVideoQuality", "badgeAlbumApp").filter { map[it]?.toBooleanStrictOrNull() != null }.toSet(),
                 themeMode = ThemeMode.entries.firstOrNull { it.name == map["_themeMode"] },
                 accentMode = AccentMode.fromStored(map["_accentMode"]),
                 columns = map["_columns"]?.toIntOrNull()?.coerceIn(2, 6),
@@ -509,7 +516,14 @@ data class SettingsExport(
     val accentMode: AccentMode? = null,
     val columns: Int? = null,
     val shareMode: ShareMode? = null,
-)
+    val suppliedBadgeKeys: Set<String> = setOf("badgeVideoQuality", "badgeAlbumApp"),
+) {
+    /** A pre-badge backup should not silently reset a newer preference. */
+    internal fun settingsWithBadgeFallback(current: RayaSettings): RayaSettings = settings.copy(
+        badgeVideoQuality = if ("badgeVideoQuality" in suppliedBadgeKeys) settings.badgeVideoQuality else current.badgeVideoQuality,
+        badgeAlbumApp = if ("badgeAlbumApp" in suppliedBadgeKeys) settings.badgeAlbumApp else current.badgeAlbumApp,
+    )
+}
 
 /**
  * JSON datar murni Kotlin (objek satu tingkat, nilai string/angka/boolean/null)
@@ -628,7 +642,7 @@ enum class SettingsSection(val keys: Set<String>) {
     Tampilan(
                 setOf(
             "language", "albumColumns", "thumbCornerDp", "thumbSpacingDp", "dateHeader", "gridLayout",
-            "badgeDuration", "badgeGps", "badgeAi", "badgeFavorite", "badgeFormat",
+            "badgeDuration", "badgeVideoQuality", "badgeAlbumApp", "badgeGps", "badgeAi", "badgeFavorite", "badgeFormat",
             "bottomBarLabels", "galleryGlassMode", "bottomBarOrder", "showMotif", "fontMode", "customAccentArgb",
         ),
     ),

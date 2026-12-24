@@ -1,6 +1,7 @@
 package com.limaraya.raya.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -81,4 +82,68 @@ class RedactGeometryTest {
             assertTrue(tw <= w && th <= h)
         }
     }
+
+    @Test fun brushCoordinatesAndWidthStayBoundedWhenMovedOrResized() {
+        val start = RedactPoint(.13f, .42f)
+        val finish = RedactPoint(.81f, .44f)
+        val brush = redactBrush(listOf(start, finish), 1000, 800, 32f, RedactEffect.Solid, 70)!!
+        assertEquals(RedactShape.Brush, brush.shape)
+        assertEquals(start.x, brush.brushPoint(brush.brushPoints.first()).x, .0001f)
+        assertEquals(finish.y, brush.brushPoint(brush.brushPoints.last()).y, .0001f)
+        assertTrue(brush.box.top < start.y && brush.box.bottom > finish.y)
+        val moved = brush.copy(box = brush.box.move(.1f, -.1f))
+        assertEquals(brush.brushPoints, moved.brushPoints)
+        assertEquals(brush.brushRatio, moved.brushRatio)
+        assertTrue(moved.brushPoint(moved.brushPoints.first()).y < start.y)
+        val dot = redactBrush(listOf(RedactPoint(0f, 0f)), 100, 100, 10f, RedactEffect.Solid, 70)!!
+        assertEquals(0f, dot.box.left)
+        assertEquals(0f, dot.box.top)
+        assertTrue(dot.box.right > 0f && dot.box.bottom > 0f)
+        assertNull(redactBrush(emptyList(), 100, 100, 10f, RedactEffect.Solid, 70))
+        assertNull(redactBrush(listOf(start), 100, 100, Float.NaN, RedactEffect.Solid, 70))
+    }
+
+    @Test fun opaqueRegionsAlwaysRenderAfterCosmeticsEvenIfAddedFirst() {
+        val box = RedactBox(.2f, .2f, .8f, .8f)
+        val solid = RedactRegion(box)
+        val mosaic = solid.copy(effect = RedactEffect.Mosaic)
+        val blur = solid.copy(effect = RedactEffect.Blur)
+        assertEquals(listOf(mosaic, blur, solid), redactRenderOrder(listOf(solid, mosaic, blur)))
+        val weak = redactEffectGrid(400, 300, 1)
+        val strong = redactEffectGrid(400, 300, 100)
+        assertTrue(strong.first < weak.first && strong.second < weak.second)
+        assertEquals(1 to 1, redactEffectGrid(1, 1, 100))
+        assertTrue(redactEffectGrid(8192, 2, 1).first <= 512)
+    }
+
+    @Test fun pinchKeepsTheCentroidAnchorAndBoundsExtremePanAndZoom() {
+        val current = RedactTransform()
+        val old = RedactPoint(120f, 160f)
+        val next = RedactPoint(130f, 170f)
+        val a = redactViewport(400, 400, 400, 400, current.zoom, current.pan)!!.normalize(old.x, old.y)!!
+        val result = redactPinch(400, 400, 400, 400, current, old, next, 2f)
+        val b = redactViewport(400, 400, 400, 400, result.zoom, result.pan)!!.normalize(next.x, next.y)!!
+        assertEquals(2f, result.zoom)
+        assertEquals(a.x, b.x, .005f)
+        assertEquals(a.y, b.y, .005f)
+        val extreme = redactPinch(400, 400, 400, 400, result, next, RedactPoint(10000f, -10000f), 100f)
+        assertEquals(4f, extreme.zoom)
+        assertEquals(1f, extreme.pan.x)
+        assertEquals(-1f, extreme.pan.y)
+        assertEquals(current, redactPinch(400, 400, 400, 400, current, old, next, Float.NaN))
+    }
+
+    @Test fun undoRedoAndNewEditPreserveWholeRegionsAndHistoryBound() {
+        val region = RedactRegion(RedactBox(.2f, .2f, .8f, .8f), RedactShape.Oval, RedactEffect.Mosaic, 50)
+        val edited = RedactEdits().commit(listOf(region))
+        assertTrue(edited.undoStep().regions.isEmpty())
+        assertEquals(listOf(region), edited.undoStep().redoStep().regions)
+        val replaced = edited.undoStep().commit(listOf(region.copy(effect = RedactEffect.Solid)))
+        assertTrue(replaced.redo.isEmpty())
+        var history = edited
+        repeat(100) { index -> history = history.commit(listOf(region.copy(strength = index + 1))) }
+        assertTrue(history.undo.size <= 32)
+        assertFalse(history.regions.isEmpty())
+    }
+
 }

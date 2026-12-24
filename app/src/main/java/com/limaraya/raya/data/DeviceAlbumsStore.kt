@@ -200,6 +200,18 @@ internal class DeviceAlbumsStore(context: Context) {
         }.distinctBy { it.volume to it.path }.sortedBy { it.label.lowercase(Locale.ROOT) }
     }
 
+    /** Called only after atomic empty directory removal succeeded. Retain shared tree grants. */
+    suspend fun forgetDeletedFolder(folder: SelectionFolder) {
+        val mounted = MediaStore.getExternalVolumeNames(app)
+        store.edit { prefs ->
+            prefs[folderRecordsKey] = prefs[folderRecordsKey].orEmpty().filterNot { raw ->
+                val record = decodeDeviceAlbumRecord(raw) ?: return@filterNot false
+                val location = deviceAlbumLocation(record.documentId, mounted) ?: return@filterNot false
+                location.volume == folder.volume && location.path == folder.path
+            }.toSet()
+        }
+    }
+
     suspend fun create(tree: Uri, rawName: String): DeviceAlbumCreation {
         val name = validDeviceAlbumName(rawName) ?: return DeviceAlbumCreation.InvalidName
         return createAlbumMutex.withLock {

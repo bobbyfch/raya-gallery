@@ -11,8 +11,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -375,16 +377,18 @@ fun CleanupScreen(
             when (tab) {
                 CleanupTab.Duplikat -> when {
                     exactGroups == null -> ScanIntro(
-                        title = t("Find exact copies", "Cari duplikat persis"),
-                        message = t("Check for identical files on this device.", "Cek berkas yang isinya sama persis."),
-                        buttonLabel = t("Scan duplicates", "Pindai duplikat"),
+                        title = t("Identical files", "File yang sama"),
+                        message = t("Find files with exactly the same contents.", "Cari file yang isinya sama persis."),
+                        icon = R.drawable.ic_native_copy,
+                        buttonLabel = t("Find duplicates", "Cari duplikat"),
                         enabled = !scanning && items.isNotEmpty(),
                         showButton = !scanning,
                         onScan = ::scanExact,
                     )
                     exactGroups.isEmpty() -> EmptyState(
-                        title = t("No exact copies found", "Duplikat persis tidak ditemukan"),
+                        title = t("No duplicates", "Tidak ada duplikat"),
                         message = t("Try Similar photos for look-alikes.", "Coba Foto mirip untuk mencari yang serupa."),
+                        icon = R.drawable.ic_native_copy,
                         modifier = Modifier.fillMaxSize(),
                     )
                     else -> GroupList(
@@ -428,9 +432,10 @@ fun CleanupScreen(
                     Box(Modifier.weight(1f)) {
                         when {
                             similarHashes == null -> ScanIntro(
-                                title = t("Find similar photos", "Cari foto mirip"),
+                                title = t("Similar photos", "Foto mirip"),
                                 message = t("Similar photos can be different shots. Review them before marking any.", "Foto mirip belum tentu sama. Tinjau sebelum menandai."),
-                                buttonLabel = t("Scan photos", "Pindai foto"),
+                                icon = R.drawable.ic_raya_images_light,
+                                buttonLabel = t("Find similar photos", "Cari foto mirip"),
                                 enabled = !scanning && items.any { !it.isVideo && !it.trashed },
                                 showButton = !scanning,
                                 onScan = ::scanSimilar,
@@ -440,6 +445,7 @@ fun CleanupScreen(
                             }
                             validSimilarGroups.isEmpty() -> EmptyState(
                                 title = t("No similar photos found", "Foto mirip tidak ditemukan"),
+                                icon = R.drawable.ic_raya_images_light,
                                 message = t("Increase the match range to look more broadly.", "Perbesar rentang untuk pencarian yang lebih longgar."),
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -562,46 +568,44 @@ internal fun cleanupTrashBatch(
 private fun ScanIntro(
     title: String,
     message: String,
+    icon: Int,
     buttonLabel: String,
     enabled: Boolean,
     showButton: Boolean,
     onScan: () -> Unit,
 ) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    BoxWithConstraints(
+        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        RayaIcon(
-            R.drawable.ic_raya_broom_light,
-            contentDescription = null,
-            modifier = Modifier.size(40.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            title,
-            modifier = Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            message,
-            modifier = Modifier.widthIn(max = 320.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        if (showButton) {
-            Spacer(Modifier.height(14.dp))
-            Button(onClick = onScan, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                RayaIcon(R.drawable.ic_search, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(buttonLabel)
+        val scroll = if (constraints.hasBoundedHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        Column(
+            Modifier.widthIn(max = 360.dp).then(scroll),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RayaIcon(icon, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(
+                title,
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                message,
+                modifier = Modifier.widthIn(max = 320.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            if (showButton) {
+                Spacer(Modifier.height(4.dp))
+                Button(onClick = onScan, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                    RayaIcon(R.drawable.ic_search, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(buttonLabel)
+                }
             }
         }
     }

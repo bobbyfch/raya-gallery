@@ -34,6 +34,27 @@ class MemoryPostcardPlanTest {
         assertNull(postcardGeometry(MemoryPostcardRatio.Portrait, 4, Int.MAX_VALUE))
     }
 
+    @Test fun everyLetterLayoutReservesItsOwnMessageRegionAtPreviewAndExportSizes() {
+        for (palette in MemoryPostcardPalette.entries) for (ratio in MemoryPostcardRatio.entries)
+            for (count in 1..4) for (edge in listOf(240, 520, 1800)) {
+                val g = postcardGeometry(ratio, count, edge, palette.style)!!
+                assertEquals(count, g.cells.size)
+                assertTrue(g.noteTop > g.photoBottom + g.mat)
+                assertTrue(g.noteTop < g.height - g.padding)
+                assertTrue(g.photoLeft >= g.padding && g.photoRight <= g.width - g.padding)
+                g.cells.forEach { cell ->
+                    assertTrue(cell.left >= g.photoLeft && cell.right <= g.photoRight)
+                    assertTrue(cell.top >= g.photoTop && cell.bottom <= g.photoBottom)
+                    assertTrue(cell.right > cell.left && cell.bottom > cell.top)
+                }
+            }
+        val classic = postcardGeometry(MemoryPostcardRatio.Portrait, 2, 520, MemoryLetterStyle.Classic)!!
+        val letter = postcardGeometry(MemoryPostcardRatio.Portrait, 2, 520, MemoryLetterStyle.Letter)!!
+        val keepsake = postcardGeometry(MemoryPostcardRatio.Portrait, 2, 520, MemoryLetterStyle.Keepsake)!!
+        assertTrue(letter.noteTop < classic.noteTop)
+        assertTrue(keepsake.mat > 0 && keepsake.photoLeft > keepsake.padding)
+    }
+
     @Test fun unicodeIsNotSplitAndControlsDoNotEnterTheCard() {
         assertEquals("🙂a", postcardInput("🙂abc", 2))
         assertEquals("one two", postcardInput("one\ntwo", 40))

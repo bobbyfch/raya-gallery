@@ -1,48 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="horizontal" android:gravity="center_vertical"
-    android:padding="8dp" android:background="@drawable/raya_widget_background">
-    <LinearLayout android:id="@+id/raya_widget_moments"
-        android:layout_width="0dp" android:layout_weight="1"
-        android:layout_height="match_parent" android:gravity="center"
-        android:orientation="vertical" android:background="@drawable/raya_widget_target"
-        android:clickable="true" android:focusable="true"
-        android:contentDescription="@string/quick_link_moments" android:minHeight="48dp">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp"
-            android:src="@drawable/ic_photo" android:tint="@color/raya_widget_text"
-            android:importantForAccessibility="no"/>
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="@string/quick_link_moments" android:textSize="11sp"
-            android:textColor="@color/raya_widget_text" android:gravity="center"
-            android:importantForAccessibility="no"/>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center" android:padding="6dp" android:background="@drawable/raya_widget_background">
+    <LinearLayout android:id="@+id/raya_quick_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical" android:minHeight="48dp" android:background="@drawable/raya_widget_target" android:clickable="true" android:focusable="true" android:contentDescription="@string/quick_link_moments">
+        <ImageView android:id="@+id/raya_quick_icon_1" android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_photo" android:tint="@color/raya_widget_text" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/raya_quick_label_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/quick_link_moments" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" android:textColor="@color/raya_widget_text" android:gravity="center" android:importantForAccessibility="no" />
     </LinearLayout>
-    <LinearLayout android:id="@+id/raya_widget_albums"
-        android:layout_width="0dp" android:layout_weight="1"
-        android:layout_height="match_parent" android:gravity="center"
-        android:orientation="vertical" android:background="@drawable/raya_widget_target"
-        android:clickable="true" android:focusable="true"
-        android:contentDescription="@string/quick_link_albums" android:minHeight="48dp">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp"
-            android:src="@drawable/ic_photo_album" android:tint="@color/raya_widget_text"
-            android:importantForAccessibility="no"/>
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="@string/quick_link_albums" android:textSize="11sp"
-            android:textColor="@color/raya_widget_text" android:gravity="center"
-            android:importantForAccessibility="no"/>
+    <LinearLayout android:id="@+id/raya_quick_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical" android:minHeight="48dp" android:background="@drawable/raya_widget_target" android:clickable="true" android:focusable="true" android:contentDescription="@string/quick_link_albums">
+        <ImageView android:id="@+id/raya_quick_icon_2" android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_photo_album" android:tint="@color/raya_widget_text" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/raya_quick_label_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/quick_link_albums" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" android:textColor="@color/raya_widget_text" android:gravity="center" android:importantForAccessibility="no" />
     </LinearLayout>
-    <LinearLayout android:id="@+id/raya_widget_collections"
-        android:layout_width="0dp" android:layout_weight="1"
-        android:layout_height="match_parent" android:gravity="center"
-        android:orientation="vertical" android:background="@drawable/raya_widget_target"
-        android:clickable="true" android:focusable="true"
-        android:contentDescription="@string/quick_link_collections" android:minHeight="48dp">
-        <ImageView android:layout_width="22dp" android:layout_height="22dp"
-            android:src="@drawable/ic_grid_view" android:tint="@color/raya_widget_text"
-            android:importantForAccessibility="no"/>
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="@string/quick_link_collections" android:textSize="11sp"
-            android:textColor="@color/raya_widget_text" android:gravity="center"
-            android:importantForAccessibility="no"/>
+    <LinearLayout android:id="@+id/raya_quick_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical" android:minHeight="48dp" android:background="@drawable/raya_widget_target" android:clickable="true" android:focusable="true" android:contentDescription="@string/quick_link_collections">
+        <ImageView android:id="@+id/raya_quick_icon_3" android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_grid_view" android:tint="@color/raya_widget_text" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/raya_quick_label_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/quick_link_collections" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" android:textColor="@color/raya_widget_text" android:gravity="center" android:importantForAccessibility="no" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/raya_quick_4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical" android:minHeight="48dp" android:background="@drawable/raya_widget_target" android:clickable="true" android:focusable="true" android:contentDescription="@string/quick_link_tools">
+        <ImageView android:id="@+id/raya_quick_icon_4" android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_raya_wrench_light" android:tint="@color/raya_widget_text" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/raya_quick_label_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/quick_link_tools" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" android:textColor="@color/raya_widget_text" android:gravity="center" android:importantForAccessibility="no" />
     </LinearLayout>
 </LinearLayout>

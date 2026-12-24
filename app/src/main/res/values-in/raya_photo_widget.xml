@@ -3,4 +3,5 @@
     <string name="raya_photo_widget_photo">Foto pilihan untuk layar utama</string>
     <string name="raya_photo_widget_empty">Pilih foto di Raya</string>
     <string name="raya_photo_widget_description">Pilih foto dan bentuk untuk layar utama.</string>
+    <string name="raya_photo_widget_next">Foto berikutnya</string>
 </resources>

@@ -718,6 +718,7 @@ private fun GridCell(
             cornerRadius = if (isSelected) 14 else settings.thumbCornerDp,
             showDurationBadge = settings.badgeDuration,
             showFormatBadge = settings.badgeFormat,
+            showVideoQualityBadge = settings.badgeVideoQuality,
             sizePx = previewSize,
             placeholderSizePx = previewPolicy.movingSize.takeIf { it < previewSize } ?: 0,
             animateGif = playAnimated,

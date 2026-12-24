@@ -53,4 +53,27 @@ class PhotoWidgetRulesTest {
         assertFalse(acceptPhotoWidgetPin("t", "t", 100L, 101L, 0, true))
         assertFalse(acceptPhotoWidgetPin("t", "t", 100L, 101L, 7, false))
     }
+    @Test fun studioSnapshotDeduplicatesAndCapsGroups() {
+        val ids = (1..20).map(Int::toString)
+        val new = widgetGroupSelection(listOf("2", "1", "stale"), listOf("2") + ids, ids.toSet())
+        assertEquals(12, new.size)
+        assertEquals(listOf("2", "1", "3"), new.take(3))
+        assertEquals(new.size, new.distinct().size)
+        assertFalse("stale" in new)
+    }
+
+    @Test fun explicitModesIntervalsAndSequenceWrap() {
+        assertTrue(WidgetPhotoSpec().validFor(1))
+        assertFalse(WidgetPhotoSpec().validFor(2))
+        assertTrue(WidgetPhotoSpec(mode = WidgetPhotoMode.Sequence, intervalMinutes = 30).validFor(12))
+        assertFalse(WidgetPhotoSpec(mode = WidgetPhotoMode.Sequence, intervalMinutes = 1).validFor(12))
+        assertTrue(WidgetPhotoSpec(mode = WidgetPhotoMode.Collage).validFor(4))
+        assertFalse(WidgetPhotoSpec(mode = WidgetPhotoMode.Collage).validFor(5))
+        assertEquals(0, widgetSequencePosition(2, 3, true))
+        assertEquals(2, widgetSequencePosition(99, 3, false))
+        assertEquals(0, widgetSequencePosition(2, 0, true))
+        assertEquals(384 to 384, photoWidgetRenderSize(PhotoWidgetStyle.Star, 1, 1))
+        assertEquals(384 to 384, photoWidgetRenderSize(PhotoWidgetStyle.Heart, 1, 1))
+        assertEquals(384 to 249, photoWidgetRenderSize(PhotoWidgetStyle.Oval, 1, 1))
+    }
 }

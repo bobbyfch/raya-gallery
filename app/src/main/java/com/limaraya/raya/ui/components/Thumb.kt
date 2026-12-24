@@ -3,6 +3,7 @@ package com.limaraya.raya.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
@@ -43,6 +44,7 @@ import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.ui.theme.LocalMotionMode
 import com.limaraya.raya.data.formatDuration
+import com.limaraya.raya.data.videoQualityBadge
 
 /**
  * Kunci cache memori thumbnail pada ukuran decode tertentu. Prefetch grid
@@ -138,6 +140,7 @@ fun MediaThumb(
     compactDuration: Boolean = false,
     thumbnailStackCount: Int = 0,
     placeholderSizePx: Int = 0,
+    showVideoQualityBadge: Boolean = false,
 ) {
     val context = LocalContext.current
     val motion = LocalMotionMode.current
@@ -186,11 +189,12 @@ fun MediaThumb(
             item.name.substringAfterLast('.', "").uppercase()
         } else null
         ThumbnailFileBadges(duration, item.isGif && showDurationBadge && !item.isVideo, ext,
-            thumbnailStackCount, compactDuration)
+            thumbnailStackCount, compactDuration,
+            quality = videoQualityBadge(item.isVideo, item.width, item.height, showVideoQualityBadge, compactDuration))
     }
 }
 
-/** Only one item owns each lower corner; burst count takes precedence over format. */
+/** Shared lower corners: quality may stack above the format, but never intrudes on duration or burst count. */
 @Composable
 internal fun BoxScope.ThumbnailFileBadges(
     duration: String? = null,
@@ -198,25 +202,28 @@ internal fun BoxScope.ThumbnailFileBadges(
     format: String? = null,
     stackCount: Int = 0,
     compact: Boolean = false,
+    quality: String? = null,
 ) {
     val lowerStart = if (stackCount > 1) "×$stackCount"
         else format?.takeIf { it.isNotEmpty() && it.length <= 5 && !(gif && it == "GIF") }
+    val qualityLabel = quality?.takeIf { !compact && stackCount <= 1 }
+    val hasStart = lowerStart != null || qualityLabel != null
     val lowerEnd = duration ?: if (gif) "GIF" else null
     val inset = if (compact) 2.dp else 5.dp
     when {
-        lowerStart == null && lowerEnd == null -> return
-        lowerStart == null && lowerEnd != null -> Box(Modifier.align(Alignment.BottomEnd).padding(inset)) {
+        !hasStart && lowerEnd == null -> return
+        !hasStart && lowerEnd != null -> Box(Modifier.align(Alignment.BottomEnd).padding(inset)) {
             ThumbnailFileBadge(lowerEnd, duration != null, compact)
         }
-        lowerStart != null && lowerEnd == null -> Box(Modifier.align(Alignment.BottomStart).padding(inset)) {
-            ThumbnailFileBadge(lowerStart, false, compact, stackCount > 1)
+        hasStart && lowerEnd == null -> Box(Modifier.align(Alignment.BottomStart).padding(inset)) {
+            ThumbnailStartBadges(qualityLabel, lowerStart, compact, stackCount > 1)
         }
-        lowerStart != null && lowerEnd != null -> Row(
+        hasStart && lowerEnd != null -> Row(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(inset),
             horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom,
         ) {
             Box(Modifier.weight(if (duration != null) 0.82f else 1f)) {
-                ThumbnailFileBadge(lowerStart, false, compact, stackCount > 1)
+                ThumbnailStartBadges(qualityLabel, lowerStart, compact, stackCount > 1)
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.BottomEnd) {
                 ThumbnailFileBadge(lowerEnd, duration != null, compact)
@@ -227,10 +234,18 @@ internal fun BoxScope.ThumbnailFileBadges(
 }
 
 @Composable
-private fun ThumbnailFileBadge(label: String, video: Boolean, compact: Boolean, burst: Boolean = false) {
+private fun ThumbnailStartBadges(quality: String?, format: String?, compact: Boolean, burst: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        quality?.let { ThumbnailFileBadge(it, false, compact, quality = true) }
+        format?.let { ThumbnailFileBadge(it, false, compact, burst) }
+    }
+}
+
+@Composable
+private fun ThumbnailFileBadge(label: String, video: Boolean, compact: Boolean, burst: Boolean = false, quality: Boolean = false) {
     Row(
-        Modifier.background(Color.Black.copy(alpha = if (video || burst) 0.76f else 0.55f), RoundedCornerShape(6.dp))
-            .padding(horizontal = if (compact) 3.dp else if (burst) 5.dp else 6.dp, vertical = 2.dp),
+        Modifier.background(Color.Black.copy(alpha = if (video || burst || quality) 0.76f else 0.55f), RoundedCornerShape(6.dp))
+            .padding(horizontal = if (compact || quality) 3.dp else if (burst) 5.dp else 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (video && !compact) RayaIcon(

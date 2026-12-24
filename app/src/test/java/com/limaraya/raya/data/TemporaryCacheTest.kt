@@ -50,6 +50,25 @@ class TemporaryCacheTest {
         assertTrue(unknown.exists())
     }
 
+    @Test fun expiresOnlyRecognizedOldRedactionSnapshots() {
+        val now = 1_790_000_000_000L
+        val root = tmp.root
+        val old = root.resolve("redact/11111111-1111-1111-1111-111111111111").apply { mkdirs() }
+        old.resolve("raya_123.png").writeText("snapshot")
+        old.resolve("void_clean_456.tmp").writeText("temporary")
+        check(old.setLastModified(now - 3_600_000L))
+        val fresh = root.resolve("redact/22222222-2222-2222-2222-222222222222").apply { mkdirs() }
+        fresh.resolve("raya_789.png").writeText("active")
+        check(fresh.setLastModified(now))
+        val unknown = root.resolve("redact/33333333-3333-3333-3333-333333333333").apply { mkdirs() }
+        unknown.resolve("keep.txt").writeText("unknown")
+        check(unknown.setLastModified(now - 7_200_000L))
+        pruneTemporaryGalleryCache(root, now)
+        assertFalse(old.exists())
+        assertTrue(fresh.exists())
+        assertTrue(unknown.exists())
+    }
+
     private fun make(root: File, path: String, timestamp: Long): File =
         root.resolve(path).apply {
             parentFile?.mkdirs()

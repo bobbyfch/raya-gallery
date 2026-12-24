@@ -2,5 +2,24 @@
     <string name="quick_link_moments">Momen</string>
     <string name="quick_link_albums">Album</string>
     <string name="quick_link_collections">Koleksi</string>
-    <string name="raya_quick_widget_description">Buka tab Raya tanpa memperlihatkan foto.</string>
+    <string name="raya_quick_widget_description">Pilih pintasan untuk layar utama.</string>
+    <string name="quick_link_search">Cari</string>
+    <string name="quick_link_tools">Alat</string>
+    <string name="quick_link_editor">Edit foto</string>
+    <string name="quick_link_collage">Kolase</string>
+    <string name="quick_link_redact">Sensor foto</string>
+    <string name="quick_link_compress">Kompres</string>
+    <string name="raya_quick_widget_label">Pintasan Raya</string>
+    <string name="quick_widget_cancel">Batal</string>
+    <string name="quick_widget_preview">Pratinjau</string>
+    <string name="quick_widget_empty">Pilih pintasan</string>
+    <string name="quick_widget_size_hint">Widget kecil memuat dua pintasan pertama. Perbesar untuk lainnya.</string>
+    <string name="quick_widget_order">Pintasan pilihan</string>
+    <string name="quick_widget_earlier">Majukan</string>
+    <string name="quick_widget_later">Mundurkan</string>
+    <string name="quick_widget_remove">Hapus pintasan</string>
+    <string name="quick_widget_add_actions">Tambah pintasan</string>
+    <string name="quick_widget_add">Tambah %1$s</string>
+    <string name="quick_widget_error">Widget belum tersimpan. Coba lagi.</string>
+    <string name="quick_widget_save">Simpan pintasan</string>
 </resources>

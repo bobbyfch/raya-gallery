@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -28,8 +27,6 @@ internal fun NativeIconAction(
     val content: @Composable () -> Unit = {
         RayaIcon(
             icon, label, Modifier.size(22.dp),
-            tint = if (enabled) MaterialTheme.colorScheme.onSurface
-                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
         )
     }
     if (tonal) FilledTonalIconButton(onClick, modifier, enabled = enabled, content = content)

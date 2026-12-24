@@ -11,6 +11,7 @@ import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
@@ -391,6 +392,7 @@ fun RayaTheme(
         typography = scaledTypography,
     ) {
         CompositionLocalProvider(
+            LocalContentColor provides finalColors.onBackground,
             LocalMotionMode provides effectiveMotion,
             LocalBloomMotif provides settings.showMotif,
             content = content,

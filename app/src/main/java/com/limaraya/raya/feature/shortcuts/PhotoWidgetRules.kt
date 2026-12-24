@@ -21,7 +21,7 @@ internal fun photoWidgetDecodeSize(width: Int, height: Int): Pair<Int, Int>? {
 
 /** Stable names are used in the private widget-copy filenames. */
 internal enum class PhotoWidgetStyle(val storageKey: String) {
-    Rounded("rounded"), Bloom("bloom"), Circle("circle"), Print("print");
+    Rounded("rounded"), Bloom("bloom"), Circle("circle"), Print("print"), Star("star"), Heart("heart"), Oval("oval");
 }
 
 /** Five soft petals, no sharp corners. The peak at -90 degrees points up. */
@@ -32,7 +32,8 @@ internal fun bloomWidgetRadius(angle: Double): Double =
 internal fun photoWidgetRenderSize(style: PhotoWidgetStyle, width: Int, height: Int): Pair<Int, Int> {
     val edge = PHOTO_WIDGET_MAX_EDGE
     return when (style) {
-        PhotoWidgetStyle.Bloom, PhotoWidgetStyle.Circle -> edge to edge
+        PhotoWidgetStyle.Bloom, PhotoWidgetStyle.Circle, PhotoWidgetStyle.Star, PhotoWidgetStyle.Heart -> edge to edge
+        PhotoWidgetStyle.Oval -> edge to (edge * 0.65).toInt()
         PhotoWidgetStyle.Print -> (edge * 0.8).toInt() to edge
         PhotoWidgetStyle.Rounded -> {
             val ratio = if (width > 0 && height > 0) (width.toDouble() / height).coerceIn(0.5, 2.0) else 1.0
@@ -46,3 +47,28 @@ internal fun acceptPhotoWidgetPin(expectedToken: String, receivedToken: String?,
                                   expires: Long, widgetId: Int, isBoundProvider: Boolean): Boolean =
     expectedToken.isNotBlank() && expectedToken == receivedToken && now <= expires &&
         widgetId > 0 && isBoundProvider
+
+
+internal const val WIDGET_STUDIO_MAX_PHOTOS = 12
+internal enum class WidgetPhotoMode { Single, Sequence, Collage }
+internal data class WidgetPhotoSpec(
+    val style: PhotoWidgetStyle = PhotoWidgetStyle.Rounded,
+    val mode: WidgetPhotoMode = WidgetPhotoMode.Single,
+    val intervalMinutes: Int = 0,
+) {
+    fun validFor(count: Int): Boolean = intervalMinutes in setOf(0, 30, 60, 1440) &&
+        when (mode) {
+            WidgetPhotoMode.Single -> count == 1 && intervalMinutes == 0
+            WidgetPhotoMode.Sequence -> count in 2..WIDGET_STUDIO_MAX_PHOTOS
+            WidgetPhotoMode.Collage -> count in 2..4 && intervalMinutes == 0
+        }
+}
+
+internal fun widgetGroupSelection(current: List<String>, members: List<String>, available: Set<String>): List<String> =
+    (current + members).asSequence().filter { it in available }.distinct().take(WIDGET_STUDIO_MAX_PHOTOS).toList()
+
+internal fun widgetSequencePosition(current: Int, count: Int, step: Boolean): Int {
+    if (count <= 0) return 0
+    val safe = current.coerceIn(0, count - 1)
+    return if (step) (safe + 1) % count else safe
+}

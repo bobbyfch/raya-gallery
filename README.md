@@ -27,19 +27,19 @@ Android 11 ke atas. Unduh `.apk` dari **Assets**, buka file, lalu beri akses fot
 
 ## 🌼 Satu galeri, banyak cara merayakan
 
-- 🖼️ **Galeri** · foto, video, album, favorit dan pencarian.
-- 💌 **Kenangan** · kilas balik, kalender visual, kapsul waktu dan recap.
+- 🖼️ **Galeri** · foto, video, album, favorit, pencarian dan penanda resolusi.
+- 💌 **Kenangan** · kilas balik, kalender visual, kapsul waktu, kartu kenangan dan zine.
 - 🎞️ **Camera Lab** · 100+ gaya film dan kamera, dukungan LUT.
 - 🎨 **Editor** · Auto Enhance, crop, curves, HSL, grain dan efek film.
-- 🧩 **Kolase** · berbagai rasio, grid dan filter per foto.
+- 🧩 **Kolase** · grid, photostrip, pola Bloom dan filter per foto.
 - 🎬 **Video** · subtitle, kecepatan, trim dan tangkap frame.
 - 🎥 **Film kenangan** · Story/Reels vertikal dan slideshow.
 - 🧹 **Rapikan** · foto duplikat, foto serupa dan saran organisasi.
 - 📚 **Koleksi** · album dan foto dalam satu ruang, tanpa duplikat.
-- 🧰 **Alat praktis** · kompres, konversi, sensor, rename, screenshot panjang dan ekstrak audio.
+- 🧰 **Alat praktis** · kompres, konversi, sensor hitam, blur, mozaik, rename, screenshot panjang dan ekstrak audio.
 - 🔒 **Privasi** · Vault, Void sharing, metadata dan tempat Sampah.
 - 🌈 **Personalisasi** · ikon, tema, font, grid dan urutan tab.
-- 🌸 **Widget foto** · Klasik, Kelopak Raya, Lingkaran, Cetak. Pilih foto sendiri.
+- 🌸 **Widget foto** · tujuh bentuk, album pilihan, slideshow, kolase dan pintasan alat.
 - ⚡ **Ringan & adaptif** · untuk HP maupun layar lebar.
 
 ## 🌈 Gaya kamu, pilihanmu

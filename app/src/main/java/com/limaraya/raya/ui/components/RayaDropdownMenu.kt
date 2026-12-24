@@ -10,9 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.semantics
@@ -95,18 +93,12 @@ internal fun RayaDropdownMenuItem(
     enabled: Boolean = true,
     isSelected: Boolean? = null,
 ) {
-    val nativeLeadingIcon: @Composable (() -> Unit)? = if (leadingIcon != null) {
-        { CompositionLocalProvider(LocalRayaIconTint provides LocalContentColor.current) { leadingIcon() } }
-    } else null
-    val nativeTrailingIcon: @Composable (() -> Unit)? = if (trailingIcon != null) {
-        { CompositionLocalProvider(LocalRayaIconTint provides LocalContentColor.current) { trailingIcon() } }
-    } else null
     DropdownMenuItem(
         text = text,
         onClick = onClick,
         modifier = if (isSelected == null) modifier else modifier.semantics { selected = isSelected },
-        leadingIcon = nativeLeadingIcon,
-        trailingIcon = nativeTrailingIcon,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
         enabled = enabled,
         contentPadding = PaddingValues(horizontal = Bloom.compactGutter),
     )

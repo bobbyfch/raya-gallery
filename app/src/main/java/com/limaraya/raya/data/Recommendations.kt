@@ -28,6 +28,8 @@ fun recommendedSettings(current: RayaSettings, device: DeviceProfile): RayaSetti
     val albumColumns = if (!largeUi && device.screenWidthDp in 440..599) 3 else 2
     return current.copy(
         albumColumns = albumColumns,
+        badgeVideoQuality = true,
+        badgeAlbumApp = true,
         gifAutoplay = current.gifAutoplay && !constrained && !avoidAnimation,
         gifGridAutoplay = false,
         autoplayVideo = false,

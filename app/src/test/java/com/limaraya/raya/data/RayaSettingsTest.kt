@@ -21,6 +21,8 @@ class RayaSettingsTest {
             bottomBarOrder = moveTab(DEFAULT_TAB_ORDER, RayaTab.Tools, 0),
             gridLayout = GridLayoutMode.Mosaic,
             badgeDuration = false,
+            badgeVideoQuality = false,
+            badgeAlbumApp = false,
             badgeGps = false,
             badgeAi = false,
             badgeFavorite = false,
@@ -80,6 +82,23 @@ class RayaSettingsTest {
         )
         assertEquals(original, RayaSettings.deserialize(original.serialize()))
         assertEquals(original, RayaSettings.fromMap(original.toMap()))
+    }
+
+    @Test
+    fun videoAndAlbumBadgesDefaultExportResetAndRestore() {
+        val defaults = RayaSettings.fromMap(emptyMap())
+        assertTrue(defaults.badgeVideoQuality)
+        assertTrue(defaults.badgeAlbumApp)
+        val off = defaults.copy(badgeVideoQuality = false, badgeAlbumApp = false)
+        assertEquals(off, RayaSettings.deserialize(off.serialize()))
+        assertEquals(off, RayaSettings.parseExport(off.toJson())!!.settingsWithBadgeFallback(defaults))
+        val legacy = RayaSettings.parseExport(FlatJson.encode(mapOf("badgeDuration" to "true")))!!
+        val restored = legacy.settingsWithBadgeFallback(off)
+        assertFalse(restored.badgeVideoQuality)
+        assertFalse(restored.badgeAlbumApp)
+        val reset = off.resetSection(SettingsSection.Tampilan)
+        assertTrue(reset.badgeVideoQuality)
+        assertTrue(reset.badgeAlbumApp)
     }
 
     @Test

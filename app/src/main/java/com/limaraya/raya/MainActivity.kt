@@ -152,7 +152,8 @@ import com.limaraya.raya.data.resolveMediaAccess
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaTab
 import com.limaraya.raya.data.QUICK_TAB_EXTRA
-import com.limaraya.raya.data.quickTabDestination
+import com.limaraya.raya.data.QuickDestination
+import com.limaraya.raya.data.quickDestination
 import com.limaraya.raya.data.SelectionActionId
 import com.limaraya.raya.feature.albums.AlbumDetailScreen
 import com.limaraya.raya.feature.albums.AlbumsScreen
@@ -308,10 +309,10 @@ class MainActivity : ComponentActivity() {
 
     private var viewModelRef: RayaViewModel? = null
     private var pendingMedia by mutableStateOf<IncomingMedia?>(null)
-    private var pendingQuickTab by mutableStateOf<RayaTab?>(null)
+    private var pendingQuickTab by mutableStateOf<QuickDestination?>(null)
 
-    private fun shortcutTab(intent: Intent?): RayaTab? = runCatching {
-        quickTabDestination(intent?.action, intent?.getStringExtra(QUICK_TAB_EXTRA))
+    private fun shortcutTab(intent: Intent?): QuickDestination? = runCatching {
+        quickDestination(intent?.action, intent?.getStringExtra(QUICK_TAB_EXTRA))
     }.getOrNull()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -407,10 +408,10 @@ private fun mediaAccess(context: Context): MediaAccess = resolveMediaAccess(
 private fun RayaApp(
     vm: RayaViewModel,
     incoming: IncomingMedia?,
-    quickTab: RayaTab?,
+    quickTab: QuickDestination?,
     onIncomingHandled: (IncomingMedia) -> Unit,
     isIncomingCurrent: (IncomingMedia) -> Boolean,
-    onQuickTabHandled: (RayaTab) -> Unit,
+    onQuickTabHandled: (QuickDestination) -> Unit,
 ) {
     val context = LocalContext.current
     val activity = context as ComponentActivity
@@ -1204,19 +1205,56 @@ private fun RayaApp(
         }
     }
     val motion = LocalMotionMode.current
-    val hasTransientPanel = received != null || receivedMessage != null || metadataSelection != null ||
+    var quickPanel by remember { mutableStateOf<QuickDestination?>(null) }
+    val appHasFocus = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    val hasTransientPanel = quickPanel != null || received != null || receivedMessage != null || metadataSelection != null ||
         compareItems != null || batchTagItems != null || batchFileItems != null || transferSelection != null ||
         storyItems != null || pendingMakerAudio != null || makerPickerInFlight
     val atHome = backStack.lastOrNull() == Route.Home
     val selectedNow by vm.selected.collectAsState()
-    // Shortcut is an ordinary Home-tab request, never an authorization. Do not
-    // close an editor, Vault, or a confirmation to satisfy an external intent.
-    // If a task is active the request is consumed only when Home is safe again.
-    LaunchedEffect(quickTab, atHome, hasTransientPanel, selectedNow.isEmpty(), reviewingMediaScope, incoming) {
-        if (quickTab != null && atHome && !hasTransientPanel && selectedNow.isEmpty() &&
-            !reviewingMediaScope && incoming == null && access != MediaAccess.None) {
-            tab = quickTab
+    // A shortcut conveys a public destination, never authority. This effect
+    // runs below lock & permission gates. Defer while another task owns Home.
+    LaunchedEffect(quickTab, atHome, hasTransientPanel, selectedNow.isEmpty(), reviewingMediaScope,
+        incoming, access, appHasFocus, returnProjectionReady) {
+        if (quickTab != null && atHome && appHasFocus && !hasTransientPanel && selectedNow.isEmpty() &&
+            !reviewingMediaScope && incoming == null && access != MediaAccess.None &&
+            (quickTab !in setOf(QuickDestination.Editor, QuickDestination.Redact) || returnProjectionReady)) {
+            val targetTab = quickTab.tab
+            if (targetTab != null) tab = targetTab else when (quickTab) {
+                QuickDestination.Search -> backStack.add(Route.Search)
+                QuickDestination.Collage -> { tab = RayaTab.Tools; openCollage(emptyList()) }
+                QuickDestination.Editor -> quickPanel = quickTab
+                QuickDestination.Redact, QuickDestination.Compress -> {
+                    tab = RayaTab.Tools
+                    quickPanel = quickTab
+                }
+                else -> Unit
+            }
             onQuickTabHandled(quickTab)
+        }
+    }
+    // Never leave a quick picker bound to a different navigation/session.
+    LaunchedEffect(atHome, incoming, navigationGeneration) {
+        if (!atHome || incoming != null) quickPanel = null
+    }
+    if (atHome && !reviewingMediaScope && access != MediaAccess.None && incoming == null) {
+        when (quickPanel) {
+            QuickDestination.Editor -> com.limaraya.raya.ui.components.RayaPhotoPicker(
+                photos = visibleItems.filterNot { it.isVideo || it.trashed }, existing = emptyList(),
+                title = t("Edit photo", "Edit foto"), minimum = 1, maximum = 1,
+                onDismiss = { quickPanel = null }, onApply = { choices ->
+                    val chosen = choices.singleOrNull()
+                    if (chosen != null && latestProjectionReady && mediaAccess(context) != MediaAccess.None &&
+                        backStack.lastOrNull() == Route.Home && latestVisibleItems.any { it == chosen && !it.isVideo && !it.trashed }) {
+                        quickPanel = null
+                        vm.openEditor(chosen)
+                        backStack.add(Route.Editor)
+                    }
+                },
+            )
+            QuickDestination.Redact -> com.limaraya.raya.feature.tools.RedactDialog(items = visibleItems, onDismiss = { quickPanel = null }, onSaved = { vm.reload() })
+            QuickDestination.Compress -> com.limaraya.raya.feature.tools.CompressMediaDialog(onDismiss = { quickPanel = null }, onSaved = { vm.reload() })
+            else -> Unit
         }
     }
     // Dispose any potentially stale preview synchronously during permission
@@ -1998,7 +2036,7 @@ private fun LimitedMediaNotice(onManage: () -> Unit) {
 
 
 @Composable
-private fun AppLockScreen(method: GalleryLockMethod, onUnlocked: () -> Unit) {
+internal fun AppLockScreen(method: GalleryLockMethod, onUnlocked: () -> Unit) {
     val context = LocalContext.current
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }

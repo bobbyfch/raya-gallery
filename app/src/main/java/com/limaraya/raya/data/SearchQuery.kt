@@ -444,8 +444,7 @@ internal fun matchesSearchFilters(item: MediaItem, parsed: ParsedQuery, meta: It
         (!parsed.onlyScreenshot || item.isScreenshot) &&
         (!parsed.onlyGif || item.isGif) &&
         (parsed.extensions.isEmpty() || item.formatExt.lowercase() in parsed.extensions) &&
-        (!parsed.only4k || item.isVideo &&
-            maxOf(item.width, item.height) >= 3840 && minOf(item.width, item.height) >= 2160) &&
+        (!parsed.only4k || videoQuality(item.isVideo, item.width, item.height)?.is4kOrGreater == true) &&
         (parsed.fromMs == null || item.sortTimeMs >= parsed.fromMs) &&
         (parsed.toMs == null || item.sortTimeMs <= parsed.toMs) &&
         (parsed.addedRangeSec == null || item.dateAddedSec > 0L && item.dateAddedSec in parsed.addedRangeSec) &&

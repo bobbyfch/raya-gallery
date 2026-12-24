@@ -160,7 +160,14 @@ def verify_refs(base):
                 unmapped.add(ref)
     if missing: raise ValueError(f"Missing referenced drawable resources: {missing}")
     if unmapped: raise ValueError(f"Unmapped UI icons: {sorted(unmapped)}")
-    print("All static UI drawable references resolve and UI icons are mapped")
+    # Android vectors encode shapes, not a universal UI color. Material slots
+    # provide the enabled/disabled foreground; explicit artwork tints still win.
+    components = base / "app/src/main/java/com/limaraya/raya/ui/components"
+    common = (components / "Common.kt").read_text()
+    icon = common.split("fun RayaIcon(", 1)[1].split("/**", 1)[0]
+    if not re.search(r"tint:\s*Color\s*=\s*LocalContentColor\.current", icon) or not re.search(r"tint\s*=\s*tint", icon):
+        raise ValueError("RayaIcon must inherit slot content color and preserve explicit tint")
+    print("All static UI drawable references resolve and UI icons are mapped; RayaIcon follows native content color")
 
 
 def main():

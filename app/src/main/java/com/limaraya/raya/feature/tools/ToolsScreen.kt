@@ -294,7 +294,7 @@ fun ToolsScreen(
     if (showRename) BatchRenameDialog(vm, visibleItems, onDismiss = { showRename = false })
     if (showLongScreenshot) LongScreenshotDialog(items = visibleItems, onDismiss = { showLongScreenshot = false }, onSaved = { vm.reload() })
     if (showExtractAudio) ExtractAudioDialog(onDismiss = { showExtractAudio = false })
-    if (showRedact) RedactDialog(onDismiss = { showRedact = false }, onSaved = { vm.reload() })
+    if (showRedact) RedactDialog(items = visibleItems, onDismiss = { showRedact = false }, onSaved = { vm.reload() })
     if (showPrivacy) PrivacyDashboardDialog(items = visibleItems, onDismiss = { showPrivacy = false })
     if (showSuggestions) SmartReorganizeSheet(
         libraryItems = visibleItems,

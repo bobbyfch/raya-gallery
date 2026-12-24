@@ -1,6 +1,8 @@
 package com.limaraya.raya.feature.memories
 
+import android.app.Activity
 import android.content.ContentValues
+import android.content.Intent
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -8,6 +10,8 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
 import android.provider.MediaStore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
@@ -103,6 +107,12 @@ import com.limaraya.raya.R
 import com.limaraya.raya.data.CollageLayout
 import com.limaraya.raya.data.CollageRatio
 import com.limaraya.raya.data.CollageRecipe
+import com.limaraya.raya.data.CollagePattern
+import com.limaraya.raya.data.collagePhotoBoothLayout
+import com.limaraya.raya.data.CollageRepeat
+import com.limaraya.raya.data.COLLAGE_PATTERN_DEFAULT_SCALE
+import com.limaraya.raya.data.COLLAGE_PATTERN_MIN_SCALE
+import com.limaraya.raya.data.COLLAGE_PATTERN_MAX_SCALE
 import com.limaraya.raya.data.collageBackgroundIds
 import com.limaraya.raya.data.CollagePixelCell
 import com.limaraya.raya.data.collagePhotoFrame
@@ -151,6 +161,11 @@ private const val MAX_PHOTOS = 9
 private enum class CollageTab { Layout, Style, Photo }
 private data class CollageOrder(val keys: ArrayList<String>, val active: Int)
 private data class CollageReceipt(val uri: Uri, val size: Long?)
+private data class CollageImport(val uri: Uri, val attempt: Int, val bitmap: Bitmap?)
+private class CollagePatternAccessException : Exception()
+
+private fun canReadPattern(context: Context, uri: Uri): Boolean =
+    runCatching { context.contentResolver.openInputStream(uri)?.use { true } ?: false }.getOrDefault(false)
 
 @Composable
 fun CollageScreen(
@@ -180,14 +195,54 @@ fun CollageScreen(
     val layout = templates.firstOrNull { it.id == layoutId } ?: templates.firstOrNull()
     var activePhoto by rememberSaveable(selected.size) { mutableIntStateOf(0) }
     var gap by rememberSaveable { mutableFloatStateOf(2f) }
+    var outerGap by rememberSaveable { mutableStateOf<Float?>(null) }
     var backgroundIndex by rememberSaveable { mutableIntStateOf(0) }
-    val background = collageBackgrounds[backgroundIndex.coerceIn(0, collageBackgrounds.lastIndex)].third
+    var pattern by rememberSaveable { mutableStateOf<CollagePattern?>(null) }
+    var patternScale by rememberSaveable { mutableFloatStateOf(COLLAGE_PATTERN_DEFAULT_SCALE) }
+    var repeat by rememberSaveable { mutableStateOf(CollageRepeat.Grid) }
+    // SAF grant stays session-local. Neither the URI nor photo content enters reusable layouts.
+    var customUri by remember { mutableStateOf<Uri?>(null) }
+    val showPatterns = pattern != null || customUri != null
+    var importAttempt by remember { mutableIntStateOf(0) }
+    val importResult by produceState<CollageImport?>(null, customUri, importAttempt) {
+        val request = customUri
+        val attempt = importAttempt
+        value = if (request == null) null else withContext(Dispatchers.IO) {
+            CollageImport(request, attempt, try {
+                decodeEditorPhoto(context, request, COLLAGE_CUSTOM_IMAGE_LIMIT)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: OutOfMemoryError) {
+                null
+            } catch (_: Exception) {
+                null
+            })
+        }
+    }
+    val currentImport = importResult?.takeIf { it.uri == customUri && it.attempt == importAttempt }
+    val pendingImport = customUri != null && currentImport == null
+    val builtIn = remember(pattern) { pattern?.let(::collageBuiltInTile) }
+    val backdrop = CollageBackdrop(
+        color = collageBackgrounds[backgroundIndex.coerceIn(0, collageBackgrounds.lastIndex)].third.toArgb(),
+        tile = if (customUri != null) currentImport?.bitmap else builtIn,
+        scale = patternScale,
+        repeat = repeat,
+    )
     var tab by rememberSaveable { mutableStateOf(CollageTab.Layout) }
     var showingPhotos by rememberSaveable { mutableStateOf(selected.size < 2 && photos.size >= 2) }
     var saving by remember { mutableStateOf(false) }
     var exportJob by remember { mutableStateOf<Job?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var receipt by remember { mutableStateOf<CollageReceipt?>(null) }
+    val choosePattern = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
+        if (result.resultCode == Activity.RESULT_OK && !saving && uri?.scheme == "content") {
+            customUri = uri
+            importAttempt++
+            pattern = null
+            status = null
+        }
+    }
     val recipeStore = remember(context.applicationContext) { CollageRecipeStore(context) }
     var savedRecipe by remember(selected.size) { mutableStateOf<CollageRecipe?>(null) }
     var recipeNotice by remember(selected.size) { mutableStateOf<String?>(null) }
@@ -250,7 +305,7 @@ fun CollageScreen(
                 RayaIcon(R.drawable.ic_raya_images_light, t("Change photos", "Ubah foto"))
             }
             Button(
-                enabled = layout != null && !saving,
+                enabled = layout != null && !saving && !pendingImport,
                 onClick = {
                     val template = layout ?: return@Button
                     if (saving) return@Button
@@ -261,11 +316,17 @@ fun CollageScreen(
                     val exportedLooks = slotLooks.toMap()
                     val format = ratio
                     val border = gap
-                    val color = background
+                    val exportedMargin = outerGap
+                    val exportBackdrop = backdrop
+                    val exportedPatternUri = customUri.takeIf { currentImport?.bitmap != null }
                     exportJob = scope.launch {
                         try {
                             val uri = withContext(Dispatchers.IO) {
-                                renderAndSaveCollage(context, export, template, format, border, color, exportedFit, exportedLooks) {
+                                if (exportedPatternUri != null && !canReadPattern(context, exportedPatternUri))
+                                    throw CollagePatternAccessException()
+                                renderAndSaveCollage(context, export, template, format, border, exportedMargin, exportBackdrop, exportedFit, exportedLooks) {
+                                    if (exportedPatternUri != null && !canReadPattern(context, exportedPatternUri))
+                                        throw CollagePatternAccessException()
                                     !latestReview && export.map { it.photoPickerIdentity() } == latestSelected.map { it.photoPickerIdentity() } &&
                                         pickerSourcesCurrent(context, export)
                                 }
@@ -274,6 +335,10 @@ fun CollageScreen(
                             onSaved()
                         } catch (e: CancellationException) {
                             throw e
+                        } catch (_: CollagePatternAccessException) {
+                            customUri = null
+                            status = t("Pattern access was lost. Pick it again or save with the solid background.",
+                                "Akses pola terputus. Pilih ulang atau simpan dengan latar warna.")
                         } catch (_: OutOfMemoryError) {
                             status = t("Not enough memory to save this collage.", "Memori tidak cukup untuk menyimpan kolase.")
                         } catch (_: Exception) {
@@ -371,7 +436,7 @@ fun CollageScreen(
                         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             val previewWidth = minOf(maxWidth, maxHeight * ratio.aspect)
                             if (previewWidth >= 16.dp) CollagePreview(
-                                selected, layout, ratio, gap, background, activePhoto, saving, previewWidth, fitKeys, slotLooks,
+                                selected, layout, ratio, gap, outerGap, backdrop, activePhoto, saving, previewWidth, fitKeys, slotLooks,
                                 onSelect = { activePhoto = it },
                                 onSwap = ::swap,
                             )
@@ -391,6 +456,20 @@ fun CollageScreen(
                                 CollageTab.Layout -> {
                                     CollageLayoutsPanel(
                                         ratio, layout, templates, saving,
+                                        onBooth = if (selected.size in 2..4) {
+                                            {
+                                                collagePhotoBoothLayout(selected.size)?.let {
+                                                    ratio = CollageRatio.Booth
+                                                    layoutId = it.id
+                                                    gap = 3f
+                                                    outerGap = 6f
+                                                    pattern = null
+                                                    customUri = null
+                                                    backgroundIndex = 0
+                                                    status = null
+                                                }
+                                            }
+                                        } else null,
                                         onRatio = { ratio = it; status = null },
                                         onLayout = { layoutId = it.id; status = null },
                                     )
@@ -401,9 +480,40 @@ fun CollageScreen(
                                     }
                                 }
                                 CollageTab.Style -> CollageStylesPanel(
-                                    gap, backgroundIndex, saving,
+                                    gap = gap, outerGap = outerGap, backgroundIndex = backgroundIndex, saving = saving,
+                                    showPatterns = showPatterns, pattern = pattern, scale = patternScale, repeat = repeat,
+                                    customSelected = customUri != null, customTile = currentImport?.bitmap,
+                                    pendingImport = pendingImport,
+                                    onMode = { enabled ->
+                                        if (enabled && !showPatterns) pattern = CollagePattern.BloomBlue
+                                        if (!enabled) { pattern = null; customUri = null }
+                                        status = null
+                                    },
                                     onGap = { gap = it; status = null },
-                                    onBackground = { backgroundIndex = it; status = null },
+                                    onOuterGap = { outerGap = it; status = null },
+                                    onBackground = { backgroundIndex = it; pattern = null; customUri = null; status = null },
+                                    onPattern = {
+                                        pattern = it; customUri = null; status = null
+                                        if (it == CollagePattern.Washi || it == CollagePattern.Scallop) {
+                                            gap = maxOf(gap, 2.5f)
+                                            outerGap = maxOf(outerGap ?: gap, 6f)
+                                        }
+                                    },
+                                    onScale = { patternScale = it; status = null },
+                                    onRepeat = { repeat = it; status = null },
+                                    onImport = {
+                                        try {
+                                            choosePattern.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                                addCategory(Intent.CATEGORY_OPENABLE)
+                                                type = "image/*"
+                                                putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            })
+                                        } catch (_: android.content.ActivityNotFoundException) {
+                                            status = t("No local photo picker is available.", "Pemilih foto lokal tidak tersedia.")
+                                        }
+                                    },
+                                    onRemoveImport = { customUri = null; status = null },
                                 )
                                 CollageTab.Photo -> {
                                     val key = selected.getOrNull(activePhoto)?.key
@@ -469,15 +579,26 @@ fun CollageScreen(
                                     modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(horizontal = 8.dp),
                                     onClick = {
-                                        val recipe = CollageRecipe(selected.size, ratio, layout.id, gap,
-                                            collageBackgroundIds[backgroundIndex.coerceIn(0, collageBackgroundIds.lastIndex)])
+                                        val presetPattern = pattern.takeIf { customUri == null }
+                                        val recipe = CollageRecipe(
+                                            selected.size, ratio, layout.id, gap,
+                                            collageBackgroundIds[backgroundIndex.coerceIn(0, collageBackgroundIds.lastIndex)],
+                                            presetPattern,
+                                            if (presetPattern != null) patternScale else COLLAGE_PATTERN_DEFAULT_SCALE,
+                                            if (presetPattern != null) repeat else CollageRepeat.Grid,
+                                            outerGap,
+                                        )
+                                        val customOmitted = customUri != null
                                         recipeBusy = true
                                         scope.launch {
                                             try {
                                                 val ok = withContext(Dispatchers.IO) { recipeStore.save(recipe) }
                                                 if (latestCount == recipe.count) {
                                                     if (ok) savedRecipe = recipe
-                                                    recipeNotice = if (ok) t("Layout saved for ${recipe.count} photos", "Tata letak disimpan untuk ${recipe.count} foto")
+                                                    recipeNotice = if (ok && customOmitted) t(
+                                                        "Layout saved with its solid background. Your pattern image stays in this collage.",
+                                                        "Tata letak tersimpan dengan latar warna. Foto pola hanya dipakai di kolase ini.",
+                                                    ) else if (ok) t("Layout saved for ${recipe.count} photos", "Tata letak disimpan untuk ${recipe.count} foto")
                                                     else t("Could not save layout", "Gagal menyimpan tata letak")
                                                 }
                                             } finally { recipeBusy = false }
@@ -496,7 +617,12 @@ fun CollageScreen(
                                             ratio = recipe.ratio
                                             layoutId = recipe.layoutId
                                             gap = recipe.gap
+                                            outerGap = recipe.outerGap
                                             backgroundIndex = collageBackgroundIds.indexOf(recipe.backgroundId).coerceAtLeast(0)
+                                            pattern = recipe.pattern
+                                            patternScale = recipe.patternScale
+                                            repeat = recipe.repeat
+                                            customUri = null
                                             recipeNotice = t("Saved layout applied", "Tata letak tersimpan diterapkan")
                                             status = null
                                         }
@@ -576,11 +702,16 @@ private fun CollageLayoutsPanel(
     layout: CollageLayout,
     templates: List<CollageLayout>,
     saving: Boolean,
+    onBooth: (() -> Unit)?,
     onRatio: (CollageRatio) -> Unit,
     onLayout: (CollageLayout) -> Unit,
 ) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        CollageRatio.entries.forEach { option ->
+        if (onBooth != null) FilterChip(
+            ratio == CollageRatio.Booth, { onBooth() },
+            label = { Text(t("Photo booth", "Photo booth")) }, enabled = !saving,
+        )
+        CollageRatio.entries.filter { it != CollageRatio.Booth }.forEach { option ->
             FilterChip(option == ratio, { onRatio(option) }, label = { Text("${option.x}:${option.y}") }, enabled = !saving)
         }
     }
@@ -602,7 +733,7 @@ private fun CollageLayoutsPanel(
                 contentAlignment = Alignment.Center,
             ) {
                 val outline = colors.onSurfaceVariant.copy(alpha = 0.5f)
-                CollageSlots(candidate, 4f, Modifier.widthIn(max = 36.dp).fillMaxWidth().aspectRatio(1f)) {
+                CollageSlots(candidate, 4f, Modifier.widthIn(max = if (ratio == CollageRatio.Booth) 14.dp else 36.dp).fillMaxWidth().aspectRatio(if (ratio == CollageRatio.Booth) ratio.aspect else 1f)) {
                     candidate.cells.forEach { Box(Modifier.background(outline, RoundedCornerShape(1.dp))) }
                 }
             }
@@ -613,30 +744,138 @@ private fun CollageLayoutsPanel(
 @Composable
 private fun CollageStylesPanel(
     gap: Float,
+    outerGap: Float?,
     backgroundIndex: Int,
     saving: Boolean,
+    showPatterns: Boolean,
+    pattern: CollagePattern?,
+    scale: Float,
+    repeat: CollageRepeat,
+    customSelected: Boolean,
+    customTile: Bitmap?,
+    pendingImport: Boolean,
+    onMode: (Boolean) -> Unit,
     onGap: (Float) -> Unit,
+    onOuterGap: (Float?) -> Unit,
     onBackground: (Int) -> Unit,
+    onPattern: (CollagePattern) -> Unit,
+    onScale: (Float) -> Unit,
+    onRepeat: (CollageRepeat) -> Unit,
+    onImport: () -> Unit,
+    onRemoveImport: () -> Unit,
 ) {
-    Text(t("Spacing", "Jarak"), style = MaterialTheme.typography.labelLarge)
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(t("Spacing", "Jarak"), style = MaterialTheme.typography.labelLarge)
+        val number = java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
+        Text("${number.format(gap)}%", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+    }
     Slider(value = gap, onValueChange = onGap, valueRange = 0f..4f, enabled = !saving,
         modifier = Modifier.semantics { contentDescription = t("Photo spacing", "Jarak foto") })
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        collageBackgrounds.forEachIndexed { index, (en, id, color) ->
-            val chosen = index == backgroundIndex
-            Box(
-                Modifier.size(48.dp).clip(CircleShape).background(color)
-                    .border(if (chosen) 3.dp else 1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                    .selectable(chosen, enabled = !saving, role = Role.RadioButton) { onBackground(index) }
-                    .semantics { contentDescription = t(en, id) },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (chosen) RayaIcon(
-                    R.drawable.ic_check, null, Modifier.size(20.dp),
-                    tint = if (color == Color.White || color == collageBackgrounds.last().third) Color.Black else Color.White,
-                )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(t("Outer margin", "Tepi luar"), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+        FilterChip(outerGap == null, { onOuterGap(if (outerGap == null) gap else null) },
+            label = { Text(t("Follow spacing", "Ikuti jarak")) }, enabled = !saving)
+    }
+    if (outerGap != null) Slider(
+        outerGap, { onOuterGap(it) }, valueRange = 0f..6f, enabled = !saving,
+        modifier = Modifier.semantics { contentDescription = t("Outer margin", "Tepi luar") },
+    )
+    Text(t("Background", "Latar"), style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.padding(top = 3.dp).semantics { heading() })
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.selectableGroup()) {
+        FilterChip(!showPatterns, { onMode(false) }, label = { Text(t("Color", "Warna")) }, enabled = !saving)
+        FilterChip(showPatterns, { onMode(true) }, label = { Text(t("Pattern", "Pola")) }, enabled = !saving)
+    }
+    if (!showPatterns) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.selectableGroup()) {
+            items(collageBackgrounds.size, key = { collageBackgroundIds[it] }) { index ->
+                val (en, id, color) = collageBackgrounds[index]
+                CollageStyleSwatch(t(en, id), CollageBackdrop(color.toArgb()),
+                    chosen = pattern == null && !customSelected && index == backgroundIndex,
+                    enabled = !saving, onClick = { onBackground(index) })
             }
         }
+    } else {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.selectableGroup()) {
+            item("import-pattern") {
+                CollageStyleSwatch(
+                    t("Image", "Gambar"), CollageBackdrop(colors.surfaceContainer.toArgb(), customTile),
+                    chosen = customSelected, enabled = !saving, importAction = customTile == null, onClick = onImport)
+            }
+            items(CollagePattern.entries.size, key = { CollagePattern.entries[it].id }) { index ->
+                val option = CollagePattern.entries[index]
+                val bitmap = remember(option) { collageBuiltInTile(option) }
+                CollageStyleSwatch(t(option.english, option.indonesian), CollageBackdrop(colors.surface.toArgb(), bitmap),
+                    chosen = pattern == option && !customSelected, enabled = !saving, onClick = { onPattern(option) })
+            }
+        }
+        if (pendingImport || (customSelected && customTile == null)) Text(
+            if (pendingImport) t("Opening pattern…", "Membuka pola…")
+            else t("Image unavailable. Using the solid color.", "Gambar tidak bisa dibuka. Latar warna dipakai."),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            color = colors.onSurfaceVariant,
+        )
+        if (pattern != null || customTile != null) {
+            Text(t("Pattern size", "Ukuran pola"), style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 8.dp))
+            Slider(scale, onScale, valueRange = COLLAGE_PATTERN_MIN_SCALE..COLLAGE_PATTERN_MAX_SCALE,
+                enabled = !saving,
+                modifier = Modifier.semantics { contentDescription = t("Pattern size", "Ukuran pola") })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.selectableGroup()) {
+                FilterChip(repeat == CollageRepeat.Grid, { onRepeat(CollageRepeat.Grid) },
+                    label = { Text(t("Tile", "Ulang")) }, enabled = !saving)
+                FilterChip(repeat == CollageRepeat.Mirror, { onRepeat(CollageRepeat.Mirror) },
+                    label = { Text(t("Mirror edges", "Cermin")) }, enabled = !saving)
+            }
+        }
+        if (customSelected) TextButton(onClick = onRemoveImport, enabled = !saving) {
+            Text(t("Remove image", "Lepas gambar"))
+        }
+    }
+    if (gap == 0f && (outerGap ?: 0f) == 0f && (pattern != null || customTile != null)) Text(
+        t("Increase spacing or the outer margin to show the pattern.", "Besarkan jarak atau tepi luar agar pola terlihat."),
+        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun CollageStyleSwatch(
+    label: String,
+    backdrop: CollageBackdrop,
+    chosen: Boolean,
+    enabled: Boolean,
+    importAction: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(10.dp)
+    Column(
+        Modifier.width(74.dp).heightIn(min = 64.dp)
+            .selectable(chosen, enabled = enabled, role = Role.RadioButton, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            Modifier.size(54.dp).clip(shape).collageBackdrop(backdrop, swatch = true)
+                .border(if (chosen) 2.dp else 1.dp, if (chosen) colors.primary else colors.outline, shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (importAction) RayaIcon(R.drawable.ic_raya_images_light, null, Modifier.size(21.dp), tint = colors.onSurfaceVariant)
+            if (chosen) Box(
+                Modifier.align(Alignment.BottomEnd).padding(3.dp).size(18.dp).background(colors.primary, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                RayaIcon(R.drawable.ic_check, null, Modifier.size(11.dp), tint = colors.onPrimary)
+            }
+        }
+        Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -655,12 +894,13 @@ private fun CollageSlots(
     layout: CollageLayout,
     gap: Float,
     modifier: Modifier,
+    outerGap: Float? = null,
     content: @Composable () -> Unit,
 ) {
     Layout(content, modifier) { measurables, constraints ->
         val width = constraints.maxWidth.coerceAtLeast(1)
         val height = constraints.maxHeight.coerceAtLeast(1)
-        val areas = collagePixelCells(layout, width, height, gap)
+        val areas = collagePixelCells(layout, width, height, gap, outerGap)
         val measured = measurables.mapIndexed { i, measurable ->
             val area = areas[i]
             measurable.measure(Constraints.fixed(area.right - area.left, area.bottom - area.top))
@@ -674,7 +914,7 @@ private fun CollageSlots(
 @Composable
 private fun CollagePreview(
     photos: List<MediaItem>, layout: CollageLayout, ratio: CollageRatio,
-    gap: Float, background: Color, active: Int, saving: Boolean, maxWidth: Dp,
+    gap: Float, outerGap: Float?, backdrop: CollageBackdrop, active: Int, saving: Boolean, maxWidth: Dp,
     fitKeys: List<String>, slotLooks: Map<String, String>,
     onSelect: (Int) -> Unit, onSwap: (Int, Int) -> Unit,
 ) {
@@ -684,14 +924,15 @@ private fun CollagePreview(
     CollageSlots(
         layout = layout,
         gap = gap,
+        outerGap = outerGap,
         modifier = Modifier.widthIn(max = maxWidth).fillMaxWidth().aspectRatio(ratio.aspect)
-            .background(background)
-            .pointerInput(layout.id, photos, ratio, gap, saving) {
+            .collageBackdrop(backdrop)
+            .pointerInput(layout.id, photos, ratio, gap, outerGap, saving) {
                 if (saving) return@pointerInput
                 // Geometry belongs to this drag, not to the lifetime of the
                 // pointer modifier (which survives window and layout resizing).
                 var dragSize = size
-                var regions = collagePixelCells(layout, dragSize.width.coerceAtLeast(1), dragSize.height.coerceAtLeast(1), gap)
+                var regions = collagePixelCells(layout, dragSize.width.coerceAtLeast(1), dragSize.height.coerceAtLeast(1), gap, outerGap)
                 fun hit(point: Offset): Int = regions.indexOfFirst {
                     point.x >= it.left && point.x < it.right && point.y >= it.top && point.y < it.bottom
                 }
@@ -699,7 +940,7 @@ private fun CollagePreview(
                     detectDragGesturesAfterLongPress(
                         onDragStart = { point ->
                             dragSize = size
-                            regions = collagePixelCells(layout, dragSize.width.coerceAtLeast(1), dragSize.height.coerceAtLeast(1), gap)
+                            regions = collagePixelCells(layout, dragSize.width.coerceAtLeast(1), dragSize.height.coerceAtLeast(1), gap, outerGap)
                             dragFrom = hit(point)
                             dragTarget = dragFrom
                         },
@@ -829,18 +1070,19 @@ private suspend fun renderAndSaveCollage(
     layout: CollageLayout,
     ratio: CollageRatio,
     gap: Float,
-    background: Color,
+    outerGap: Float?,
+    backdrop: CollageBackdrop,
     fitKeys: Set<String>,
     slotLooks: Map<String, String>,
     authorizePublish: suspend () -> Boolean,
 ): Uri {
     check(layout.cells.size == photos.size)
     val (width, height) = ratio.outputSize()
-    val regions = collagePixelCells(layout, width, height, gap)
+    val regions = collagePixelCells(layout, width, height, gap, outerGap)
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     try {
         val canvas = Canvas(bitmap)
-        canvas.drawColor(background.toArgb())
+        canvas.paintCollageBackdrop(width, height, backdrop)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         photos.forEachIndexed { index, item ->
             coroutineContext.ensureActive()

@@ -27,7 +27,12 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
-- 🌸 **Widget foto:** empat bentuk, foto berbeda per widget, pemasangan langsung bila launcher mendukung.
+- 📚 **Album:** pindah atau hapus isi dengan konfirmasi, hapus folder kosong bila izin Android memungkinkan; ikon aplikasi pada direktori yang terverifikasi.
+- 🎬 **Video:** penanda HD, FHD, 4K, dan 8K sesuai resolusi.
+- 🌸 **Widget Studio:** tujuh bentuk, pilih banyak foto atau album, slideshow, kolase, dan pintasan alat. Atur dari launcher yang mendukung.
+- 🎀 **Kolase:** pola Bloom dengan lima palet, washi, renda, kertas, photostrip, dan pola dari gambar sendiri.
+- 💌 **Kartu kenangan & zine:** enam warna kertas, tiga tata letak, pratinjau sebelum simpan.
+- 🛡️ **Sensor foto:** hitam, blur, mozaik, kuas, pemilihan banyak foto, dan simpan salinan tanpa mengubah asli. Untuk rahasia gunakan sensor hitam.
 - 🛡️ **Bersihkan metadata:** salinan JPEG, PNG dan WebP diperiksa sebelum disimpan; alasan kegagalan lebih jelas.
 - 📱 **Bilah atas:** status bar dan topbar menyatu, layar alat penuh ikut tema Raya.
 - 📷 **Info foto:** cerita ringkas, edit saat dibutuhkan.

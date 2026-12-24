@@ -32,6 +32,14 @@
         android:name="android.permission.WAKE_LOCK"
         tools:node="remove" />
 
+    <!-- Resolve icons only by an exact package-namespaced media directory.
+         This visibility query is limited to launchable apps; no app inventory is enumerated. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
     <application
         android:name=".RayaApplication"
         android:allowBackup="true"
@@ -890,6 +898,10 @@
         </activity-alias>
         <!-- END GENERATED LAUNCHERS -->
 
+        <activity android:name=".feature.shortcuts.PhotoWidgetStudioActivity" android:exported="true"
+            android:theme="@style/Theme.Raya.Main">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
         <receiver android:name=".feature.shortcuts.RayaPhotoWidget" android:exported="false"
             android:label="@string/raya_photo_widget_label">
             <intent-filter>
@@ -897,7 +909,12 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/raya_photo_widget" />
         </receiver>
-        <receiver android:name=".feature.shortcuts.RayaQuickWidget" android:exported="false">
+        <activity android:name=".feature.shortcuts.RayaQuickWidgetConfigureActivity" android:exported="true"
+            android:theme="@style/Theme.Raya.Main">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
+        <receiver android:name=".feature.shortcuts.RayaQuickWidget" android:exported="false"
+            android:label="@string/raya_quick_widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

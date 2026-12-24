@@ -10,6 +10,13 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,14 +83,13 @@ private data class PostcardTextLine(val layout: StaticLayout, val gap: Float)
 
 /** Text is laid out as real Unicode text (not drawn one character at a time); reduce the scale to
  * accommodate long words or multiple languages. Preview and export use identical geometry. */
-private fun drawPostcardText(canvas: Canvas, geometry: MemoryPostcardGeometry, text: MemoryPostcardText, palette: MemoryPostcardPalette) {
+private fun drawPostcardText(context: Context, canvas: Canvas, geometry: MemoryPostcardGeometry, text: MemoryPostcardText, palette: MemoryPostcardPalette) {
     val width = geometry.width - geometry.padding * 2
-    val y = geometry.photoBottom + geometry.padding * .53f
+    val y = geometry.noteTop
     val available = geometry.height - geometry.padding - y
     val edge = minOf(geometry.width, geometry.height)
-    val dark = palette == MemoryPostcardPalette.Ink
-    val ink = if (dark) 0xFFF1F4FF.toInt() else 0xFF171C2A.toInt()
-    val accent = if (dark) 0xFFBAC7F4.toInt() else 0xFF2948B8.toInt()
+    val ink = palette.ink
+    val accent = palette.accent
     fun line(value: String, relativeSize: Float, face: Typeface, color: Int, scale: Float, gap: Float): PostcardTextLine {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = edge * relativeSize * scale
@@ -96,10 +102,13 @@ private fun drawPostcardText(canvas: Canvas, geometry: MemoryPostcardGeometry, t
             .build()
         return PostcardTextLine(layout, edge * gap * scale)
     }
-    val regular = Typeface.create("sans-serif", Typeface.NORMAL)
-    val titleFace = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    val styled = palette.style != MemoryLetterStyle.Classic
+    val regular = if (styled) androidx.core.content.res.ResourcesCompat.getFont(context, com.limaraya.raya.R.font.dm_sans_regular)
+        ?: Typeface.create("sans-serif", Typeface.NORMAL) else Typeface.create("sans-serif", Typeface.NORMAL)
+    val titleFace = if (styled) androidx.core.content.res.ResourcesCompat.getFont(context, com.limaraya.raya.R.font.fraunces_italic_medium)
+        ?: Typeface.create("serif", Typeface.ITALIC) else Typeface.create("sans-serif-medium", Typeface.NORMAL)
     fun lines(scale: Float): List<PostcardTextLine> = buildList {
-        if (text.title.isNotBlank()) add(line(text.title.trim(), .052f, titleFace, ink, scale, .013f))
+        if (text.title.isNotBlank()) add(line(text.title.trim(), if (styled) .056f else .052f, titleFace, ink, scale, .013f))
         if (text.message.isNotBlank()) add(line(text.message.trim(), .028f, regular, ink, scale, .014f))
         if (text.date.isNotBlank()) add(line(text.date.trim(), .022f, titleFace, accent, scale, 0f))
     }
@@ -127,11 +136,11 @@ private fun drawPostcardText(canvas: Canvas, geometry: MemoryPostcardGeometry, t
 
 internal suspend fun renderPostcard(context: Context, spec: PostcardSpec, longEdge: Int,
     stillAvailable: suspend () -> Boolean = { true }): Bitmap {
-    val geometry = requireNotNull(postcardGeometry(spec.ratio, spec.photos.size, longEdge))
+    val geometry = requireNotNull(postcardGeometry(spec.ratio, spec.photos.size, longEdge, spec.palette.style))
     val result = Bitmap.createBitmap(geometry.width, geometry.height, Bitmap.Config.ARGB_8888)
     try {
         val canvas = Canvas(result)
-        canvas.drawColor(if (spec.palette == MemoryPostcardPalette.White) android.graphics.Color.WHITE else 0xFF111B42.toInt())
+        drawLetterPaper(canvas, geometry, spec.palette)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         spec.photos.forEachIndexed { index, photo ->
             coroutineContext.ensureActive()
@@ -149,11 +158,43 @@ internal suspend fun renderPostcard(context: Context, spec: PostcardSpec, longEd
             }
         }
         coroutineContext.ensureActive()
-        drawPostcardText(canvas, geometry, spec.text, spec.palette)
+        drawPostcardText(context, canvas, geometry, spec.text, spec.palette)
         return result
     } catch (error: Throwable) {
         result.recycle()
         throw error
+    }
+}
+
+private fun drawLetterPaper(canvas: Canvas, geometry: MemoryPostcardGeometry, palette: MemoryPostcardPalette) {
+    canvas.drawColor(palette.paper)
+    if (palette.style == MemoryLetterStyle.Classic) return
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    if (geometry.mat > 0) {
+        paint.color = 0xFFFFFDFC.toInt()
+        canvas.drawRect((geometry.photoLeft - geometry.mat).toFloat(),
+            (geometry.photoTop - geometry.mat).toFloat(),
+            (geometry.photoRight + geometry.mat).toFloat(),
+            (geometry.photoBottom + geometry.mat).toFloat(), paint)
+    }
+    paint.color = palette.accent
+    paint.alpha = 105
+    paint.strokeWidth = (minOf(geometry.width, geometry.height) * .0016f).coerceAtLeast(1f)
+    val edge = geometry.photoBottom + geometry.mat
+    val y = edge + (geometry.noteTop - edge) * .48f
+    canvas.drawLine(geometry.padding.toFloat(), y, (geometry.width - geometry.padding).toFloat(), y, paint)
+}
+
+@Composable
+internal fun LittleLettersPalettePicker(selected: MemoryPostcardPalette, onSelect: (MemoryPostcardPalette) -> Unit) {
+    Text(t("Paper", "Kertas"), style = MaterialTheme.typography.labelLarge)
+    LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(MemoryPostcardPalette.entries.toList(), key = { it.name }) { option ->
+            FilterChip(selected = selected == option, onClick = { onSelect(option) },
+                leadingIcon = { Box(Modifier.size(16.dp).background(Color(option.paper), CircleShape)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)) },
+                label = { Text(t(option.english, option.indonesian)) })
+        }
     }
 }
 
@@ -171,7 +212,7 @@ internal fun MemoryPostcardDialog(
     val liveMap by rememberUpdatedState(live)
     var count by rememberSaveable { mutableStateOf(MEMORY_POSTCARD_MAX_PHOTOS) }
     var ratioName by rememberSaveable { mutableStateOf(MemoryPostcardRatio.Portrait.name) }
-    var paletteName by rememberSaveable { mutableStateOf(MemoryPostcardPalette.White.name) }
+    var paletteName by rememberSaveable { mutableStateOf(MemoryPostcardPalette.Sky.name) }
     var fit by rememberSaveable { mutableStateOf(true) }
     var title by rememberSaveable { mutableStateOf("") }
     var message by rememberSaveable { mutableStateOf("") }
@@ -254,14 +295,7 @@ internal fun MemoryPostcardDialog(
                                 modifier = Modifier.weight(1f), label = { Text(option.label) })
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = palette == MemoryPostcardPalette.White,
-                            onClick = { paletteName = MemoryPostcardPalette.White.name },
-                            modifier = Modifier.weight(1f), label = { Text(t("White", "Putih")) })
-                        FilterChip(selected = palette == MemoryPostcardPalette.Ink,
-                            onClick = { paletteName = MemoryPostcardPalette.Ink.name },
-                            modifier = Modifier.weight(1f), label = { Text(t("Ink blue", "Biru tinta")) })
-                    }
+                    LittleLettersPalettePicker(palette) { paletteName = it.name }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = fit, onClick = { fit = true },
                             modifier = Modifier.weight(1f), label = { Text(t("Fit photo", "Muat foto")) })

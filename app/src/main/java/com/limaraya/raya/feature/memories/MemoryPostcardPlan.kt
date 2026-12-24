@@ -19,7 +19,19 @@ internal enum class MemoryPostcardRatio(val x: Int, val y: Int, val label: Strin
     Landscape(3, 2, "3:2", CollageRatio.Wide),
 }
 
-internal enum class MemoryPostcardPalette { White, Ink }
+internal enum class MemoryLetterStyle { Classic, Letter, Keepsake }
+
+internal enum class MemoryPostcardPalette(
+    val paper: Int, val ink: Int, val accent: Int, val style: MemoryLetterStyle,
+    val english: String, val indonesian: String,
+) {
+    White(0xFFFFFFFF.toInt(), 0xFF171C2A.toInt(), 0xFF2948B8.toInt(), MemoryLetterStyle.Classic, "White", "Putih"),
+    Ink(0xFF111B42.toInt(), 0xFFF1F4FF.toInt(), 0xFFBAC7F4.toInt(), MemoryLetterStyle.Classic, "Ink blue", "Biru tinta"),
+    Sky(0xFFE8EDFC.toInt(), 0xFF172353.toInt(), 0xFF354DA6.toInt(), MemoryLetterStyle.Letter, "Sky", "Biru langit"),
+    Petal(0xFFFAE8EE.toInt(), 0xFF502C3B.toInt(), 0xFF88495E.toInt(), MemoryLetterStyle.Keepsake, "Petal", "Kelopak"),
+    Sage(0xFFE7F2E9.toInt(), 0xFF263B30.toInt(), 0xFF355E45.toInt(), MemoryLetterStyle.Letter, "Sage", "Hijau lembut"),
+    Lilac(0xFFEFEBFC.toInt(), 0xFF34294E.toInt(), 0xFF61508A.toInt(), MemoryLetterStyle.Keepsake, "Lilac", "Ungu lila"),
+}
 
 internal data class MemoryPostcardText(val title: String, val message: String, val date: String) {
     val hasText get() = title.isNotBlank() || message.isNotBlank() || date.isNotBlank()
@@ -53,21 +65,40 @@ internal data class MemoryPostcardGeometry(
     val padding: Int,
     val photoTop: Int,
     val photoBottom: Int,
+    val photoLeft: Int,
+    val photoRight: Int,
+    val noteTop: Float,
+    val mat: Int,
     val cells: List<CollagePixelCell>,
 )
 
-internal fun postcardGeometry(ratio: MemoryPostcardRatio, count: Int, longEdge: Int): MemoryPostcardGeometry? {
+internal fun postcardGeometry(ratio: MemoryPostcardRatio, count: Int, longEdge: Int,
+    style: MemoryLetterStyle = MemoryLetterStyle.Classic): MemoryPostcardGeometry? {
     if (count !in 1..MEMORY_POSTCARD_MAX_PHOTOS || longEdge !in 240..2048) return null
     val scale = (longEdge / maxOf(ratio.x, ratio.y)).coerceAtLeast(1)
     val width = ratio.x * scale
     val height = ratio.y * scale
-    val padding = (minOf(width, height) * .048f).roundToInt()
-    val photoTop = padding
-    val photoBottom = (height * if (ratio == MemoryPostcardRatio.Landscape) .64f else .69f).roundToInt()
+    val shortEdge = minOf(width, height)
+    val padding = (shortEdge * when (style) {
+        MemoryLetterStyle.Classic -> .048f
+        MemoryLetterStyle.Letter -> .055f
+        MemoryLetterStyle.Keepsake -> .054f
+    }).roundToInt()
+    val mat = if (style == MemoryLetterStyle.Keepsake) (shortEdge * .012f).roundToInt() else 0
+    val photoLeft = padding + mat
+    val photoRight = width - photoLeft
+    val photoTop = padding + mat
+    val landscape = ratio == MemoryPostcardRatio.Landscape
+    val photoBottom = (height * when (style) {
+        MemoryLetterStyle.Classic -> if (landscape) .64f else .69f
+        MemoryLetterStyle.Letter -> if (landscape) .56f else .60f
+        MemoryLetterStyle.Keepsake -> if (landscape) .60f else .65f
+    }).roundToInt()
+    val noteTop = photoBottom + mat + padding * (if (style == MemoryLetterStyle.Classic) .53f else .76f)
     val layout = if (count == 1) CollageLayout("single", listOf(CollageCell(0f, 0f, 1f, 1f)))
         else collageLayouts(count, ratio.photoRatio).first()
-    val cells = collagePixelCells(layout, width - padding * 2, photoBottom - photoTop, 0.75f).map {
-        CollagePixelCell(it.left + padding, it.top + photoTop, it.right + padding, it.bottom + photoTop)
+    val cells = collagePixelCells(layout, photoRight - photoLeft, photoBottom - photoTop, 0.75f).map {
+        CollagePixelCell(it.left + photoLeft, it.top + photoTop, it.right + photoLeft, it.bottom + photoTop)
     }
-    return MemoryPostcardGeometry(width, height, padding, photoTop, photoBottom, cells)
+    return MemoryPostcardGeometry(width, height, padding, photoTop, photoBottom, photoLeft, photoRight, noteTop, mat, cells)
 }
