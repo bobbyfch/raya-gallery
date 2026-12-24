@@ -136,12 +136,16 @@ fun zoomOffsetForTap(
     containerWidth: Float,
     containerHeight: Float,
     targetScale: Float,
+    fittedWidth: Float = containerWidth,
+    fittedHeight: Float = containerHeight,
 ): Pair<Float, Float> = clampPanOffset(
     x = (containerWidth / 2f - tapX) * (targetScale - 1f),
     y = (containerHeight / 2f - tapY) * (targetScale - 1f),
     scale = targetScale,
     containerWidth = containerWidth,
     containerHeight = containerHeight,
+    fittedWidth = fittedWidth,
+    fittedHeight = fittedHeight,
 )
 
 /**
@@ -160,6 +164,8 @@ fun pinchZoomOffset(
     newCentroidY: Float,
     containerWidth: Float,
     containerHeight: Float,
+    fittedWidth: Float = containerWidth,
+    fittedHeight: Float = containerHeight,
 ): Pair<Float, Float> {
     val centerX = containerWidth / 2f
     val centerY = containerHeight / 2f
@@ -172,21 +178,39 @@ fun pinchZoomOffset(
         scale = newScale,
         containerWidth = containerWidth,
         containerHeight = containerHeight,
+        fittedWidth = fittedWidth,
+        fittedHeight = fittedHeight,
     )
 }
 
-/** Batas pan: tepi gambar tidak boleh ditarik melewati tepi kontainer. */
+/** Fitted image pixels inside a viewport, independent of letterbox area.
+ * Missing/invalid metadata gives a viewport-sized fallback. */
+internal fun fittedMediaSize(
+    viewportWidth: Float, viewportHeight: Float, aspect: Float?,
+): Pair<Float, Float> {
+    val w = viewportWidth.takeIf { it.isFinite() && it > 0f } ?: 0f
+    val h = viewportHeight.takeIf { it.isFinite() && it > 0f } ?: 0f
+    if (w == 0f || h == 0f) return w to h
+    val ratio = aspect?.takeIf { it.isFinite() && it > 0f } ?: return w to h
+    return if (w / h > ratio) h * ratio to h else w to w / ratio
+}
+
+/** Batas pan: image edges cannot travel beyond the viewport; a letterboxed
+ * axis remains centered until scaled pixels can actually cover it. */
 fun clampPanOffset(
     x: Float,
     y: Float,
     scale: Float,
     containerWidth: Float,
     containerHeight: Float,
+    fittedWidth: Float = containerWidth,
+    fittedHeight: Float = containerHeight,
 ): Pair<Float, Float> {
-    if (scale <= 1f) return 0f to 0f
-    val maxX = (scale - 1f) * containerWidth / 2f
-    val maxY = (scale - 1f) * containerHeight / 2f
-    return x.coerceIn(-maxX, maxX) to y.coerceIn(-maxY, maxY)
+    if (!scale.isFinite() || scale <= 1f) return 0f to 0f
+    val maxX = ((fittedWidth * scale - containerWidth) / 2f).takeIf { it.isFinite() && it > 0f } ?: 0f
+    val maxY = ((fittedHeight * scale - containerHeight) / 2f).takeIf { it.isFinite() && it > 0f } ?: 0f
+    return (x.takeIf { it.isFinite() } ?: 0f).coerceIn(-maxX, maxX) to
+        (y.takeIf { it.isFinite() } ?: 0f).coerceIn(-maxY, maxY)
 }
 
 internal fun scrubFractionAfterDrag(fraction: Float, deltaPx: Float, trackPx: Float): Float =

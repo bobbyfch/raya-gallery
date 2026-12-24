@@ -241,4 +241,24 @@ class GestureLogicTest {
         session.reset()
         assertEquals(setOf("a"), session.select(rows, first, 1, 3, true, false, setOf("c")) { it })
     }
+
+    @Test fun `fitted photo excludes letterbox and cannot pan into blank margin`() {
+        val (w, h) = fittedMediaSize(1000f, 2000f, 2f)
+        assertEquals(1000f, w, .001f)
+        assertEquals(500f, h, .001f)
+        val (x, y) = clampPanOffset(1000f, 1000f, 2f, 1000f, 2000f, w, h)
+        assertEquals(500f, x, .001f)
+        assertEquals(0f, y, .001f)
+        val (portraitW, portraitH) = fittedMediaSize(1000f, 2000f, .25f)
+        assertEquals(500f, portraitW, .001f)
+        assertEquals(2000f, portraitH, .001f)
+        val (px, py) = clampPanOffset(-1000f, -1000f, 1.5f, 1000f, 2000f, portraitW, portraitH)
+        assertEquals(0f, px, .001f)
+        assertEquals(-500f, py, .001f)
+    }
+
+    @Test fun `unknown or invalid aspect falls back to full viewport`() {
+        assertEquals(1000f to 2000f, fittedMediaSize(1000f, 2000f, null))
+        assertEquals(1000f to 2000f, fittedMediaSize(1000f, 2000f, Float.NaN))
+    }
 }

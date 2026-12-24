@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import com.limaraya.raya.data.MotionMode
 
@@ -25,8 +26,6 @@ internal object GalleryMotion {
     const val reducedMillis = 90
     const val settleGuardMillis = mediaMillis + 50
     const val returnMorphRetireMillis = mediaMillis + 150
-    const val albumScale = .96f
-    const val viewerFallbackScale = .94f
 
     val settleEasing = CubicBezierEasing(.2f, .55f, .35f, 1f)
 
@@ -49,6 +48,22 @@ internal object GalleryMotion {
         tween(durationMillis = duration, easing = if (predictive) LinearEasing else settleEasing)
 }
 
+/** Marker exists only while a synchronous, verified grid click opens media.
+ * Do not let an unrelated later callback borrow the previous grid's identity. */
+internal class GalleryOpenIntent {
+    var mediaKey: String? = null
+        private set
+
+    fun dispatch(key: String, open: () -> Unit) {
+        val previous = mediaKey
+        mediaKey = key
+        try { open() } finally { mediaKey = previous }
+    }
+}
+
+internal val LocalGalleryOpenIntent = compositionLocalOf<GalleryOpenIntent?> { null }
+internal val LocalGalleryPredictiveMotion = compositionLocalOf { false }
+
 /** Both ends of a shared image use identical bounds and blend timing. Only
  * the chosen tile registers; never animate every thumbnail in a scrolling grid. */
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -59,14 +74,15 @@ internal fun Modifier.galleryMediaMorph(
     mediaKey: String,
 ): Modifier {
     if (scope == null || visibility == null) return this
+    val predictive = LocalGalleryPredictiveMotion.current
     return with(scope) {
         this@galleryMediaMorph.sharedBounds(
             rememberSharedContentState(key = "media-$mediaKey"),
             animatedVisibilityScope = visibility,
-            enter = fadeIn(GalleryMotion.media()),
-            exit = fadeOut(GalleryMotion.media()),
+            enter = fadeIn(GalleryMotion.media(predictive)),
+            exit = fadeOut(GalleryMotion.media(predictive)),
             resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
-            boundsTransform = { _, _ -> GalleryMotion.media() },
+            boundsTransform = { _, _ -> GalleryMotion.media(predictive) },
         )
     }
 }

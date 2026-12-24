@@ -34,8 +34,8 @@ assert ".animateItem(" not in tools and ".animateItem(" not in grid and ".animat
 motion = (root / "ui/components/GalleryMotion.kt").read_text()
 assert "SharedTransitionLayout {" in main and motion.count(".sharedBounds(") == 1
 assert ".sharedBounds(" not in grid and grid.count(".galleryMediaMorph(") == 1
-assert "boundsTransform = { _, _ -> GalleryMotion.media() }" in motion
-assert "enter = fadeIn(GalleryMotion.media())" in motion and "exit = fadeOut(GalleryMotion.media())" in motion
+assert "boundsTransform = { _, _ -> GalleryMotion.media(predictive) }" in motion
+assert "enter = fadeIn(GalleryMotion.media(predictive))" in motion and "exit = fadeOut(GalleryMotion.media(predictive))" in motion
 assert "entry.item.key == morphKey && !selectionMode" in grid
 assert "route == viewerOrigin" in main and "LocalGalleryMorphKey provides morphKeyFor(route)" in nav
 assert ".crossfade(false)" in thumb
@@ -57,12 +57,19 @@ assert "Modifier.fillMaxSize().clipToBounds()" in opaque and "MaterialTheme.colo
 assert "remember { OpaqueRouteDecorator() }" in main
 predictive = nav.split("internal fun predictiveRouteTransition", 1)[1]
 assert "slideOutHorizontally" in predictive and "BackEventCompat.EDGE_RIGHT" in predictive
-# Predictive back seeks one opaque outgoing route, not two transparent pages.
-assert "fadeIn(" not in predictive and "fadeOut(" not in predictive
-assert "Route.Viewer -> mediaExit(fallback = true, predictive = true)" in predictive
-assert "is Route.AlbumDetail -> albumExit(predictive = true)" in predictive
-assert "scaleOut(GalleryMotion.media(predictive = true)" in nav
-assert "if (predictive) ExitTransition.None else fadeOut(GalleryMotion.media())" in nav
+# Gallery routes never shrink their chrome. Shared media owns spatial motion
+# for normal and predictive back; unmatched destinations only fade in place.
+assert "scaleOut(" not in nav and "scaleIn(" not in nav
+assert "galleryUsesStationaryCanvas(leaving, destination)" in predictive
+assert "gallerySceneTransition(popping = true, predictive = true)" in predictive
+assert "fadeOut(GalleryMotion.media(predictive))" in nav
+assert "morphSuppressedEpoch" not in main
+assert "LocalGalleryPredictiveMotion provides viewerPredictivePreview" in main
+assert "gridOpenIntent.mediaKey == item.key" in main
+assert "intent.dispatch(item.key)" in grid
+assert "sharedOpenEnabled = false" in (root / "feature/collections/SmartCollections.kt").read_text()
+assert "imageModifier = morphModifier" in grid
+assert "modifier = imageModifier.fillMaxSize()" in thumb
 assert "delayMillis" not in nav
 assert "LinearEasing else settleEasing" in motion
 viewer = (root / "feature/viewer/ViewerScreen.kt").read_text()
@@ -77,17 +84,30 @@ assert "val progress = photoChromeProgress.value.coerceIn" in viewer
 assert "animatedStageColor.value.copy(alpha = alpha)" in viewer
 assert "videoPosterSharedElementEnabled(isSettled)" in viewer
 assert "activity.navigationEventDispatcher.transitionState" in main
-assert "NavigationEventTransitionState.InProgress" in main and "morphSuppressedEpoch = morphEpoch" in main
-assert main.count("morphSuppressedEpoch != morphEpoch") == 2
+assert "NavigationEventTransitionState.InProgress" in main and "viewerPredictivePreview = true" in main
+assert "!videoCinema && !overlayOpen && !predictiveBackPreview" not in viewer
+assert "fittedMediaSize(width.toFloat(), height.toFloat(), currentAspect)" in viewer
+assert "}.then(modifier).graphicsLayer" in viewer
+assert "scaleX = scale.value * dragScale" in viewer
+assert "translationY = dismissOffset" not in viewer
+assert "imageModifier = modifier" in viewer
+assert "currentVideoSwipeDown()" in viewer and "currentVideoSwipeUp()" in viewer
 # Pending/empty projections cannot consume the one-shot return anchor.
 assert "LocalGalleryReturnReady provides returnReadyFor(route)" in nav
 assert "!libraryLoading && !reviewingMediaScope && currentMedia != null" in main
 assert "route == returnOrigin && backStack.lastOrNull() == route" in main
 assert "returnKey != null && interactionEnabled && returnReady" in grid
-assert "LaunchedEffect(returnKey, readyGeneration, returnReady)" in grid
+assert "LaunchedEffect(restoreKey, returnKey, readyGeneration, returnReady)" in grid
+assert "val restoreKey = returnKey ?: previewReturnKey" in grid
+assert "LocalGalleryPreviewReturnKey provides previewReturnKeyFor(route)" in nav
+assert "returnKey != null && readyGeneration.matchesPresentation(currentReadyGeneration)" in grid
 assert "returnIndexHint?.takeIf { items.getOrNull(it)?.key == key }" in grid
 assert "gridState.requestScrollToItem(entryIndex, offset)" in grid
-assert "predictiveRouteTransition(motion, swipeEdge, backStack.lastOrNull())" in main
+assert "initialState.rayaMotionRoute()" in main and "targetState.rayaMotionRoute()" in main
+assert "entries.lastOrNull()?.metadata?.get(RAYA_ROUTE_METADATA)" in nav
+assert "metadata = original.metadata + (RAYA_ROUTE_METADATA to route)" in nav
+assert "contentKey = original.contentKey" in nav
+assert "galleryUsesStationaryCanvas(from, to)" in nav
 assert "activeRouteProvider(backStack, morphScope," in main
 assert "LocalRouteActive provides (stack.lastOrNull() == route)" in nav
 assert "LocalRouteActive.current && enabled" in (root / "ui/components/RouteBackHandler.kt").read_text()

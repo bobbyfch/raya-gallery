@@ -152,6 +152,7 @@ internal val LocalGalleryMorphKey = compositionLocalOf<String?> { null }
 /** False during permission/source review or for a different return destination. */
 internal val LocalGalleryReturnReady = compositionLocalOf { true }
 internal val LocalGalleryReturnIndex = compositionLocalOf<Int?> { null }
+internal val LocalGalleryPreviewReturnKey = compositionLocalOf<String?> { null }
 
 private interface IndexedGridRows {
     fun rowForFlat(index: Int): Int
@@ -213,12 +214,16 @@ fun MediaGrid(
     collectionAdded: Set<String> = emptySet(),
     collectionLinked: Set<String> = emptySet(),
     showBackToTop: Boolean = false,
+    sharedOpenEnabled: Boolean = true,
     onTopReached: () -> Unit = {},
     onLeadingDepthChanged: ((Float) -> Unit)? = null,
     emptyContent: @Composable () -> Unit,
 ) {
     val returnReady = LocalGalleryReturnReady.current
     val returnIndexHint = LocalGalleryReturnIndex.current
+    val previewReturnKey = LocalGalleryPreviewReturnKey.current.takeIf { sharedOpenEnabled }
+    val openIntent = LocalGalleryOpenIntent.current
+    val restoreKey = returnKey ?: previewReturnKey
     if (items.isEmpty()) {
         LaunchedEffect(returnKey, interactionEnabled, returnReady) {
             if (returnKey != null && interactionEnabled && returnReady) onReturnConsumed()
@@ -377,8 +382,8 @@ fun MediaGrid(
     // Kembali dari viewer: pastikan thumbnail item yang terakhir dibuka
     // terkomposisi (scroll snap bila di luar layar) saat viewer ditutup.
     // Pertahankan posisi foto terakhir meski morph per-thumbnail dihapus.
-    LaunchedEffect(returnKey, readyGeneration, returnReady) {
-        val key = returnKey ?: return@LaunchedEffect
+    LaunchedEffect(restoreKey, returnKey, readyGeneration, returnReady) {
+        val key = restoreKey ?: return@LaunchedEffect
         if (!returnReady || !readyGeneration.matchesPresentation(currentReadyGeneration)) return@LaunchedEffect
         // The settled pager index is usually identical to this grid's source.
         // Validate its key before using it; filters, stacks and reordering may
@@ -406,7 +411,7 @@ fun MediaGrid(
                 gridState.requestScrollToItem(entryIndex, offset)
             }
         }
-        if (readyGeneration.matchesPresentation(currentReadyGeneration)) {
+        if (returnKey != null && readyGeneration.matchesPresentation(currentReadyGeneration)) {
             onReturnConsumed()
         }
     }
@@ -432,18 +437,23 @@ fun MediaGrid(
     val badgeWorkNormal = activeRoute && !powerSave && settings.galleryPerformance != GalleryPerformanceMode.BatterySaver
     // Only the selected still photo is registered with the transition engine.
     // No shared-element nodes for the thousands of other grid thumbnails.
-    val morphKey = LocalGalleryMorphKey.current.takeIf { LocalMotionMode.current == MotionMode.Penuh }
+    val morphKey = LocalGalleryMorphKey.current.takeIf { sharedOpenEnabled && LocalMotionMode.current == MotionMode.Penuh }
     val morphScope = LocalGalleryMorphScope.current
 
     // Callback stabil untuk sel: lambda pemanggil berubah tiap recompose
     // (menangkap daftar item), trampoline ini tidak, sehingga GridCell
     // yang parameternya sama bisa di-skip Compose.
     val currentOnOpen by rememberUpdatedState(onOpen)
+    val currentOpenIntent by rememberUpdatedState(openIntent.takeIf { sharedOpenEnabled })
     val currentOnToggleSelect by rememberUpdatedState(onToggleSelect)
     val currentOnStartSelection by rememberUpdatedState(onStartSelection)
     val stableOnOpen: (MediaItem) -> Unit = remember(presentedGeneration) {
         { item ->
-            if (presentedGeneration.matchesPresentation(currentReadyGeneration)) currentOnOpen(item)
+            if (presentedGeneration.matchesPresentation(currentReadyGeneration)) {
+                val intent = currentOpenIntent
+                if (intent != null) intent.dispatch(item.key) { currentOnOpen(item) }
+                else currentOnOpen(item)
+            }
         }
     }
     val stableOnToggleSelect: (MediaItem) -> Unit = remember(presentedGeneration) {
@@ -959,7 +969,7 @@ private fun GridCell(
         } else false
         MediaThumb(
             item = item,
-            modifier = morphModifier
+            modifier = Modifier
                 .fillMaxSize()
                 // Immediate selected state, with a layer only for selected
                 // cells. No Animatable allocated for every thumbnail.
@@ -985,6 +995,7 @@ private fun GridCell(
             identityAi = isAi,
             identityFavorite = !selectionMode && settings.badgeFavorite && isFavorite,
             selectionIndicatorVisible = selectionMode,
+            imageModifier = morphModifier,
         )
         if (selectionMode) {
             Box(

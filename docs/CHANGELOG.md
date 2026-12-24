@@ -27,7 +27,10 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
-- 👆 Transisi foto, video, album dan navigasi memakai ritme yang sama; efek kembali tidak lagi menunda fade di akhir. Gesture kembali tetap mengikuti sentuhan; foto tidak meloncat saat bilah kontrol muncul atau hilang.
+- 🖼️ Saat membuka atau kembali, hanya gambar yang bergerak menuju thumbnail yang cocok; bilah kontrol tetap di tempat. Jika thumbnail tidak tersedia, layar memudar tanpa menyusut.
+- 👆 Zoom lebih presisi untuk foto panorama dan potret. Usap tengah video ke bawah untuk kembali, ke atas untuk info; tepi tetap untuk volume dan kecerahan.
+
+- 👆 Transisi foto, video, album dan navigasi memakai ritme yang sama; efek kembali tidak lagi menunda fade di akhir. Foto dan bilah kontrol memakai ritme show/hide yang sama.
 - 🤖 Thumbnail lebih bersih: badge lokasi dihapus, badge AI tetap tampil. Informasi lokasi tetap tersedia di detail.
 
 - ⚡ Bilah navigasi solid mengikuti tema; efek kaca dan pengaturan terkait telah dihapus.

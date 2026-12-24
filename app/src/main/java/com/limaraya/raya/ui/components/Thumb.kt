@@ -141,6 +141,7 @@ fun MediaThumb(
     identityAi: Boolean = false,
     identityFavorite: Boolean = false,
     selectionIndicatorVisible: Boolean = false,
+    imageModifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val motion = LocalMotionMode.current
@@ -173,7 +174,10 @@ fun MediaThumb(
             AsyncImage(
                 model = request,
                 contentDescription = contentDescription,
-                modifier = Modifier.fillMaxSize(),
+                // The shared overlay contains image pixels only, never labels or selection chrome.
+                modifier = imageModifier.fillMaxSize().then(
+                    if (imageModifier != Modifier) Modifier.clip(RoundedCornerShape(cornerRadius.dp)) else Modifier
+                ),
                 contentScale = contentScale,
                 onError = { if (item.rawFormat != null) rawLoadError = true },
                 onSuccess = { rawLoadError = false },

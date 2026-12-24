@@ -647,6 +647,7 @@ fun CollectionsScreen(
                                 }
                                 MediaGrid(
                                     items = gridItems,
+                                    sharedOpenEnabled = false,
                                     columns = prefs.columns,
                                     grouped = false,
                                     onColumnsChange = vm::setColumns,

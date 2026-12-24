@@ -1,6 +1,8 @@
 package com.limaraya.raya.ui.components
 
 import com.limaraya.raya.data.MotionMode
+import com.limaraya.raya.Route
+import com.limaraya.raya.galleryUsesStationaryCanvas
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,5 +41,32 @@ class GalleryMotionTest {
             assertEquals(progress, seek.easing.transform(progress), .0001f)
         }
         assertTrue(GalleryMotion.settleGuardMillis > GalleryMotion.mediaMillis)
+    }
+
+    @Test fun openIntentIsSynchronousAndClearsOnFailure() {
+        val origin = GalleryOpenIntent()
+        assertEquals(null, origin.mediaKey)
+        origin.dispatch("image") {
+            assertEquals("image", origin.mediaKey)
+            origin.dispatch("nested") { assertEquals("nested", origin.mediaKey) }
+            assertEquals("image", origin.mediaKey)
+        }
+        assertEquals(null, origin.mediaKey)
+        runCatching { origin.dispatch("image") { error("failed open") } }
+        assertEquals(null, origin.mediaKey)
+    }
+
+    @Test fun mediaAndAlbumNavigationNeverScalesOrSlidesChrome() {
+        val allRoutes = listOf(Route.Home, Route.Search, Route.AlbumDetail(1),
+            Route.Trash, Route.Favorites, Route.Archive, Route.Viewer, Route.Editor,
+            Route.Settings, Route.Vault, Route.Cleanup, Route.Memories, Route.Slideshow, Route.Collage)
+        for (route in allRoutes) {
+            assertTrue(galleryUsesStationaryCanvas(Route.Viewer, route))
+            assertTrue(galleryUsesStationaryCanvas(route, Route.Viewer))
+            assertTrue(galleryUsesStationaryCanvas(Route.AlbumDetail(1), route))
+            assertTrue(galleryUsesStationaryCanvas(route, Route.AlbumDetail(1)))
+        }
+        assertTrue(galleryUsesStationaryCanvas(null, Route.Home))
+        assertTrue(!galleryUsesStationaryCanvas(Route.Home, Route.Settings))
     }
 }

@@ -312,6 +312,7 @@ internal fun SmartAlbumContents(
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         MediaGrid(
                             items = results,
+                            sharedOpenEnabled = false,
                             columns = prefs.columns,
                             grouped = false,
                             onColumnsChange = vm::setColumns,

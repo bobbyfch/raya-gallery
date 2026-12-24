@@ -178,6 +178,9 @@ import com.limaraya.raya.ui.components.SelectionBarState
 import com.limaraya.raya.ui.components.openAppSettings
 import com.limaraya.raya.ui.theme.LocalMotionMode
 import com.limaraya.raya.ui.components.GalleryMotion
+import com.limaraya.raya.ui.components.GalleryOpenIntent
+import com.limaraya.raya.ui.components.LocalGalleryOpenIntent
+import com.limaraya.raya.ui.components.LocalGalleryPredictiveMotion
 import com.limaraya.raya.ui.theme.RayaTheme
 
 private data class TransferRequest(
@@ -322,16 +325,15 @@ private fun RayaApp(
     var viewerSessionEpoch by remember { mutableStateOf(0) }
     var slideshowStartsPaused by remember { mutableStateOf(false) }
     var directExternalOpen by remember { mutableStateOf(false) }
+    val gridOpenIntent = remember { GalleryOpenIntent() }
     var viewerOrigin by remember { mutableStateOf<Route?>(null) }
     var viewerOriginTab by remember { mutableStateOf<RayaTab?>(null) }
     // Restore-anchor lifetime is separate from the short shared animation.
     var returnOrigin by remember { mutableStateOf<Route?>(null) }
     var returnOriginTab by remember { mutableStateOf<RayaTab?>(null) }
     var morphEpoch by remember { mutableStateOf(0) }
-    var morphSuppressedEpoch by remember { mutableStateOf<Int?>(null) }
-    // A predictive gesture owns the opaque route; hide any independent video
-    // SurfaceView while seeking. Re-arm shared matching only after cancellation
-    // has settled and the same viewer is still the top route.
+    // Native video surfaces cannot participate in shared transitions. Keep
+    // their poster visible during the gesture, but DO NOT disable shared media.
     var viewerPredictivePreview by remember { mutableStateOf(false) }
     LaunchedEffect(activity) {
         activity.navigationEventDispatcher.transitionState
@@ -339,20 +341,11 @@ private fun RayaApp(
             .distinctUntilChanged()
             .collectLatest { inProgress ->
                 if (inProgress && backStack.lastOrNull() == Route.Viewer) {
-                    morphSuppressedEpoch = morphEpoch
                     viewerPredictivePreview = true
-                } else if (!inProgress) {
-                    val suppressed = morphSuppressedEpoch
+                } else if (!inProgress && viewerPredictivePreview) {
                     val finishingEpoch = morphEpoch
                     delay(GalleryMotion.settleGuardMillis.toLong())
-                    // A rapid reopen owns a different viewer session. The
-                    // previous gesture cannot clear its preview state.
-                    if (finishingEpoch == morphEpoch) {
-                        viewerPredictivePreview = false
-                        if (suppressed == morphEpoch && backStack.lastOrNull() == Route.Viewer) {
-                            morphSuppressedEpoch = null
-                        }
-                    }
+                    if (finishingEpoch == morphEpoch) viewerPredictivePreview = false
                 }
             }
     }
@@ -665,7 +658,9 @@ private fun RayaApp(
         viewerPredictivePreview = false
         returnOrigin = null
         returnOriginTab = null
-        viewerOrigin = backStack.lastOrNull().takeIf { item.id >= 0 && it != Route.Viewer }
+        viewerOrigin = backStack.lastOrNull().takeIf {
+            item.id >= 0 && it != Route.Viewer && gridOpenIntent.mediaKey == item.key
+        }
         viewerOriginTab = tab
         vm.clearSelection()
         vm.openViewer(list, item)
@@ -1136,7 +1131,6 @@ private fun RayaApp(
     }
     val motion = LocalMotionMode.current
     val motionRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    val viewerFallback = viewerOrigin == null || morphSuppressedEpoch == morphEpoch
     var quickPanel by remember { mutableStateOf<QuickDestination?>(null) }
     val appHasFocus = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
     val hasTransientPanel = quickPanel != null || received != null || receivedMessage != null || metadataSelection != null ||
@@ -1309,7 +1303,12 @@ private fun RayaApp(
         )
     }
     Box(Modifier.fillMaxSize()) {
-    CompositionLocalProvider(LocalMediaScopeReview provides (reviewingMediaScope && !externalViewer), LocalRayaDocumentPicker provides documentPicker) {
+    CompositionLocalProvider(
+        LocalMediaScopeReview provides (reviewingMediaScope && !externalViewer),
+        LocalRayaDocumentPicker provides documentPicker,
+        LocalGalleryOpenIntent provides gridOpenIntent,
+        LocalGalleryPredictiveMotion provides viewerPredictivePreview,
+    ) {
     key(navigationGeneration) {
         SharedTransitionLayout {
         val morphScope = this
@@ -1318,23 +1317,36 @@ private fun RayaApp(
             modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
             entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), remember { OpaqueRouteDecorator() }),
             onBack = { pop() },
-            transitionSpec = { routeTransition(this, motion, viewerFallback = viewerFallback, rtl = motionRtl) },
-            popTransitionSpec = { routeTransition(this, motion, popping = true, viewerFallback = viewerFallback, rtl = motionRtl) },
+            transitionSpec = { routeTransition(this, motion, rtl = motionRtl) },
+            popTransitionSpec = { routeTransition(this, motion, popping = true, rtl = motionRtl) },
             predictivePopTransitionSpec = { swipeEdge ->
-                predictiveRouteTransition(motion, swipeEdge, backStack.lastOrNull())
+                predictiveRouteTransition(
+                    motion, swipeEdge, initialState.rayaMotionRoute(),
+                    targetState.rayaMotionRoute(),
+                )
             },
             entryProvider = activeRouteProvider(backStack, morphScope, { route ->
                 vm.viewerCurrentKey.takeIf {
                     motion == MotionMode.Penuh && !reviewingMediaScope &&
-                        morphSuppressedEpoch != morphEpoch &&
                         route == viewerOrigin && (route != Route.Home || viewerOriginTab == tab)
                 }
             }, { route ->
-                returnProjectionReady && route == returnOrigin && backStack.lastOrNull() == route &&
-                    (route != Route.Home || returnOriginTab == tab)
+                returnProjectionReady && (
+                    route == returnOrigin && backStack.lastOrNull() == route &&
+                        (route != Route.Home || returnOriginTab == tab) ||
+                    viewerPredictivePreview && backStack.lastOrNull() == Route.Viewer &&
+                        route == viewerOrigin && (route != Route.Home || viewerOriginTab == tab)
+                )
             }, { route ->
                 vm.viewerCurrentIndex.takeIf {
-                    it >= 0 && route == returnOrigin && vm.pendingReturnKey != null
+                    it >= 0 && (route == returnOrigin && vm.pendingReturnKey != null ||
+                        viewerPredictivePreview && route == viewerOrigin)
+                }
+            }, { route ->
+                vm.viewerCurrentKey.takeIf {
+                    viewerPredictivePreview && backStack.lastOrNull() == Route.Viewer &&
+                        !reviewingMediaScope && route == viewerOrigin &&
+                        (route != Route.Home || viewerOriginTab == tab)
                 }
             }, entryProvider {
                 entry<Route.Home> {
@@ -1691,7 +1703,7 @@ private fun RayaApp(
                         onOpenEditor = { backStack.add(Route.Editor) },
                         sharedTransitionScope = morphScope.takeIf {
                             viewerOrigin != null && !reviewingMediaScope &&
-                                motion == MotionMode.Penuh && morphSuppressedEpoch != morphEpoch
+                                motion == MotionMode.Penuh
                         },
                         animatedVisibilityScope = LocalNavAnimatedContentScope.current,
                         predictiveBackPreview = viewerPredictivePreview,

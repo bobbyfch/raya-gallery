@@ -152,11 +152,13 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -210,6 +212,7 @@ import com.limaraya.raya.data.pinchZoomOffset
 import com.limaraya.raya.data.viewerSharedElementEnabled
 import com.limaraya.raya.data.videoPosterSharedElementEnabled
 import com.limaraya.raya.data.zoomOffsetForTap
+import com.limaraya.raya.data.fittedMediaSize
 import com.limaraya.raya.feature.tools.CompressPhotoDialog
 import com.limaraya.raya.feature.video.VideoEditorDialog
 import com.limaraya.raya.data.MotionMode
@@ -526,22 +529,9 @@ fun ViewerScreen(
             }
             .then(photoKeys),
     ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    translationY = dismissOffset
-                    val scale = if (motion == MotionMode.Penuh)
-                        (1f - dismissOffset / (dismissDistance * 3.2f).coerceAtLeast(1f)).coerceIn(.82f, 1f)
-                    else 1f
-                    scaleX = scale
-                    scaleY = scale
-                    // Tanpa alpha di sini: shared-element dirender di
-                    // overlay lepas dari alpha induk, jadi foto dulu
-                    // berkedip kembali pekat saat morph mulai. Alpha
-                    // cukup di latar hitam di belakangnya.
-                },
-        ) {
+        // Keep the pager and adjacent pages stationary. Only the current
+        // image receives the user's drag scale/offset in its own draw layer.
+        Box(Modifier.fillMaxSize()) {
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
@@ -557,9 +547,9 @@ fun ViewerScreen(
                 // native player surface. Still photos keep their fit/SDR rules.
                 val commonShared = motion == MotionMode.Penuh && isCurrent && isSettled &&
                     item.id >= 0 && !item.isAnimated && item.rawFormat == null &&
-                    !item.needsExternalDecoder && !videoCinema && !overlayOpen && !predictiveBackPreview
-                val stillShared = !item.isVideo && hdrProbeReady && hdrPhoto == null &&
-                    !motionAvailable && !playMotion && !photoGestureLocked && !photoPinchClosing &&
+                    !item.needsExternalDecoder && !videoCinema && !overlayOpen
+                val stillShared = !item.isVideo && hdrProbeReady &&
+                    !playMotion && !photoGestureLocked && !photoPinchClosing &&
                     !dismissInProgress && !photoChromeMoving && viewerSharedElementEnabled(isSettledPage = true, isVideo = false, zoomed = zoomed)
                 val canShare = commonShared && (stillShared || item.isVideo && videoPosterSharedElementEnabled(isSettled))
                 // HDR/metadata/loading may resolve mid-opening. Attach a new
@@ -588,6 +578,21 @@ fun ViewerScreen(
                         overlayOpen = overlayOpen,
                         stageColor = stageColor,
                         onTap = { chromeVisible = !chromeVisible },
+                        onSwipeDown = {
+                            if (routeActive && !overlayOpen) {
+                                if (videoCinema) {
+                                    cinemaOverride = false
+                                    chromeVisible = true
+                                } else onBack()
+                            }
+                        },
+                        onSwipeUp = {
+                            if (routeActive && !overlayOpen) {
+                                if (videoCinema) cinemaOverride = false
+                                chromeVisible = true
+                                showInfo = true
+                            }
+                        },
                         onShowControls = { chromeVisible = true },
                         onHideControls = { chromeVisible = false },
                         onFullscreen = {
@@ -640,6 +645,12 @@ fun ViewerScreen(
                                 } else false
                             },
                             onDismissCancel = ::settleDismiss,
+                            dismissOffsetPx = { dismissOffset },
+                            dismissScaleFactor = {
+                                if (motion == MotionMode.Penuh)
+                                    (1f - dismissOffset / (dismissDistance * 3.2f).coerceAtLeast(1f)).coerceIn(.82f, 1f)
+                                else 1f
+                            },
                             onSwipeUp = {
                                 if (isCurrent && routeActive && !overlayOpen && !playMotion) showInfo = true
                             },
@@ -1223,6 +1234,8 @@ private fun PhotoPage(
     onGestureLock: (Boolean) -> Unit,
     onPinchDismiss: () -> Boolean,
     onDismissCancel: () -> Unit,
+    dismissOffsetPx: () -> Float,
+    dismissScaleFactor: () -> Float,
     onSwipeUp: () -> Unit,
     onDismissDrag: (Float) -> Unit,
     onDismissRelease: (Float) -> Unit,
@@ -1239,6 +1252,13 @@ private fun PhotoPage(
     val currentIsCurrent by rememberUpdatedState(isCurrent)
     val currentCanInteract by rememberUpdatedState(isCurrent && interactionEnabled)
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    val mediaRevision = item.thumbnailRevisionKey()
+    // Decoder dimensions are authoritative (including EXIF rotation). Metadata
+    // supplies an initial fit rectangle before the full image has decoded.
+    var decodedAspect by remember(item.key, mediaRevision) { mutableStateOf<Float?>(null) }
+    val aspect = hdrPhoto?.let { bitmap -> bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1) }
+        ?: decodedAspect ?: if (item.width > 0 && item.height > 0) item.width.toFloat() / item.height else null
+    val currentAspect by rememberUpdatedState(aspect)
 
     val currentMaxZoom by rememberUpdatedState(maxZoom)
     val currentHapticsEnabled by rememberUpdatedState(hapticsEnabled)
@@ -1263,12 +1283,15 @@ private fun PhotoPage(
     }
 
     fun clampOffset(value: Offset, atScale: Float): Offset {
+        val (fitW, fitH) = fittedMediaSize(containerSize.width.toFloat(), containerSize.height.toFloat(), currentAspect)
         val (x, y) = clampPanOffset(
             x = value.x,
             y = value.y,
             scale = atScale,
             containerWidth = containerSize.width.toFloat(),
             containerHeight = containerSize.height.toFloat(),
+            fittedWidth = fitW,
+            fittedHeight = fitH,
         )
         return Offset(x, y)
     }
@@ -1301,6 +1324,7 @@ private fun PhotoPage(
     Box(
         Modifier
             .fillMaxSize()
+            .clipToBounds()
             .onSizeChanged { containerSize = it }
             .pointerInput(item.key, isCurrent, interactionEnabled) {
                 if (!isCurrent || !interactionEnabled) return@pointerInput
@@ -1321,11 +1345,14 @@ private fun PhotoPage(
                         if (target <= 1f) {
                             snapBackToFit()
                         } else {
+                            val (fitW, fitH) = fittedMediaSize(size.width.toFloat(), size.height.toFloat(), currentAspect)
                             val (x, y) = zoomOffsetForTap(
                                 tapX = tap.x, tapY = tap.y,
                                 containerWidth = size.width.toFloat(),
                                 containerHeight = size.height.toFloat(),
                                 targetScale = target,
+                                fittedWidth = fitW,
+                                fittedHeight = fitH,
                             )
                             animateTransform(target, Offset(x, y))
                         }
@@ -1428,6 +1455,7 @@ private fun PhotoPage(
                                         haptics.performHapticFeedback(com.limaraya.raya.ui.components.hapticType(
                                             currentHapticIntensity, longPress = false))
                                     }
+                                    val (fitW, fitH) = fittedMediaSize(size.width.toFloat(), size.height.toFloat(), currentAspect)
                                     val (x, y) = pinchZoomOffset(
                                         offsetX = offset.value.x, offsetY = offset.value.y,
                                         oldScale = oldScale, newScale = newScale,
@@ -1435,6 +1463,8 @@ private fun PhotoPage(
                                         newCentroidX = centroid.x, newCentroidY = centroid.y,
                                         containerWidth = size.width.toFloat(),
                                         containerHeight = size.height.toFloat(),
+                                        fittedWidth = fitW,
+                                        fittedHeight = fitH,
                                     )
                                     scale.floatValue = newScale
                                     offset.value = Offset(x, y)
@@ -1589,11 +1619,29 @@ private fun PhotoPage(
                 showLoadingPhoto = true
             }
         }
-        val imageModifier = modifier.fillMaxSize().graphicsLayer {
-            scaleX = scale.value
-            scaleY = scale.value
+        // Place the shared bound around only the fitted image, not the full
+        // gesture viewport (including its empty letterbox). The outer layout
+        // continues to receive full-screen gestures without changing pager size.
+        val imageModifier = Modifier.fillMaxSize().layout { measurable, constraints ->
+            if (constraints.hasBoundedWidth && constraints.hasBoundedHeight) {
+                val width = constraints.maxWidth
+                val height = constraints.maxHeight
+                val (fitW, fitH) = fittedMediaSize(width.toFloat(), height.toFloat(), currentAspect)
+                val photo = measurable.measure(Constraints.fixed(
+                    fitW.roundToInt().coerceIn(0, width), fitH.roundToInt().coerceIn(0, height)))
+                layout(width, height) {
+                    photo.placeRelative((width - photo.width) / 2, (height - photo.height) / 2)
+                }
+            } else {
+                val photo = measurable.measure(constraints)
+                layout(photo.width, photo.height) { photo.placeRelative(0, 0) }
+            }
+        }.then(modifier).graphicsLayer {
+            val dragScale = if (isCurrent) dismissScaleFactor() else 1f
+            scaleX = scale.value * dragScale
+            scaleY = scale.value * dragScale
             translationX = offset.value.x
-            translationY = offset.value.y
+            translationY = offset.value.y + if (isCurrent) dismissOffsetPx() else 0f
         }
         if (hdrPhoto != null) {
             Image(hdrPhoto.asImageBitmap(), contentDescription = item.name,
@@ -1604,7 +1652,12 @@ private fun PhotoPage(
                 contentScale = ContentScale.Fit,
                 onLoading = { loadingPhoto = true; loadError = false },
                 onError = { loadingPhoto = false; loadError = true },
-                onSuccess = { loadingPhoto = false; loadError = false },
+                onSuccess = { result ->
+                    loadingPhoto = false
+                    loadError = false
+                    val image = result.result.image
+                    if (image.width > 0 && image.height > 0) decodedAspect = image.width.toFloat() / image.height
+                },
             )
         }
         if (showLoadingPhoto && hdrPhoto == null && !loadError)
@@ -1728,6 +1781,8 @@ private fun VideoPage(
     overlayOpen: Boolean,
     stageColor: Color,
     onTap: () -> Unit,
+    onSwipeDown: () -> Unit,
+    onSwipeUp: () -> Unit,
     onShowControls: () -> Unit,
     onHideControls: () -> Unit,
     onFullscreen: () -> Unit,
@@ -2158,6 +2213,12 @@ private fun VideoPage(
         }
     }.focusable() else Modifier
     val currentVideoTap by rememberUpdatedState(onTap)
+    val currentVideoSwipeDown by rememberUpdatedState(onSwipeDown)
+    val currentVideoSwipeUp by rememberUpdatedState(onSwipeUp)
+    val currentVideoGestureEnabled by rememberUpdatedState(
+        isCurrent && !overlayOpen && !subtitleMenu && !speedMenu && subtitleNotice == null
+    )
+    val videoHaptics = LocalHapticFeedback.current
     var viewportPx by remember { mutableIntStateOf(0) }
     var bottomControlsPx by remember { mutableIntStateOf(0) }
     val captionMarginPx = with(LocalDensity.current) { 8.dp.toPx() }
@@ -2172,9 +2233,9 @@ private fun VideoPage(
             .then(videoKeys)
             .pointerInput(item.key) {
                 detectTapGestures(
-                    onTap = { if (currentIsCurrent) currentVideoTap() },
+                    onTap = { if (currentVideoGestureEnabled) currentVideoTap() },
                     onDoubleTap = { tap ->
-                        if (!currentIsCurrent || player == null || durationMs <= 0L)
+                        if (!currentVideoGestureEnabled || player == null || durationMs <= 0L)
                             return@detectTapGestures
                         val stepMs = currentSettings.seekStepSeconds * 1000L
                         val delta = if (tap.x < size.width / 2) -stepMs else stepMs
@@ -2233,26 +2294,55 @@ private fun VideoPage(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val edge = minOf(size.width * .28f, 140.dp.toPx())
-                    val brightness = down.position.x <= edge
-                    val volume = down.position.x >= size.width - edge
-                    if (!currentIsCurrent || !(brightness && currentSettings.gestureBrightness ||
-                            volume && currentSettings.gestureVolume)) return@awaitEachGesture
+                    val brightness = down.position.x <= edge && currentSettings.gestureBrightness
+                    val volume = down.position.x >= size.width - edge && currentSettings.gestureVolume
+                    val edgeAction = brightness || volume
+                    if (!currentVideoGestureEnabled) return@awaitEachGesture
                     volumeRemainder = 0f
                     var verticalOwned = false
+                    val velocityTracker = VelocityTracker()
+                    velocityTracker.addPosition(down.uptimeMillis, down.position)
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!currentIsCurrent || !change.pressed || change.isConsumed ||
+                        if (!currentVideoGestureEnabled || change.isConsumed ||
                             event.changes.any { it.id != down.id && it.pressed }) break
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+                        if (!change.pressed) {
+                            // Central vertical gesture navigates only on a deliberate
+                            // release. Horizontal paging and edge controls keep their owners.
+                            if (verticalOwned && !edgeAction) {
+                                val deltaY = change.position.y - down.position.y
+                                val direction = if (deltaY < 0f) -1f else 1f
+                                val sensitivity = currentSettings.swipeDownSensitivity.coerceAtLeast(.2f)
+                                val distance = if (direction > 0f) 112.dp.toPx() / sensitivity else 64.dp.toPx()
+                                val velocity = if (direction > 0f) 760.dp.toPx() / sensitivity else 640.dp.toPx()
+                                if (shouldCommitVerticalPhotoAction(
+                                        deltaY * direction, velocityTracker.calculateVelocity().y * direction,
+                                        distance, velocity, 24.dp.toPx(),
+                                    )
+                                ) {
+                                    if (currentSettings.haptics) videoHaptics.performHapticFeedback(
+                                        com.limaraya.raya.ui.components.hapticType(
+                                            currentSettings.hapticIntensity, longPress = true,
+                                        ),
+                                    )
+                                    if (direction > 0f) currentVideoSwipeDown() else currentVideoSwipeUp()
+                                }
+                                change.consume()
+                            }
+                            break
+                        }
                         if (!verticalOwned) {
                             val delta = change.position - down.position
                             if (delta.getDistance() <= viewConfiguration.touchSlop) continue
-                            // A horizontal or diagonal swipe remains the pager's.
                             if (kotlin.math.abs(delta.y) <= kotlin.math.abs(delta.x) * 1.4f) break
                             verticalOwned = true
-                            val over = delta.y - kotlin.math.sign(delta.y) * viewConfiguration.touchSlop
-                            adjust(brightness, over)
-                        } else adjust(brightness, change.positionChange().y)
+                            if (edgeAction) {
+                                val over = delta.y - kotlin.math.sign(delta.y) * viewConfiguration.touchSlop
+                                adjust(brightness, over)
+                            }
+                        } else if (edgeAction) adjust(brightness, change.positionChange().y)
                         change.consume()
                     }
                 }
@@ -2270,7 +2360,8 @@ private fun VideoPage(
             (item.width.toFloat() / item.height).coerceIn(.1f, 10f) else 16f / 9f
         MediaThumb(
             item = item,
-            modifier = modifier.aspectRatio(posterAspect),
+            modifier = Modifier.aspectRatio(posterAspect),
+            imageModifier = modifier,
             contentDescription = item.name,
             cornerRadius = 0,
             showDurationBadge = false,
