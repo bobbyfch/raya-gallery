@@ -1,6 +1,10 @@
 package com.limaraya.raya.feature.settings
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.limaraya.raya.data.canManageMedia
+import com.limaraya.raya.data.openManageMediaSettings
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import com.limaraya.raya.ui.components.uri
 import com.limaraya.raya.ui.components.RayaDocumentKind
@@ -14,6 +18,7 @@ import com.limaraya.raya.data.hasDeviceScreenLock
 import com.limaraya.raya.data.t
 
 import android.graphics.Color as AndroidColor
+import android.os.Build
 import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,6 +75,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -279,6 +285,20 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         if (prefs.shareMode == shareOverride) shareOverride = null
     }
     val scope = rememberCoroutineScope()
+
+    // Status akses kelola media dibaca ulang tiap kembali dari pengaturan
+    // sistem, supaya barisnya langsung menunjukkan aktif/belum.
+    var manageMediaActive by remember { mutableStateOf(canManageMedia(context)) }
+    val settingsLifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(settingsLifecycle, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                manageMediaActive = canManageMedia(context)
+            }
+        }
+        settingsLifecycle.addObserver(observer)
+        onDispose { settingsLifecycle.removeObserver(observer) }
+    }
 
     var query by rememberSaveable { mutableStateOf("") }
     // Pengaturan terpisah: daftar kategori -> submenu per kategori,
@@ -1180,7 +1200,10 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 switchRow(
                     "konfirmasi-hapus", t("Move to Trash without asking", "Pindah ke Sampah tanpa tanya"),
                     "konfirmasi hapus sampah delete dialog skip tanpa tanya",
-                    if (s.deleteBehavior == DeleteBehavior.AndroidTrash) t(
+                    if (s.deleteBehavior == DeleteBehavior.AndroidTrash && manageMediaActive) t(
+                        "Skips Raya’s prompt, and media management access keeps Android from asking too.",
+                        "Melewati konfirmasi Raya, dan izin kelola media membuat Android juga tidak bertanya.",
+                    ) else if (s.deleteBehavior == DeleteBehavior.AndroidTrash) t(
                         "Skips Raya’s prompt only. Android may still ask.",
                         "Hanya melewati konfirmasi Raya. Android mungkin tetap bertanya.",
                     ) else t(
@@ -1190,6 +1213,32 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     s.skipTrashPrompt,
                     enabled = s.deleteBehavior == DeleteBehavior.AndroidTrash,
                 ) { v -> upd { it.withSkipTrashPrompt(v) } },
+                actionRow(
+                    id = "izin-kelola-media",
+                    title = t("Media management access", "Izin kelola media"),
+                    keywords = "izin kelola media manage media dialog android hapus tanpa tanya consent",
+                    desc = when {
+                        Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> t(
+                            "Needs Android 12 or newer.",
+                            "Butuh Android 12 atau lebih baru.",
+                        )
+                        manageMediaActive -> t(
+                            "Active. Android no longer asks each time you delete or move photos.",
+                            "Aktif. Android tidak lagi bertanya tiap kali menghapus atau memindah foto.",
+                        )
+                        else -> t(
+                            "Optional. Turn it on once in system settings so Android stops asking each time you delete or move photos. Raya still confirms inside the app.",
+                            "Opsional. Aktifkan sekali di pengaturan sistem agar Android berhenti bertanya tiap kali menghapus atau memindah foto. Raya tetap meminta konfirmasi di dalam aplikasi.",
+                        )
+                    },
+                    buttonLabel = if (manageMediaActive) {
+                        t("Manage", "Kelola")
+                    } else {
+                        t("Turn on", "Aktifkan")
+                    },
+                    enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                    onClick = { openManageMediaSettings(context) },
+                ),
                 switchRow(
                     "sisa-hari-sampah", t("Days left in trash", "Sisa hari di sampah"),
                     "sisa hari sampah trash hapus permanen hitung mundur",

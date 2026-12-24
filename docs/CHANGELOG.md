@@ -7,6 +7,7 @@
 - ⬆️ Kembali ke atas Momen dari satu pintasan.
 - 📱 Menu, koleksi kosong, dan navigasi lebih rapi di layar kecil dan lebar.
 - 🔒 Cadangan pengaturan lebih aman saat galeri terkunci.
+- 🗑️ Izin kelola media opsional di Pengaturan → Hapus & Sampah: aktifkan sekali agar Android tidak lagi bertanya tiap kali menghapus atau memindah foto.
 - 🔒 Pilihan foto dan folder untuk tempel tone, sensor foto, resep, LUT, pola kolase, dan album perangkat tetap aman bila galeri terkunci di tengah jalan.
 - 🔒 Ekspor, impor, dan hapus file asli Vault tetap aman bila galeri terkunci di tengah jalan; label file asli diperiksa ulang otomatis.
 - 🔒 Konfirmasi Android untuk hapus, pulihkan, pindah, dan ganti nama tetap aman bila galeri terkunci di tengah jalan, dengan ringkasan hasil sebagian yang jelas.

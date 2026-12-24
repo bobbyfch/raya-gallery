@@ -22,6 +22,13 @@
         android:maxSdkVersion="32" />
     <!-- Untuk membaca lokasi EXIF asli agar jejak GPS bisa dideteksi. -->
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
+    <!-- Akses khusus media management (Android 12+): opsional, diberikan
+         pengguna sekali di pengaturan sistem. Sesudah aktif, hapus/pindah
+         sampah/ubah foto tidak lagi memunculkan dialog Android tiap kali.
+         Tanpa akses ini perilaku consent sistem tetap seperti biasa. -->
+    <uses-permission
+        android:name="android.permission.MANAGE_MEDIA"
+        android:minSdkVersion="31" />
     <!-- Buka vault/kunci app dengan sidik jari/wajah perangkat. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Media3 membawa dua izin ini; Raya murni lokal, jadi dicabut. -->
