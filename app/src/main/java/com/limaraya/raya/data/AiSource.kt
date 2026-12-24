@@ -449,7 +449,7 @@ private fun String.hasSoraContext(): Boolean {
 /** GB 45438-2025 Annex E: bounded, complete object containing the actual Label,
  * producer and creation ID. A label 1 is a declaration, 2/3 are only possible/suspected.
  * This does not authenticate the producer ID or decode visual watermarks. */
-private val aigcObject = Regex("""["']aigc["']\s*:\s*\{([^{}]{1,4096})}""", RegexOption.IGNORE_CASE)
+private val aigcObject = Regex("""["']aigc["']\s*:\s*\{([^{}]{1,4096})\}""", RegexOption.IGNORE_CASE)
 private val aigcPair = Regex("""["']([a-z][a-z0-9]*)["']\s*:\s*["']([^"'\\]{0,512})["']""", RegexOption.IGNORE_CASE)
 internal fun aigcDeclaration(text: String): String? {
     val labels = aigcObject.findAll(text).take(8).mapNotNull { match ->

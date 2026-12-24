@@ -40,6 +40,7 @@ jobs:
           python3 scripts/generate-iconoir-icons.py --check --base .
           python3 scripts/check-about-content.py
           python3 scripts/check-fast-browse.py
+          python3 scripts/check-android-regex.py
           python3 scripts/visual-gallery-smoke.py --self-test
           python3 scripts/visual-gallery-editor-audit.py --self-test
           python3 scripts/test-nightly-publish.py
