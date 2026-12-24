@@ -148,7 +148,10 @@ import com.limaraya.raya.data.adaptiveAlbumColumns
 import com.limaraya.raya.data.adaptiveGridColumns
 import com.limaraya.raya.data.galleryContentWidthDp
 import com.limaraya.raya.data.galleryDateGrouping
-import com.limaraya.raya.data.galleryThumbnailAspectRatio
+import com.limaraya.raya.data.MosaicShape
+import com.limaraya.raya.data.planEditorialMosaic
+import com.limaraya.raya.data.planOriginalAspectRows
+import com.limaraya.raya.ui.components.EditorialMosaicLayout
 import com.limaraya.raya.data.galleryTileWidthDp
 import com.limaraya.raya.data.compactGridBadges
 import com.limaraya.raya.data.headerLabel
@@ -687,7 +690,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 segmentedRow(
                     id = "layout-grid",
                     title = t("Grid layout", "Layout grid"),
-                    keywords = "layout grid mosaic mozaik susunan thumbnail",
+                    keywords = "layout grid mosaic mozaik aspect ratio aspek asli susunan thumbnail",
                     desc = null,
                     options = GridLayoutMode.entries.map { it to it.label },
                     selected = s.gridLayout,
@@ -2704,9 +2707,6 @@ private fun SettingsGridPreview(
     val edge = if (album) ALBUM_GRID_EDGE_DP else 2
     val gap = if (album) ALBUM_GRID_GAP_DP else s.thumbSpacingDp
     val maximumWidth = (count * 110 + edge * 2 + gap * (count - 1)).coerceAtMost(620)
-    val previewWidth = minOf(maximumWidth, (contentWidth - 40).coerceAtLeast(1))
-    val galleryTileWidth = galleryTileWidthDp(previewWidth.toFloat(), edge * 2f, gap, count)
-    val compactBadges = compactGridBadges(galleryTileWidth, LocalDensity.current.fontScale)
     val zone = remember { java.time.ZoneId.systemDefault() }
     val exampleTime = remember(zone) { java.time.LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli() }
     RayaTheme(themeMode = themeMode, accentMode = accentMode, settings = s) {
@@ -2716,18 +2716,43 @@ private fun SettingsGridPreview(
             if (!album && grouping != TimelineGrouping.None) {
                 GridDateHeading(grouping.headerLabel(exampleTime, zone))
             }
-            Row(
+            if (!album && s.gridLayout != GridLayoutMode.Grid) {
+                val blocks = if (s.gridLayout == GridLayoutMode.OriginalAspect)
+                    planOriginalAspectRows(0, count * 2, count, { index -> listOf(1.45f, 0.75f, 1f)[index % 3] })
+                else planEditorialMosaic(0, (count + 1) * 2 - 3, count, { MosaicShape.Standard })
+                val block = blocks.first()
+                EditorialMosaicLayout(
+                    block, gap,
+                    Modifier.widthIn(max = maximumWidth.dp).fillMaxWidth().padding(horizontal = edge.dp),
+                ) { tile ->
+                    val sample = tile.offset % 3
+                    BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(s.thumbCornerDp.dp))
+                        .background(tiles[sample])) {
+                        val compact = compactGridBadges(maxWidth.value, LocalDensity.current.fontScale)
+                        val format = if (s.badgeFormat) when (sample) { 0 -> "MP4"; 1 -> "JPG"; else -> "GIF" } else null
+                        GridIdentityBadges(s, ai = sample == 1, gps = sample == 1, favorite = sample == 1, compact = compact)
+                        ThumbnailFileBadges(
+                            duration = if (s.badgeDuration && sample == 0) "0:42" else null,
+                            gif = s.badgeDuration && sample == 2,
+                            format = format,
+                            compact = compact,
+                            quality = "4K".takeIf { s.badgeVideoQuality && sample == 0 },
+                        )
+                    }
+                }
+            } else Row(
                 Modifier.widthIn(max = maximumWidth.dp).fillMaxWidth().padding(horizontal = edge.dp),
                 horizontalArrangement = Arrangement.spacedBy(gap.dp),
             ) {
                 repeat(count) { index ->
                     Column(Modifier.weight(1f)) {
-                        val ratio = if (album) 1f else galleryThumbnailAspectRatio(index.toLong(), s.gridLayout)
+                        val ratio = 1f
                         val corner = if (album) ALBUM_COVER_CORNER_DP else s.thumbCornerDp
-                        Box(
+                        BoxWithConstraints(
                             Modifier.fillMaxWidth().aspectRatio(ratio)
                                 .clip(RoundedCornerShape(corner.dp)).background(tiles[index % tiles.size]),
                         ) {
+                            val compactBadges = compactGridBadges(maxWidth.value, LocalDensity.current.fontScale)
                             if (album) {
                                 RayaIcon(R.drawable.ic_raya_folder_light, null,
                                     Modifier.align(Alignment.Center).size(24.dp), tint = colors.onPrimaryContainer)

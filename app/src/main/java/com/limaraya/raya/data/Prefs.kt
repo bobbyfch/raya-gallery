@@ -123,9 +123,13 @@ enum class DoubleTapAction {
 }
 
 enum class GridLayoutMode {
-    Grid, Mosaic;
+    Grid, Mosaic, OriginalAspect;
 
-    val label: String get() = name
+    val label: String get() = when (this) {
+        Grid -> "Grid"
+        Mosaic -> t("Mosaic", "Mozaik")
+        OriginalAspect -> t("Original aspect", "Aspek asli")
+    }
 }
 
 enum class DateHeaderStyle {
@@ -180,13 +184,6 @@ fun accentSeedArgb(mode: AccentMode, customArgb: Long): Long? = when (mode) {
     AccentMode.Kustom -> customArgb or 0xFF000000L
 }
 
-/** Rasio aspek sel mosaic (sama dengan pola MediaGrid: id % 5). */
-fun mosaicAspectRatio(index: Int): Float = when (((index % 5) + 5) % 5) {
-    0 -> 0.75f
-    1 -> 1.25f
-    else -> 1f
-}
-
 /**
  * Semua pengaturan kustomisasi Raya v0.3. Disimpan sebagai satu string
  * key=value di DataStore supaya menambah field tidak butuh migrasi skema,
@@ -200,6 +197,8 @@ data class RayaSettings(
     val dateHeader: DateHeaderStyle = DateHeaderStyle.Lengkap,
     val stackBursts: Boolean = false,
     val stackSimilarPhotos: Boolean = false,
+    val hideMomentScreenshots: Boolean = false,
+    val hideMomentDownloads: Boolean = false,
     val gridLayout: GridLayoutMode = GridLayoutMode.Grid,
     val badgeDuration: Boolean = true,
     val badgeVideoQuality: Boolean = true,
@@ -286,6 +285,8 @@ data class RayaSettings(
         "dateHeader" to dateHeader.name,
         "stackBursts" to stackBursts.toString(),
         "stackSimilarPhotos" to stackSimilarPhotos.toString(),
+        "hideMomentScreenshots" to hideMomentScreenshots.toString(),
+        "hideMomentDownloads" to hideMomentDownloads.toString(),
         "gridLayout" to gridLayout.name,
         "badgeDuration" to badgeDuration.toString(),
         "badgeVideoQuality" to badgeVideoQuality.toString(),
@@ -400,6 +401,8 @@ data class RayaSettings(
                 dateHeader = e("dateHeader", d.dateHeader, DateHeaderStyle.entries.toTypedArray()),
                 stackBursts = b("stackBursts", d.stackBursts),
                 stackSimilarPhotos = b("stackSimilarPhotos", d.stackSimilarPhotos),
+                hideMomentScreenshots = b("hideMomentScreenshots", d.hideMomentScreenshots),
+                hideMomentDownloads = b("hideMomentDownloads", d.hideMomentDownloads),
                 gridLayout = e("gridLayout", d.gridLayout, GridLayoutMode.entries.toTypedArray()),
                 badgeDuration = b("badgeDuration", d.badgeDuration),
                 badgeVideoQuality = b("badgeVideoQuality", d.badgeVideoQuality),
@@ -670,6 +673,7 @@ enum class SettingsSection(val keys: Set<String>) {
     Organisasi(
                 setOf(
             "showSmartAlbums", "showMemoryShortcut", "stackBursts", "stackSimilarPhotos",
+            "hideMomentScreenshots", "hideMomentDownloads",
             "groupByMonthPinchOut", "saveSearchHistory", "fuzzySearch",
         ),
     ),

@@ -2,7 +2,13 @@ package com.limaraya.raya.ui.components
 
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.galleryDateGrouping
-import com.limaraya.raya.data.galleryThumbnailAspectRatio
+import com.limaraya.raya.data.GridLayoutMode
+import com.limaraya.raya.data.EditorialBlock
+import com.limaraya.raya.data.MosaicTile
+import com.limaraya.raya.data.mosaicShape
+import com.limaraya.raya.data.mosaicGeometry
+import com.limaraya.raya.data.planEditorialMosaic
+import com.limaraya.raya.data.planOriginalAspectRows
 import com.limaraya.raya.data.galleryTileWidthDp
 import com.limaraya.raya.data.compactGridBadges
 import com.limaraya.raya.data.headerLabel
@@ -33,6 +39,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -65,6 +72,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
@@ -87,6 +95,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil3.SingletonImageLoader
 import coil3.request.SuccessResult
@@ -134,7 +143,27 @@ private interface IndexedGridRows {
 private sealed interface GridEntry {
     data class Header(val label: String, val beforeKey: String) : GridEntry
     data class Cell(val item: MediaItem, val flatIndex: Int) : GridEntry
+    class Mosaic(val block: EditorialBlock, val source: List<MediaItem>) : GridEntry {
+        fun cell(tile: MosaicTile) = Cell(source[block.start + tile.offset], block.start + tile.offset)
+    }
 }
+
+private fun GridEntry.firstCell(): GridEntry.Cell? = when (this) {
+    is GridEntry.Cell -> this
+    is GridEntry.Mosaic -> cell(block.tiles.first())
+    is GridEntry.Header -> null
+}
+
+private fun GridEntry.entryKey(): String = when (this) {
+    is GridEntry.Header -> "header-${beforeKey}"
+    is GridEntry.Cell -> item.key
+    is GridEntry.Mosaic -> "mosaic-${source[block.start].key}"
+}
+
+private data class ReflowAnchor(
+    val libraryEpoch: Any, val layout: Triple<GridLayoutMode, Int, TimelineGrouping>, val key: String, val flatIndex: Int,
+)
+private class ReflowAnchorHolder { var last: ReflowAnchor? = null }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
@@ -183,9 +212,30 @@ fun MediaGrid(
         columns, settings.groupByMonthPinchOut)
     val locale = I18n.locale
     val zone = java.time.ZoneId.systemDefault()
-    val mediaEpoch = remember(items, group, locale, zone, interactionScope) { Any() }
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    var measuredWidthPx by remember { mutableIntStateOf(0) }
+    val containerWidthDp = if (measuredWidthPx > 0) measuredWidthPx / density.density
+        else configuration.screenWidthDp.toFloat()
+    val displayColumns = adaptiveGridColumns(columns, containerWidthDp.toInt())
+    val horizontalPadDp = contentPadding.calculateStartPadding(layoutDirection).value +
+        contentPadding.calculateEndPadding(layoutDirection).value
+    val tileWidthDp = galleryTileWidthDp(containerWidthDp, horizontalPadDp, settings.thumbSpacingDp, displayColumns)
+    val compactThumbnailBadges = compactGridBadges(tileWidthDp, density.fontScale)
+    val cellSizePx = remember(
+        displayColumns, settings.thumbSpacingDp, containerWidthDp,
+        density.density, horizontalPadDp,
+    ) {
+        (ceil(tileWidthDp * density.density / 64f) * 64).toInt().coerceIn(128, 1024)
+    }
+    val editorial = settings.gridLayout != GridLayoutMode.Grid
+    val layoutKey = Triple(settings.gridLayout, if (editorial) displayColumns else 0, group)
+    val libraryEpoch = remember(items, interactionScope) { Any() }
+    val sourceEpoch = remember(libraryEpoch, group, locale, zone) { Any() }
+    val mediaEpoch = remember(sourceEpoch, layoutKey) { Any() }
     val flatPresentation = remember(items, mediaEpoch, group) {
-        if (group == TimelineGrouping.None) SourcePresentationSnapshot<List<MediaItem>, List<GridEntry>>(items, mediaEpoch,
+        if (group == TimelineGrouping.None && !editorial) SourcePresentationSnapshot<List<MediaItem>, List<GridEntry>>(items, mediaEpoch,
             object : AbstractList<GridEntry>(), IndexedGridRows {
                 override fun rowForFlat(index: Int): Int = index
                 override val size: Int get() = items.size
@@ -193,7 +243,7 @@ fun MediaGrid(
             }) else null
     }
     val groupedPresentation by produceState<SourcePresentationSnapshot<List<MediaItem>, List<GridEntry>>?>(null, mediaEpoch) {
-        if (group == TimelineGrouping.None) {
+        if (group == TimelineGrouping.None && !editorial) {
             value = null
             return@produceState
         }
@@ -202,21 +252,52 @@ fun MediaGrid(
             var lastBucket: Long? = null
             items.forEachIndexed { index, item ->
                 if (index % 256 == 0) coroutineContext.ensureActive()
-                val bucket = group.bucket(item.sortTimeMs, zone)
+                val bucket = if (group == TimelineGrouping.None) 0L else group.bucket(item.sortTimeMs, zone)
                 if (bucket != lastBucket) {
                     lastBucket = bucket
                     starts += index
                 }
             }
-            val index = GroupedGridIndex(items.size, starts.toIntArray())
-            object : AbstractList<GridEntry>(), IndexedGridRows {
-                override fun rowForFlat(flat: Int): Int = index.rowOfFlatIndex(flat)
-                override val size: Int get() = index.size
-                override fun get(row: Int): GridEntry {
-                    val flat = index.flatIndexAt(row)
-                    if (flat >= 0) return GridEntry.Cell(items[flat], flat)
-                    val item = items[-flat - 1]
-                    return GridEntry.Header(group.headerLabel(item.sortTimeMs, zone), item.key)
+            if (editorial) {
+                val plans = ArrayList<GridEntry>()
+                val flatRows = IntArray(items.size)
+                val workerContext = coroutineContext
+                for ((index, start) in starts.withIndex()) {
+                    workerContext.ensureActive()
+                    val end = starts.getOrNull(index + 1) ?: items.size
+                    if (group != TimelineGrouping.None)
+                        plans += GridEntry.Header(group.headerLabel(items[start].sortTimeMs, zone), items[start].key)
+                    val blocks = if (settings.gridLayout == GridLayoutMode.OriginalAspect)
+                        planOriginalAspectRows(start, end, displayColumns, { flat ->
+                            val item = items[flat]
+                            if (item.width > 0 && item.height > 0) item.width.toFloat() / item.height else 1f
+                        }, { workerContext.ensureActive() })
+                    else planEditorialMosaic(start, end, displayColumns, { flat ->
+                        val item = items[flat]
+                        mosaicShape(item.width, item.height, item.isScreenshot, item.needsExternalDecoder)
+                    }, { workerContext.ensureActive() })
+                    for (block in blocks) {
+                        val row = plans.size
+                        plans += GridEntry.Mosaic(block, items)
+                        for (flat in block.start until block.start + block.count) flatRows[flat] = row
+                    }
+                }
+                object : AbstractList<GridEntry>(), IndexedGridRows {
+                    override fun rowForFlat(index: Int): Int = flatRows[index]
+                    override val size: Int get() = plans.size
+                    override fun get(index: Int): GridEntry = plans[index]
+                }
+            } else {
+                val index = GroupedGridIndex(items.size, starts.toIntArray())
+                object : AbstractList<GridEntry>(), IndexedGridRows {
+                    override fun rowForFlat(flat: Int): Int = index.rowOfFlatIndex(flat)
+                    override val size: Int get() = index.size
+                    override fun get(row: Int): GridEntry {
+                        val flat = index.flatIndexAt(row)
+                        if (flat >= 0) return GridEntry.Cell(items[flat], flat)
+                        val item = items[-flat - 1]
+                        return GridEntry.Header(group.headerLabel(item.sortTimeMs, zone), item.key)
+                    }
                 }
             }
         }
@@ -233,6 +314,25 @@ fun MediaGrid(
     val currentReadyGeneration by rememberUpdatedState(readyGeneration)
     val scrubRequests = remember(readyGeneration) { Channel<Int>(Channel.CONFLATED) }
     val gridState = rememberLazyGridState()
+    val anchorHolder = remember { ReflowAnchorHolder() }
+    // Mode/density changes repack only the presentation. Keep the same
+    // first visible media anchored; the underlying chronological list is untouched.
+    LaunchedEffect(gridState, readyGeneration, layoutKey) {
+        if (readyGeneration == null) return@LaunchedEffect
+        val previous = anchorHolder.last
+        if (returnKey == null && previous != null && previous.libraryEpoch === libraryEpoch &&
+            previous.layout != layoutKey && items.getOrNull(previous.flatIndex)?.key == previous.key) {
+            (entries as? IndexedGridRows)?.rowForFlat(previous.flatIndex)?.let { row ->
+                gridState.requestScrollToItem(row)
+            }
+        }
+        snapshotFlow { gridState.firstVisibleItemIndex }.distinctUntilChanged().collectLatest { row ->
+            if (!readyGeneration.matchesPresentation(currentReadyGeneration)) return@collectLatest
+            val cell = entries.getOrNull(row)?.firstCell()
+                ?: entries.getOrNull(row + 1)?.firstCell()
+            cell?.let { anchorHolder.last = ReflowAnchor(libraryEpoch, layoutKey, it.item.key, it.flatIndex) }
+        }
+    }
     val currentOnLeadingDepthChanged by rememberUpdatedState(onLeadingDepthChanged)
     if (onLeadingDepthChanged != null) LaunchedEffect(gridState) {
         snapshotFlow { leadingGridDepthPx(gridState.layoutInfo) }
@@ -268,7 +368,7 @@ fun MediaGrid(
         if (!readyGeneration.matchesPresentation(currentReadyGeneration)) return@LaunchedEffect
         if (entryIndex >= 0) {
             val visible = gridState.layoutInfo.visibleItemsInfo
-                .any { it.index == entryIndex && it.key == key }
+                .any { it.index == entryIndex && it.key == entries.getOrNull(entryIndex)?.entryKey() }
             if (!visible) {
                 val viewportH = gridState.layoutInfo.viewportSize.height
                 gridState.scrollToItem(entryIndex, -(viewportH / 3))
@@ -283,28 +383,17 @@ fun MediaGrid(
 
     // Ukuran decode thumbnail = lebar sel grid (dibucket ke kelipatan 64px
     // agar pinch ganti kolom tidak mengacak kunci cache berlebihan).
-    val configuration = LocalConfiguration.current
-    val density = LocalDensity.current
-    val layoutDirection = LocalLayoutDirection.current
-    var measuredWidthPx by remember { mutableIntStateOf(0) }
-    val containerWidthDp = if (measuredWidthPx > 0) measuredWidthPx / density.density
-        else configuration.screenWidthDp.toFloat()
-    val displayColumns = adaptiveGridColumns(columns, containerWidthDp.toInt())
-    val horizontalPadDp = contentPadding.calculateStartPadding(layoutDirection).value +
-        contentPadding.calculateEndPadding(layoutDirection).value
-    val tileWidthDp = galleryTileWidthDp(containerWidthDp, horizontalPadDp, settings.thumbSpacingDp, displayColumns)
-    val compactThumbnailBadges = compactGridBadges(tileWidthDp, density.fontScale)
-    val cellSizePx = remember(
-        displayColumns, settings.thumbSpacingDp, containerWidthDp,
-        density.density, horizontalPadDp,
-    ) {
-        (ceil(tileWidthDp * density.density / 64f) * 64).toInt().coerceIn(128, 1024)
-    }
 
     val powerSave = rememberGalleryPowerSave()
     val activeRoute = LocalRouteActive.current
     val previewPolicy = remember(settings.galleryPerformance, powerSave, cellSizePx) {
         GalleryPreviewPolicy.resolve(settings.galleryPerformance, powerSave, cellSizePx)
+    }
+    val mosaicWidthPx = ((containerWidthDp - horizontalPadDp).coerceAtLeast(1f) * density.density).roundToInt()
+    val mosaicGapPx = (settings.thumbSpacingDp * density.density).roundToInt()
+    fun blockTilePolicy(widthPx: Int, heightPx: Int): GalleryPreviewPolicy {
+        val px = (ceil(maxOf(widthPx, heightPx) / 64f) * 64).toInt().coerceIn(128, 1024)
+        return GalleryPreviewPolicy.resolve(settings.galleryPerformance, powerSave, px)
     }
     val settled = rememberGallerySettled(gridState)
     // Only the selected still photo is registered with the transition engine.
@@ -339,9 +428,9 @@ fun MediaGrid(
             }
         }
     }
-    LaunchedEffect(gridState, entries, readyGeneration, displayColumns, previewPolicy, activeRoute) {
+    LaunchedEffect(gridState, entries, readyGeneration, displayColumns, previewPolicy, activeRoute, mosaicWidthPx, mosaicGapPx) {
         if (readyGeneration == null || !previewPolicy.prefetch || !activeRoute) return@LaunchedEffect
-        val prefetched = LinkedHashSet<Int>()
+        val prefetched = LinkedHashSet<String>()
         var previousFirst = -1
         var reversed = false
         snapshotFlow {
@@ -359,19 +448,26 @@ fun MediaGrid(
             val window = if (reversed) maxOf(0, first - limit) until first
                 else (last + 1) until minOf(entries.size, last + 1 + limit)
             val loader = SingletonImageLoader.get(context)
-            val queue = window.mapNotNull { i ->
-                val cell = entries.getOrNull(i) as? GridEntry.Cell
-                if (cell == null || cell.item.isVideo || cell.item.isAnimated || cell.item.needsExternalDecoder || cell.item.rawFormat != null ||
-                    i in prefetched
-                ) null else i to cell.item
-            }
-            for ((i, item) in queue) {
+            val queue = window.asSequence().flatMap { index ->
+                when (val entry = entries.getOrNull(index)) {
+                    is GridEntry.Cell -> sequenceOf(entry.item to previewPolicy)
+                    is GridEntry.Mosaic -> {
+                        val geometry = mosaicGeometry(entry.block, mosaicWidthPx, mosaicGapPx)
+                        entry.block.tiles.asSequence().map { tile ->
+                            val rect = geometry.rects[tile.offset]
+                            entry.cell(tile).item to blockTilePolicy(rect.width, rect.height)
+                        }
+                    }
+                    else -> emptySequence()
+                }
+            }.filter { (item, _) -> !item.isVideo && !item.isAnimated && !item.needsExternalDecoder &&
+                item.rawFormat == null && item.key !in prefetched }.take(limit).toList()
+            for ((item, policy) in queue) {
                 if (!readyGeneration.matchesPresentation(currentReadyGeneration) || gridState.isScrollInProgress) break
-                // Identical request: no duplicate decode caused by a different prefetch backend.
-                val request = buildMediaThumbRequest(context, item, previewPolicy.settledSize, false)
+                val request = buildMediaThumbRequest(context, item, policy.settledSize, false)
                 if (loader.execute(request) is SuccessResult) {
                     if (prefetched.size >= 128) prefetched.remove(prefetched.first())
-                    prefetched += i
+                    prefetched += item.key
                 }
             }
         }
@@ -393,7 +489,19 @@ fun MediaGrid(
             )
         }?.let { info ->
             // The layout can still report the previous frame's indices after rows update.
-            (entries.getOrNull(info.index) as? GridEntry.Cell)?.takeIf { it.item.key == info.key }
+            val entry = entries.getOrNull(info.index)?.takeIf { it.entryKey() == info.key }
+            when (entry) {
+                is GridEntry.Cell -> entry
+                is GridEntry.Mosaic -> {
+                    val localX = offset.x - leftContentPaddingPx - info.offset.x
+                    val localY = offset.y + layout.viewportStartOffset - info.offset.y
+                    val geometry = mosaicGeometry(entry.block, info.size.width,
+                        (settings.thumbSpacingDp * density.density).roundToInt(), layoutDirection == LayoutDirection.Rtl)
+                    val tile = geometry.rects.indexOfFirst { it.contains(localX, localY) }
+                    entry.block.tiles.getOrNull(tile)?.let(entry::cell)
+                }
+                else -> null
+            }
         }
     }
     var edgeDrag by remember { mutableStateOf<GridEdgeDrag?>(null) }
@@ -401,14 +509,14 @@ fun MediaGrid(
     val currentDragSelect by rememberUpdatedState(onDragSelect)
     LaunchedEffect(gridState, readyGeneration, edgeDrag?.contact, edgeDrag?.anchor,
         edgeDrag?.velocityPxPerSecond?.let { it > 0f }) {
-        if (readyGeneration == null || edgeDrag?.epoch !== readyGeneration) return@LaunchedEffect
+        if (readyGeneration == null || edgeDrag?.epoch !== sourceEpoch) return@LaunchedEffect
         var previousFrame = withFrameNanos { it }
         while (true) {
             val frame = withFrameNanos { it }
             val elapsed = ((frame - previousFrame) / 1_000_000_000f).coerceIn(0f, .05f)
             previousFrame = frame
             val drag = edgeDrag ?: break
-            if (!drag.epoch.matchesPresentation(currentReadyGeneration) ||
+            if (!readyGeneration.matchesPresentation(currentReadyGeneration) || drag.epoch !== sourceEpoch ||
                 hold.contact !== drag.contact || hold.anchor != drag.anchor) break
             // Integrate elapsed time rather than pixels per frame (120Hz would
             // otherwise select twice as fast as 60Hz). Back off at content bounds.
@@ -420,7 +528,7 @@ fun MediaGrid(
             // scrollBy suspends; a lift/cancel during it must not select one
             // more photo, nor should the next contact inherit this range.
             val liveDrag = edgeDrag ?: break
-            if (!liveDrag.epoch.matchesPresentation(currentReadyGeneration) ||
+            if (!readyGeneration.matchesPresentation(currentReadyGeneration) || liveDrag.epoch !== sourceEpoch ||
                 hold.anchor != drag.anchor || liveDrag.anchor != drag.anchor ||
                 hold.contact !== drag.contact || liveDrag.contact !== drag.contact) break
             val target = currentHitCell(liveDrag.position)?.flatIndex ?: continue
@@ -455,7 +563,7 @@ fun MediaGrid(
             )
         },
         hold = hold,
-        gestureEpoch = readyGeneration,
+        gestureEpoch = sourceEpoch,
         onDragEdge = { edgeDrag = it },
     )
 
@@ -493,6 +601,35 @@ fun MediaGrid(
             if (readyGeneration.matchesPresentation(currentReadyGeneration)) currentOnTopReached()
         } finally { topRequested = false }
     }
+    val renderCell: @Composable (GridEntry.Cell, GalleryPreviewPolicy, Boolean, Boolean, Boolean) -> Unit =
+        { entry, policy, compact, fixedTile, originalAspect ->
+            GridCell(
+                modifier = Modifier,
+                item = entry.item,
+                flatIndex = entry.flatIndex,
+                stackCount = stackCounts[entry.item.key] ?: 1,
+                isSelected = entry.item.key in selected,
+                isFavorite = entry.item.key in favorites,
+                compactThumbnailBadges = compact,
+                selectionMode = selectionMode,
+                interactionEnabled = readyGeneration != null && entry.item.key !in collectionAdded,
+                alreadyInCollection = entry.item.key in collectionAdded,
+                fromLinkedAlbum = entry.item.key in collectionLinked,
+                settings = settings,
+                previewPolicy = policy,
+                settled = settled,
+                morphScope = morphScope.takeIf { entry.item.key == morphKey && !selectionMode &&
+                    entry.item.id >= 0 && !entry.item.isVideo && !entry.item.isAnimated &&
+                    entry.item.rawFormat == null && !entry.item.needsExternalDecoder },
+                allowBackgroundWork = activeRoute && !powerSave && settings.galleryPerformance != GalleryPerformanceMode.BatterySaver,
+                gridState = gridState,
+                onOpen = stableOnOpen,
+                onToggleSelect = stableOnToggleSelect,
+                onStartSelection = stableOnHold,
+                fixedTile = fixedTile,
+                originalAspect = originalAspect,
+            )
+        }
     Box(modifier.fillMaxSize()) {
         if (entries.isEmpty()) {
             // Keep the state remembered so the new presentation can resume at
@@ -511,51 +648,36 @@ fun MediaGrid(
         ) {
             items(
                 entries,
-                key = { entry ->
-                    when (entry) {
-                        is GridEntry.Header -> "header-${entry.beforeKey}"
-                        is GridEntry.Cell -> entry.item.key
-                    }
-                },
+                key = { entry -> entry.entryKey() },
                 span = { entry ->
-                    if (entry is GridEntry.Header) GridItemSpan(maxLineSpan)
-                    else GridItemSpan(1)
+                    if (entry is GridEntry.Cell) GridItemSpan(1) else GridItemSpan(maxLineSpan)
                 },
                 contentType = { entry ->
-                    if (entry is GridEntry.Header) "header" else "cell"
+                    when (entry) {
+                        is GridEntry.Header -> "header"
+                        is GridEntry.Cell -> "cell"
+                        is GridEntry.Mosaic -> "editorial-block"
+                    }
                 },
             ) { entry ->
                 when (entry) {
                     is GridEntry.Header -> GridDateHeading(entry.label)
-                    is GridEntry.Cell -> GridCell(
-                        modifier = Modifier,
-                        item = entry.item,
-                        flatIndex = entry.flatIndex,
-                        stackCount = stackCounts[entry.item.key] ?: 1,
-                        isSelected = entry.item.key in selected,
-                        isFavorite = entry.item.key in favorites,
-                        compactThumbnailBadges = compactThumbnailBadges,
-                        selectionMode = selectionMode,
-                        interactionEnabled = readyGeneration != null && entry.item.key !in collectionAdded,
-                        alreadyInCollection = entry.item.key in collectionAdded,
-                        fromLinkedAlbum = entry.item.key in collectionLinked,
-                        settings = settings,
-                        previewPolicy = previewPolicy,
-                        settled = settled,
-                        morphScope = morphScope.takeIf { entry.item.key == morphKey && !selectionMode &&
-                            entry.item.id >= 0 && !entry.item.isVideo && !entry.item.isAnimated &&
-                            entry.item.rawFormat == null && !entry.item.needsExternalDecoder },
-                        allowBackgroundWork = activeRoute && !powerSave && settings.galleryPerformance != GalleryPerformanceMode.BatterySaver,
-                        gridState = gridState,
-                        onOpen = stableOnOpen,
-                        onToggleSelect = stableOnToggleSelect,
-                        onStartSelection = stableOnHold,
-                    )
+                    is GridEntry.Cell -> renderCell(entry, previewPolicy, compactThumbnailBadges, false, false)
+                    is GridEntry.Mosaic -> {
+                        val geometry = remember(entry.block, mosaicWidthPx, mosaicGapPx) {
+                            mosaicGeometry(entry.block, mosaicWidthPx, mosaicGapPx)
+                        }
+                        EditorialMosaicLayout(entry.block, settings.thumbSpacingDp, Modifier.fillMaxWidth()) { tile ->
+                            val rect = geometry.rects[tile.offset]
+                            renderCell(entry.cell(tile), blockTilePolicy(rect.width, rect.height),
+                                compactGridBadges(rect.width / density.density, density.fontScale), true, entry.block.aspectRatios != null)
+                        }
+                    }
                 }
             }
         }
 
-        if (!selectionMode && readyGeneration != null && entries.size > 60) {
+        if (!selectionMode && readyGeneration != null && items.size > 60) {
             FastScrollHandle(
                 gridState = gridState,
                 entries = entries,
@@ -627,11 +749,13 @@ private fun GridCell(
     onOpen: (MediaItem) -> Unit,
     onToggleSelect: (MediaItem) -> Unit,
     onStartSelection: (MediaItem, Int, Boolean) -> Unit,
+    fixedTile: Boolean = false,
+    originalAspect: Boolean = false,
 ) {
     val haptics = LocalHapticFeedback.current
     Box(
         modifier
-            .aspectRatio(galleryThumbnailAspectRatio(item.id, settings.gridLayout))
+            .then(if (fixedTile) Modifier.fillMaxSize() else Modifier.aspectRatio(1f))
             .semantics {
                 role = Role.Button
                 if (interactionEnabled) onLongClick(label = t("Mark photo", "Tandai foto")) {
@@ -724,6 +848,7 @@ private fun GridCell(
             animateGif = playAnimated,
             compactDuration = compactThumbnailBadges,
             thumbnailStackCount = stackCount,
+            contentScale = if (originalAspect) ContentScale.Fit else ContentScale.Crop,
         )
         if (!selectionMode) {
             val flags = if (settings.badgeGps || settings.badgeAi) {
@@ -1025,8 +1150,8 @@ private fun FastScrollHandle(
     val trackPx = (containerHeightPx - thumbHeightPx).coerceAtLeast(0f)
     val label = if (!dragging) "" else remember(fraction, entries) {
         val index = scrubTargetIndex(fraction, entries.size)
-        val cell = (entries.getOrNull(index) as? GridEntry.Cell)
-            ?: (entries.getOrNull(index + 1) as? GridEntry.Cell)
+        val cell = entries.getOrNull(index)?.firstCell()
+            ?: entries.getOrNull(index + 1)?.firstCell()
         cell?.item?.let { monthLabel(it.sortTimeMs) }.orEmpty()
     }
     var lastLabel by remember { mutableStateOf("") }

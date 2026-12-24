@@ -71,9 +71,6 @@ internal fun adaptiveAlbumColumns(
     return maxOf(preferred, minimum, needed).coerceIn(1, maximum)
 }
 
-internal fun galleryThumbnailAspectRatio(stableId: Long, layout: GridLayoutMode): Float =
-    if (layout == GridLayoutMode.Mosaic) mosaicAspectRatio((stableId % 5).toInt()) else 1f
-
 internal fun galleryDateGrouping(
     sortedByDate: Boolean,
     explicit: TimelineGrouping?,

@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.selected
 import com.limaraya.raya.data.OrganizeStore
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.limaraya.raya.ui.components.CenteredGalleryBar
@@ -83,6 +84,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -221,6 +223,9 @@ fun CollectionsScreen(
     var categoryMenu by remember { mutableStateOf(false) }
     var collectionOptionsMenu by remember { mutableStateOf(false) }
     var createMenu by remember { mutableStateOf(false) }
+    val layoutStore = remember(context) { YouPersonalizationStore(context) }
+    var youLayout by remember(layoutStore) { mutableStateOf(layoutStore.read()) }
+    var customizeYou by rememberSaveable { mutableStateOf(false) }
     var rootSelected by remember { mutableStateOf(setOf<String>()) }
     var rootDelete by remember { mutableStateOf(false) }
     var rootMerge by remember { mutableStateOf(false) }
@@ -247,7 +252,7 @@ fun CollectionsScreen(
     val activeCategory = categoryFilter?.takeIf { it in collectionKinds && collectionKinds.size > 1 }
     val rootVisible = openId == null && picker == null && openSmartId == null &&
         smartDraft == null && deleteSmartId == null && openedUtility == null &&
-        !categoryMenu && !collectionOptionsMenu && !createMenu && !rootDelete && !rootMerge && !rootSelectionMode && !naming && !deleting && !removing && !discardDraft && !busy &&
+        !categoryMenu && !collectionOptionsMenu && !createMenu && !customizeYou && !rootDelete && !rootMerge && !rootSelectionMode && !naming && !deleting && !removing && !discardDraft && !busy &&
         shareItems == null && packageItems == null && curationItems == null && tagItems == null && fileEditItems == null
     val rootVisibilityCallback by rememberUpdatedState(onRootVisibilityChanged)
     DisposableEffect(rootVisible) {
@@ -371,17 +376,19 @@ fun CollectionsScreen(
                     BoxWithConstraints(
                         Modifier.widthIn(max = 780.dp).fillMaxSize(),
                     ) {
-                        val columns = youGridColumns(
+                        val columns = personalizedYouColumns(
                             contentWidthDp = maxWidth.value - 2 * Bloom.gutter.value,
                             fontScale = LocalDensity.current.fontScale * prefs.settings.fontScale,
+                            density = youLayout.density,
                         )
                         val gridState = rememberLazyGridState()
                         val paddingPx = with(LocalDensity.current) { Bloom.gutter.roundToPx() }
-                        val rootKeys = remember(cards, activeCategory, smartAlbums, prefs.settings.showSmartAlbums) {
-                            cards.orEmpty().filter { activeCategory == null || it.collection.kind == activeCategory }
-                                .sortedByDescending { it.collection.pinned }.map { "manual:${it.collection.id}" } +
-                                if (prefs.settings.showSmartAlbums) smartAlbums.sortedByDescending { it.pinned }.map { "smart:${it.id}" }
+                        val rootKeys = remember(cards, activeCategory, smartAlbums, prefs.settings.showSmartAlbums, youLayout.automaticFirst) {
+                            val manual = cards.orEmpty().filter { activeCategory == null || it.collection.kind == activeCategory }
+                                .sortedByDescending { it.collection.pinned }.map { "manual:${it.collection.id}" }
+                            val automatic = if (prefs.settings.showSmartAlbums) smartAlbums.sortedByDescending { it.pinned }.map { "smart:${it.id}" }
                                 else emptyList()
+                            if (youLayout.automaticFirst) automatic + manual else manual + automatic
                         }
                         val rootHold = remember { GridHold() }
                         var rootDragBase by remember { mutableStateOf(setOf<String>()) }
@@ -417,167 +424,178 @@ fun CollectionsScreen(
                             verticalArrangement = Arrangement.spacedBy(Bloom.step),
                             horizontalArrangement = Arrangement.spacedBy(Bloom.step),
                         ) {
-                            // Preserve positions during drag selection; personal shortcuts do not open while selecting.
-                            item(key = "personal:favorites", contentType = "shortcut") {
-                                PersonalShortcut(t("Favorites", "Favorit"), R.drawable.ic_raya_heart_light, { if (!rootSelectionMode) onOpenFavorites() })
-                            }
-                            item(key = "personal:vault", contentType = "shortcut") {
-                                PersonalShortcut(t("Vault", "Brankas"), R.drawable.ic_raya_lock_key_light, { if (!rootSelectionMode) onOpenVault() })
-                            }
-                            item(key = "personal:archive", contentType = "shortcut") {
-                                PersonalShortcut(t("Archive", "Arsip"), R.drawable.ic_archive, { if (!rootSelectionMode) onOpenArchive() })
-                            }
-                            item(key = "personal:trash", contentType = "shortcut") {
-                                PersonalShortcut(t("Trash", "Sampah"), R.drawable.ic_raya_trash_light, { if (!rootSelectionMode) onOpenTrash() })
-                            }
-                            item(key = "personal:quick-review", contentType = "shortcut") {
-                                PersonalShortcut(t("Quick review", "Tinjau cepat"), R.drawable.ic_raya_check_square_light,
-                                    { if (!rootSelectionMode) openedUtility = "inbox" })
-                            }
-                            item(key = "personal:memories", contentType = "shortcut") {
-                                PersonalShortcut(t("Memories", "Kenangan"), R.drawable.ic_memories, { if (!rootSelectionMode) onOpenMemories() })
-                            }
-                            if (rootSelectionMode) item(span = { GridItemSpan(maxLineSpan) }, key = "collections-header") {
-                                Row(Modifier.fillMaxWidth().heightIn(min = Bloom.target), horizontalArrangement = Arrangement.spacedBy(Bloom.step),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Text(if (manualSelected.size >= 2 && !canMergeSelected)
-                                        t("Only manual collections without exceptions can merge", "Hanya koleksi manual tanpa pengecualian dapat digabung")
-                                        else t("Collection references only", "Hanya tautan koleksi"), Modifier.weight(1f),
-                                        style = MaterialTheme.typography.bodySmall)
-                                    IconButton(enabled = !busy && rootPinEnabled, onClick = {
-                                        val pinned = !allSelectedPinned
-                                        val manual = manualSelected.filter { it.pinned != pinned }
-                                        val automatic = smartSelected.filter { it.pinned != pinned }
-                                        persist(action = {
-                                            val regularOk = manual.isEmpty() || store.setPinnedSelected(manual, pinned)
-                                            val automaticOk = automatic.isEmpty() || organizeStore.setSmartPinnedSelected(automatic, pinned)
-                                            regularOk && automaticOk
-                                        }, onSuccess = { rootSelected = emptySet() })
-                                    }) {
-                                        RayaIcon(R.drawable.ic_raya_push_pin_fill,
-                                            if (allSelectedPinned) t("Unpin collections", "Lepas sematan") else t("Pin collections", "Sematkan koleksi"),
-                                            tint = if (allSelectedPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                            for (section in youLayout.sections) when (section) {
+                                YouSection.Shortcuts -> {
+                                    item(span = { GridItemSpan(maxLineSpan) }, key = "personal-header", contentType = "heading") {
+                                        Text(t("Quick access", "Akses cepat"), Modifier.padding(vertical = Bloom.fine).semantics { heading() },
+                                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     }
-                                    TextButton(onClick = { rootMerge = true; mergeTitle = "" }, enabled = canMergeSelected && !busy) {
-                                        Text(t("Merge", "Gabungkan"))
+                                    items(youLayout.shortcuts, key = { "personal:${it.name}" }, contentType = { "shortcut" }) { shortcut ->
+                                        PersonalShortcut(youShortcutTitle(shortcut), youShortcutIcon(shortcut), {
+                                            if (!rootSelectionMode) when (shortcut) {
+                                                YouShortcut.Favorites -> onOpenFavorites()
+                                                YouShortcut.Vault -> onOpenVault()
+                                                YouShortcut.Archive -> onOpenArchive()
+                                                YouShortcut.Trash -> onOpenTrash()
+                                                YouShortcut.QuickReview -> openedUtility = "inbox"
+                                                YouShortcut.Memories -> onOpenMemories()
+                                            }
+                                        })
                                     }
                                 }
-                            }
-                            if (!rootSelectionMode) item(span = { GridItemSpan(maxLineSpan) }, key = "collections-header", contentType = "heading") {
-                                Row(Modifier.fillMaxWidth().heightIn(min = Bloom.target),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Text(t("Collections", "Koleksi"), Modifier.weight(1f).semantics { heading() },
-                                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    if (collectionKinds.size > 1) Box {
-                                        IconButton(onClick = { categoryMenu = true }) {
-                                            RayaIcon(
-                                                R.drawable.ic_raya_funnel_simple_light,
-                                                if (activeCategory == null) t("Filter collections", "Saring koleksi")
-                                                else t("Filter: ${collectionKindLabel(activeCategory)}", "Filter: ${collectionKindLabel(activeCategory)}"),
-                                                tint = if (activeCategory != null) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                        RayaDropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
-                                            RayaDropdownMenuItem(text = { Text(t("All collections", "Semua koleksi")) },
-                                                trailingIcon = if (activeCategory == null) ({ RayaIcon(R.drawable.ic_raya_check_regular, null) }) else null,
-                                                isSelected = activeCategory == null,
-                                                onClick = { categoryFilter = null; categoryMenu = false })
-                                            collectionKinds.forEach { kind ->
-                                                RayaDropdownMenuItem(text = { Text(collectionKindLabel(kind)) },
-                                                    trailingIcon = if (activeCategory == kind) ({ RayaIcon(R.drawable.ic_raya_check_regular, null) }) else null,
-                                                    isSelected = activeCategory == kind,
-                                                    onClick = { categoryFilter = kind; categoryMenu = false })
+                                YouSection.Collections -> {
+                                    if (rootSelectionMode) item(span = { GridItemSpan(maxLineSpan) }, key = "collections-header") {
+                                        Row(Modifier.fillMaxWidth().heightIn(min = Bloom.target), horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Text(if (manualSelected.size >= 2 && !canMergeSelected)
+                                                t("Only manual collections without exceptions can merge", "Hanya koleksi manual tanpa pengecualian dapat digabung")
+                                                else t("Collection references only", "Hanya tautan koleksi"), Modifier.weight(1f),
+                                                style = MaterialTheme.typography.bodySmall)
+                                            IconButton(enabled = !busy && rootPinEnabled, onClick = {
+                                                val pinned = !allSelectedPinned
+                                                val manual = manualSelected.filter { it.pinned != pinned }
+                                                val automatic = smartSelected.filter { it.pinned != pinned }
+                                                persist(action = {
+                                                    val regularOk = manual.isEmpty() || store.setPinnedSelected(manual, pinned)
+                                                    val automaticOk = automatic.isEmpty() || organizeStore.setSmartPinnedSelected(automatic, pinned)
+                                                    regularOk && automaticOk
+                                                }, onSuccess = { rootSelected = emptySet() })
+                                            }) {
+                                                RayaIcon(R.drawable.ic_raya_push_pin_fill,
+                                                    if (allSelectedPinned) t("Unpin collections", "Lepas sematan") else t("Pin collections", "Sematkan koleksi"),
+                                                    tint = if (allSelectedPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                                            }
+                                            TextButton(onClick = { rootMerge = true; mergeTitle = "" }, enabled = canMergeSelected && !busy) {
+                                                Text(t("Merge", "Gabungkan"))
                                             }
                                         }
                                     }
-                                    // Archive is a distinct media destination above, not a backup action.
-                                    // Keep collection backup/restore available even before the first collection.
-                                    Box {
-                                        IconButton(onClick = { collectionOptionsMenu = true }) {
-                                            RayaIcon(R.drawable.ic_raya_dots_three_vertical_light,
-                                                t("Collection options", "Opsi koleksi"))
+                                    if (!rootSelectionMode) item(span = { GridItemSpan(maxLineSpan) }, key = "collections-header", contentType = "heading") {
+                                        Row(Modifier.fillMaxWidth().heightIn(min = Bloom.target),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Text(t("Collections", "Koleksi"), Modifier.weight(1f).semantics { heading() },
+                                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                            if (collectionKinds.size > 1) Box {
+                                                IconButton(onClick = { categoryMenu = true }) {
+                                                    RayaIcon(
+                                                        R.drawable.ic_raya_funnel_simple_light,
+                                                        if (activeCategory == null) t("Filter collections", "Saring koleksi")
+                                                        else t("Filter: ${collectionKindLabel(activeCategory)}", "Filter: ${collectionKindLabel(activeCategory)}"),
+                                                        tint = if (activeCategory != null) MaterialTheme.colorScheme.primary
+                                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                RayaDropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
+                                                    RayaDropdownMenuItem(text = { Text(t("All collections", "Semua koleksi")) },
+                                                        trailingIcon = if (activeCategory == null) ({ RayaIcon(R.drawable.ic_raya_check_regular, null) }) else null,
+                                                        isSelected = activeCategory == null,
+                                                        onClick = { categoryFilter = null; categoryMenu = false })
+                                                    collectionKinds.forEach { kind ->
+                                                        RayaDropdownMenuItem(text = { Text(collectionKindLabel(kind)) },
+                                                            trailingIcon = if (activeCategory == kind) ({ RayaIcon(R.drawable.ic_raya_check_regular, null) }) else null,
+                                                            isSelected = activeCategory == kind,
+                                                            onClick = { categoryFilter = kind; categoryMenu = false })
+                                                    }
+                                                }
+                                            }
+                                            // Archive is a distinct media destination above, not a backup action.
+                                            // Keep collection backup/restore available even before the first collection.
+                                            Box {
+                                                IconButton(onClick = { collectionOptionsMenu = true }) {
+                                                    RayaIcon(R.drawable.ic_raya_dots_three_vertical_light,
+                                                        t("Collection options", "Opsi koleksi"))
+                                                }
+                                                RayaDropdownMenu(expanded = collectionOptionsMenu, onDismissRequest = { collectionOptionsMenu = false }) {
+                                                    RayaDropdownMenuItem(
+                                                        text = { Text(t("Customize You", "Atur tampilan Kamu")) },
+                                                        onClick = { collectionOptionsMenu = false; customizeYou = true },
+                                                    )
+                                                    RayaDropdownMenuItem(
+                                                        text = { Text(t("Back up or restore collections", "Cadangkan atau pulihkan koleksi")) },
+                                                        enabled = libraryReady && !reviewingScope,
+                                                        onClick = {
+                                                            collectionOptionsMenu = false
+                                                            openedUtility = "backup"
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                            if (!noCollections) createControl(false)
                                         }
-                                        RayaDropdownMenu(expanded = collectionOptionsMenu, onDismissRequest = { collectionOptionsMenu = false }) {
-                                            RayaDropdownMenuItem(
-                                                text = { Text(t("Back up or restore collections", "Cadangkan atau pulihkan koleksi")) },
-                                                enabled = libraryReady && !reviewingScope,
-                                                onClick = {
-                                                    collectionOptionsMenu = false
-                                                    openedUtility = "backup"
-                                                },
-                                            )
+                                    }
+                                    if (activeCategory != null) item(span = { GridItemSpan(maxLineSpan) },
+                                        key = "collection-filter", contentType = "heading") {
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(collectionKindLabel(activeCategory), Modifier.weight(1f),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary)
+                                            TextButton(onClick = { categoryFilter = null }, enabled = !rootSelectionMode) { Text(t("Show all", "Tampilkan semua")) }
                                         }
                                     }
-                                    if (!noCollections) createControl(false)
-                                }
-                            }
-                            if (activeCategory != null) item(span = { GridItemSpan(maxLineSpan) },
-                                key = "collection-filter", contentType = "heading") {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(collectionKindLabel(activeCategory), Modifier.weight(1f),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary)
-                                    TextButton(onClick = { categoryFilter = null }, enabled = !rootSelectionMode) { Text(t("Show all", "Tampilkan semua")) }
-                                }
-                            }
-                            if (noCollections) {
-                                item(span = { GridItemSpan(maxLineSpan) }, key = "collections-empty", contentType = "empty") {
-                                    Column(
-                                        Modifier.fillMaxWidth(),
-                                        horizontalAlignment = Alignment.Start,
-                                        verticalArrangement = Arrangement.spacedBy(Bloom.fine),
-                                    ) {
-                                        Text(
-                                            t("No collections yet", "Belum ada koleksi"),
-                                            style = MaterialTheme.typography.titleSmall,
-                                        )
-                                        Text(
-                                            t("Group photos and albums. Originals stay put.",
-                                                "Satukan foto dan album. File asli tetap di tempatnya."),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        createControl(true)
+                                    if (noCollections) {
+                                        item(span = { GridItemSpan(maxLineSpan) }, key = "collections-empty", contentType = "empty") {
+                                            Column(
+                                                Modifier.fillMaxWidth(),
+                                                horizontalAlignment = Alignment.Start,
+                                                verticalArrangement = Arrangement.spacedBy(Bloom.fine),
+                                            ) {
+                                                Text(
+                                                    t("No collections yet", "Belum ada koleksi"),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                )
+                                                Text(
+                                                    t("Group photos and albums. Originals stay put.",
+                                                        "Satukan foto dan album. File asli tetap di tempatnya."),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                createControl(true)
+                                            }
+                                        }
                                     }
-                                }
-                            }
-                            if (cards == null && collections.isNotEmpty()) {
-                                item(span = { GridItemSpan(maxLineSpan) }, key = "collections-loading", contentType = "loading") {
-                                    GalleryLoading(Modifier.fillMaxWidth().heightIn(min = 96.dp), t("Loading collections", "Memuat koleksi"))
-                                }
-                            }
-                            if (collections.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "manual-collections") {
-                                CollectionSection(t("Manual", "Manual"), collections.size)
-                            }
-                            items(cards.orEmpty().filter { activeCategory == null || it.collection.kind == activeCategory }.sortedByDescending { it.collection.pinned },
-                                key = { "manual:${it.collection.id}" }, contentType = { "collection" }) { card ->
-                                val count = t("${card.count} items", "${card.count} item")
-                                val rootKey = "manual:${card.collection.id}"
-                                RootCollectionTile(card.collection.name,
-                                    if (card.collection.kind == CollectionKind.General) count
-                                    else "${collectionKindLabel(card.collection.kind)} · $count",
-                                    card.cover?.takeIf { library.isNotEmpty() },
-                                    rootSelectionMode, rootKey in rootSelected, ::selectRoot, rootKey, pinned = card.collection.pinned) {
-                                    if (rootSelectionMode) toggleRoot(rootKey) else { selected = emptySet(); openId = card.collection.id }
-                                }
-                            }
-                            if (prefs.settings.showSmartAlbums && smartAlbums.isNotEmpty()) {
-                                item(span = { GridItemSpan(maxLineSpan) }, key = "automatic-collections", contentType = "heading") {
-                                    CollectionSection(t("Automatic", "Otomatis"), smartAlbums.size)
-                                }
-                            }
-                            if (prefs.settings.showSmartAlbums) items(smartAlbums.sortedByDescending { it.pinned }, key = { "smart:${it.id}" }, contentType = { "collection" }) { entry ->
-                                val revision = remember(entry, smartCoverSamples, itemMeta, libraryRevision) { Any() }
-                                val cover by produceState<PresentationSnapshot<MediaItem?>?>(null, revision) {
-                                    value = withContext(Dispatchers.Default) {
-                                        PresentationSnapshot(revision, evalSmartAlbum(entry.query, smartCoverSamples, itemMeta).firstOrNull())
+                                    if (cards == null && collections.isNotEmpty()) {
+                                        item(span = { GridItemSpan(maxLineSpan) }, key = "collections-loading", contentType = "loading") {
+                                            GalleryLoading(Modifier.fillMaxWidth().heightIn(min = 96.dp), t("Loading collections", "Memuat koleksi"))
+                                        }
                                     }
-                                }
-                                val rootKey = "smart:${entry.id}"
-                                RootCollectionTile(entry.name, t("Automatic", "Otomatis"), cover?.currentFor(revision),
-                                    rootSelectionMode, rootKey in rootSelected, ::selectRoot, rootKey, pinned = entry.pinned) {
-                                    if (rootSelectionMode) toggleRoot(rootKey) else openSmartId = entry.id
+                                    for (automatic in if (youLayout.automaticFirst) listOf(true, false) else listOf(false, true)) {
+                                        if (!automatic) {
+                                            if (collections.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "manual-collections") {
+                                                CollectionSection(t("Manual", "Manual"), collections.size)
+                                            }
+                                            items(cards.orEmpty().filter { activeCategory == null || it.collection.kind == activeCategory }.sortedByDescending { it.collection.pinned },
+                                                key = { "manual:${it.collection.id}" }, contentType = { "collection" }) { card ->
+                                                val count = t("${card.count} items", "${card.count} item")
+                                                val rootKey = "manual:${card.collection.id}"
+                                                RootCollectionTile(card.collection.name,
+                                                    if (card.collection.kind == CollectionKind.General) count
+                                                    else "${collectionKindLabel(card.collection.kind)} · $count",
+                                                    card.cover?.takeIf { library.isNotEmpty() },
+                                                    rootSelectionMode, rootKey in rootSelected, ::selectRoot, rootKey, pinned = card.collection.pinned) {
+                                                    if (rootSelectionMode) toggleRoot(rootKey) else { selected = emptySet(); openId = card.collection.id }
+                                                }
+                                            }
+                                        } else {
+                                            if (prefs.settings.showSmartAlbums && smartAlbums.isNotEmpty()) {
+                                                item(span = { GridItemSpan(maxLineSpan) }, key = "automatic-collections", contentType = "heading") {
+                                                    CollectionSection(t("Automatic", "Otomatis"), smartAlbums.size)
+                                                }
+                                            }
+                                            if (prefs.settings.showSmartAlbums) items(smartAlbums.sortedByDescending { it.pinned }, key = { "smart:${it.id}" }, contentType = { "collection" }) { entry ->
+                                                val revision = remember(entry, smartCoverSamples, itemMeta, libraryRevision) { Any() }
+                                                val cover by produceState<PresentationSnapshot<MediaItem?>?>(null, revision) {
+                                                    value = withContext(Dispatchers.Default) {
+                                                        PresentationSnapshot(revision, evalSmartAlbum(entry.query, smartCoverSamples, itemMeta).firstOrNull())
+                                                    }
+                                                }
+                                                val rootKey = "smart:${entry.id}"
+                                                RootCollectionTile(entry.name, t("Automatic", "Otomatis"), cover?.currentFor(revision),
+                                                    rootSelectionMode, rootKey in rootSelected, ::selectRoot, rootKey, pinned = entry.pinned) {
+                                                    if (rootSelectionMode) toggleRoot(rootKey) else openSmartId = entry.id
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1177,6 +1195,15 @@ fun CollectionsScreen(
             onMediaChanged = { vm.reload() },
         )
     }
+    if (customizeYou) YouPersonalizationDialog(
+        initial = youLayout,
+        onDismiss = { customizeYou = false },
+        onApply = { next ->
+            layoutStore.write(next)
+            youLayout = next
+            customizeYou = false
+        },
+    )
     if (rootDelete) AlertDialog(
         onDismissRequest = { if (!busy) rootDelete = false },
         title = { Text(t("Remove selected collections?", "Hapus koleksi terpilih?")) },
@@ -1397,6 +1424,96 @@ private fun PersonalShortcut(
                 fontWeight = FontWeight.SemiBold, color = colors.onSurface)
         }
     }
+}
+
+private fun youShortcutTitle(shortcut: YouShortcut): String = when (shortcut) {
+    YouShortcut.Favorites -> t("Favorites", "Favorit")
+    YouShortcut.Vault -> t("Vault", "Brankas")
+    YouShortcut.Archive -> t("Archive", "Arsip")
+    YouShortcut.Trash -> t("Trash", "Sampah")
+    YouShortcut.QuickReview -> t("Quick review", "Tinjau cepat")
+    YouShortcut.Memories -> t("Memories", "Kenangan")
+}
+
+private fun youShortcutIcon(shortcut: YouShortcut): Int = when (shortcut) {
+    YouShortcut.Favorites -> R.drawable.ic_raya_heart_light
+    YouShortcut.Vault -> R.drawable.ic_raya_lock_key_light
+    YouShortcut.Archive -> R.drawable.ic_archive
+    YouShortcut.Trash -> R.drawable.ic_raya_trash_light
+    YouShortcut.QuickReview -> R.drawable.ic_raya_check_square_light
+    YouShortcut.Memories -> R.drawable.ic_memories
+}
+
+@Composable
+private fun YouPersonalizationDialog(
+    initial: YouPersonalization,
+    onDismiss: () -> Unit,
+    onApply: (YouPersonalization) -> Unit,
+) {
+    var draft by remember(initial) { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(t("Customize You", "Atur tampilan Kamu")) },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Bloom.fine)) {
+                Text(t("Layout", "Tata letak"), style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    YouDensity.entries.forEach { value ->
+                        FilterChip(value == draft.density, { draft = draft.copy(density = value) }, label = {
+                            Text(when (value) {
+                                YouDensity.Large -> t("Large", "Besar")
+                                YouDensity.Balanced -> t("Balanced", "Seimbang")
+                                YouDensity.Compact -> t("Compact", "Ringkas")
+                            })
+                        })
+                    }
+                }
+                Text(t("Sizes adapt to your screen and text size.", "Ukuran menyesuaikan layar dan ukuran teks."),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(t("Sections", "Bagian"), Modifier.padding(top = Bloom.step), style = MaterialTheme.typography.labelLarge)
+                val quick = t("Quick access", "Akses cepat")
+                val collections = t("Collections", "Koleksi")
+                val manual = t("Manual", "Manual")
+                val automatic = t("Automatic", "Otomatis")
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (draft.collectionsFirst) "$collections · $quick" else "$quick · $collections",
+                        Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = { draft = draft.copy(collectionsFirst = !draft.collectionsFirst) }) {
+                        Text(t("Swap", "Tukar"))
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (draft.automaticFirst) "$automatic · $manual" else "$manual · $automatic",
+                        Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = { draft = draft.copy(automaticFirst = !draft.automaticFirst) }) {
+                        Text(t("Swap", "Tukar"))
+                    }
+                }
+                Text(t("Shortcut order", "Urutan pintasan"), Modifier.padding(top = Bloom.step),
+                    style = MaterialTheme.typography.labelLarge)
+                draft.shortcuts.forEachIndexed { index, shortcut ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = Bloom.target), verticalAlignment = Alignment.CenterVertically) {
+                        RayaIcon(youShortcutIcon(shortcut), null, Modifier.size(Bloom.smallIcon))
+                        Text(youShortcutTitle(shortcut), Modifier.weight(1f).padding(start = Bloom.step),
+                            style = MaterialTheme.typography.bodyMedium)
+                        IconButton(onClick = { draft = draft.moveShortcut(index, index - 1) }, enabled = index > 0) {
+                            RayaIcon(R.drawable.ic_raya_caret_down_regular,
+                                t("Move ${youShortcutTitle(shortcut)} up", "Naikkan ${youShortcutTitle(shortcut)}"),
+                                Modifier.rotate(180f))
+                        }
+                        IconButton(onClick = { draft = draft.moveShortcut(index, index + 1) }, enabled = index < draft.shortcuts.lastIndex) {
+                            RayaIcon(R.drawable.ic_raya_caret_down_regular,
+                                t("Move ${youShortcutTitle(shortcut)} down", "Turunkan ${youShortcutTitle(shortcut)}"))
+                        }
+                    }
+                }
+                TextButton(onClick = { draft = YouPersonalization() }) { Text(t("Reset layout", "Reset tata letak")) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onApply(draft) }) { Text(t("Apply", "Terapkan")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) } },
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)

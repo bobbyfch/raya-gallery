@@ -11,6 +11,8 @@ internal data class MomentDay(
     val approximateCount: Int,
     val key: String,
     val coverIndex: Int,
+    val previewIndex: Int = coverIndex,
+    val previewScore: Int = 0,
 )
 
 internal class MomentDateIndex private constructor(
@@ -19,6 +21,25 @@ internal class MomentDateIndex private constructor(
     val undatedCount: Int,
 ) {
     operator fun get(day: LocalDate): MomentDay? = days[day.toEpochDay()]
+
+    /** Up to three real previews on distinct days, spread over the period. */
+    fun highlights(year: Int, month: YearMonth? = null): List<Int> {
+        val start = (month?.atDay(1) ?: LocalDate.of(year, 1, 1)).toEpochDay()
+        val end = (month?.atEndOfMonth() ?: LocalDate.of(year, 12, 31)).toEpochDay()
+        val candidates = days.entries.filter { it.key in start..end }.sortedBy { it.key }
+        if (candidates.isEmpty()) return emptyList()
+        val primary = candidates.maxBy { it.value.previewScore }
+        val remaining = candidates.filterNot { it.key == primary.key }
+        val picks = arrayListOf(primary.value.previewIndex)
+        val split = (start + end) / 2
+        val early = remaining.filter { it.key <= split }.maxByOrNull { it.value.previewScore }
+        val late = remaining.filter { it.key > split }.maxByOrNull { it.value.previewScore }
+        listOfNotNull(early, late).forEach { picks.add(it.value.previewIndex) }
+        if (picks.size < 3) remaining.sortedByDescending { it.value.previewScore }.forEach {
+            if (picks.size < 3 && it.value.previewIndex !in picks) picks.add(it.value.previewIndex)
+        }
+        return picks
+    }
 
     companion object {
         /**
@@ -33,6 +54,7 @@ internal class MomentDateIndex private constructor(
             hasCaptureDateAt: (Int) -> Boolean,
             keyAt: (Int) -> String,
             checkCancelled: () -> Unit = {},
+            previewScoreAt: (Int) -> Int = { 0 },
         ): MomentDateIndex {
             require(count >= 0)
             val tz = TimeZone.getTimeZone(zone)
@@ -52,20 +74,23 @@ internal class MomentDateIndex private constructor(
                     undated++
                     continue
                 }
-                val bucket = mutableDays.getOrPut(day) { MutableDay(keyAt(i), i) }
+                val score = previewScoreAt(i)
+                val bucket = mutableDays.getOrPut(day) { MutableDay(keyAt(i), i, previewScore = score) }
+                if (score > bucket.previewScore) { bucket.previewIndex = i; bucket.previewScore = score }
                 bucket.count++
                 if (!hasCaptureDateAt(i)) bucket.approximate++
             }
             val months = mutableDays.keys.asSequence().map { YearMonth.from(LocalDate.ofEpochDay(it)) }
                 .distinct().sortedDescending().toList()
             return MomentDateIndex(
-                mutableDays.mapValues { (_, day) -> MomentDay(day.count, day.approximate, day.key, day.coverIndex) },
+                mutableDays.mapValues { (_, day) -> MomentDay(day.count, day.approximate, day.key, day.coverIndex, day.previewIndex, day.previewScore) },
                 months,
                 undated,
             )
         }
 
-        private class MutableDay(val key: String, val coverIndex: Int, var count: Int = 0, var approximate: Int = 0)
+        private class MutableDay(val key: String, val coverIndex: Int, var count: Int = 0, var approximate: Int = 0,
+            var previewIndex: Int = coverIndex, var previewScore: Int = 0)
         private const val MILLIS_PER_DAY = 86_400_000L
         private val MAX_EPOCH_DAY = LocalDate.of(9999, 12, 31).toEpochDay()
         private val MAX_TIMESTAMP = (MAX_EPOCH_DAY + 2) * MILLIS_PER_DAY

@@ -50,14 +50,19 @@ internal data class TimelineScope(
     val hiddenBuckets: Set<Long>,
     val archived: Set<String>,
     val favorites: Set<String>,
+    val hideScreenshots: Boolean = false,
+    val hideDownloads: Boolean = false,
 ) {
     fun sameVisibility(other: TimelineScope) =
-        hiddenBuckets == other.hiddenBuckets && archived == other.archived
+        hiddenBuckets == other.hiddenBuckets && archived == other.archived &&
+            hideScreenshots == other.hideScreenshots && hideDownloads == other.hideDownloads
 
     companion object {
         fun from(prefs: RayaPrefs, filter: MediaFilter) = TimelineScope(
             filter, prefs.sortMode, prefs.hiddenBuckets, prefs.archived,
             if (filter == MediaFilter.Favorit) prefs.favorites else emptySet(),
+            prefs.settings.hideMomentScreenshots && filter != MediaFilter.Screenshot && filter != MediaFilter.Favorit,
+            prefs.settings.hideMomentDownloads && filter != MediaFilter.Screenshot && filter != MediaFilter.Favorit,
         )
     }
 }
@@ -272,6 +277,8 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         combine(_items, timelineScope) { items, scope ->
             val filtered = filterRetainingSource(items) { item ->
                 inVisibleLibrary(item.key, item.bucketId, item.trashed, scope.hiddenBuckets, scope.archived) &&
+                    com.limaraya.raya.data.momentClutterVisible(item.isScreenshot, item.relativePath, item.bucketName,
+                        scope.hideScreenshots, scope.hideDownloads) &&
                     when (scope.filter) {
                         MediaFilter.Semua -> true
                         MediaFilter.Foto -> !item.isVideo

@@ -19,9 +19,12 @@ assert 'contentType = { "tool-row" }' in tools
 assert 'key = "group:pinned", contentType = "heading"' in tools
 # Personal shortcuts use the same lazy grid, never a full-width last row.
 assert "columns = GridCells.Fixed(columns)" in you
-personal = [line for line in you.splitlines() if 'key = "personal:' in line]
-assert len(personal) == 6 and all("span" not in line for line in personal)
-assert 'key = "personal:quick-review"' in you and 'key = "personal:memories"' in you
+personal = [line for line in you.splitlines() if 'items(youLayout.shortcuts,' in line]
+assert len(personal) == 1 and 'key = { "personal:${it.name}" }' in personal[0] and "span" not in personal[0]
+personal_layout = (root / "feature/collections/YouPersonalization.kt").read_text()
+assert "enum class YouShortcut { Favorites, Vault, Archive, Trash, QuickReview, Memories }" in personal_layout
+assert "val shortcuts: List<YouShortcut> = YouShortcut.entries.toList()" in personal_layout
+assert "YouShortcut.QuickReview ->" in you and "YouShortcut.Memories ->" in you
 assert 'R.drawable.ic_raya_check_square_light' in you
 assert 'Button(onClick = create, modifier = Modifier.heightIn(min = Bloom.target))' in you
 assert 'collectionOptionsMenu' in you and 'openedUtility = "backup"' in you
@@ -33,7 +36,7 @@ assert "route == viewerOrigin" in main and "LocalGalleryMorphKey provides morphK
 assert ".crossfade(false)" in thumb
 assert "val gifGridAutoplay: Boolean = false" in prefs
 assert "settings.gifGridAutoplay" in grid and "gridState.isScrollInProgress" in grid
-assert "buildMediaThumbRequest(context, item, previewPolicy.settledSize, false)" in grid and "thumbnailRevisionKey()" in thumb
+assert "buildMediaThumbRequest(context, item, policy.settledSize, false)" in grid and "is GridEntry.Cell -> sequenceOf(entry.item to previewPolicy)" in grid and "thumbnailRevisionKey()" in thumb
 rename = (root / "feature/tools/BatchRenameDialog.kt").read_text()
 assert "ModalBottomSheet(" in rename and "LazyVerticalGrid(" in rename
 assert "GridCells.Adaptive" in rename and "GridItemSpan(maxLineSpan)" in rename
@@ -69,7 +72,7 @@ assert "LocalRouteActive.current && enabled" in (root / "ui/components/RouteBack
 vm = (root / "RayaViewModel.kt").read_text()
 album = (root / "feature/albums/AlbumsScreen.kt").read_text()
 assert "buildMediaThumbRequest(context, item, sizePx, animate, placeholderSizePx)" in thumb
-assert "buildMediaThumbRequest(context, item, previewPolicy.settledSize, false)" in grid
+assert "buildMediaThumbRequest(context, item, policy.settledSize, false)" in grid and "is GridEntry.Cell -> sequenceOf(entry.item to previewPolicy)" in grid
 assert "MediaStoreThumbnailFactory" in thumb
 assert "SharingStarted.WhileSubscribed(5_000L, 0L)" not in vm
 assert "val flatPresentation" in grid and "object : AbstractList<GridEntry>(), IndexedGridRows" in grid

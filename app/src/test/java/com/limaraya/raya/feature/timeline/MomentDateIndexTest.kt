@@ -75,6 +75,22 @@ class MomentDateIndexTest {
         assertFalse(wide.filterIsInstance<MomentYearRow.Month>().any { it.month.year != 2024 })
     }
 
+    @Test fun highlightsPreferCleanPhotosButPreserveFirstAnchorAndDateScope() {
+        val times = listOf(time("2026-12-01T12:00:00Z"),time("2026-12-01T13:00:00Z"),
+            time("2026-12-15T12:00:00Z"),time("2026-12-31T12:00:00Z"),time("2026-02-01T12:00:00Z"),0L)
+        val scores = listOf(0,4,2,3,4,8)
+        val index = MomentDateIndex.build(times.size, ZoneId.of("UTC"), { times[it] }, { true }, { "k$it" },
+            previewScoreAt = { scores[it] })
+        assertEquals("k0", index[LocalDate.of(2026,12,1)]?.key)
+        assertEquals(0, index[LocalDate.of(2026,12,1)]?.coverIndex)
+        assertEquals(1, index[LocalDate.of(2026,12,1)]?.previewIndex)
+        assertEquals(listOf(1,2,3), index.highlights(2026,YearMonth.of(2026,12)))
+        assertEquals(3, index.highlights(2026).size)
+        assertTrue(index.highlights(2026).contains(4))
+        assertTrue(index.highlights(2025).isEmpty())
+        assertFalse(index.highlights(2026).contains(5))
+    }
+
     @Test fun noDatesProducesNoMonths() {
         val empty = MomentDateIndex.build(0, ZoneId.of("UTC"), { error("unused") }, { false }, { error("unused") })
         assertTrue(empty.months.isEmpty())

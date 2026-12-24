@@ -20,6 +20,8 @@ class RayaSettingsTest {
             stackSimilarPhotos = true,
             bottomBarOrder = moveTab(DEFAULT_TAB_ORDER, RayaTab.Tools, 0),
             gridLayout = GridLayoutMode.Mosaic,
+            hideMomentScreenshots = true,
+            hideMomentDownloads = true,
             badgeDuration = false,
             badgeVideoQuality = false,
             badgeAlbumApp = false,
@@ -355,10 +357,10 @@ class RayaSettingsTest {
 
     @Test
     fun `mapping mosaic dan mode bagikan bawaan`() {
-        assertEquals(0.75f, mosaicAspectRatio(0))
-        assertEquals(1.25f, mosaicAspectRatio(1))
-        assertEquals(1f, mosaicAspectRatio(2))
-        assertEquals(0.75f, mosaicAspectRatio(5))
+        assertEquals(MosaicShape.Tall, mosaicShape(700, 1000, false))
+        assertEquals(MosaicShape.Wide, mosaicShape(1500, 1000, false))
+        assertEquals(MosaicShape.Standard, mosaicShape(1000, 1000, false))
+        assertEquals(MosaicShape.Ordinary, mosaicShape(750, 1000, true))
         assertEquals(ShareMode.Aman, RayaPrefs().shareMode)
         assertEquals(3, RayaPrefs().columns)
         assertEquals(ShareFormat.Jpeg, RayaSettings().amanPlusFormat)

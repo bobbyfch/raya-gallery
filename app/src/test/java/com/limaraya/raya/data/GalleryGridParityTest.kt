@@ -41,10 +41,10 @@ class GalleryGridParityTest {
     }
 
     @Test fun galleryAndPreviewShareMosaicAndBadgeDensityRules() {
-        assertEquals(1f, galleryThumbnailAspectRatio(10L, GridLayoutMode.Grid))
-        assertEquals(0.75f, galleryThumbnailAspectRatio(10L, GridLayoutMode.Mosaic))
-        assertEquals(1.25f, galleryThumbnailAspectRatio(11L, GridLayoutMode.Mosaic))
-        assertEquals(1.25f, galleryThumbnailAspectRatio(9_000_000_001L, GridLayoutMode.Mosaic))
+        val plan = planEditorialMosaic(0, 5, 3, { MosaicShape.Standard }).single()
+        val preview = mosaicGeometry(plan, 360, 3)
+        assertEquals(preview, mosaicGeometry(plan, 360, 3))
+        assertTrue(plan.tiles.any { it.columns == 2 && it.rows == 2 })
         assertEquals(79f, galleryTileWidthDp(329f, 4f, 3, 4))
         assertTrue(compactGridBadges(79f, 1f))
         assertTrue(compactGridBadges(110f, 1.4f))

@@ -689,7 +689,8 @@ fun TimelineScreen(
                                         t("Mark photos with a heart when you open them, ", "Tandai foto dengan hati saat membukanya, ") +
                                             t("or through multi-select.", "atau lewat seleksi banyak item.")
                                     MediaFilter.Semua ->
-                                        t("Photos and videos on this device will appear here.", "Foto dan video di perangkat ini akan muncul di sini.")
+                                        if (scope.hideScreenshots || scope.hideDownloads) t("Change Moments options to see hidden items.", "Ubah Tampilan Momen untuk melihat item tersembunyi.")
+                                        else t("Photos and videos on this device will appear here.", "Foto dan video di perangkat ini akan muncul di sini.")
                                     else ->
                                         t("Try another filter to see more moments.", "Coba filter lain untuk melihat momen lainnya.")
                                 },
@@ -707,6 +708,10 @@ fun TimelineScreen(
                 group = effectiveGroup,
                 stackBursts = prefs.settings.stackBursts,
                 stackSimilar = prefs.settings.stackSimilarPhotos,
+                hideScreenshots = prefs.settings.hideMomentScreenshots,
+                hideDownloads = prefs.settings.hideMomentDownloads,
+                onHideScreenshots = { enabled -> vm.clearSelection(); vm.updateSettings { it.copy(hideMomentScreenshots = enabled) } },
+                onHideDownloads = { enabled -> vm.clearSelection(); vm.updateSettings { it.copy(hideMomentDownloads = enabled) } },
                 stackingAvailable = stackingAvailable,
                 scanningSimilar = scanningSimilar,
                 similarPaused = similarPaused,
@@ -858,6 +863,8 @@ private fun PhotoStackDialog(
 private fun TimelineOptions(
     sort: SortMode, group: TimelineGrouping, stackBursts: Boolean,
     stackSimilar: Boolean, stackingAvailable: Boolean, scanningSimilar: Boolean, similarPaused: Boolean,
+    hideScreenshots: Boolean, hideDownloads: Boolean,
+    onHideScreenshots: (Boolean) -> Unit, onHideDownloads: (Boolean) -> Unit,
     hasExpandedStacks: Boolean, onCollapseStacks: () -> Unit,
     onRestoreAutomaticStacks: (() -> Unit)? = null,
     canJumpDate: Boolean, onJumpDate: () -> Unit,
@@ -890,6 +897,17 @@ private fun TimelineOptions(
                 }
             }, onGroup)
             Spacer(Modifier.height(4.dp))
+            Text(t("Show less in Moments", "Ringkas Momen"), Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(t("Hide screenshots", "Sembunyikan screenshot"), Modifier.weight(1f))
+                Switch(checked = hideScreenshots, onCheckedChange = onHideScreenshots, modifier = Modifier.semantics { contentDescription = t("Hide screenshots", "Sembunyikan screenshot") })
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(t("Hide downloads", "Sembunyikan unduhan"), Modifier.weight(1f))
+                Switch(checked = hideDownloads, onCheckedChange = onHideDownloads, modifier = Modifier.semantics { contentDescription = t("Hide downloads", "Sembunyikan unduhan") })
+            }
+            Text(t("Only affects Moments. Nothing is deleted.", "Hanya di Momen. Tidak ada yang dihapus."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(t("Photo stacks", "Tumpukan foto"), Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleSmall)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,

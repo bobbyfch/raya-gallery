@@ -76,6 +76,8 @@ import com.limaraya.raya.data.moveVisibleTool
 import com.limaraya.raya.data.scanPrivacy
 import com.limaraya.raya.data.OrganizerMediaKey
 import com.limaraya.raya.data.t
+import com.limaraya.raya.data.inVisibleLibrary
+import com.limaraya.raya.data.photoPickerIdentity
 import com.limaraya.raya.feature.albums.OrganizeFoldersSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -101,6 +103,7 @@ private fun toolIcon(tool: ToolEntry): Int = when (tool) {
     ToolEntry.LongScreenshot -> R.drawable.ic_raya_stack_light
     ToolEntry.ExtractAudio -> R.drawable.ic_raya_player_volume
     ToolEntry.Redact -> R.drawable.ic_visibility_off
+    ToolEntry.Wallpaper -> R.drawable.ic_wallpaper
 }
 
 private enum class ToolSort {
@@ -127,6 +130,7 @@ fun ToolsScreen(
     var showLongScreenshot by remember { mutableStateOf(false) }
     var showExtractAudio by remember { mutableStateOf(false) }
     var showRedact by remember { mutableStateOf(false) }
+    var showWallpaper by remember { mutableStateOf(false) }
     var showPrivacy by remember { mutableStateOf(false) }
     var showCompress by remember { mutableStateOf(false) }
     var showSuggestions by remember { mutableStateOf(false) }
@@ -176,6 +180,7 @@ fun ToolsScreen(
             ToolEntry.LongScreenshot -> showLongScreenshot = true
             ToolEntry.ExtractAudio -> showExtractAudio = true
             ToolEntry.Redact -> showRedact = true
+            ToolEntry.Wallpaper -> showWallpaper = true
         }
     }
     GalleryScrollLayout(
@@ -219,7 +224,7 @@ fun ToolsScreen(
                     pinned = entry.name in pinned, onManage = { manage = entry },
                     onClick = { openTool(entry) }, modifier = modifier, horizontalTile = horizontalTiles)
             }
-            // Only ten tools: lazy rows measure each card's content at the available
+            // A bounded tool catalogue: lazy rows measure each card's content at the available
             // width, then give all cells in that row the tallest cell's height.
             // This keeps localized labels readable without padding phantom title lines.
             LazyColumn(
@@ -295,6 +300,17 @@ fun ToolsScreen(
     if (showLongScreenshot) LongScreenshotDialog(items = visibleItems, onDismiss = { showLongScreenshot = false }, onSaved = { vm.reload() })
     if (showExtractAudio) ExtractAudioDialog(onDismiss = { showExtractAudio = false })
     if (showRedact) RedactDialog(items = visibleItems, onDismiss = { showRedact = false }, onSaved = { vm.reload() })
+    if (showWallpaper) WallpaperSuggestionSheet(
+        items = visibleItems, favorites = prefs.favorites,
+        isSourceCurrent = { item ->
+            val current = vm.prefs.value
+            vm.items.value.any { candidate ->
+                candidate.photoPickerIdentity() == item.photoPickerIdentity() &&
+                    inVisibleLibrary(candidate.key, candidate.bucketId, candidate.trashed, current.hiddenBuckets, current.archived)
+            }
+        },
+        onDismiss = { showWallpaper = false },
+    )
     if (showPrivacy) PrivacyDashboardDialog(items = visibleItems, onDismiss = { showPrivacy = false })
     if (showSuggestions) SmartReorganizeSheet(
         libraryItems = visibleItems,

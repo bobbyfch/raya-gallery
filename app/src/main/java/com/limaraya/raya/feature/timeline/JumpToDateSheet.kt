@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -49,6 +50,9 @@ import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
 import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.MosaicShape
+import com.limaraya.raya.data.planEditorialMosaic
+import com.limaraya.raya.ui.components.EditorialMosaicLayout
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.MediaThumb
@@ -95,6 +99,15 @@ internal fun JumpToDateSheet(
                 hasCaptureDateAt = { items[it].dateTakenMs > 0 },
                 keyAt = { items[it].key },
                 checkCancelled = { context.ensureActive() },
+                previewScoreAt = { i -> items[i].let { item ->
+                    when {
+                        item.isScreenshot || item.needsExternalDecoder -> 0
+                        item.isVideo || item.isAnimated -> 1
+                        item.width <= 0 || item.height <= 0 -> 2
+                        item.relativePath.startsWith("DCIM/", ignoreCase = true) -> 4
+                        else -> 3
+                    }
+                } },
             )
         }
         value = DateSheetSnapshot(items, zone, index)
@@ -154,6 +167,9 @@ private fun DateSheetContent(index: MomentDateIndex, source: List<MediaItem>, ca
         if (yearOverview) momentYearRows(index, overviewYear, firstDay, calendar) else emptyList()
     }
     val onDay = { day: LocalDate -> index[day]?.key?.let(onJump); Unit }
+    val highlightPicks = remember(index, month, overviewYear, yearOverview) {
+        if (yearOverview) index.highlights(overviewYear) else index.highlights(month.year, month)
+    }
     val listState = rememberLazyListState()
     LaunchedEffect(month, chooseYear, yearOverview, overviewYear) { listState.scrollToItem(0) }
     LazyColumn(
@@ -192,6 +208,9 @@ private fun DateSheetContent(index: MomentDateIndex, source: List<MediaItem>, ca
                             Modifier.rotate(180f), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (yearPosition > 0) 1f else 0.38f))
                     }
                 }
+            }
+            if (highlightPicks.isNotEmpty()) item(key = "year-highlights") {
+                MomentHighlightStrip(highlightPicks.mapNotNull { source.getOrNull(it) }, onJump)
             }
             items(yearRows, key = { row ->
                 when (row) {
@@ -267,6 +286,9 @@ private fun DateSheetContent(index: MomentDateIndex, source: List<MediaItem>, ca
                         tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (monthPosition > 0) 1f else 0.38f))
                 }
             }
+        }
+        if (!yearOverview && !chooseYear && highlightPicks.isNotEmpty()) item(key = "month-highlights") {
+            MomentHighlightStrip(highlightPicks.mapNotNull { source.getOrNull(it) }, onJump)
         }
         if (!yearOverview && chooseYear) {
             item {
@@ -426,6 +448,40 @@ private fun YearPhotoDay(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(entry.count.toString(), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** Real media previews only. A tap uses the existing guarded scroll-to-key path. */
+@Composable
+private fun MomentHighlightStrip(picks: List<MediaItem>, onJump: (String) -> Unit) {
+    if (picks.isEmpty()) return
+    val radius = 12
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(t("Highlights", "Sorotan"), style = MaterialTheme.typography.titleSmall)
+        val hero = picks.first()
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val heroSize = with(LocalDensity.current) { maxWidth.roundToPx().coerceIn(160, 640) }
+            if (picks.size == 3 && maxWidth >= 220.dp) {
+                val block = remember(picks) { planEditorialMosaic(0, 3, 2, { MosaicShape.Standard }).single() }
+                EditorialMosaicLayout(block, 5, Modifier.fillMaxWidth()) { tile ->
+                    val item = picks[tile.offset]
+                    MediaThumb(item, Modifier.fillMaxSize().clip(RoundedCornerShape(radius.dp))
+                        .clickable(role = Role.Button) { onJump(item.key) }, contentDescription = item.name,
+                        cornerRadius = radius, sizePx = if (tile.columns > 1) heroSize else (heroSize / 3).coerceAtLeast(96),
+                        animateGif = false)
+                }
+            } else if (picks.size == 2 && maxWidth >= 220.dp) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    picks.forEach { item ->
+                        MediaThumb(item, Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(radius.dp))
+                            .clickable(role = Role.Button) { onJump(item.key) }, contentDescription = item.name,
+                            cornerRadius = radius, sizePx = (heroSize / 2).coerceAtLeast(96), animateGif = false)
+                    }
+                }
+            } else MediaThumb(hero, Modifier.fillMaxWidth().aspectRatio(1.8f).clip(RoundedCornerShape(radius.dp))
+                .clickable(role = Role.Button) { onJump(hero.key) }, contentDescription = hero.name,
+                cornerRadius = radius, sizePx = heroSize, animateGif = false)
         }
     }
 }

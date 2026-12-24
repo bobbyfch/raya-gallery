@@ -143,6 +143,7 @@ fun MediaThumb(
     thumbnailStackCount: Int = 0,
     placeholderSizePx: Int = 0,
     showVideoQualityBadge: Boolean = false,
+    contentScale: ContentScale = ContentScale.Crop,
 ) {
     val context = LocalContext.current
     val motion = LocalMotionMode.current
@@ -175,7 +176,7 @@ fun MediaThumb(
                 model = request,
                 contentDescription = contentDescription,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
+                contentScale = contentScale,
                 onError = { if (item.rawFormat != null) rawLoadError = true },
                 onSuccess = { rawLoadError = false },
             )

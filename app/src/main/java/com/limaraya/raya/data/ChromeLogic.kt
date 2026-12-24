@@ -56,7 +56,8 @@ enum class ToolEntry(val group: ToolGroup) {
     BatchRename(ToolGroup.Optimize),
     LongScreenshot(ToolGroup.Create),
     ExtractAudio(ToolGroup.Create),
-    Redact(ToolGroup.Check);
+    Redact(ToolGroup.Check),
+    Wallpaper(ToolGroup.Create);
 
     val title: String
         get() = when (this) {
@@ -70,6 +71,7 @@ enum class ToolEntry(val group: ToolGroup) {
             LongScreenshot -> t("Long screenshot", "Screenshot panjang")
             ExtractAudio -> t("Extract audio", "Ekstrak audio")
             Redact -> t("Redact", "Sensor foto")
+            Wallpaper -> t("Wallpaper", "Wallpaper")
         }
 
     val description: String
@@ -84,6 +86,7 @@ enum class ToolEntry(val group: ToolGroup) {
             LongScreenshot -> t("Join overlapping screenshots", "Sambungkan tangkapan layar")
             ExtractAudio -> t("Save sound from video", "Simpan suara dari video")
             Redact -> t("Hide private details", "Tutup detail pribadi")
+            Wallpaper -> t("Photos that fit your screen", "Foto yang pas dengan layarmu")
         }
 }
 
