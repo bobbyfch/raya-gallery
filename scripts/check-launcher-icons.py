@@ -119,7 +119,11 @@ class LauncherIconsTest(unittest.TestCase):
         self.assertIn('RayaLauncherIcon.curatedEntries',section)
         self.assertIn('if (!failed && selection.icon == icon) icon.accentFor',section)
         self.assertIn('?.let(onAccent)',section)
-        self.assertIn('RayaLauncherIcon.Blue.set(context, LauncherIconAppearance.Auto)',section)
+        self.assertIn('icon.set(context, LauncherIconAppearance.Light)',section)
+        self.assertIn('RayaLauncherArtwork(icon, Modifier.size(52.dp), LauncherIconAppearance.Light)',section)
+        self.assertEqual(section.count('LauncherIconCarousel(choices'), 1)
+        self.assertNotIn('SingleChoiceSegmentedButtonRow',section)
+        self.assertNotIn('LauncherIconAppearance.entries',section)
         self.assertNotIn('setTheme(',section)
         self.assertNotIn('LauncherIconCategory.entries',section)
 

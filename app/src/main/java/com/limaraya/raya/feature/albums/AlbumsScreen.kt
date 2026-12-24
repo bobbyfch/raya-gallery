@@ -138,6 +138,7 @@ fun AlbumsScreen(
     onOpenAlbum: (Long) -> Unit,
     onAddAlbumToVault: ((Album) -> Unit)? = null,
     bottomDockVisible: Boolean = true,
+    statusUnderlay: Boolean = false,
 ) {
     val snapshot by vm.albumSnapshot.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
@@ -296,6 +297,7 @@ fun AlbumsScreen(
         val coldLoading = prepared == null || (loading && albums.isEmpty() && emptyCreatedFolders.isEmpty())
         GalleryScrollLayout(
             state = header,
+            statusUnderlay = statusUnderlay,
             forceVisible = coldLoading || (albums.isEmpty() && emptyCreatedFolders.isEmpty()),
             header = {
                 Box(Modifier.fillMaxWidth()) {

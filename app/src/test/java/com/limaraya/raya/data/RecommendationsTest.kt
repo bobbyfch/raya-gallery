@@ -16,7 +16,7 @@ class RecommendationsTest {
         assertFalse(rec.gifAutoplay)
         assertEquals(MotionMode.Ringan, rec.motion)
         assertEquals(2, rec.albumColumns)
-        assertEquals(1600, rec.amanPlusMaxSide)
+        assertEquals(2048, rec.amanPlusMaxSide)
     }
 
     @Test
@@ -25,7 +25,7 @@ class RecommendationsTest {
             RayaSettings(language = LanguageMode.Indonesia),
             DeviceProfile(ramGb = 12.0, refreshHz = 120f, screenWidthDp = 440, freeStorageGb = 100.0),
         )
-        assertEquals(512, rec.thumbCacheLimitMb)
+        assertEquals(256, rec.thumbCacheLimitMb)
         assertTrue(rec.gifAutoplay)
         assertEquals(MotionMode.Penuh, rec.motion)
         assertEquals(3, rec.albumColumns)
@@ -39,7 +39,7 @@ class RecommendationsTest {
             RayaSettings(),
             DeviceProfile(ramGb = 8.0, refreshHz = 90f, screenWidthDp = 400, freeStorageGb = 40.0),
         )
-        assertEquals(384, rec.thumbCacheLimitMb)
+        assertEquals(256, rec.thumbCacheLimitMb)
         assertTrue(rec.gifAutoplay)
     }
     @Test
@@ -59,10 +59,10 @@ class RecommendationsTest {
     @Test
     fun lowRamFlagAndWindowWidthWorkIndependently() {
         val rec = recommendedSettings(RayaSettings(), DeviceProfile(8.0, 90f, 800, 50.0, lowRamDevice = true))
-        assertEquals(5, rec.albumColumns)
+        assertEquals(2, rec.albumColumns)
         assertEquals(128, rec.thumbCacheLimitMb)
         assertFalse(rec.showFilmstrip)
-        assertEquals(4f, rec.maxZoom, 0f)
+        assertEquals(6f, rec.maxZoom, 0f)
     }
 
     @Test
@@ -87,5 +87,38 @@ class RecommendationsTest {
         assertEquals(CompressionAdvice(1080, 82), suggestedCompression(25_000_000L, .5))
         assertEquals(CompressionAdvice(4096, 82), suggestedCompression(25_000_000L, 10.0))
         assertEquals(CompressionAdvice(2048, 82), suggestedCompression(5_000_000L, 10.0))
+    }
+
+    @Test
+    fun preserveTasteAndExistingReducedMotion() {
+        val current = RayaSettings(
+            thumbCornerDp = 8, thumbSpacingDp = 6, gridLayout = GridLayoutMode.Mosaic,
+            motion = MotionMode.Mati, gifAutoplay = false, showFilmstrip = false,
+            maxZoom = 4f, amanPlusMaxSide = 4096, amanPlusQuality = 95,
+            badgeGps = true, autoPip = true,
+        )
+        val rec = recommendedSettings(current, DeviceProfile(12.0, 120f, 440, 80.0))
+        assertEquals(current.thumbCornerDp, rec.thumbCornerDp)
+        assertEquals(current.thumbSpacingDp, rec.thumbSpacingDp)
+        assertEquals(current.gridLayout, rec.gridLayout)
+        assertEquals(current.motion, rec.motion)
+        assertFalse(rec.gifAutoplay)
+        assertFalse(rec.showFilmstrip)
+        assertEquals(current.maxZoom, rec.maxZoom, 0f)
+        assertEquals(current.amanPlusMaxSide, rec.amanPlusMaxSide)
+        assertEquals(current.amanPlusQuality, rec.amanPlusQuality)
+        assertEquals(current.badgeGps, rec.badgeGps)
+        assertEquals(current.autoPip, rec.autoPip)
+        assertFalse(rec.skipTrashPrompt)
+        assertEquals(DeleteBehavior.AndroidTrash, rec.deleteBehavior)
+        assertFalse(rec.saveSearchHistory)
+    }
+    @Test
+    fun combinedFontScalingGuardsDensityAndTabletAdaptsItself() {
+        val device = DeviceProfile(8.0, 120f, 440, 30.0, systemFontScale = 1.15f)
+        val current = RayaSettings(fontScale = 1.15f)
+        assertEquals(2, recommendedSettings(current, device).albumColumns)
+        assertEquals(2, recommendedMomentColumns(current, device))
+        assertEquals(2, recommendedSettings(RayaSettings(), device.copy(screenWidthDp = 1000)).albumColumns)
     }
 }

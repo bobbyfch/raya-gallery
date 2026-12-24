@@ -27,6 +27,10 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
+- ⚙️ Pengaturan lebih ringkas: ikon berlatar putih dalam satu baris, kelompok yang jelas, rekomendasi seperlunya.
+- 👆 Tandai foto dengan tahan dan sapu tanpa melepas jari; ketuk biasa tetap berfungsi.
+- 🌫️ Foto dapat melewati area status bar di Momen dan Album, dengan latar yang menjaga ikon tetap terbaca.
+
 - 👆 Tahan lalu geser untuk menandai deretan foto tanpa mengetuk satu per satu.
 - 🫧 Foto dapat bergulir di belakang seluruh bilah atas dan bawah. Geser balik sedikit untuk memunculkan bilah atas Momen dan Album.
 - 🎨 Foto di editor mendapat ruang lebih luas; ikon efek punya nama, pengaturan area kerja tak diperlukan.

@@ -172,7 +172,7 @@ internal fun Modifier.galleryGlassSource(): Modifier {
 
 /** One restrained effect per navigation surface, not per cell/control. */
 @Composable
-internal fun Modifier.renderGalleryGlass(top: Boolean, highContrast: Boolean): Modifier {
+internal fun Modifier.renderGalleryGlass(top: Boolean, highContrast: Boolean, statusBar: Boolean = false): Modifier {
     val palette = MaterialTheme.colorScheme
     val host = LocalGalleryGlass.current
     val source = host?.source
@@ -194,7 +194,7 @@ internal fun Modifier.renderGalleryGlass(top: Boolean, highContrast: Boolean): M
             shape = { ChromeShape },
             effects = {
                 val blurred = runCatching { blur(if (top) 10.dp.toPx() else 14.dp.toPx()) }.isSuccess
-                if (blurred && host.material == GalleryGlassMaterial.Liquid &&
+                if (blurred && !statusBar && host.material == GalleryGlassMaterial.Liquid &&
                     Build.VERSION.SDK_INT >= 33
                 ) {
                     // Tiny bounded edge refraction. No chromatic aberration,
@@ -211,7 +211,9 @@ internal fun Modifier.renderGalleryGlass(top: Boolean, highContrast: Boolean): M
             onDrawSurface = {
                 // Preserve legible labels atop saturated real thumbnails.
                 // Bottom chrome is frosted more heavily than the top.
-                drawRect(palette.surface.copy(alpha = if (top) .66f else .74f))
+                // The permanent system strip needs stronger contrast for
+                // OS-drawn icons than app-owned chrome. No lens in that strip.
+                drawRect(palette.surface.copy(alpha = if (statusBar) .88f else if (top) .66f else .74f))
             },
             onDrawFront = { drawBoundary(top, false, palette.onSurface) },
         )

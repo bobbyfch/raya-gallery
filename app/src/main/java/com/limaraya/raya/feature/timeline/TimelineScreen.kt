@@ -152,6 +152,7 @@ fun TimelineScreen(
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
     bottomDockVisible: Boolean = true,
+    statusUnderlay: Boolean = false,
 ) {
     val snapshot by vm.timelineSnapshot.collectAsStateWithLifecycle()
     val sourceItems by vm.items.collectAsStateWithLifecycle()
@@ -519,6 +520,7 @@ fun TimelineScreen(
     Box(Modifier.fillMaxSize().clipToBounds()) {
         GalleryScrollLayout(
             state = header,
+            statusUnderlay = statusUnderlay,
             forceVisible = items.isEmpty() || !sourceReady,
             header = {
                 Column(

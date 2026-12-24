@@ -629,8 +629,7 @@ enum class SettingsSection(val keys: Set<String>) {
                 setOf(
             "language", "albumColumns", "thumbCornerDp", "thumbSpacingDp", "dateHeader", "gridLayout",
             "badgeDuration", "badgeGps", "badgeAi", "badgeFavorite", "badgeFormat",
-            "bottomBarLabels", "galleryGlassMode", "bottomBarOrder", "showMotif", "fontScale", "fontMode", "customAccentArgb",
-            "highContrast", "largeTouchTargets",
+            "bottomBarLabels", "galleryGlassMode", "bottomBarOrder", "showMotif", "fontMode", "customAccentArgb",
         ),
     ),
     Gerak(

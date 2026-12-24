@@ -4,6 +4,10 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Constraints
@@ -157,6 +161,7 @@ internal fun GalleryScrollLayout(
     state: HeaderScrollState,
     forceVisible: Boolean = false,
     modifier: Modifier = Modifier,
+    statusUnderlay: Boolean = false,
     header: @Composable () -> Unit,
     body: @Composable (Dp) -> Unit,
 ) {
@@ -168,21 +173,34 @@ internal fun GalleryScrollLayout(
             MotionMode.Penuh -> 120
         })
     }
+    val safeDrawing = WindowInsets.safeDrawing
     SubcomposeLayout(modifier.fillMaxSize().clipToBounds().nestedScroll(state)) { constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
+        // Take the real status/cutout/caption inset, never a fixed dp. The
+        // media can scroll through it, while chrome controls always start below it.
+        val statusPx = if (statusUnderlay) safeDrawing.getTop(this).coerceIn(0, height) else 0
         val headerPlaceable = subcompose("header") {
-            Box(Modifier.fillMaxWidth()) { header() }
-        }.single().measure(constraints.copy(minHeight = 0))
+            Box(Modifier.fillMaxWidth().then(if (statusUnderlay) Modifier.drawWithContent {
+                // Header may slide up behind the permanent system-bar glass,
+                // but its text/buttons must never appear in the icon region.
+                val clipTop = if (forceVisible) 0f else state.visibleCollapsePx.coerceIn(0f, size.height)
+                clipRect(top = clipTop) { this@drawWithContent.drawContent() }
+            } else Modifier)) { header() }
+        }.single().measure(constraints.copy(minHeight = 0, maxHeight = height - statusPx))
         state.setMeasuredHeight(headerPlaceable.height)
-        val inset = headerPlaceable.height.toDp()
+        val inset = (headerPlaceable.height + statusPx).toDp()
         val bodyPlaceable = subcompose("body") {
             Box(Modifier.fillMaxSize()) { body(inset) }
         }.single().measure(Constraints.fixed(width, height))
+        val statusPlaceable = if (statusPx > 0) subcompose("status-glass") {
+            Box(Modifier.fillMaxSize().renderGalleryGlass(top = true, highContrast = false, statusBar = true))
+        }.single().measure(Constraints.fixed(width, statusPx)) else null
         layout(width, height) {
             bodyPlaceable.placeRelative(0, 0)
             val offset = if (forceVisible) 0 else state.visibleCollapsePx.roundToInt().coerceIn(0, headerPlaceable.height)
-            headerPlaceable.placeRelative(0, -offset, zIndex = 1f)
+            headerPlaceable.placeRelative(0, statusPx - offset, zIndex = 1f)
+            statusPlaceable?.placeRelative(0, 0, zIndex = 2f)
         }
     }
 }

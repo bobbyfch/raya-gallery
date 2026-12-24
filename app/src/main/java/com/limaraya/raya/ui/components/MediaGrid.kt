@@ -80,6 +80,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -328,15 +329,13 @@ fun MediaGrid(
         }
     }
     val hold = remember { GridHold() }
+    val currentOnMarkSingle by rememberUpdatedState(onDragSelect)
     val stableOnHold: (MediaItem, Int, Boolean) -> Unit = remember(presentedGeneration) {
         { item, flatIndex, wasSelecting ->
             if (presentedGeneration.matchesPresentation(currentReadyGeneration) &&
                 items.getOrNull(flatIndex)?.key == item.key) {
-                // The child that actually won the long press supplies the anchor.
-                // Do not re-hit-test its old down coordinate: padding, header
-                // motion and selection chrome can all change grid geometry.
-                if (hold.note(flatIndex, !wasSelecting) != GridHoldResult.Blocked &&
-                    !wasSelecting) currentOnStartSelection(item)
+                if (wasSelecting) currentOnMarkSingle(flatIndex, flatIndex, true, true)
+                else currentOnStartSelection(item)
             }
         }
     }
@@ -447,7 +446,14 @@ fun MediaGrid(
                 onDragSelect(a, b, start, force)
             }
         },
-        flatIndexAt = { hitCell(it)?.flatIndex },
+        flatIndexAt = { point ->
+            hitCell(point)?.takeIf { it.item.key !in collectionAdded }?.flatIndex
+        },
+        onMarkHold = {
+            if (settings.haptics) haptics.performHapticFeedback(
+                hapticType(settings.hapticIntensity, longPress = true),
+            )
+        },
         hold = hold,
         gestureEpoch = readyGeneration,
         onDragEdge = { edgeDrag = it },
@@ -628,6 +634,13 @@ private fun GridCell(
             .aspectRatio(galleryThumbnailAspectRatio(item.id, settings.gridLayout))
             .semantics {
                 role = Role.Button
+                if (interactionEnabled) onLongClick(label = t("Mark photo", "Tandai foto")) {
+                    if (settings.haptics) {
+                        haptics.performHapticFeedback(hapticType(settings.hapticIntensity, longPress = true))
+                    }
+                    onStartSelection(item, flatIndex, selectionMode)
+                    true
+                }
                 this.selected = isSelected
                 contentDescription = item.name +
                     (if (stackCount > 1) {
@@ -652,12 +665,6 @@ private fun GridCell(
                     } else {
                         onOpen(item)
                     }
-                },
-                onLongClick = {
-                    if (settings.haptics) {
-                        haptics.performHapticFeedback(hapticType(settings.hapticIntensity, longPress = true))
-                    }
-                    onStartSelection(item, flatIndex, selectionMode)
                 },
             ),
     ) {
@@ -807,6 +814,7 @@ internal fun rememberGridGestureModifier(
     hold: GridHold? = null,
     gestureEpoch: Any? = null,
     onDragEdge: ((GridEdgeDrag?) -> Unit)? = null,
+    onMarkHold: (() -> Unit)? = null,
 ): Modifier {
     val currentColumns by rememberUpdatedState(columns)
     val currentOnColumnsChange by rememberUpdatedState(onColumnsChange)
@@ -814,6 +822,7 @@ internal fun rememberGridGestureModifier(
     val currentOnDragSelect by rememberUpdatedState(onDragSelect)
     val currentFlatIndexAt by rememberUpdatedState(flatIndexAt)
     val currentOnDragEdge by rememberUpdatedState(onDragEdge)
+    val currentOnMarkHold by rememberUpdatedState(onMarkHold)
     return Modifier.pointerInput(hold, gestureEpoch) {
         try {
             awaitPointerEventScope {
@@ -828,13 +837,37 @@ internal fun rememberGridGestureModifier(
                 var pinchSecond = 0L
                 var pinchValid = true
                 var scrollWon = false
+                var pendingAnchor: Int? = null
+                var holdDeadline = 0L
+                var waitMillis = viewConfiguration.longPressTimeoutMillis
+
+                fun armMarking() {
+                    val anchor = pendingAnchor ?: return
+                    pendingAnchor = null
+                    val active = hold ?: return
+                    if (active.note(anchor, true) != GridHoldResult.Armed) return
+                    active.lastTarget = anchor
+                    currentOnDragSelect?.invoke(anchor, anchor, true, true)
+                    currentOnMarkHold?.invoke()
+                }
+
                 while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    // This same Initial-pass detector owns the timeout and the
+                    // full swipe. Neither cell click nor parent scroll can race
+                    // to start drag after the hold has armed.
+                    val event = if (pendingAnchor != null && waitMillis > 0L) {
+                        withTimeoutOrNull(waitMillis) { awaitPointerEvent(PointerEventPass.Initial) }
+                    } else awaitPointerEvent(PointerEventPass.Initial)
+                    if (event == null) {
+                        armMarking()
+                        continue
+                    }
                     val pressed = event.changes.filter { it.pressed }
                     if (pressed.size >= 2) {
                         val first = pressed[0].id.value
                         val second = pressed[1].id.value
                         if (!pinchUntilAllUp) {
+                            pendingAnchor = null
                             currentOnDragEdge?.invoke(null)
                             pinchUntilAllUp = true
                             dragging = false
@@ -869,7 +902,8 @@ internal fun rememberGridGestureModifier(
                         continue
                     }
                     if (pressed.isEmpty()) {
-                        if (dragging || pinchUntilAllUp) event.changes.forEach { it.consume() }
+                        if (hold?.anchor != null || dragging || pinchUntilAllUp) event.changes.forEach { it.consume() }
+                        pendingAnchor = null
                         currentOnDragEdge?.invoke(null)
                         downId = null
                         dragging = false
@@ -895,38 +929,34 @@ internal fun rememberGridGestureModifier(
                         dragging = false
                         scrollWon = false
                         hold?.begin()
+                        pendingAnchor = if (hold != null && !change.isConsumed) currentFlatIndexAt?.invoke(change.position) else null
+                        waitMillis = viewConfiguration.longPressTimeoutMillis
+                        holdDeadline = change.uptimeMillis + waitMillis
                         continue
                     }
                     val activeHold = hold ?: continue
-                    val from = activeHold.anchor
-                    // previousPosition is remapped into current local coordinates.
-                    // Accumulate physical deltas so moving chrome/relayout cannot
-                    // turn a stationary long hold into a spurious scroll or drag.
+                    // Use physical pointer deltas, not positions shifted by chrome relayout.
                     movement += change.position - change.previousPosition
-                    val movedBeyondSlop = movement.getDistance() > viewConfiguration.touchSlop
                     if (scrollWon) continue
-                    if (change.isConsumed) {
-                        scrollWon = true
-                        activeHold.reject()
-                        currentOnDragEdge?.invoke(null)
-                        dragging = false
-                        continue
-                    }
-                    if (from == null) {
-                        if (movedBeyondSlop) {
-                            // A normal scroll/pull-to-refresh owns this contact.
-                            // A later hold callback cannot convert it to marking.
-                            scrollWon = true
-                            activeHold.reject()
+                    if (activeHold.anchor == null) {
+                        waitMillis = holdDeadline - change.uptimeMillis
+                        if (pendingAnchor != null && waitMillis <= 0 && !change.isConsumed) armMarking()
+                        if (activeHold.anchor == null) {
+                            if (change.isConsumed || movement.getDistance() > viewConfiguration.touchSlop) {
+                                scrollWon = true
+                                pendingAnchor = null
+                                activeHold.reject()
+                            }
+                            continue
                         }
-                        continue
                     }
-                    if (!dragging && !movedBeyondSlop) continue
+                    val from = activeHold.anchor ?: continue
                     change.consume()
+                    if (!dragging && movement == Offset.Zero) continue
                     val forceAdd = activeHold.forceAdd
                     val target = currentFlatIndexAt?.invoke(change.position) ?: activeHold.lastTarget ?: from
                     if (target != activeHold.lastTarget) {
-                        currentOnDragSelect?.invoke(from, target, !dragging, forceAdd)
+                        currentOnDragSelect?.invoke(from, target, false, forceAdd)
                         activeHold.lastTarget = target
                     }
                     dragging = true

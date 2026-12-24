@@ -6,6 +6,11 @@ on:
       - '.github/workflows/gallery-benchmark.yml'
       - 'scripts/visual-gallery-smoke.py'
       - 'scripts/visual-gallery-editor-audit.py'
+      - 'scripts/marking-hold-stroke.py'
+      - 'app/src/main/java/com/limaraya/raya/MainActivity.kt'
+      - 'app/src/main/java/com/limaraya/raya/feature/**'
+      - 'app/src/main/java/com/limaraya/raya/ui/**'
+      - 'app/src/main/res/**'
       - 'docs/RC2-AUDIT.md'
   workflow_dispatch:
     inputs:

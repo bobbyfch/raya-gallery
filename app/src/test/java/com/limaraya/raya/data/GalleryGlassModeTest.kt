@@ -40,4 +40,14 @@ class GalleryGlassModeTest {
         assertEquals(GalleryGlassMaterial.Liquid, material(ramGiB = 6))
         assertEquals(GalleryGlassMaterial.Solid, material(GalleryGlassMode.Solid))
     }
+    @Test fun statusUnderlayIsRestrictedToFullyGrantedMediaTabs() {
+        RayaTab.entries.forEach { tab ->
+            MediaAccess.entries.forEach { access ->
+                assertEquals(
+                    access == MediaAccess.Full && (tab == RayaTab.Timeline || tab == RayaTab.Album),
+                    galleryUsesStatusUnderlay(tab, access),
+                )
+            }
+        }
+    }
 }

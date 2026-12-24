@@ -1401,6 +1401,7 @@ private fun RayaApp(
                     var collectionPickerVisible by remember { mutableStateOf(false) }
                     var collectionRootVisible by remember { mutableStateOf(false) }
                     val hideTabNavigation = tab == RayaTab.Collections && collectionPickerVisible
+                    val galleryStatusEdge = com.limaraya.raya.data.galleryUsesStatusUnderlay(tab, access)
                     GalleryGlassHost(
                         highContrast = prefs.settings.highContrast,
                         mode = if (prefs.settings.galleryPerformance == com.limaraya.raya.data.GalleryPerformanceMode.BatterySaver)
@@ -1409,7 +1410,7 @@ private fun RayaApp(
                     BoxWithConstraints(
                         Modifier
                             .fillMaxSize()
-                            .statusBarsPadding(),
+                            .then(if (galleryStatusEdge) Modifier else Modifier.statusBarsPadding()),
                     ) {
                         val useRail = com.limaraya.raya.data.usesGalleryRail(maxWidth.value.toInt(), window.screenHeightDp)
                         val bottomDockVisible = !useRail || vmSelected.isNotEmpty()
@@ -1435,6 +1436,7 @@ private fun RayaApp(
                                     RayaTab.Timeline -> TimelineScreen(
                                         vm = vm,
                                         bottomDockVisible = bottomDockVisible,
+                                        statusUnderlay = galleryStatusEdge,
                                         onOpenViewer = ::openViewer,
                                         onOpenSearch = {
                                             vm.clearSelection()
@@ -1459,6 +1461,7 @@ private fun RayaApp(
                                     RayaTab.Album -> AlbumsScreen(
                                         vm = vm,
                                         bottomDockVisible = bottomDockVisible,
+                                        statusUnderlay = galleryStatusEdge,
                                         onOpenAlbum = { bucketId ->
                                             vm.clearSelection()
                                             backStack.add(
@@ -1533,7 +1536,9 @@ private fun RayaApp(
                             tab = tab, order = prefs.settings.bottomBarOrder, onTab = switchTab,
                             enabled = vmSelected.isEmpty(),
                             onOrderChange = { order -> vm.updateSettings { it.copy(bottomBarOrder = order) } },
-                            modifier = Modifier.align(Alignment.CenterStart),
+                            modifier = Modifier.align(Alignment.CenterStart)
+                                .then(if (galleryStatusEdge) Modifier.windowInsetsPadding(
+                                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier),
                             highContrast = prefs.settings.highContrast,
                             showLabels = prefs.settings.bottomBarLabels,
                             hapticsEnabled = prefs.settings.haptics,

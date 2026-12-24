@@ -45,3 +45,12 @@ RC workflow 51313157029 passed exact commit visual gate, signed APK, version and
 4. Keep UI uncomposed while locked. A general fix should register an Activity-scoped result broker above the lock gate; retain only opaque pending operation metadata/in-memory draft, bind result to an operation ID, expire stale transfers, and revalidate permission, revisions and route after authentication. Process death must reconcile OS-approved operations, not replay them.
 
 The exact RC2 candidate passed the required CI and emulator gate. This does not close every physical-device case listed above. No Stable or zero-bug claim.
+
+## 24 December — Settings and POCO feedback (candidate, not yet verified)
+
+- Baseline da5638c passed CI, full synthetic visual QA (183 screenshots/185 XML), JPEG export and signed Nightly. Physical POCO F6 feedback supersedes the emulator's two-item hold/drag evidence.
+- One white launcher-icon carousel; selection uses fixed Light alias intentionally, old aliases remain functional until an explicit new selection. System themed icons may override color. Settings sections ordered by task; only the duplicate Reduce motion row is removed. Appearance reset no longer resets accessibility.
+- Recommendations preserve taste and existing motion preferences; retain conservative privacy/deletion, accessibility, battery and storage guidance. Album base density does not duplicate tablet adaptation; cache capacity 64/128/256 MB by constraint. No performance numbers claimed for these heuristic thresholds.
+- Grid owns long-press timeout and continuous pointer, stable ancestor swipe modifier, ordinary scroll/tap preserved. Two separate marking strokes and tap toggle tested by planned synthetic harness. Physical hardware still requires feedback.
+- Main media underlays actual safe status inset with restrained blur; permission UI and solid fallback remain protected.
+- CI and visual benchmark run concurrently on main, Nightly waits for exact applicable visual success and publishes once; numbered RC gate unchanged. Local YAML, conditional fixture, launcher and smoke self-tests passed. Android compilation, device screenshot review, and signed release verification pending.

@@ -1,13 +1,13 @@
 package com.limaraya.raya.ui.components
 
-/** Results distinguish hardware/semantic accessibility long-clicks from a
+/** Results distinguish absent contacts from a
  * pointer contact whose ownership was already lost to a scroll or pinch. */
 internal enum class GridHoldResult { Armed, NoPointer, Blocked }
 
 /**
- * One continuous marking contact. A Compose cell owns the actual long-click;
- * its current flat media index is the authoritative anchor, not the grid's
- * independent hit test before layout and content padding have settled.
+ * One continuous marking contact owned by the grid pointer detector.
+ * The selectable cell at DOWN supplies the flat media index, frozen
+ * before marking chrome changes the layout.
  */
 internal class GridHold {
     var contact: Any? = null

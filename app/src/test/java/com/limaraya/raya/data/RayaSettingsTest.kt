@@ -226,7 +226,7 @@ class RayaSettingsTest {
         )
         val tampilan = changed.resetSection(SettingsSection.Tampilan)
         assertEquals(RayaSettings().thumbCornerDp, tampilan.thumbCornerDp)
-        assertEquals(1f, tampilan.fontScale)
+        assertEquals(1.3f, tampilan.fontScale)
         assertEquals(12, tampilan.slideshowSeconds)
         assertEquals(SlideshowStyle.Dissolve, tampilan.slideshowStyle)
         assertEquals(SlideshowStyle.GentlePan, changed.resetSection(SettingsSection.Gerak).slideshowStyle)

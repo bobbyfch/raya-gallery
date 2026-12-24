@@ -28,17 +28,22 @@ internal fun Modifier.homeTabSwipe(
     onTab: (RayaTab) -> Unit,
 ): Modifier = composed {
     val currentOnTab = rememberUpdatedState(onTab)
+    val currentEnabled = rememberUpdatedState(enabled)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    if (!enabled) this else pointerInput(tab, order, rtl) {
+    // Keep the pointer node mounted when a long hold enters marking.
+    // Removing the ancestor node mid-contact can cancel a child grid stroke.
+    pointerInput(tab, order, rtl) {
         val edge = 36.dp.toPx()
         val slop = viewConfiguration.touchSlop
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
+            if (!currentEnabled.value) return@awaitEachGesture
             if (!tabSwipeStartsInside(down.position.x, size.width.toFloat(), edge)) return@awaitEachGesture
             var owned = false
             var initialSign = 0
             while (true) {
                 val e = awaitPointerEvent(PointerEventPass.Main)
+                if (!currentEnabled.value) break
                 val change = e.changes.firstOrNull { it.id == down.id } ?: break
                 if (e.changes.any { it.id != down.id && (it.pressed || it.previousPressed) }) break
                 val dx = change.position.x - down.position.x

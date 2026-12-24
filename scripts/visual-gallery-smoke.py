@@ -311,6 +311,23 @@ def smoke_drag_marking(reporter, prefix):
     root = ET.fromstring(reporter.last_xml)
     if not all(photo_is_marked(root, name) for name in (start_name, end_name)):
         raise SmokeError(f"Marking count changed but actual held/target files not selected: {start_name}, {end_name}")
+    # A second contact explicitly waits, then traverses small MOVE steps.
+    # Start from an already-selected tile: holding must add, not erase.
+    points = [(x1, y1), ((x0+x1)//2, y1+2), (x0, y0)]
+    proc = subprocess.run(["python3", str(Path(__file__).with_name("marking-hold-stroke.py")),
+        *(f"{x},{y}" for x,y in points)], capture_output=True, timeout=45)
+    if proc.returncode:
+        raise SmokeError("Continuous hold fixture failed: " + proc.stderr.decode(errors="replace"))
+    reporter.capture(f"{prefix}-held-stroke", "2 selected", "2 terpilih")
+    root = ET.fromstring(reporter.last_xml)
+    if not all(photo_is_marked(root, name) for name in (start_name, end_name)):
+        raise SmokeError("Second marking stroke did not preserve the selection")
+    # A short tap remains available in selection mode after lifting.
+    reporter.tap(start_name)
+    reporter.capture(f"{prefix}-tap-marking", "1 selected", "1 terpilih")
+    root = ET.fromstring(reporter.last_xml)
+    if photo_is_marked(root, start_name) or not photo_is_marked(root, end_name):
+        raise SmokeError("Single tap did not toggle the held photo")
     reporter.tap("Close selection", "Tutup seleksi")
     # Explicit close must clear marking before a fresh contact.
     root = reporter.dump()
@@ -371,6 +388,49 @@ def smoke_local_pickers(reporter):
         tap_synthetic_photo(reporter, exclude=(first,))
         reporter.tap("Use 2 photos", "Gunakan 2 foto")
         reporter.capture(f"15-{label.split()[0].lower()}-selected", label, localized)
+        reporter.back()
+
+
+def smoke_settings_hierarchy(reporter):
+    """Inspect each Settings category on the disposable 320dp portrait."""
+    start_moments(reporter)
+    reporter.tap("You", "Kamu")
+    reporter.tap("Settings", "Pengaturan")
+    categories = [
+        ("Appearance", "Tampilan"), ("Motion & gestures", "Gerak & gestur"),
+        ("Viewer & video", "Penampil & video"), ("Privacy & sharing", "Privasi & berbagi"),
+        ("Organize & search", "Koleksi & pencarian"), ("Delete & Trash", "Hapus & Sampah"),
+        ("Storage", "Penyimpanan"), ("Accessibility", "Aksesibilitas"), ("About", "Tentang"),
+    ]
+    for i, (name, local) in enumerate(categories):
+        for attempt in range(4):
+            try:
+                node, _ = reporter.wait(name, local, click=True, seconds=5)
+                check_bounds(node, *display_config(), click=True)
+                break
+            except SmokeError:
+                if attempt == 3:
+                    raise
+                reporter.swipe()
+        reporter.tap(name, local)
+        reporter.capture(f"settings-{i+1:02d}-top", name, local)
+        if i == 0:
+            # The new single white icon rail must be visible in either theme;
+            # old two-section and appearance selector labels must be absent.
+            for attempt in range(4):
+                try:
+                    reporter.wait("App icon", "Ikon aplikasi", seconds=4)
+                    break
+                except SmokeError:
+                    if attempt == 3: raise
+                    reporter.swipe()
+            reporter.capture("settings-appearance-icon-row", "App icon", "Ikon aplikasi")
+            root = ET.fromstring(reporter.last_xml)
+            for obsolete in ("Signature colors", "Multicolor", "Warna khas", "Warna-warni"):
+                if find_node(root, (obsolete,)) is not None:
+                    raise SmokeError("Old split icon carousel still visible: " + obsolete)
+        reporter.swipe()
+        reporter.capture(f"settings-{i+1:02d}-scroll", name, local)
         reporter.back()
 
 
@@ -484,6 +544,7 @@ def run_layout(out, name, focused=False):
         smoke_tools_and_favorites(reporter, "11")
         if name == "phone-320dp":
             smoke_local_pickers(reporter)
+            smoke_settings_hierarchy(reporter)
         return reporter.steps
     except Exception as error:
         if reporter.last_xml:

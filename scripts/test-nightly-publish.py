@@ -95,5 +95,47 @@ class PublishGate(unittest.TestCase):
                 self.assertNotIn("release delete-asset", calls)
 
 
+class EligibilityGate(unittest.TestCase):
+    def check(self, *, ci=1, visual_runs=0, visual_pass=0, changed="docs/README.md",
+              published="previous", head="abcdef0", rc=""):
+        block = WORKFLOW.read_text().split("- name: Verify eligible main commit", 1)[1].split("run: |\n", 1)[1].split("\n      - ", 1)[0]
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            gh=root/"gh"
+            gh.write_text("""#!/bin/bash
+set -eu
+case "$*" in
+ *git/ref/heads/main*) echo "$HEAD_SHA";;
+ *git/ref/tags/nightly*) echo "$PUBLISHED";;
+ *workflows/ci.yml/runs*) echo "$CI_COUNT";;
+ *gallery-benchmark.yml/runs*status=success*) echo "$VISUAL_PASS";;
+ *gallery-benchmark.yml/runs*) echo "$VISUAL_RUNS";;
+ *"/commits/"*) printf '%s\\n' "$CHANGED";;
+ *) exit 1;;
+esac
+""")
+            gh.chmod(0o755)
+            output=root/"output"
+            env=dict(os.environ, PATH=str(root)+":"+os.environ["PATH"], GITHUB_OUTPUT=str(output),
+                     BUILD_SHA="abcdef0", HEAD_SHA=head, PUBLISHED=published, CI_COUNT=str(ci),
+                     VISUAL_RUNS=str(visual_runs), VISUAL_PASS=str(visual_pass), CHANGED=changed,
+                     RC_NUMBER=rc, GITHUB_REPOSITORY="test/repo", GITHUB_EVENT_NAME="workflow_run")
+            result=subprocess.run(["bash","-e","-o","pipefail","-c",textwrap.dedent(block)],env=env,capture_output=True,text=True)
+            self.assertEqual(result.returncode,0,result.stderr+result.stdout)
+            return output.read_text().strip()
+
+    def test_gate(self):
+        self.assertEqual(self.check(ci=0), "eligible=false")
+        self.assertEqual(self.check(head="newer"), "eligible=false")
+        self.assertEqual(self.check(published="abcdef0"), "eligible=false")
+        self.assertEqual(self.check(), "eligible=true")
+        ui="app/src/main/java/com/limaraya/raya/feature/settings/SettingsScreen.kt"
+        self.assertEqual(self.check(changed=ui), "eligible=false")
+        self.assertEqual(self.check(changed=ui,visual_runs=1), "eligible=false")
+        self.assertEqual(self.check(changed=ui,visual_runs=1,visual_pass=1), "eligible=true")
+        self.assertEqual(self.check(visual_runs=1,visual_pass=0), "eligible=false")
+        self.assertEqual(self.check(changed=ui,rc="3"), "eligible=true")
+
+
 if __name__ == "__main__":
     unittest.main()
