@@ -143,9 +143,9 @@ kotlin {
     }
     // Instrumented tests exercise internal widget rendering budgets; grant
     // the androidTest compilation friend access instead of widening the API.
-    compilations.configureEach {
+    target.compilations.configureEach {
         if (name == "debugAndroidTest") {
-            associateWith(compilations.getByName("debug"))
+            associateWith(target.compilations.getByName("debug"))
         }
     }
 }
