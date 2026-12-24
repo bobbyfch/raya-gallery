@@ -92,7 +92,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 private enum class DestinationKind { Folder, Collection }
 
-@OptIn(ExperimentalMaterial3Api::class)
 internal class SelectionTransferSession(
     val items: List<MediaItem>,
     val originCollectionId: String?,
@@ -101,6 +100,7 @@ internal class SelectionTransferSession(
     var report: SelectionTransferReport? = null
     var receiptText: String? = null
 }
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SelectionTransferDialog(
     items: List<MediaItem>,
