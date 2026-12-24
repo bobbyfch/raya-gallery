@@ -2396,46 +2396,6 @@
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "backdrop.aar",
-      "artifact_sha256": "d4a83e9a5303345321ba7c2c09bf1cabed611f17726532bfacb7cd890733b095",
-      "coordinate": "io.github.kyant0:backdrop-android:2.0.2",
-      "notices": [],
-      "pom": {
-        "licenses": [
-          {
-            "name": "The Apache License, Version 2.0",
-            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
-          }
-        ],
-        "parent": null,
-        "scm": "https://github.com/Kyant0/AndroidLiquidGlass",
-        "sha256": "19ae4bee8fdb949cfeb2f443098c6d8ca91b0d9e354e18bf8b84d828b1830115",
-        "url": "https://github.com/Kyant0/AndroidLiquidGlass"
-      },
-      "pom_error": null,
-      "review": "manual-review-required"
-    },
-    {
-      "artifact_name": "shapes.aar",
-      "artifact_sha256": "93d3f62b2c0c801122d15fa18a29b3f23950dcdb224b0ce1d9db6fc8332e08ae",
-      "coordinate": "io.github.kyant0:shapes-android:1.2.1",
-      "notices": [],
-      "pom": {
-        "licenses": [
-          {
-            "name": "The Apache License, Version 2.0",
-            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
-          }
-        ],
-        "parent": null,
-        "scm": "https://github.com/Kyant0/Shapes",
-        "sha256": "2ca4dea97656212225fcc4e8c988c57adf3406e9fa546a52169be4c5132e8797",
-        "url": "https://github.com/Kyant0/Shapes"
-      },
-      "pom_error": null,
-      "review": "manual-review-required"
-    },
-    {
       "artifact_name": "checker-qual-3.43.0.jar",
       "artifact_sha256": "3fbc2e98f05854c3df16df9abaa955b91b15b3ecac33623208ed6424640ef0f6",
       "coordinate": "org.checkerframework:checker-qual:3.43.0",
@@ -2894,9 +2854,9 @@
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "annotations-26.1.0.jar",
-      "artifact_sha256": "ebc7aec252ed0c7d2d04c039d7f00e69f7b86b1f493c741d67b3ef31b986b054",
-      "coordinate": "org.jetbrains:annotations:26.1.0",
+      "artifact_name": "annotations-23.0.0.jar",
+      "artifact_sha256": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05",
+      "coordinate": "org.jetbrains:annotations:23.0.0",
       "notices": [],
       "pom": {
         "licenses": [
@@ -2907,7 +2867,7 @@
         ],
         "parent": null,
         "scm": "https://github.com/JetBrains/java-annotations",
-        "sha256": "f8dc50cf3aac4bcec740a90955f2800e41251e9c403630b75b752d3b6ef5bee2",
+        "sha256": "c9490f655132328df2cfbcfdf743f53fc3916d6c1d10437175a6ca6e3a67771c",
         "url": "https://github.com/JetBrains/java-annotations"
       },
       "pom_error": null,
@@ -2935,7 +2895,7 @@
     }
   ],
   "exact_duplicate_count": 1,
-  "resolved_input_count": 123,
+  "resolved_input_count": 121,
   "status": "unreviewed",
   "variant": "release"
 }

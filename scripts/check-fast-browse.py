@@ -8,6 +8,7 @@ you = (root / "feature/collections/CollectionsScreen.kt").read_text()
 thumb = (root / "ui/components/Thumb.kt").read_text()
 prefs = (root / "data/Prefs.kt").read_text()
 main = (root / "MainActivity.kt").read_text()
+nav = (root / "GalleryNavigation.kt").read_text()
 
 assert "LazyColumn(" in tools and "toolGridColumns(maxWidth.value, fontScale)" in tools
 assert "Modifier.fillMaxWidth().height(IntrinsicSize.Min)" in tools
@@ -32,27 +33,30 @@ assert ".animateItem(" not in tools and ".animateItem(" not in grid and ".animat
 # Only the current origin photo may register shared bounds; never every tile.
 assert "SharedTransitionLayout {" in main and grid.count(".sharedBounds(") == 1
 assert "entry.item.key == morphKey && !selectionMode" in grid
-assert "route == viewerOrigin" in main and "LocalGalleryMorphKey provides morphKeyFor(route)" in main
+assert "route == viewerOrigin" in main and "LocalGalleryMorphKey provides morphKeyFor(route)" in nav
 assert ".crossfade(false)" in thumb
 assert "val gifGridAutoplay: Boolean = false" in prefs
 assert "settings.gifGridAutoplay" in grid and "gridState.isScrollInProgress" in grid
 assert "buildMediaThumbRequest(context, item, policy.settledSize, false, fit = fit)" in grid and "is GridEntry.Cell -> sequenceOf(Triple(entry.item, previewPolicy, false))" in grid and "thumbnailRevisionKey()" in thumb
 rename = (root / "feature/tools/BatchRenameDialog.kt").read_text()
-assert "ModalBottomSheet(" in rename and "LazyVerticalGrid(" in rename
-assert "GridCells.Adaptive" in rename and "GridItemSpan(maxLineSpan)" in rename
-assert "RayaAlertDialog(" not in rename and "selectedOrder" in rename
+assert "ModalBottomSheet(" in rename and "RayaPhotoPicker(" in rename
+assert "RayaAlertDialog(" not in rename and "stillVisible(request)" in rename
+assert "ActivityResultContracts.StartIntentSenderForResult()" in rename and "applyBatchRename(context, request)" in rename
+picker = (root / "ui/components/RayaPhotoPicker.kt").read_text()
+assert "LazyVerticalGrid(" in picker and "GridCells.Adaptive(" in picker
+assert "withContext(Dispatchers.Default)" in picker and "rememberGridGestureModifier(" in picker
 assert "ContactSheet" not in tools and not (root / "feature/tools/ContactSheetDialog.kt").exists()
 # Predictive preview keeps destination canvases opaque and clipped.
-assert "OpaqueRouteDecorator : NavEntryDecorator<Route>" in main
-opaque = main.split("private class OpaqueRouteDecorator", 1)[1].split("private fun predictiveRouteTransition", 1)[0]
+assert "OpaqueRouteDecorator : NavEntryDecorator<Route>" in nav
+opaque = nav.split("internal class OpaqueRouteDecorator", 1)[1].split("internal fun activeRouteProvider", 1)[0]
 assert "Modifier.fillMaxSize().clipToBounds()" in opaque and "MaterialTheme.colorScheme.background" in opaque and "entry.Content()" in opaque
 assert "remember { OpaqueRouteDecorator() }" in main
-predictive = main.split("private fun predictiveRouteTransition", 1)[1].split("class MainActivity", 1)[0]
+predictive = nav.split("internal fun predictiveRouteTransition", 1)[1]
 assert "slideOutHorizontally" in predictive and "BackEventCompat.EDGE_RIGHT" in predictive
 # Predictive back seeks one opaque outgoing route, not two transparent pages.
 assert "fadeIn(" not in predictive and "fadeOut(" not in predictive
 assert predictive.count("scaleOut(") == 1
-assert "motion == MotionMode.Penuh && viewing" in predictive
+assert "motion == MotionMode.Penuh && (leaving == Route.Viewer || leaving is Route.AlbumDetail)" in predictive
 assert "EnterTransition.None togetherWith scaleOut(tween(220" in predictive
 viewer = (root / "feature/viewer/ViewerScreen.kt").read_text()
 assert "showNativeSurface = !predictiveBackPreview && routeActive" in viewer
@@ -61,14 +65,14 @@ assert "activity.navigationEventDispatcher.transitionState" in main
 assert "NavigationEventTransitionState.InProgress" in main and "morphSuppressedEpoch = morphEpoch" in main
 assert main.count("morphSuppressedEpoch != morphEpoch") == 2
 # Pending/empty projections cannot consume the one-shot return anchor.
-assert "LocalGalleryReturnReady provides returnReadyFor(route)" in main
+assert "LocalGalleryReturnReady provides returnReadyFor(route)" in nav
 assert "!libraryLoading && !reviewingMediaScope && currentMedia != null" in main
 assert "route == returnOrigin && backStack.lastOrNull() == route" in main
 assert "returnKey != null && interactionEnabled && returnReady" in grid
 assert "LaunchedEffect(returnKey, readyGeneration, returnReady)" in grid
-assert "predictiveRouteTransition(motion, swipeEdge, backStack.lastOrNull() == Route.Viewer)" in main
+assert "predictiveRouteTransition(motion, swipeEdge, backStack.lastOrNull())" in main
 assert "activeRouteProvider(backStack, morphScope," in main
-assert "LocalRouteActive provides (stack.lastOrNull() == route)" in main
+assert "LocalRouteActive provides (stack.lastOrNull() == route)" in nav
 assert "LocalRouteActive.current && enabled" in (root / "ui/components/RouteBackHandler.kt").read_text()
 vm = (root / "RayaViewModel.kt").read_text()
 album = (root / "feature/albums/AlbumsScreen.kt").read_text()
@@ -94,6 +98,13 @@ assert "GroupedGridIndex" in grid and "GalleryPreviewPolicy.resolve" in grid
 assert "val albumSnapshot by vm.albumSnapshot" in album
 assert "createdFolders.isEmpty()" in album
 assert "rememberGalleryPreviewSize" not in album
-assert "if (host.useMovingScrim) this else this.layerBackdrop(backdrop)" in (root / "ui/components/GalleryGlass.kt").read_text()
+header = (root / "ui/components/ScrollAwayHeader.kt").read_text()
+assert 'subcompose("connected-top-chrome")' in header and "drawRect(surface" in header
+assert not (root / "ui/components/GalleryGlass.kt").exists()
+assert not (root / "data/GalleryGlassMode.kt").exists()
+active = "\n".join(path.read_text() for path in root.rglob("*.kt"))
+assert all(name not in active for name in ("GalleryGlassHost", "galleryGlassSource", "renderGalleryGlass", "resolveGalleryGlassMaterial", "com.kyant.backdrop", "navigation-glass"))
+assert 'val galleryGlassMode:' not in prefs
+assert 'implementation(libs.kyant.backdrop)' not in (root.parents[6] / "app/build.gradle.kts").read_text()
 
 print("PASS: adaptive Tools/You; instantaneous thumbnails; idle-only optional gallery animation; revision-aware cache.")

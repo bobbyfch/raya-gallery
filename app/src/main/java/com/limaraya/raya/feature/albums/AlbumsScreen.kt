@@ -112,7 +112,6 @@ import com.limaraya.raya.data.adaptiveAlbumColumnLimit
 import com.limaraya.raya.data.adaptiveAlbumColumns
 import com.limaraya.raya.data.compactGridBadges
 import com.limaraya.raya.ui.components.AlbumCoverStatusBadge
-import com.limaraya.raya.ui.components.galleryGlassSource
 import com.limaraya.raya.ui.components.AlbumGridCaption
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
@@ -310,7 +309,7 @@ fun AlbumsScreen(
             header = {
                 Box(Modifier.fillMaxWidth()) {
                     CenteredGalleryBar(
-                        frosted = !statusUnderlay,
+                        paintSurface = !statusUnderlay,
                         highContrast = prefs.settings.highContrast,
                         start = {
                             AlbumSortMenu(
@@ -331,22 +330,22 @@ fun AlbumsScreen(
                     }
                 }
             },
-            body = { glassInset ->
-            Box(Modifier.fillMaxSize().galleryGlassSource()) {
+            body = { chromeInset ->
+            Box(Modifier.fillMaxSize()) {
                 if (coldLoading) {
-                    GalleryLoading(Modifier.fillMaxSize().padding(top = glassInset, bottom = bottomInset),
+                    GalleryLoading(Modifier.fillMaxSize().padding(top = chromeInset, bottom = bottomInset),
                         t("Loading albums", "Memuat album"))
                 } else PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh,
                     modifier = Modifier.fillMaxSize(), state = refreshState,
                     indicator = { PullToRefreshDefaults.Indicator(refreshState, refreshing,
-                        Modifier.align(Alignment.TopCenter).padding(top = glassInset)) },
+                        Modifier.align(Alignment.TopCenter).padding(top = chromeInset)) },
                 ) {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(albumColumns),
                         state = gridState,
                         userScrollEnabled = dragPoint == null,
                         modifier = Modifier.fillMaxSize().then(albumPinchModifier),
-                        contentPadding = PaddingValues(start = ALBUM_GRID_EDGE_DP.dp, end = ALBUM_GRID_EDGE_DP.dp, top = 6.dp + glassInset, bottom = bottomInset),
+                        contentPadding = PaddingValues(start = ALBUM_GRID_EDGE_DP.dp, end = ALBUM_GRID_EDGE_DP.dp, top = 6.dp + chromeInset, bottom = bottomInset),
                         horizontalArrangement = Arrangement.spacedBy(ALBUM_GRID_GAP_DP.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -616,6 +615,7 @@ private fun AlbumCell(
                     modifier = Modifier.fillMaxSize(),
                     contentDescription = null,
                     cornerRadius = ALBUM_COVER_CORNER_DP,
+                    showDurationBadge = false,
                     sizePx = previewSize,
                     placeholderSizePx = coverPolicy.movingSize.takeIf { it < previewSize } ?: 0,
                     compactDuration = compactBadges,

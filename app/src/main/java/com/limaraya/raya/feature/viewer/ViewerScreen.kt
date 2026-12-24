@@ -188,6 +188,7 @@ import com.limaraya.raya.ui.components.LocalMediaScopeReview
 import com.limaraya.raya.data.saveIncomingCopies
 import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.fullDateLabel
+import com.limaraya.raya.data.samePinchPair
 import com.limaraya.raya.data.PhotoGestureOwner
 import com.limaraya.raya.data.photoGestureOwner
 import com.limaraya.raya.data.shouldDismissPinch
@@ -570,6 +571,7 @@ fun ViewerScreen(
                         hdrPhoto = hdrPhoto.takeIf { isCurrent },
                         chromeInk = chromeInk,
                         isCurrent = isCurrent,
+                        interactionEnabled = routeActive && !overlayOpen && !playMotion,
                         maxZoom = prefs.settings.maxZoom,
                         animateGif = prefs.settings.gifAutoplay && isCurrent && isSettled,
                         hapticsEnabled = prefs.settings.haptics,
@@ -1172,6 +1174,7 @@ private fun PhotoPage(
     hdrPhoto: Bitmap?,
     chromeInk: Color,
     isCurrent: Boolean,
+    interactionEnabled: Boolean,
     maxZoom: Float = 6f,
     animateGif: Boolean = true,
     hapticsEnabled: Boolean = true,
@@ -1197,6 +1200,7 @@ private fun PhotoPage(
     val offset = remember(item.key) { mutableStateOf(Offset.Zero) }
     var transformJob by remember(item.key) { mutableStateOf<Job?>(null) }
     val currentIsCurrent by rememberUpdatedState(isCurrent)
+    val currentCanInteract by rememberUpdatedState(isCurrent && interactionEnabled)
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
     val currentMaxZoom by rememberUpdatedState(maxZoom)
@@ -1261,10 +1265,12 @@ private fun PhotoPage(
         Modifier
             .fillMaxSize()
             .onSizeChanged { containerSize = it }
-            .pointerInput(item.key) {
+            .pointerInput(item.key, isCurrent, interactionEnabled) {
+                if (!isCurrent || !interactionEnabled) return@pointerInput
                 detectTapGestures(
-                    onTap = { currentOnTap() },
+                    onTap = { if (currentCanInteract) currentOnTap() },
                     onDoubleTap = { tap ->
+                        if (!currentCanInteract) return@detectTapGestures
                         if (currentDoubleTapFavorite &&
                             scale.value <= ZOOMED_THRESHOLD
                         ) {
@@ -1289,8 +1295,8 @@ private fun PhotoPage(
                     },
                 )
             }
-            .pointerInput(item.key, isCurrent) {
-                if (!isCurrent) return@pointerInput
+            .pointerInput(item.key, isCurrent, interactionEnabled) {
+                if (!isCurrent || !interactionEnabled) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     transformJob?.cancel()
@@ -1306,7 +1312,9 @@ private fun PhotoPage(
                     val startOffset = offset.value
                     var lastDistance = 0f
                     var lastCentroid = Offset.Zero
-                    var pair = emptyList<Long>()
+                    var firstId = 0L
+                    var secondId = 0L
+                    var hasPair = false
                     var pinchEligible = pinchDismissStillEligible(true, startScale)
                     var infoEligible = true
                     var infoDistance = 0f
@@ -1324,6 +1332,11 @@ private fun PhotoPage(
                                 // An already-consumed up is normal for an
                                 // unowned tap, but not a valid owned dismiss.
                                 released = event.changes.none { it.isConsumed }
+                                // Tracking the release sample avoids interpreting a stale
+                                // high velocity as a fling after the finger pauses.
+                                event.changes.firstOrNull { it.id == down.id }?.let {
+                                    velocityTracker.addPosition(it.uptimeMillis, it.position)
+                                }
                                 if (owner != PhotoGestureOwner.Pending && owner != PhotoGestureOwner.Pager) {
                                     event.changes.forEach { it.consume() }
                                 }
@@ -1331,7 +1344,7 @@ private fun PhotoPage(
                             }
                             // Child/parent scroll or system input won the
                             // movement; never turn that into a photo action.
-                            if (!currentIsCurrent || event.changes.any {
+                            if (!currentCanInteract || event.changes.any {
                                     it.isConsumed && it.previousPressed && it.pressed
                                 }) break
                             if (owner == PhotoGestureOwner.Pager) continue
@@ -1347,13 +1360,21 @@ private fun PhotoPage(
                                     owner = PhotoGestureOwner.Pinch
                                     currentOnGestureLock(true)
                                 }
-                                val chosen = pressed.take(2)
-                                val ids = chosen.map { it.id.value }.sorted()
-                                val centroid = (chosen[0].position + chosen[1].position) / 2f
-                                val distance = (chosen[0].position - chosen[1].position).getDistance()
-                                if (pressed.size != 2 || (pair.isNotEmpty() && pair != ids) || pinchPairEnded)
+                                val first = pressed[0]
+                                val second = pressed[1]
+                                // A changed pair or a third finger invalidates both
+                                // the dismissal and further geometry for this contact.
+                                // Do not jump to an unrelated centroid when it drops out.
+                                if (pressed.size != 2 || pinchPairEnded ||
+                                    (hasPair && !samePinchPair(firstId, secondId, first.id.value, second.id.value))) {
                                     pinchEligible = false
-                                if (pair == ids && lastDistance > 0f && distance > 0f) {
+                                    pinchPairEnded = true
+                                    event.changes.forEach { it.consume() }
+                                    continue
+                                }
+                                val centroid = (first.position + second.position) / 2f
+                                val distance = (first.position - second.position).getDistance()
+                                if (hasPair && lastDistance > 0f && distance > 0f) {
                                     val oldScale = scale.floatValue
                                     val raw = oldScale * (distance / lastDistance)
                                     val maxScale = currentMaxZoom.coerceAtLeast(1.5f)
@@ -1382,7 +1403,9 @@ private fun PhotoPage(
                                     offset.value = Offset(x, y)
                                     currentOnZoomChange(newScale > ZOOMED_THRESHOLD)
                                 }
-                                pair = ids
+                                firstId = first.id.value
+                                secondId = second.id.value
+                                hasPair = true
                                 lastCentroid = centroid
                                 lastDistance = distance
                                 event.changes.forEach { it.consume() }
@@ -1394,7 +1417,8 @@ private fun PhotoPage(
                                 // An Info swipe also stays owned, but only
                                 // opens when released after a deliberate drag.
                                 if (owner == PhotoGestureOwner.Pinch) {
-                                    pair = emptyList()
+                                    // One lifted finger is a valid pinch release;
+                                    // a later replacement cannot re-start its geometry.
                                     lastDistance = 0f
                                     pinchPairEnded = true
                                 } else {
@@ -1451,11 +1475,11 @@ private fun PhotoPage(
                             }
                         }
                         when (owner) {
-                            PhotoGestureOwner.Dismiss -> if (released && currentIsCurrent)
+                            PhotoGestureOwner.Dismiss -> if (released && currentCanInteract)
                                 currentOnDismissRelease(velocityTracker.calculateVelocity().y)
                             else currentOnDismissCancel()
                             PhotoGestureOwner.Info -> {
-                                if (released && currentIsCurrent && infoEligible &&
+                                if (released && currentCanInteract && infoEligible &&
                                     shouldCommitVerticalPhotoAction(
                                         infoDistance, -velocityTracker.calculateVelocity().y,
                                         64.dp.toPx(), 640.dp.toPx(), 24.dp.toPx(),
@@ -1463,12 +1487,12 @@ private fun PhotoPage(
                                 ) currentOnSwipeUp()
                             }
                             PhotoGestureOwner.Pinch -> {
-                                val closed = shouldDismissPinch(scale.floatValue, pinchEligible && currentIsCurrent, released) &&
+                                val closed = shouldDismissPinch(scale.floatValue, pinchEligible && currentCanInteract, released) &&
                                     currentOnPinchDismiss()
                                 if (released && !closed && scale.floatValue < ZOOM_SNAP_BACK_THRESHOLD)
                                     snapBackToFit()
                             }
-                            PhotoGestureOwner.Pan -> if (released && currentIsCurrent && zoomMotion == MotionMode.Penuh) {
+                            PhotoGestureOwner.Pan -> if (released && currentCanInteract && zoomMotion == MotionMode.Penuh) {
                                 val velocity = velocityTracker.calculateVelocity()
                                 if (hypot(velocity.x, velocity.y) > 240.dp.toPx())
                                     animateTransform(scale.floatValue, clampOffset(

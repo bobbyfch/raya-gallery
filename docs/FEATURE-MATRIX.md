@@ -67,9 +67,8 @@ v0.4.0 hanya ditag sesudah tes perangkat.
   (dikerjakan 19 Des 2026): menu jadi Timeline/Album/Tools/Cari,
   Album murni album, non-album pindah hub Tools berkelompok
   (Kelola/Bersih-bersih/Privasi/Buat & lihat), Favorit & Arsip jadi
-  halaman penuh. Bottom bar liquid glass ramping ±62dp (dari ±84dp)
-  dengan backdrop blur sungguhan (strip bar saja, sepertiga
-  resolusi, RenderEffect API 31+; fallback translusen di API 30),
+  halaman penuh. Bottom bar ramping ±62dp (dari ±84dp),
+  navigasi solid mengikuti tema,
   pill indikator spring, selection morph satu wadah di semua
   permukaan seleksi, motion tekan/chip/kartu/pengaturan menghormati
   reduce-motion. Font Limaraya Ruang 1.0: Manrope display, DM Sans
@@ -267,8 +266,7 @@ dashboard.
   Material 3 Expressive, Navigation 3, Coil 3, Media3, ikon vector subset
   + ikon app manual, shared-element, predictive back, swipe-down dismiss,
   multi-select+drag, filter/sortir, trash viewer, settings, fast-scroll
-  scrubber, liquid glass toolbar (translusen; backdrop-blur bawaan Compose
-  belum ada). Bonus di luar rencana awal: Share Aman mode Aman untuk foto
+  scrubber, toolbar solid. Bonus di luar rencana awal: Share Aman mode Aman untuk foto
   (strip metadata + nama netral + pindai ulang) dan badge jejak GPS/AI
   sudah masuk v0.2. Belum: grup bulan/tahun pinch-out terjauh.
   Catatan: v0.1.0 harus di-uninstall sekali sebelum memasang v0.2.0

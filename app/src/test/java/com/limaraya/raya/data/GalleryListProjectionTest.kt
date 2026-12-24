@@ -72,4 +72,39 @@ class GalleryListProjectionTest {
         assertEquals(emptyList<Int>(), primary)
         assertEquals(listOf(1,2), secondary)
     }
+
+    private data class Row(val key: Int, val value: String)
+
+    @Test fun alignedRefreshReusesUnchangedRowsAndOriginalList() {
+        val old = List(1000) { Row(it, "before") }
+        val equal = old.map { it.copy() }
+        assertSame(old, mergeGalleryRows(old, equal, Row::key))
+        val changed = equal.toMutableList().apply { this[500] = Row(500, "after") }
+        val merged = mergeGalleryRows(old, changed, Row::key)
+        assertEquals(changed, merged)
+        assertSame(old[499], merged[499])
+        assertSame(changed[500], merged[500])
+        assertSame(old[501], merged[501])
+    }
+
+    @Test fun reorderAndInsertStillReuseRowsWithoutResurrectingRemovedMedia() {
+        val old = listOf(Row(1, "a"), Row(2, "b"), Row(3, "c"))
+        val next = listOf(Row(3, "c"), Row(1, "a"), Row(4, "d"))
+        val merged = mergeGalleryRows(old, next, Row::key)
+        assertEquals(next, merged)
+        assertSame(old[2], merged[0])
+        assertSame(old[0], merged[1])
+        assertSame(next[2], merged[2])
+    }
+
+    @Test fun mergeChecksCancellationEvenForAlignedRefresh() {
+        val rows = List(1024) { Row(it, "a") }
+        var checks = 0
+        val error = runCatching {
+            mergeGalleryRows(rows, rows.map { it.copy() }, Row::key) {
+                if (++checks == 3) throw java.util.concurrent.CancellationException()
+            }
+        }.exceptionOrNull()
+        org.junit.Assert.assertTrue(error is java.util.concurrent.CancellationException)
+    }
 }

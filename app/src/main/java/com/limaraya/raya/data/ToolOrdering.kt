@@ -19,3 +19,36 @@ internal fun moveVisibleTool(
         this[second] = tool
     }
 }
+
+internal enum class ToolSort {
+    Category, Name, Frequent, Manual;
+    val label: String get() = when (this) {
+        Category -> t("Category", "Kategori")
+        Name -> t("A–Z", "A–Z")
+        Frequent -> t("Most used", "Sering dipakai")
+        Manual -> t("Manual", "Manual")
+    }
+}
+
+internal fun decodeToolOrder(raw: String?): List<ToolEntry> =
+    (raw.orEmpty().split(',').mapNotNull { key ->
+        ToolEntry.entries.firstOrNull { it.name == key.trim() }
+    } + ToolEntry.entries).distinct()
+
+/** One ordering policy for all visible views, with old stored preferences preserved. */
+internal fun visibleTools(
+    hasCopiedTone: Boolean,
+    pinned: Set<String>,
+    order: List<ToolEntry>,
+    sort: ToolSort,
+    counts: Map<ToolEntry, Int>,
+): List<ToolEntry> {
+    val visible = (order + ToolEntry.entries).distinct().filter { it.isAvailable(hasCopiedTone) }
+    val sorted = when (sort) {
+        ToolSort.Category -> visible.sortedWith(compareBy({ it.group.ordinal }, { it.ordinal }))
+        ToolSort.Name -> visible.sortedBy { it.title.lowercase() }
+        ToolSort.Frequent -> visible.sortedWith(compareByDescending<ToolEntry> { counts[it] ?: 0 }.thenBy { it.ordinal })
+        ToolSort.Manual -> visible
+    }
+    return sorted.sortedByDescending { it.name in pinned }
+}

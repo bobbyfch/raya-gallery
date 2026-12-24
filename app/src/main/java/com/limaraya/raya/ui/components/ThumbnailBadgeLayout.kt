@@ -1,19 +1,6 @@
 package com.limaraya.raya.ui.components
 
-/** Measured badge widths decide the placement; duration is never allocated a
- * fractional share of a cell. Secondary labels yield when height is too small. */
-internal enum class ThumbnailBadgePlacement { Inline, Stack, EndOnly }
-
-internal fun thumbnailBadgePlacement(
-    width: Int, height: Int, startWidth: Int, startHeight: Int,
-    endWidth: Int, endHeight: Int, gap: Int,
-): ThumbnailBadgePlacement = when {
-    startWidth + gap + endWidth <= width -> ThumbnailBadgePlacement.Inline
-    startHeight + gap + endHeight <= height -> ThumbnailBadgePlacement.Stack
-    else -> ThumbnailBadgePlacement.EndOnly
-}
-
-/** One set of visual tokens for every passive media badge. */
+/** Shared visual tokens for every passive media badge. */
 internal enum class ThumbnailBadgeScale(
     val heightDp: Int, val textSp: Int, val iconDp: Int, val paddingDp: Int,
     val insetDp: Int, val gapDp: Int, val radiusDp: Int,
@@ -27,24 +14,89 @@ internal fun thumbnailBadgeScale(compact: Boolean) =
 
 internal data class ThumbnailBadgePosition(val x: Int, val y: Int)
 
-/** Packs leading AI/GPS chips and one trailing favorite. At most two rows,
- * without colliding with each other or consuming the entire thumbnail. */
-internal fun thumbnailTopBadgePositions(
-    width: Int, height: Int, widths: List<Int>, rowHeight: Int, gap: Int, trailing: Boolean,
+/**
+ * Both thumbnail edges are packed together. The measured lower rail uses the
+ * space left by actual top rows, rather than suppressing format/quality solely
+ * because the grid is dense. Time/GIF owns the trailing lower corner; favorite
+ * owns the trailing upper corner. If even a compact rail cannot physically
+ * fit, the caller still exposes every badge through its accessible label.
+ */
+internal fun thumbnailBadgeRailPositions(
+    width: Int,
+    height: Int,
+    topWidths: List<Int>,
+    bottomWidths: List<Int>,
+    rowHeight: Int,
+    gap: Int,
+    topTrailing: Boolean,
+    bottomTrailing: Boolean,
+    reservedTopHeight: Int = 0,
 ): List<ThumbnailBadgePosition?> {
-    val occupied = IntArray(2)
-    val result = MutableList<ThumbnailBadgePosition?>(widths.size) { null }
+    if (width <= 0 || height < rowHeight || rowHeight <= 0 || gap < 0) {
+        return List(topWidths.size + bottomWidths.size) { null }
+    }
+    val stride = rowHeight + gap
+    val availableRows = 1 + (height - rowHeight) / stride
+    if (reservedTopHeight > 0) {
+        // The marking control owns this vertical region. A very short tile
+        // may have zero safe rows; never force duration under the control.
+        val lowerHeight = (height - reservedTopHeight).coerceAtLeast(0)
+        val lowerRows = if (lowerHeight < rowHeight) 0 else 1 + (lowerHeight - rowHeight) / stride
+        return List<ThumbnailBadgePosition?>(topWidths.size) { null } +
+            packBadgeRows(width, bottomWidths, lowerRows, stride, gap, bottomTrailing)
+                .map { it?.copy(y = height - rowHeight - it.y) }
+    }
+    if (topWidths.isEmpty()) {
+        return packBadgeRows(width, bottomWidths, availableRows, stride, gap, bottomTrailing)
+            .map { it?.copy(y = height - rowHeight - it.y) }
+    }
+    if (bottomWidths.isEmpty()) return packBadgeRows(width, topWidths, minOf(2, availableRows), stride, gap, topTrailing)
+
+    // Try a second upper row only when some upper labels do not fit. Keep
+    // the geometry that shows more actual badges, without sacrificing time.
+    fun candidate(upperBudget: Int): List<ThumbnailBadgePosition?> {
+        val upper = packBadgeRows(width, topWidths, upperBudget, stride, gap, topTrailing)
+        val occupiedTopRows = upper.filterNotNull().maxOfOrNull { it.y / stride + 1 } ?: 0
+        val lower = packBadgeRows(width, bottomWidths,
+            availableRows - occupiedTopRows, stride, gap, bottomTrailing)
+        return upper + lower.map { it?.copy(y = height - rowHeight - it.y) }
+    }
+    val first = candidate(minOf(1, availableRows - 1))
+    if (availableRows < 3 || first.take(topWidths.size).all { it != null }) return first
+    val second = candidate(2)
+    return if (second.count { it != null } > first.count { it != null }) second else first
+}
+
+/** Greedy packing in logical start/end order, reserving the trailing chip first
+ * so a long duration cannot receive only the remaining fraction of a tile. */
+private fun packBadgeRows(
+    width: Int,
+    widths: List<Int>,
+    maxRows: Int,
+    stride: Int,
+    gap: Int,
+    trailing: Boolean,
+): List<ThumbnailBadgePosition?> {
+    if (widths.isEmpty() || maxRows <= 0) return List(widths.size) { null }
+    // At most one row per chip; large media cards never allocate unbounded arrays.
+    val rows = minOf(maxRows, widths.size)
+    val occupied = IntArray(rows)
+    val limits = IntArray(rows) { width }
+    val positions = MutableList<ThumbnailBadgePosition?>(widths.size) { null }
+    if (trailing && widths.last() in 1..width) {
+        val x = width - widths.last()
+        positions[widths.lastIndex] = ThumbnailBadgePosition(x, 0)
+        limits[0] = (x - gap).coerceAtLeast(0)
+    }
     for ((index, badgeWidth) in widths.withIndex()) {
+        if (positions[index] != null || badgeWidth !in 1..width) continue
         for (row in occupied.indices) {
-            val y = row * (rowHeight + gap)
-            if (y + rowHeight > height || badgeWidth > width) continue
-            val next = occupied[row] + if (occupied[row] > 0) gap else 0
-            if (next + badgeWidth > width) continue
-            val x = if (trailing && index == widths.lastIndex) width - badgeWidth else next
-            result[index] = ThumbnailBadgePosition(x, y)
+            val x = occupied[row] + if (occupied[row] > 0) gap else 0
+            if (x + badgeWidth > limits[row]) continue
+            positions[index] = ThumbnailBadgePosition(x, row * stride)
             occupied[row] = x + badgeWidth
             break
         }
     }
-    return result
+    return positions
 }

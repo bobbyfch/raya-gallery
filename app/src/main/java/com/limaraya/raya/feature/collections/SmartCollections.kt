@@ -51,6 +51,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.limaraya.raya.ui.components.RayaFullscreenDialogBars
 import com.limaraya.raya.R
+import com.limaraya.raya.data.RangeSelectionSession
 import com.limaraya.raya.RayaViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
@@ -217,8 +218,7 @@ internal fun SmartAlbumContents(
     val capturedSource = source
     val currentOutput by rememberUpdatedState(output)
     var selected by remember(smart.id) { mutableStateOf(emptySet<String>()) }
-    var dragBase by remember(revision) { mutableStateOf(emptySet<String>()) }
-    var dragAdd by remember(revision) { mutableStateOf(true) }
+    val dragSession = remember(revision) { RangeSelectionSession() }
     var share by remember(revision) { mutableStateOf<List<MediaItem>?>(null) }
     var deleteReview by remember(revision) { mutableStateOf<List<MediaItem>?>(null) }
     val context = LocalContext.current
@@ -328,13 +328,8 @@ internal fun SmartAlbumContents(
                             onDragSelect = { anchor, current, start, forceAdd ->
                                 val live = currentResults()
                                 if (live != null && anchor in live.indices && current in live.indices) {
-                                    if (start) {
-                                        dragBase = selected
-                                        dragAdd = forceAdd || live[anchor].key !in selected
-                                    }
-                                    val range = live.subList(minOf(anchor, current), maxOf(anchor, current) + 1)
-                                        .mapTo(HashSet()) { it.key }
-                                    selected = if (dragAdd) dragBase + range else dragBase - range
+                                    selected = dragSession.select(live, selected, anchor, current, start, forceAdd,
+                                        keyOf = MediaItem::key)
                                 }
                             },
                             modifier = Modifier.fillMaxSize(),

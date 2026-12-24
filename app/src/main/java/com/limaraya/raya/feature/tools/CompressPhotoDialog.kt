@@ -50,6 +50,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -59,6 +61,10 @@ import com.limaraya.raya.R
 import com.limaraya.raya.data.CompressionResult
 import com.limaraya.raya.data.CompressionSource
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.PickerMediaType
+import com.limaraya.raya.data.pickerInputCurrent
+import com.limaraya.raya.data.pickerLocalReference
+import com.limaraya.raya.ui.components.RayaToolMediaPicker
 import com.limaraya.raya.data.PhotoCompression
 import com.limaraya.raya.data.PhotoCompressionFormat
 import com.limaraya.raya.data.formatSize
@@ -77,6 +83,7 @@ fun CompressPhotoDialog(
     onDismiss: () -> Unit,
     onSaved: () -> Unit = {},
     switchToVideo: (() -> Unit)? = null,
+    items: List<MediaItem> = emptyList(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -93,29 +100,43 @@ fun CompressPhotoDialog(
     var requireSmaller by rememberSaveable { mutableStateOf(true) }
     var targetBytes by rememberSaveable { mutableStateOf<Long?>(null) }
     var result by remember { mutableStateOf<CompressionResult?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { chosen ->
+    var localPicker by rememberSaveable { mutableStateOf(false) }
+    var localRevision by rememberSaveable(item?.key) { mutableStateOf<String?>(item?.takeIf { it.id >= 0 }?.pickerLocalReference()) }
+    fun acceptPhoto(chosen: Uri?, revision: String? = null) {
         if (chosen != null) {
             source = null
             reading = true
             uri = chosen
+            localRevision = revision
             selectionRevision++
             result = null
             cancelled = false
         }
     }
-    fun choosePhoto() {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { acceptPhoto(it) }
+    fun chooseSystemPhoto() {
         runCatching {
             picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }.onFailure { result = CompressionResult.Unavailable }
     }
 
-    LaunchedEffect(uri, item?.key, selectionRevision) {
+    fun choosePhoto() {
+        if (items.any(PickerMediaType.Photos::accepts)) localPicker = true else chooseSystemPhoto()
+    }
+
+    LaunchedEffect(uri, item?.key, selectionRevision, localRevision) {
         val selected = uri
         source = null
         reading = selected != null
         try {
-            val original = item?.takeIf { it.uri == selected }
+            val original = item?.takeIf {
+                it.uri == selected && localRevision == it.takeIf { row -> row.id >= 0 }?.pickerLocalReference()
+            }
             if (selected != null && original?.isVideo != true) {
+                if (!pickerInputCurrent(context, selected, localRevision)) {
+                    result = CompressionResult.Unavailable
+                    return@LaunchedEffect
+                }
                 source = PhotoCompression.describe(context, selected, original?.name, original?.sizeBytes)
             }
         } catch (cancel: CancellationException) {
@@ -133,7 +154,7 @@ fun CompressPhotoDialog(
     val before = source
     val suggestion = suggestedCompression(before?.size, freeStorageGb)
     val saved = result as? CompressionResult.Saved
-    ModalBottomSheet(
+    if (!localPicker) ModalBottomSheet(
         onDismissRequest = { if (!running) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -182,7 +203,11 @@ fun CompressPhotoDialog(
                             .background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
                             RayaIcon(R.drawable.ic_photo, null, Modifier.size(21.dp),
                                 tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                            AsyncImage(model = uri, contentDescription = null, modifier = Modifier.matchParentSize(),
+                            val thumbnail = remember(uri, selectionRevision, localRevision, context) {
+                                ImageRequest.Builder(context).data(uri).size(192, 192)
+                                    .memoryCachePolicy(CachePolicy.DISABLED).diskCachePolicy(CachePolicy.DISABLED).build()
+                            }
+                            AsyncImage(model = thumbnail, contentDescription = null, modifier = Modifier.matchParentSize(),
                                 contentScale = ContentScale.Crop)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -314,8 +339,15 @@ fun CompressPhotoDialog(
                         running = true
                         result = null
                         cancelled = false
+                        val expected = localRevision
+                        val selected = uri
                         job = scope.launch {
                             try {
+                                if (selected == null || !pickerInputCurrent(context, selected, expected)) {
+                                    source = null
+                                    result = CompressionResult.Unavailable
+                                    return@launch
+                                }
                                 val output = PhotoCompression.save(context, before, maxEdge, quality, format, requireSmaller, targetBytes)
                                 result = output
                                 if (output is CompressionResult.Saved) onSaved()
@@ -337,6 +369,14 @@ fun CompressPhotoDialog(
             }
         }
     }
+    RayaToolMediaPicker(
+        showing = localPicker && !running, items = items, currentRevisions = listOfNotNull(localRevision),
+        mediaType = PickerMediaType.Photos, maximum = 1,
+        onDismiss = { localPicker = false }, onSelect = { rows ->
+            rows.firstOrNull()?.let { acceptPhoto(it.uri, it.pickerLocalReference()) }
+        },
+        onBrowseSystem = ::chooseSystemPhoto,
+    )
 }
 
 /** A single compact, accessible option row. Menus keep the output summary visible. */

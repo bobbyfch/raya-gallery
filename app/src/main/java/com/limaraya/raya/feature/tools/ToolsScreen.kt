@@ -71,7 +71,11 @@ import com.limaraya.raya.data.BatchToneClipboard
 import com.limaraya.raya.data.DeviceAlbumsStore
 import com.limaraya.raya.data.PrivacyReport
 import com.limaraya.raya.data.ToolEntry
-import com.limaraya.raya.data.ToolGroup
+import com.limaraya.raya.data.ToolSort
+import com.limaraya.raya.data.PickerMediaType
+import com.limaraya.raya.data.decodeToolOrder
+import com.limaraya.raya.data.groupTools
+import com.limaraya.raya.data.visibleTools
 import com.limaraya.raya.data.moveVisibleTool
 import com.limaraya.raya.data.scanPrivacy
 import com.limaraya.raya.data.OrganizerMediaKey
@@ -79,14 +83,17 @@ import com.limaraya.raya.data.t
 import com.limaraya.raya.data.inVisibleLibrary
 import com.limaraya.raya.data.photoPickerIdentity
 import com.limaraya.raya.feature.albums.OrganizeFoldersSheet
+import com.limaraya.raya.feature.memories.storyPickerMaximum
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.limaraya.raya.ui.components.CenteredGalleryBar
-import com.limaraya.raya.ui.components.galleryGlassSource
 import com.limaraya.raya.ui.components.galleryBottomInset
 import com.limaraya.raya.ui.components.GalleryScrollLayout
 import com.limaraya.raya.ui.components.rememberHeaderScrollState
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.RayaPhotoPicker
 import com.limaraya.raya.ui.components.hapticType
 import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.theme.Bloom
@@ -104,16 +111,7 @@ private fun toolIcon(tool: ToolEntry): Int = when (tool) {
     ToolEntry.ExtractAudio -> R.drawable.ic_raya_player_volume
     ToolEntry.Redact -> R.drawable.ic_visibility_off
     ToolEntry.Wallpaper -> R.drawable.ic_wallpaper
-}
-
-private enum class ToolSort {
-    Category, Name, Frequent, Manual;
-    val label: String get() = when (this) {
-        Category -> t("Category", "Kategori")
-        Name -> t("A–Z", "A–Z")
-        Frequent -> t("Most used", "Sering dipakai")
-        Manual -> t("Manual", "Manual")
-    }
+    ToolEntry.Story -> R.drawable.ic_movie
 }
 
 @Composable
@@ -121,47 +119,36 @@ fun ToolsScreen(
     vm: RayaViewModel,
     onOpenCollage: () -> Unit,
     onOpenCleanup: () -> Unit,
+    onOpenStory: (List<MediaItem>) -> Unit,
     visibleItems: List<MediaItem>,
     bottomDockVisible: Boolean = true,
 ) {
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val copiedTone by BatchToneClipboard.tone.collectAsStateWithLifecycle()
-    var showRename by remember { mutableStateOf(false) }
-    var showLongScreenshot by remember { mutableStateOf(false) }
-    var showExtractAudio by remember { mutableStateOf(false) }
-    var showRedact by remember { mutableStateOf(false) }
-    var showWallpaper by remember { mutableStateOf(false) }
-    var showPrivacy by remember { mutableStateOf(false) }
-    var showCompress by remember { mutableStateOf(false) }
-    var showSuggestions by remember { mutableStateOf(false) }
+    // A single dialog slot prevents multiple tools opening over each other.
+    var activeTool by remember { mutableStateOf<ToolEntry?>(null) }
+    val hasOperations by remember(vm.operations) {
+        vm.operations.jobs.map { it.isNotEmpty() }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = vm.operations.jobs.value.isNotEmpty())
     var organizerSeed by remember { mutableStateOf<Set<OrganizerMediaKey>?>(null) }
-    var showPaste by remember { mutableStateOf(false) }
     val hasCopiedTone = copiedTone != null
     LaunchedEffect(hasCopiedTone) {
-        if (!hasCopiedTone) showPaste = false
+        if (!hasCopiedTone && activeTool == ToolEntry.PasteTone) activeTool = null
     }
+    val dismissTool = { activeTool = null }
 
     val context = LocalContext.current.applicationContext
     val toolsPrefs = remember(context) { context.getSharedPreferences("raya_tools_layout", 0) }
     var pinned by remember { mutableStateOf(toolsPrefs.getStringSet("pins", emptySet()).orEmpty().toSet()) }
     var customOrder by remember {
-        mutableStateOf((toolsPrefs.getString("order", "").orEmpty().split(',').mapNotNull { key ->
-            ToolEntry.entries.firstOrNull { it.name == key }
-        } + ToolEntry.entries).distinct())
+        mutableStateOf(decodeToolOrder(toolsPrefs.getString("order", null)))
     }
     var sort by remember { mutableStateOf(ToolSort.entries.firstOrNull { it.name == toolsPrefs.getString("sort", null) } ?: ToolSort.Category) }
     var sortMenu by remember { mutableStateOf(false) }
     var manage by remember { mutableStateOf<ToolEntry?>(null) }
     var useCounts by remember { mutableStateOf(ToolEntry.entries.associateWith { toolsPrefs.getInt("use_${it.name}", 0) }) }
     val entries = remember(hasCopiedTone, pinned, customOrder, sort, useCounts, prefs.settings.language) {
-        val visible = customOrder.filter { it != ToolEntry.PasteTone || hasCopiedTone }
-        val sorted = when (sort) {
-            ToolSort.Category -> visible.sortedWith(compareBy({ it.group.ordinal }, { it.ordinal }))
-            ToolSort.Name -> visible.sortedBy { it.title.lowercase() }
-            ToolSort.Frequent -> visible.sortedWith(compareByDescending<ToolEntry> { useCounts[it] ?: 0 }.thenBy { it.ordinal })
-            ToolSort.Manual -> visible
-        }
-        sorted.sortedByDescending { it.name in pinned }
+        visibleTools(hasCopiedTone, pinned, customOrder, sort, useCounts)
     }
     val pinnedTools = remember(entries, pinned) { entries.takeWhile { it.name in pinned } }
     val otherTools = remember(entries, pinnedTools) { entries.drop(pinnedTools.size) }
@@ -170,17 +157,9 @@ fun ToolsScreen(
         useCounts = useCounts + (entry to count)
         toolsPrefs.edit().putInt("use_${entry.name}", count).apply()
         when (entry) {
-            ToolEntry.PrivacyScan -> showPrivacy = true
-            ToolEntry.Compress -> showCompress = true
-            ToolEntry.PasteTone -> showPaste = true
             ToolEntry.Collage -> onOpenCollage()
             ToolEntry.Cleanup -> onOpenCleanup()
-            ToolEntry.OrganizeFolders -> showSuggestions = true
-            ToolEntry.BatchRename -> showRename = true
-            ToolEntry.LongScreenshot -> showLongScreenshot = true
-            ToolEntry.ExtractAudio -> showExtractAudio = true
-            ToolEntry.Redact -> showRedact = true
-            ToolEntry.Wallpaper -> showWallpaper = true
+            else -> activeTool = entry
         }
     }
     GalleryScrollLayout(
@@ -212,7 +191,7 @@ fun ToolsScreen(
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         },
-        body = { glassInset ->
+        body = { chromeInset ->
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         BoxWithConstraints(Modifier.widthIn(max = 960.dp).fillMaxSize()) {
             val fontScale = LocalDensity.current.fontScale * prefs.settings.fontScale
@@ -228,10 +207,11 @@ fun ToolsScreen(
             // width, then give all cells in that row the tallest cell's height.
             // This keeps localized labels readable without padding phantom title lines.
             LazyColumn(
-                modifier = Modifier.fillMaxSize().galleryGlassSource(),
-                contentPadding = PaddingValues(start = Bloom.gutter, top = Bloom.step + glassInset, end = Bloom.gutter, bottom = galleryBottomInset(bottomDockVisible, prefs.settings.largeTouchTargets, prefs.settings.bottomBarLabels)),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = Bloom.gutter, top = Bloom.step + chromeInset, end = Bloom.gutter, bottom = galleryBottomInset(bottomDockVisible, prefs.settings.largeTouchTargets, prefs.settings.bottomBarLabels)),
                 verticalArrangement = Arrangement.spacedBy(Bloom.step),
             ) {
+                if (hasOperations) item(key = "copy-operations", contentType = "operations") { CopyOperations(vm.operations) }
                 if (pinnedTools.isNotEmpty()) {
                     item(key = "group:pinned", contentType = "heading") {
                         ToolGroupHeading(t("Pinned", "Disematkan"))
@@ -239,14 +219,11 @@ fun ToolsScreen(
                     toolRows(pinnedTools, columns, tileFor)
                 }
                 if (sort == ToolSort.Category) {
-                    ToolGroup.entries.forEach { group ->
-                        val tools = otherTools.filter { it.group == group }
-                        if (tools.isNotEmpty()) {
-                            item(key = "group:${group.name}", contentType = "heading") {
-                                ToolGroupHeading(group.label)
-                            }
-                            toolRows(tools, columns, tileFor)
+                    groupTools(otherTools).forEach { (group, tools) ->
+                        item(key = "group:${group.name}", contentType = "heading") {
+                            ToolGroupHeading(group.label)
                         }
+                        toolRows(tools, columns, tileFor)
                     }
                 } else {
                     if (pinnedTools.isNotEmpty() && otherTools.isNotEmpty()) {
@@ -292,34 +269,47 @@ fun ToolsScreen(
         )
     }
 
-    if (showPaste && hasCopiedTone) {
-        BatchToneDialog(onDismiss = { showPaste = false }, onSaved = { vm.reload() })
+    when (activeTool) {
+        ToolEntry.PasteTone -> if (hasCopiedTone) {
+            BatchToneDialog(onDismiss = dismissTool, operations = vm.operations, items = visibleItems)
+        }
+        ToolEntry.Compress -> CompressMediaDialog(onDismiss = dismissTool, onSaved = { vm.reload() }, items = visibleItems)
+        ToolEntry.BatchRename -> BatchRenameDialog(vm, visibleItems, onDismiss = dismissTool)
+        ToolEntry.LongScreenshot -> LongScreenshotDialog(items = visibleItems, onDismiss = dismissTool, onSaved = { vm.reload() })
+        ToolEntry.ExtractAudio -> ExtractAudioDialog(onDismiss = dismissTool, items = visibleItems)
+        ToolEntry.Redact -> RedactDialog(items = visibleItems, onDismiss = dismissTool, onSaved = { vm.reload() })
+        ToolEntry.Wallpaper -> WallpaperSuggestionSheet(
+            items = visibleItems, favorites = prefs.favorites,
+            isSourceCurrent = { item ->
+                val current = vm.prefs.value
+                vm.items.value.any { candidate ->
+                    candidate.photoPickerIdentity() == item.photoPickerIdentity() &&
+                        inVisibleLibrary(candidate.key, candidate.bucketId, candidate.trashed, current.hiddenBuckets, current.archived)
+                }
+            },
+            onDismiss = dismissTool,
+        )
+        ToolEntry.PrivacyScan -> PrivacyDashboardDialog(items = visibleItems, onDismiss = dismissTool)
+        ToolEntry.OrganizeFolders -> SmartReorganizeSheet(
+            libraryItems = visibleItems,
+            onDismiss = dismissTool,
+            onPhysicalOrganize = { seed ->
+                dismissTool()
+                organizerSeed = seed
+            },
+        )
+        ToolEntry.Story -> RayaPhotoPicker(
+            photos = visibleItems, existing = emptyList(),
+            title = t("Select for your story", "Pilih media"), minimum = 1, maximum = storyPickerMaximum,
+            onDismiss = dismissTool,
+            onApply = { selection ->
+                dismissTool()
+                onOpenStory(selection)
+            },
+            mediaType = PickerMediaType.All,
+        )
+        ToolEntry.Collage, ToolEntry.Cleanup, null -> Unit
     }
-    if (showCompress) CompressMediaDialog(onDismiss = { showCompress = false }, onSaved = { vm.reload() })
-    if (showRename) BatchRenameDialog(vm, visibleItems, onDismiss = { showRename = false })
-    if (showLongScreenshot) LongScreenshotDialog(items = visibleItems, onDismiss = { showLongScreenshot = false }, onSaved = { vm.reload() })
-    if (showExtractAudio) ExtractAudioDialog(onDismiss = { showExtractAudio = false })
-    if (showRedact) RedactDialog(items = visibleItems, onDismiss = { showRedact = false }, onSaved = { vm.reload() })
-    if (showWallpaper) WallpaperSuggestionSheet(
-        items = visibleItems, favorites = prefs.favorites,
-        isSourceCurrent = { item ->
-            val current = vm.prefs.value
-            vm.items.value.any { candidate ->
-                candidate.photoPickerIdentity() == item.photoPickerIdentity() &&
-                    inVisibleLibrary(candidate.key, candidate.bucketId, candidate.trashed, current.hiddenBuckets, current.archived)
-            }
-        },
-        onDismiss = { showWallpaper = false },
-    )
-    if (showPrivacy) PrivacyDashboardDialog(items = visibleItems, onDismiss = { showPrivacy = false })
-    if (showSuggestions) SmartReorganizeSheet(
-        libraryItems = visibleItems,
-        onDismiss = { showSuggestions = false },
-        onPhysicalOrganize = { seed ->
-            showSuggestions = false
-            organizerSeed = seed
-        },
-    )
     organizerSeed?.let { seed ->
         val appContext = LocalContext.current.applicationContext
         val folderStore = remember(appContext) { DeviceAlbumsStore(appContext) }

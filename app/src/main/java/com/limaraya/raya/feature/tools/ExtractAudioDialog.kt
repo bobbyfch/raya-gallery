@@ -83,6 +83,11 @@ import com.limaraya.raya.feature.video.EXTRACTED_AUDIO_MIME
 import com.limaraya.raya.feature.video.extractAudioCopy
 import com.limaraya.raya.feature.video.inspectAudioExtraction
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.RayaToolMediaPicker
+import com.limaraya.raya.data.MediaItem as GalleryMediaItem
+import com.limaraya.raya.data.PickerMediaType
+import com.limaraya.raya.data.pickerInputCurrent
+import com.limaraya.raya.data.pickerLocalReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -91,7 +96,7 @@ import kotlinx.coroutines.launch
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ExtractAudioDialog(onDismiss: () -> Unit) {
+internal fun ExtractAudioDialog(onDismiss: () -> Unit, items: List<GalleryMediaItem> = emptyList()) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var uri by rememberSaveable { mutableStateOf<Uri?>(null) }
@@ -104,28 +109,40 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit) {
     var handoffError by remember { mutableStateOf(false) }
     var previewRequested by remember { mutableStateOf(false) }
     var selectionRevision by remember { mutableLongStateOf(0L) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { selected ->
+    var localPicker by rememberSaveable { mutableStateOf(false) }
+    var localRevision by rememberSaveable { mutableStateOf<String?>(null) }
+    fun acceptVideo(selected: Uri?, revision: String? = null) {
         if (selected != null) {
             previewRequested = false
             inspection = null
             reading = true
             uri = selected
+            localRevision = revision
             selectionRevision++
             result = null
             cancelled = false
             handoffError = false
         }
     }
-    fun chooseVideo() {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { acceptVideo(it) }
+    fun chooseSystemVideo() {
         previewRequested = false
         runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
             .onFailure { result = AudioExtractionResult.Unavailable }
     }
-    LaunchedEffect(uri, selectionRevision) {
+    fun chooseVideo() {
+        previewRequested = false
+        if (items.any(PickerMediaType.Videos::accepts)) localPicker = true else chooseSystemVideo()
+    }
+    LaunchedEffect(uri, selectionRevision, localRevision) {
         inspection = null
         reading = uri != null
         try {
-            uri?.let { inspection = inspectAudioExtraction(context.applicationContext, it) }
+            uri?.let {
+                inspection = if (pickerInputCurrent(context, it, localRevision))
+                    inspectAudioExtraction(context.applicationContext, it)
+                else AudioInspection.Unavailable
+            }
         } finally {
             reading = false
         }
@@ -134,7 +151,7 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit) {
     val saved = result as? AudioExtractionResult.Saved
     val previewUri = saved?.uri ?: source?.uri
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    if (!localPicker) ModalBottomSheet(
         onDismissRequest = { if (!running) onDismiss() },
         sheetState = sheet, sheetGesturesEnabled = !running,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !running),
@@ -191,7 +208,18 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit) {
                 }
                 if (previewUri != null && !running) {
                     AudioExtractionPreview(previewUri, source?.durationMs ?: 0L, saved != null,
-                        previewRequested, onRequest = { previewRequested = true })
+                        previewRequested, onRequest = {
+                            val selected = uri
+                            val expected = localRevision
+                            val requestRevision = selectionRevision
+                            scope.launch {
+                                val permitted = saved != null || (selected != null && pickerInputCurrent(context, selected, expected))
+                                if (uri == selected && localRevision == expected && selectionRevision == requestRevision &&
+                                    !localPicker && !running) {
+                                    if (permitted) previewRequested = true else inspection = AudioInspection.Unavailable
+                                }
+                            }
+                        })
                 }
                 if (source != null && saved == null && !running) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp),
@@ -254,8 +282,15 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit) {
                     cancelled = false
                     handoffError = false
                     running = true
+                    val expected = localRevision
+                    val selected = uri
                     job = scope.launch {
                         try {
+                            if (selected == null || !pickerInputCurrent(context, selected, expected)) {
+                                inspection = AudioInspection.Unavailable
+                                result = AudioExtractionResult.Unavailable
+                                return@launch
+                            }
                             result = extractAudioCopy(context.applicationContext, source)
                         } catch (cancel: CancellationException) {
                             cancelled = true
@@ -269,6 +304,14 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit) {
             }
         }
     }
+    RayaToolMediaPicker(
+        showing = localPicker && !running, items = items, currentRevisions = listOfNotNull(localRevision),
+        mediaType = PickerMediaType.Videos, maximum = 1,
+        onDismiss = { localPicker = false }, onSelect = { rows ->
+            rows.firstOrNull()?.let { acceptVideo(it.uri, it.pickerLocalReference()) }
+        },
+        onBrowseSystem = ::chooseSystemVideo,
+    )
 }
 
 /** Preview is opt-in. Even a source video plays audio only; no video surface/decoder. */

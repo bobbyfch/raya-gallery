@@ -82,6 +82,25 @@ class GestureLogicTest {
         assertEquals(3, pinchTargetColumns(3, Float.NaN, 2, 6))
     }
 
+    @Test
+    fun pinchDensityDoesNotOscillateAcrossRoundingBoundary() {
+        // 3.50 is the old rounding boundary; repeated noisy samples
+        // around it must not relayout the gallery until intent is clear.
+        assertEquals(3, stablePinchTargetColumns(3, 3, 3f / 3.55f, 2, 6))
+        assertEquals(4, stablePinchTargetColumns(3, 3, 3f / 3.64f, 2, 6))
+        assertEquals(4, stablePinchTargetColumns(3, 4, 3f / 3.45f, 2, 6))
+        assertEquals(3, stablePinchTargetColumns(3, 4, 3f / 3.35f, 2, 6))
+    }
+
+    @Test
+    fun pinchDensityStillMovesDirectlyAndIgnoresInvalidSamples() {
+        assertEquals(6, stablePinchTargetColumns(3, 3, .4f, 2, 6))
+        assertEquals(2, stablePinchTargetColumns(3, 6, 2f, 2, 6))
+        assertEquals(4, stablePinchTargetColumns(3, 4, Float.NaN, 2, 6))
+        assertEquals(4, stablePinchTargetColumns(3, 4, Float.POSITIVE_INFINITY, 2, 6))
+        assertEquals(4, stablePinchTargetColumns(3, 4, 0f, 2, 6))
+    }
+
     // --- Zoom viewer ---
 
     @Test
@@ -201,5 +220,25 @@ class GestureLogicTest {
         assertEquals(.24f, videoCaptionBottomFraction(0, 350, 16f, true), .001f)
         assertEquals(.366f, videoCaptionBottomFraction(1000, 350, 16f, true), .001f)
         assertEquals(.65f, videoCaptionBottomFraction(320, 260, 16f, true), .001f)
+    }
+
+    @Test fun sweepRangeUsesBaseAndPreservesReverseBehavior() {
+        val rows = (0 until 1000).map(Int::toString)
+        val base = setOf("0", "2", "9")
+        assertEquals(setOf("0", "2", "3", "4", "9"),
+            dragSelectionRange(base, rows, 4, 2, false) { it })
+        assertEquals(setOf("0", "9"), dragSelectionRange(base, rows, 2, 4, true) { it })
+        assertEquals(base, dragSelectionRange(base, rows, -1, 4, false) { it })
+    }
+
+    @Test fun sharedSweepRestoresBaselineWhenReversedAndSkipsExcludedRows() {
+        val session = RangeSelectionSession()
+        val rows = listOf("a", "b", "c", "d")
+        val initial = setOf("a")
+        val first = session.select(rows, initial, 1, 3, true, true, setOf("c")) { it }
+        assertEquals(setOf("a", "b", "d"), first)
+        assertEquals(setOf("a", "b"), session.select(rows, first, 1, 1, false, true, setOf("c")) { it })
+        session.reset()
+        assertEquals(setOf("a"), session.select(rows, first, 1, 3, true, false, setOf("c")) { it })
     }
 }

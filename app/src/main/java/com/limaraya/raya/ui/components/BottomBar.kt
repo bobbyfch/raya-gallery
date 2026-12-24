@@ -80,6 +80,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -189,6 +190,7 @@ fun RayaBottomBar(
     modifier: Modifier = Modifier,
     highContrast: Boolean = false,
     showLabels: Boolean = true,
+    toolsBusy: Boolean = false,
 ) {
     val motion = LocalMotionMode.current
     val mode = bottomBarMode(selection?.count ?: 0, selection != null)
@@ -238,6 +240,7 @@ fun RayaBottomBar(
                     onEditOrder = { editingOrder = true },
                     hapticsEnabled = hapticsEnabled,
                     hapticIntensity = hapticIntensity,
+                    toolsBusy = toolsBusy,
                 )
                 BottomBarMode.Seleksi -> {
                     val shown = selection ?: lastSelection
@@ -267,6 +270,7 @@ private fun NavRow(
     onEditOrder: () -> Unit,
     hapticsEnabled: Boolean,
     hapticIntensity: Int,
+    toolsBusy: Boolean,
 ) {
     val motion = LocalMotionMode.current
     val haptics = LocalHapticFeedback.current
@@ -373,6 +377,7 @@ private fun NavRow(
                         .semantics {
                             role = Role.Tab
                             selected = selectedTab
+                            if (option == RayaTab.Tools && toolsBusy) stateDescription = t("Processing files", "Memproses file")
                             if (!showLabels || compactLabels) contentDescription = option.label
                             customActions = listOf(CustomAccessibilityAction(t("Reorder tabs", "Atur urutan tab")) {
                                 onEditOrder()
@@ -396,6 +401,9 @@ private fun NavRow(
                             tabIcon(option, highlighted), contentDescription = null,
                             modifier = Modifier.size(Bloom.icon).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
                             tint = tint,
+                        )
+                        if (option == RayaTab.Tools && toolsBusy) ToolActivityDot(
+                            Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 5.dp),
                         )
                     }
                     if (showLabels && !compactLabels) Text(
@@ -681,7 +689,7 @@ private fun BarIconButton(
 
 /**
  * Bar seleksi untuk rute tanpa bottom nav (album detail, sampah,
- * cleanup, favorit, arsip): wadah glass yang sama, muncul/hilang
+ * cleanup, favorit, arsip): wadah navigasi solid yang sama, muncul/hilang
  * dengan animasi halus, tidak menumpuk bar lain.
  */
 @Composable
@@ -758,4 +766,10 @@ fun RegisterSelection(
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { onSelectionChange(null) }
     }
+}
+
+/** Navigation-level status; no per-progress animation or layout movement. */
+@Composable
+internal fun ToolActivityDot(modifier: Modifier = Modifier) {
+    Box(modifier.size(7.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary))
 }

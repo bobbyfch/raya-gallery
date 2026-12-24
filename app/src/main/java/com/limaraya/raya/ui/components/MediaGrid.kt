@@ -79,6 +79,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
@@ -123,7 +129,7 @@ import com.limaraya.raya.data.TimelineGrouping
 import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.adaptiveGridColumns
 import kotlinx.coroutines.ensureActive
-import com.limaraya.raya.data.pinchTargetColumns
+import com.limaraya.raya.data.stablePinchTargetColumns
 import com.limaraya.raya.data.samePinchPair
 import com.limaraya.raya.data.scrubFractionAfterDrag
 import com.limaraya.raya.data.scrubTargetIndex
@@ -385,7 +391,7 @@ fun MediaGrid(
             val visible = layout.visibleItemsInfo.firstOrNull { it.index == entryIndex && it.key == entry?.entryKey() }
             val tileRect = if (entry is GridEntry.Mosaic && visible != null) {
                 val geometry = mosaicGeometry(entry.block, visible.size.width,
-                    (settings.thumbSpacingDp * density.density).roundToInt())
+                    (settings.thumbSpacingDp * density.density).roundToInt(), layoutDirection == LayoutDirection.Rtl)
                 geometry.rects.getOrNull(flatIndex - entry.block.start)
             } else null
             val tileVisible = visible != null && (tileRect == null ||
@@ -595,19 +601,22 @@ fun MediaGrid(
             }
         }
     }
-    var edgeDrag by remember { mutableStateOf<GridEdgeDrag?>(null) }
+    // Position and velocity may change at 120Hz. Only start/end/direction
+    // participate in composition; the frame loop reads the latest sample.
+    val gestureEpoch = remember(libraryEpoch, activeRoute, interactionEnabled) { Any() }
+    val edgeDrag = remember(gestureEpoch) { GridEdgeDragSample() }
+    var edgeDragDirection by remember(gestureEpoch) { mutableIntStateOf(0) }
     val currentHitCell by rememberUpdatedState(hitCell)
     val currentDragSelect by rememberUpdatedState(onDragSelect)
-    LaunchedEffect(gridState, readyGeneration, edgeDrag?.contact, edgeDrag?.anchor,
-        edgeDrag?.velocityPxPerSecond?.let { it > 0f }) {
-        if (readyGeneration == null || edgeDrag?.epoch !== sourceEpoch) return@LaunchedEffect
+    LaunchedEffect(gridState, readyGeneration, gestureEpoch, edgeDragDirection) {
+        if (readyGeneration == null || edgeDrag.latest?.epoch !== gestureEpoch) return@LaunchedEffect
         var previousFrame = withFrameNanos { it }
         while (true) {
             val frame = withFrameNanos { it }
             val elapsed = ((frame - previousFrame) / 1_000_000_000f).coerceIn(0f, .05f)
             previousFrame = frame
-            val drag = edgeDrag ?: break
-            if (!readyGeneration.matchesPresentation(currentReadyGeneration) || drag.epoch !== sourceEpoch ||
+            val drag = edgeDrag.latest ?: break
+            if (!readyGeneration.matchesPresentation(currentReadyGeneration) || drag.epoch !== gestureEpoch ||
                 hold.contact !== drag.contact || hold.anchor != drag.anchor) break
             // Integrate elapsed time rather than pixels per frame (120Hz would
             // otherwise select twice as fast as 60Hz). Back off at content bounds.
@@ -618,8 +627,8 @@ fun MediaGrid(
             }
             // scrollBy suspends; a lift/cancel during it must not select one
             // more photo, nor should the next contact inherit this range.
-            val liveDrag = edgeDrag ?: break
-            if (!readyGeneration.matchesPresentation(currentReadyGeneration) || liveDrag.epoch !== sourceEpoch ||
+            val liveDrag = edgeDrag.latest ?: break
+            if (!readyGeneration.matchesPresentation(currentReadyGeneration) || liveDrag.epoch !== gestureEpoch ||
                 hold.anchor != drag.anchor || liveDrag.anchor != drag.anchor ||
                 hold.contact !== drag.contact || liveDrag.contact !== drag.contact) break
             val target = currentHitCell(liveDrag.position)?.flatIndex ?: continue
@@ -646,7 +655,7 @@ fun MediaGrid(
             }
         },
         flatIndexAt = { point ->
-            hitCell(point)?.takeIf { it.item.key !in collectionAdded }?.flatIndex
+            if (!activeRoute) null else hitCell(point)?.takeIf { it.item.key !in collectionAdded }?.flatIndex
         },
         onMarkHold = {
             if (settings.haptics) haptics.performHapticFeedback(
@@ -654,8 +663,16 @@ fun MediaGrid(
             )
         },
         hold = hold,
-        gestureEpoch = sourceEpoch,
-        onDragEdge = { edgeDrag = it },
+        gestureEpoch = gestureEpoch,
+        enabled = activeRoute && interactionEnabled,
+        onDragEdge = {
+            edgeDrag.latest = it
+            edgeDragDirection = when {
+                it == null -> 0
+                it.velocityPxPerSecond > 0f -> 1
+                else -> -1
+            }
+        },
     )
 
     // Only Moments opts in. A binary derived state avoids recomposing the grid
@@ -732,6 +749,14 @@ fun MediaGrid(
             modifier = Modifier
                 .fillMaxSize()
                 .onSizeChanged { measuredWidthPx = it.width }
+                .onPreviewKeyEvent { event ->
+                    val selectAll = event.type == KeyEventType.KeyDown && event.isCtrlPressed && event.key == Key.A
+                    if (selectAll && activeRoute && interactionEnabled &&
+                        readyGeneration.matchesPresentation(currentReadyGeneration) && items.isNotEmpty()) {
+                        if (event.nativeKeyEvent.repeatCount == 0) currentDragSelect(0, items.lastIndex, true, true)
+                        true
+                    } else false
+                }
                 .then(gestureModifier),
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(settings.thumbSpacingDp.dp),
@@ -940,6 +965,14 @@ private fun GridCell(
                 )
             }
         } else Modifier
+        val flags = if (!selectionMode && (settings.badgeGps || settings.badgeAi)) {
+            val request = remember(item, settings.badgeGps, settings.badgeAi) {
+                gridBadgeRequest(item, settings.badgeGps, settings.badgeAi)
+            }
+            val scanned = if (request.disk.key.gps || request.disk.key.ai)
+                rememberViewportBadgeFlags(badgeStates, request.disk.key) else BadgeFlags()
+            if (request.filenameAi && !scanned.ai) scanned.copy(ai = true) else scanned
+        } else BadgeFlags()
         MediaThumb(
             item = item,
             modifier = morphModifier
@@ -965,18 +998,11 @@ private fun GridCell(
             compactDuration = compactThumbnailBadges,
             thumbnailStackCount = stackCount,
             contentScale = if (originalAspect) ContentScale.Fit else ContentScale.Crop,
+            identityAi = !selectionMode && settings.badgeAi && flags.ai,
+            identityGps = !selectionMode && settings.badgeGps && flags.gps,
+            identityFavorite = !selectionMode && settings.badgeFavorite && isFavorite,
+            selectionIndicatorVisible = selectionMode,
         )
-        if (!selectionMode) {
-            val flags = if (settings.badgeGps || settings.badgeAi) {
-                val request = remember(item, settings.badgeGps, settings.badgeAi) {
-                    gridBadgeRequest(item, settings.badgeGps, settings.badgeAi)
-                }
-                val scanned = if (request.disk.key.gps || request.disk.key.ai)
-                    rememberViewportBadgeFlags(badgeStates, request.disk.key) else BadgeFlags()
-                if (request.filenameAi && !scanned.ai) scanned.copy(ai = true) else scanned
-            } else BadgeFlags()
-            GridIdentityBadges(settings, flags.ai, flags.gps, isFavorite, compactThumbnailBadges)
-        }
         if (selectionMode) {
             Box(
                 Modifier
@@ -1019,6 +1045,8 @@ private fun GridCell(
     }
 }
 
+internal class GridEdgeDragSample { var latest: GridEdgeDrag? = null }
+
 internal data class GridEdgeDrag(
     val anchor: Int, val position: Offset, val velocityPxPerSecond: Float, val forceAdd: Boolean,
     val epoch: Any?, val contact: Any,
@@ -1038,6 +1066,7 @@ internal fun rememberGridGestureModifier(
     gestureEpoch: Any? = null,
     onDragEdge: ((GridEdgeDrag?) -> Unit)? = null,
     onMarkHold: (() -> Unit)? = null,
+    enabled: Boolean = true,
 ): Modifier {
     val currentColumns by rememberUpdatedState(columns)
     val currentOnColumnsChange by rememberUpdatedState(onColumnsChange)
@@ -1046,7 +1075,8 @@ internal fun rememberGridGestureModifier(
     val currentFlatIndexAt by rememberUpdatedState(flatIndexAt)
     val currentOnDragEdge by rememberUpdatedState(onDragEdge)
     val currentOnMarkHold by rememberUpdatedState(onMarkHold)
-    return Modifier.pointerInput(hold, gestureEpoch) {
+    return Modifier.pointerInput(hold, gestureEpoch, enabled) {
+        if (!enabled) return@pointerInput
         try {
             awaitPointerEventScope {
                 var downId: PointerId? = null
@@ -1098,7 +1128,7 @@ internal fun rememberGridGestureModifier(
                             pinchSecond = second
                             // A second finger cancels a marking stroke; it
                             // cannot convert marking to a column pinch.
-                            pinchValid = pressed.size == 2 && hold?.anchor == null
+                            pinchValid = pressed.size == 2 && hold?.anchor == null && !scrollWon
                             hold?.reject()
                             pinchColumns = currentColumns
                             pinchLastSent = currentColumns
@@ -1111,8 +1141,8 @@ internal fun rememberGridGestureModifier(
                             val initialDistance = pinchDistance
                             if (initialDistance == null) pinchDistance = distance
                             else if (initialDistance > 0f) {
-                                val target = pinchTargetColumns(
-                                    pinchColumns, distance / initialDistance, minColumns, maxColumns,
+                                val target = stablePinchTargetColumns(
+                                    pinchColumns, pinchLastSent, distance / initialDistance, minColumns, maxColumns,
                                 )
                                 if (target != pinchLastSent) {
                                     pinchLastSent = target
@@ -1165,7 +1195,18 @@ internal fun rememberGridGestureModifier(
                         waitMillis = holdDeadline - change.uptimeMillis
                         if (pendingAnchor != null && waitMillis <= 0 && !change.isConsumed) armMarking()
                         if (activeHold.anchor == null) {
-                            if (change.isConsumed || movement.getDistance() > viewConfiguration.touchSlop) {
+                            // The Initial pass sees input before the child scroller.
+                            // Check Final as well so a sibling/parent that consumed
+                            // movement cannot leave a live marking timeout behind.
+                            val consumedInFinal = if (pendingAnchor != null && !change.isConsumed &&
+                                movement.getDistance() <= viewConfiguration.touchSlop &&
+                                change.position != change.previousPosition
+                            ) {
+                                awaitPointerEvent(PointerEventPass.Final).changes.any {
+                                    it.id == change.id && it.isConsumed
+                                }
+                            } else false
+                            if (change.isConsumed || consumedInFinal || movement.getDistance() > viewConfiguration.touchSlop) {
                                 scrollWon = true
                                 pendingAnchor = null
                                 activeHold.reject()

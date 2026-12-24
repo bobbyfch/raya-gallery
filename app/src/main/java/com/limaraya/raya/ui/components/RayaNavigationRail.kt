@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +59,7 @@ internal fun RayaNavigationRail(
     hapticsEnabled: Boolean = false,
     hapticIntensity: Int = 2,
     highContrast: Boolean = false,
+    toolsBusy: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val motion = LocalMotionMode.current
@@ -117,6 +119,7 @@ internal fun RayaNavigationRail(
                             )
                             .semantics {
                                 selected = active
+                                if (entry == RayaTab.Tools && toolsBusy) stateDescription = t("Processing files", "Memproses file")
                                 if (!showLabels) contentDescription = entry.label
                             },
                         contentAlignment = Alignment.Center,
@@ -133,6 +136,9 @@ internal fun RayaNavigationRail(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 RayaIcon(tabIcon(entry, active), null, Modifier.size(Bloom.icon), iconColor)
+                                if (entry == RayaTab.Tools && toolsBusy) ToolActivityDot(
+                                    Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 5.dp),
+                                )
                             }
                             if (showLabels) Text(entry.label, style = MaterialTheme.typography.labelSmall, color = labelColor,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)

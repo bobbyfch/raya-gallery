@@ -21,6 +21,10 @@ import com.limaraya.raya.ui.components.RayaDialogSecondary
 internal fun canCreateStory(items: List<MediaItem>): Boolean =
     canCreateMemoryPostcard(items) || canCreateMemoryFilm(items) || canCreateMemoryZine(items) || canCreateMemoryVideo(items)
 
+// Keep the general creation picker bounded by the largest existing export.
+internal val storyPickerMaximum = maxOf(VIDEO_MAKER_MAX_CLIPS, MEMORY_FILM_MAX_PHOTOS,
+    MEMORY_POSTCARD_MAX_PHOTOS, MEMORY_ZINE_MAX_PAGES * MEMORY_ZINE_DENSITIES.max())
+
 private enum class StoryOutput { Choose, Maker, Postcard, Film, Zine }
 
 /** A single entry point for creative output. Existing local renderers still own
@@ -35,44 +39,49 @@ internal fun StoryCreationHub(
     onChooseSoundtrack: ((MakerDraft) -> Unit)? = null,
     onClearSoundtrack: (() -> Unit)? = null,
     resumeMaker: MakerDraft? = null,
+    onOpenSlideshow: ((List<MediaItem>) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var output by remember { mutableStateOf(if (resumeMaker != null) StoryOutput.Maker else StoryOutput.Choose) }
+    val authorized = if (sourceReady) items else emptyList()
     // Do not switch an active exporter back into a chooser on a scope change:
     // its own dialog cancels in-flight work when its live input changes.
     when (output) {
         StoryOutput.Maker -> MemoryVideoMakerDialog(items, { output = StoryOutput.Choose }, { onSaved() },
             externalSoundtrack = soundtrack, onChooseSoundtrack = onChooseSoundtrack,
             onClearSoundtrack = onClearSoundtrack, sourceReady = sourceReady, initialDraft = resumeMaker ?: MakerDraft())
-        StoryOutput.Postcard -> MemoryPostcardDialog(items, { output = StoryOutput.Choose }, { onSaved() })
-        StoryOutput.Film -> MemoryFilmDialog(items, { output = StoryOutput.Choose }, { onSaved() })
-        StoryOutput.Zine -> MemoryZineDialog(items, { output = StoryOutput.Choose }, {
+        StoryOutput.Postcard -> MemoryPostcardDialog(authorized, { output = StoryOutput.Choose }, { onSaved() })
+        StoryOutput.Film -> MemoryFilmDialog(authorized, { output = StoryOutput.Choose }, { onSaved() })
+        StoryOutput.Zine -> MemoryZineDialog(authorized, { output = StoryOutput.Choose }, {
             Toast.makeText(context, t("Saved in Downloads/Raya.", "Tersimpan di Download/Raya."), Toast.LENGTH_LONG).show()
             onSaved()
         })
         StoryOutput.Choose -> RayaDialog(
-            title = t("Create from moments", "Berkarya dari momen"),
+            title = t("Create", "Buat cerita"),
             onDismissRequest = onDismiss,
             message = {
-                if (items.isEmpty()) Text(t("These photos are no longer available.", "Foto ini tidak lagi tersedia."))
+                if (!sourceReady || items.isEmpty()) Text(t("Media is no longer available. Choose again.", "Media tidak lagi tersedia. Pilih ulang."))
                 else Text(t("${items.size} selected · originals stay untouched", "${items.size} pilihan · berkas asli tetap utuh"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             },
             actions = {
                 Column {
-                    if (canCreateMemoryVideo(items)) NativeActionRow(
+                    if (sourceReady && items.isNotEmpty() && onOpenSlideshow != null) NativeActionRow(
+                        R.drawable.ic_raya_play_regular, t("Slideshow", "Slideshow"),
+                    ) { onOpenSlideshow(items) }
+                    if (sourceReady && canCreateMemoryVideo(items)) NativeActionRow(
                         R.drawable.ic_movie, t("Video Maker · Story & Reels", "Video Maker · Story & Reels"),
                     ) { output = StoryOutput.Maker }
-                    if (canCreateMemoryPostcard(items)) NativeActionRow(
+                    if (sourceReady && canCreateMemoryPostcard(items)) NativeActionRow(
                         R.drawable.ic_dashboard, t("Photo postcard", "Kartu foto"),
                     ) { output = StoryOutput.Postcard }
-                    if (canCreateMemoryFilm(items)) NativeActionRow(
+                    if (sourceReady && canCreateMemoryFilm(items)) NativeActionRow(
                         R.drawable.ic_movie, t("Photo film · one a day", "Film foto · satu per hari"),
                     ) { output = StoryOutput.Film }
-                    if (canCreateMemoryZine(items)) NativeActionRow(
+                    if (sourceReady && canCreateMemoryZine(items)) NativeActionRow(
                         R.drawable.ic_raya_notebook_light, t("Photo journal", "Jurnal foto"),
                     ) { output = StoryOutput.Zine }
-                    if (items.isNotEmpty() && !canCreateStory(items)) {
+                    if (sourceReady && items.isNotEmpty() && !canCreateStory(items) && onOpenSlideshow == null) {
                         Text(t("These formats aren't supported for this creation.", "Format ini belum didukung untuk karya ini."),
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

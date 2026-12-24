@@ -9,7 +9,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,13 +25,69 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import com.limaraya.raya.R
 import com.limaraya.raya.data.*
 
-private enum class PickerTab { Photos, Screenshots, Albums }
+private enum class PickerTab { All, Photos, Videos, Screenshots, Albums }
+
+private data class PickerSearchResult(
+    val source: List<MediaItem>,
+    val query: String,
+    val matching: List<MediaItem>,
+    val identities: List<String>,
+) {
+    val gestureEpoch = Any()
+}
+
+private class PickerLibraryIndex(
+    val source: List<MediaItem>,
+    val mediaType: PickerMediaType,
+    val byIdentity: Map<String, MediaItem>,
+) {
+    // Built only on the worker when the album view is first opened.
+    val albums by lazy {
+        byIdentity.values.groupBy { it.photoPickerAlbumIdentity() }.entries.sortedWith(
+            Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.value.first().bucketName, b.value.first().bucketName) }
+        )
+    }
+}
+
+private data class PickerTabProjection(
+    val index: PickerLibraryIndex,
+    val tab: PickerTab,
+    val albumId: String?,
+    val albums: List<Map.Entry<String, List<MediaItem>>>,
+    val activeAlbum: Map.Entry<String, List<MediaItem>>?,
+    val rows: List<MediaItem>,
+    val identities: List<String>,
+) {
+    val gestureEpoch = Any()
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PickerLoading(title: String, onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.fillMaxWidth().height(180.dp).padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            CircularProgressIndicator()
+            TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) }
+        }
+    }
+}
 
 /**
- * Local, ordered multi-photo picker. The caller supplies the live visible
+ * Local, ordered media picker. The caller supplies the live visible
  * library; draft identities are reconciled on every scope change.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -43,32 +101,103 @@ internal fun RayaPhotoPicker(
     onDismiss: () -> Unit,
     onApply: (List<MediaItem>) -> Unit,
     preferScreenshots: Boolean = false,
+    mediaType: PickerMediaType = PickerMediaType.Photos,
+    onBrowseSystem: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val byIdentity = remember(photos) { photos.filterNot { it.isVideo || it.trashed }.associateBy { it.photoPickerIdentity() } }
     var draft by rememberSaveable { mutableStateOf(ArrayList(existing)) }
+    val defaultTab = when (mediaType) {
+        PickerMediaType.Photos -> if (preferScreenshots) PickerTab.Screenshots else PickerTab.Photos
+        PickerMediaType.Videos -> PickerTab.Videos
+        PickerMediaType.All -> PickerTab.All
+    }
+    var tab by rememberSaveable(mediaType) { mutableStateOf(defaultTab) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var albumId by rememberSaveable { mutableStateOf<String?>(null) }
+    if (LocalMediaScopeReview.current) return
+    // Index and filter large libraries off Main. Never expose a result from
+    // the previous permission/library revision or clear draft while loading.
+    val indexed by produceState<PickerLibraryIndex?>(null, photos, mediaType) {
+        value = withContext(Dispatchers.Default) {
+            val cancellation = currentCoroutineContext()
+            val map = LinkedHashMap<String, MediaItem>()
+            photos.forEachIndexed { index, item ->
+                if ((index and 255) == 0) cancellation.ensureActive()
+                if (mediaType.accepts(item)) map[item.photoPickerIdentity()] = item
+            }
+            cancellation.ensureActive()
+            PickerLibraryIndex(photos, mediaType, map)
+        }
+    }
+    val index = indexed?.takeIf { (it.source === photos || it.source == photos) && it.mediaType == mediaType }
+    if (index == null) {
+        PickerLoading(title, onDismiss)
+        return
+    }
+    val byIdentity = index.byIdentity
     val selection = remember(draft, byIdentity, maximum) { pickerSelection(draft, byIdentity.keys, maximum) }
     LaunchedEffect(selection) { if (draft != selection) draft = ArrayList(selection) }
     val order = remember(selection) { selection.withIndex().associate { it.value to it.index + 1 } }
-    var tab by rememberSaveable { mutableStateOf(if (preferScreenshots) PickerTab.Screenshots else PickerTab.Photos) }
-    var albumId by rememberSaveable { mutableStateOf<String?>(null) }
-    val browsingAlbums = tab == PickerTab.Albums
-    val albums = remember(byIdentity, browsingAlbums) {
-        if (!browsingAlbums) emptyList() else byIdentity.values.groupBy { it.photoPickerAlbumIdentity() }.entries.sortedWith(
-            Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.value.first().bucketName, b.value.first().bucketName) }
-        )
-    }
-    val activeAlbum = if (tab == PickerTab.Albums) albums.firstOrNull { it.key == albumId } else null
-    LaunchedEffect(albumId, activeAlbum) { if (albumId != null && activeAlbum == null) albumId = null }
-    val displayed = remember(tab, activeAlbum, byIdentity) {
-        when (tab) {
-            PickerTab.Photos -> byIdentity.values.toList()
-            PickerTab.Screenshots -> byIdentity.values.filter { it.isScreenshot }
-            PickerTab.Albums -> activeAlbum?.value.orEmpty()
+    val requestedTab = tab
+    val requestedAlbum = albumId
+    val projected by produceState<PickerTabProjection?>(null, index, requestedTab, requestedAlbum) {
+        value = withContext(Dispatchers.Default) {
+            val albums = if (requestedTab == PickerTab.Albums) index.albums else emptyList()
+            val active = if (requestedTab == PickerTab.Albums) albums.firstOrNull { it.key == requestedAlbum } else null
+            val rows = when (requestedTab) {
+                PickerTab.All -> byIdentity.values.toList()
+                PickerTab.Photos -> byIdentity.values.filterNot { it.isVideo }
+                PickerTab.Videos -> byIdentity.values.filter { it.isVideo }
+                PickerTab.Screenshots -> byIdentity.values.filter { !it.isVideo && it.isScreenshot }
+                PickerTab.Albums -> active?.value.orEmpty()
+            }
+            currentCoroutineContext().ensureActive()
+            PickerTabProjection(index, requestedTab, requestedAlbum, albums, active, rows, rows.map { it.photoPickerIdentity() })
         }
     }
-    fun toggle(identity: String) { draft = ArrayList(togglePickerSelection(selection, identity, byIdentity.keys, maximum)) }
-    if (LocalMediaScopeReview.current) return
+    val projection = projected?.takeIf { it.index === index && it.tab == tab && it.albumId == albumId }
+    val albums = projection?.albums.orEmpty()
+    val activeAlbum = projection?.activeAlbum
+    LaunchedEffect(albumId, projection) { if (projection != null && albumId != null && activeAlbum == null) albumId = null }
+    val tabItems = projection?.rows.orEmpty()
+    val requestedQuery = query
+    val filtered by produceState<PickerSearchResult?>(null, projection, requestedQuery) {
+        value = null
+        if (projection != null && requestedQuery.isNotBlank()) {
+            delay(120)
+            val term = requestedQuery
+            val result = withContext(Dispatchers.Default) {
+                val cancellation = currentCoroutineContext()
+                val matches = ArrayList<MediaItem>()
+                tabItems.forEachIndexed { index, item ->
+                    if ((index and 255) == 0) cancellation.ensureActive()
+                    if (pickerMatches(item.name, item.bucketName, item.relativePath, term)) matches.add(item)
+                }
+                PickerSearchResult(tabItems, term, matches, matches.map { it.photoPickerIdentity() })
+            }
+            value = result
+        }
+    }
+    val matching = filtered?.takeIf { it.source === tabItems && it.query == query }
+    val displayed = if (query.isBlank()) tabItems else matching?.matching.orEmpty()
+    val displayedIds = if (query.isBlank()) projection?.identities.orEmpty() else matching?.identities.orEmpty()
+    val filtering = projection == null || (query.isNotBlank() && matching == null)
+    val shownAlbums = remember(albums, query) {
+        if (query.isBlank()) albums else albums.filter {
+            val cover = it.value.first()
+            pickerMatches("", cover.bucketName, cover.relativePath, query)
+        }
+    }
+    val noun = when (mediaType) {
+        PickerMediaType.Photos -> t("photos", "foto")
+        PickerMediaType.Videos -> t("videos", "video")
+        PickerMediaType.All -> t("items", "item")
+    }
+    fun toggle(identity: String) {
+        draft = if (maximum == 1 && identity !in selection && identity in byIdentity)
+            arrayListOf(identity)
+        else ArrayList(togglePickerSelection(selection, identity, byIdentity.keys, maximum))
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -83,24 +212,43 @@ internal fun RayaPhotoPicker(
                     Text(activeAlbum?.value?.firstOrNull()?.bucketName?.ifBlank { t("Album", "Album") } ?: title,
                         Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(t("${selection.size}/$maximum selected · min. $minimum", "${selection.size}/$maximum dipilih · min. $minimum"),
+                    Text(if (minimum > 1) t("${selection.size}/$maximum selected · min. $minimum", "${selection.size}/$maximum dipilih · min. $minimum") else t("${selection.size}/$maximum selected", "${selection.size}/$maximum dipilih"),
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
                 IconButton(onClick = onDismiss) { RayaIcon(R.drawable.ic_close, t("Cancel", "Batal")) }
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(PickerTab.entries.filter { it != PickerTab.Screenshots || preferScreenshots }, key = { it.name }) { option ->
+                items(PickerTab.entries.filter {
+                    when (it) {
+                        PickerTab.All -> mediaType == PickerMediaType.All
+                        PickerTab.Photos -> mediaType != PickerMediaType.Videos
+                        PickerTab.Videos -> mediaType != PickerMediaType.Photos
+                        PickerTab.Screenshots -> preferScreenshots && mediaType != PickerMediaType.Videos
+                        PickerTab.Albums -> true
+                    }
+                }, key = { it.name }) { option ->
                     FilterChip(selected = tab == option, onClick = { tab = option; albumId = null }, label = {
                         Text(when (option) {
-                            PickerTab.Photos -> t("All photos", "Semua foto")
+                            PickerTab.All -> t("All media", "Semua media")
+                            PickerTab.Photos -> t("Photos", "Foto")
+                            PickerTab.Videos -> t("Videos", "Video")
                             PickerTab.Screenshots -> t("Screenshots", "Screenshot")
                             PickerTab.Albums -> t("Albums", "Album")
                         })
                     })
                 }
             }
-            if (selection.isNotEmpty()) LazyRow(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            OutlinedTextField(
+                value = query, onValueChange = { query = it.take(100) },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                placeholder = { Text(t("Search media or albums", "Cari media atau album")) },
+                leadingIcon = { RayaIcon(R.drawable.ic_raya_magnifying_glass_light, null) },
+                trailingIcon = if (query.isNotEmpty()) ({
+                    IconButton(onClick = { query = "" }) { RayaIcon(R.drawable.ic_close, t("Clear search", "Hapus pencarian")) }
+                }) else null,
+            )
+            if (maximum > 1) LazyRow(
+                modifier = Modifier.fillMaxWidth().height(66.dp).padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(selection, key = { it }) { identity ->
@@ -116,31 +264,98 @@ internal fun RayaPhotoPicker(
                 }
             }
             val browsingAlbums = tab == PickerTab.Albums && activeAlbum == null
-            if ((browsingAlbums && albums.isEmpty()) || (!browsingAlbums && displayed.isEmpty())) {
+            if (!browsingAlbums && !filtering && displayed.isNotEmpty() && maximum > 1) {
+                TextButton(enabled = selection.size < maximum && displayedIds.any { it !in order }, onClick = {
+                    draft = ArrayList(pickerAddSelection(selection, displayedIds, byIdentity.keys, maximum))
+                }) { Text(t("Select matching", "Pilih hasil")) }
+            }
+            if (projection == null || (!browsingAlbums && filtering)) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else if ((browsingAlbums && shownAlbums.isEmpty()) || (!browsingAlbums && displayed.isEmpty())) {
                 Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center) {
                     RayaIcon(R.drawable.ic_raya_images_light, null, Modifier.size(40.dp), tint = colors.onSurfaceVariant)
                     Text(if (tab == PickerTab.Screenshots) t("No available screenshots", "Tidak ada screenshot tersedia")
-                        else t("No available photos", "Tidak ada foto tersedia"), style = MaterialTheme.typography.titleMedium)
-                    if (tab == PickerTab.Screenshots) TextButton(onClick = { tab = PickerTab.Photos }) {
+                        else t("No matching media", "Tidak ada media yang cocok"), style = MaterialTheme.typography.titleMedium)
+                    if (tab == PickerTab.Screenshots) TextButton(onClick = { tab = PickerTab.Photos; query = "" }) {
                         Text(t("Browse all photos", "Jelajahi semua foto"))
                     }
                 }
             } else key(tab, albumId) {
+                val gridState = rememberLazyGridState()
+                val hold = remember { GridHold() }
+                var strokeStart by remember { mutableStateOf(emptyList<String>()) }
+                val hitIndex: (androidx.compose.ui.geometry.Offset) -> Int? = { point ->
+                    val layout = gridState.layoutInfo
+                    layout.visibleItemsInfo.firstOrNull { info ->
+                        info.index in displayedIds.indices && info.key == displayedIds[info.index] && gridCellContainsTouch(
+                            point.x, point.y, 0, layout.viewportStartOffset,
+                            info.offset.x, info.offset.y, info.size.width, info.size.height,
+                        )
+                    }?.index
+                }
+                val gestureEpoch = matching?.gestureEpoch ?: projection?.gestureEpoch
+                val emptyEpoch = remember { Any() }
+                val gridEpoch = gestureEpoch ?: emptyEpoch
+                val edgeDrag = remember(gridEpoch) { GridEdgeDragSample() }
+                var edgeDragDirection by remember(gridEpoch) { mutableIntStateOf(0) }
+                val latestHitIndex by rememberUpdatedState(hitIndex)
+                val latestDisplayedIds by rememberUpdatedState(displayedIds)
+                val latestAvailable by rememberUpdatedState(byIdentity.keys)
+                LaunchedEffect(gridState, gridEpoch, edgeDragDirection) {
+                    if (edgeDrag.latest?.epoch !== gridEpoch) return@LaunchedEffect
+                    var previous = withFrameNanos { it }
+                    while (true) {
+                        val frame = withFrameNanos { it }
+                        val drag = edgeDrag.latest ?: break
+                        if (hold.contact !== drag.contact || hold.anchor != drag.anchor || drag.epoch !== gridEpoch) break
+                        val elapsed = ((frame - previous) / 1_000_000_000f).coerceIn(0f, .05f)
+                        previous = frame
+                        if (gridState.scrollBy(drag.velocityPxPerSecond * elapsed) == 0f) {
+                            delay(80)
+                            previous = withFrameNanos { it }
+                            continue
+                        }
+                        val live = edgeDrag.latest ?: break
+                        if (hold.contact !== drag.contact || live.contact !== drag.contact || hold.anchor != drag.anchor || live.anchor != drag.anchor || live.epoch !== gridEpoch) break
+                        val target = latestHitIndex(live.position) ?: continue
+                        if (hold.lastTarget != target) {
+                            hold.lastTarget = target
+                            draft = ArrayList(pickerRangeSelection(strokeStart, latestDisplayedIds, live.anchor, target, latestAvailable, maximum))
+                        }
+                    }
+                }
+                val marking = if (!browsingAlbums && maximum > 1) rememberGridGestureModifier(
+                    columns = 3, minColumns = 3, maxColumns = 3, selectionMode = selection.isNotEmpty(),
+                    onColumnsChange = {}, onPinchStep = {},
+                    onDragSelect = { anchor, target, start, _ ->
+                        if (start) strokeStart = selection
+                        draft = ArrayList(pickerRangeSelection(strokeStart, displayedIds, anchor, target, byIdentity.keys, maximum))
+                    },
+                    flatIndexAt = hitIndex, hold = hold, gestureEpoch = gridEpoch, onDragEdge = {
+                        edgeDrag.latest = it
+                        edgeDragDirection = when {
+                            it == null -> 0
+                            it.velocityPxPerSecond > 0f -> 1
+                            else -> -1
+                        }
+                    },
+                ) else Modifier
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(if (browsingAlbums) 132.dp else 84.dp),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).then(marking),
+                    state = gridState,
                     contentPadding = PaddingValues(vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (browsingAlbums) items(albums, key = { it.key }) { album ->
+                    if (browsingAlbums) items(shownAlbums, key = { it.key }) { album ->
                         val cover = album.value.first()
                         Column(Modifier.clip(MaterialTheme.shapes.small).clickable(role = Role.Button) { albumId = album.key }) {
                             MediaThumb(cover, Modifier.fillMaxWidth().aspectRatio(1f), contentDescription = null, animateGif = false)
                             Text(cover.bucketName.ifBlank { t("Album", "Album") }, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelLarge)
-                            Text(t("${album.value.size} photos", "${album.value.size} foto"), style = MaterialTheme.typography.bodySmall,
+                            Text("${album.value.size} $noun", style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant)
                         }
                     } else items(displayed, key = { it.photoPickerIdentity() }) { item ->
@@ -148,9 +363,13 @@ internal fun RayaPhotoPicker(
                         val position = order[identity]
                         val shape = MaterialTheme.shapes.small
                         Box(Modifier.aspectRatio(1f).clip(shape)
-                            .selectable(position != null, enabled = position != null || selection.size < maximum, role = Role.Checkbox) { toggle(identity) }
+                            .selectable(position != null, enabled = maximum == 1 || position != null || selection.size < maximum, role = Role.Checkbox) { toggle(identity) }
                             .semantics { contentDescription = item.name }) {
                             MediaThumb(item, Modifier.fillMaxSize(), contentDescription = null, animateGif = false)
+                            if (item.isVideo) {
+                                RayaIcon(R.drawable.ic_play_arrow, t("Video", "Video"), Modifier.align(Alignment.BottomStart)
+                                    .padding(4.dp).background(colors.surface.copy(alpha = .8f), CircleShape).padding(4.dp).size(16.dp))
+                            }
                             if (position != null) {
                                 Box(Modifier.fillMaxSize().border(2.dp, colors.primary, shape))
                                 Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(24.dp)
@@ -162,14 +381,60 @@ internal fun RayaPhotoPicker(
                     }
                 }
             }
+            onBrowseSystem?.let { browse ->
+                TextButton(onClick = browse, modifier = Modifier.align(Alignment.Start)) {
+                    Text(t("Browse other sources", "Jelajahi sumber lain"))
+                }
+            }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(enabled = selection.isNotEmpty(), onClick = { draft = arrayListOf() }) { Text(t("Clear", "Hapus pilihan")) }
                 Button(enabled = selection.size in minimum..maximum, modifier = Modifier.weight(1f), onClick = {
                     val chosen = pickerSelection(draft, byIdentity.keys, maximum).mapNotNull(byIdentity::get)
                     if (chosen.size in minimum..maximum) onApply(chosen)
-                }) { Text(t(if (selection.size == 1) "Use 1 photo" else "Use ${selection.size} photos", "Gunakan ${selection.size} foto")) }
+                }) { Text(if (selection.size == 1) when (mediaType) {
+                    PickerMediaType.Photos -> t("Use 1 photo", "Gunakan 1 foto")
+                    PickerMediaType.Videos -> t("Use 1 video", "Gunakan 1 video")
+                    PickerMediaType.All -> t("Use 1 item", "Gunakan 1 item")
+                } else t("Use ${selection.size} $noun", "Gunakan ${selection.size} $noun")) }
             }
         }
     }
+}
+
+
+/** Shared local picker host for URI-copy tools. External selections remain
+ * available through each tool's Android Photo Picker contract. */
+@Composable
+internal fun RayaToolMediaPicker(
+    showing: Boolean,
+    items: List<MediaItem>,
+    currentRevisions: List<String>,
+    mediaType: PickerMediaType,
+    maximum: Int,
+    onDismiss: () -> Unit,
+    onSelect: (List<MediaItem>) -> Unit,
+    onBrowseSystem: () -> Unit,
+) {
+    if (!showing) return
+    val existing = remember(currentRevisions) {
+        currentRevisions.mapNotNull(::pickerLocalReferenceIdentity)
+    }
+    RayaPhotoPicker(
+        photos = items, existing = existing, title = when (mediaType) {
+            PickerMediaType.Photos -> t("Choose photos", "Pilih foto")
+            PickerMediaType.Videos -> t("Choose videos", "Pilih video")
+            PickerMediaType.All -> t("Choose media", "Pilih media")
+        },
+        minimum = 1, maximum = maximum, mediaType = mediaType,
+        onDismiss = onDismiss,
+        onApply = { selected ->
+            onDismiss()
+            onSelect(selected)
+        },
+        onBrowseSystem = {
+            onDismiss()
+            onBrowseSystem()
+        },
+    )
 }

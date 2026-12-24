@@ -30,7 +30,6 @@ class RayaSettingsTest {
             badgeFavorite = false,
             badgeFormat = true,
             bottomBarLabels = false,
-            galleryGlassMode = GalleryGlassMode.Solid,
             showMotif = false,
             fontScale = 1.2f,
             customAccentArgb = 0xFFB03A5B,
@@ -104,15 +103,20 @@ class RayaSettingsTest {
     }
 
     @Test
-    fun glassModeDefaultsAndRoundTripsWithoutChangingOtherPreferences() {
-        assertEquals(GalleryGlassMode.Solid, RayaSettings.fromMap(emptyMap()).galleryGlassMode)
-        assertEquals(GalleryGlassMode.Solid, RayaSettings.fromMap(mapOf("galleryGlassMode" to "unknown")).galleryGlassMode)
-        GalleryGlassMode.entries.forEach { mode ->
-            val settings = RayaSettings(galleryGlassMode = mode, albumColumns = 4)
-            assertEquals(settings, RayaSettings.deserialize(settings.serialize()))
-            assertEquals(mode, RayaSettings.parseExport(settings.toJson())!!.settings.galleryGlassMode)
-            assertEquals(GalleryGlassMode.Solid, settings.resetSection(SettingsSection.Tampilan).galleryGlassMode)
+    fun retiredChromePreferenceIsIgnoredWithoutChangingOtherPreferences() {
+        for (legacy in listOf("Auto", "Liquid", "Solid", "unknown")) {
+            val raw = mapOf("galleryGlassMode" to legacy, "albumColumns" to "4", "badgeAi" to "false")
+            val expected = RayaSettings(albumColumns = 4, badgeAi = false)
+            val parsed = RayaSettings.fromMap(raw)
+            assertEquals(expected, parsed)
+            assertEquals(expected, RayaSettings.deserialize(raw.entries.joinToString("\n") { "${it.key}=${it.value}" }))
+            assertEquals(expected, RayaSettings.parseExport(FlatJson.encode(raw))!!.settings)
+            assertFalse(parsed.toMap().containsKey("galleryGlassMode"))
+            assertFalse(parsed.toJson().contains("galleryGlassMode"))
+            assertEquals(expected, RayaSettings.deserialize(parsed.serialize()))
         }
+        // A file containing only an obsolete setting must not silently reset all preferences.
+        assertEquals(null, RayaSettings.parseExport(FlatJson.encode(mapOf("galleryGlassMode" to "Liquid"))))
     }
 
     @Test

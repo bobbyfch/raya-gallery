@@ -10,36 +10,17 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Rational
 import androidx.activity.ComponentActivity
-import androidx.activity.BackEventCompat
 import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.SharedTransitionScope
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
-import com.limaraya.raya.ui.components.GalleryGlassHost
-import com.limaraya.raya.ui.components.LocalGalleryMorphKey
 import com.limaraya.raya.ui.components.homeTabSwipe
 import com.limaraya.raya.data.isRelatedMomentVisible
 import com.limaraya.raya.data.MediaFilter
-import com.limaraya.raya.ui.components.LocalGalleryReturnReady
-import com.limaraya.raya.ui.components.LocalGalleryMorphScope
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
@@ -93,7 +74,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
@@ -109,16 +89,12 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.runtime.NavEntryDecorator
-import androidx.navigation3.runtime.NavEntry
-import com.limaraya.raya.ui.components.LocalRouteActive
 import androidx.navigation3.runtime.entryProvider
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
-import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -193,6 +169,7 @@ import com.limaraya.raya.ui.components.LocalMediaScopeReview
 import com.limaraya.raya.ui.components.rememberRayaDocumentPickerHost
 import com.limaraya.raya.ui.components.RayaDocumentInterruptionNotice
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.FavoriteUndoHost
 import com.limaraya.raya.ui.components.RayaBottomBar
 import com.limaraya.raya.ui.components.RayaNavigationRail
 import com.limaraya.raya.ui.components.RouteSelectionBar
@@ -208,23 +185,6 @@ private data class TransferRequest(
     val fromInbox: Boolean,
 )
 
-private sealed interface Route : NavKey {
-    data object Home : Route
-    data object Search : Route
-    data class AlbumDetail(val bucketId: Long) : Route
-    data object Trash : Route
-    data object Favorites : Route
-    data object Archive : Route
-    data object Viewer : Route
-    data object Editor : Route
-    data object Settings : Route
-    data object Vault : Route
-    data object Cleanup : Route
-    data object Memories : Route
-    data object Slideshow : Route
-    data object Collage : Route
-}
-
 /** One pending system audio picker. Never saved across process death and never
  * holds a preview, bitmap, renderer, or URI grant beyond this activity. */
 private data class PendingMakerAudio(
@@ -238,81 +198,6 @@ private data class PendingMakerAudio(
     val returned: Boolean = false,
     val selected: Uri? = null,
 )
-
-/** Keep the parent destination still. Shared photo/poster bounds render in the
- * overlay; only one opaque route moves. No full-screen crossfade. */
-private fun routeTransition(
-    scope: AnimatedContentTransitionScope<Scene<Route>>,
-    motion: MotionMode,
-    popping: Boolean = false,
-): ContentTransform {
-    if (motion != MotionMode.Penuh) return EnterTransition.None togetherWith ExitTransition.None
-    val from = scope.initialState.key
-    val to = scope.targetState.key
-    return when {
-        from == Route.Viewer && popping -> EnterTransition.None togetherWith (
-            scaleOut(tween(220), targetScale = .82f) + fadeOut(tween(45, delayMillis = 175))
-        )
-        to == Route.Viewer && !popping -> (scaleIn(tween(180), initialScale = .96f) + fadeIn(tween(100))) togetherWith ExitTransition.None
-        from is Route.AlbumDetail && to == Route.Home ->
-            EnterTransition.None togetherWith slideOutHorizontally(tween(200)) { it }
-        to is Route.AlbumDetail -> slideInHorizontally(tween(200)) { it } togetherWith ExitTransition.None
-        popping -> EnterTransition.None togetherWith slideOutHorizontally(tween(170)) { it }
-        else -> slideInHorizontally(tween(170)) { it } togetherWith ExitTransition.None
-    }
-}
-
-/** A predictive gesture renders both the current and previous destinations.
- * Give every entry its own opaque, clipped canvas instead of relying on the
- * activity's shared background. Otherwise empty grid cells reveal the previous
- * screen and both top/bottom bars can be painted over one another. */
-private class OpaqueRouteDecorator : NavEntryDecorator<Route>(
-    decorate = { entry ->
-        Surface(
-            modifier = Modifier.fillMaxSize().clipToBounds(),
-            color = MaterialTheme.colorScheme.background,
-        ) {
-            entry.Content()
-        }
-    },
-)
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-private fun activeRouteProvider(
-    stack: List<Route>,
-    morphScope: SharedTransitionScope,
-    morphKeyFor: (Route) -> String?,
-    returnReadyFor: (Route) -> Boolean,
-    provider: (Route) -> NavEntry<Route>,
-): (Route) -> NavEntry<Route> = { route ->
-    val original = provider(route)
-    NavEntry<Route>(navEntry = original) {
-        CompositionLocalProvider(
-            LocalRouteActive provides (stack.lastOrNull() == route),
-            LocalGalleryMorphKey provides morphKeyFor(route),
-            LocalGalleryMorphScope provides morphScope,
-            LocalGalleryReturnReady provides returnReadyFor(route),
-        ) {
-            original.Content()
-        }
-    }
-}
-
-/** Predictive back seeks only one opaque route. The destination remains
- * stationary; the interactive gesture never races a shared-bounds overlay. */
-private fun predictiveRouteTransition(motion: MotionMode, swipeEdge: Int, viewing: Boolean): ContentTransform =
-    if (motion == MotionMode.Penuh && viewing) {
-        EnterTransition.None togetherWith scaleOut(tween(220, easing = LinearEasing), targetScale = .82f)
-    } else if (motion == MotionMode.Penuh) {
-        EnterTransition.None togetherWith slideOutHorizontally(
-            animationSpec = tween(180, easing = LinearEasing),
-            targetOffsetX = { width ->
-                if (swipeEdge == BackEventCompat.EDGE_RIGHT) -width else width
-            },
-        )
-    } else {
-        EnterTransition.None togetherWith ExitTransition.None
-    }
 
 class MainActivity : ComponentActivity() {
 
@@ -457,10 +342,15 @@ private fun RayaApp(
                     viewerPredictivePreview = true
                 } else if (!inProgress) {
                     val suppressed = morphSuppressedEpoch
+                    val finishingEpoch = morphEpoch
                     delay(250)
-                    viewerPredictivePreview = false
-                    if (suppressed == morphEpoch && backStack.lastOrNull() == Route.Viewer) {
-                        morphSuppressedEpoch = null
+                    // A rapid reopen owns a different viewer session. The
+                    // previous gesture cannot clear its preview state.
+                    if (finishingEpoch == morphEpoch) {
+                        viewerPredictivePreview = false
+                        if (suppressed == morphEpoch && backStack.lastOrNull() == Route.Viewer) {
+                            morphSuppressedEpoch = null
+                        }
                     }
                 }
             }
@@ -665,27 +555,47 @@ private fun RayaApp(
     // komposisi pertama (appLock/autoLock hasil ubahan pengguna tidak
     // pernah terlihat observer, kunci otomatis tidak pernah jalan).
     val latestLockSettings by rememberUpdatedState(lockSettings)
+    val lockingScope = rememberCoroutineScope()
     DisposableEffect(activity) {
+        var lockTimer: Job? = null
+        fun enforceLock() {
+            val settings = latestLockSettings ?: return
+            if (settings.appLock &&
+                (settings.galleryLockMethod != GalleryLockMethod.LegacyVaultPin || AppLock.hasPin(context))) {
+                unlocked = false
+                vm.lockTransientWork()
+            }
+        }
         val lockObserver = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> {
                     lastPauseAt = android.os.SystemClock.elapsedRealtime()
-                    if (latestLockSettings?.appLock == true && latestLockSettings?.autoLockMinutes == 0) unlocked = false
+                    lockTimer?.cancel()
+                    val settings = latestLockSettings
+                    if (settings?.appLock == true) {
+                        val timeout = if (settings.autoLockMinutes == -1) 30_000L else settings.autoLockMinutes * 60_000L
+                        if (timeout <= 0L) enforceLock()
+                        else lockTimer = lockingScope.launch {
+                            delay(timeout)
+                            enforceLock()
+                        }
+                    }
                 }
                 Lifecycle.Event.ON_RESUME -> {
+                    lockTimer?.cancel()
                     val timeoutMinutes = latestLockSettings?.autoLockMinutes ?: 0
                     val timeoutMs = if (timeoutMinutes == -1) 30_000L else timeoutMinutes * 60_000L
                     if (latestLockSettings?.appLock == true && lastPauseAt > 0 &&
                         android.os.SystemClock.elapsedRealtime() - lastPauseAt >= timeoutMs
                     ) {
-                        unlocked = false
+                        enforceLock()
                     }
                 }
                 else -> Unit
             }
         }
         activity.lifecycle.addObserver(lockObserver)
-        onDispose { activity.lifecycle.removeObserver(lockObserver) }
+        onDispose { lockTimer?.cancel(); activity.lifecycle.removeObserver(lockObserver) }
     }
     // The system document picker can stop the activity and trigger an immediate
     // lock. Its result receiver and the small draft must survive *above* auth,
@@ -732,6 +642,7 @@ private fun RayaApp(
     if (lockSettings.appLock && !unlocked &&
         (lockSettings.galleryLockMethod != GalleryLockMethod.LegacyVaultPin || AppLock.hasPin(context))
     ) {
+        LaunchedEffect(vm) { vm.lockTransientWork() }
         AppLockScreen(lockSettings.galleryLockMethod, onUnlocked = { unlocked = true })
         return
     }
@@ -1271,7 +1182,7 @@ private fun RayaApp(
                 },
             )
             QuickDestination.Redact -> com.limaraya.raya.feature.tools.RedactDialog(items = visibleItems, onDismiss = { quickPanel = null }, onSaved = { vm.reload() })
-            QuickDestination.Compress -> com.limaraya.raya.feature.tools.CompressMediaDialog(onDismiss = { quickPanel = null }, onSaved = { vm.reload() })
+            QuickDestination.Compress -> com.limaraya.raya.feature.tools.CompressMediaDialog(onDismiss = { quickPanel = null }, onSaved = { vm.reload() }, items = visibleItems)
             else -> Unit
         }
     }
@@ -1302,6 +1213,7 @@ private fun RayaApp(
                 }
             },
             onClearSoundtrack = { storySoundtrack = null },
+            onOpenSlideshow = { rows -> clearStory(); openSlideshow(rows) },
             onDismiss = ::clearStory,
             onSaved = { clearStory(); vm.reload() },
         )
@@ -1393,6 +1305,7 @@ private fun RayaApp(
             confirmButton = { TextButton(onClick = { scopeReviewNotice = false }) { Text(t("OK", "Oke")) } },
         )
     }
+    Box(Modifier.fillMaxSize()) {
     CompositionLocalProvider(LocalMediaScopeReview provides (reviewingMediaScope && !externalViewer), LocalRayaDocumentPicker provides documentPicker) {
     key(navigationGeneration) {
         SharedTransitionLayout {
@@ -1405,7 +1318,7 @@ private fun RayaApp(
             transitionSpec = { routeTransition(this, motion) },
             popTransitionSpec = { routeTransition(this, motion, popping = true) },
             predictivePopTransitionSpec = { swipeEdge ->
-                predictiveRouteTransition(motion, swipeEdge, backStack.lastOrNull() == Route.Viewer)
+                predictiveRouteTransition(motion, swipeEdge, backStack.lastOrNull())
             },
             entryProvider = activeRouteProvider(backStack, morphScope, { route ->
                 vm.viewerCurrentKey.takeIf {
@@ -1430,6 +1343,9 @@ private fun RayaApp(
                             }
                         }
                     val vmSelected by vm.selected.collectAsState()
+                    val toolsBusy by remember(vm.operations) { vm.operations.jobs.map { jobs -> jobs.any { !it.terminal } }.distinctUntilChanged() }.collectAsState(
+                        initial = vm.operations.jobs.value.any { !it.terminal },
+                    )
                     // Hierarki back di Home: marking dibatalkan dulu
                     // (contoh eksplisit Bobby — dulu swipe back saat
                     // marking malah keluar app), lalu tab bukan utama
@@ -1459,14 +1375,10 @@ private fun RayaApp(
                     var collectionRootVisible by remember { mutableStateOf(false) }
                     val hideTabNavigation = tab == RayaTab.Collections && collectionPickerVisible
                     val galleryStatusEdge = com.limaraya.raya.data.galleryUsesStatusUnderlay(tab, access)
-                    GalleryGlassHost(
-                        highContrast = prefs.settings.highContrast,
-                        mode = if (prefs.settings.galleryPerformance == com.limaraya.raya.data.GalleryPerformanceMode.BatterySaver)
-                            com.limaraya.raya.data.GalleryGlassMode.Solid else prefs.settings.galleryGlassMode,
-                    ) {
                     BoxWithConstraints(
                         Modifier
                             .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.surface)
                             .then(if (galleryStatusEdge) Modifier else Modifier.statusBarsPadding()),
                     ) {
                         val useRail = com.limaraya.raya.data.usesGalleryRail(maxWidth.value.toInt(), window.screenHeightDp)
@@ -1536,6 +1448,7 @@ private fun RayaApp(
                                     )
                                     RayaTab.Tools -> ToolsScreen(
                                         vm = vm,
+                                        onOpenStory = ::createStory,
                                         bottomDockVisible = bottomDockVisible,
                                         onOpenCollage = {
                                             vm.clearSelection()
@@ -1598,6 +1511,7 @@ private fun RayaApp(
                                     WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier),
                             highContrast = prefs.settings.highContrast,
                             showLabels = prefs.settings.bottomBarLabels,
+                            toolsBusy = toolsBusy,
                             hapticsEnabled = prefs.settings.haptics,
                             hapticIntensity = prefs.settings.hapticIntensity,
                         )
@@ -1612,10 +1526,10 @@ private fun RayaApp(
                             hapticIntensity = prefs.settings.hapticIntensity,
                             highContrast = prefs.settings.highContrast,
                             showLabels = prefs.settings.bottomBarLabels,
+                            toolsBusy = toolsBusy,
                             modifier = Modifier.align(Alignment.BottomCenter).padding(
                                 start = if (useRail) com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP.dp else 0.dp),
                         )
-                    }
                     }
                 }
                 entry<Route.Search> {
@@ -1948,6 +1862,14 @@ private fun RayaApp(
         )
         }
     }
+    }
+        FavoriteUndoHost(
+            vm = vm, visible = !reviewingMediaScope,
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(bottom = if (atHome) 76.dp else 0.dp)
+                .widthIn(max = 560.dp),
+        )
     }
 }
 

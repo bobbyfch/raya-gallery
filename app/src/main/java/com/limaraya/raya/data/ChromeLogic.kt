@@ -35,65 +35,6 @@ internal fun moveTab(order: List<RayaTab>, tab: RayaTab, targetIndex: Int): List
 fun tabTransitionDirection(from: RayaTab, to: RayaTab, order: List<RayaTab> = DEFAULT_TAB_ORDER): Int =
     (order.indexOf(to) - order.indexOf(from)).coerceIn(-1, 1)
 
-enum class ToolGroup {
-    Create, Optimize, Check;
-
-    val label: String
-        get() = when (this) {
-            Create -> t("Create", "Buat")
-            Optimize -> t("Optimize", "Rapikan")
-            Check -> t("Check", "Periksa")
-        }
-}
-
-enum class ToolEntry(val group: ToolGroup) {
-    Collage(ToolGroup.Create),
-    Compress(ToolGroup.Optimize),
-    PasteTone(ToolGroup.Create),
-    Cleanup(ToolGroup.Optimize),
-    OrganizeFolders(ToolGroup.Optimize),
-    PrivacyScan(ToolGroup.Check),
-    BatchRename(ToolGroup.Optimize),
-    LongScreenshot(ToolGroup.Create),
-    ExtractAudio(ToolGroup.Create),
-    Redact(ToolGroup.Check),
-    Wallpaper(ToolGroup.Create);
-
-    val title: String
-        get() = when (this) {
-            Collage -> t("Collage", "Kolase")
-            Compress -> t("Convert & compress", "Konversi & kompres")
-            PasteTone -> t("Paste tone", "Tempel tone")
-            Cleanup -> t("Clean up", "Bersih-bersih")
-            OrganizeFolders -> t("Organize library", "Rapikan galeri")
-            PrivacyScan -> t("Privacy scan", "Cek privasi")
-            BatchRename -> t("Batch rename", "Ganti nama massal")
-            LongScreenshot -> t("Long screenshot", "Screenshot panjang")
-            ExtractAudio -> t("Extract audio", "Ekstrak audio")
-            Redact -> t("Redact", "Sensor foto")
-            Wallpaper -> t("Wallpaper", "Wallpaper")
-        }
-
-    val description: String
-        get() = when (this) {
-            Collage -> t("Combine photos", "Susun beberapa foto")
-            Compress -> t("Resize or convert photos and videos", "Ubah ukuran atau format media")
-            PasteTone -> t("Apply copied edits to photos", "Terapkan edit yang disalin ke foto")
-            Cleanup -> t("Duplicates and large files", "Duplikat dan file besar")
-            OrganizeFolders -> t("Group or move files", "Kelompokkan atau pindahkan file")
-            PrivacyScan -> t("Check GPS and AI labels", "Cek GPS dan label AI")
-            BatchRename -> t("Preview and rename files", "Pratinjau dan ganti nama file")
-            LongScreenshot -> t("Join overlapping screenshots", "Sambungkan tangkapan layar")
-            ExtractAudio -> t("Save sound from video", "Simpan suara dari video")
-            Redact -> t("Hide private details", "Tutup detail pribadi")
-            Wallpaper -> t("Photos that fit your screen", "Foto yang pas dengan layarmu")
-        }
-}
-
-fun toolsGrouped(hasCopiedTone: Boolean = false): List<Pair<ToolGroup, List<ToolEntry>>> =
-    ToolEntry.entries.filter { it != ToolEntry.PasteTone || hasCopiedTone }
-        .groupBy(ToolEntry::group).toList().sortedBy { it.first.ordinal }
-
 /** Mode bar bawah tunggal. */
 enum class BottomBarMode { Navigasi, Seleksi }
 

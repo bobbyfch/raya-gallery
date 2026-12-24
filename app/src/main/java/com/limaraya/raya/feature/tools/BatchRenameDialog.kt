@@ -4,23 +4,12 @@ import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -29,7 +18,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
@@ -55,7 +43,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,13 +56,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.*
 import com.limaraya.raya.ui.components.LocalMediaScopeReview
 import com.limaraya.raya.ui.components.MediaThumb
+import com.limaraya.raya.ui.components.RayaPhotoPicker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -104,15 +91,6 @@ private fun BatchFileStatus.label(): String = when (this) {
     BatchFileStatus.Unverified -> t("Not verified. Check actual filename.", "Tidak terverifikasi. Periksa nama file.")
 }
 
-private enum class RenameMediaFilter {
-    All, Photos, Videos;
-    val label: String get() = when (this) {
-        All -> t("All", "Semua")
-        Photos -> t("Photos", "Foto")
-        Videos -> t("Videos", "Video")
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun BatchRenameDialog(
@@ -125,9 +103,6 @@ internal fun BatchRenameDialog(
     val scopeReviewing = LocalMediaScopeReview.current
     val latestVisible by rememberUpdatedState(visibleItems)
 
-    var query by remember { mutableStateOf("") }
-    var mediaFilter by remember { mutableStateOf(RenameMediaFilter.All) }
-    var onlySelected by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(emptyList<MediaItem>()) }
     var preview by remember { mutableStateOf(false) }
     var pattern by remember { mutableStateOf(BatchRenamePattern.Sequence) }
@@ -140,14 +115,11 @@ internal fun BatchRenameDialog(
     var submittedDrafts by remember { mutableStateOf(emptyList<RenameDraft>()) }
 
     // Work off the UI thread: large galleries should not jank when opening the tool or changing search text.
-    val eligible by produceState<List<MediaItem>?>(null, visibleItems, query, mediaFilter) {
+    val eligible by produceState<List<MediaItem>?>(null, visibleItems) {
         value = null
         value = withContext(Dispatchers.Default) {
-            val search = query.trim()
             visibleItems.filter { item ->
-                !item.trashed && item.volumeName.isNotBlank() && item.generationModified > 0 &&
-                    (mediaFilter == RenameMediaFilter.All || (mediaFilter == RenameMediaFilter.Videos) == item.isVideo) &&
-                    (search.isEmpty() || item.name.contains(search, true) || item.bucketName.contains(search, true))
+                !item.trashed && item.volumeName.isNotBlank() && item.generationModified > 0
             }.distinctBy { it.key }
         }
     }
@@ -157,12 +129,7 @@ internal fun BatchRenameDialog(
             visibleItems.mapTo(HashSet()) { batchFileConflictKey(it.volumeName, it.relativePath, it.name) }
         }
     }
-    val selectedKeys = remember(selected) { selected.mapTo(HashSet()) { it.key } }
-    val selectedOrder = remember(selected) { selected.mapIndexed { index, item -> item.key to index + 1 }.toMap() }
     val selectedByKey = remember(selected) { selected.associateBy { it.key } }
-    val gridItems = remember(eligible, onlySelected, selectedKeys) {
-        eligible?.let { items -> if (onlySelected) items.filter { it.key in selectedKeys } else items }
-    }
     val drafts = remember(selected, occupied, pattern, prefix, preview) {
         if (!preview || occupied == null) emptyList()
         else batchRenameDrafts(selected.map {
@@ -223,6 +190,16 @@ internal fun BatchRenameDialog(
     val results = completed
     val colors = MaterialTheme.colorScheme
     val selectionStage = results == null && !preview
+    val selectableRows = eligible
+    if (selectionStage && selectableRows != null) {
+        RayaPhotoPicker(
+            photos = selectableRows, existing = selected.map { it.photoPickerIdentity() },
+            title = t("Batch rename", "Ganti nama massal"), minimum = 1, maximum = MAX_BATCH_FILE_ITEMS,
+            mediaType = PickerMediaType.All, onDismiss = onDismiss,
+            onApply = { chosen -> selected = chosen; preview = true; error = null },
+        )
+        return
+    }
     val screenHeight = LocalConfiguration.current.screenHeightDp
     val reviewMaxHeight = (screenHeight * .88f).dp
     val busyNow by rememberUpdatedState(busy)
@@ -273,99 +250,10 @@ internal fun BatchRenameDialog(
             }
             when {
                 results == null && !preview -> {
-                    val grid = gridItems
-                    val remaining = (MAX_BATCH_FILE_ITEMS - selected.size).coerceAtLeast(0)
-                    val candidates = remember(grid, selectedKeys, remaining) {
-                        grid.orEmpty().asSequence().filter { it.key !in selectedKeys }.take(remaining).toList()
+                    // Show only while the eligible MediaStore scope is loading.
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
                     }
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 92.dp),
-                        modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "controls") {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                TextField(
-                                    value = query, onValueChange = { query = it.take(100) },
-                                    singleLine = true, placeholder = { Text(t("Search files or albums", "Cari file atau album")) },
-                                    leadingIcon = { RayaIcon(R.drawable.ic_raya_magnifying_glass_light, null) },
-                                    trailingIcon = {
-                                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { RayaIcon(R.drawable.ic_raya_x_regular, t("Clear search", "Hapus pencarian")) }
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(16.dp),
-                                    colors = TextFieldDefaults.colors(
-                                        focusedContainerColor = colors.surfaceContainerHigh,
-                                        unfocusedContainerColor = colors.surfaceContainerHigh,
-                                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                                    ),
-                                )
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    RenameMediaFilter.entries.forEach { filter ->
-                                        FilterChip(selected = filter == mediaFilter, onClick = { mediaFilter = filter },
-                                            label = { Text(filter.label) })
-                                    }
-                                    FilterChip(selected = onlySelected, enabled = selected.isNotEmpty(),
-                                        onClick = {
-                                        onlySelected = !onlySelected
-                                        if (onlySelected) { query = ""; mediaFilter = RenameMediaFilter.All }
-                                    },
-                                        label = { Text(t("Selected", "Terpilih")) })
-                                }
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(t("Choose media", "Pilih media"), style = MaterialTheme.typography.labelLarge)
-                                    TextButton(
-                                        enabled = if (onlySelected) selected.isNotEmpty() else candidates.isNotEmpty(),
-                                        onClick = {
-                                            if (onlySelected) { selected = emptyList(); onlySelected = false }
-                                            else selected = selected + candidates
-                                        },
-                                    ) { Text(if (onlySelected) t("Clear all", "Kosongkan") else t("Select ${candidates.size}", "Pilih ${candidates.size}")) }
-                                }
-                            }
-                        }
-                        if (grid == null || grid.isEmpty()) {
-                            item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
-                                Box(Modifier.fillMaxWidth().heightIn(min = 140.dp), contentAlignment = Alignment.Center) {
-                                    if (grid == null) CircularProgressIndicator()
-                                    else Text(t("No accessible files match.", "Tidak ada file yang cocok."),
-                                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                                }
-                            }
-                        } else {
-                            items(grid, key = { it.key }, contentType = { "media" }) { item ->
-                                val order = selectedOrder[item.key]
-                                val checked = order != null
-                                val enabled = checked || selected.size < MAX_BATCH_FILE_ITEMS
-                                val shape = RoundedCornerShape(8.dp)
-                                Box(Modifier.aspectRatio(1f).clip(shape)
-                                    .toggleable(value = checked, enabled = enabled, role = Role.Checkbox,
-                                        onValueChange = {
-                                            selected = if (checked) selected.filterNot { it.key == item.key } else selected + item
-                                            if (selected.isEmpty()) onlySelected = false
-                                        })
-                                    .semantics { contentDescription = item.name }) {
-                                    MediaThumb(item, Modifier.fillMaxSize(), contentDescription = null,
-                                        cornerRadius = 8, sizePx = 256, compactDuration = true)
-                                    if (checked) Box(Modifier.fillMaxSize().background(colors.primary.copy(alpha = .14f)).border(2.dp, colors.primary, shape))
-                                    Box(
-                                        Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp)
-                                            .clip(CircleShape).background(if (checked) colors.primary else Color.Black.copy(alpha = .45f))
-                                            .border(1.dp, if (checked) colors.primary else Color.White, CircleShape),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (order != null) Text(order.toString(), color = colors.onPrimary,
-                                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (selected.size == MAX_BATCH_FILE_ITEMS)
-                        Text(t("100-file limit reached.", "Batas 100 file tercapai."), style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant)
                 }
                 results == null -> {
                     LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().clipToBounds()) {
@@ -420,7 +308,7 @@ internal fun BatchRenameDialog(
             if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
             Button(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                enabled = !busy && (results != null || if (!preview) selected.isNotEmpty() else ready.isNotEmpty()),
+                enabled = !busy && (results != null || (preview && ready.isNotEmpty())),
                 onClick = action@{
                     if (results != null) { onDismiss(); return@action }
                     if (!preview) { preview = true; error = null; return@action }

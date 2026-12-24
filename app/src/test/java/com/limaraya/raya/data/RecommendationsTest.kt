@@ -68,11 +68,10 @@ class RecommendationsTest {
     @Test
     fun recommendationsFavorQuickBrowsingAndRespectExistingAccessibility() {
         val large = DeviceProfile(12.0, 120f, 1200, 80.0)
-        val current = RayaSettings(autoplayVideo = true, largeTouchTargets = true, galleryGlassMode = GalleryGlassMode.Liquid)
+        val current = RayaSettings(autoplayVideo = true, largeTouchTargets = true)
         val rec = recommendedSettings(current, large)
         assertFalse(rec.autoplayVideo)
         assertFalse(rec.gifGridAutoplay)
-        assertEquals(GalleryGlassMode.Solid, rec.galleryGlassMode)
         assertTrue(rec.largeTouchTargets)
         assertFalse(rec.stackSimilarPhotos)
         assertEquals(2, recommendedMomentColumns(current, large))

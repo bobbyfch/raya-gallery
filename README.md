@@ -30,15 +30,15 @@ Android 11 ke atas. Unduh `.apk` dari **Assets**, buka file, lalu beri akses fot
 ### 🖼️ Galeri & album
 - **Momen:** grid, mozaik editorial dan aspek asli; urut waktu, nama atau ukuran.
 - **Jelajahi:** kalender foto, highlight bulan/tahun, pencarian, filter media, favorit dan lokasi; filter dan riwayat pencarian.
-- **Gestur:** cubit untuk mengubah ukuran grid, tahan-sapu untuk menandai, geser antar tab, kembali ke atas.
+- **Gestur:** cubit grid, tahan-sapu tandai, geser tab, kembali ke atas, Ctrl+A saat grid fokus.
 - **Album:** buat, sematkan, sembunyikan, urutkan, pindah atau salin foto; hapus isi maupun folder sesuai izin Android.
 - **Album pintar:** aturan otomatis, tag, peninjauan cepat dan pengelompokan media.
-- **Badge:** AI, lokasi, favorit, format, durasi dan HD/FHD/4K/8K.
+- **Badge:** AI, lokasi, favorit, format, durasi dan HD/FHD/4K/8K dengan ukuran yang seragam.
 - **Tampilan bersih:** sembunyikan screenshot dan unduhan dari Momen tanpa menghapus file.
 
 ### 💌 Kenangan & koleksi
 - **Kilas balik:** kenangan, kartu, kalender visual, kapsul waktu, rangkuman dan jurnal.
-- **Film kenangan:** Story/Reels 15, 30 atau 60 detik dan slideshow dengan variasi animasi.
+- **Buat cerita:** Story/Reels 15, 30 atau 60 detik, kartu foto, jurnal dan slideshow dari satu pilihan media.
 - **Koleksi:** gabungkan tautan lintas album dan foto; koleksi manual dan otomatis, sampul, kategori, sematan, pilih banyak.
 - **Kamu:** atur urutan akses cepat dan koleksi, kepadatan kartu, serta urutan koleksi manual/otomatis.
 - **Zine dan paket koleksi:** susun dan simpan kenangan dalam berbagai tata letak.
@@ -60,6 +60,8 @@ Android 11 ke atas. Unduh `.apk` dari **Assets**, buka file, lalu beri akses fot
 - **Media modern:** GIF/WebP animasi, HDR dan 4K sesuai dukungan HP.
 
 ### 🧰 Alat untuk sehari-hari
+- 🗂️ Alat tersusun dalam Rapikan, Buat, Privasi dan Ubah file; pilih foto/video dari galeri atau album.
+- 🎨 Tempel tone di antrean salinan sambil menjelajah; pantau dan hentikan dari Alat.
 - 🎀 Kolase, photostrip, pola Bloom, washi, renda, kertas, filter tiap foto dan pola gambar sendiri.
 - 📏 Kompres & konversi foto/video, ubah ukuran, ganti nama massal dengan pratinjau.
 - 📜 Sambung screenshot panjang dan sensor foto dengan hitam, blur atau mozaik.
@@ -78,7 +80,7 @@ Android 11 ke atas. Unduh `.apk` dari **Assets**, buka file, lalu beri akses fot
 ### 🌈 Sesuai gayamu
 - Tema terang, gelap, AMOLED, Material You, warna dan ikon Raya Bloom.
 - Font, ukuran grid, jarak thumbnail, badge, urutan tab dan pin/urut alat.
-- Liquid Glass otomatis atau solid, pengaturan motion/haptic dan pilihan performa.
+- Navigasi solid, pengaturan motion/haptic dan pilihan performa.
 - Bahasa Indonesia/Inggris, HP kecil, tablet dan landscape.
 
 ## 🌈 Gaya kamu, pilihanmu

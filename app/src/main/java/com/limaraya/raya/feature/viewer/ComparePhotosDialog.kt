@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -102,7 +103,10 @@ fun ComparePhotosDialog(
     var focusX by rememberSaveable(compareKeys) { mutableFloatStateOf(.5f) }
     var focusY by rememberSaveable(compareKeys) { mutableFloatStateOf(.5f) }
     var pickedKey by rememberSaveable(compareKeys) { mutableStateOf<String?>(null) }
-    val zoom = CompareZoom(zoomScale, focusX, focusY)
+    // Only the fit button needs a composition update when crossing 1×.
+    // Read frame-by-frame zoom inside graphicsLayer, not each pane's composition.
+    val zoomed by remember(compareKeys) { derivedStateOf { zoomScale > 1f } }
+    val readZoom = remember(compareKeys) { { CompareZoom(zoomScale, focusX, focusY) } }
     val picked = items.firstOrNull { it.key == pickedKey }
     val scope = rememberCoroutineScope()
     val motion = LocalMotionMode.current
@@ -172,7 +176,6 @@ fun ComparePhotosDialog(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val zoomed = zoom.scale > 1f
                     val zoomLabel = if (zoomed) t("Fit all photos", "Paskan semua foto")
                     else t("Zoom all photos to 2×", "Perbesar semua foto 2×")
                     FilledTonalButton(
@@ -205,7 +208,7 @@ fun ComparePhotosDialog(
                                     ComparePhotoPane(
                                         item, row * columns + index, isFavorite(item), { onToggleFavorite(item) },
                                         picked = item.key == pickedKey, onPick = { pickedKey = item.key },
-                                        zoom = zoom,
+                                        readZoom = readZoom,
                                         onTransform = { view, centroid, pan, gestureScale ->
                                             zoomAnimation?.cancel()
                                             changeZoom(compareTransform(CompareZoom(zoomScale, focusX, focusY), view,
@@ -225,14 +228,14 @@ fun ComparePhotosDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        if (picked == null) t("Pick a shot · pinch or drag to zoom together", "Pilih foto · cubit atau geser untuk zoom bersama")
+                        if (picked == null) t("Pick your favorite", "Pilih foto terbaik")
                         else t("Picked: ${picked.name}", "Dipilih: ${picked.name}"),
                         modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                     Button(onClick = { picked?.let(onToggleFavorite) },
-                        enabled = picked != null && !isFavorite(picked)) {
-                        Text(if (picked != null && isFavorite(picked)) t("Favorited", "Favorit") else t("Favorite pick", "Favoritkan"))
+                        enabled = picked != null) {
+                        Text(if (picked != null && isFavorite(picked)) t("Unfavorite", "Lepas favorit") else t("Favorite pick", "Favoritkan"))
                     }
                 }
             }
@@ -248,7 +251,7 @@ private fun ComparePhotoPane(
     onToggleFavorite: () -> Unit,
     picked: Boolean,
     onPick: () -> Unit,
-    zoom: CompareZoom,
+    readZoom: () -> CompareZoom,
     onTransform: (CompareViewport, Offset, Offset, Float) -> Unit,
     modifier: Modifier,
 ) {
@@ -292,6 +295,7 @@ private fun ComparePhotoPane(
                         }
                     }
                     .graphicsLayer {
+                        val zoom = readZoom()
                         val shift = compareTranslation(zoom, viewport)
                         scaleX = zoom.scale
                         scaleY = zoom.scale

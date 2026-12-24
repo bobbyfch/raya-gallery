@@ -4,7 +4,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.CenteredGalleryBar
 import com.limaraya.raya.ui.components.galleryChrome
-import com.limaraya.raya.ui.components.galleryGlassSource
 import com.limaraya.raya.data.I18n
 import java.text.NumberFormat
 import androidx.compose.ui.semantics.heading
@@ -165,15 +164,7 @@ fun TimelineScreen(
         it.source === sourceItems && it.scope.sameVisibility(scope)
     }?.items.orEmpty()
     val countLocale = I18n.locale
-    val momentTagline = remember(items.size, sourceReady, countLocale) {
-        if (!sourceReady || items.isEmpty()) null else {
-            val count = NumberFormat.getIntegerInstance(countLocale).format(items.size)
-            val english = if (items.size == 1) "$count little moment worth celebrating"
-            else "$count little moments worth celebrating"
-            t(english, "$count momen yang patut dirayakan")
-        }
-    }
-    val compactMomentCount = remember(items.size, sourceReady, countLocale) {
+    val momentCount = remember(items.size, sourceReady, countLocale) {
         if (!sourceReady || items.isEmpty()) null else {
             val count = NumberFormat.getIntegerInstance(countLocale).format(items.size)
             t(if (items.size == 1) "$count moment" else "$count moments", "$count momen")
@@ -543,8 +534,8 @@ fun TimelineScreen(
                                 fontWeight = FontWeight.SemiBold)
                         }
                         val count: @Composable () -> Unit = {
-                            (if (compact) compactMomentCount else momentTagline)?.let { tagline ->
-                                Text(tagline, style = MaterialTheme.typography.bodySmall,
+                            momentCount?.let { countText ->
+                                Text(countText, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -627,10 +618,10 @@ fun TimelineScreen(
                     }
                 }
             },
-            body = { glassInset ->
-            Box(Modifier.fillMaxSize().galleryGlassSource()) {
+            body = { chromeInset ->
+            Box(Modifier.fillMaxSize()) {
                 if ((loading || !sourceReady) && items.isEmpty()) {
-                    GalleryLoading(Modifier.fillMaxSize().padding(top = glassInset, bottom = bottomInset))
+                    GalleryLoading(Modifier.fillMaxSize().padding(top = chromeInset, bottom = bottomInset))
                 } else {
                     // Tarik ke bawah = refresh manual; refresh otomatis dari
                     // ContentObserver tidak memunculkan indikator ini.
@@ -639,7 +630,7 @@ fun TimelineScreen(
                         onRefresh = vm::refresh,
                         modifier = Modifier.fillMaxSize(),
                         state = refreshState,
-                        indicator = { PullToRefreshDefaults.Indicator(refreshState, refreshing, Modifier.align(Alignment.TopCenter).padding(top = glassInset)) },
+                        indicator = { PullToRefreshDefaults.Indicator(refreshState, refreshing, Modifier.align(Alignment.TopCenter).padding(top = chromeInset)) },
                     ) {
                     MediaGrid(
                         items = visibleItems,
@@ -675,11 +666,11 @@ fun TimelineScreen(
                         onTopReached = header::reveal,
                         onLeadingDepthChanged = header::setLeadingContentDepth,
                         contentPadding = PaddingValues(
-                            start = 2.dp, end = 2.dp, top = 6.dp + glassInset, bottom = bottomInset,
+                            start = 2.dp, end = 2.dp, top = 6.dp + chromeInset, bottom = bottomInset,
                         ),
                         emptyContent = {
                             EmptyState(
-                                modifier = Modifier.padding(top = glassInset, bottom = bottomInset),
+                                modifier = Modifier.padding(top = chromeInset, bottom = bottomInset),
                                 title = when (filter) {
                                     MediaFilter.Favorit -> t("No favorites yet", "Belum ada favorit")
                                     MediaFilter.Screenshot -> t("No screenshots", "Tidak ada screenshot")

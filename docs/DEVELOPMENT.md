@@ -3,7 +3,7 @@
 | Lapisan | Implementasi |
 | --- | --- |
 | Bahasa & UI | Kotlin 2.5.0, Compose BOM 2026.12.00, Material 3, Navigation 3 1.2.2 |
-| Navigation appearance | Backdrop 2.0.2, hardware blur/refraction support and safe fallback |
+| Navigation appearance | Opaque Material surface, edge-to-edge insets, scroll-aware header; no captured media layer |
 | State | Lifecycle/ViewModel 2.11.1, DataStore 1.3.0, Coroutines 1.11.0 |
 | Media | Coil 3.7.0, Media3 1.11.2 (ExoPlayer/UI/Transformer), MediaStore, Storage Access Framework |
 | Editor | Bitmap/Canvas, transformasi warna dan 3D LUT lokal, ExifInterface 1.4.2 |
@@ -21,3 +21,13 @@ Build with JDK 21 and the SDK specified above.
 ```
 
 See [Contributing](../CONTRIBUTING.md) and [QA](QA.md).
+
+### Refactor review — 24 December
+
+Source baseline: main `af96b3ce436c727053954f81fe1c32eef1903b64`. Three complete cross-feature source review passes were performed on the working candidate, fixing findings between passes:
+
+1. Fixed stale picker revisions, permission changes, queue cancellation, badge collisions, album cover labels and hot-path allocations.
+2. Fixed obsolete Glass test references, selected-input preview caching, story source invalidation and repeated selection implementations.
+3. Fixed queue ownership on app lock and invalidated deferred favorite changes when the authenticated/media scope changes; grouped navigation transitions and reversible-action UI into separate owners.
+
+Checks: fast-browse source contract, Android ICU regex checker, visual harness self-tests, and focused JVM regression fixtures. Source review and harness self-tests do not prove visual, device performance, battery or runtime behavior; exact CI must verify the Kotlin tests, lint, build and runtime dependency graph. The copy queue currently handles Paste Tone; compression and audio extraction retain their dedicated result workflows. The Android system picker remains available for independently granted content. Physical-device motion and adaptive layout measurements remain unverified.

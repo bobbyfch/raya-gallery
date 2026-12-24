@@ -80,7 +80,8 @@ internal fun compareTransform(
     centroidX: Float, centroidY: Float, panX: Float, panY: Float, gestureScale: Float,
 ): CompareZoom {
     if (view.imageWidth <= 0f || view.imageHeight <= 0f ||
-        !listOf(centroidX, centroidY, panX, panY, gestureScale).all(Float::isFinite) || gestureScale <= 0f) return previous
+        !centroidX.isFinite() || !centroidY.isFinite() || !panX.isFinite() || !panY.isFinite() ||
+        !gestureScale.isFinite() || gestureScale <= 0f) return previous
     val scale = (previous.scale * gestureScale).coerceIn(1f, COMPARE_MAX_ZOOM)
     if (scale <= 1.001f) return CompareZoom()
     val old = compareTranslation(previous, view)

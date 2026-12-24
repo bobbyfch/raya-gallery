@@ -2,14 +2,7 @@ package com.limaraya.raya.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,11 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.constrainWidth
-import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.decode.BitmapFactoryDecoder
@@ -41,7 +31,6 @@ import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Scale
 import coil3.gif.repeatCount
-import com.limaraya.raya.R
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.ui.theme.LocalMotionMode
@@ -149,6 +138,10 @@ fun MediaThumb(
     placeholderSizePx: Int = 0,
     showVideoQualityBadge: Boolean = false,
     contentScale: ContentScale = ContentScale.Crop,
+    identityAi: Boolean = false,
+    identityGps: Boolean = false,
+    identityFavorite: Boolean = false,
+    selectionIndicatorVisible: Boolean = false,
 ) {
     val context = LocalContext.current
     val motion = LocalMotionMode.current
@@ -197,79 +190,17 @@ fun MediaThumb(
         val ext = if (item.rawFormat != null) "RAW".takeUnless { rawLoadError } else if (showFormatBadge) remember(item.name) {
             item.name.substringAfterLast('.', "").uppercase()
         } else null
-        ThumbnailFileBadges(duration, item.isGif && showDurationBadge && !item.isVideo, ext,
-            thumbnailStackCount, compactDuration,
-            quality = videoQualityBadge(item.isVideo, item.width, item.height, showVideoQualityBadge))
-    }
-}
-
-/** Shared lower corners: quality may stack above the format, but never intrudes on duration or burst count. */
-@Composable
-internal fun BoxScope.ThumbnailFileBadges(
-    duration: String? = null,
-    gif: Boolean = false,
-    format: String? = null,
-    stackCount: Int = 0,
-    compact: Boolean = false,
-    quality: String? = null,
-) {
-    val qualityLabel = quality?.takeIf { stackCount <= 1 }
-    // On a dense video tile show quality and time first. The ordinary
-    // extension remains in Details rather than forming a three-row stack.
-    val lowerStart = if (stackCount > 1) "×$stackCount"
-        else format?.takeIf { it.isNotEmpty() && it.length <= 5 && !(gif && it == "GIF") &&
-            !(compact && qualityLabel != null && duration != null) }
-    val hasStart = lowerStart != null || qualityLabel != null
-    val lowerEnd = duration ?: if (gif) "GIF" else null
-    val scale = thumbnailBadgeScale(compact)
-    val inset = scale.insetDp.dp
-    when {
-        !hasStart && lowerEnd == null -> return
-        !hasStart && lowerEnd != null -> Box(Modifier.align(Alignment.BottomEnd).padding(inset)) {
-            ThumbnailBadgeText(lowerEnd, compact)
-        }
-        hasStart && lowerEnd == null -> Box(Modifier.align(Alignment.BottomStart).padding(inset)) {
-            ThumbnailStartBadges(qualityLabel, lowerStart, compact)
-        }
-        hasStart && lowerEnd != null -> Layout(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(inset),
-            content = {
-                Box { ThumbnailStartBadges(qualityLabel, lowerStart, compact) }
-                // Duration owns the full available width first.
-                Box { ThumbnailBadgeText(lowerEnd, compact) }
-            },
-        ) { measurables, constraints ->
-            val loose = constraints.copy(minWidth = 0, minHeight = 0)
-            val end = measurables[1].measure(loose)
-            val start = measurables[0].measure(loose)
-            val gap = scale.gapDp.dp.roundToPx()
-            val width = constraints.constrainWidth(start.width + gap + end.width)
-            val lowerHeightBudget = maxOf(end.height, constraints.maxHeight / 2)
-            val placement = thumbnailBadgePlacement(width, lowerHeightBudget, start.width, start.height,
-                end.width, end.height, gap)
-            val height = constraints.constrainHeight(when (placement) {
-                ThumbnailBadgePlacement.Inline -> maxOf(start.height, end.height)
-                ThumbnailBadgePlacement.Stack -> start.height + gap + end.height
-                ThumbnailBadgePlacement.EndOnly -> end.height
-            })
-            layout(width, height) {
-                when (placement) {
-                    ThumbnailBadgePlacement.Inline -> start.placeRelative(0, height - start.height)
-                    ThumbnailBadgePlacement.Stack -> start.placeRelative(0, height - end.height - gap - start.height)
-                    ThumbnailBadgePlacement.EndOnly -> Unit
-                }
-                end.placeRelative(width - end.width, height - end.height)
-            }
-        }
-    }
-
-}
-
-@Composable
-private fun ThumbnailStartBadges(quality: String?, format: String?, compact: Boolean) {
-    val scale = thumbnailBadgeScale(compact)
-    Column(verticalArrangement = Arrangement.spacedBy(scale.gapDp.dp)) {
-        quality?.let { ThumbnailBadgeText(it, compact) }
-        format?.let { ThumbnailBadgeText(it, compact) }
+        ThumbnailBadgeRail(
+            ai = identityAi,
+            gps = identityGps,
+            favorite = identityFavorite,
+            duration = duration,
+            gif = item.isGif && showDurationBadge && !item.isVideo,
+            format = ext,
+            stackCount = thumbnailStackCount,
+            compact = compactDuration,
+            selectionIndicatorVisible = selectionIndicatorVisible,
+            quality = videoQualityBadge(item.isVideo, item.width, item.height, showVideoQualityBadge),
+        )
     }
 }

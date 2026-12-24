@@ -208,7 +208,6 @@ data class RayaSettings(
     val badgeFavorite: Boolean = true,
     val badgeFormat: Boolean = false,
     val bottomBarLabels: Boolean = true,
-    val galleryGlassMode: GalleryGlassMode = GalleryGlassMode.Solid,
     val bottomBarOrder: List<RayaTab> = DEFAULT_TAB_ORDER,
     val showMotif: Boolean = true,
     val fontScale: Float = 1f,
@@ -296,7 +295,6 @@ data class RayaSettings(
         "badgeFavorite" to badgeFavorite.toString(),
         "badgeFormat" to badgeFormat.toString(),
         "bottomBarLabels" to bottomBarLabels.toString(),
-        "galleryGlassMode" to galleryGlassMode.name,
         "bottomBarOrder" to normalizeTabOrder(bottomBarOrder).joinToString(",") { it.storageId },
         "showMotif" to showMotif.toString(),
         "fontScale" to fontScale.toString(),
@@ -412,7 +410,6 @@ data class RayaSettings(
                 badgeFavorite = b("badgeFavorite", d.badgeFavorite),
                 badgeFormat = b("badgeFormat", d.badgeFormat),
                 bottomBarLabels = b("bottomBarLabels", d.bottomBarLabels),
-                galleryGlassMode = e("galleryGlassMode", d.galleryGlassMode, GalleryGlassMode.entries.toTypedArray()),
                 bottomBarOrder = decodeTabOrder(m["bottomBarOrder"]),
                 showMotif = b("showMotif", d.showMotif),
                 fontScale = f("fontScale", d.fontScale).coerceIn(0.85f, 1.3f),
@@ -646,7 +643,7 @@ enum class SettingsSection(val keys: Set<String>) {
                 setOf(
             "language", "albumColumns", "thumbCornerDp", "thumbSpacingDp", "dateHeader", "gridLayout",
             "badgeDuration", "badgeVideoQuality", "badgeAlbumApp", "badgeGps", "badgeAi", "badgeFavorite", "badgeFormat",
-            "bottomBarLabels", "galleryGlassMode", "bottomBarOrder", "showMotif", "fontMode", "customAccentArgb",
+            "bottomBarLabels", "bottomBarOrder", "showMotif", "fontMode", "customAccentArgb",
         ),
     ),
     Gerak(

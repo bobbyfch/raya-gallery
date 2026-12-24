@@ -12,10 +12,12 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.limaraya.raya.data.Album
+import com.limaraya.raya.data.FavoriteChange
 import com.limaraya.raya.data.MediaFilter
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.inVisibleLibrary
 import com.limaraya.raya.data.filterRetainingSource
+import com.limaraya.raya.data.mergeGalleryRows
 import com.limaraya.raya.data.SourceGroupingCache
 import com.limaraya.raya.data.MediaRepository
 import com.limaraya.raya.data.PrefsStore
@@ -25,7 +27,7 @@ import com.limaraya.raya.data.OrganizeStore
 import com.limaraya.raya.data.ItemMeta
 import com.limaraya.raya.data.SmartAlbum
 import com.limaraya.raya.data.SortMode
-import com.limaraya.raya.data.dragSelection
+import com.limaraya.raya.data.RangeSelectionSession
 import com.limaraya.raya.data.TimelineGrouping
 import com.limaraya.raya.data.sortedByMode
 import com.limaraya.raya.data.toggleSelection
@@ -46,6 +48,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal data class TimelineScope(
     val filter: MediaFilter,
@@ -84,6 +88,8 @@ internal data class TimelineSnapshot(
 )
 
 class RayaViewModel(application: Application) : AndroidViewModel(application) {
+
+    internal val operations = com.limaraya.raya.data.SafeCopyQueue(viewModelScope, onSaved = ::reload)
 
     private val prefsStore = PrefsStore(application)
     private val organizeStore = OrganizeStore(application)
@@ -180,14 +186,21 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         pipVideo = null
     }
 
+    /** App authentication is a separate boundary from provider URI grants. */
+    internal fun lockTransientWork() {
+        operations.invalidateAccess()
+        invalidateFavoriteSession()
+    }
+
     /** Discard only transient gallery-session references. Persisted collections,
      * editor drafts, preferences, and the vault are intentionally untouched. */
     internal fun clearRevokedGallerySession(keepIncomingViewer: Boolean = false) {
         slideshowItems = emptyList()
         collageItems = emptyList()
+        invalidateFavoriteSession()
         _collectionSelection.value = com.limaraya.raya.data.CollectionSelection()
         clearSelection()
-        dragBase = null
+        dragSelectionSession.reset()
         if (!keepIncomingViewer) clearRevokedViewer()
     }
 
@@ -202,6 +215,10 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     /** A permission review owns the authoritative source snapshot. Cancel any
      * older in-flight query before revealing a newly restricted library. */
     internal fun acceptReviewedScope(library: MediaRepository.Library, allowedKeys: Set<String>) {
+        invalidateFavoriteSession()
+        // All scope reviews (including limited→limited) retire stale local
+        // queue references before publishing the new provider snapshot.
+        operations.invalidateLibraryAccess(allowedKeys)
         reloadJob?.cancel()
         reloadJob = null
         reloadQueued = false
@@ -383,7 +400,9 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         val previousItems = _items.value
         val previousTrashed = _trashed.value
         val (items, trashed) = withContext(Dispatchers.Default) {
-            mergeUnchanged(previousItems, library.items) to mergeUnchanged(previousTrashed, library.trashed)
+            val jobContext = currentCoroutineContext()
+            mergeGalleryRows(previousItems, library.items, MediaItem::key, jobContext::ensureActive) to
+                mergeGalleryRows(previousTrashed, library.trashed, MediaItem::key, jobContext::ensureActive)
         }
         // Keep only the VM-owned gallery lists and latest provider checkpoint.
         // Incoming URI viewer/editor snapshots never enter this cache.
@@ -403,32 +422,6 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         if (aliveKeys != null) _selected.update { current ->
             if (current.all { it in aliveKeys }) current else current.intersect(aliveKeys)
         }
-    }
-
-    /**
-     * Pakai ulang instance lama untuk item yang tidak berubah; kembalikan
-     * daftar lama apa adanya bila urutan+isi identik.
-     */
-    private fun mergeUnchanged(
-        old: List<MediaItem>,
-        new: List<MediaItem>,
-    ): List<MediaItem> {
-        if (old.isEmpty()) return new
-        // Most resumes find the same library. Avoid the temporary key map
-        // and second list entirely when order/content did not change.
-        if (old == new) return old
-        val oldByKey = HashMap<String, MediaItem>(old.size * 2)
-        for (item in old) oldByKey[item.key] = item
-        var identical = old.size == new.size
-        val merged = ArrayList<MediaItem>(new.size)
-        for (i in new.indices) {
-            val fresh = new[i]
-            val previous = oldByKey[fresh.key]
-            val chosen = if (previous != null && previous == fresh) previous else fresh
-            if (identical && chosen !== old[i]) identical = false
-            merged += chosen
-        }
-        return if (identical) old else merged
     }
 
     fun setFilter(filter: MediaFilter) {
@@ -452,19 +445,8 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         _selected.value = setOf(item.key)
     }
 
-    // Snapshot pilihan saat satu sapuan drag-select dimulai. Tanpa ini
-    // dragSelect menimpa seluruh pilihan dengan rentang sapuan saja,
-    // sehingga tanda yang sudah diklik satu-satu hilang begitu jari
-    // menyapu (atau sekadar bergeser melewati touch slop saat tap).
-    private var dragBase: Set<String>? = null
-    private var dragDeselect = false
+    private val dragSelectionSession = RangeSelectionSession()
 
-    /**
-     * Drag-select: rentang anchor..current di daftar yang sedang tampil,
-     * ditambahkan ke pilihan sebelum sapuan dimulai ([isStart] pada
-     * event pertama sapuan). Sapuan yang dimulai dari item terpilih
-     * membatalkan rentangnya.
-     */
     fun dragSelect(
         list: List<MediaItem>,
         anchorIndex: Int,
@@ -472,47 +454,83 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         isStart: Boolean,
         forceAdd: Boolean = false,
     ) {
-        if (list.isEmpty()) return
-        val from = minOf(anchorIndex, currentIndex).coerceIn(0, list.size - 1)
-        val to = maxOf(anchorIndex, currentIndex).coerceIn(0, list.size - 1)
-        if (isStart || dragBase == null) {
-            dragBase = _selected.value
-            val anchorKey = list[anchorIndex.coerceIn(0, list.size - 1)].key
-            dragDeselect = !forceAdd && anchorKey in _selected.value
-        }
-        val rangeKeys = list.subList(from, to + 1).map { it.key }
-        _selected.value = dragSelection(
-            base = dragBase ?: emptySet(),
-            rangeKeys = rangeKeys,
-            deselect = dragDeselect,
+        _selected.value = dragSelectionSession.select(
+            list, _selected.value, anchorIndex, currentIndex, isStart, forceAdd, keyOf = MediaItem::key,
         )
     }
 
     fun selectAll(list: List<MediaItem>) {
+        dragSelectionSession.reset()
         _selected.value = list.mapTo(HashSet()) { it.key }
     }
 
     fun clearSelection() {
+        dragSelectionSession.reset()
         _selected.value = emptySet()
     }
 
     fun selectedItems(list: List<MediaItem>): List<MediaItem> =
         list.filter { it.key in _selected.value }
 
-    // --- Preferensi ---
-    fun toggleFavorite(item: MediaItem) {
+    // App-local favorites share a single serialized mutation/undo contract.
+    internal data class FavoriteUndo(val id: Long, val change: FavoriteChange, val favorite: Boolean)
+    private val favoriteMutex = Mutex()
+    private var favoriteRevision = 0L
+    @Volatile private var favoriteSessionEpoch = 0L
+    private val _favoriteUndo = MutableStateFlow<FavoriteUndo?>(null)
+    internal val favoriteUndo = _favoriteUndo.asStateFlow()
+
+    private fun invalidateFavoriteSession() {
+        favoriteSessionEpoch++
+        favoriteRevision++
+        _favoriteUndo.value = null
+    }
+
+    private fun changeFavorites(keys: Set<String>, favorite: Boolean?, offerUndo: Boolean) {
+        if (keys.isEmpty()) return
+        val session = favoriteSessionEpoch
         viewModelScope.launch {
-            prefsStore.updateFavorites { current ->
-                if (item.key in current) current - item.key else current + item.key
+            favoriteMutex.withLock {
+                if (session != favoriteSessionEpoch) return@withLock
+                _favoriteUndo.value = null
+                val id = ++favoriteRevision
+                var change = FavoriteChange(emptySet(), emptySet())
+                prefsStore.updateFavorites { current ->
+                    if (session != favoriteSessionEpoch) return@updateFavorites current
+                    val next = when (favorite) {
+                        true -> current + keys
+                        false -> current - keys
+                        null -> if (current.containsAll(keys)) current - keys else current + keys
+                    }
+                    if (offerUndo) change = FavoriteChange.between(current, next, keys)
+                    next
+                }
+                if (offerUndo && change.count > 0 && favoriteRevision == id && session == favoriteSessionEpoch) {
+                    _favoriteUndo.value = FavoriteUndo(id, change, favorite == true)
+                }
             }
         }
     }
 
-    fun setFavoritesFor(items: List<MediaItem>, favorite: Boolean) {
+    fun toggleFavorite(item: MediaItem) = changeFavorites(setOf(item.key), null, offerUndo = false)
+
+    fun setFavoritesFor(items: List<MediaItem>, favorite: Boolean) =
+        changeFavorites(items.mapTo(HashSet()) { it.key }, favorite, offerUndo = true)
+
+    internal fun dismissFavoriteUndo(id: Long) {
+        if (_favoriteUndo.value?.id == id) _favoriteUndo.value = null
+    }
+
+    internal fun undoFavorites(id: Long) {
         viewModelScope.launch {
-            val keys = items.mapTo(HashSet()) { it.key }
-            prefsStore.updateFavorites { current ->
-                if (favorite) current + keys else current - keys
+            favoriteMutex.withLock {
+                val pending = _favoriteUndo.value?.takeIf { it.id == id } ?: return@withLock
+                _favoriteUndo.value = null
+                favoriteRevision++
+                val session = favoriteSessionEpoch
+                prefsStore.updateFavorites { current ->
+                    if (session == favoriteSessionEpoch) pending.change.undo(current) else current
+                }
             }
         }
     }

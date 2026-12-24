@@ -27,12 +27,16 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 
 ## Nightly — uji coba terbaru
 
-- 🫧 Efek kaca navigasi mati secara bawaan. Aktifkan kembali kapan saja di Pengaturan.
+- ⚡ Bilah navigasi solid mengikuti tema; efek kaca dan pengaturan terkait telah dihapus.
+- 🗂️ Alat lebih teratur, pilih media dari foto maupun album, dan akses Buat cerita dari satu tempat.
+- 🎨 Tempel tone berjalan di antrean salinan; lihat hasil atau hentikan sisa pekerjaan sambil menjelajah.
+- 👆 Seleksi sapuan lebih konsisten, pinch lebih stabil, kembali dari album lebih tenang, dan badge menyesuaikan ukuran grid.
+- ❤️ Urungkan perubahan favorit massal tanpa mengubah file asli.
 
 - ⚡ Buka foto biasa tanpa decode HDR ganda; pemutar tidak memperbarui kontrol tersembunyi. Pilihan foto di koleksi dan alat lebih ringan.
 
 - ⚡ Thumbnail tidak dimuat dua kali saat scroll berhenti. Cache badge dibaca ulang tanpa menyimpan foto atau metadata asli; pemindaian hanya untuk media yang terlihat saat galeri diam.
-- 🫧 Mode Glass otomatis meringankan efek selama gulir. Kembali dari album, foto, dan video memakai transisi yang mengikuti konteks; pratinjau video tidak memindahkan surface pemutar.
+- Kembali dari album, foto, dan video mengikuti konteks; pratinjau video tidak memindahkan surface pemutar.
 
 - ⚡ Badge AI yang sudah diketahui tampil langsung, hasil pindai dipakai ulang, dan pencarian metadata menunggu saat galeri tidak sedang digulir untuk menghemat baterai.
 
@@ -58,7 +62,7 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 - 🌼 **Kenangan:** kilas balik, kalender, kapsul waktu, rangkuman dan film kenangan.
 - 🎞️ **Berkarya:** video Story/Reels 15/30/60 detik, slideshow, kartu, jurnal, paket koleksi.
 - 👆 **Galeri:** tahan-sapu untuk menandai, cubit kembali ke grid, geser antar tab, tambah atau lepas favorit.
-- 🫧 **Tampilan:** bilah Otomatis, Liquid Glass atau Solid; lebih lega di HP kecil, tablet, dan landscape.
+- 📱 **Tampilan:** lebih lega di HP kecil, tablet, dan landscape.
 - 🎨 **Editor:** pratinjau lebih luas, kontrol warna lebih jelas, simpan variasi edit dan pilih foto lewat album.
 - 📚 **Koleksi:** cerita, kategori, sampul, kurasi, tumpukan foto, cadangan dan pulihkan.
 - 🧰 **Alat:** sensor foto, screenshot panjang, ganti nama massal, kompresi, konversi dan ekstrak audio.

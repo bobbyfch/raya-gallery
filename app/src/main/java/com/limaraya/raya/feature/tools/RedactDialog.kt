@@ -508,9 +508,10 @@ internal fun RedactDialog(
         }
     }
     if (showingPicker && !running) RayaPhotoPicker(
-        photos = available.values.toList(), existing = picks.mapNotNull { it.item?.photoPickerIdentity() },
+        photos = remember(available) { available.values.toList() }, existing = picks.mapNotNull { it.item?.photoPickerIdentity() },
         title = t("Choose photos", "Pilih foto"), minimum = 1, maximum = REDACT_MAX_PHOTOS,
         onDismiss = { showingPicker = false },
+        onBrowseSystem = { showingPicker = false; pickExternal() },
         onApply = { chosen ->
             replacePicks(chosen.map { it.redactPick() })
             showingPicker = false

@@ -95,6 +95,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
+import com.limaraya.raya.data.RangeSelectionSession
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.CollectionFolderKey
 import com.limaraya.raya.data.CollectionKind
@@ -115,7 +116,6 @@ import com.limaraya.raya.data.collectionWorkspace
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.visibleLibrary
 import com.limaraya.raya.ui.components.EmptyState
-import com.limaraya.raya.ui.components.galleryGlassSource
 import com.limaraya.raya.ui.components.galleryBottomInset
 import com.limaraya.raya.ui.components.GalleryScrollLayout
 import com.limaraya.raya.ui.components.rememberHeaderScrollState
@@ -373,7 +373,7 @@ fun CollectionsScreen(
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                         },
-                        body = { glassInset ->
+                        body = { chromeInset ->
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     BoxWithConstraints(
                         Modifier.widthIn(max = 780.dp).fillMaxSize(),
@@ -393,14 +393,13 @@ fun CollectionsScreen(
                             if (youLayout.automaticFirst) automatic + manual else manual + automatic
                         }
                         val rootHold = remember { GridHold() }
-                        var rootDragBase by remember { mutableStateOf(setOf<String>()) }
+                        val rootDrag = remember(rootKeys) { RangeSelectionSession() }
                         val rootGesture = rememberGridGestureModifier(
                             columns = columns, minColumns = columns, maxColumns = columns,
                             selectionMode = rootSelectionMode, onColumnsChange = {}, onPinchStep = {},
                             onDragSelect = { anchor, current, start, _ ->
                                 if (!busy && anchor in rootKeys.indices && current in rootKeys.indices) {
-                                    if (start) rootDragBase = rootSelected
-                                    rootSelected = rootDragBase + rootKeys.subList(minOf(anchor, current), maxOf(anchor, current) + 1)
+                                    rootSelected = rootDrag.select(rootKeys, rootSelected, anchor, current, start, true) { it }
                                 }
                             },
                             flatIndexAt = { position ->
@@ -418,9 +417,9 @@ fun CollectionsScreen(
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(columns),
                             state = gridState,
-                            modifier = Modifier.fillMaxSize().galleryGlassSource().then(rootGesture),
+                            modifier = Modifier.fillMaxSize().then(rootGesture),
                             contentPadding = PaddingValues(
-                                start = Bloom.gutter, end = Bloom.gutter, top = Bloom.step + glassInset,
+                                start = Bloom.gutter, end = Bloom.gutter, top = Bloom.step + chromeInset,
                                 bottom = galleryBottomInset(bottomDockVisible, prefs.settings.largeTouchTargets, prefs.settings.bottomBarLabels),
                             ),
                             verticalArrangement = Arrangement.spacedBy(Bloom.step),
@@ -642,8 +641,7 @@ fun CollectionsScreen(
                                 val alreadyAdded = contents.directKeys
                                 val fromAlbum = contents.linkedKeys
                                 val gridItems = library
-                                var dragBase by remember { mutableStateOf(setOf<String>()) }
-                                var dragAdd by remember { mutableStateOf(true) }
+                                val dragSession = remember(gridItems, alreadyAdded) { RangeSelectionSession() }
                                 fun toggleItem(item: MediaItem) {
                                     if (!busy && liveLibraryMatches() && item.key !in alreadyAdded) setDraft(vm.collectionSelection.value.toggleMedia(item.key))
                                 }
@@ -663,13 +661,11 @@ fun CollectionsScreen(
                                     onStartSelection = { if (it.key !in alreadyAdded && it.key !in draft.media) toggleItem(it) },
                                     onDragSelect = { anchor, current, start, forceAdd ->
                                         if (!busy && liveLibraryMatches() && anchor in gridItems.indices && current in gridItems.indices) {
-                                            if (start) {
-                                                dragBase = vm.collectionSelection.value.media
-                                                dragAdd = forceAdd || gridItems[anchor].key !in dragBase
-                                            }
-                                            val range = gridItems.subList(minOf(anchor, current), maxOf(anchor, current) + 1)
-                                                .asSequence().map { it.key }.filterNot { it in alreadyAdded }.toSet()
-                                            setDraft(vm.collectionSelection.value.copy(media = if (dragAdd) dragBase + range else dragBase - range))
+                                            val draftNow = vm.collectionSelection.value
+                                            setDraft(draftNow.copy(media = dragSession.select(
+                                                gridItems, draftNow.media, anchor, current, start, forceAdd, alreadyAdded,
+                                                keyOf = MediaItem::key,
+                                            )))
                                         }
                                     },
                                     interactionEnabled = !busy,
@@ -1012,8 +1008,7 @@ fun CollectionsScreen(
                             Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.bodySmall)
                     }
-                    var dragBase by remember(merged, openedFolder) { mutableStateOf(setOf<String>()) }
-                    var dragAdd by remember(merged, openedFolder) { mutableStateOf(true) }
+                    val dragSession = remember(merged, openedFolder, contentRevision) { RangeSelectionSession() }
                     if (contents == null) GalleryLoading(Modifier.weight(1f).fillMaxWidth(),
                         t("Loading photos", "Memuat foto")) else key(merged, openedFolder) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -1033,12 +1028,8 @@ fun CollectionsScreen(
                         onStartSelection = { if (!busy && liveLibraryMatches()) selected = selected + it.key },
                         onDragSelect = { anchor, current, start, forceAdd ->
                             if (!busy && liveLibraryMatches() && anchor in gridItems.indices && current in gridItems.indices) {
-                                if (start) {
-                                    dragBase = selected
-                                    dragAdd = forceAdd || gridItems[anchor].key !in selected
-                                }
-                                val range = gridItems.subList(minOf(anchor, current), maxOf(anchor, current) + 1)
-                                selected = if (dragAdd) dragBase + range.map { it.key } else dragBase - range.map { it.key }.toSet()
+                                selected = dragSession.select(gridItems, selected, anchor, current, start, forceAdd,
+                                    keyOf = MediaItem::key)
                             }
                         },
                         modifier = Modifier.fillMaxSize(),

@@ -1,11 +1,4 @@
 {
-  "Backdrop-2.0.2-Apache-2.0.txt": {
-    "git_blob_sha1": "e29d7cc03d2595fe32466a3ff9f3d7bc75d56339",
-    "path": "LICENSE",
-    "ref": "2.0.2",
-    "repo": "Kyant0/AndroidLiquidGlass",
-    "sha256": "4b9f7e7c2821a5a1822a6cf1e4a34e877bba48a99b9bba1f03e5e2eccf6dec56"
-  },
   "Coil-3.7.0-Apache-2.0.txt": {
     "git_blob_sha1": "ebd16d9f5bb5f7b5a944f4d969e493e05e398f32",
     "path": "LICENSE.txt",
@@ -13,10 +6,10 @@
     "repo": "coil-kt/coil",
     "sha256": "d44a18f12b0f5a494ddc3ba0e980ae8b0936d938c611a518e80f2f1405098893"
   },
-  "JetBrains-Annotations-26.1.0-Apache-2.0.txt": {
+  "JetBrains-Annotations-23.0.0-Apache-2.0.txt": {
     "git_blob_sha1": "4c4a741bfd6103cc173315b0c699ea93bfe71383",
     "path": "LICENSE.txt",
-    "ref": "26.1.0",
+    "ref": "23.0.0",
     "repo": "JetBrains/java-annotations",
     "sha256": "8c1e966c7855fb54027bcaf6ebe7a43abe4785791e8cf9148c363761d493d097"
   },
@@ -48,12 +41,5 @@
     "ref": "v36.1",
     "repo": "protocolbuffers/protobuf",
     "sha256": "6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d"
-  },
-  "Shapes-1.2.1-Apache-2.0.txt": {
-    "git_blob_sha1": "856f53e45203e83acd58f7bb3acb93a79a65522a",
-    "path": "LICENSE",
-    "ref": "1.2.1",
-    "repo": "Kyant0/Shapes",
-    "sha256": "16a47a85a8cb1e113fb45f7cde7cd9df4846d5f3dc5dd216f7109e9991fee7f7"
   }
 }

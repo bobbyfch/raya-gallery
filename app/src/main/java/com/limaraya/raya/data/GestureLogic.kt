@@ -26,6 +26,52 @@ fun dragSelection(
     deselect: Boolean,
 ): Set<String> = if (deselect) base - rangeKeys.toSet() else base + rangeKeys
 
+/** Range sweep uses one immutable snapshot publication without allocating a
+ * temporary key list (or converting that list to a second set). */
+internal fun <T> dragSelectionRange(
+    base: Set<String>,
+    rows: List<T>,
+    from: Int,
+    to: Int,
+    deselect: Boolean,
+    excluded: Set<String> = emptySet(),
+    keyOf: (T) -> String,
+): Set<String> {
+    if (rows.isEmpty() || from !in rows.indices || to !in rows.indices) return base
+    val next = base.toMutableSet()
+    for (index in minOf(from, to)..maxOf(from, to)) {
+        val key = keyOf(rows[index])
+        if (key in excluded) continue
+        if (deselect) next.remove(key) else next.add(key)
+    }
+    return next
+}
+
+/** One add/remove sweep implementation for all gallery collection surfaces.
+ * Only selected keys are observable; transient contact state is not UI state. */
+internal class RangeSelectionSession {
+    private var base: Set<String>? = null
+    private var deselect = false
+
+    fun reset() {
+        base = null
+        deselect = false
+    }
+
+    fun <T> select(
+        rows: List<T>, selected: Set<String>, anchor: Int, target: Int,
+        start: Boolean, forceAdd: Boolean, excluded: Set<String> = emptySet(),
+        keyOf: (T) -> String,
+    ): Set<String> {
+        if (anchor !in rows.indices || target !in rows.indices) return selected
+        if (start || base == null) {
+            base = selected
+            deselect = !forceAdd && keyOf(rows[anchor]) in selected
+        }
+        return dragSelectionRange(base ?: selected, rows, anchor, target, deselect, excluded, keyOf)
+    }
+}
+
 /**
  * Target jumlah kolom dari pinch yang sedang berjalan.
  * [pinchScale] = jarak dua jari sekarang / jarak saat pinch mulai.
@@ -40,9 +86,26 @@ fun pinchTargetColumns(
     minColumns: Int,
     maxColumns: Int,
 ): Int {
-    if (pinchScale <= 0f || pinchScale.isNaN()) return startColumns
+    if (pinchScale <= 0f || !pinchScale.isFinite()) return startColumns
     return (startColumns / pinchScale).roundToInt()
         .coerceIn(minColumns, maxColumns)
+}
+
+/** A narrow dead-band at the rounding boundary avoids reflowing and decoding
+ * the grid repeatedly when two resting fingers jitter. A large pinch still
+ * moves directly to its final density without replaying intermediate steps. */
+internal fun stablePinchTargetColumns(
+    startColumns: Int,
+    previousColumns: Int,
+    pinchScale: Float,
+    minColumns: Int,
+    maxColumns: Int,
+): Int {
+    if (pinchScale <= 0f || !pinchScale.isFinite()) return previousColumns
+    val density = startColumns / pinchScale
+    val deadBand = .62f
+    if (density in (previousColumns - deadBand)..(previousColumns + deadBand)) return previousColumns
+    return pinchTargetColumns(startColumns, pinchScale, minColumns, maxColumns)
 }
 
 /** Skala di atas ini dianggap "sedang zoom" (pager terkunci, pan aktif). */

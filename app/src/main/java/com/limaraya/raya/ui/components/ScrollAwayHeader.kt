@@ -4,8 +4,9 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.layout.Layout
@@ -44,7 +45,7 @@ import kotlin.math.roundToInt
 /**
  * Enter-always overlay: observe the grid's actual movement, never consume it.
  * Header placement is independent of the lazy viewport and content padding.
- * This keeps media under the complete glass surface without scroll jumps.
+ * This keeps media beneath the opaque bar without scroll jumps.
  */
 internal class HeaderScrollState : NestedScrollConnection {
     private var heightPx = 0f
@@ -179,9 +180,9 @@ internal fun GalleryScrollLayout(
         })
     }
     val safeDrawing = WindowInsets.safeDrawing
-    val glassScrollObserver = rememberGalleryGlassScrollObserver()
-    val glassScrollModifier = if (glassScrollObserver == null) Modifier else Modifier.nestedScroll(glassScrollObserver)
-    SubcomposeLayout(modifier.fillMaxSize().clipToBounds().then(glassScrollModifier).nestedScroll(state)) { constraints ->
+    val surface = MaterialTheme.colorScheme.surface
+    val ink = MaterialTheme.colorScheme.onSurface
+    SubcomposeLayout(modifier.fillMaxSize().clipToBounds().nestedScroll(state)) { constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         // Take the real status/cutout/caption inset, never a fixed dp. The
@@ -207,14 +208,20 @@ internal fun GalleryScrollLayout(
         }.single().measure(Constraints.fixed(width, height))
         val headerHeightPx = headerPlaceable.height
         val chromeHeightPx = statusPx + headerHeightPx
-        // Fixed backdrop capture; its bottom draw clip follows the header.
-        val topChrome = if (statusUnderlay && chromeHeightPx > 0) subcompose("connected-top-glass") {
-            Box(Modifier.fillMaxSize().drawWithContent {
-                val offset = state.placementOffsetPx(headerHeightPx, forceVisible)
-                clipRect(bottom = (size.height - offset).coerceAtLeast(0f)) {
-                    this@drawWithContent.drawContent()
+        // One opaque strip covers the status area and visible header. Its
+        // draw extent follows placement; the lazy viewport never resizes.
+        val topChrome = if (statusUnderlay && chromeHeightPx > 0) subcompose("connected-top-chrome") {
+            Box(Modifier.fillMaxSize().drawWithCache {
+                onDrawBehind {
+                    val offset = state.placementOffsetPx(headerHeightPx, forceVisible)
+                    val visible = (size.height - offset).coerceAtLeast(0f)
+                    drawRect(surface, size = Size(size.width, visible))
+                    if (highContrast && visible >= 1f) {
+                        drawRect(ink.copy(alpha = .28f), topLeft = Offset(0f, visible - 1f),
+                            size = Size(size.width, 1f))
+                    }
                 }
-            }.renderGalleryGlass(top = true, highContrast = highContrast, statusBar = true))
+            })
         }.single().measure(Constraints.fixed(width, chromeHeightPx)) else null
         layout(width, height) {
             bodyPlaceable.placeRelative(0, 0)
@@ -230,13 +237,13 @@ internal fun GalleryScrollLayout(
 internal fun CenteredGalleryBar(
     start: @Composable () -> Unit = {},
     end: @Composable () -> Unit = {},
-    frosted: Boolean = true,
+    paintSurface: Boolean = true,
     highContrast: Boolean = false,
     title: @Composable () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth().zIndex(1f)
-            .then(if (frosted) Modifier.galleryChrome(top = true, highContrast = highContrast) else Modifier)
+            .then(if (paintSurface) Modifier.galleryChrome(top = true, highContrast = highContrast) else Modifier)
             .heightIn(min = 56.dp).padding(horizontal = Bloom.fine),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -246,7 +253,20 @@ internal fun CenteredGalleryBar(
     }
 }
 
-/** Edge-attached, real backdrop chrome where the active Home body underlays it. */
+/** Opaque chrome, independent of media content and Android GPU capabilities. */
 @Composable
-internal fun Modifier.galleryChrome(top: Boolean, highContrast: Boolean): Modifier =
-    renderGalleryGlass(top, highContrast)
+internal fun Modifier.galleryChrome(top: Boolean, highContrast: Boolean): Modifier {
+    val palette = MaterialTheme.colorScheme
+    return drawWithCache {
+        onDrawBehind {
+            drawRect(palette.surface)
+            if (size.height >= 1f && (!top || highContrast)) {
+                drawRect(
+                    palette.onSurface.copy(alpha = if (highContrast) .28f else .08f),
+                    topLeft = Offset(0f, if (top) size.height - 1f else 0f),
+                    size = Size(size.width, 1f),
+                )
+            }
+        }
+    }
+}

@@ -70,3 +70,51 @@ internal class SourceGroupingCache<T, K>(private val keyOf: (T) -> K) {
         return groups
     }
 }
+
+/** Reuse unchanged row instances. In-place metadata changes keep the common
+ * ordered fast path O(n) with no per-row hash map; a reorder builds the index
+ * only when necessary. Cancellation never publishes a partially merged list. */
+internal fun <T, K> mergeGalleryRows(
+    old: List<T>,
+    fresh: List<T>,
+    keyOf: (T) -> K,
+    checkCancelled: () -> Unit = {},
+): List<T> {
+    checkCancelled()
+    if (old === fresh || old.isEmpty()) return fresh
+    if (fresh.isEmpty()) return fresh
+    if (old.size == fresh.size) {
+        var updated: ArrayList<T>? = null
+        var aligned = true
+        for (index in fresh.indices) {
+            if ((index and 255) == 0) checkCancelled()
+            val before = old[index]
+            val after = fresh[index]
+            if (keyOf(before) != keyOf(after)) {
+                aligned = false
+                break
+            }
+            if (before != after) {
+                val result = updated ?: ArrayList(old).also { updated = it }
+                result[index] = after
+            }
+        }
+        if (aligned) {
+            checkCancelled()
+            return updated ?: old
+        }
+    }
+    val byKey = HashMap<K, T>(old.size)
+    for ((index, row) in old.withIndex()) {
+        if ((index and 255) == 0) checkCancelled()
+        byKey[keyOf(row)] = row
+    }
+    val result = ArrayList<T>(fresh.size)
+    for ((index, row) in fresh.withIndex()) {
+        if ((index and 255) == 0) checkCancelled()
+        val before = byKey[keyOf(row)]
+        result.add(if (before != null && before == row) before else row)
+    }
+    checkCancelled()
+    return result
+}

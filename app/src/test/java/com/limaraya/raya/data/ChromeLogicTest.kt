@@ -42,9 +42,10 @@ class ChromeLogicTest {
     fun `tools groups actions by purpose in display order`() {
         assertEquals(
             listOf(
-                ToolGroup.Create to listOf(ToolEntry.Collage, ToolEntry.LongScreenshot, ToolEntry.ExtractAudio, ToolEntry.Wallpaper),
-                ToolGroup.Optimize to listOf(ToolEntry.Compress, ToolEntry.Cleanup, ToolEntry.OrganizeFolders, ToolEntry.BatchRename),
+                ToolGroup.Optimize to listOf(ToolEntry.Cleanup, ToolEntry.OrganizeFolders),
+                ToolGroup.Create to listOf(ToolEntry.Collage, ToolEntry.LongScreenshot, ToolEntry.Wallpaper, ToolEntry.Story),
                 ToolGroup.Check to listOf(ToolEntry.PrivacyScan, ToolEntry.Redact),
+                ToolGroup.Transform to listOf(ToolEntry.Compress, ToolEntry.BatchRename, ToolEntry.ExtractAudio),
             ),
             toolsGrouped(),
         )
@@ -54,8 +55,8 @@ class ChromeLogicTest {
     fun `paste tone becomes available only with a copied tone`() {
         assertFalse(toolsGrouped().flatMap { it.second }.contains(ToolEntry.PasteTone))
         assertEquals(
-            ToolGroup.Create to listOf(ToolEntry.Collage, ToolEntry.PasteTone, ToolEntry.LongScreenshot, ToolEntry.ExtractAudio, ToolEntry.Wallpaper),
-            toolsGrouped(hasCopiedTone = true).first(),
+            ToolGroup.Create to listOf(ToolEntry.Collage, ToolEntry.PasteTone, ToolEntry.LongScreenshot, ToolEntry.Wallpaper, ToolEntry.Story),
+            toolsGrouped(hasCopiedTone = true).first { it.first == ToolGroup.Create },
         )
         assertEquals(toolsGrouped().last(), toolsGrouped(hasCopiedTone = true).last())
     }

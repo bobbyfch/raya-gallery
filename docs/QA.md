@@ -152,18 +152,18 @@ Check Nightly with an older officially signed build and with the current build. 
 - Both collection types: delete membership only, review contents before trashing, cancel, modify the gallery while review is open, verify partial batches or unavailable URIs retain the collection, and retry. Verify permissions change mid-session and open collection contains no hidden, archived or Vault items outside the reviewed scope. Confirm switching modes does not delete existing files.
 
 
-### Adaptive glass, solid fallback and media canvas
-- Timeline: title centered, Search to start and View Options to end. Albums: Sort to start and New Album to end. Headers hide on downward scroll and return on reverse without moving the current grid anchor. In Auto/Liquid, only the permitted Home media layer can show through glass; Solid and high contrast remain opaque. Repeat in RTL and large text.
-- Select photos on Timeline, album detail, Search, Favorites, and Cleanup. The selection bar touches the bottom safe area without a gap; Home may use glass when policy allows, while unsupported routes remain solid. Tap More and scroll to the last action on a 320dp phone and in landscape. Back/outside touch only dismisses the menu. Destructive actions remain labelled and open their expected confirmation.
+### Connected solid navigation and media canvas
+- Timeline: title centered, Search to start and View Options to end. Albums: Sort to start and New Album to end. Headers hide on downward scroll and return on reverse without moving the current grid anchor. Navigation chrome and the status strip remain opaque at every scroll position and theme. Repeat in RTL and large text.
+- Select photos on Timeline, album detail, Search, Favorites, and Cleanup. The selection bar touches the bottom safe area without a gap; All routes use opaque navigation chrome. Tap More and scroll to the last action on a 320dp phone and in landscape. Back/outside touch only dismisses the menu. Destructive actions remain labelled and open their expected confirmation.
 - In forced Light, open a tall photo and a letterboxed video: fitted background is white. Pinch photo in, pan, and pinch out; only the fitted state returns to white. Tap to enter and exit fullscreen and verify nav icon contrast. Recheck Dark and AMOLED, rotate with the filmstrip hidden, then Back to the original thumbnail.
-- Compare fast fling and entry/exit on a 10,000-item library before/after on device. Compare Solid and Auto/Liquid in the same build with p50/p95/p99 frame overrun, startup, temperature and battery. Android 11 (API 30), battery saver, high contrast and low-RAM must use Solid; Android 12 may use frosted blur; API 33+ may use refraction. Only actual Home body feeds glass; no per-cell blur, vault capture, video-renderer changes, or nested effects. Emulator timing is diagnostic, not evidence of physical POCO 120 Hz performance.
+- Compare fast fling and entry/exit on a 10,000-item library before/after on device. Compare the last shipped build and this solid-only build with p50/p95/p99 frame overrun, startup, temperature and battery. Verify all themes and high contrast across API 30+, battery saver and low-RAM. No captured media layer, blur, refraction or per-cell effects. Emulator timing is diagnostic, not evidence of physical POCO 120 Hz performance.
 
 
 ### Extended editor and Media Inspector — Nightly
 - On the disposable synthetic library, run `scripts/visual-gallery-editor-audit.py` after the ordinary visual smoke. Review every screenshot and `issues.json`; a missing target is not a visual pass. Cover 320/390 dp, short landscape, tablet, dark, and 200% text.
 - Check Controls / Balanced / Canvas workspace modes and the tablet divider with real drags; test cancellation and orientation changes. Light/Curves, Color/Split tone/HSL, Effects, Crop and Camera Lab must stay reachable without clipped values. Export options can scroll; the action remains visible.
 - Verify Media Inspector quick actions, tags/person chips, year/month picker and recorded source provenance. Metadata fields and audio must stay local and editing or cancelling them must not alter the original file or EXIF. Vault remains protected; never disable FLAG_SECURE for screenshots.
-- Exercise Solid, Liquid Glass and Auto, restore Auto, and separately verify an actual JPEG export with MediaStore pending-state check and original SHA-256. This is not yet pixel-accurate preview/export, RAW/HDR, or real-device performance proof.
+- Exercise opaque navigation in light and dark themes, scroll reversal and separately verify an actual JPEG export with MediaStore pending-state check and original SHA-256. This is not yet pixel-accurate preview/export, RAW/HDR, or real-device performance proof.
 
 ### Media tools — Nightly
 - Convert & compress: JPG/PNG/WebP, MP4/H.264 or HEVC when encoder available; test a target size, cancellation, low disk, invalid URI, transparency, rotation, and preserved originals. See [compression QA](MEDIA-COMPRESSION.md).
@@ -201,11 +201,11 @@ Run 51375492453 on the exact app source passed release-equivalent APK, unit test
 
 ### POCO feedback — 24 December
 
-- Reproduce the reported glass failure: scroll several rows, reverse a short distance. Moments and Albums header renders as a sibling overlay across its entire measured height; grid viewport remains fixed. Inspect true media under both bars, including initial position, reverse, and the end of the list. Solid/Auto/Liquid must share the same geometry. Tools and You use the same overlay with a fixed header and true dock inset.
-- Long hold at the right edge of the first visible synthetic thumbnail then drag into its neighbor without lifting. Assert two distinct selections in Moments and Album; repeat with backwards selection, scroll, pinch, partial access, and release/cancel on physical devices. The hold anchor is the actual cell's flat index rather than an independent padded hit test.
+- Reproduce the reported header failure: scroll several rows, reverse a short distance. Moments and Albums header renders as a sibling overlay across its entire measured height; grid viewport remains fixed. Inspect true media under both bars, including initial position, reverse, and the end of the list. The opaque status strip and control header remain connected. Tools and You use the same overlay with a fixed header and true dock inset.
+- Long hold at the right edge of the first visible synthetic thumbnail then drag into its neighbor without lifting. Assert two distinct selections in Moments and Album; repeat with backwards selection, scroll, pinch, partial access, and release/cancel on physical devices. The grid maps the parent touch to the current cell's flat index, including content padding, layout direction and editorial geometry.
 - Tools: two cards in a row are equal heights with localized labels; odd counts do not stretch a tile across both columns. Collection creation remains one clear action; backup and restore remain available in options.
 - Editor: square synthetic image preview uses available space, Grain and its parameters are named, Workspace selector is removed; system status and navigation bars use the editing canvas. Verify labels and reachable controls at standard and 200% fonts, narrow portrait, landscape and tablet.
-- Automated checks cover geometry/state and continuous gesture on the synthetic corpus. These are acceptance checks, not physical POCO, full codec, or subjective glass equivalence certification.
+- Automated checks cover geometry/state and continuous gesture on the synthetic corpus. These are acceptance checks, not physical POCO, full codec, or physical-device visual/performance certification.
 
 
 ### Photo widgets, connected chrome and clean copies
@@ -226,3 +226,11 @@ Run 51375492453 on the exact app source passed release-equivalent APK, unit test
 - Provenance: use declared model examples for Muse Image/Video 2, Seedream/Seedance, Gemini, GPT Image, and current video families; negative examples include captions, bare “Muse”, SynthID without an issuer, invalid AIGC label, corrupted PNG CRC and truncated encoder data. Inspect action/model and confidence in details. Edit/export names only in detail, no new thumbnail badges.
 
 - Collection workspace: automatic-only collections must not display a manual-empty message. Add control visible with existing cards. Long-press then sweep across root tiles, tap more, pin/unpin both kinds, exact-batch removal, verify source files unchanged. Manual merge retains sources and folder links; exclusions reject unsafe union. Select automatic results explicitly to save a manual snapshot. Detail grids use the shared settings, badge and marking path. Remove references vs Trash/permanent original deletion: count and names reviewed, warn other collections, revalidate selection at confirmation, and require Android permissions. Check pin roundtrip, legacy backups and duplicate import behavior.
+
+### Less but More — source and regression gates
+
+- Verify that solid navigation preserves insets and icon contrast in all themes, including restored older settings.
+- Recheck picker across album/photos/videos, search and cross-tab selection, source overwrites, permission narrowing, and Android picker fallback.
+- Paste tone copies use an in-memory, serial queue. Exit the tool, switch tabs, stop, rotate and resume only unstarted files; ambiguous/failed outputs are never replayed. Process death does not restore jobs. App lock cancels unfinished copy work, including independently granted inputs; an ambiguous final write is not replayed. Compression retains dedicated output controls.
+- Check AI, GPS, favorites, formats, quality and long duration at every density and font scale; physically tiny cells may show fewer labels while full metadata remains accessible.
+- Verify favorite batch Undo and selection on collections and grid, Ctrl+A with keyboard focus, edge-scroll and reduced-motion behavior. Actual device visual/performance/battery testing remains separate and opt-in.

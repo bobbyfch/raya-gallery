@@ -117,7 +117,6 @@ import com.limaraya.raya.data.DoubleTapAction
 import com.limaraya.raya.data.GridLayoutMode
 import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.LanguageMode
-import com.limaraya.raya.data.GalleryGlassMode
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.SlideshowStyle
 import com.limaraya.raya.data.RayaSettings
@@ -158,8 +157,7 @@ import com.limaraya.raya.data.headerLabel
 import com.limaraya.raya.ui.components.AlbumCoverStatusBadge
 import com.limaraya.raya.ui.components.AlbumGridCaption
 import com.limaraya.raya.ui.components.GridDateHeading
-import com.limaraya.raya.ui.components.GridIdentityBadges
-import com.limaraya.raya.ui.components.ThumbnailFileBadges
+import com.limaraya.raya.ui.components.ThumbnailBadgeRail
 import com.limaraya.raya.ui.components.ThumbnailBadgeIcon
 import com.limaraya.raya.ui.components.thumbnailBadgeScale
 import com.limaraya.raya.data.resetSection
@@ -502,7 +500,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         val suggested = options.firstOrNull { (candidate, _) ->
             enabled && candidate != selected && when (id) {
                 "gerak-antarmuka" -> candidate == recommended.motion
-                "navigation-glass" -> candidate == recommended.galleryGlassMode
                 "batas-cache" -> candidate == recommended.thumbCacheLimitMb
                 "gallery-performance" -> candidate == recommended.galleryPerformance
                 "mode-sampah" -> candidate == recommended.deleteBehavior
@@ -640,21 +637,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         },
                     )
                 },
-                choiceRow(
-                    id = "navigation-glass",
-                    title = t("Navigation glass", "Efek kaca navigasi"),
-                    keywords = "glass liquid frosted solid transparansi kaca navigasi blur",
-                    desc = null,
-                    options = listOf(GalleryGlassMode.Solid, GalleryGlassMode.Auto, GalleryGlassMode.Liquid).map { mode ->
-                        mode to when (mode) {
-                            GalleryGlassMode.Auto -> t("Auto", "Otomatis")
-                            GalleryGlassMode.Liquid -> "Liquid Glass"
-                            GalleryGlassMode.Solid -> t("Off", "Mati")
-                        }
-                    },
-                    selected = s.galleryGlassMode,
-                    onSelect = { mode -> upd { it.copy(galleryGlassMode = mode) } },
-                ),
                 switchRow(
                     "label-navigasi", t("Tab names", "Nama tab"),
                     "navigation labels bottom bar rail nama tab bilah navigasi",
@@ -1919,7 +1901,7 @@ private fun settingGroups(section: SectionDef): List<Pair<String?, List<RowDef>>
     val order = when (section.id) {
         "tampilan" -> listOf(
             group(t("Style", "Gaya"), "tema", "ikon-aplikasi", "aksen", "jenis-huruf", "bahasa"),
-            group(t("Navigation", "Navigasi"), "navigation-glass", "label-navigasi", "urutan-navigasi"),
+            group(t("Navigation", "Navigasi"), "label-navigasi", "urutan-navigasi"),
             group(t("Moments grid", "Grid Momen"), "kolom-timeline", "layout-grid", "kepala-tanggal", "sudut-thumbnail", "jarak-thumbnail"),
             group(t("Album grid", "Grid album"), "kolom-album", "badge-app-album"),
             group(t("Badges", "Penanda"), "badge-durasi", "badge-kualitas-video", "badge-gps", "badge-ai", "badge-favorit", "badge-format"),
@@ -2730,8 +2712,10 @@ private fun SettingsGridPreview(
                         .background(tiles[sample])) {
                         val compact = compactGridBadges(maxWidth.value, LocalDensity.current.fontScale)
                         val format = if (s.badgeFormat) when (sample) { 0 -> "MP4"; 1 -> "JPG"; else -> "GIF" } else null
-                        GridIdentityBadges(s, ai = sample == 1, gps = sample == 1, favorite = sample == 1, compact = compact)
-                        ThumbnailFileBadges(
+                        ThumbnailBadgeRail(
+                            ai = s.badgeAi && sample == 1,
+                            gps = s.badgeGps && sample == 1,
+                            favorite = s.badgeFavorite && sample == 1,
                             duration = if (s.badgeDuration && sample == 0) "0:42" else null,
                             gif = s.badgeDuration && sample == 2,
                             format = format,
@@ -2764,8 +2748,10 @@ private fun SettingsGridPreview(
                             } else {
                                 val samples = index % 3
                                 val format = if (s.badgeFormat) when (samples) { 0 -> "MP4"; 1 -> "JPG"; else -> "GIF" } else null
-                                GridIdentityBadges(s, ai = samples == 1, gps = samples == 1, favorite = samples == 1, compact = compactBadges)
-                                ThumbnailFileBadges(
+                                ThumbnailBadgeRail(
+                                    ai = s.badgeAi && samples == 1,
+                                    gps = s.badgeGps && samples == 1,
+                                    favorite = s.badgeFavorite && samples == 1,
                                     duration = if (s.badgeDuration && samples == 0) "0:42" else null,
                                     gif = s.badgeDuration && samples == 2,
                                     format = format,

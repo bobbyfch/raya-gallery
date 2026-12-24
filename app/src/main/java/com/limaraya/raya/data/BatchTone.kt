@@ -39,38 +39,6 @@ internal const val TONE_BATCH_LIMIT = 24
 
 internal enum class ToneFailure { Unavailable, Unsupported, Memory, Save }
 
-internal data class ToneBatchSummary(
-    val total: Int,
-    val saved: Int = 0,
-    val failed: Map<ToneFailure, Int> = emptyMap(),
-) {
-    val failedCount: Int get() = failed.values.sum()
-    val processed: Int get() = saved + failedCount
-    val remaining: Int get() = total - processed
-}
-
-internal suspend fun <T> runToneBatch(
-    inputs: List<T>,
-    stopRequested: () -> Boolean,
-    onProgress: (ToneBatchSummary) -> Unit,
-    save: suspend (T) -> ToneFailure?,
-): ToneBatchSummary {
-    val unique = inputs.distinct().take(TONE_BATCH_LIMIT)
-    var summary = ToneBatchSummary(unique.size)
-    onProgress(summary)
-    for (input in unique) {
-        if (stopRequested()) break
-        val failure = save(input)
-        summary = if (failure == null) {
-            summary.copy(saved = summary.saved + 1)
-        } else {
-            summary.copy(failed = summary.failed + (failure to (summary.failed.getOrDefault(failure, 0) + 1)))
-        }
-        onProgress(summary)
-    }
-    return summary
-}
-
 private class UnsupportedTonePhoto : IOException()
 
 private fun toneExportEdge(heapBytes: Long): Int =

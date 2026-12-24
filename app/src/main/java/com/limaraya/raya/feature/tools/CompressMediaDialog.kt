@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.CachePolicy
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -64,16 +65,21 @@ import com.limaraya.raya.feature.video.describeVideoCompression
 import com.limaraya.raya.feature.video.planVideoCompression
 import com.limaraya.raya.feature.video.saveVideoCompression
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.RayaToolMediaPicker
+import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.PickerMediaType
+import com.limaraya.raya.data.pickerInputCurrent
+import com.limaraya.raya.data.pickerLocalReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** One Tools tile, two media workflows. Viewer photo compression remains directly accessible. */
 @Composable
-internal fun CompressMediaDialog(onDismiss: () -> Unit, onSaved: () -> Unit = {}) {
+internal fun CompressMediaDialog(onDismiss: () -> Unit, onSaved: () -> Unit = {}, items: List<MediaItem> = emptyList()) {
     var video by rememberSaveable { mutableStateOf(false) }
-    if (video) CompressVideoDialog(onDismiss, onSaved, switchToPhoto = { video = false })
-    else CompressPhotoDialog(item = null, onDismiss = onDismiss, onSaved = onSaved, switchToVideo = { video = true })
+    if (video) CompressVideoDialog(onDismiss, onSaved, switchToPhoto = { video = false }, items = items)
+    else CompressPhotoDialog(item = null, onDismiss = onDismiss, onSaved = onSaved, switchToVideo = { video = true }, items = items)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,6 +102,7 @@ internal fun CompressVideoDialog(
     onSaved: () -> Unit = {},
     switchToPhoto: (() -> Unit)? = null,
     initialUri: Uri? = null,
+    items: List<MediaItem> = emptyList(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -112,32 +119,46 @@ internal fun CompressVideoDialog(
     var running by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
     var result by remember { mutableStateOf<VideoCompressionResult?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { selected ->
+    var localPicker by rememberSaveable { mutableStateOf(false) }
+    var localRevision by rememberSaveable { mutableStateOf<String?>(null) }
+    fun acceptVideo(selected: Uri?, revision: String? = null) {
         if (selected != null) {
             source = null
             reading = true
             uri = selected
+            localRevision = revision
             selectionRevision++
             result = null
             cancelled = false
         }
     }
-    fun chooseVideo() {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { acceptVideo(it) }
+    fun chooseSystemVideo() {
         runCatching {
             picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
         }.onFailure { result = VideoCompressionResult.Unavailable }
     }
+    fun chooseVideo() {
+        if (items.any(PickerMediaType.Videos::accepts)) localPicker = true else chooseSystemVideo()
+    }
+
     LaunchedEffect(Unit) {
         val available = availableVideoCompressionCodecs()
         codecs = available
         if (codec !in available) available.firstOrNull()?.let { codec = it }
     }
-    LaunchedEffect(uri, selectionRevision) {
+    LaunchedEffect(uri, selectionRevision, localRevision) {
         val selected = uri
         reading = selected != null
         source = null
         try {
-            if (selected != null) source = describeVideoCompression(context, selected)
+            if (selected != null) {
+                if (!pickerInputCurrent(context, selected, localRevision)) {
+                    result = VideoCompressionResult.Unavailable
+                    return@LaunchedEffect
+                }
+                source = describeVideoCompression(context, selected)
+            }
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
@@ -152,7 +173,7 @@ internal fun CompressVideoDialog(
             shortSide, codec, targetBytes, requireSmaller, it.hasAudio)
     }
     val saved = result as? VideoCompressionResult.Saved
-    ModalBottomSheet(
+    if (!localPicker) ModalBottomSheet(
         onDismissRequest = { if (!running) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -181,8 +202,9 @@ internal fun CompressVideoDialog(
                 } else {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val thumbnail = remember(before.uri, context) {
-                            ImageRequest.Builder(context).data(before.uri).size(160, 160).build()
+                        val thumbnail = remember(before.uri, selectionRevision, localRevision, context) {
+                            ImageRequest.Builder(context).data(before.uri).size(160, 160)
+                                .memoryCachePolicy(CachePolicy.DISABLED).diskCachePolicy(CachePolicy.DISABLED).build()
                         }
                         Box(Modifier.size(60.dp).clip(RoundedCornerShape(12.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
@@ -284,8 +306,15 @@ internal fun CompressVideoDialog(
                         result = null
                         cancelled = false
                         running = true
+                        val expected = localRevision
+                        val selected = uri
                         job = scope.launch {
                             try {
+                                if (selected == null || !pickerInputCurrent(context, selected, expected)) {
+                                    source = null
+                                    result = VideoCompressionResult.Unavailable
+                                    return@launch
+                                }
                                 val output = saveVideoCompression(context.applicationContext, before, plan, codec, requireSmaller)
                                 result = output
                                 if (output is VideoCompressionResult.Saved) onSaved()
@@ -306,6 +335,14 @@ internal fun CompressVideoDialog(
             }
         }
     }
+    RayaToolMediaPicker(
+        showing = localPicker && !running, items = items, currentRevisions = listOfNotNull(localRevision),
+        mediaType = PickerMediaType.Videos, maximum = 1,
+        onDismiss = { localPicker = false }, onSelect = { rows ->
+            rows.firstOrNull()?.let { acceptVideo(it.uri, it.pickerLocalReference()) }
+        },
+        onBrowseSystem = ::chooseSystemVideo,
+    )
 }
 
 private fun videoDurationLabel(ms: Long): String {

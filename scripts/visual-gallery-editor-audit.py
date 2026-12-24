@@ -244,53 +244,27 @@ def layout(out, name, full):
     (reporter.out / "issues.json").write_text(json.dumps(errors, indent=2))
     return errors
 
-def choice_is_selected(node):
-    # Android exposes FilterChip toggle state as checked on its clickable
-    # ancestor, not necessarily as selected. Never infer from label presence.
-    return node is not None and (
-        node.get("selected") == "true" or
-        (node.get("checkable") == "true" and node.get("checked") == "true")
-    )
-
-def glass_probe(out):
-    """Exercise the persisted user setting; screenshots don't prove GPU jank."""
+def chrome_probe(out):
+    """Exercise both opaque themes and scroll reversal; not a GPU benchmark."""
     smoke.set_display(780, 1688, 320)
-    smoke.set_appearance("no", 1.0)
-    reporter = Reporter(out / "glass-mode")
-    try:
-        for mode, label in [("Solid", "solid"), ("Liquid Glass", "liquid"), ("Auto", "auto")]:
+    for theme, label in [("no", "light"), ("yes", "dark")]:
+        smoke.set_appearance(theme, 1.0)
+        reporter = Reporter(out / "chrome" / label)
+        try:
             smoke.start_moments(reporter)
-            tap(reporter, "You", "Kamu")
-            tap(reporter, "Settings", "Pengaturan")
-            tap(reporter, "Search settings…", "Cari pengaturan…")
-            adb("shell", "input", "text", "Navigation%smaterial")
-            time.sleep(.6)
-            reporter.capture(f"{label}-choices", "Navigation material", "Material navigasi")
-            # Navigation material uses three real selectable chips; do not tap the heading.
-            tap(reporter, mode)
-            reporter.capture(f"{label}-setting", mode)
-            tree = reporter.dump()
-            selected = smoke.find_node(tree, (mode,), click=True)
-            if not choice_is_selected(selected):
-                raise SmokeError(f"Navigation material selection not confirmed: {mode}")
-            smoke.start_moments(reporter)
-            reporter.capture(f"{label}-moments", "Moments", "Momen")
-            w, h, _ = smoke.display_config()
+            reporter.capture("01-moments", "Moments", "Momen")
+            w, h, density = smoke.display_config()
             adb("shell", "input", "swipe", str(w//2), str(h*72//100), str(w//2), str(h*35//100), "300")
             time.sleep(.4)
-            reporter.capture(f"{label}-scroll", "Albums", "Album")
-            # From well inside the gallery a small reverse drag must bring the
-            # full top bar back OVER actual media, not resize the lazy viewport.
-            density = smoke.display_config()[2]
-            distance = int(36 * density / 160)
+            reporter.capture("02-scroll", "Albums", "Album")
             y = h * 44 // 100
-            adb("shell", "input", "swipe", str(w//2), str(y), str(w//2), str(y+distance), "400")
+            adb("shell", "input", "swipe", str(w//2), str(y), str(w//2),
+                str(y + int(36 * density / 160)), "400")
             time.sleep(.6)
-            reporter.capture(f"{label}-reverse-overlay", "Moments options", "Tampilan Momen")
-    except Exception as exc:
-        write_issue(reporter, "glass-mode", exc)
-        raise
-    (reporter.out/"note.txt").write_text("User setting exercised and restored to Auto; device policy may select solid/frosted and this is not physical GPU performance proof.")
+            reporter.capture("03-reverse-overlay", "Moments options", "Tampilan Momen")
+        except Exception as exc:
+            write_issue(reporter, "chrome", exc)
+            raise
 
 def source_hash(path):
     data = adb("exec-out", "cat", path, binary=True)
@@ -361,15 +335,6 @@ def export_once(out, expected):
     (reporter.out / "edited-copy.jpg").write_bytes(output_data)
 
 def self_test():
-    for attrs, expect in [
-        ({"selected": "true"}, True),
-        ({"checkable": "true", "checked": "true", "selected": "false"}, True),
-        ({"checkable": "true", "checked": "false", "selected": "false"}, False),
-        ({"checked": "true", "checkable": "false"}, False),
-        ({}, False),
-    ]:
-        assert choice_is_selected(smoke.ET.Element("node", attrs)) == expect
-    assert not choice_is_selected(None)
     smoke.self_test()
     row = "Row: 0 _display_name=raya-edit-123.jpg, mime_type=image/jpeg, width=96, height=96, _size=1024, is_pending=0"
     assert validate_export_rows(row) == "raya-edit-123.jpg"
@@ -410,9 +375,9 @@ def main():
             smoke.set_appearance(theme, fs)
             errors.extend({"layout": name, **error} for error in layout(args.output, name, full))
         try:
-            glass_probe(args.output)
+            chrome_probe(args.output)
         except Exception as exc:
-            errors.append({"step": "glass-mode", "error": str(exc)})
+            errors.append({"step": "chrome", "error": str(exc)})
         try:
             export_once(args.output, args.count)
         except Exception as exc:
