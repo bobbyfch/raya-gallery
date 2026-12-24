@@ -186,7 +186,7 @@ fun AiCollectionsSheet(
                         val isSelected = selected == entry.key
                         ListItem(
                             modifier = Modifier.clickable(role = Role.Button) { selected = entry.key }
-                                .semantics { selected = isSelected },
+                                .semantics { this.selected = isSelected },
                             headlineContent = { Text(entry.key.provider ?: t("Unknown source", "Sumber tak diketahui")) },
                             supportingContent = { Text(aiActionLabel(entry.key.action)) },
                             leadingContent = { RayaIcon(R.drawable.ic_sparkles_editor, null, Modifier.size(24.dp)) },

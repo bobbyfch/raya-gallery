@@ -210,7 +210,7 @@ fun GalleryInboxSheet(
                                 modifier = Modifier.clickable(role = Role.Button) {
                                     if (selection.isEmpty()) onOpen(openItems, entry.item)
                                     else selection = if (selected) selection - entry.reviewKey else selection + entry.reviewKey
-                                }.semantics { selected = entry.reviewKey in selection },
+                                }.semantics { this.selected = entry.reviewKey in selection },
                                 headlineContent = { Text(entry.item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 supportingContent = { Text(inboxLabel(entry.kind)) },
                                 leadingContent = { MediaThumb(entry.item, Modifier.size(52.dp), contentDescription = null) },

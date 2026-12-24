@@ -2562,7 +2562,7 @@ private fun AccentRow(
                             .clickable(role = Role.Button) { onCustomColor(argb) }
                             .semantics {
                                 contentDescription = t("Pick color ${hexOf(argb)}", "Pilih warna ${hexOf(argb)}")
-                                selected = isCurrent
+                                this.selected = isCurrent
                             },
                         contentAlignment = Alignment.Center,
                     ) {
