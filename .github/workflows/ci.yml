@@ -55,16 +55,16 @@ jobs:
           python3 scripts/test-apk-size-report.py
 
       - name: Unit tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+        run: bash scripts/ci-gradle.sh testDebugUnitTest
 
       - name: Lint
-        run: ./gradlew lintDebug --stacktrace
+        run: bash scripts/ci-gradle.sh lintDebug
 
       - name: Debug APK
-        run: ./gradlew assembleDebug --stacktrace
+        run: bash scripts/ci-gradle.sh assembleDebug
 
       - name: Instrumented test APK
-        run: ./gradlew assembleDebugAndroidTest --stacktrace
+        run: bash scripts/ci-gradle.sh assembleDebugAndroidTest
 
       - name: Collect resolved release runtime license evidence
         run: |
