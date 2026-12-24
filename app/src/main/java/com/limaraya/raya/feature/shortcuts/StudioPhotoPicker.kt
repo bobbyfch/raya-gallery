@@ -136,7 +136,7 @@ internal fun StudioPhotoPicker(photos: List<MediaItem>, collections: List<RayaCo
                     contentPadding = PaddingValues(vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (browseGroups) items(tabs, key = { it.id }) { g ->
-                        Column(Modifier.clip(MaterialTheme.shapes.medium).clickable { opened = g.id }) {
+                        Column(Modifier.clip(MaterialTheme.shapes.medium).clickable(role = Role.Button) { opened = g.id }) {
                             MediaThumb(g.photos.first(), Modifier.fillMaxWidth().aspectRatio(1f), null, animateGif = false)
                             Text(g.name.ifBlank { t("Album", "Album") }, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.titleSmall)

@@ -175,6 +175,9 @@ fun CollectionsScreen(
     var openedUtility by rememberSaveable { mutableStateOf<String?>(null) }
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val smartAlbums by vm.smartAlbums.collectAsStateWithLifecycle()
+    // Pinned-first order is recomputed only when the albums themselves change,
+    // not on every recomposition of the collections grid.
+    val sortedSmartAlbums = remember(smartAlbums) { smartAlbums.sortedByDescending { it.pinned } }
     val itemMeta by vm.itemMeta.collectAsStateWithLifecycle()
     var smartDraft by remember { mutableStateOf<SmartAlbum?>(null) }
     var openSmartId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -388,7 +391,7 @@ fun CollectionsScreen(
                         val rootKeys = remember(cards, activeCategory, smartAlbums, prefs.settings.showSmartAlbums, youLayout.automaticFirst) {
                             val manual = cards.orEmpty().filter { activeCategory == null || it.collection.kind == activeCategory }
                                 .sortedByDescending { it.collection.pinned }.map { "manual:${it.collection.id}" }
-                            val automatic = if (prefs.settings.showSmartAlbums) smartAlbums.sortedByDescending { it.pinned }.map { "smart:${it.id}" }
+                            val automatic = if (prefs.settings.showSmartAlbums) sortedSmartAlbums.map { "smart:${it.id}" }
                                 else emptyList()
                             if (youLayout.automaticFirst) automatic + manual else manual + automatic
                         }
@@ -582,7 +585,7 @@ fun CollectionsScreen(
                                                     CollectionSection(t("Automatic", "Otomatis"), smartAlbums.size)
                                                 }
                                             }
-                                            if (prefs.settings.showSmartAlbums) items(smartAlbums.sortedByDescending { it.pinned }, key = { "smart:${it.id}" }, contentType = { "collection" }) { entry ->
+                                            if (prefs.settings.showSmartAlbums) items(sortedSmartAlbums, key = { "smart:${it.id}" }, contentType = { "collection" }) { entry ->
                                                 val revision = remember(entry, smartCoverSamples, itemMeta, libraryRevision) { Any() }
                                                 val cover by produceState<PresentationSnapshot<MediaItem?>?>(null, revision) {
                                                     value = withContext(Dispatchers.Default) {

@@ -827,7 +827,7 @@ private fun PhotoStackDialog(
                             MediaThumb(
                                 frame,
                                 Modifier.aspectRatio(1f).clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClickLabel = t("Open photo", "Buka foto")) { onOpen(frame) },
+                                    .clickable(role = Role.Button, onClickLabel = t("Open photo", "Buka foto")) { onOpen(frame) },
                                 contentDescription = frame.name,
                                 animateGif = false,
                             )

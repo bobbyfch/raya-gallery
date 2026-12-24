@@ -40,7 +40,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -205,10 +207,10 @@ fun GalleryInboxSheet(
                             },
                         ) {
                             ListItem(
-                                modifier = Modifier.clickable {
+                                modifier = Modifier.clickable(role = Role.Button) {
                                     if (selection.isEmpty()) onOpen(openItems, entry.item)
                                     else selection = if (selected) selection - entry.reviewKey else selection + entry.reviewKey
-                                },
+                                }.semantics { selected = entry.reviewKey in selection },
                                 headlineContent = { Text(entry.item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 supportingContent = { Text(inboxLabel(entry.kind)) },
                                 leadingContent = { MediaThumb(entry.item, Modifier.size(52.dp), contentDescription = null) },

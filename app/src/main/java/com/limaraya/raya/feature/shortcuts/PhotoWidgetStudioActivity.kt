@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -260,10 +261,10 @@ private fun StudioScreen(
             }
             LazyVerticalGrid(columns = GridCells.Adaptive(145.dp), modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(records, key = { it.id }) { record ->
-                    val position = records.indexOf(record) + 1
+                itemsIndexed(records, key = { _, record -> record.id }) { index, record ->
+                    val position = index + 1
                     Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.clickable(enabled = !batchBusy) { editor = record.id }) {
+                        modifier = Modifier.clickable(enabled = !batchBusy, role = Role.Button) { editor = record.id }) {
                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             val preview by produceState<Bitmap?>(null, record, revision) {
                                 val image = withContext(Dispatchers.IO) { PhotoWidgetStudioStore.preview(app, record.id) }

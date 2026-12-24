@@ -33,7 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -181,8 +183,10 @@ fun AiCollectionsSheet(
                     style = MaterialTheme.typography.bodyMedium)
                 LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 400.dp)) {
                     items(groups, key = { "${it.key.action}:${it.key.provider.orEmpty()}" }) { entry ->
+                        val isSelected = selected == entry.key
                         ListItem(
-                            modifier = Modifier.clickable { selected = entry.key },
+                            modifier = Modifier.clickable(role = Role.Button) { selected = entry.key }
+                                .semantics { selected = isSelected },
                             headlineContent = { Text(entry.key.provider ?: t("Unknown source", "Sumber tak diketahui")) },
                             supportingContent = { Text(aiActionLabel(entry.key.action)) },
                             leadingContent = { RayaIcon(R.drawable.ic_sparkles_editor, null, Modifier.size(24.dp)) },
@@ -197,7 +201,7 @@ fun AiCollectionsSheet(
                 LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 450.dp)) {
                     items(group.value, key = { it.key }) { item ->
                         ListItem(
-                            modifier = Modifier.clickable { onOpen(group.value, item) },
+                            modifier = Modifier.clickable(role = Role.Button) { onOpen(group.value, item) },
                             headlineContent = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             leadingContent = { MediaThumb(item, Modifier.size(46.dp), contentDescription = null, animateGif = false) },
                         )

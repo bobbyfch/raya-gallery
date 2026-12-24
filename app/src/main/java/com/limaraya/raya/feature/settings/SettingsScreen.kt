@@ -99,6 +99,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -1952,7 +1953,7 @@ private fun CategoryCard(section: SectionDef, onClick: () -> Unit) {
             Modifier.fillMaxWidth().heightIn(min = 58.dp)
                 .clip(RoundedCornerShape(Bloom.toolRadius))
                 .pressScale(interaction, pressedScale = .985f)
-                .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick)
+                .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)
                 .padding(horizontal = Bloom.step, vertical = Bloom.step),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Bloom.gutter),
@@ -2558,9 +2559,10 @@ private fun AccentRow(
                                     Modifier
                                 },
                             )
-                            .clickable { onCustomColor(argb) }
+                            .clickable(role = Role.Button) { onCustomColor(argb) }
                             .semantics {
                                 contentDescription = t("Pick color ${hexOf(argb)}", "Pilih warna ${hexOf(argb)}")
+                                selected = isCurrent
                             },
                         contentAlignment = Alignment.Center,
                     ) {

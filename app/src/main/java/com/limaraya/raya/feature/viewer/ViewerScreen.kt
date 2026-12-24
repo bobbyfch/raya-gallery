@@ -1120,6 +1120,7 @@ private fun ViewerAction(
             .clickable(
                 interactionSource = interaction,
                 indication = androidx.compose.material3.ripple(),
+                role = Role.Button,
                 onClickLabel = actionLabel,
                 onClick = onClick,
             )
@@ -1757,7 +1758,7 @@ private fun MotionPhotoPlayer(uri: android.net.Uri, onStop: () -> Unit) {
         useController = false
         this.player = player
     } }, update = { it.player = player }, onRelease = { it.player = null },
-        modifier = Modifier.fillMaxSize().background(Color.Black).clickable(onClickLabel = t("Stop", "Hentikan"), onClick = onStop))
+        modifier = Modifier.fillMaxSize().background(Color.Black).clickable(role = Role.Button, onClickLabel = t("Stop", "Hentikan"), onClick = onStop))
 }
 
 // Media3 marks only the shutter-color setter as unstable; keep the opt-in local.
