@@ -76,3 +76,40 @@ Use this workflow as an emulator smoke test, not proof of Poco F6 performance.
 The current source includes `app/src/main/baseline-prof.txt`, a manually
 authored startup-rule seed. Its rules are not a measured profile. Do not
 treat the file alone as proof of runtime optimization.
+
+
+## Cold-open loading fix (25 Dec 2026, code-verified only)
+
+Root causes found in code, in startup order: the MediaStore query only
+started from a `LaunchedEffect` after first composition and after an
+artificial `delay(100)`; every hot resume with unchanged full access ran
+another full scan; lock settings were collected through a second
+`PrefsStore` chain in composition while the screen stayed blank; the
+updater network check competed with first content; and the grid waited
+for the entire library cursor before painting anything but a spinner.
+
+Changes: the query starts in `MainActivity.onCreate` before
+`setContent` (direct external opens keep their deferral); resume ticks
+use the pure `startupLoadAction` decision (review limited scope, reload
+on access change, skip unchanged full access — the ContentObserver owns
+change detection while the process lives); one DataStore chain feeds
+theme and lock settings; the branded splash is held only until lock
+settings are known, capped at 1.2s; the updater check waits 1.5s; the
+first 360 rows of the same cursor publish early on a cold load with
+interactions/count gated by `libraryComplete` until the authoritative
+library lands; and grid loading states render a motion-aware skeleton
+instead of a spinner. No animation, feature, or privacy boundary was
+removed: chunk rows are never composed before unlock, trashed rows are
+not published early, and limited-access scope review is unchanged.
+
+Provenance: Android Developers, "Best practices for app optimization"
+(defer non-critical initialization until after the first frame;
+conditional composition) and "Use a baseline profile" (Compose ships a
+library profile; an app-specific generated profile still needs a real
+device trace, so the manual seed remains unmeasured). Skill:
+jetpack-compose-performance (phase deferral for the skeleton pulse via
+`graphicsLayer`, lazy-layout key/contentType already present).
+
+Not measured: POCO F6 cold/warm startup time, frame times, and whether
+the provider sort or cursor read dominates on a real library. The
+chunk threshold and splash cap are code-level bounds, not device data.

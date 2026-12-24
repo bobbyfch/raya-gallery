@@ -97,20 +97,26 @@ object MediaRepository {
         MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString(),
     )
 
+    /** Rows published early on a cold load so the grid paints while the
+     *  rest of a large library is still being read from the same cursor. */
+    internal const val FIRST_CHUNK_ROWS = 360
+
     /**
      * Satu query untuk library + sampah (MATCH_INCLUDE lalu dipartisi dari
      * IS_TRASHED), bukan dua pemindaian cursor berurutan seperti sebelumnya.
      * Sort dilakukan provider; urutan akhir sortTimeMs menurun.
      *
-     * Sengaja query tunggal, bukan bertahap/chunk: biaya yang terukur dari
-     * kode ada di hilir (combine main-thread, decode thumbnail, recompose),
-     * dan mempublikasikan chunk parsial memaksa grid/album dibangun dua kali
-     * plus animasi sisipan massal. Bila di POCO F6 query ini terbukti lama,
-     * chunk pertama bisa ditambah di sini tanpa mengubah pemanggil.
+     * Tetap query tunggal: [onFirstChunk] hanya mempublikasikan salinan
+     * baris pertama dari cursor yang sama (tanpa query kedua), supaya grid
+     * cold-start terisi sebelum seluruh library terbaca. Pemanggil
+     * menggerbang interaksi sampai hasil utuh terbit.
      */
-    suspend fun loadLibrary(context: Context): Library = withContext(Dispatchers.IO) {
+    suspend fun loadLibrary(
+        context: Context,
+        onFirstChunk: ((List<MediaItem>) -> Unit)? = null,
+    ): Library = withContext(Dispatchers.IO) {
         val before = checkpoint(context)
-        val all = query(context, MediaStore.MATCH_INCLUDE)
+        val all = query(context, MediaStore.MATCH_INCLUDE, onFirstChunk = onFirstChunk)
         if (all != null) {
             libraryFrom(all).apply {
                 if (before != null && MediaRepository.checkpoint(context) == before &&
@@ -240,8 +246,13 @@ object MediaRepository {
         else map { if (it.trashed) it else it.copy(trashed = true) }
 
     /** Null bila query gagal (bukan library kosong yang sah). */
-    private suspend fun query(context: Context, matchTrashed: Int, ids: List<Long>? = null): List<MediaItem>? =
-        cancellableQuery { signal -> queryBlocking(context, matchTrashed, signal, ids) }
+    private suspend fun query(
+        context: Context,
+        matchTrashed: Int,
+        ids: List<Long>? = null,
+        onFirstChunk: ((List<MediaItem>) -> Unit)? = null,
+    ): List<MediaItem>? =
+        cancellableQuery { signal -> queryBlocking(context, matchTrashed, signal, ids, onFirstChunk) }
 
     private suspend fun <T> cancellableQuery(read: (CancellationSignal) -> T): T =
         suspendCancellableCoroutine { continuation ->
@@ -281,16 +292,25 @@ object MediaRepository {
         putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_EXCLUDE)
     }
 
-    private fun queryBlocking(context: Context, matchTrashed: Int, signal: CancellationSignal, ids: List<Long>?): List<MediaItem>? {
+    private fun queryBlocking(
+        context: Context,
+        matchTrashed: Int,
+        signal: CancellationSignal,
+        ids: List<Long>?,
+        onFirstChunk: ((List<MediaItem>) -> Unit)? = null,
+    ): List<MediaItem>? {
         val collection = MediaStore.Files.getContentUri("external")
         val args = queryArgs(matchTrashed, ids)
-        fun read(columns: Array<String>): List<MediaItem>? {
+        fun read(
+            columns: Array<String>,
+            chunk: ((List<MediaItem>) -> Unit)? = null,
+        ): List<MediaItem>? {
             signal.throwIfCanceled()
             return context.contentResolver.query(collection, columns, args, signal)
-                ?.use { readCursor(it, signal) }
+                ?.use { readCursor(it, signal, chunk) }
         }
         return try {
-            read(projection)
+            read(projection, onFirstChunk)
         } catch (cancelled: OperationCanceledException) {
             throw cancelled
         } catch (_: IllegalArgumentException) {
@@ -315,7 +335,11 @@ object MediaRepository {
         }
     }
 
-    private fun readCursor(c: Cursor, signal: CancellationSignal): List<MediaItem> {
+    private fun readCursor(
+        c: Cursor,
+        signal: CancellationSignal,
+        onFirstChunk: ((List<MediaItem>) -> Unit)? = null,
+    ): List<MediaItem> {
         // Indeks kolom diselesaikan SEKALI. Sebelumnya getColumnIndex()
         // (scan linear nama kolom) dipanggil ~20x per baris x ribuan baris.
         fun idx(name: String) = c.getColumnIndex(name)
@@ -386,6 +410,11 @@ object MediaRepository {
                 generationModified = c.longAt(iGeneration),
                 dateModifiedSec = c.longAt(iModified),
             )
+            if (onFirstChunk != null && rows == FIRST_CHUNK_ROWS && c.count > FIRST_CHUNK_ROWS) {
+                // Copy: the cursor keeps filling the live list afterwards.
+                // A failing UI callback must never fail the library query.
+                runCatching { onFirstChunk(ArrayList(result)) }
+            }
         }
         // Provider mengurutkan DATE_TAKEN lalu DATE_ADDED; item tanpa
         // DATE_TAKEN memakai DATE_ADDED sebagai sortTimeMs sehingga bisa

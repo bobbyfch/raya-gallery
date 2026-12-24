@@ -164,14 +164,15 @@ fun TimelineScreen(
         it.source === sourceItems && it.scope.sameVisibility(scope)
     }?.items.orEmpty()
     val countLocale = I18n.locale
-    val momentCount = remember(items.size, sourceReady, countLocale) {
-        if (!sourceReady || items.isEmpty()) null else {
+    val momentCount = remember(items.size, sourceReady, libraryComplete, countLocale) {
+        if (!sourceReady || !libraryComplete || items.isEmpty()) null else {
             val count = NumberFormat.getIntegerInstance(countLocale).format(items.size)
             t(if (items.size == 1) "$count moment" else "$count moments", "$count momen")
         }
     }
     val selected by vm.selected.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
+    val libraryComplete by vm.libraryComplete.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
     var sortMenu by remember { mutableStateOf(false) }
@@ -361,7 +362,7 @@ fun TimelineScreen(
             cover == null || cover in exposed
         }
     }
-    val interactionsReady = sourceReady && (!burstEnabled || plan != null) &&
+    val interactionsReady = sourceReady && libraryComplete && (!burstEnabled || plan != null) &&
         (!projectionNeeded || projectedState?.first === groupEpoch)
     val presentation = remember(prepared, scope, stackEpoch, stacks, coverOverrides, exposed) { Any() }
     androidx.compose.runtime.LaunchedEffect(presentation) {
@@ -644,7 +645,7 @@ fun TimelineScreen(
             body = { chromeInset ->
             Box(Modifier.fillMaxSize()) {
                 if ((loading || !sourceReady) && items.isEmpty()) {
-                    GalleryLoading(Modifier.fillMaxSize().padding(top = chromeInset, bottom = bottomInset))
+                    GalleryLoading(Modifier.fillMaxSize().padding(top = chromeInset, bottom = bottomInset), skeletonColumns = prefs.columns)
                 } else {
                     // Tarik ke bawah = refresh manual; refresh otomatis dari
                     // ContentObserver tidak memunculkan indikator ini.

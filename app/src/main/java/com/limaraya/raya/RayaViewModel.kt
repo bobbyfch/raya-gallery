@@ -165,6 +165,13 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     private val _loading = MutableStateFlow(true)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
 
+    /** False only while a cold load has published its first chunk but not
+     *  yet the authoritative library. The grid may paint and scroll, but
+     *  opening/selection/counts wait for the complete list so a viewer
+     *  snapshot is never a silent subset. */
+    private val _libraryComplete = MutableStateFlow(true)
+    val libraryComplete: StateFlow<Boolean> = _libraryComplete.asStateFlow()
+
     /** Hanya true untuk pull-to-refresh manual, bukan refresh observer. */
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
@@ -245,6 +252,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         _selected.update { it.intersect(allowedKeys) }
         _loading.value = false
         _refreshing.value = false
+        _libraryComplete.value = true
     }
     var viewerStartIndex: Int = 0
         private set
@@ -438,6 +446,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
                     doReload(observerRun)
                 } finally {
                     _loading.value = false
+                    _libraryComplete.value = true
                     if (!manualQueued) _refreshing.value = false
                 }
                 manualRun = manualQueued
@@ -448,8 +457,21 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun doReload(observerOnly: Boolean) {
         val app = getApplication<Application>()
+        // Cold paint: publish the newest chunk from the same cursor while
+        // the full library is still reading. Only from an empty state, so
+        // a warm reload never replaces shown content with a subset, and
+        // trashed rows stay unpublished until the authoritative result.
+        val coldPaint = !observerOnly && previousLibrary == null &&
+            _items.value.isEmpty() && _trashed.value.isEmpty()
+        if (coldPaint) _libraryComplete.value = false
         val library = if (observerOnly) MediaRepository.loadIncrementalLibrary(app, previousLibrary)
-            else MediaRepository.loadLibrary(app)
+            else MediaRepository.loadLibrary(app, onFirstChunk = if (coldPaint) {
+                { chunk ->
+                    if (_items.value.isEmpty()) {
+                        _items.value = chunk.filter { !it.trashed }
+                    }
+                }
+            } else null)
         val previousItems = _items.value
         val previousTrashed = _trashed.value
         val (items, trashed) = withContext(Dispatchers.Default) {

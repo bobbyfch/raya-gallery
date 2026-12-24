@@ -217,6 +217,7 @@ private data class PendingMakerAudio(
 class MainActivity : ComponentActivity() {
 
     private var viewModelRef: RayaViewModel? = null
+    @Volatile private var lockSettingsReady = false
     private var pendingMedia by mutableStateOf<IncomingMedia?>(null)
     private var pendingQuickTab by mutableStateOf<QuickDestination?>(null)
 
@@ -225,8 +226,16 @@ class MainActivity : ComponentActivity() {
     }.getOrNull()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        // Hold the branded splash only until lock settings are known, so
+        // cold start goes splash -> gallery/lock with no blank frame in
+        // between. Capped: a slow DataStore must never trap the splash.
+        val splashStart = android.os.SystemClock.elapsedRealtime()
+        splashScreen.setKeepOnScreenCondition {
+            !lockSettingsReady &&
+                android.os.SystemClock.elapsedRealtime() - splashStart < 1_200
+        }
         if (savedInstanceState == null) {
             pendingMedia = runCatching { intent?.let(::incomingMedia) }.getOrNull()
             pendingQuickTab = shortcutTab(intent)
@@ -253,6 +262,7 @@ class MainActivity : ComponentActivity() {
                         onIncomingHandled = { request -> if (pendingMedia === request) pendingMedia = null },
                         isIncomingCurrent = { request -> pendingMedia === request },
                         onQuickTabHandled = { target -> if (pendingQuickTab == target) pendingQuickTab = null },
+                        onLockSettingsReady = { lockSettingsReady = true },
                     )
                 }
             }
@@ -327,6 +337,7 @@ private fun RayaApp(
     onIncomingHandled: (IncomingMedia) -> Unit,
     isIncomingCurrent: (IncomingMedia) -> Boolean,
     onQuickTabHandled: (QuickDestination) -> Unit,
+    onLockSettingsReady: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val activity = context as ComponentActivity
@@ -544,6 +555,7 @@ private fun RayaApp(
     }
     val storedPrefs by vm.storedPrefs.collectAsState()
     val lockSettings = storedPrefs?.settings
+    SideEffect { if (lockSettings != null) onLockSettingsReady() }
     LaunchedEffect(lockSettings?.resumeVideos) {
         if (lockSettings?.resumeVideos == false)
             com.limaraya.raya.data.VideoResumeStore.clear(context)

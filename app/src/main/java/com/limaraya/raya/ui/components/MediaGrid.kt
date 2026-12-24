@@ -750,7 +750,7 @@ fun MediaGrid(
         if (entries.isEmpty()) {
             // Keep the state remembered so the new presentation can resume at
             // the last visible item; never animate removed media away.
-            GalleryLoading(Modifier.fillMaxSize().padding(contentPadding))
+            GalleryLoading(Modifier.fillMaxSize().padding(contentPadding), skeletonColumns = displayColumns)
         } else LazyVerticalGrid(
             columns = GridCells.Fixed(displayColumns),
             state = gridState,

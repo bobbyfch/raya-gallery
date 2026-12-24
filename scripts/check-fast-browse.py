@@ -152,4 +152,15 @@ assert all(name not in active for name in ("GalleryGlassHost", "galleryGlassSour
 assert 'val galleryGlassMode:' not in prefs
 assert 'implementation(libs.kyant.backdrop)' not in (root.parents[6] / "app/build.gradle.kts").read_text()
 
+# Startup path: query starts before first composition, no artificial
+# delay, no redundant resume scan, first chunk paints before full load.
+assert "vm.requestInitialLoad()" in main and "delay(100)" not in main
+assert "startupLoadAction(previous, access, reviewingMediaScope)" in main
+assert "setKeepOnScreenCondition" in main and "1_200" in main
+repo = (root / "data/MediaRepository.kt").read_text()
+assert "FIRST_CHUNK_ROWS = 360" in repo and "onFirstChunk" in repo
+assert "libraryComplete" in vm and "coldPaint" in vm
+loading = (root / "ui/components/GalleryLoading.kt").read_text()
+assert "skeletonColumns" in loading and "SkeletonGrid" in loading
+
 print("PASS: adaptive Tools/You; instantaneous thumbnails; idle-only optional gallery animation; revision-aware cache.")
