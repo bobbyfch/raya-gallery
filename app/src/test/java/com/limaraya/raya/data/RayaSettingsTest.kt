@@ -243,6 +243,27 @@ class RayaSettingsTest {
     }
 
     @Test
+    fun `reset aksesibilitas tidak mengubah tampilan atau gerak`() {
+        val defaults = RayaSettings()
+        val changed = defaults.copy(
+            fontScale = 1.3f,
+            highContrast = true,
+            largeTouchTargets = true,
+            thumbCornerDp = 20,
+            slideshowSeconds = 12,
+        )
+        assertEquals(changed.copy(
+            fontScale = defaults.fontScale,
+            highContrast = defaults.highContrast,
+            largeTouchTargets = defaults.largeTouchTargets,
+        ), changed.resetSection(SettingsSection.Aksesibilitas))
+        val appearance = changed.resetSection(SettingsSection.Tampilan)
+        assertEquals(1.3f, appearance.fontScale)
+        assertTrue(appearance.highContrast)
+        assertTrue(appearance.largeTouchTargets)
+    }
+
+    @Test
     fun `reset pembaruan tidak mengubah preferensi lain`() {
         val defaults = RayaSettings()
         val changed = defaults.copy(

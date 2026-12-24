@@ -661,7 +661,8 @@ enum class SettingsSection(val keys: Set<String>) {
     ),
     Sampah(setOf("trashShowDaysLeft", "confirmPermanentDelete", "confirmMoveToTrash", "deleteBehavior")),
     Penyimpanan(setOf("thumbCacheLimitMb", "galleryPerformance")),
-    Pembaruan(setOf("updateChannel", "updateAutoCheck"));
+    Pembaruan(setOf("updateChannel", "updateAutoCheck")),
+    Aksesibilitas(setOf("fontScale", "highContrast", "largeTouchTargets"));
 
     val label: String
         get() = when (this) {
@@ -673,6 +674,7 @@ enum class SettingsSection(val keys: Set<String>) {
             Sampah -> t("Delete & Trash", "Hapus & Sampah")
             Penyimpanan -> t("Storage", "Penyimpanan")
             Pembaruan -> t("Updates", "Pembaruan")
+            Aksesibilitas -> t("Accessibility", "Aksesibilitas")
         }
 }
 

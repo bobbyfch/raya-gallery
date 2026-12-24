@@ -1361,15 +1361,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             subtitle = t("Text, contrast and touch", "Teks, kontras dan sentuhan"),
             icon = R.drawable.ic_verified_user,
             resetNote = t("Reset text size, contrast and touch targets.", "Atur ulang teks, kontras dan target sentuh."),
-            onReset = {
-                upd {
-                    it.copy(
-                        fontScale = 1f,
-                        highContrast = false,
-                        largeTouchTargets = false,
-                    )
-                }
-            },
+            onReset = { upd { it.resetSection(SettingsSection.Aksesibilitas) } },
             rows = listOf(
                 sliderRow(
                     id = "ukuran-huruf",
