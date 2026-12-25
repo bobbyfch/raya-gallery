@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -162,6 +164,10 @@ class OrganizeStore(private val context: Context) {
     // bila string mentahnya benar-benar berubah.
     val meta: Flow<Map<String, ItemMeta>> =
         context.orgDataStore.data
+            .catch { error ->
+                if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences())
+                else throw error
+            }
             .map { prefs -> prefs[Keys.meta] }
             .distinctUntilChanged()
             .map { raw -> decodeItemMeta(raw) }
@@ -169,6 +175,10 @@ class OrganizeStore(private val context: Context) {
 
     val smartAlbums: Flow<List<SmartAlbum>> =
         context.orgDataStore.data
+            .catch { error ->
+                if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences())
+                else throw error
+            }
             .map { prefs -> prefs[Keys.smartAlbums] }
             .distinctUntilChanged()
             .map { raw -> decodeSmartAlbums(raw) }

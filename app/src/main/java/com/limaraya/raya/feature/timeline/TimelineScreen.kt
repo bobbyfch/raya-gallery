@@ -699,7 +699,7 @@ fun TimelineScreen(
                                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                                 ) {
                                     EmptyState(
-                                        modifier = Modifier.padding(top = chromeInset),
+                                        modifier = Modifier.weight(1f).padding(top = chromeInset),
                                         title = t("Couldn't read your library", "Library tidak dapat dibaca"),
                                         message = t(
                                             "Android's media store did not answer. Your photos are still on this device.",

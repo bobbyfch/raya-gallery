@@ -7,7 +7,9 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.io.IOException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -734,7 +736,14 @@ class PrefsStore(private val context: Context) {
         val migrated = booleanPreferencesKey("migrated_v01")
     }
 
-    val prefs: Flow<RayaPrefs> = context.dataStore.data.map { p ->
+    // File korup tidak boleh jadi crash loop tiap buka aplikasi:
+    // jatuh ke bawaan, pola yang sama dengan store koleksi/album.
+    val prefs: Flow<RayaPrefs> = context.dataStore.data
+        .catch { error ->
+            if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences())
+            else throw error
+        }
+        .map { p ->
         RayaPrefs(
             favorites = p[Keys.favorites] ?: emptySet(),
             pinnedBuckets = (p[Keys.pinned] ?: emptySet()).mapNotNull { it.toLongOrNull() }.toSet(),
@@ -759,7 +768,9 @@ class PrefsStore(private val context: Context) {
     }
 
     suspend fun migrateFromV01IfNeeded() {
-        val current = context.dataStore.data.first()
+        // File korup: prefs flow sudah jatuh ke bawaan; migrasi menyerah
+        // diam-diam daripada crash startup.
+        val current = runCatching { context.dataStore.data.first() }.getOrNull() ?: return
         if (current[Keys.migrated] == true) return
         val legacy = context.getSharedPreferences("raya", Context.MODE_PRIVATE)
             .getStringSet("favorite_uris", emptySet()) ?: emptySet()

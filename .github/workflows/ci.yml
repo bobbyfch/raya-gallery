@@ -46,6 +46,7 @@ jobs:
           python3 scripts/check-android-compat.py
           python3 scripts/check-intent-routing.py
           python3 scripts/check-android-regex.py
+          python3 scripts/check-crash-guards.py
           python3 scripts/visual-gallery-smoke.py --self-test
           python3 scripts/visual-gallery-editor-audit.py --self-test
           python3 scripts/test-nightly-publish.py

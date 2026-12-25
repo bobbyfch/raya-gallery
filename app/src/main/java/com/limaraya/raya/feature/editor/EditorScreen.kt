@@ -3135,13 +3135,21 @@ private fun saveEdited(
             values.put(MediaStore.Images.Media.IS_PENDING, 0)
             // Tanggal kamera juga jadi DATE_TAKEN supaya urutan galeri
             // mengikuti waktu foto, bukan waktu ekspor.
-            cameraDate?.let { date ->
-                runCatching {
-                    java.text.SimpleDateFormat("yyyy:MM:dd HH:mm:ss", java.util.Locale.ROOT)
-                        .parse(date)?.time
-                }.getOrNull()?.let { values.put(MediaStore.Images.Media.DATE_TAKEN, it) }
-            }
             check(resolver.update(uri, values, null, null) == 1) { "MediaStore publish failed" }
+            // DATE_TAKEN terpisah dari publish: tanggal EXIF rusak
+            // (0000:00:00) tidak boleh menggagalkan seluruh simpan.
+            cameraDate?.let { date ->
+                val taken = runCatching {
+                    java.text.SimpleDateFormat("yyyy:MM:dd HH:mm:ss", java.util.Locale.ROOT)
+                        .apply { isLenient = false }.parse(date)?.time
+                }.getOrNull()
+                if (taken != null && taken > 0) runCatching {
+                    val dateValues = android.content.ContentValues().apply {
+                        put(MediaStore.Images.Media.DATE_TAKEN, taken)
+                    }
+                    resolver.update(uri, dateValues, null, null)
+                }
+            }
         } catch (e: Throwable) {
             runCatching { resolver.delete(uri, null, null) }
             throw e

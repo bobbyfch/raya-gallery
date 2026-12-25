@@ -414,7 +414,7 @@ private fun RayaApp(
             for (i in viewerIndex - 1 downTo 1) backStack.removeAt(i)
         } else {
             backStack.clear()
-            backStack.add(Route.Home)
+            backStack.pushRoute(Route.Home)
             navigationGeneration++
         }
         pendingVaultAlbum = null
@@ -469,7 +469,7 @@ private fun RayaApp(
             !hasIncomingReadGrant(context, externalCurrent.uri)
         ) {
             backStack.clear()
-            backStack.add(Route.Home)
+            backStack.pushRoute(Route.Home)
             navigationGeneration++
             vm.clearRevokedViewer()
             scopeReviewNotice = true
@@ -732,7 +732,7 @@ private fun RayaApp(
         ) {
             if (!vm.restoreViewer(savedViewerKeys, savedViewerKey)) {
                 backStack.removeAt(backStack.lastIndex)
-                if (backStack.isEmpty()) backStack.add(Route.Home)
+                if (backStack.isEmpty()) backStack.pushRoute(Route.Home)
             }
         }
     }
@@ -754,7 +754,7 @@ private fun RayaApp(
     // truth. Cheap when no journal exists; never relaunches consent.
     LaunchedEffect(access) {
         val reconciled = withContext(Dispatchers.IO) {
-            VaultStore.reconcilePendingDeleteOriginals(context)
+            runCatching { VaultStore.reconcilePendingDeleteOriginals(context) }.getOrDefault(0)
         }
         if (reconciled != 0) {
             android.widget.Toast.makeText(context, t(
@@ -774,7 +774,7 @@ private fun RayaApp(
     // process death mid-consent from MediaStore truth and report explicit
     // partial counts. Once per process; never replays consent.
     LaunchedEffect(access) {
-        val result = withContext(Dispatchers.IO) { ConsentJournal.reconcileAtStart(context) }
+        val result = withContext(Dispatchers.IO) { runCatching { ConsentJournal.reconcileAtStart(context) }.getOrNull() }
         if (result != null) {
             android.widget.Toast.makeText(context, t(
                 "An earlier operation was interrupted: ${result.verifiedDone} of " +
@@ -804,7 +804,7 @@ private fun RayaApp(
     LaunchedEffect(Unit) {
         if (!documentPicker.hasSessionDraft("redact-tools") &&
             !documentPicker.hasSessionDraft("redact-quick")) {
-            withContext(Dispatchers.IO) { sweepRedactWorkspaces(context) }
+            withContext(Dispatchers.IO) { runCatching { sweepRedactWorkspaces(context) } }
         }
     }
 
@@ -819,7 +819,7 @@ private fun RayaApp(
         viewerOriginTab = tab
         vm.clearSelection()
         vm.openViewer(list, item)
-        backStack.add(Route.Viewer)
+        backStack.pushRoute(Route.Viewer)
     }
 
     // A new Open with request replaces a previous viewer route rather than
@@ -829,7 +829,7 @@ private fun RayaApp(
         val previousViewer = backStack.indexOfLast { it == Route.Viewer }
         if (previousViewer >= 0) {
             while (backStack.size > previousViewer) backStack.removeAt(backStack.lastIndex)
-            if (backStack.isEmpty()) backStack.add(Route.Home)
+            if (backStack.isEmpty()) backStack.pushRoute(Route.Home)
             navigationGeneration++
             vm.clearRevokedViewer()
         }
@@ -920,7 +920,7 @@ private fun RayaApp(
                     openIncomingViewer(readable, readable.first())
                     if (edit) {
                         vm.openEditor(readable.first())
-                        backStack.add(Route.Editor)
+                        backStack.pushRoute(Route.Editor)
                     }
                 } finally { savingReceived = false }
             }
@@ -1015,7 +1015,7 @@ private fun RayaApp(
         if (list.isEmpty()) return
         slideshowStartsPaused = false
         vm.setSlideshowItems(list)
-        backStack.add(Route.Slideshow)
+        backStack.pushRoute(Route.Slideshow)
     }
     fun showSelected(list: List<MediaItem>) {
         if (list.isEmpty()) return
@@ -1025,7 +1025,7 @@ private fun RayaApp(
 
     fun openCollage(list: List<MediaItem>) {
         vm.setCollageItems(list)
-        backStack.add(Route.Collage)
+        backStack.pushRoute(Route.Collage)
     }
 
     fun pop() {
@@ -1312,7 +1312,7 @@ private fun RayaApp(
             (quickTab !in setOf(QuickDestination.Editor, QuickDestination.Redact) || returnProjectionReady)) {
             val targetTab = quickTab.tab
             if (targetTab != null) tab = targetTab else when (quickTab) {
-                QuickDestination.Search -> backStack.add(Route.Search)
+                QuickDestination.Search -> backStack.pushRoute(Route.Search)
                 QuickDestination.Collage -> { tab = RayaTab.Tools; openCollage(emptyList()) }
                 QuickDestination.Editor -> quickPanel = quickTab
                 QuickDestination.Redact, QuickDestination.Compress -> {
@@ -1343,7 +1343,7 @@ private fun RayaApp(
                         backStack.lastOrNull() == Route.Home && latestVisibleItems.any { it == chosen && !it.isVideo && !it.trashed }) {
                         quickPanel = null
                         vm.openEditor(chosen)
-                        backStack.add(Route.Editor)
+                        backStack.pushRoute(Route.Editor)
                     }
                 },
             )
@@ -1603,12 +1603,12 @@ private fun RayaApp(
                                         onOpenViewer = ::openViewer,
                                         onOpenSearch = {
                                             vm.clearSelection()
-                                            backStack.add(Route.Search)
+                                            backStack.pushRoute(Route.Search)
                                         },
                                         onSelectionChange = onSelectionChange,
                                         onOpenMemories = {
                                             vm.clearSelection()
-                                            backStack.add(Route.Memories)
+                                            backStack.pushRoute(Route.Memories)
                                         },
                                         onJumpToKey = { key ->
                                             returnOrigin = Route.Home
@@ -1628,7 +1628,7 @@ private fun RayaApp(
                                             if (snapshot.isNotEmpty()) {
                                                 vm.clearSelection()
                                                 pendingVaultAlbum = VaultAlbumImport(album.name, snapshot.toList())
-                                                backStack.add(Route.Vault)
+                                                backStack.pushRoute(Route.Vault)
                                             }
                                         }
                                         if (contentWidthDp >= 840) {
@@ -1694,7 +1694,7 @@ private fun RayaApp(
                                                 statusUnderlay = galleryStatusEdge,
                                                 onOpenAlbum = { bucketId ->
                                                     vm.clearSelection()
-                                                    backStack.add(Route.AlbumDetail(bucketId))
+                                                    backStack.pushRoute(Route.AlbumDetail(bucketId))
                                                 },
                                                 onAddAlbumToVault = addToVault,
                                             )
@@ -1711,7 +1711,7 @@ private fun RayaApp(
                                         visibleItems = visibleItems,
                                         onOpenCleanup = {
                                             vm.clearSelection()
-                                            backStack.add(Route.Cleanup)
+                                            backStack.pushRoute(Route.Cleanup)
                                         },
                                     )
                                     RayaTab.Collections -> CollectionsScreen(
@@ -1724,26 +1724,26 @@ private fun RayaApp(
                                         onCreateStory = ::createStory,
                                         onOpenCollage = ::openCollage,
                                         onCompare = { compareItems = it },
-                                        onOpenSettings = { backStack.add(Route.Settings) },
+                                        onOpenSettings = { backStack.pushRoute(Route.Settings) },
                                         onOpenVault = {
                                             vm.clearSelection()
-                                            backStack.add(Route.Vault)
+                                            backStack.pushRoute(Route.Vault)
                                         },
                                         onOpenFavorites = {
                                             vm.clearSelection()
-                                            backStack.add(Route.Favorites)
+                                            backStack.pushRoute(Route.Favorites)
                                         },
                                         onOpenTrash = {
                                             vm.clearSelection()
-                                            backStack.add(Route.Trash)
+                                            backStack.pushRoute(Route.Trash)
                                         },
                                         onOpenArchive = {
                                             vm.clearSelection()
-                                            backStack.add(Route.Archive)
+                                            backStack.pushRoute(Route.Archive)
                                         },
                                         onOpenMemories = {
                                             vm.clearSelection()
-                                            backStack.add(Route.Memories)
+                                            backStack.pushRoute(Route.Memories)
                                         },
                                         onOpenViewer = ::openViewer,
                                         onTransfer = { selection, origin -> openTransfer(selection, origin) },
@@ -1937,7 +1937,7 @@ private fun RayaApp(
                     key(viewerSessionEpoch) { ViewerScreen(
                         vm = vm,
                         onBack = { pop() },
-                        onOpenEditor = { backStack.add(Route.Editor) },
+                        onOpenEditor = { backStack.pushRoute(Route.Editor) },
                         sharedTransitionScope = morphScope.takeIf {
                             viewerOrigin != null && !reviewingMediaScope &&
                                 motion == MotionMode.Penuh
@@ -2235,6 +2235,8 @@ internal fun AppLockScreen(method: GalleryLockMethod, onUnlocked: () -> Unit) {
     val context = LocalContext.current
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val signal = remember { android.os.CancellationSignal() }
     DisposableEffect(signal) { onDispose { signal.cancel() } }
     Column(
@@ -2288,16 +2290,26 @@ internal fun AppLockScreen(method: GalleryLockMethod, onUnlocked: () -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
         Button(
-            enabled = pin.length >= 4,
+            enabled = pin.length >= 4 && !checking,
             onClick = {
-                if (AppLock.verifyPin(context, pin, gallery = method == GalleryLockMethod.RayaPin)) {
-                    onUnlocked()
-                } else {
-                    error = t("Wrong PIN. Try again.", "PIN salah. Coba lagi.")
-                    pin = ""
+                // PBKDF2 600 ribu iterasi tidak boleh di main thread:
+                // freeze/ANR persis di layar pertama.
+                checking = true
+                val entered = pin
+                scope.launch {
+                    val ok = runCatching {
+                        withContext(Dispatchers.Default) {
+                            AppLock.verifyPin(context, entered, gallery = method == GalleryLockMethod.RayaPin)
+                        }
+                    }.getOrDefault(false)
+                    checking = false
+                    if (ok) onUnlocked() else {
+                        error = t("Wrong PIN. Try again.", "PIN salah. Coba lagi.")
+                        pin = ""
+                    }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text(t("Open", "Buka")) }
+        ) { Text(if (checking) t("Checking…", "Memeriksa…") else t("Open", "Buka")) }
     }
 }

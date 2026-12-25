@@ -180,10 +180,13 @@ internal fun dragEditorCrop(
         handle == EditorCropHandle.TopRight
     val movesBottom = handle == EditorCropHandle.BottomLeft || handle == EditorCropHandle.Bottom ||
         handle == EditorCropHandle.BottomRight
-    if (movesLeft) left = (left + dx).coerceIn(0f, right - min)
-    if (movesRight) right = (right + dx).coerceIn(left + min, 1f)
-    if (movesTop) top = (top + dy).coerceIn(0f, bottom - min)
-    if (movesBottom) bottom = (bottom + dy).coerceIn(top + min, 1f)
+    // Crop sah bisa lebih tipis dari min (panorama aspek 1:1/9:16 di tepi):
+    // batas coerce tidak boleh membentuk rentang kosong yang melempar
+    // IllegalArgumentException. Dimensi tipis dipertahankan apa adanya.
+    if (movesLeft) left = (left + dx).coerceIn(0f, maxOf(0f, right - min))
+    if (movesRight) right = (right + dx).coerceIn(minOf(1f, left + min), 1f)
+    if (movesTop) top = (top + dy).coerceIn(0f, maxOf(0f, bottom - min))
+    if (movesBottom) bottom = (bottom + dy).coerceIn(minOf(1f, top + min), 1f)
     if (lockAspect) {
         val ratio = display.width / display.height
         val corner = (movesLeft || movesRight) && (movesTop || movesBottom)
@@ -197,27 +200,30 @@ internal fun dragEditorCrop(
             val maxW = if (movesLeft) anchorX else 1f - anchorX
             val maxH = if (movesTop) anchorY else 1f - anchorY
             val fit = min(1f, min(maxW / w, maxH / h))
-            w = (w * fit).coerceAtLeast(min)
-            h = (w / ratio).coerceAtLeast(min)
+            w = (w * fit).coerceAtLeast(minOf(min, display.width))
+            h = w / ratio
             left = if (movesLeft) anchorX - w else anchorX
             right = left + w
             top = if (movesTop) anchorY - h else anchorY
             bottom = top + h
         } else if (movesLeft || movesRight) {
-            val h = ((right - left) / ratio).coerceIn(min, 1f)
+            val h = ((right - left) / ratio).coerceIn(minOf(min, display.height), 1f)
             val cy = (display.top + display.bottom) / 2f
             top = (cy - h / 2f).coerceIn(0f, 1f - h)
             bottom = top + h
         } else if (movesTop || movesBottom) {
-            val w = ((bottom - top) * ratio).coerceIn(min, 1f)
+            val w = ((bottom - top) * ratio).coerceIn(minOf(min, display.width), 1f)
             val cx = (display.left + display.right) / 2f
             left = (cx - w / 2f).coerceIn(0f, 1f - w)
             right = left + w
         }
     }
+    // Jangan paksa minimum di sini: crop panorama yang sah bisa lebih
+    // tipis dari min dan memperluasnya merusak rasio terkunci.
     val dragged = NormalizedCrop(
-        left.coerceIn(0f, 1f - min), top.coerceIn(0f, 1f - min),
-        right.coerceIn(min, 1f), bottom.coerceIn(min, 1f),
+        left.coerceIn(0f, 1f), top.coerceIn(0f, 1f),
+        right.coerceIn(0f, 1f), bottom.coerceIn(0f, 1f),
     )
+    if (dragged.width <= 0f || dragged.height <= 0f) return crop
     return transformCrop(dragged) { x, y -> displayToSourcePoint(x, y, rotationQuarters, flipped) }
 }

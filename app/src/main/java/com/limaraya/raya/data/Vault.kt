@@ -186,7 +186,12 @@ object AppLock {
      * jeda paksa yang berlipat (30 detik, 1 menit, … maks 5 menit) supaya
      * tebak-tebakan PIN pendek tidak bebas. Selama jeda, selalu false.
      */
-    fun verifyPin(context: Context, pin: String, gallery: Boolean = false): Boolean {
+    fun verifyPin(context: Context, pin: String, gallery: Boolean = false): Boolean =
+        // Prefs hasil restore bisa bertipe salah (ClassCastException):
+        // gerbang PIN tidak boleh crash loop.
+        runCatching { verifyPinInner(context, pin, gallery) }.getOrDefault(false)
+
+    private fun verifyPinInner(context: Context, pin: String, gallery: Boolean): Boolean {
         val p = prefs(context, gallery)
         if (remainingMs(context, p) > 0L) return false
         val salt = p.getString(KEY_SALT, null)?.let { runCatching { unb64(it) }.getOrNull() }

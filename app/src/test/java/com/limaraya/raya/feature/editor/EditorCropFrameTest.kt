@@ -97,6 +97,26 @@ class EditorCropHandleTest {
         assertEquals(2f, result.width / result.height, 0.001f)
     }
 
+    @Test fun thinCropAtEveryEdgeDragsWithoutThrowing() {
+        // Panorama/screenshot panjang aspek 1:1 menghasilkan crop setipis
+        // 0,01 menempel tepi; menarik handle-nya dulu melempar
+        // IllegalArgumentException dari rentang coerce kosong.
+        val thin = listOf(
+            NormalizedCrop(0f, 0.2f, 0.01f, 0.8f),
+            NormalizedCrop(0.99f, 0.2f, 1f, 0.8f),
+            NormalizedCrop(0.2f, 0f, 0.8f, 0.01f),
+            NormalizedCrop(0.2f, 0.99f, 0.8f, 1f),
+        )
+        for (crop in thin) for (handle in EditorCropHandle.entries)
+            for (lock in listOf(false, true)) for (rotation in 0..3)
+                for (flipped in listOf(false, true)) {
+                    val result = dragEditorCrop(crop, handle, 0.3f, -0.3f, rotation, flipped, lock)
+                    assertTrue("$crop $handle lock=$lock rot=$rotation flip=$flipped -> $result",
+                        result.left >= 0f && result.top >= 0f && result.right <= 1f &&
+                            result.bottom <= 1f && result.width > 0f && result.height > 0f)
+                }
+    }
+
     @Test fun rotationAndFlipRoundTripDrag() {
         for (rotation in 0..3) {
             for (flipped in listOf(false, true)) {

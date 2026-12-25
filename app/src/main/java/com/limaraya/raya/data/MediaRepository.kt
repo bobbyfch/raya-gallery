@@ -133,7 +133,7 @@ object MediaRepository {
             Library(
                 filterRetainingSource(active.orEmpty()) { !it.trashed },
                 trashed.orEmpty().asTrashed(),
-            ).apply { loadFailed = active == null && trashed == null }
+            ).apply { loadFailed = active == null || trashed == null }
         }
     }
 

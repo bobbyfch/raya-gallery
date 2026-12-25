@@ -96,6 +96,15 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     internal val copyJobsBusy = operations.jobs.map { jobs -> jobs.any { !it.terminal } }
         .distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /** Tulis prefs/meta yang gagal (storage penuh, file korup) tidak
+     *  boleh membunuh proses dari toggle biasa. */
+    private fun launchSafe(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try { block() } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { /* status UI tetap nilai lama */ }
+        }
+    }
+
     private val prefsStore = PrefsStore(application)
     private val organizeStore = OrganizeStore(application)
 
@@ -116,19 +125,19 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     fun setCollageItems(list: List<MediaItem>) { collageItems = list }
 
     fun setItemMeta(item: MediaItem, meta: ItemMeta) {
-        viewModelScope.launch { organizeStore.setMeta(item.key, meta) }
+        launchSafe { organizeStore.setMeta(item.key, meta) }
     }
 
     fun saveSmartAlbum(album: SmartAlbum) {
-        viewModelScope.launch { organizeStore.saveSmartAlbum(album) }
+        launchSafe { organizeStore.saveSmartAlbum(album) }
     }
 
     fun deleteSmartAlbum(id: String) {
-        viewModelScope.launch { organizeStore.deleteSmartAlbum(id) }
+        launchSafe { organizeStore.deleteSmartAlbum(id) }
     }
 
     fun toggleArchived(item: MediaItem) {
-        viewModelScope.launch {
+        launchSafe {
             prefsStore.updateArchived { current ->
                 if (item.key in current) current - item.key else current + item.key
             }
@@ -136,7 +145,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setArchivedFor(items: List<MediaItem>, archived: Boolean) {
-        viewModelScope.launch {
+        launchSafe {
             val keys = items.mapTo(HashSet()) { it.key }
             prefsStore.updateArchived { current ->
                 if (archived) current + keys else current - keys
@@ -243,6 +252,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         // All scope reviews (including limited→limited) retire stale local
         // queue references before publishing the new provider snapshot.
         operations.invalidateLibraryAccess(allowedKeys)
+        reloadGeneration++
         reloadJob?.cancel()
         reloadJob = null
         reloadQueued = false
@@ -380,7 +390,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     init {
-        viewModelScope.launch { prefsStore.migrateFromV01IfNeeded() }
+        launchSafe { prefsStore.migrateFromV01IfNeeded() }
         runCatching {
             application.contentResolver.registerContentObserver(
                 MediaStore.Files.getContentUri("external"),
@@ -402,6 +412,9 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     // LaunchedEffect + ON_RESUME, dan hasil lama bisa menimpa hasil baru);
     // ia ditandai untuk satu putaran susulan sesudahnya.
     private var reloadJob: Job? = null
+    // Generasi reload: hasil/chunk query lama tidak boleh menimpa scope
+    // yang sudah direview (izin turun di tengah query dingin).
+    @Volatile private var reloadGeneration = 0
     private var reloadQueued = false
     private var manualQueued = false
     private var fullReloadQueued = false
@@ -444,11 +457,20 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
                 fullReloadQueued = false
                 _loading.value = true
                 if (manualRun) _refreshing.value = true
+                var completed = false
                 try {
-                    doReload(observerRun)
+                    completed = doReload(observerRun)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Query/merge gagal di luar provider: pertahankan
+                    // library lama, tandai error, jangan crash proses.
+                    _loadError.value = true
                 } finally {
                     _loading.value = false
-                    _libraryComplete.value = true
+                    // Chunk cold-paint yang gagal diverifikasi tidak
+                    // boleh dianggap library utuh.
+                    if (completed) _libraryComplete.value = true
                     if (!manualQueued) _refreshing.value = false
                 }
                 manualRun = manualQueued
@@ -457,27 +479,30 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun doReload(observerOnly: Boolean) {
+    private suspend fun doReload(observerOnly: Boolean): Boolean {
         val app = getApplication<Application>()
         // Cold paint: publish the newest chunk from the same cursor while
         // the full library is still reading. Only from an empty state, so
         // a warm reload never replaces shown content with a subset, and
         // trashed rows stay unpublished until the authoritative result.
+        val generation = reloadGeneration
         val coldPaint = !observerOnly && previousLibrary == null &&
             _items.value.isEmpty() && _trashed.value.isEmpty()
         if (coldPaint) _libraryComplete.value = false
         val library = if (observerOnly) MediaRepository.loadIncrementalLibrary(app, previousLibrary)
             else MediaRepository.loadLibrary(app, onFirstChunk = if (coldPaint) {
                 { chunk ->
-                    if (_items.value.isEmpty()) {
+                    if (generation == reloadGeneration && _items.value.isEmpty()) {
                         _items.value = chunk.filter { !it.trashed }
                     }
                 }
             } else null)
+        if (generation != reloadGeneration) return false
         _loadError.value = library.loadFailed
-        if (library.loadFailed && (_items.value.isNotEmpty() || _trashed.value.isNotEmpty())) {
-            // Query gagal bukan berarti library kosong: pertahankan yang tampil.
-            return
+        if (library.loadFailed) {
+            // Query gagal (termasuk parsial) bukan berarti library kosong:
+            // pertahankan yang tampil, jangan tandai lengkap.
+            return false
         }
         val previousItems = _items.value
         val previousTrashed = _trashed.value
@@ -491,7 +516,8 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         previousLibrary = MediaRepository.Library(items, trashed).apply {
             checkpoint = library.checkpoint
         }
-        if (items === previousItems && trashed === previousTrashed) return
+        if (generation != reloadGeneration) return false
+        if (items === previousItems && trashed === previousTrashed) return true
         // Startup and ordinary browsing have no selection. Avoid allocating
         // a second N-key hash table on every changed reload. If there is a
         // live selection, build the complete allowed-key table off Main,
@@ -504,6 +530,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
         if (aliveKeys != null) _selected.update { current ->
             if (current.all { it in aliveKeys }) current else current.intersect(aliveKeys)
         }
+        return true
     }
 
     fun setFilter(filter: MediaFilter) {
@@ -573,7 +600,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     private fun changeFavorites(keys: Set<String>, favorite: Boolean?, offerUndo: Boolean) {
         if (keys.isEmpty()) return
         val session = favoriteSessionEpoch
-        viewModelScope.launch {
+        launchSafe {
             favoriteMutex.withLock {
                 if (session != favoriteSessionEpoch) return@withLock
                 _favoriteUndo.value = null
@@ -606,7 +633,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     internal fun undoFavorites(id: Long) {
-        viewModelScope.launch {
+        launchSafe {
             favoriteMutex.withLock {
                 val pending = _favoriteUndo.value?.takeIf { it.id == id } ?: return@withLock
                 _favoriteUndo.value = null
@@ -620,7 +647,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun togglePinAlbum(bucketId: Long) {
-        viewModelScope.launch {
+        launchSafe {
             prefsStore.updatePinned { current ->
                 if (bucketId in current) current - bucketId else current + bucketId
             }
@@ -628,7 +655,7 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleHideAlbum(bucketId: Long) {
-        viewModelScope.launch {
+        launchSafe {
             prefsStore.updateHidden { current ->
                 if (bucketId in current) current - bucketId else current + bucketId
             }
@@ -636,11 +663,11 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setTimelineGrouping(group: TimelineGrouping) {
-        viewModelScope.launch { prefsStore.setTimelineGrouping(group) }
+        launchSafe { prefsStore.setTimelineGrouping(group) }
     }
 
     fun setColumns(columns: Int) {
-        viewModelScope.launch { prefsStore.setColumns(columns) }
+        launchSafe { prefsStore.setColumns(columns) }
     }
 
     /** Pinch di daftar album: kolom album tersimpan di setting yang sama
@@ -650,22 +677,22 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setSortMode(mode: SortMode) {
-        viewModelScope.launch { prefsStore.setSortMode(mode) }
+        launchSafe { prefsStore.setSortMode(mode) }
     }
 
     fun updatePrefs(block: suspend (PrefsStore) -> Unit) {
-        viewModelScope.launch { block(prefsStore) }
+        launchSafe { block(prefsStore) }
     }
 
     fun updateSettings(block: (RayaSettings) -> RayaSettings) {
-        viewModelScope.launch { prefsStore.updateSettings(block) }
+        launchSafe { prefsStore.updateSettings(block) }
     }
 
     fun addSearchHistory(query: String) {
-        viewModelScope.launch { prefsStore.addSearchHistory(query) }
+        launchSafe { prefsStore.addSearchHistory(query) }
     }
 
     fun clearSearchHistory() {
-        viewModelScope.launch { prefsStore.clearSearchHistory() }
+        launchSafe { prefsStore.clearSearchHistory() }
     }
 }

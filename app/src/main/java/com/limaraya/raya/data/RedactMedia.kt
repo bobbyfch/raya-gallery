@@ -146,6 +146,14 @@ internal object RedactMedia {
         }
 
     suspend fun reopen(snapshot: RedactSnapshot): RedactSource = withContext(worker) {
+        // Bounds dulu: snapshot terganti/rusak berdimensi raksasa harus
+        // ditolak sebelum alokasi piksel, bukan sesudahnya.
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(snapshot.file.path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 ||
+            bounds.outWidth.toLong() * bounds.outHeight > REDACT_MAX_PIXELS) {
+            throw RedactUnsupported()
+        }
         val bitmap = BitmapFactory.decodeFile(snapshot.file.path, BitmapFactory.Options().apply {
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }) ?: throw RedactUnsupported()

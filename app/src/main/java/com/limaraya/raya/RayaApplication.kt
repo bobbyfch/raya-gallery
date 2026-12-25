@@ -32,15 +32,17 @@ class RayaApplication : Application(), SingletonImageLoader.Factory {
         // Remove abandoned plaintext from a prior process before any new
         // Vault viewer can start. No user media or encrypted originals touched.
         VaultStore.clearAbandonedTemp(this)
-        ImportedLuts.install(filesDir.resolve("film-cubes"))
+        runCatching { ImportedLuts.install(filesDir.resolve("film-cubes")) }
         FilmStockLuts.install { path -> assets.open(path).use { it.readBytes() } }
-        CoroutineScope(Dispatchers.IO).launch {
+        CoroutineScope(Dispatchers.IO + kotlinx.coroutines.SupervisorJob()).launch {
             // Retired app-private model/preferences are never read by the new
             // gallery. Remove them off the startup thread; Vault cleanup above
             // must remain synchronous before any private media can open.
-            val legacyDetector = filesDir.resolve("sensitive-v3-320n.onnx")
-            if (legacyDetector.isFile) legacyDetector.delete()
-            deleteSharedPreferences("sensitive_previews")
+            runCatching {
+                val legacyDetector = filesDir.resolve("sensitive-v3-320n.onnx")
+                if (legacyDetector.isFile) legacyDetector.delete()
+                deleteSharedPreferences("sensitive_previews")
+            }
             runCatching { pruneTemporaryGalleryCache(cacheDir) }
             RayaQuickLinks.publish(this@RayaApplication)
         }
@@ -71,9 +73,10 @@ class RayaApplication : Application(), SingletonImageLoader.Factory {
                 // sudah di disk), jadi batas ini nyaris tidak berpengaruh
                 // pada gallery lokal — yang menentukan rasa cepat adalah
                 // cache memori + ukuran decode thumbnail.
-                val limitMb = getSharedPreferences("raya_cache", MODE_PRIVATE)
-                    .getInt("thumb_cache_limit_mb", 256)
-                    .coerceIn(32, 2048)
+                val limitMb = runCatching {
+                    getSharedPreferences("raya_cache", MODE_PRIVATE)
+                        .getInt("thumb_cache_limit_mb", 256)
+                }.getOrDefault(256).coerceIn(32, 2048)
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("thumbs").toOkioPath())
                     .maxSizeBytes(limitMb.toLong() * 1024 * 1024)

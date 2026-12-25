@@ -195,12 +195,19 @@ internal fun decodeRoute(value: String): Route? = when {
  * item lists, unlocked vault) and are dropped instead of restored empty;
  * the vault relocks, which is the safe behavior.
  */
+/** Ketuk ganda cepat tidak boleh menumpuk key route yang sama
+ *  (risiko crash duplicate-key Navigation3). */
+internal fun MutableList<Route>.pushRoute(route: Route) {
+    if (lastOrNull() != route) add(route)
+}
+
 internal fun restorableBackStack(saved: List<String>): List<Route> {
     val routes = saved.mapNotNull(::decodeRoute).filter {
         it != Route.Editor && it != Route.Slideshow &&
             it != Route.Collage && it != Route.Vault
     }
-    val withHome = if (routes.firstOrNull() == Route.Home) routes else listOf(Route.Home) + routes
+    val deduped = routes.filterIndexed { i, r -> i == 0 || routes[i - 1] != r }
+    val withHome = if (deduped.firstOrNull() == Route.Home) deduped else listOf(Route.Home) + deduped
     // Viewer only makes sense on top; anything above it was transient.
     val viewerIndex = withHome.indexOfLast { it == Route.Viewer }
     return if (viewerIndex >= 0) withHome.take(viewerIndex + 1) else withHome

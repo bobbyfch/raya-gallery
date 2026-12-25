@@ -32,7 +32,8 @@ internal object ImportedLuts {
         val filter = byId(id) ?: return null
         loaded[filter.id]?.let { return it }
         val file = folder?.resolve(filter.id.removePrefix("import-") + ".cube") ?: return null
-        return file.inputStream().buffered().use { CubeLut.read(it) }.also { loaded[filter.id] = it }
+        return runCatching { file.inputStream().buffered().use { CubeLut.read(it) } }
+            .getOrNull()?.also { loaded[filter.id] = it }
     }
 
     @Synchronized fun add(input: InputStream): FilmFilter {
