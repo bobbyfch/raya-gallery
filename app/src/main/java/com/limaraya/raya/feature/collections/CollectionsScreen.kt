@@ -675,10 +675,10 @@ fun CollectionsScreen(
                                         ProfileActionCard(
                                             icon = R.drawable.ic_raya_shield_check_light,
                                             title = t("Local backup", "Cadangan lokal"),
-                                            subtitle = t("Collections backup file, no cloud",
-                                                "Berkas cadangan koleksi, tanpa cloud"),
+                                            subtitle = t("Encrypted backup file, no cloud",
+                                                "Berkas cadangan terenkripsi, tanpa cloud"),
                                             modifier = Modifier.weight(1f),
-                                        ) { if (libraryReady && !reviewingScope) openedUtility = "backup" }
+                                        ) { if (libraryReady && !reviewingScope) openedUtility = "encbackup" }
                                         ProfileActionCard(
                                             icon = R.drawable.ic_raya_gear_six_light,
                                             title = t("Settings", "Pengaturan"),
@@ -1240,6 +1240,11 @@ fun CollectionsScreen(
     }
 
     when (openedUtility?.takeUnless { it == "backup" && reviewingScope }) {
+        "encbackup" -> EncryptedBackupDialog(
+            collections = collections, smartAlbums = smartAlbums, library = library,
+            onDismiss = { openedUtility = null },
+            onOpenCollectionBackup = { openedUtility = "backup" },
+        )
         "backup" -> CollectionBackupDialog(
             collections = collections, visibleLibrary = library, isLibraryCurrent = ::liveLibraryMatches,
             onDismiss = { openedUtility = null },
