@@ -143,6 +143,11 @@ android {
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            // Bukti lisensi runtime sudah dibundel terstruktur di
+            // assets/licenses; salinan mentah AAR tidak perlu dobel.
+            excludes += "third_party_licenses.txt"
+            excludes += "third_party_licenses.json"
+            excludes += "THIRD_PARTY_NOTICE.txt"
         }
     }
 }
