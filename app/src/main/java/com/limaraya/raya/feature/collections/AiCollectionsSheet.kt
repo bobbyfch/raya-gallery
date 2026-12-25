@@ -155,15 +155,16 @@ fun AiCollectionsSheet(
                         }
                     }
                     if (active) {
+                        val p = progress
                         CollectionProgressPanel(
                             title = t("Grouping AI sources…", "Mengelompokkan Sumber AI…"),
                             detail = t(
-                                "${progress?.processed ?: scanned} of ${progress?.total ?: total} files · " +
+                                "${p?.processed ?: scanned} of ${p?.total ?: total} files · " +
                                     "progress also shows in the notification bar",
-                                "${progress?.processed ?: scanned} dari ${progress?.total ?: total} file · " +
+                                "${p?.processed ?: scanned} dari ${p?.total ?: total} file · " +
                                     "progres juga muncul di bilah notifikasi"),
-                            fraction = if (progress == null || progress.total == 0) null
-                                else progress.processed.toFloat() / progress.total,
+                            fraction = if (p == null || p.total == 0) null
+                                else p.processed.toFloat() / p.total,
                             cancelText = t("Pause", "Jeda"),
                         ) { AutoCollections.cancel(context) }
                     }
