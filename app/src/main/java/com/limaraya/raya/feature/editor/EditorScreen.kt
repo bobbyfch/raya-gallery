@@ -1313,6 +1313,7 @@ private fun EditorPreview(
     val currentCrop by rememberUpdatedState(state.crop)
     val currentRotation by rememberUpdatedState(state.rotationQuarters)
     val currentFlip by rememberUpdatedState(state.flipped)
+    val currentAspect by rememberUpdatedState(state.aspect)
     val currentOnCropChange by rememberUpdatedState(onCropChange)
     val currentOnCropCommit by rememberUpdatedState(onCropCommit)
     val currentOnCropCancel by rememberUpdatedState(onCropCancel)
@@ -1330,7 +1331,7 @@ private fun EditorPreview(
         Modifier
             .aspectRatio(displayAspect.coerceIn(0.01f, 100f))
             .semantics {
-                contentDescription = t("Photo preview", "Pratinjau foto")
+                contentDescription = if (cropMode) t("Crop preview. Drag corners or edges to resize, drag inside to move, pinch to zoom.", "Pratinjau crop. Tarik sudut atau sisi untuk mengubah ukuran, geser bagian dalam untuk memindah, cubit untuk zoom.") else t("Photo preview", "Pratinjau foto")
             }
             .clipToBounds()
             .background(Color.Black)
@@ -1343,8 +1344,18 @@ private fun EditorPreview(
                     })
                 } else if (cropMode) {
                     awaitEachGesture {
-                        awaitFirstDown()
+                        val down = awaitFirstDown()
                         var crop = currentCrop
+                        // Handle sudut/sisi: zona sentuh minimal 44dp di tepi kotak.
+                        var handle = if (size.width > 0 && size.height > 0) {
+                            editorCropHandleAt(
+                                down.position.x / size.width,
+                                down.position.y / size.height,
+                                (44.dp.toPx() / size.width).coerceAtMost(0.25f),
+                                (44.dp.toPx() / size.height).coerceAtMost(0.25f),
+                            )
+                        } else null
+                        var lastPosition = down.position
                         val initialCrop = crop
                         var changed = false
                         var completed = false
@@ -1354,6 +1365,34 @@ private fun EditorPreview(
                                 if (event.changes.any { it.isConsumed }) {
                                     break
                                 }
+                                val pressed = event.changes.filter { it.pressed }
+                                if (pressed.size > 1) handle = null
+                                val activeHandle = handle
+                                if (activeHandle != null && pressed.size == 1 &&
+                                    size.width > 0 && size.height > 0
+                                ) {
+                                    val position = pressed.first().position
+                                    val delta = position - lastPosition
+                                    lastPosition = position
+                                    if (delta != Offset.Zero) {
+                                        crop = dragEditorCrop(
+                                            crop, activeHandle,
+                                            delta.x / size.width, delta.y / size.height,
+                                            currentRotation, currentFlip,
+                                            lockAspect = currentAspect != EditorCropAspect.Free,
+                                        )
+                                        changed = changed || crop != initialCrop
+                                        currentOnCropChange(crop)
+                                    }
+                                    event.changes.forEach { it.consume() }
+                                    if (event.changes.none { it.pressed }) {
+                                        if (changed) currentOnCropCommit(crop)
+                                        completed = true
+                                        break
+                                    }
+                                    continue
+                                }
+                                if (pressed.size == 1) lastPosition = pressed.first().position
                                 val pan = event.calculatePan()
                                 val zoom = event.calculateZoom().takeIf { it > 0f } ?: 1f
                                 if ((pan != Offset.Zero || zoom != 1f) && size.width > 0 && size.height > 0) {
@@ -1449,6 +1488,32 @@ private fun EditorPreview(
                     Color.White.copy(alpha = 0.8f),
                     style = Stroke(width = 2f),
                 )
+                // Handle sudut (L) dan sisi (pil) yang bisa ditarik.
+                val handleLen = 28.dp.toPx().coerceAtMost(minOf(size.width, size.height) / 3f)
+                val handleStroke = 4.dp.toPx()
+                val handleColor = Color.White
+                fun corner(x: Float, y: Float, sx: Float, sy: Float) {
+                    drawLine(handleColor, Offset(x, y), Offset(x + sx * handleLen, y), handleStroke)
+                    drawLine(handleColor, Offset(x, y), Offset(x, y + sy * handleLen), handleStroke)
+                }
+                corner(0f, 0f, 1f, 1f)
+                corner(size.width, 0f, -1f, 1f)
+                corner(0f, size.height, 1f, -1f)
+                corner(size.width, size.height, -1f, -1f)
+                val pillW = 36.dp.toPx()
+                val pillH = 6.dp.toPx()
+                drawRoundRect(handleColor, Offset(size.width / 2f - pillW / 2f, 0f),
+                    androidx.compose.ui.geometry.Size(pillW, pillH),
+                    androidx.compose.ui.geometry.CornerRadius(pillH / 2f, pillH / 2f))
+                drawRoundRect(handleColor, Offset(size.width / 2f - pillW / 2f, size.height - pillH),
+                    androidx.compose.ui.geometry.Size(pillW, pillH),
+                    androidx.compose.ui.geometry.CornerRadius(pillH / 2f, pillH / 2f))
+                drawRoundRect(handleColor, Offset(0f, size.height / 2f - pillW / 2f),
+                    androidx.compose.ui.geometry.Size(pillH, pillW),
+                    androidx.compose.ui.geometry.CornerRadius(pillH / 2f, pillH / 2f))
+                drawRoundRect(handleColor, Offset(size.width - pillH, size.height / 2f - pillW / 2f),
+                    androidx.compose.ui.geometry.Size(pillH, pillW),
+                    androidx.compose.ui.geometry.CornerRadius(pillH / 2f, pillH / 2f))
             }
         }
         var showPreviewWait by remember { mutableStateOf(false) }

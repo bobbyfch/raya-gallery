@@ -76,3 +76,148 @@ internal fun editorPixelCrop(
         .roundToInt().coerceIn(0, sourceHeight - height)
     return EditorPixelCrop(exactLeft, exactTop, exactLeft + width, exactTop + height)
 }
+
+internal enum class EditorCropHandle {
+    TopLeft, Top, TopRight, Right, BottomRight, Bottom, BottomLeft, Left,
+}
+
+/**
+ * Handle di tepi pratinjau crop. Pratinjau menampilkan wilayah crop memenuhi
+ * kotak, jadi tepi kotak adalah tepi crop. Zona sentuh diberikan pemanggil
+ * sebagai fraksi kotak (target minimal 44dp).
+ */
+internal fun editorCropHandleAt(
+    xFraction: Float,
+    yFraction: Float,
+    edgeXFraction: Float,
+    edgeYFraction: Float,
+): EditorCropHandle? {
+    if (!xFraction.isFinite() || !yFraction.isFinite()) return null
+    val left = xFraction <= edgeXFraction
+    val right = xFraction >= 1f - edgeXFraction
+    val top = yFraction <= edgeYFraction
+    val bottom = yFraction >= 1f - edgeYFraction
+    return when {
+        top && left -> EditorCropHandle.TopLeft
+        top && right -> EditorCropHandle.TopRight
+        bottom && left -> EditorCropHandle.BottomLeft
+        bottom && right -> EditorCropHandle.BottomRight
+        top -> EditorCropHandle.Top
+        bottom -> EditorCropHandle.Bottom
+        left -> EditorCropHandle.Left
+        right -> EditorCropHandle.Right
+        else -> null
+    }
+}
+
+private fun sourceToDisplayPoint(x: Float, y: Float, rotationQuarters: Int, flipped: Boolean): Pair<Float, Float> {
+    val fx = if (flipped) 1f - x else x
+    return when (rotationQuarters and 3) {
+        1 -> (1f - y) to fx
+        2 -> (1f - fx) to (1f - y)
+        3 -> y to (1f - fx)
+        else -> fx to y
+    }
+}
+
+private fun displayToSourcePoint(x: Float, y: Float, rotationQuarters: Int, flipped: Boolean): Pair<Float, Float> {
+    val (ux, uy) = when (rotationQuarters and 3) {
+        1 -> y to (1f - x)
+        2 -> (1f - x) to (1f - y)
+        3 -> (1f - y) to x
+        else -> x to y
+    }
+    return (if (flipped) 1f - ux else ux) to uy
+}
+
+private fun transformCrop(
+    crop: NormalizedCrop,
+    transform: (Float, Float) -> Pair<Float, Float>,
+): NormalizedCrop {
+    val corners = listOf(
+        transform(crop.left, crop.top),
+        transform(crop.right, crop.top),
+        transform(crop.left, crop.bottom),
+        transform(crop.right, crop.bottom),
+    )
+    return NormalizedCrop(
+        corners.minOf { it.first }, corners.minOf { it.second },
+        corners.maxOf { it.first }, corners.maxOf { it.second },
+    )
+}
+
+/**
+ * Tarik handle crop. [dxBox]/[dyBox] adalah delta gerak sebagai fraksi kotak
+ * pratinjau (kotak = wilayah crop saat ini). Rasio terkunci mempertahankan
+ * rasio tampil saat tarikan dimulai; bebas mengubah tiap sisi sendiri.
+ * Hasil selalu di dalam foto dengan ukuran minimum [minSize].
+ */
+internal fun dragEditorCrop(
+    crop: NormalizedCrop,
+    handle: EditorCropHandle,
+    dxBox: Float,
+    dyBox: Float,
+    rotationQuarters: Int,
+    flipped: Boolean,
+    lockAspect: Boolean,
+    minSize: Float = 0.04f,
+): NormalizedCrop {
+    if (!dxBox.isFinite() || !dyBox.isFinite()) return crop
+    val display = transformCrop(crop) { x, y -> sourceToDisplayPoint(x, y, rotationQuarters, flipped) }
+    if (display.width <= 0f || display.height <= 0f) return crop
+    val dx = dxBox * display.width
+    val dy = dyBox * display.height
+    val min = minSize.coerceIn(0.01f, 1f)
+    var left = display.left
+    var top = display.top
+    var right = display.right
+    var bottom = display.bottom
+    val movesLeft = handle == EditorCropHandle.TopLeft || handle == EditorCropHandle.Left ||
+        handle == EditorCropHandle.BottomLeft
+    val movesRight = handle == EditorCropHandle.TopRight || handle == EditorCropHandle.Right ||
+        handle == EditorCropHandle.BottomRight
+    val movesTop = handle == EditorCropHandle.TopLeft || handle == EditorCropHandle.Top ||
+        handle == EditorCropHandle.TopRight
+    val movesBottom = handle == EditorCropHandle.BottomLeft || handle == EditorCropHandle.Bottom ||
+        handle == EditorCropHandle.BottomRight
+    if (movesLeft) left = (left + dx).coerceIn(0f, right - min)
+    if (movesRight) right = (right + dx).coerceIn(left + min, 1f)
+    if (movesTop) top = (top + dy).coerceIn(0f, bottom - min)
+    if (movesBottom) bottom = (bottom + dy).coerceIn(top + min, 1f)
+    if (lockAspect) {
+        val ratio = display.width / display.height
+        val corner = (movesLeft || movesRight) && (movesTop || movesBottom)
+        if (corner) {
+            // Skala dari sudut berlawanan yang diam, ikuti sumbu dominan.
+            val anchorX = if (movesLeft) display.right else display.left
+            val anchorY = if (movesTop) display.bottom else display.top
+            var w = right - left
+            var h = bottom - top
+            if (w / ratio > h) h = w / ratio else w = h * ratio
+            val maxW = if (movesLeft) anchorX else 1f - anchorX
+            val maxH = if (movesTop) anchorY else 1f - anchorY
+            val fit = min(1f, min(maxW / w, maxH / h))
+            w = (w * fit).coerceAtLeast(min)
+            h = (w / ratio).coerceAtLeast(min)
+            left = if (movesLeft) anchorX - w else anchorX
+            right = left + w
+            top = if (movesTop) anchorY - h else anchorY
+            bottom = top + h
+        } else if (movesLeft || movesRight) {
+            val h = ((right - left) / ratio).coerceIn(min, 1f)
+            val cy = (display.top + display.bottom) / 2f
+            top = (cy - h / 2f).coerceIn(0f, 1f - h)
+            bottom = top + h
+        } else if (movesTop || movesBottom) {
+            val w = ((bottom - top) * ratio).coerceIn(min, 1f)
+            val cx = (display.left + display.right) / 2f
+            left = (cx - w / 2f).coerceIn(0f, 1f - w)
+            right = left + w
+        }
+    }
+    val dragged = NormalizedCrop(
+        left.coerceIn(0f, 1f - min), top.coerceIn(0f, 1f - min),
+        right.coerceIn(min, 1f), bottom.coerceIn(min, 1f),
+    )
+    return transformCrop(dragged) { x, y -> displayToSourcePoint(x, y, rotationQuarters, flipped) }
+}

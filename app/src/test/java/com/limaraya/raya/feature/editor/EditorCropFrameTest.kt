@@ -48,3 +48,67 @@ class EditorCropFrameTest {
         assertEquals(result.width, result.height, 0.00001f)
     }
 }
+
+class EditorCropHandleTest {
+    private val full = NormalizedCrop(0f, 0f, 1f, 1f)
+
+    @Test fun handleHitZonesCoverCornersAndEdges() {
+        assertEquals(EditorCropHandle.TopLeft, editorCropHandleAt(0.01f, 0.01f, 0.1f, 0.1f))
+        assertEquals(EditorCropHandle.BottomRight, editorCropHandleAt(0.99f, 0.99f, 0.1f, 0.1f))
+        assertEquals(EditorCropHandle.Left, editorCropHandleAt(0.01f, 0.5f, 0.1f, 0.1f))
+        assertEquals(EditorCropHandle.Bottom, editorCropHandleAt(0.5f, 0.99f, 0.1f, 0.1f))
+        assertEquals(null, editorCropHandleAt(0.5f, 0.5f, 0.1f, 0.1f))
+    }
+
+    @Test fun freeCornerDragFromFullFrameActuallyShrinks() {
+        val result = dragEditorCrop(full, EditorCropHandle.BottomRight, -0.25f, -0.5f, 0, false, false)
+        assertEquals(0f, result.left, 0.0001f)
+        assertEquals(0f, result.top, 0.0001f)
+        assertEquals(0.75f, result.right, 0.0001f)
+        assertEquals(0.5f, result.bottom, 0.0001f)
+    }
+
+    @Test fun freeEdgeDragMovesOnlyThatEdge() {
+        val crop = NormalizedCrop(0.2f, 0.2f, 0.8f, 0.8f)
+        val result = dragEditorCrop(crop, EditorCropHandle.Left, 0.5f, 0f, 0, false, false)
+        assertEquals(0.5f, result.left, 0.0001f)
+        assertEquals(0.8f, result.right, 0.0001f)
+        assertEquals(0.2f, result.top, 0.0001f)
+        assertEquals(0.8f, result.bottom, 0.0001f)
+    }
+
+    @Test fun dragClampsInsidePhotoAndKeepsMinimum() {
+        val result = dragEditorCrop(full, EditorCropHandle.TopLeft, 5f, 5f, 0, false, false)
+        assertTrue(result.width >= 0.04f - 0.0001f && result.height >= 0.04f - 0.0001f)
+        assertTrue(result.left >= 0f && result.top >= 0f && result.right <= 1f && result.bottom <= 1f)
+        val expanded = dragEditorCrop(
+            NormalizedCrop(0.4f, 0.4f, 0.6f, 0.6f),
+            EditorCropHandle.BottomRight, 5f, 5f, 0, false, false,
+        )
+        assertEquals(1f, expanded.right, 0.0001f)
+        assertEquals(1f, expanded.bottom, 0.0001f)
+    }
+
+    @Test fun lockedCornerDragKeepsRatioAndAnchor() {
+        val crop = NormalizedCrop(0.25f, 0.25f, 0.75f, 0.5f) // ratio 2
+        val result = dragEditorCrop(crop, EditorCropHandle.BottomRight, -0.5f, 0f, 0, false, true)
+        assertEquals(0.25f, result.left, 0.0001f)
+        assertEquals(0.25f, result.top, 0.0001f)
+        assertEquals(2f, result.width / result.height, 0.001f)
+    }
+
+    @Test fun rotationAndFlipRoundTripDrag() {
+        for (rotation in 0..3) {
+            for (flipped in listOf(false, true)) {
+                val crop = NormalizedCrop(0.2f, 0.3f, 0.8f, 0.9f)
+                val result = dragEditorCrop(crop, EditorCropHandle.BottomRight, -0.2f, -0.2f, rotation, flipped, false)
+                assertTrue("rot=$rotation flip=$flipped $result",
+                    result.left >= 0f && result.top >= 0f && result.right <= 1f && result.bottom <= 1f &&
+                        result.width > 0f && result.height > 0f)
+                // Menarik sudut tampil ke dalam selalu mengecilkan luas.
+                assertTrue("rot=$rotation flip=$flipped $result",
+                    result.width * result.height < crop.width * crop.height)
+            }
+        }
+    }
+}
