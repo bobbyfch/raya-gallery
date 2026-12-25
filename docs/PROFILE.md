@@ -43,7 +43,7 @@ lokal Raya.
    Album pintar; menu + tetap khusus membuat.
 4. **Perangkat & cadangan** — cadangan lokal, pasangkan HP.
 
-Preview mock dari token persis: `docs/assets/profile-redesign-preview.png`
+Preview mock dari token persis: `docs/assets/profile-simple-preview.png`
 (dark+light ±390px; metode render mock, bukan screenshot perangkat).
 
 ## Techstack + ATM (riset 25 Des 2026, sumber primer)
