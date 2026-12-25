@@ -31,7 +31,7 @@ def verify(actual, bundle=BUNDLE):
         missing=set(a)-set(b)
         stale=set(b)-set(a)
         changed={key for key in a.keys() & b.keys() if a[key]!=b[key]}
-        raise ValueError(f'Runtime notice drift: {len(missing)} new, {len(stale)} stale, {len(changed)} changed. Refresh reviewed evidence.')
+        raise ValueError(f'Runtime notice drift: {len(missing)} new {sorted(k[0] for k in missing)}, {len(stale)} stale {sorted(k[0] for k in stale)}, {len(changed)} changed {sorted(k[0] for k in changed)}. Refresh reviewed evidence.')
     hashes={sha for value in b.values() for _,sha,_ in value[2]}
     for sha in hashes:
         p=bundle/'texts'/f'{sha}.txt'
