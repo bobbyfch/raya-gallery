@@ -131,6 +131,16 @@ android {
         checkReleaseBuilds = true
     }
     packaging {
+        jniLibs {
+            // Runtime wajah hanya untuk ARM; x86 emulator tidak dibundel
+            // agar APK universal tetap di bawah 12 MB.
+            excludes += "lib/x86/liblitert*.so"
+            excludes += "lib/x86_64/liblitert*.so"
+            excludes += "lib/x86/libtensorflowlite*.so"
+            excludes += "lib/x86_64/libtensorflowlite*.so"
+            excludes += "lib/armeabi-v7a/liblitert*.so"
+            excludes += "lib/armeabi-v7a/libtensorflowlite*.so"
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
@@ -195,6 +205,12 @@ dependencies {
         exclude(group = "com.google.android.play", module = "ai-delivery")
         exclude(group = "com.google.android.play", module = "asset-delivery")
         exclude(group = "com.google.android.play", module = "core-common")
+        // API lama TFLite + Guava tidak dipakai jalur CompiledModel.
+        exclude(group = "com.google.android.gms", module = "play-services-litert-compatibility")
+        exclude(group = "com.google.guava")
+        exclude(group = "com.google.errorprone")
+        exclude(group = "com.google.j2objc")
+        exclude(group = "org.jspecify")
     }
     implementation(libs.kotlinx.coroutines.play.services)
     // Unit test JVM murni (logika pengaturan + parser pencarian).
