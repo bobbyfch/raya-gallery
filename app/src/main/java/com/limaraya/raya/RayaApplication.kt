@@ -26,7 +26,13 @@ import kotlinx.coroutines.launch
  * Coil 3 lokal saja: decoder frame video + cache di perangkat.
  * Coil tanpa artifact network; jaringan hanya untuk updater.
  */
-class RayaApplication : Application(), SingletonImageLoader.Factory {
+class RayaApplication : Application(), SingletonImageLoader.Factory,
+    androidx.work.Configuration.Provider {
+    // WorkManager hanya transitif runtime wajah; auto-init dimatikan di
+    // manifest agar jalur buka galeri bebas inisialisasi wajah. Bila ada
+    // yang benar-benar membutuhkannya, ia bangun on-demand dari sini.
+    override val workManagerConfiguration: androidx.work.Configuration
+        get() = androidx.work.Configuration.Builder().build()
     override fun onCreate() {
         super.onCreate()
         // Paling awal: crash sesudah ini tercatat lokal untuk dibaca

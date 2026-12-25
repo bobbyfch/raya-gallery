@@ -69,6 +69,26 @@
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"
             android:value="face" />
+        <!-- Jalur buka galeri bebas inisialisasi wajah: ML Kit dan
+             WorkManager (transitif runtime wajah) tidak auto-init lewat
+             ContentProvider. Keduanya lazy di belakang opt-in Orang;
+             WorkManager on-demand lewat Configuration.Provider di
+             RayaApplication, ML Kit lewat MlKit.initialize saat pindai.
+             Auto-init WorkManager pernah crash startup (41a98a3). -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="${applicationId}.mlkitinitprovider"
+            tools:node="remove" />
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
         <!-- Photo picker backport: perangkat tanpa Google System Updates
              tetap dapat pemilih foto, bukan jatuh ke pemilih dokumen. -->
         <service

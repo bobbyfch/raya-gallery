@@ -2,6 +2,7 @@
 
 ## v0.5.0-rc.2 — Kandidat rilis kedua
 
+- 🛠️ Perbaikan crash saat membuka aplikasi sesudah pembaruan Koleksi Orang; galeri kini membuka tanpa inisialisasi wajah sama sekali.
 - 👥 Pemindaian Orang diperbaiki: modul wajah Play services kini dinyatakan dan dependensi runtime-nya tidak lagi dipangkas; kegagalan tampil sebagai pesan yang jelas, bukan galat mentah. Entri Orang dan Sumber AI kini berlabel teks berdampingan di Koleksi.
 - 👥 Koleksi Orang baru: foto dikelompokkan menurut wajah sepenuhnya di perangkat, sesudah kamu setuju; model wajahnya sudah ada di dalam Raya, tanpa unduhan. Nama bisa diubah, orang bisa digabung/disembunyikan, data wajah bisa dihapus total.
 

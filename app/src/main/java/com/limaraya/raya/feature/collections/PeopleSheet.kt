@@ -47,6 +47,7 @@ import com.google.ai.edge.litert.Environment
 import com.google.android.gms.common.moduleinstall.ModuleInstall
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
 import com.google.android.gms.litert.LiteRt
+import com.google.mlkit.common.MlKit
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
@@ -178,6 +179,10 @@ fun PeopleSheet(
         error = null
         job = scope.launch(start = CoroutineStart.LAZY) {
             try {
+                // ML Kit lazy: auto-init provider dimatikan di manifest
+                // agar buka galeri bebas inisialisasi wajah. Inisialisasi
+                // di sini, di belakang opt-in; sudah-terinisialisasi aman.
+                runCatching { MlKit.initialize(context.applicationContext) }
                 val detector = FaceDetection.getClient(
                     FaceDetectorOptions.Builder()
                         .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)

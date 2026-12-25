@@ -36,6 +36,24 @@ checks = {
     "ai grouping entry labeled": 'openedUtility = "ai"' in collections
         and 't("AI sources", "Sumber AI")' in collections
         and 'openedUtility = "people"' in collections,
+    # Crash startup 41a98a3: R8 membuang konstruktor WorkDatabase_Impl/
+    # InputMerger (refleksi) dan WorkManager auto-init meledak sebelum
+    # Activity. Jalur buka galeri wajib bebas inisialisasi wajah.
+    "startup free of face init": (
+        'android:name="com.google.mlkit.common.internal.MlKitInitProvider"' in manifest
+        and 'android:name="androidx.work.WorkManagerInitializer"' in manifest
+        and manifest.count('tools:node="remove"') >= 2
+        and "MlKit.initialize" in sheet
+        and "Configuration.Provider" in (
+            ROOT / "app/src/main/java/com/limaraya/raya/RayaApplication.kt"
+        ).read_text()
+    ),
+    "r8 keeps reflected constructors": all(
+        token in (ROOT / "app/proguard-rules.pro").read_text() for token in (
+            "-keep class * extends androidx.room.RoomDatabase { <init>(); }",
+            "-keep class * extends androidx.work.InputMerger { <init>(); }",
+        )
+    ),
 }
 failed = [k for k, v in checks.items() if not v]
 if failed:
