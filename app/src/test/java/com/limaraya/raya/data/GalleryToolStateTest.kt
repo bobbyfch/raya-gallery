@@ -58,7 +58,8 @@ class GalleryToolStateTest {
         val restored = DataInputStream(ByteArrayInputStream(buffer.toByteArray())).use(AiCollectionsCache::read)
         assertEquals(rows, restored)
         assertFalse(restored.containsKey("c".repeat(64)))
-        assertTrue(buffer.size() < 200)
+        // Tiga baris revisi 64 char + header; tetap ringkas per baris.
+        assertTrue(buffer.size() < 280)
     }
 
     @Test fun aiCacheRejectsUnknownGroupsFromPreviousResolverVersion() {
