@@ -72,3 +72,17 @@ class PeopleCoverAndCentroidTest {
         org.junit.Assert.assertTrue(groups[0].coverFace != null)
     }
 }
+
+class PeopleScannedTokenTest {
+    @org.junit.Test fun editedPhotoGetsNewToken() {
+        val before = peopleScannedToken("content://media/1", 10, 1000, 100)
+        // Revisi sama = token sama (tidak dipindai ulang), foto diedit
+        // (generation/ukuran berubah) = token baru (dipindai ulang).
+        org.junit.Assert.assertEquals(
+            before, peopleScannedToken("content://media/1", 10, 1000, 100))
+        org.junit.Assert.assertNotEquals(
+            before, peopleScannedToken("content://media/1", 11, 1200, 200))
+        org.junit.Assert.assertNotEquals(
+            before, peopleScannedToken("content://media/2", 10, 1000, 100))
+    }
+}

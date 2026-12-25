@@ -2,6 +2,9 @@
 
 ## v0.5.0-rc.2 — Kandidat rilis kedua
 
+- 👥 Orang + Sumber AI kini dikelompokkan otomatis di belakang layar: aktifkan Orang sekali, sesudah itu foto baru terkelompok sendiri, sheet boleh ditutup dan progresnya muncul di bilah notifikasi dengan tombol jeda.
+- 🛠️ Pemindaian wajah yang berhenti dengan galat null diperbaiki di akarnya: registrar ML Kit yang ditemukan lewat nama kelas di manifest kini dipertahankan dari pemangkasan build rilis.
+- 🐱 Pemilih avatar rapi lagi: Bobby masuk grup Limaraya, hewan lucu dan makhluk fantasi (kitsune, unicorn, axolotl) bergaya 3D lembut satu keluarga, grid tiga kolom sama lebar tanpa label kepotong.
 - 👥 Pemindaian Orang menunggu modul Play services benar-benar terpasang sebelum mulai; satu foto rusak tidak lagi menghentikan seluruh pemindaian, dan kegagalan kini bisa disalin diagnostiknya untuk diperiksa.
 - 🐱 Avatar bawaan bertambah: Bobby, kucing, hewan, dan makhluk lucu, berkelompok rapi di pemilih avatar.
 - 🧭 Tab Kamu fokus koleksi saja: cadangan lokal + pasangkan HP pindah ke Pengaturan → Perangkat & cadangan; kepala profil tinggal avatar + nama.

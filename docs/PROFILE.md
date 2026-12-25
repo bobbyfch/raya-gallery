@@ -26,16 +26,16 @@ lokal Raya.
 - **Pintasan** (dulu Akses cepat) ubin ringkas 48dp; kartu aksi satu
   baris ikon+teks; ikon Pasangkan HP beda dari Sumber AI (perangkat,
   bukan sparkle); statistik profil satu baris.
-- Avatar bawaan ilustrasi semi-Ghibli, pemilih berkelompok rapi:
-  **Limaraya** (Sarah, Kirana, Aluna, Naya, Keira dari anchor wajah),
-  **Bobby & hewan** (Bobby representasi umum pria muda Indonesia,
-  kucing oren, kucing abu, anjing, panda, kelinci, burung hantu),
-  **Makhluk lucu** (naga kecil, roh daun, blob — orisinal, bukan IP
-  yang ada). 15 aset 512px webp total ±281 KB, contact sheet
-  `docs/assets/avatars-contact-sheet.png`; default Sarah, foto sendiri
-  tetap bisa dan menggantikan bawaan, hapus foto kembali ke bawaan.
-  Slug stabil, pilihan lama utuh, tersimpan lokal (`ProfileStore`),
-  tidak diunggah.
+- Avatar bawaan, pemilih grid 3 kolom sama lebar (kolom tanpa bobot
+  dulu kepencet label terpanjang, "Anjing" jadi "An…", 26 Des 2026):
+  **Limaraya** 6 (Sarah, Kirana, Aluna, Naya, Keira, Bobby),
+  **Hewan lucu** 6 (kucing oren, kucing abu, anjing, panda, kelinci,
+  hantu), **Makhluk fantasi** 6 (naga, roh daun, blob, kitsune,
+  unicorn, axolotl — orisinal, bukan IP yang ada). Hewan + fantasi
+  bergaya matte soft-clay 3D satu keluarga pastel; 18 aset 512px webp,
+  default Sarah, foto sendiri tetap bisa dan menggantikan bawaan,
+  hapus foto kembali ke bawaan. Slug stabil, pilihan lama utuh,
+  tersimpan lokal (`ProfileStore`), tidak diunggah.
 
 ## Struktur tab Kamu (rombak 25 Des 2026 malam, screenshot Bobby)
 

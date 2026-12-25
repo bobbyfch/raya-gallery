@@ -108,10 +108,31 @@ internal fun l2Normalize(v: FloatArray): FloatArray {
 /** Kelas kegagalan pemindaian wajah untuk pesan pengguna yang bisa ditindaklanjuti. */
 internal enum class PeopleScanError { ModuleUnavailable, ModelInvalid, Network, Permission, Unknown }
 
-/** Tahap pemindaian tempat kegagalan terjadi, untuk diagnostik lokal. */
+/** Tahap pemindaian tempat kegagalan terjadi, untuk diagnostik lokal.
+ *  MlKitInit/DetectorCreate dipisah dari ModelHash: diagnostik 26 Des 2026
+ *  berlabel ModelHash padahal yang meledak FaceDetection.getClient()
+ *  sesudah hash lolos, jadi label lama menyesatkan diagnosis. */
 internal enum class PeopleScanStage {
-    ModelHash, ModuleInstall, LiteRtInit, ModelOpen, Detect, Embed, Save, Unknown
+    ModelHash, MlKitInit, DetectorCreate, ModuleInstall, LiteRtInit,
+    ModelOpen, Detect, Embed, Save, Unknown
 }
+
+/**
+ * Token "sudah dipindai" yang sadar revisi: foto yang diedit (generation /
+ * ukuran / waktu ubah berubah) dipindai ulang otomatis, bukan dianggap
+ * selesai selamanya hanya karena URI-nya sama. Entri lama tanpa token
+ * (URI polos dari build sebelum 26 Des 2026) tetap dihormati sebagai
+ * sudah dipindai, lalu dimigrasi ke token saat worker berikutnya jalan.
+ */
+internal fun peopleScannedToken(
+    key: String, generationModified: Long, sizeBytes: Long, dateModifiedSec: Long,
+): String = "$key#$generationModified#$sizeBytes#$dateModifiedSec"
+
+internal fun peopleScannedToken(item: MediaItem): String = peopleScannedToken(
+    item.key, item.generationModified, item.sizeBytes, item.dateModifiedSec)
+
+internal fun peopleIsScanned(item: MediaItem, scanned: Set<String>): Boolean =
+    peopleScannedToken(item) in scanned || item.key in scanned
 
 /** Modul Play services belum siap sesudah ditunggu; bukan galat foto. */
 internal class PeopleModuleNotReadyException(message: String) : Exception(message)
@@ -126,6 +147,11 @@ internal fun peopleScanErrorKind(error: Throwable): PeopleScanError {
         // ApiException Play services ("17: API ... is not available on this
         // device") dan MlKitException "Waiting for the face detection
         // module to be downloaded" dulu lolos jadi pesan generik.
+        // NPE getClass() dari FaceDetection.getClient() saat registrar
+        // ML Kit hilang dari build minified (26 Des 2026): itu kegagalan
+        // modul/inisialisasi, bukan galat tak dikenal.
+        "nullpointerexception" in text && "getclass" in text ->
+            PeopleScanError.ModuleUnavailable
         "apiexception" in text || "mlkitexception" in text ||
             "module" in text || "mlkit" in text || "play services" in text ||
             "not downloaded" in text || "to be downloaded" in text ||

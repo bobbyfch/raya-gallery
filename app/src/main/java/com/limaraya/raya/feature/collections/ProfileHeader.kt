@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -79,6 +78,9 @@ internal val builtinAvatarDrawables = mapOf(
     "dragon" to R.drawable.avatar_dragon,
     "leaf_spirit" to R.drawable.avatar_leaf_spirit,
     "blob" to R.drawable.avatar_blob,
+    "kitsune" to R.drawable.avatar_kitsune,
+    "unicorn" to R.drawable.avatar_unicorn,
+    "axolotl" to R.drawable.avatar_axolotl,
 )
 
 /**
@@ -246,23 +248,25 @@ internal fun ProfileHeader() {
 
 @Composable
 private fun BuiltinAvatarPicker(selectedSlug: String?, onPick: (String) -> Unit) {
-    // Dua baris seimbang di tengah (3 + 2), bukan FlowRow rata kiri
-    // yang terlihat berantakan di dialog sempit.
+    // Grid 3 kolom berbobot sama persis: kolom lama tanpa bobot
+    // lebarnya mengikuti label terpanjang sampai kolom terakhir
+    // kepencet ("Anjing" jadi "An...", screenshot Bobby 26 Des 2026).
+    // Tiga grup 6/6/6 selalu penuh 3+3, tidak ada yatim di tengah.
     Column(
-        Modifier.fillMaxWidth().heightIn(max = 380.dp)
+        Modifier.fillMaxWidth().heightIn(max = 420.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       listOf(
         t("Limaraya", "Limaraya") to ProfileStore.LIMARAYA_AVATARS,
-        t("Bobby & animals", "Bobby & hewan") to ProfileStore.FRIEND_AVATARS,
-        t("Creatures", "Makhluk lucu") to ProfileStore.CREATURE_AVATARS,
+        t("Cute animals", "Hewan lucu") to ProfileStore.ANIMAL_AVATARS,
+        t("Fantasy creatures", "Makhluk fantasi") to ProfileStore.CREATURE_AVATARS,
       ).forEach { (groupLabel, slugs) ->
         Text(groupLabel, style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        slugs.chunked(4).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+        slugs.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { slug ->
                     val selected = slug == selectedSlug
                     val label = builtinAvatarName(slug)
@@ -270,7 +274,7 @@ private fun BuiltinAvatarPicker(selectedSlug: String?, onPick: (String) -> Unit)
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
-                            .widthIn(min = Bloom.target)
+                            .weight(1f)
                             .clip(RoundedCornerShape(Bloom.panelRadius))
                             .clickable(role = Role.RadioButton) { onPick(slug) }
                             .semantics {
@@ -283,7 +287,7 @@ private fun BuiltinAvatarPicker(selectedSlug: String?, onPick: (String) -> Unit)
                             Image(
                                 painter = painterResource(builtinAvatarDrawables.getValue(slug)),
                                 contentDescription = null,
-                                modifier = Modifier.size(56.dp).clip(CircleShape)
+                                modifier = Modifier.size(64.dp).clip(CircleShape)
                                     .then(
                                         if (selected) Modifier.border(
                                             3.dp, MaterialTheme.colorScheme.primary, CircleShape)
@@ -324,10 +328,11 @@ private fun builtinAvatarName(slug: String): String = when (slug) {
     "cat_orange" -> t("Orange cat", "Kucing oren")
     "cat_grey" -> t("Grey cat", "Kucing abu")
     "dog" -> t("Dog", "Anjing"); "panda" -> "Panda"
-    "rabbit" -> t("Rabbit", "Kelinci"); "owl" -> t("Owl", "Burung hantu")
+    "rabbit" -> t("Rabbit", "Kelinci"); "owl" -> t("Owl", "Hantu")
     "dragon" -> t("Dragon", "Naga")
     "leaf_spirit" -> t("Leaf spirit", "Roh daun")
-    "blob" -> "Blob"
+    "blob" -> "Blob"; "kitsune" -> "Kitsune"
+    "unicorn" -> "Unicorn"; "axolotl" -> "Axolotl"
     else -> slug
 }
 

@@ -20,12 +20,18 @@ internal class ProfileStore(context: Context) {
     val avatarFile = File(dir, "avatar.jpg")
 
     companion object {
-        /** Avatar bawaan ilustrasi; slug = nama berkas drawable, stabil. */
-        val LIMARAYA_AVATARS = listOf("sarah", "kirana", "aluna", "naya", "keira")
-        val FRIEND_AVATARS = listOf(
-            "bobby", "cat_orange", "cat_grey", "dog", "panda", "rabbit", "owl")
-        val CREATURE_AVATARS = listOf("dragon", "leaf_spirit", "blob")
-        val BUILTIN_AVATARS = LIMARAYA_AVATARS + FRIEND_AVATARS + CREATURE_AVATARS
+        /**
+         * Avatar bawaan; slug = nama berkas drawable, stabil.
+         * Tiga grup seimbang 6/6/6 (Bobby masuk Limaraya, 26 Des 2026)
+         * agar grid 3 kolom picker selalu penuh tanpa yatim di tengah.
+         */
+        val LIMARAYA_AVATARS = listOf(
+            "sarah", "kirana", "aluna", "naya", "keira", "bobby")
+        val ANIMAL_AVATARS = listOf(
+            "cat_orange", "cat_grey", "dog", "panda", "rabbit", "owl")
+        val CREATURE_AVATARS = listOf(
+            "dragon", "leaf_spirit", "blob", "kitsune", "unicorn", "axolotl")
+        val BUILTIN_AVATARS = LIMARAYA_AVATARS + ANIMAL_AVATARS + CREATURE_AVATARS
         const val DEFAULT_BUILTIN = "sarah"
     }
 

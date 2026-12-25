@@ -147,6 +147,7 @@ import com.limaraya.raya.feature.albums.AlbumDetailScreen
 import com.limaraya.raya.feature.albums.AlbumsScreen
 import com.limaraya.raya.feature.albums.TrashScreen
 import com.limaraya.raya.feature.cleanup.CleanupScreen
+import com.limaraya.raya.feature.collections.AutoCollections
 import com.limaraya.raya.feature.collections.CollectionsScreen
 import com.limaraya.raya.feature.collections.BatchTagDialog
 import com.limaraya.raya.feature.collections.BatchFileEditDialog
@@ -707,6 +708,17 @@ private fun RayaApp(
         LaunchedEffect(vm) { vm.lockTransientWork() }
         AppLockScreen(lockSettings.galleryLockMethod, onUnlocked = { unlocked = true })
         return
+    }
+
+    // Pengelompokan Orang + Sumber AI otomatis di belakang layar.
+    // Ditunda sesudah galeri termuat dan hanya sesudah gerbang kunci
+    // lewat, agar tidak berebut jalur startup dan tidak jalan diam-diam
+    // saat aplikasi terkunci. Progresnya di bilah notifikasi.
+    LaunchedEffect(access) {
+        if (access != MediaAccess.None) {
+            delay(20_000)
+            AutoCollections.enqueueThrottled(context.applicationContext)
+        }
     }
 
     // Catat jendela snapshot + posisi viewer untuk restore process death.

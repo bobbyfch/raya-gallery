@@ -28,7 +28,7 @@ class PeopleScanErrorTest {
         )
         assertEquals(
             PeopleScanError.Unknown,
-            peopleScanErrorKind(NullPointerException("getClass on null")),
+            peopleScanErrorKind(NullPointerException("something else was null")),
         )
     }
 
@@ -47,6 +47,19 @@ class PeopleScanErrorTest {
         assertEquals(
             PeopleScanError.Permission,
             peopleScanErrorKind(SecurityException("Permission Denial: reading media")),
+        )
+    }
+
+    @Test fun registrarNpeIsModuleFailureNotUnknown() {
+        // Diagnostik POCO Bobby 26 Des 2026: R8 membuang registrar ML Kit
+        // yang ditemukan lewat nama kelas di manifest, FaceDetection
+        // .getClient() meledak NPE getClass() on null.
+        assertEquals(
+            PeopleScanError.ModuleUnavailable,
+            peopleScanErrorKind(NullPointerException(
+                "Attempt to invoke virtual method " +
+                    "'java.lang.Class java.lang.Object.getClass()' " +
+                    "on a null object reference")),
         )
     }
 

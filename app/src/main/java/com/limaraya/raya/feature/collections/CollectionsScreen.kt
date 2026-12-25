@@ -296,6 +296,11 @@ fun CollectionsScreen(
     }
     val library = currentLibrary.orEmpty()
     val libraryReady = currentLibrary != null
+    // Pengelompokan Orang + Sumber AI otomatis di belakang layar:
+    // membuka tab Kamu cukup, tidak ada tombol pindai manual.
+    androidx.compose.runtime.LaunchedEffect(libraryReady) {
+        if (libraryReady) AutoCollections.enqueueThrottled(context.applicationContext)
+    }
     fun liveLibraryMatches(): Boolean {
         val latestPrefs = vm.prefs.value
         return libraryReady && vm.items.value === requestedItems &&

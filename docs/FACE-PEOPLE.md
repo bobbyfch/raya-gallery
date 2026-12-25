@@ -89,3 +89,29 @@ sekecil mungkin yang masuk akal untuk fiturnya. Pemangkasan transitif
 runtime wajah dibatalkan karena mematahkan pemindaian di perangkat;
 yang dipertahankan hanya exclude native x86/x86_64 LiteRT (emulator).
 Gate ukuran di CI: peringatan di atas 22 MB, gagal di atas 25 MB.
+
+## Akar NPE 26 Des 2026 + pengelompokan otomatis
+
+Diagnostik POCO Bobby (build 9fccacf, tahap berlabel ModelHash, NPE
+`getClass()` on null, 0 dari 0 foto) ternyata bukan hash dan bukan modul
+belum terpasang: hash lolos, lalu `FaceDetection.getClient()` meledak.
+ML Kit menemukan component registrar-nya (FaceRegistrar,
+VisionCommonRegistrar, CommonComponentRegistrar) lewat **nama kelas di
+meta-data manifest** `MlKitComponentDiscoveryService`, bukan rujukan
+kode, jadi R8 membuang/mengganti namanya di build minified dan
+`MlKit.initialize` tidak mendaftarkan apa pun. Perbaikan: aturan keep
+registrar + discovery service di `proguard-rules.pro`, tahap diagnostik
+MlKitInit/DetectorCreate dipisah dari ModelHash, dan kegagalan
+inisialisasi tidak lagi ditelan `runCatching`. Guard:
+`scripts/check-people-privacy.py`.
+
+Sejak 26 Des 2026 pengelompokan Orang + Sumber AI **otomatis di belakang
+layar** (`AutoCollectionsWorker`, WorkManager foreground `dataSync`,
+progres + jeda di bilah notifikasi). Opt-in wajah tetap sekali di awal;
+sesudah itu pemicu aplikasi dibuka (sesudah gerbang kunci, ditunda),
+tab Kamu dibuka, dan berkala 12 jam (baterai tidak rendah) menjalankan
+satu antrean unik. File gagal baca/foto rusak diingat per revisi agar
+otomatisnya berhenti, foto yang diedit dipindai ulang lewat token
+revisi, data foto terhapus dibersihkan hanya saat akses media penuh,
+dan hapus data wajah menaikkan generasi agar checkpoint worker lama
+tidak membangkitkannya.

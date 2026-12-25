@@ -31,11 +31,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,21 +52,11 @@ import com.limaraya.raya.data.AiCollectionAction
 import com.limaraya.raya.data.AiCollectionsCache
 import com.limaraya.raya.data.AiCollectionGroup
 import com.limaraya.raya.data.MediaItem
-import com.limaraya.raya.data.ObservedAiLabel
 import com.limaraya.raya.data.PreparedAiSources
-import com.limaraya.raya.data.readAiCollectionLabel
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-
-private const val SCAN_CHECKPOINT = 256
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,88 +68,33 @@ fun AiCollectionsSheet(
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var prepared by remember(items) { mutableStateOf<PreparedAiSources?>(null) }
-    val successes = remember(items) { mutableMapOf<String, ObservedAiLabel>() }
-    val unreadable = remember(items) { mutableSetOf<String>() }
-    var scanned by remember(items) { mutableIntStateOf(0) }
-    var unreadableCount by remember(items) { mutableIntStateOf(0) }
-    var run by remember(items) { mutableStateOf<Job?>(null) }
-    var failedSave by remember(items) { mutableStateOf(false) }
-    val matches = remember(items) { mutableStateListOf<Pair<AiCollectionGroup, MediaItem>>() }
     var selected by remember(items) { mutableStateOf<AiCollectionGroup?>(null) }
-    DisposableEffect(items) {
-        onDispose { run?.cancel() }
+    val progress by AutoCollectionsState.progress.collectAsState()
+    val aiVersion by AutoCollectionsState.aiVersion.collectAsState()
+    // Otomatis di belakang layar: membuka sheet ini cukup, tidak ada
+    // tombol pindai manual. Worker yang sama juga jalan berkala dan
+    // saat tab Kamu dibuka, progresnya di bilah notifikasi.
+    LaunchedEffect(Unit) {
+        AutoCollections.enqueue(context, AutoScanPhase.Ai)
+        AutoCollections.schedulePeriodic(context)
     }
-    LaunchedEffect(items) {
-        val state = AiCollectionsCache.prepare(context, items)
-        // Daftar media berubah di tengah prepare: hasil lama jangan
-        // menimpa keadaan daftar yang baru.
-        currentCoroutineContext().ensureActive()
-        successes.putAll(state.cached)
-        matches.addAll(state.sources.mapNotNull { source ->
-            state.cached[source.revision]?.group?.let { it to source.item }
-        })
-        scanned = successes.size
-        prepared = state
+    LaunchedEffect(items, aiVersion) {
+        prepared = AiCollectionsCache.prepare(context, items)
     }
-    val active = run != null
+    val active = progress?.phase == AutoScanPhase.Ai
     val total = prepared?.sources?.size ?: 0
-    val groups = remember(matches.size, items) {
-        matches.groupBy({ it.first }, { it.second }).entries.sortedWith(
+    val cached = prepared?.cached.orEmpty()
+    val scanned = cached.values.count { !it.unreadable }
+    val unreadableCount = cached.values.count { it.unreadable }
+    val groups = remember(prepared, items) {
+        val state = prepared ?: return@remember emptyList()
+        state.sources.mapNotNull { source ->
+            state.cached[source.revision]?.group?.let { it to source.item }
+        }.groupBy({ it.first }, { it.second }).entries.sortedWith(
             compareBy({ it.key.action.ordinal }, { it.key.provider == null }, { it.key.provider.orEmpty() }),
         )
     }
     val group = groups.firstOrNull { it.key == selected }
-    fun start() {
-        val state = prepared ?: return
-        if (run != null || scanned >= state.sources.size) return
-        unreadable.clear()
-        unreadableCount = 0
-        failedSave = false
-        val job = scope.launch(start = CoroutineStart.LAZY) {
-            val pending = mutableMapOf<String, ObservedAiLabel>()
-            val newMatches = mutableListOf<Pair<AiCollectionGroup, MediaItem>>()
-            var processed = 0
-            fun refresh() {
-                matches.addAll(newMatches)
-                newMatches.clear()
-                scanned = successes.size
-                unreadableCount = unreadable.size
-            }
-            suspend fun checkpoint() {
-                // Finish an in-flight checkpoint even when the user closes the sheet.
-                try {
-                    withContext(NonCancellable) { AiCollectionsCache.save(context, pending) }
-                    pending.clear()
-                } catch (_: java.io.IOException) {
-                    failedSave = true
-                }
-            }
-            try {
-                for (source in state.sources) {
-                    ensureActive()
-                    if (successes.containsKey(source.revision)) continue
-                    val label = readAiCollectionLabel(context, source.item)
-                    if (label == null) {
-                        unreadable += source.revision
-                    } else {
-                        successes[source.revision] = label
-                        if (source.cacheable) pending[source.revision] = label
-                        label.group?.let { newMatches.add(it to source.item) }
-                    }
-                    processed++
-                    // Refresh berkala: groupBy + recompose tidak per 16 file
-                    // pada library belasan ribu.
-                    if (processed % 64 == 0) refresh()
-                    if (processed % SCAN_CHECKPOINT == 0) checkpoint()
-                }
-            } finally {
-                refresh()
-                try { checkpoint() } finally { run = null }
-            }
-        }
-        run = job
-        job.start()
-    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -174,8 +107,8 @@ fun AiCollectionsSheet(
             CollectionSheetHeader(
                 icon = R.drawable.ic_raya_sparkle_light,
                 title = t("AI source collections", "Koleksi Sumber AI"),
-                subtitle = t("Grouped by metadata hints, on this device",
-                    "Dikelompokkan dari petunjuk metadata, di perangkat ini"),
+                subtitle = t("Grouped automatically from metadata hints, on this device",
+                    "Dikelompokkan otomatis dari petunjuk metadata, di perangkat ini"),
                 onClose = onDismiss,
             )
             if (group == null) {
@@ -197,8 +130,10 @@ fun AiCollectionsSheet(
                             headline = t("Which photos came from AI?",
                                 "Foto mana yang berasal dari AI?"),
                             body = t(
-                                "Raya reads metadata and filename hints to group generated or AI-edited files.",
-                                "Raya membaca petunjuk metadata dan nama file untuk mengelompokkan berkas hasil AI atau yang diedit AI."),
+                                "Raya reads metadata and filename hints automatically in the background " +
+                                    "to group generated or AI-edited files. Progress shows in the notification bar.",
+                                "Raya membaca petunjuk metadata dan nama file secara otomatis di belakang layar " +
+                                    "untuk mengelompokkan berkas hasil AI atau yang diedit AI. Progresnya muncul di bilah notifikasi."),
                         )
                         CollectionBenefitRow(
                             R.drawable.ic_raya_shield_check_light,
@@ -221,26 +156,22 @@ fun AiCollectionsSheet(
                     }
                     if (active) {
                         CollectionProgressPanel(
-                            title = t("Scanning metadata…", "Memindai metadata…"),
-                            detail = t("${scanned + unreadableCount} of $total files",
-                                "${scanned + unreadableCount} dari $total file"),
-                            fraction = if (total == 0) null
-                                else (scanned + unreadableCount).toFloat() / total,
-                            cancelText = t("Pause scan", "Jeda pindai"),
-                        ) { run?.cancel() }
+                            title = t("Grouping AI sources…", "Mengelompokkan Sumber AI…"),
+                            detail = t(
+                                "${progress?.processed ?: scanned} of ${progress?.total ?: total} files · " +
+                                    "progress also shows in the notification bar",
+                                "${progress?.processed ?: scanned} dari ${progress?.total ?: total} file · " +
+                                    "progres juga muncul di bilah notifikasi"),
+                            fraction = if (progress == null || progress.total == 0) null
+                                else progress.processed.toFloat() / progress.total,
+                            cancelText = t("Pause", "Jeda"),
+                        ) { AutoCollections.cancel(context) }
                     }
                     if (unreadableCount > 0) {
                         Text(t("$unreadableCount files could not be read.",
                             "$unreadableCount file tidak bisa dibaca."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (failedSave) {
-                        CollectionErrorBanner(
-                            t("Scan progress could not be saved. Results above are still shown.",
-                                "Progres pindai tidak tersimpan. Hasil di atas tetap ditampilkan."),
-                            null, null,
-                        )
                     }
                     if (!active && scanned > 0 && groups.isEmpty() && scanned + unreadableCount >= total) {
                         CollectionEmptyPanel(
@@ -319,16 +250,25 @@ fun AiCollectionsSheet(
                     }
                 }
             }
-            if (!active && group == null && prepared != null && scanned < total) {
+            if (!active && group == null && prepared != null &&
+                unreadableCount > 0 && scanned + unreadableCount >= total) {
                 CollectionPrimaryAction(
-                    text = when {
-                        unreadableCount > 0 && scanned + unreadableCount >= total ->
-                            t("Retry unreadable files", "Coba ulang file yang gagal dibaca")
-                        scanned > 0 -> t("Resume scan", "Lanjut pindai")
-                        else -> t("Scan metadata", "Pindai metadata")
-                    },
+                    text = t("Retry unreadable files", "Coba ulang file yang gagal dibaca"),
                     icon = R.drawable.ic_raya_sparkle_light,
-                ) { start() }
+                ) {
+                    scope.launch {
+                        AiCollectionsCache.forgetUnreadable(context)
+                        AutoCollections.enqueue(context, AutoScanPhase.Ai)
+                    }
+                }
+            } else if (!active && group == null && prepared != null &&
+                scanned + unreadableCount < total) {
+                // Hanya muncul sesudah dijeda: lanjutkan sekarang, atau
+                // biarkan pemicu otomatis berikutnya yang melanjutkannya.
+                CollectionPrimaryAction(
+                    text = t("Resume now", "Lanjut sekarang"),
+                    icon = R.drawable.ic_raya_sparkle_light,
+                ) { AutoCollections.enqueue(context, AutoScanPhase.Ai) }
             }
         }
     }

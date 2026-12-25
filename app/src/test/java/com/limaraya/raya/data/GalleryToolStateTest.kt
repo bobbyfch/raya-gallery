@@ -47,7 +47,11 @@ class GalleryToolStateTest {
     @Test fun aiCacheRecordsReadableNoLabelButDoesNotConfuseItWithAnUnreadableItem() {
         val noLabel = "a".repeat(64)
         val withLabel = "b".repeat(64)
+        val unreadable = "d".repeat(64)
         val rows = mapOf(noLabel to ObservedAiLabel(null),
+            // Gagal baca diingat per revisi agar pemindaian otomatis
+            // berhenti, bukan mengulang file yang sama selamanya.
+            unreadable to ObservedAiLabel(null, unreadable = true),
             withLabel to ObservedAiLabel(AiCollectionGroup(AiCollectionAction.Edited, "Google")))
         val buffer = ByteArrayOutputStream()
         DataOutputStream(buffer).use { AiCollectionsCache.write(it, rows) }

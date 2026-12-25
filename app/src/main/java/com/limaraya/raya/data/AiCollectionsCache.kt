@@ -9,8 +9,16 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** A row with no group is a successful scan that found no supported label. */
-internal data class ObservedAiLabel(val group: AiCollectionGroup?)
+/**
+ * A row with no group is a successful scan that found no supported label.
+ * [unreadable] remembers a failed read for this exact file revision so the
+ * automatic background scan terminates instead of retrying the same broken
+ * file on every trigger; a changed revision is scanned again.
+ */
+internal data class ObservedAiLabel(
+    val group: AiCollectionGroup?,
+    val unreadable: Boolean = false,
+)
 
 internal data class AiScanSource(val item: MediaItem, val revision: String, val cacheable: Boolean)
 internal data class PreparedAiSources(
@@ -33,10 +41,11 @@ internal object AiCollectionsCache {
                 val revision = input.readUTF()
                 require(revision.length == 64)
                 val action = input.readInt()
-                val group = if (action == -1) null else {
+                // -1 = terbaca tanpa label AI, -2 = gagal dibaca revisi ini.
+                val group = if (action < 0) null else {
                     AiCollectionGroup(AiCollectionAction.entries[action], input.readUTF().ifBlank { null })
                 }
-                put(revision, ObservedAiLabel(group))
+                put(revision, ObservedAiLabel(group, unreadable = action == -2))
             }
         }
     }
@@ -48,7 +57,8 @@ internal object AiCollectionsCache {
         output.writeInt(entries.size)
         entries.forEach { (revision, result) ->
             output.writeUTF(revision)
-            output.writeInt(result.group?.action?.ordinal ?: -1)
+            output.writeInt(
+                result.group?.action?.ordinal ?: if (result.unreadable) -2 else -1)
             result.group?.let { output.writeUTF(it.provider.orEmpty().take(100)) }
         }
     }
@@ -75,6 +85,20 @@ internal object AiCollectionsCache {
                 }
             })
         }
+
+    /** Lupakan kegagalan baca agar pemindaian berikutnya mencobanya lagi. */
+    suspend fun forgetUnreadable(context: Context) {
+        withContext(Dispatchers.IO) {
+            lock.withLock {
+                val saved = readSaved(context)
+                val kept = saved.filterValues { !it.unreadable }
+                if (kept.size != saved.size) {
+                    context.galleryToolFile("ai-collections.bin")
+                        .writeToolState { write(it, kept) }
+                }
+            }
+        }
+    }
 
     suspend fun save(context: Context, updates: Map<String, ObservedAiLabel>) {
         if (updates.isEmpty()) return

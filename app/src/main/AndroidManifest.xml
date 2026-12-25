@@ -40,13 +40,21 @@
     <uses-permission
         android:name="android.permission.ACCESS_LOCAL_NETWORK"
         android:minSdkVersion="37" />
-    <!-- Media3 membawa dua izin ini; Raya murni lokal, jadi dicabut. -->
+    <!-- Media3 membawa izin ini; Raya murni lokal, jadi dicabut. -->
     <uses-permission
         android:name="android.permission.ACCESS_NETWORK_STATE"
         tools:node="remove" />
+    <!-- Pengelompokan otomatis Orang + Sumber AI jalan di belakang layar
+         sebagai foreground worker WorkManager: progresnya wajib terlihat
+         di bilah notifikasi dan bisa dijeda dari sana. WAKE_LOCK agar
+         pemindaian tidak ikut tidur saat layar mati; POST_NOTIFICATIONS
+         diminta runtime saat pengguna mengaktifkan Orang. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission
-        android:name="android.permission.WAKE_LOCK"
-        tools:node="remove" />
+        android:name="android.permission.POST_NOTIFICATIONS"
+        android:minSdkVersion="33" />
 
     <!-- Resolve icons only by an exact package-namespaced media directory.
          This visibility query is limited to launchable apps; no app inventory is enumerated. -->
@@ -94,6 +102,14 @@
                 android:value="androidx.startup"
                 tools:node="remove" />
         </provider>
+        <!-- Foreground service WorkManager untuk pengelompokan otomatis.
+             Tipe wajib dinyatakan eksplisit sejak target Android 14;
+             dataSync = pemrosesan lokal berkala yang terlihat pengguna. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
         <!-- Photo picker backport: perangkat tanpa Google System Updates
              tetap dapat pemilih foto, bukan jatuh ke pemilih dokumen. -->
         <service

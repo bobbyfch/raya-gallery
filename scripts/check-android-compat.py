@@ -49,9 +49,21 @@ for name, bound in bounds.items():
         failed.append(f"manifest: {name} harus berbatas {bound}: {block}")
 
 # Izin yang tidak dipakai fitur Raya tidak boleh ikut terdeklarasi.
-for name in ("POST_NOTIFICATIONS", "SCHEDULE_EXACT_ALARM", "FOREGROUND_SERVICE"):
+for name in ("SCHEDULE_EXACT_ALARM",):
     if f"android.permission.{name}" in manifest:
         failed.append(f"manifest: {name} terdeklarasi padahal tidak dipakai")
+
+# Pengelompokan otomatis (26 Des 2026) memakai foreground worker +
+# notifikasi progres: izinnya wajib ada dengan batas versi yang benar
+# dan tipe foreground service wajib dinyatakan (target Android 14+).
+for name in ("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "WAKE_LOCK"):
+    if f"android.permission.{name}" not in manifest:
+        failed.append(f"manifest: {name} hilang, worker koleksi otomatis butuh izin ini")
+notif_block = permission_block("POST_NOTIFICATIONS")
+if notif_block is None or 'android:minSdkVersion="33"' not in notif_block:
+    failed.append("manifest: POST_NOTIFICATIONS harus ada dengan minSdkVersion 33")
+if 'android:foregroundServiceType="dataSync"' not in manifest:
+    failed.append("manifest: SystemForegroundService wajib foregroundServiceType dataSync")
 
 gps_readers = [
     "app/src/main/java/com/limaraya/raya/data/ExifTrace.kt",
