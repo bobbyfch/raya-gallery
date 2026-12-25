@@ -39,7 +39,7 @@ enum class UpdateChannel { Nightly, ReleaseCandidate, Release }
  */
 fun updateChannelForVersion(versionName: String): UpdateChannel = when {
     "-nightly." in versionName -> UpdateChannel.Nightly
-    Regex("""^\\d+\\.\\d+\\.\\d+-rc\\.[1-9]\\d*$""").matches(versionName.trim()) ->
+    Regex("""^\d+\.\d+\.\d+-rc\.[1-9]\d*$""").matches(versionName.trim()) ->
         UpdateChannel.ReleaseCandidate
     else -> UpdateChannel.Release
 }
