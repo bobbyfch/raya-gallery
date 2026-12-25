@@ -177,8 +177,25 @@ dependencies {
     implementation(libs.coil.gif)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.play.services.mlkit.face.detection)
-    implementation(libs.play.services.litert)
+    // People: deteksi + runtime dari Play services. Transitif berat yang
+    // tidak dipakai jalur ini dibuang agar APK tetap di bawah 12 MB:
+    // WorkManager/Room (unduh aset Play), fragment/viewpager lama.
+    implementation(libs.play.services.mlkit.face.detection) {
+        exclude(group = "androidx.fragment")
+        exclude(group = "androidx.loader")
+        exclude(group = "androidx.viewpager")
+    }
+    implementation(libs.play.services.litert) {
+        exclude(group = "androidx.fragment")
+        exclude(group = "androidx.loader")
+        exclude(group = "androidx.viewpager")
+        exclude(group = "androidx.work")
+        exclude(group = "androidx.room")
+        exclude(group = "androidx.sqlite")
+        exclude(group = "com.google.android.play", module = "ai-delivery")
+        exclude(group = "com.google.android.play", module = "asset-delivery")
+        exclude(group = "com.google.android.play", module = "core-common")
+    }
     implementation(libs.kotlinx.coroutines.play.services)
     // Unit test JVM murni (logika pengaturan + parser pencarian).
     testImplementation("junit:junit:4.13.2")
