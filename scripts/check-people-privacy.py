@@ -31,6 +31,21 @@ checks = {
     ) and "implementation(libs.play.services.litert)" in build,
     "mlkit face module declared": 'com.google.mlkit.vision.DEPENDENCIES' in manifest
         and 'android:value="face,barcode_ui"' in manifest,
+    # Scan gagal generik 25 Des 2026 malam: installModules() selesai saat
+    # permintaan dimulai, modul LiteRT tidak pernah diminta. Prasyarat
+    # wajib ditunggu sampai STATE_COMPLETED + dicek ulang sebelum scan.
+    "modules awaited before scan": (
+        "awaitPeopleModulesReady" in sheet
+        and "STATE_COMPLETED" in sheet
+        and "getCompiledModelClient" in sheet
+        and "areModulesAvailable" in sheet
+    ),
+    "scan diagnostic copyable": (
+        "formatPeopleScanDiagnostic" in sheet
+        and "people-scan-diagnostic.txt" in sheet
+        and "Salin diagnostik" in sheet
+    ),
+    "per-photo failure isolation": "peopleScanFailureIsSystemic" in sheet,
     "no raw scan error in ui": "Pemindaian wajah berhenti: ${" not in sheet
         and "peopleScanErrorKind" in sheet,
     "ai grouping entry labeled": 'openedUtility = "ai"' in collections

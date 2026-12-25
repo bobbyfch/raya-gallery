@@ -106,21 +106,84 @@ internal fun l2Normalize(v: FloatArray): FloatArray {
  * koleksi agar wajah sekali lewat tidak jadi sampah koleksi.
  */
 /** Kelas kegagalan pemindaian wajah untuk pesan pengguna yang bisa ditindaklanjuti. */
-internal enum class PeopleScanError { ModuleUnavailable, ModelInvalid, Network, Unknown }
+internal enum class PeopleScanError { ModuleUnavailable, ModelInvalid, Network, Permission, Unknown }
+
+/** Tahap pemindaian tempat kegagalan terjadi, untuk diagnostik lokal. */
+internal enum class PeopleScanStage {
+    ModelHash, ModuleInstall, LiteRtInit, ModelOpen, Detect, Embed, Save, Unknown
+}
+
+/** Modul Play services belum siap sesudah ditunggu; bukan galat foto. */
+internal class PeopleModuleNotReadyException(message: String) : Exception(message)
 
 internal fun peopleScanErrorKind(error: Throwable): PeopleScanError {
-    val text = generateSequence(error) { it.cause }
+    val chain = generateSequence(error) { it.cause }.toList()
+    val text = chain
         .joinToString(" ") { "${it.javaClass.name} ${it.message.orEmpty()}" }
         .lowercase()
     return when {
-        "module" in text || "mlkit" in text || "play services" in text ||
-            "not downloaded" in text || "unavailable" in text -> PeopleScanError.ModuleUnavailable
+        error is PeopleModuleNotReadyException -> PeopleScanError.ModuleUnavailable
+        // ApiException Play services ("17: API ... is not available on this
+        // device") dan MlKitException "Waiting for the face detection
+        // module to be downloaded" dulu lolos jadi pesan generik.
+        "apiexception" in text || "mlkitexception" in text ||
+            "module" in text || "mlkit" in text || "play services" in text ||
+            "not downloaded" in text || "to be downloaded" in text ||
+            "waiting for" in text || "not available" in text ||
+            "unavailable" in text || "dynamite" in text ->
+            PeopleScanError.ModuleUnavailable
+        "securityexception" in text || "permission denial" in text ->
+            PeopleScanError.Permission
         "model" in text || "tflite" in text || "litert" in text ||
             "compiledmodel" in text -> PeopleScanError.ModelInvalid
         "unknownhost" in text || "timeout" in text || "network" in text ||
             "connect" in text -> PeopleScanError.Network
         else -> PeopleScanError.Unknown
     }
+}
+
+/** Kegagalan sistemik menghentikan scan; kegagalan per foto dilewati. */
+internal fun peopleScanFailureIsSystemic(error: Throwable): Boolean =
+    peopleScanErrorKind(error) == PeopleScanError.ModuleUnavailable ||
+        peopleScanErrorKind(error) == PeopleScanError.ModelInvalid
+
+/** Buang URI/path dari pesan galat sebelum masuk diagnostik yang disalin. */
+internal fun sanitizePeopleDiagnostic(text: String): String = text
+    .replace(Regex("content://\\S+"), "content://…")
+    .replace(Regex("file://\\S+"), "file://…")
+    .replace(Regex("/(storage|data|sdcard)/\\S+"), "/…")
+    .take(600)
+
+/**
+ * Laporan kegagalan scan lokal: tahap + kelas/pesan galat tersanitasi +
+ * versi, tanpa URI foto, tanpa data wajah. Bobby bisa menyalinnya dari
+ * sheet Orang agar diagnosis berikutnya berbasis galat asli.
+ */
+internal fun formatPeopleScanDiagnostic(
+    timeIso: String,
+    appVersion: String,
+    androidVersion: String,
+    device: String,
+    stage: PeopleScanStage,
+    error: Throwable,
+    processed: Int,
+    total: Int,
+    skipped: Int,
+): String {
+    val chain = generateSequence(error) { it.cause }.take(4).joinToString("\n") {
+        "  ${it.javaClass.name}: ${sanitizePeopleDiagnostic(it.message.orEmpty())}"
+    }
+    return """
+        Raya Gallery — diagnostik pemindaian wajah
+        Waktu: $timeIso
+        Aplikasi: $appVersion
+        Android: $androidVersion
+        Perangkat: $device
+        Tahap: $stage
+        Progres: $processed dari $total foto, $skipped dilewati
+        Galat:
+        $chain
+    """.trimIndent()
 }
 
 internal const val FACE_CLUSTER_THRESHOLD = 0.55f

@@ -1,6 +1,9 @@
 package com.limaraya.raya.feature.collections
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -64,8 +67,11 @@ import androidx.exifinterface.media.ExifInterface
 import com.google.ai.edge.litert.Accelerator
 import com.google.ai.edge.litert.CompiledModel
 import com.google.ai.edge.litert.Environment
+import com.google.android.gms.common.api.OptionalModuleApi
+import com.google.android.gms.common.moduleinstall.InstallStatusListener
 import com.google.android.gms.common.moduleinstall.ModuleInstall
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
+import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate
 import com.google.android.gms.litert.LiteRt
 import com.google.mlkit.common.MlKit
 import com.google.mlkit.vision.common.InputImage
@@ -77,8 +83,12 @@ import com.limaraya.raya.data.PeopleState
 import com.limaraya.raya.data.PeopleStore
 import com.limaraya.raya.data.PersonGroup
 import com.limaraya.raya.data.PersonMeta
+import com.limaraya.raya.data.PeopleModuleNotReadyException
 import com.limaraya.raya.data.PeopleScanError
+import com.limaraya.raya.data.PeopleScanStage
+import com.limaraya.raya.data.formatPeopleScanDiagnostic
 import com.limaraya.raya.data.peopleScanErrorKind
+import com.limaraya.raya.data.peopleScanFailureIsSystemic
 import com.limaraya.raya.data.clusterFaces
 import com.limaraya.raya.data.l2Normalize
 import com.limaraya.raya.data.t
@@ -89,9 +99,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.withLock
 import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
@@ -160,6 +177,62 @@ private fun faceTensor(bitmap: Bitmap, left: Int, top: Int, right: Int, bottom: 
     return out
 }
 
+/**
+ * Tunggu modul Play services benar-benar terpasang sebelum scan.
+ *
+ * Akar kegagalan 25 Des 2026 malam: `installModules()` selesai saat
+ * permintaan *dimulai*, bukan saat modul terpasang (dokumentasi resmi
+ * ModuleInstallClient), dan modul LiteRT CompiledModel tidak pernah
+ * diminta sama sekali. Scan jalan sebelum prasyarat siap lalu gagal
+ * generik di POCO Bobby. Sekarang kedua modul (deteksi wajah + LiteRT)
+ * diminta bersama, ditunggu lewat InstallStatusListener sampai
+ * STATE_COMPLETED, lalu ketersediaannya dicek ulang. Scan tidak mulai
+ * sebelum keduanya terbukti siap.
+ */
+private suspend fun awaitPeopleModulesReady(context: Context, detector: OptionalModuleApi) {
+    val client = ModuleInstall.getClient(context)
+    val apis = arrayOf(detector, LiteRt.getCompiledModelClient(context))
+    suspend fun available(): Boolean = runCatching {
+        client.areModulesAvailable(*apis).await().areModulesAvailable()
+    }.getOrDefault(false)
+    if (available()) return
+    val installed = withTimeoutOrNull(180_000) {
+        suspendCancellableCoroutine { continuation ->
+            val listener = InstallStatusListener { update ->
+                if (!continuation.isActive) return@InstallStatusListener
+                when (update.installState) {
+                    ModuleInstallStatusUpdate.InstallState.STATE_COMPLETED ->
+                        continuation.resume(true)
+                    ModuleInstallStatusUpdate.InstallState.STATE_FAILED,
+                    ModuleInstallStatusUpdate.InstallState.STATE_CANCELED ->
+                        continuation.resume(false)
+                    else -> Unit
+                }
+            }
+            val request = ModuleInstallRequest.newBuilder()
+                .apply { apis.forEach { addApi(it) } }
+                .setListener(listener)
+                .build()
+            client.installModules(request)
+                .addOnSuccessListener { response ->
+                    if (response.areModulesAlreadyInstalled() && continuation.isActive) {
+                        continuation.resume(true)
+                    }
+                }
+                .addOnFailureListener { error ->
+                    if (continuation.isActive) continuation.resumeWithException(error)
+                }
+            continuation.invokeOnCancellation {
+                runCatching { client.unregisterListener(listener) }
+            }
+        }
+    }
+    if (installed != true || !available()) {
+        throw PeopleModuleNotReadyException(
+            "Play services face/LiteRT modules not ready (install result: $installed)")
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PeopleSheet(
@@ -178,6 +251,9 @@ fun PeopleSheet(
     var progress by remember { mutableIntStateOf(0) }
     var total by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
+    var diagnostic by remember { mutableStateOf<String?>(null) }
+    var diagnosticCopied by remember { mutableStateOf(false) }
+    var skipped by remember { mutableIntStateOf(0) }
     var renaming by remember { mutableStateOf<PersonGroup?>(null) }
     var merging by remember { mutableStateOf<PersonGroup?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -215,6 +291,12 @@ fun PeopleSheet(
         val current = state ?: return
         if (job != null) return
         error = null
+        diagnostic = null
+        diagnosticCopied = false
+        skipped = 0
+        var stage = PeopleScanStage.Unknown
+        var processedSoFar = 0
+        var totalSoFar = 0
         job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 var working0 = current.copy(optedIn = true)
@@ -231,6 +313,10 @@ fun PeopleSheet(
                     withContext(Dispatchers.IO) { saveNow(working0) }
                     return@launch
                 }
+                // Opt-in tersimpan segera: UI jujur walau scan gagal awal.
+                state = working0
+                withContext(Dispatchers.IO) { saveNow(working0) }
+                stage = PeopleScanStage.ModelHash
                 // Model bundel diverifikasi hash-nya sebelum dipakai.
                 val modelHash = withContext(Dispatchers.IO) {
                     val digest = MessageDigest.getInstance("SHA-256")
@@ -255,22 +341,14 @@ fun PeopleSheet(
                         .build()
                 )
                 try {
-                    val moduleClient = ModuleInstall.getClient(context)
-                    val available = runCatching {
-                        moduleClient.areModulesAvailable(detector).await().areModulesAvailable()
-                    }.getOrDefault(false)
-                    if (!available) {
-                        // Minta Play services memasang modul wajah; kegagalan
-                        // di sini harus terlihat, bukan ditelan lalu NPE.
-                        moduleClient.installModules(
-                            ModuleInstallRequest.newBuilder().addApi(detector).build()
-                        ).await()
-                    }
-                    // Hasil Task dari Play services bisa null di perangkat
-                    // yang modulnya belum siap; jangan teruskan ke API
-                    // Kotlin non-null (itu NPE getClass() yang dilaporkan).
+                    // Prasyarat terbukti siap dulu: modul deteksi + LiteRT
+                    // ditunggu sampai terpasang, bukan sekadar diminta.
+                    stage = PeopleScanStage.ModuleInstall
+                    awaitPeopleModulesReady(context, detector)
+                    stage = PeopleScanStage.LiteRtInit
                     val env: Environment? = LiteRt.initialize(context).await()
                     requireNotNull(env) { "LiteRT module unavailable" }
+                    stage = PeopleScanStage.ModelOpen
                     val model = CompiledModel.create(
                         context.assets, PEOPLE_MODEL_ASSET,
                         CompiledModel.Options(Accelerator.CPU), env,
@@ -283,11 +361,13 @@ fun PeopleSheet(
                     try {
                         var working = working0
                         val pending = photos.filter { it.key !in working.scannedKeys }
-                        total = pending.size; progress = 0
+                        total = pending.size; totalSoFar = pending.size; progress = 0
                         var processed = 0
                         for (item in pending) {
                             ensureActive()
-                            val faces = withContext(Dispatchers.Default) {
+                            stage = PeopleScanStage.Detect
+                            val faces = try {
+                                withContext(Dispatchers.Default) {
                                 val bitmap = decodeForFaces(context, item) ?: return@withContext emptyList()
                                 try {
                                     val detected = detector.process(InputImage.fromBitmap(bitmap, 0)).await()
@@ -317,12 +397,28 @@ fun PeopleSheet(
                                         )
                                     }
                                 } finally { bitmap.recycle() }
+                                }
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                // Satu foto rusak/tidak terbaca tidak boleh
+                                // menjatuhkan scan 4.450 foto; kegagalan
+                                // sistemik (modul/model) tetap menghentikan.
+                                if (peopleScanFailureIsSystemic(e)) throw e
+                                skipped++
+                                processed++
+                                processedSoFar = processed
+                                if (processed % 5 == 0 || processed == pending.size) {
+                                    progress = processed
+                                }
+                                continue
                             }
                             working = working.copy(
                                 scannedKeys = working.scannedKeys + item.key,
                                 faces = working.faces.filter { it.itemKey != item.key } + faces,
                             )
                             processed++
+                            processedSoFar = processed
                             // UI diperbarui berkala, bukan tiap foto:
                             // sheet/grid tidak recompose per foto.
                             if (processed % 5 == 0 || processed == pending.size) {
@@ -346,6 +442,7 @@ fun PeopleSheet(
                             meta[g.id] = (meta[g.id] ?: PersonMeta()).copy(centroid = g.centroid)
                         }
                         working = working.copy(peopleMeta = meta)
+                        stage = PeopleScanStage.Save
                         withContext(Dispatchers.IO) { saveNow(working) }
                         state = working
                     } finally {
@@ -358,18 +455,42 @@ fun PeopleSheet(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                val version = runCatching {
+                    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                    "${info.versionName} (${info.longVersionCode})"
+                }.getOrDefault("?")
+                diagnostic = formatPeopleScanDiagnostic(
+                    timeIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.ROOT).format(Date()),
+                    appVersion = version,
+                    androidVersion = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                    device = "${Build.MANUFACTURER} ${Build.MODEL}",
+                    stage = stage,
+                    error = e,
+                    processed = processedSoFar,
+                    total = totalSoFar,
+                    skipped = skipped,
+                )
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.noBackupFilesDir.resolve("people-scan-diagnostic.txt")
+                            .writeText(diagnostic.orEmpty())
+                    }
+                }
                 error = when (peopleScanErrorKind(e)) {
                     PeopleScanError.ModuleUnavailable -> t(
                         "The face module from Google Play services is not ready yet. " +
                             "Keep the phone online for a moment, then try again.",
                         "Modul wajah dari Google Play services belum siap. " +
-                            "Biarkan HP online sebentar, lalu coba lagi.")
+                            "Biarkan HP online, ketuk Coba lagi, dan tunggu sampai modul selesai dipasang.")
                     PeopleScanError.ModelInvalid -> t(
                         "The built-in face model could not be opened. Update Raya, then try again.",
                         "Model wajah bawaan tidak bisa dibuka. Perbarui Raya, lalu coba lagi.")
                     PeopleScanError.Network -> t(
                         "Network trouble stopped the scan. Check your connection and try again.",
                         "Gangguan jaringan menghentikan pemindaian. Cek koneksi lalu coba lagi.")
+                    PeopleScanError.Permission -> t(
+                        "Raya could not read some photos. Check the photo permission, then try again.",
+                        "Raya tidak bisa membaca sebagian foto. Cek izin foto, lalu coba lagi.")
                     PeopleScanError.Unknown -> t(
                         "Face scan stopped. Your photos are unchanged; try again in a moment.",
                         "Pemindaian wajah berhenti. Foto kamu tidak berubah; coba lagi sebentar lagi.")
@@ -395,6 +516,19 @@ fun PeopleSheet(
             )
             error?.let {
                 CollectionErrorBanner(it, t("Try again", "Coba lagi")) { scan() }
+            }
+            diagnostic?.let { report ->
+                TextButton(
+                    onClick = {
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("Raya diagnostik", report))
+                        diagnosticCopied = true
+                    },
+                    modifier = Modifier.heightIn(min = Bloom.target),
+                ) {
+                    Text(if (diagnosticCopied) t("Diagnostic copied", "Diagnostik tersalin")
+                        else t("Copy diagnostic for Sarah", "Salin diagnostik untuk Sarah"))
+                }
             }
             val s = state
             when {
