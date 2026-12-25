@@ -29,6 +29,9 @@ import kotlinx.coroutines.launch
 class RayaApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
+        // Paling awal: crash sesudah ini tercatat lokal untuk dibaca
+        // pengguna dari Pengaturan, tanpa pengiriman jaringan.
+        com.limaraya.raya.data.CrashRecorder.install(this)
         // Remove abandoned plaintext from a prior process before any new
         // Vault viewer can start. No user media or encrypted originals touched.
         VaultStore.clearAbandonedTemp(this)

@@ -319,6 +319,16 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     var askClearVoiceStories by remember { mutableStateOf(false) }
     var voiceUsageRefresh by remember { mutableStateOf(0) }
     var updateInfo by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var crashReport by remember { mutableStateOf<String?>(null) }
+    var crashLoaded by remember { mutableStateOf(false) }
+    var showCrashReport by remember { mutableStateOf(false) }
+    var askClearCrash by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        crashReport = withContext(Dispatchers.IO) {
+            com.limaraya.raya.data.CrashRecorder.latest(context)
+        }
+        crashLoaded = true
+    }
     var checkingUpdate by remember { mutableStateOf(false) }
 
     // --- Cache thumbnail Coil (disk + memori) ---
@@ -1559,6 +1569,25 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     onClick = { openAbout(RayaAboutPage.Notes) },
                 ),
                 actionRow(
+                    id = "laporan-crash",
+                    title = t("Crash report", "Laporan crash"),
+                    keywords = "crash laporan error gagal tertutup force close log diagnostik",
+                    desc = when {
+                        !crashLoaded -> t("Checking…", "Memeriksa…")
+                        crashReport != null -> t(
+                            "A crash was recorded. Stored only on this device, never sent anywhere.",
+                            "Ada crash tercatat. Tersimpan hanya di perangkat ini, tidak terkirim ke mana pun.",
+                        )
+                        else -> t(
+                            "No crash recorded on this device.",
+                            "Belum ada crash tercatat di perangkat ini.",
+                        )
+                    },
+                    buttonLabel = t("View", "Lihat"),
+                    enabled = crashReport != null,
+                    onClick = { showCrashReport = true },
+                ),
+                actionRow(
                     id = "lisensi",
                     title = t("App license", "Lisensi aplikasi"),
                     keywords = "lisensi aplikasi apache legal",
@@ -1905,6 +1934,78 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         )
     }
 
+    if (showCrashReport) {
+        val report = crashReport.orEmpty()
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        AlertDialog(
+            onDismissRequest = { showCrashReport = false },
+            title = { Text(t("Crash report", "Laporan crash")) },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    Text(
+                        t("Stored only on this device. Share it only if you want help diagnosing.",
+                            "Tersimpan hanya di perangkat ini. Bagikan hanya bila kamu ingin dibantu memeriksa."),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(report, style = MaterialTheme.typography.bodySmall,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    }
+                }
+            },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = {
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(report))
+                        status = t("Crash report copied.", "Laporan crash disalin.")
+                    }) { Text(t("Copy", "Salin")) }
+                    TextButton(onClick = {
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(android.content.Intent.EXTRA_SUBJECT, "Raya Gallery crash report")
+                            putExtra(android.content.Intent.EXTRA_TEXT, report)
+                        }
+                        runCatching {
+                            context.startActivity(android.content.Intent.createChooser(
+                                send, t("Share crash report", "Bagikan laporan crash")))
+                        }.onFailure {
+                            status = t("No app can receive the report.", "Tidak ada aplikasi penerima laporan.")
+                        }
+                    }) { Text(t("Share", "Bagikan")) }
+                    TextButton(onClick = { showCrashReport = false }) {
+                        Text(t("Close", "Tutup"))
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { askClearCrash = true }) {
+                    Text(t("Delete", "Hapus"), color = MaterialTheme.colorScheme.error)
+                }
+            },
+        )
+    }
+    if (askClearCrash) AlertDialog(
+        onDismissRequest = { askClearCrash = false },
+        title = { Text(t("Delete crash reports?", "Hapus laporan crash?")) },
+        text = { Text(t("Recorded crash reports on this device will be removed.",
+            "Laporan crash yang tercatat di perangkat ini akan dihapus.")) },
+        confirmButton = { TextButton(onClick = {
+            askClearCrash = false
+            showCrashReport = false
+            scope.launch {
+                withContext(Dispatchers.IO) {
+                    com.limaraya.raya.data.CrashRecorder.clear(context)
+                }
+                crashReport = null
+                status = t("Crash reports deleted.", "Laporan crash dihapus.")
+            }
+        }) { Text(t("Delete", "Hapus"), color = MaterialTheme.colorScheme.error) } },
+        dismissButton = {
+            TextButton(onClick = { askClearCrash = false }) { Text(t("Cancel", "Batal")) }
+        },
+    )
+
     updateInfo?.let { info ->
         UpdateDialog(info) { updateInfo = null }
     }
@@ -1984,7 +2085,7 @@ private fun settingGroups(section: SectionDef): List<Pair<String?, List<RowDef>>
         "tentang" -> listOf(
             group(null, "tentang-raya", "kredit-raya"),
             group(t("Updates", "Pembaruan"), "kanal-update", "cek-update", "catatan-rilis"),
-            group(t("Project", "Proyek"), "lisensi", "privasi-lokal"),
+            group(t("Project", "Proyek"), "lisensi", "privasi-lokal", "laporan-crash"),
         )
         else -> emptyList()
     }
