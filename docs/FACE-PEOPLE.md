@@ -72,3 +72,12 @@ dikenali lagi lewat centroid tersimpan agar nama stabil.
 - Akurasi pengelompokan di foto nyata POCO F6 belum teruji perangkat;
   ambang 0,55 adalah titik awal dari praktik MobileFaceNet, bukan hasil
   pengukuran library Bobby.
+
+## Ukuran APK
+
+Keputusan Bobby 25 Des 2026: batas 12 MB bukan gerbang keras, yang
+penting APK sekecil mungkin yang masuk akal untuk fiturnya. Pemangkasan
+yang aman tetap dipertahankan (transitif WorkManager/Room/aset Play,
+native x86/armeabi runtime wajah, modul kompatibilitas TFLite lama);
+kebenaran fitur dan lisensi tidak dikorbankan demi angka. Gate ukuran
+di CI menjadi peringatan di atas 12 MB, bukan kegagalan.
