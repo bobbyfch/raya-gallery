@@ -78,6 +78,24 @@ internal fun l2Normalize(v: FloatArray): FloatArray {
  * membuka orang baru. Orang dengan <2 wajah tidak ditampilkan sebagai
  * koleksi agar wajah sekali lewat tidak jadi sampah koleksi.
  */
+/** Kelas kegagalan pemindaian wajah untuk pesan pengguna yang bisa ditindaklanjuti. */
+internal enum class PeopleScanError { ModuleUnavailable, ModelInvalid, Network, Unknown }
+
+internal fun peopleScanErrorKind(error: Throwable): PeopleScanError {
+    val text = generateSequence(error) { it.cause }
+        .joinToString(" ") { "${it.javaClass.name} ${it.message.orEmpty()}" }
+        .lowercase()
+    return when {
+        "module" in text || "mlkit" in text || "play services" in text ||
+            "not downloaded" in text || "unavailable" in text -> PeopleScanError.ModuleUnavailable
+        "model" in text || "tflite" in text || "litert" in text ||
+            "compiledmodel" in text -> PeopleScanError.ModelInvalid
+        "unknownhost" in text || "timeout" in text || "network" in text ||
+            "connect" in text -> PeopleScanError.Network
+        else -> PeopleScanError.Unknown
+    }
+}
+
 internal const val FACE_CLUSTER_THRESHOLD = 0.55f
 internal const val FACE_MIN_GROUP = 2
 

@@ -550,6 +550,32 @@ fun CollectionsScreen(
                                             if (!noCollections) createControl(false)
                                         }
                                     }
+                                    if (!rootSelectionMode) item(span = { GridItemSpan(maxLineSpan) },
+                                        key = "collection-utilities", contentType = "heading") {
+                                        // Entri berlabel teks: Orang (wajah) dan Sumber AI
+                                        // (pengelompokan AI lama) berdampingan, tidak hanya
+                                        // ikon tanpa label di bilah atas.
+                                        Row(horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
+                                            FilterChip(
+                                                selected = false,
+                                                onClick = { openedUtility = "people" },
+                                                label = { Text(t("People", "Orang")) },
+                                                leadingIcon = {
+                                                    RayaIcon(R.drawable.ic_raya_user_circle_light, null,
+                                                        Modifier.size(Bloom.smallIcon))
+                                                },
+                                            )
+                                            FilterChip(
+                                                selected = false,
+                                                onClick = { openedUtility = "ai" },
+                                                label = { Text(t("AI sources", "Sumber AI")) },
+                                                leadingIcon = {
+                                                    RayaIcon(R.drawable.ic_raya_sparkle_light, null,
+                                                        Modifier.size(Bloom.smallIcon))
+                                                },
+                                            )
+                                        }
+                                    }
                                     if (activeCategory != null) item(span = { GridItemSpan(maxLineSpan) },
                                         key = "collection-filter", contentType = "heading") {
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

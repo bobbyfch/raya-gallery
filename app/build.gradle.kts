@@ -138,13 +138,11 @@ android {
     packaging {
         jniLibs {
             // Runtime wajah hanya untuk ARM; x86 emulator tidak dibundel
-            // agar APK universal tetap di bawah 12 MB.
+            // agar APK universal tetap ramping; ARM tetap lengkap.
             excludes += "lib/x86/liblitert*.so"
             excludes += "lib/x86_64/liblitert*.so"
             excludes += "lib/x86/libtensorflowlite*.so"
             excludes += "lib/x86_64/libtensorflowlite*.so"
-            excludes += "lib/armeabi-v7a/liblitert*.so"
-            excludes += "lib/armeabi-v7a/libtensorflowlite*.so"
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -197,31 +195,14 @@ dependencies {
     implementation(libs.coil.gif)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.kotlinx.coroutines.android)
-    // People: deteksi + runtime dari Play services. Transitif berat yang
-    // tidak dipakai jalur ini dibuang agar APK tetap di bawah 12 MB:
-    // WorkManager/Room (unduh aset Play), fragment/viewpager lama.
-    implementation(libs.play.services.mlkit.face.detection) {
-        exclude(group = "androidx.fragment")
-        exclude(group = "androidx.loader")
-        exclude(group = "androidx.viewpager")
-    }
-    implementation(libs.play.services.litert) {
-        exclude(group = "androidx.fragment")
-        exclude(group = "androidx.loader")
-        exclude(group = "androidx.viewpager")
-        exclude(group = "androidx.work")
-        exclude(group = "androidx.room")
-        exclude(group = "androidx.sqlite")
-        exclude(group = "com.google.android.play", module = "ai-delivery")
-        exclude(group = "com.google.android.play", module = "asset-delivery")
-        exclude(group = "com.google.android.play", module = "core-common")
-        // API lama TFLite + Guava tidak dipakai jalur CompiledModel.
-        exclude(group = "com.google.android.gms", module = "play-services-litert-compatibility")
-        exclude(group = "com.google.guava")
-        exclude(group = "com.google.errorprone")
-        exclude(group = "com.google.j2objc")
-        exclude(group = "org.jspecify")
-    }
+    // People: deteksi + runtime dari Play services. JANGAN buang transitif
+    // yang dideklarasikan compile oleh artefak ini (Guava/ai-delivery dari
+    // litert-api, litert-compatibility, WorkManager/Room aset Play,
+    // fragment/loader): pemangkasan 25 Des 2026 membuat pemindaian wajah
+    // gagal NPE di perangkat. Ukuran dijaga jalur unduh model, bukan
+    // dengan mematahkan runtime.
+    implementation(libs.play.services.mlkit.face.detection)
+    implementation(libs.play.services.litert)
     implementation(libs.kotlinx.coroutines.play.services)
     // Unit test JVM murni (logika pengaturan + parser pencarian).
     testImplementation("junit:junit:4.13.2")

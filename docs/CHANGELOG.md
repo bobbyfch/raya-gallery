@@ -2,6 +2,7 @@
 
 ## v0.5.0-rc.2 — Kandidat rilis kedua
 
+- 👥 Pemindaian Orang diperbaiki: modul wajah Play services kini dinyatakan dan dependensi runtime-nya tidak lagi dipangkas; kegagalan tampil sebagai pesan yang jelas, bukan galat mentah. Entri Orang dan Sumber AI kini berlabel teks berdampingan di Koleksi.
 - 👥 Koleksi Orang baru: foto dikelompokkan menurut wajah sepenuhnya di perangkat, sesudah kamu setuju dan mengunduh model 3,7 MB sekali. Nama bisa diubah, orang bisa digabung/disembunyikan, data wajah bisa dihapus total.
 
 - 🌼 Ikon aplikasi sekarang semuanya berlatar warna, tidak ada lagi yang berlatar putih; bawaan tetap biru.

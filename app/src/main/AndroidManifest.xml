@@ -63,6 +63,12 @@
         android:enableOnBackInvokedCallback="true"
         android:localeConfig="@xml/locales_config"
         android:theme="@style/Theme.Raya">
+        <!-- ML Kit unbundled: model deteksi wajah diunduh Play services.
+             Tanpa meta-data ini modul wajah tidak pernah terpasang dan
+             pemindaian Orang gagal di perangkat. -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="face" />
         <!-- Photo picker backport: perangkat tanpa Google System Updates
              tetap dapat pemilih foto, bukan jatuh ke pemilih dokumen. -->
         <service

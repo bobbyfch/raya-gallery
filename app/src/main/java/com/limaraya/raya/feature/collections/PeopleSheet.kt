@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.exifinterface.media.ExifInterface
 import com.google.ai.edge.litert.Accelerator
 import com.google.ai.edge.litert.CompiledModel
+import com.google.ai.edge.litert.Environment
 import com.google.android.gms.common.moduleinstall.ModuleInstall
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
 import com.google.android.gms.litert.LiteRt
@@ -55,6 +56,8 @@ import com.limaraya.raya.data.PeopleState
 import com.limaraya.raya.data.PeopleStore
 import com.limaraya.raya.data.PersonGroup
 import com.limaraya.raya.data.PersonMeta
+import com.limaraya.raya.data.PeopleScanError
+import com.limaraya.raya.data.peopleScanErrorKind
 import com.limaraya.raya.data.clusterFaces
 import com.limaraya.raya.data.l2Normalize
 import com.limaraya.raya.data.t
@@ -226,7 +229,11 @@ fun PeopleSheet(
         error = null
         job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                if (!modelFile(context).isFile) {
+                val modelReady = withContext(Dispatchers.IO) {
+                    val file = modelFile(context)
+                    file.isFile && sha256(file.readBytes()) == PEOPLE_MODEL_SHA256
+                }
+                if (!modelReady) {
                     downloading = 0f
                     val ok = downloadModel(context) { downloading = it }
                     downloading = null
@@ -242,18 +249,31 @@ fun PeopleSheet(
                         .build()
                 )
                 try {
-                    runCatching {
-                        ModuleInstall.getClient(context).installModules(
+                    val moduleClient = ModuleInstall.getClient(context)
+                    val available = runCatching {
+                        moduleClient.areModulesAvailable(detector).await().areModulesAvailable()
+                    }.getOrDefault(false)
+                    if (!available) {
+                        // Minta Play services memasang modul wajah; kegagalan
+                        // di sini harus terlihat, bukan ditelan lalu NPE.
+                        moduleClient.installModules(
                             ModuleInstallRequest.newBuilder().addApi(detector).build()
                         ).await()
                     }
-                    val env = LiteRt.initialize(context).await()
+                    // Hasil Task dari Play services bisa null di perangkat
+                    // yang modulnya belum siap; jangan teruskan ke API
+                    // Kotlin non-null (itu NPE getClass() yang dilaporkan).
+                    val env: Environment? = LiteRt.initialize(context).await()
+                    requireNotNull(env) { "LiteRT module unavailable" }
                     val model = CompiledModel.create(
                         modelFile(context).absolutePath,
                         CompiledModel.Options(Accelerator.CPU), env,
                     )
                     val inputs = model.createInputBuffers()
                     val outputs = model.createOutputBuffers()
+                    require(inputs.size >= 2 && outputs.isNotEmpty()) {
+                        "Face model buffers unavailable"
+                    }
                     try {
                         var working = current.copy(optedIn = true)
                         val pending = photos.filter { it.key !in working.scannedKeys }
@@ -324,8 +344,22 @@ fun PeopleSheet(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = t("Face scan stopped: ${e.message ?: "unknown error"}",
-                    "Pemindaian wajah berhenti: ${e.message ?: "galat tidak dikenal"}")
+                error = when (peopleScanErrorKind(e)) {
+                    PeopleScanError.ModuleUnavailable -> t(
+                        "The face module from Google Play services is not ready yet. " +
+                            "Keep the phone online for a moment, then try again.",
+                        "Modul wajah dari Google Play services belum siap. " +
+                            "Biarkan HP online sebentar, lalu coba lagi.")
+                    PeopleScanError.ModelInvalid -> t(
+                        "The face model could not be opened. Tap scan again to re-download it.",
+                        "Model wajah tidak bisa dibuka. Ketuk pindai lagi untuk mengunduh ulang.")
+                    PeopleScanError.Network -> t(
+                        "Network trouble stopped the scan. Check your connection and try again.",
+                        "Gangguan jaringan menghentikan pemindaian. Cek koneksi lalu coba lagi.")
+                    PeopleScanError.Unknown -> t(
+                        "Face scan stopped. Your photos are unchanged; try again in a moment.",
+                        "Pemindaian wajah berhenti. Foto kamu tidak berubah; coba lagi sebentar lagi.")
+                }
             } finally {
                 downloading = null
                 job = null
