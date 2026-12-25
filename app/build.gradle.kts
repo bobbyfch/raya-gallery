@@ -130,6 +130,11 @@ android {
     lint {
         checkReleaseBuilds = true
     }
+    androidResources {
+        ignoreAssetsPattern += "third_party_licenses.txt"
+        ignoreAssetsPattern += "third_party_licenses.json"
+        ignoreAssetsPattern += "THIRD_PARTY_NOTICE.txt"
+    }
     packaging {
         jniLibs {
             // Runtime wajah hanya untuk ARM; x86 emulator tidak dibundel
