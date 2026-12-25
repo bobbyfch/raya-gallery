@@ -310,10 +310,10 @@ internal fun LongScreenshotDialog(items: List<MediaItem>, onDismiss:()->Unit,onS
                 receipt!=null->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     Button(onClick={openSavedMedia(context,receipt.uri,"image/png")},modifier=Modifier.weight(1f)){Text(t("Open","Buka"))}
                     TextButton(onClick={
-                        runCatching{context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply{
+                        runCatching{context.startActivity(com.limaraya.raya.ui.components.chooserWithGrant(context,Intent(Intent.ACTION_SEND).apply{
                             type="image/png";putExtra(Intent.EXTRA_STREAM,receipt.uri)
                             clipData=ClipData.newRawUri("Long screenshot",receipt.uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        },t("Share","Bagikan")))}.onFailure{message=t("Couldn't share image.","Gambar tidak dapat dibagikan.")}
+                        },t("Share","Bagikan"),listOf(receipt.uri)))}.onFailure{message=t("Couldn't share image.","Gambar tidak dapat dibagikan.")}
                     }){Text(t("Share","Bagikan"))}
                 }
                 busy->Button(onClick={stop.set(true);stopping=true},enabled=!stopping,modifier=Modifier.fillMaxWidth()){Text(t("Cancel export","Batalkan ekspor"))}

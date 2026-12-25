@@ -22,6 +22,11 @@ for path in SRC.rglob("*.kt"):
     code = re.sub(r"//[^\n]*", "", code)
     if "ACTION_ATTACH_DATA" in code:
         failures.append(f"{path.relative_to(ROOT)}: ACTION_ATTACH_DATA generik dilarang")
+    if "Intent.createChooser" in code and path.name != "Actions.kt":
+        failures.append(
+            f"{path.relative_to(ROOT)}: chooser harus lewat chooserWithGrant "
+            "(grant di chooser luar + exclude diri sendiri)"
+        )
 
 actions = (SRC / "java/com/limaraya/raya/ui/components/Actions.kt").read_text(encoding="utf-8")
 if "getCropAndSetWallpaperIntent" not in actions:
@@ -32,6 +37,8 @@ if "setStream" not in actions:
 manifest = (SRC / "AndroidManifest.xml").read_text(encoding="utf-8")
 if "android.permission.SET_WALLPAPER" not in manifest:
     failures.append("AndroidManifest.xml: izin SET_WALLPAPER untuk fallback langsung hilang")
+if 'android:mimeType="*/*"' in manifest:
+    failures.append("AndroidManifest.xml: filter mime */* membuat Raya muncul untuk semua berkas")
 
 if failures:
     print("check-intent-routing GAGAL:")

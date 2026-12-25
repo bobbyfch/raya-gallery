@@ -323,7 +323,7 @@ internal fun RedactDialog(
             clipData = ClipData.newRawUri("Redacted photo", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        runCatching { context.startActivity(Intent.createChooser(intent, null)) }
+        runCatching { context.startActivity(com.limaraya.raya.ui.components.chooserWithGrant(context, intent, null, listOf(uri))) }
             .onFailure { message = t("Open the Raya album to share.", "Buka album Raya untuk membagikan.") }
     }
 

@@ -266,7 +266,7 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit, items: List<GalleryMediaI
                                 setDataAndType(saved.uri, EXTRACTED_AUDIO_MIME)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            handoffError = runCatching { context.startActivity(view) }.isFailure
+                            handoffError = runCatching { context.startActivity(com.limaraya.raya.ui.components.chooserWithGrant(context, view, t("Open with", "Buka dengan"), listOf(saved.uri))) }.isFailure
                         }, modifier = Modifier.weight(1f)) { Text(t("Open", "Buka")) }
                         Button(onClick = {
                             previewRequested = false
@@ -276,7 +276,7 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit, items: List<GalleryMediaI
                                 clipData = ClipData.newRawUri("Raya audio", saved.uri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            handoffError = runCatching { context.startActivity(Intent.createChooser(send, null)) }.isFailure
+                            handoffError = runCatching { context.startActivity(com.limaraya.raya.ui.components.chooserWithGrant(context, send, null, listOf(saved.uri))) }.isFailure
                         }, modifier = Modifier.weight(1f)) { Text(t("Share", "Bagikan")) }
                     }
                     TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text(t("Done", "Selesai")) }

@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.Settings
+import android.widget.Toast
 
 /**
  * Akses khusus "media management" (MANAGE_MEDIA, Android 12+).
@@ -53,13 +54,16 @@ fun openManageMediaSettings(context: Context) {
         data = Uri.fromParts("package", context.packageName, null)
     }
     runCatching { context.startActivity(manage) }.onFailure {
-        runCatching {
+        val opened = runCatching {
             context.startActivity(
                 Intent(
                     Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     Uri.fromParts("package", context.packageName, null),
                 ),
             )
-        }
+        }.isSuccess
+        if (!opened) Toast.makeText(context, t(
+            "Could not open system settings.", "Pengaturan sistem tidak dapat dibuka."),
+            Toast.LENGTH_SHORT).show()
     }
 }

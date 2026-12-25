@@ -915,7 +915,7 @@ fun ViewerScreen(
                                 },
                             )
                         }
-                        if (!current.isVideo) {
+                        if (!current.isVideo && !current.trashed && current.mimeType.startsWith("image/")) {
                             RayaDropdownMenuItem(
                                 text = { Text(t("Set as wallpaper", "Jadikan wallpaper")) },
                                 leadingIcon = {

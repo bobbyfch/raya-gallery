@@ -30,6 +30,31 @@ fun deleteRequest(context: Context, items: List<MediaItem>): IntentSenderRequest
     return IntentSenderRequest.Builder(pending.intentSender).build()
 }
 
+/**
+ * Chooser yang grant bacanya benar-benar sampai ke penerima: izin URI harus
+ * ada di intent chooser luar juga, bukan hanya intent di dalamnya, dan Raya
+ * sendiri dikeluarkan dari daftar agar tidak jadi tujuan dirinya.
+ */
+internal fun chooserWithGrant(
+    context: Context,
+    intent: Intent,
+    title: CharSequence?,
+    uris: List<Uri>,
+): Intent {
+    val chooser = Intent.createChooser(intent, title)
+    if (uris.isNotEmpty()) {
+        val clip = ClipData.newRawUri("Raya media", uris.first())
+        uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+        chooser.clipData = clip
+        chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    chooser.putExtra(
+        Intent.EXTRA_EXCLUDE_COMPONENTS,
+        arrayOf(ComponentName(context, MainActivity::class.java)),
+    )
+    return chooser
+}
+
 /** Buka dengan aplikasi lain. */
 fun openWith(context: Context, item: MediaItem) {
     val mime = item.mimeType.ifBlank { if (item.isVideo) "video/*" else "image/*" }
@@ -39,9 +64,11 @@ fun openWith(context: Context, item: MediaItem) {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     runCatching {
-        val chooser = Intent.createChooser(intent, com.limaraya.raya.data.t("Open with", "Buka dengan"))
-            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, MainActivity::class.java)))
-        context.startActivity(chooser)
+        context.startActivity(chooserWithGrant(
+            context, intent,
+            com.limaraya.raya.data.t("Open with", "Buka dengan"),
+            listOf(item.uri),
+        ))
     }.onFailure {
         Toast.makeText(context, com.limaraya.raya.data.t(
             "No viewer is available, or the file access has expired.",
@@ -68,7 +95,7 @@ fun launchWallpaperCrop(context: Context, uri: Uri): Boolean = runCatching {
 }.isSuccess
 
 /** Pasang wallpaper langsung tanpa pemilih; butuh izin SET_WALLPAPER. */
-suspend fun setWallpaperDirect(
+internal suspend fun setWallpaperDirect(
     context: Context,
     uri: Uri,
     destination: com.limaraya.raya.data.WallpaperDestination,
@@ -86,12 +113,15 @@ suspend fun setWallpaperDirect(
 }
 
 fun openAppSettings(context: Context) {
-    runCatching {
+    val opened = runCatching {
         context.startActivity(
         Intent(
             android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.fromParts("package", context.packageName, null),
             ),
         )
-    }
+    }.isSuccess
+    if (!opened) Toast.makeText(context, com.limaraya.raya.data.t(
+        "Could not open app settings.", "Pengaturan aplikasi tidak dapat dibuka."),
+        Toast.LENGTH_SHORT).show()
 }

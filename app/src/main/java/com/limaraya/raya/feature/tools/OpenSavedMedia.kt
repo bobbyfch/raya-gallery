@@ -12,7 +12,7 @@ internal fun openSavedMedia(context: Context, uri: Uri, mimeType: String) {
         setDataAndType(uri, mimeType)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    runCatching { context.startActivity(request) }.onFailure {
+    runCatching { context.startActivity(com.limaraya.raya.ui.components.chooserWithGrant(context, request, t("Open with", "Buka dengan"), listOf(uri))) }.onFailure {
         val folder = when {
             mimeType.startsWith("video/") -> "Movies/Raya"
             mimeType.startsWith("audio/") -> "Music/Raya"

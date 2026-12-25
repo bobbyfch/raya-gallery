@@ -160,7 +160,9 @@ internal fun sharePreviewTitle(count: Int, indonesia: Boolean): String = when {
 fun shareUris(context: Context, uris: List<Uri>, mimeTypes: List<String>): Boolean {
     if (uris.isEmpty()) return false
     return runCatching {
-        val mimes = mimeTypes.map { it.ifBlank { "*/*" } }
+        val mimes = mimeTypes.mapIndexed { index, mime ->
+            mime.ifBlank { context.contentResolver.getType(uris[index]) ?: "*/*" }
+        }
         val intent = if (uris.size == 1) {
             Intent(Intent.ACTION_SEND).apply {
                 type = mimes.firstOrNull() ?: "*/*"
@@ -186,7 +188,7 @@ fun shareUris(context: Context, uris: List<Uri>, mimeTypes: List<String>): Boole
         val clip = ClipData.newUri(context.contentResolver, "media", uris.first())
         uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
         intent.clipData = clip
-        context.startActivity(Intent.createChooser(intent, t("Share via", "Bagikan lewat")))
+        context.startActivity(chooserWithGrant(context, intent, t("Share via", "Bagikan lewat"), uris))
     }.isSuccess
 }
 

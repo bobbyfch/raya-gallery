@@ -153,11 +153,14 @@ fun UpdateDialog(
                     })
                 } else {
                     RayaDialogPrimary(t("Open releases", "Buka catatan rilis"), onClick = {
-                        runCatching {
+                        val opened = runCatching {
                             context.startActivity(
                                 Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_PAGE)),
                             )
-                        }
+                        }.isSuccess
+                        if (!opened) android.widget.Toast.makeText(context, t(
+                            "Could not open the releases page.", "Catatan rilis tidak dapat dibuka."),
+                            android.widget.Toast.LENGTH_SHORT).show()
                         onDismiss()
                     })
                 }

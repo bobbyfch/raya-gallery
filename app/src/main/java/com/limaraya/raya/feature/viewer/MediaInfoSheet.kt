@@ -661,7 +661,7 @@ internal fun InfoSheet(
                             InfoField(t("Coordinates", "Koordinat"), location)
                             NativeActionRow(R.drawable.ic_location_on, t("Open map", "Buka peta")) {
                                 runCatching {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$location?q=$location")))
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(location.replace(" ", "")))))
                                 }.onFailure {
                                     Toast.makeText(context, t("No maps app available", "Tidak ada aplikasi peta"),
                                         Toast.LENGTH_SHORT).show()
