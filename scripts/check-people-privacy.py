@@ -30,7 +30,7 @@ checks = {
         )
     ) and "implementation(libs.play.services.litert)" in build,
     "mlkit face module declared": 'com.google.mlkit.vision.DEPENDENCIES' in manifest
-        and 'android:value="face"' in manifest,
+        and 'android:value="face,barcode_ui"' in manifest,
     "no raw scan error in ui": "Pemindaian wajah berhenti: ${" not in sheet
         and "peopleScanErrorKind" in sheet,
     "ai grouping entry labeled": 'openedUtility = "ai"' in collections
