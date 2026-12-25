@@ -28,7 +28,12 @@ assert "val shortcuts: List<YouShortcut> = YouShortcut.entries.toList()" in pers
 assert "YouShortcut.QuickReview ->" in you and "YouShortcut.Memories ->" in you
 assert 'R.drawable.ic_raya_check_square_light' in you
 assert 'Button(onClick = create, modifier = Modifier.heightIn(min = Bloom.target))' in you
-assert 'collectionOptionsMenu' in you and 'openedUtility = "backup"' in you
+# No hidden overflow menu on You: backup lives on the Cadangan lokal card
+# (which links to collection backup), layout arranging on Pintasan > Atur.
+assert 'collectionOptionsMenu' not in you and 'openedUtility = "encbackup"' in you
+assert 't("Discover", "Temukan")' in you and 't("Smart albums", "Album pintar")' in you
+profile = (root / "feature/collections/ProfileHeader.kt").read_text()
+assert "BuiltinAvatarPicker" in profile and "avatar_sarah" in profile
 assert ".animateItem(" not in tools and ".animateItem(" not in grid and ".animateItem(" not in you
 # Only the current origin photo may register shared bounds; never every tile.
 motion = (root / "ui/components/GalleryMotion.kt").read_text()

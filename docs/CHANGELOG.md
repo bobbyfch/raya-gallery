@@ -2,6 +2,8 @@
 
 ## v0.5.0-rc.2 — Kandidat rilis kedua
 
+- 🌸 Tab Kamu lebih sederhana: avatar bawaan ilustrasi lima member Limaraya (Sarah, Kirana, Aluna, Naya, Keira) atau foto sendiri, bagian Temukan untuk Orang + Sumber AI, Album pintar dan Koleksi saya tidak lagi sama-sama bernama Otomatis, menu titik tiga yang tersembunyi dihapus.
+
 - 📱 Pasangkan HP: transfer foto antar-HP lewat QR dan jaringan lokal terenkripsi, penerima menyetujui daftar berkas, masuk ke album Raya Masuk.
 - 💾 Cadangan lokal terenkripsi kata sandi (.rayabak): koleksi, album pintar, profil, opsional nama/data wajah; tanpa berkas foto, tanpa cloud, impor dengan pratinjau.
 - 👤 Tab Kamu jadi profil lokal: avatar dan nama tampilan hanya di perangkat ini, statistik foto/video/album/koleksi, kartu Koleksi otomatis Orang + Sumber AI, bagian Perangkat & cadangan.

@@ -1,10 +1,14 @@
 package com.limaraya.raya.feature.collections
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -31,9 +35,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,7 +50,6 @@ import coil3.request.crossfade
 import com.limaraya.raya.R
 import com.limaraya.raya.data.ProfileStore
 import com.limaraya.raya.data.t
-import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import com.limaraya.raya.ui.components.RayaAlertDialog
 import com.limaraya.raya.ui.components.RayaDocumentKind
@@ -60,9 +65,23 @@ internal data class ProfileStats(
     val photos: Int, val videos: Int, val albums: Int, val collections: Int,
 )
 
+/** Avatar bawaan ilustrasi Limaraya: slug -> drawable + nama tampil. */
+internal val builtinAvatarDrawables = mapOf(
+    "sarah" to R.drawable.avatar_sarah,
+    "kirana" to R.drawable.avatar_kirana,
+    "aluna" to R.drawable.avatar_aluna,
+    "naya" to R.drawable.avatar_naya,
+    "keira" to R.drawable.avatar_keira,
+)
+
+internal val builtinAvatarNames = mapOf(
+    "sarah" to "Sarah", "kirana" to "Kirana", "aluna" to "Aluna",
+    "naya" to "Naya", "keira" to "Keira",
+)
+
 /**
- * Kepala profil tab Kamu (ATM Google Photos/Immich, dimodifikasi lokal):
- * avatar + nama lokal, statistik library nyata, tanpa akun/cloud.
+ * Kepala profil tab Kamu: ringkas satu kartu — avatar (bawaan Limaraya
+ * atau foto sendiri), nama lokal, statistik nyata satu baris, tanpa akun.
  */
 @Composable
 internal fun ProfileHeader(stats: ProfileStats) {
@@ -70,11 +89,15 @@ internal fun ProfileHeader(stats: ProfileStats) {
     val scope = rememberCoroutineScope()
     val store = remember(context) { ProfileStore(context.applicationContext) }
     var name by remember { mutableStateOf("") }
+    // avatarVersion > 0: foto sendiri terpasang. builtinSlug: avatar bawaan
+    // terpilih; keduanya kosong -> bawaan default (Sarah).
     var avatarVersion by remember { mutableIntStateOf(0) }
+    var builtinSlug by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(store) {
         name = withContext(Dispatchers.IO) { store.loadName() }
+        builtinSlug = withContext(Dispatchers.IO) { store.loadBuiltinAvatar() }
         if (withContext(Dispatchers.IO) { store.hasAvatar() }) avatarVersion = 1
     }
     val pickerHost = LocalRayaDocumentPicker.current
@@ -84,11 +107,15 @@ internal fun ProfileHeader(stats: ProfileStats) {
             val ok = withContext(Dispatchers.IO) {
                 store.saveAvatarFrom(context.applicationContext, uri)
             }
-            if (ok) avatarVersion++ else notice = t(
+            if (ok) {
+                builtinSlug = null
+                avatarVersion++
+            } else notice = t(
                 "That photo could not be used as avatar.",
                 "Foto itu tidak bisa dipakai sebagai avatar.")
         }
     }
+    val shownBuiltin = builtinSlug ?: ProfileStore.DEFAULT_BUILTIN
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(Bloom.sheetRadius),
@@ -96,7 +123,7 @@ internal fun ProfileHeader(stats: ProfileStats) {
     ) {
         Column(
             Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -104,15 +131,15 @@ internal fun ProfileHeader(stats: ProfileStats) {
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Box(
-                    Modifier.size(72.dp).clip(CircleShape)
+                    Modifier.size(64.dp).clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primaryContainer)
                         .clickable(role = Role.Button) { editing = true }
                         .semantics {
-                            contentDescription = t("Edit local profile", "Ubah profil lokal")
+                            contentDescription = t("Change avatar", "Ganti avatar")
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (avatarVersion > 0) {
+                    if (avatarVersion > 0 && builtinSlug == null) {
                         AsyncImage(
                             model = ImageRequest.Builder(context)
                                 .data(store.avatarFile)
@@ -120,11 +147,17 @@ internal fun ProfileHeader(stats: ProfileStats) {
                                 .crossfade(false)
                                 .build(),
                             contentDescription = null,
-                            modifier = Modifier.size(72.dp),
+                            modifier = Modifier.size(64.dp),
                             contentScale = ContentScale.Crop,
                         )
                     } else {
-                        FlowerMotif(Modifier.size(44.dp), alpha = 0.9f)
+                        Image(
+                            painter = painterResource(
+                                builtinAvatarDrawables.getValue(shownBuiltin)),
+                            contentDescription = null,
+                            modifier = Modifier.size(64.dp),
+                            contentScale = ContentScale.Crop,
+                        )
                     }
                 }
                 Column(Modifier.weight(1f)) {
@@ -136,8 +169,8 @@ internal fun ProfileHeader(stats: ProfileStats) {
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        t("Local gallery on this device · no account",
-                            "Galeri lokal di perangkat ini · tanpa akun"),
+                        t("Local gallery · no account",
+                            "Galeri lokal · tanpa akun"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -147,15 +180,16 @@ internal fun ProfileHeader(stats: ProfileStats) {
                         t("Edit local profile", "Ubah profil lokal"), Modifier.size(20.dp))
                 }
             }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                ProfileStat(stats.photos, t("Photos", "Foto"))
-                ProfileStat(stats.videos, t("Videos", "Video"))
-                ProfileStat(stats.albums, t("Albums", "Album"))
-                ProfileStat(stats.collections, t("Collections", "Koleksi"))
-            }
+            Text(
+                t(
+                    "%,d photos · %,d videos · %,d albums · %,d collections"
+                        .format(stats.photos, stats.videos, stats.albums, stats.collections),
+                    "%,d foto · %,d video · %,d album · %,d koleksi"
+                        .format(stats.photos, stats.videos, stats.albums, stats.collections),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             notice?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error)
@@ -168,11 +202,21 @@ internal fun ProfileHeader(stats: ProfileStats) {
             onDismissRequest = { editing = false },
             title = { Text(t("Local profile", "Profil lokal")) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        t("Name and avatar stay only on this device. Nothing is uploaded.",
-                            "Nama dan avatar hanya tersimpan di perangkat ini. Tidak ada yang diunggah."),
+                        t("Pick a Limaraya avatar or use your own photo. " +
+                            "It stays only on this device.",
+                            "Pilih avatar Limaraya atau pakai foto sendiri. " +
+                            "Hanya tersimpan di perangkat ini."),
                         style = MaterialTheme.typography.bodyMedium,
+                    )
+                    BuiltinAvatarPicker(
+                        selectedSlug = if (avatarVersion > 0 && builtinSlug == null) null
+                            else shownBuiltin,
+                        onPick = { slug ->
+                            builtinSlug = slug
+                            scope.launch(Dispatchers.IO) { store.saveBuiltinAvatar(slug) }
+                        },
                     )
                     OutlinedTextField(
                         draftName, { draftName = it.take(60) }, singleLine = true,
@@ -189,12 +233,16 @@ internal fun ProfileHeader(stats: ProfileStats) {
                                     "Pemilih foto sedang sibuk. Coba lagi sebentar lagi.")
                             },
                             modifier = Modifier.heightIn(min = Bloom.target),
-                        ) { Text(t("Change photo", "Ganti foto")) }
-                        if (avatarVersion > 0) {
+                        ) { Text(t("Use my photo", "Pakai foto saya")) }
+                        if (avatarVersion > 0 && builtinSlug == null) {
                             TextButton(
                                 onClick = {
                                     scope.launch(Dispatchers.IO) { store.deleteAvatar() }
                                     avatarVersion = 0
+                                    builtinSlug = ProfileStore.DEFAULT_BUILTIN
+                                    scope.launch(Dispatchers.IO) {
+                                        store.saveBuiltinAvatar(ProfileStore.DEFAULT_BUILTIN)
+                                    }
                                 },
                                 modifier = Modifier.heightIn(min = Bloom.target),
                             ) { Text(t("Remove photo", "Hapus foto")) }
@@ -216,17 +264,65 @@ internal fun ProfileHeader(stats: ProfileStats) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileStat(value: Int, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("%,d".format(value), style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold)
-        Text(label, style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun BuiltinAvatarPicker(selectedSlug: String?, onPick: (String) -> Unit) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ProfileStore.BUILTIN_AVATARS.forEach { slug ->
+            val selected = slug == selectedSlug
+            val label = builtinAvatarNames.getValue(slug)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(Bloom.panelRadius))
+                    .clickable(role = Role.RadioButton) { onPick(slug) }
+                    .semantics {
+                        this.selected = selected
+                        contentDescription = t("Avatar $label", "Avatar $label")
+                    }
+                    .padding(4.dp),
+            ) {
+                Box(contentAlignment = Alignment.BottomEnd) {
+                    Image(
+                        painter = painterResource(builtinAvatarDrawables.getValue(slug)),
+                        contentDescription = null,
+                        modifier = Modifier.size(56.dp).clip(CircleShape)
+                            .then(
+                                if (selected) Modifier.border(
+                                    3.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                                else Modifier,
+                            ),
+                        contentScale = ContentScale.Crop,
+                    )
+                    if (selected) {
+                        Box(
+                            Modifier.size(20.dp).clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            RayaIcon(R.drawable.ic_raya_check_regular, null,
+                                Modifier.size(13.dp),
+                                tint = MaterialTheme.colorScheme.onPrimary)
+                        }
+                    }
+                }
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
-/** Kartu koleksi otomatis (Orang/Sumber AI) + perangkat/cadangan. */
+/** Kartu aksi ringkas satu baris: ikon lingkaran + judul + penjelasan. */
 @Composable
 internal fun ProfileActionCard(
     icon: Int,
@@ -237,13 +333,14 @@ internal fun ProfileActionCard(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 92.dp),
+        modifier = modifier.heightIn(min = 72.dp),
         shape = RoundedCornerShape(Bloom.panelRadius),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Column(
+        Row(
             Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
                 Modifier.size(40.dp).clip(CircleShape)
@@ -253,12 +350,14 @@ internal fun ProfileActionCard(
                 RayaIcon(icon, null, Modifier.size(21.dp),
                     tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
-            Text(title, style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold, maxLines = 1,
-                overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
-                overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

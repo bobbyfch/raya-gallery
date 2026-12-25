@@ -16,7 +16,14 @@ import java.io.FileOutputStream
 internal class ProfileStore(context: Context) {
     private val dir = File(context.filesDir, "profile").apply { mkdirs() }
     private val nameFile = File(dir, "name.txt")
+    private val builtinFile = File(dir, "avatar-builtin.txt")
     val avatarFile = File(dir, "avatar.jpg")
+
+    companion object {
+        /** Avatar bawaan ilustrasi Limaraya; slug = nama berkas drawable. */
+        val BUILTIN_AVATARS = listOf("sarah", "kirana", "aluna", "naya", "keira")
+        const val DEFAULT_BUILTIN = "sarah"
+    }
 
     fun loadName(): String = runCatching {
         nameFile.readText(Charsets.UTF_8).trim().take(60)
@@ -29,6 +36,18 @@ internal class ProfileStore(context: Context) {
     fun hasAvatar(): Boolean = avatarFile.isFile && avatarFile.length() > 0
 
     fun deleteAvatar() { avatarFile.delete() }
+
+    /** Slug avatar bawaan terpilih; null bila foto sendiri yang dipakai. */
+    fun loadBuiltinAvatar(): String? = runCatching {
+        builtinFile.readText(Charsets.UTF_8).trim().takeIf { it in BUILTIN_AVATARS }
+    }.getOrNull()
+
+    fun saveBuiltinAvatar(slug: String) {
+        if (slug !in BUILTIN_AVATARS) return
+        runCatching { builtinFile.writeText(slug, Charsets.UTF_8) }
+    }
+
+    fun clearBuiltinAvatar() { builtinFile.delete() }
 
     /** Decode terbatas, putar sesuai EXIF, crop tengah persegi, simpan 512px. */
     fun saveAvatarFrom(context: Context, uri: Uri): Boolean = runCatching {
@@ -72,6 +91,8 @@ internal class ProfileStore(context: Context) {
             tmp.copyTo(avatarFile, overwrite = true)
             tmp.delete()
         }
+        // Foto sendiri menggantikan avatar bawaan.
+        builtinFile.delete()
         true
     }.getOrDefault(false)
 }

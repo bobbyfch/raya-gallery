@@ -7,23 +7,41 @@ techstack terbaru, dan ATM (amati–tiru–modifikasi) layout app matang.
 ## Keputusan penempatan Orang + Sumber AI
 
 **Bukan menu +.** Menu + adalah aksi *membuat* (koleksi manual, album
-pintar). Orang dan Sumber AI adalah koleksi otomatis yang *dibuka* —
+pintar). Orang dan Sumber AI adalah koleksi yang *dibuka* —
 memasukkannya ke + mengaburkan makna + dan mengubur fitur di balik menu.
 **Bukan chip, bukan ikon bilah atas** (dobel entri membingungkan).
-Rumah utamanya satu: kartu **Koleksi otomatis** (Orang, Sumber AI)
-berdampingan di bagian Koleksi, berlabel teks + penjelasan satu baris,
-sekelas kartu koleksi lain. Pola ini meniru Google Photos (People/Places
-sebagai koleksi yang dibuka) dimodifikasi ke privasi lokal Raya.
+Rumah utamanya satu: bagian **Temukan** (Orang, Sumber AI) berdampingan,
+berlabel teks + penjelasan satu baris. Pola ini meniru Google Photos
+(People/Places sebagai koleksi yang dibuka) dimodifikasi ke privasi
+lokal Raya.
+
+## Penyederhanaan 25 Des 2026 malam (screenshot Bobby)
+
+- Nama tidak lagi tabrakan: **Temukan** (Orang/Sumber AI) vs **Album
+  pintar** (smart album) vs **Koleksi saya** (manual); dulu dua-duanya
+  "Otomatis".
+- Menu ⋮ di Koleksi dihapus: isinya tumpang tindih — cadangan koleksi
+  sudah terhubung dari kartu Cadangan lokal, "Atur tampilan" pindah jadi
+  tombol **Atur** terlihat di kepala Pintasan.
+- **Pintasan** (dulu Akses cepat) ubin ringkas 48dp; kartu aksi satu
+  baris ikon+teks; ikon Pasangkan HP beda dari Sumber AI (perangkat,
+  bukan sparkle); statistik profil satu baris.
+- Avatar bawaan ilustrasi semi-Ghibli lima member Limaraya
+  (`avatar_sarah/kirana/aluna/naya/keira.webp`, 512px, total ±141 KB,
+  digenerate dari anchor wajah member, contact sheet
+  `docs/assets/limaraya-avatars-contact-sheet.png`); default Sarah,
+  foto sendiri tetap bisa dan menggantikan bawaan, hapus foto kembali
+  ke bawaan. Pilihan tersimpan lokal (`ProfileStore`), tidak diunggah.
 
 ## Struktur tab Kamu
 
-1. **Kepala profil lokal** — avatar (foto pilihan, crop lingkaran, hanya
-   di perangkat, bisa diganti/dihapus), nama tampilan opsional, statistik
-   nyata (foto/video/album/koleksi dari library yang terlihat), tanpa akun.
-2. **Akses cepat** — Favorit, Brankas, Arsip, Sampah, Tinjau cepat, Kenangan.
-3. **Koleksi** — kartu Koleksi otomatis (Orang, Sumber AI), lalu manual +
-   album pintar; menu + tetap khusus membuat.
-4. **Perangkat & cadangan** — cadangan lokal, pairing HP, pengaturan.
+1. **Kepala profil lokal** — avatar bawaan/foto sendiri, nama tampilan
+   opsional, statistik nyata satu baris, tanpa akun.
+2. **Pintasan** — Favorit, Brankas, Arsip, Sampah, Tinjau cepat,
+   Kenangan + tombol Atur.
+3. **Koleksi** — bagian Temukan (Orang, Sumber AI), Koleksi saya,
+   Album pintar; menu + tetap khusus membuat.
+4. **Perangkat & cadangan** — cadangan lokal, pasangkan HP.
 
 Preview mock dari token persis: `docs/assets/profile-redesign-preview.png`
 (dark+light ±390px; metode render mock, bukan screenshot perangkat).
