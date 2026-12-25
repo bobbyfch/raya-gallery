@@ -78,7 +78,7 @@ Android 11 ke atas. Unduh `.apk` dari **Assets**, buka file, lalu beri akses fot
 - **Buka langsung:** Open with dan Share dari aplikasi lain; izin media penuh atau foto terpilih.
 
 ### 🌈 Sesuai gayamu
-- Tema terang, gelap, AMOLED, Material You, warna dan ikon Raya Bloom.
+- Tema terang, gelap, AMOLED, enam warna tema dan ikon member Limaraya (Bobby, Sarah, Kirana, Aluna, Naya, Keira).
 - Font, ukuran grid, jarak thumbnail, badge, urutan tab dan pin/urut alat.
 - Navigasi solid, pengaturan motion/haptic dan pilihan performa.
 - Bahasa Indonesia/Inggris, HP kecil, tablet dan landscape.

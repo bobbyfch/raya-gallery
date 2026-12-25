@@ -26,16 +26,11 @@ lokal Raya.
 - **Pintasan** (dulu Akses cepat) ubin ringkas 48dp; kartu aksi satu
   baris ikon+teks; ikon Pasangkan HP beda dari Sumber AI (perangkat,
   bukan sparkle); statistik profil satu baris.
-- Avatar bawaan, pemilih grid 3 kolom sama lebar (kolom tanpa bobot
-  dulu kepencet label terpanjang, "Anjing" jadi "An…", 26 Des 2026):
-  **Limaraya** 6 (Sarah, Kirana, Aluna, Naya, Keira, Bobby),
-  **Hewan lucu** 6 (kucing oren, kucing abu, anjing, panda, kelinci,
-  hantu), **Makhluk fantasi** 6 (naga, roh daun, blob, kitsune,
-  unicorn, axolotl — orisinal, bukan IP yang ada). Hewan + fantasi
-  bergaya matte soft-clay 3D satu keluarga pastel; 18 aset 512px webp,
-  default Sarah, foto sendiri tetap bisa dan menggantikan bawaan,
-  hapus foto kembali ke bawaan. Slug stabil, pilihan lama utuh,
-  tersimpan lokal (`ProfileStore`), tidak diunggah.
+- Avatar bawaan tepat enam (26 Des 2026): lima member Limaraya + Bobby,
+  pemilih grid 3 kolom sama lebar satu grup. Hewan/fantasi tidak lagi
+  ditawarkan; slug lama tersimpan dimigrasi ke Bobby. Default Sarah,
+  foto sendiri tetap bisa dan menggantikan bawaan, hapus foto kembali
+  ke bawaan. Slug stabil, tersimpan lokal (`ProfileStore`), tidak diunggah.
 
 ## Struktur tab Kamu (rombak 25 Des 2026 malam, screenshot Bobby)
 

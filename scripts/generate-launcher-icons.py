@@ -103,21 +103,44 @@ def catalog():
     # editions sit on midnight. Legacy hidden aliases keep their old paint.
     family_art = {mono: (bg, uniform(light)) for _l,_c,_k,mono,_mk,bg,light,_m in FAMILIES}
     for i, v in enumerate(rows):
-        if v.alias in family_art and v.alias in CURATED and v.alias != "Eclipse":
+        if v.alias in family_art and v.alias in LEGACY_CURATED and v.alias != "Eclipse":
             bg, petals = family_art[v.alias]
             rows[i] = replace(v, background=bg, petals=petals)
         elif v.alias == "Eclipse":
             rows[i] = replace(v, background=("6C9DDF", "345985"), petals=uniform(("D9EDFF", "79B4F0")))
-        elif v.alias in CURATED and CURATED[v.alias][1] == "MaterialYou":
-            number = int(CURATED[v.alias][0])
+        elif v.alias in LEGACY_CURATED and LEGACY_CURATED[v.alias][1] == "MaterialYou":
+            number = int(LEGACY_CURATED[v.alias][0])
             rows[i] = replace(v, background=MIDNIGHT, petals=MULTI[number-1])
+    # Five member editions join Bobby/Blue: flower in one color family over
+    # the theme-color field (Kala seeds, 26 Dec 2026). Kirana's gold field
+    # takes dark petals in light appearance for contrast.
+    for alias, key, bg, petals in MEMBER_ICONS:
+        rows.append(Variant("Monochrome", alias, alias, key, bg, uniform(petals), key))
     # Each visible color owns its backing resource so it can have a night
     # variant without changing the appearance of any legacy hidden alias.
     return tuple(replace(v, background_key=v.key) if v.alias in APPEARANCE_ALIASES else v for v in rows)
 
-# Order is the picker order. All other aliases stay available only for users
-# who previously selected them; never force-disable an enabled legacy alias.
+# Member editions (alias, key, background, petals). Bobby reuses Blue above.
+MEMBER_ICONS = (
+    ("Sarah", "sarah", ("8B263E", "4A1220"), ("F6D7DE", "E8A7B8")),
+    ("Kirana", "kirana", ("E9BD42", "C9962E"), ("5C3D05", "7A5510")),
+    ("Aluna", "aluna", ("914F69", "55263A"), ("F9E3DC", "E49C9D")),
+    ("Naya", "naya", ("397579", "1C4245"), ("D9F0EE", "9CC8C4")),
+    ("Keira", "keira", ("536B56", "2C3D2E"), ("E3EDDD", "B7C9AE")),
+)
+# Picker order is exactly six (Bobby + five members, 26 Dec 2026). The old
+# thirteen stay registered with their shipped paint for users who already
+# selected them; never force-disable an enabled legacy alias, and a legacy
+# installed icon stays until its owner picks a member icon.
 CURATED = {
+    "Blue": ("Bobby", "Samudra"),
+    "Sarah": ("Sarah", "BenangMerah"),
+    "Kirana": ("Kirana", "Matahari"),
+    "Aluna": ("Aluna", "CahayaPersik"),
+    "Naya": ("Naya", "Glasier"),
+    "Keira": ("Keira", "RuangHijau"),
+}
+LEGACY_CURATED = {
     "Blue": ("Artistic Blue", "Samudra"),
     "Spectrum": ("Anggrek", "Anggrek"),
     "Nebula": ("Sakura", "MerahMuda"),
@@ -135,7 +158,7 @@ CURATED = {
 # Aliases that already shipped with fixed Light/Dark components stay
 # registered (incl. the retired white MonoBlue) so an enabled launcher
 # entry never vanishes; only CURATED is offered in the picker.
-APPEARANCE_ALIASES = tuple(CURATED) + ("MonoBlue",)
+APPEARANCE_ALIASES = tuple(LEGACY_CURATED) + ("MonoBlue",) + tuple(a for a, *_ in MEMBER_ICONS)
 VARIANTS = catalog()
 DEFAULT = VARIANTS[0]
 CATEGORIES = ("Chromatic","Monochrome","Midnight","Colorful")
@@ -148,8 +171,14 @@ def night_art(v):
         # Retired white edition: keep its shipped night paint for the
         # registered legacy alias; it is no longer offered in the picker.
         return replace(v, background=FAMILIES[0][5], petals=uniform(FAMILIES[0][6]))
-    if CURATED[v.alias][1] == "MaterialYou":
-        number = int(CURATED[v.alias][0])
+    if v.alias in {a for a, *_ in MEMBER_ICONS}:
+        if v.alias == "Kirana":
+            # Gold field deepens at night; petals turn cream to stay readable.
+            return replace(v, background=("8A6414", "4A3405"), petals=uniform(("FFF3D6", "F2D38A")))
+        deeper = tuple(mix(c, "000000", .28) for c in v.background)
+        return replace(v, background=deeper)
+    if LEGACY_CURATED[v.alias][1] == "MaterialYou":
+        number = int(LEGACY_CURATED[v.alias][0])
         return replace(v, background=("1B2A6B", "050914"), petals=MULTI[number-1])
     if v.alias == "Blue":
         # Default stays blue at night, a step deeper than the day field.

@@ -206,7 +206,7 @@ Status: ✅ sudah ada v0.1.0 · 🟢 ambil (inti) · 🟡 paket opsional/nanti �
 - 🟢 App shortcuts: Kamera, Favorit, Vault, Cari
 - 🟢 Adaptive: tablet/foldable dua panel, landscape viewer benar
 - 🟢 Aksesibilitas: TalkBack, target sentuh ≥48dp, reduced motion dihormati
-- 🟢 Tema: Material You, light/dark/AMOLED, aksen Limaraya, corak ASEAN halus
+- 🟢 Tema: light/dark/AMOLED, enam warna tema Kala (Bobby + lima member), corak ASEAN halus
 - 🟡 Backup/sync opsional: WebDAV/SMB/Immich/Nextcloud (ReFra) — flavor/paket
   terpisah agar izin internet tidak masuk APK inti
 - 🟡 Enkripsi backup ujung-ke-ujung (Ente) bila sync dibangun

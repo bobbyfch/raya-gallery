@@ -7,6 +7,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdaterTest {
+    @Test fun channelFollowsInstalledBuildNotAUserSetting() {
+        assertEquals(UpdateChannel.Nightly,
+            updateChannelForVersion("0.5.0-nightly.20261225+9fccacf"))
+        assertEquals(UpdateChannel.ReleaseCandidate,
+            updateChannelForVersion("0.5.0-rc.2"))
+        assertEquals(UpdateChannel.Release, updateChannelForVersion("0.5.0"))
+        assertEquals(UpdateChannel.Release, updateChannelForVersion("unknown"))
+        assertEquals(UpdateChannel.Release, updateChannelForVersion(""))
+    }
+
     private val nightlyJson = """
         {"tag_name":"nightly","name":"Nightly abc1234","body":"notes",
          "assets":[{"name":"raya-gallery-nightly-20261220-abc1234.apk",

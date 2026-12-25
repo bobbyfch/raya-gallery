@@ -8,11 +8,6 @@ import com.limaraya.raya.data.RayaCollectionsStore
 import com.limaraya.raya.data.visibleLibrary
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.data.openManageMediaSettings
-import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
-import com.limaraya.raya.ui.components.uri
-import com.limaraya.raya.ui.components.RayaDocumentKind
-import com.limaraya.raya.ui.components.consumeRayaDocument
-import com.limaraya.raya.data.galleryToolRevision
 import androidx.compose.foundation.horizontalScroll
 import com.limaraya.raya.data.AppLock
 import com.limaraya.raya.data.GalleryLockMethod
@@ -20,7 +15,6 @@ import com.limaraya.raya.data.authenticateGalleryDevice
 import com.limaraya.raya.data.hasDeviceScreenLock
 import com.limaraya.raya.data.t
 
-import android.graphics.Color as AndroidColor
 import android.os.Build
 import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
 import androidx.compose.foundation.background
@@ -67,7 +61,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -82,16 +75,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -104,6 +95,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
@@ -112,50 +104,32 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import coil3.SingletonImageLoader
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.AccentMode
+import com.limaraya.raya.data.accentSeedArgb
 import com.limaraya.raya.data.FontMode
 import com.limaraya.raya.data.DateHeaderStyle
-import com.limaraya.raya.data.DoubleTapAction
 import com.limaraya.raya.data.GridLayoutMode
 import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.LanguageMode
-import com.limaraya.raya.data.MotionMode
-import com.limaraya.raya.data.SlideshowStyle
 import com.limaraya.raya.data.RayaSettings
-import com.limaraya.raya.data.GalleryPerformanceMode
-import com.limaraya.raya.data.recommendedSettings
-import com.limaraya.raya.data.recommendedMomentColumns
 import androidx.compose.foundation.lazy.itemsIndexed
-import kotlinx.coroutines.CancellationException
-import com.limaraya.raya.data.DeviceProfile
 import com.limaraya.raya.data.DeleteBehavior
 import com.limaraya.raya.data.SettingsSection
-import com.limaraya.raya.data.ShareFormat
 import com.limaraya.raya.data.ShareMode
 import com.limaraya.raya.data.ThemeMode
 import com.limaraya.raya.ui.components.UpdateDialog
-import com.limaraya.raya.ui.components.NativeIconAction
 import com.limaraya.raya.data.Updater
 import com.limaraya.raya.data.UpdateCheck
-import com.limaraya.raya.data.UpdateChannel
 import com.limaraya.raya.data.channelLabel
 import com.limaraya.raya.data.ReleaseInfo
-import com.limaraya.raya.data.formatSize
-import com.limaraya.raya.data.ALBUM_COVER_CORNER_DP
-import com.limaraya.raya.data.ALBUM_GRID_EDGE_DP
-import com.limaraya.raya.data.ALBUM_GRID_GAP_DP
 import com.limaraya.raya.data.TimelineGrouping
 import com.limaraya.raya.data.SortMode
-import com.limaraya.raya.data.adaptiveAlbumColumns
 import com.limaraya.raya.data.adaptiveGridColumns
 import com.limaraya.raya.data.galleryContentWidthDp
 import com.limaraya.raya.data.galleryDateGrouping
@@ -163,32 +137,21 @@ import com.limaraya.raya.data.MosaicShape
 import com.limaraya.raya.data.planEditorialMosaic
 import com.limaraya.raya.data.planOriginalAspectRows
 import com.limaraya.raya.ui.components.EditorialMosaicLayout
-import com.limaraya.raya.data.galleryTileWidthDp
 import com.limaraya.raya.data.compactGridBadges
 import com.limaraya.raya.data.headerLabel
-import com.limaraya.raya.ui.components.AlbumCoverStatusBadge
-import com.limaraya.raya.ui.components.AlbumGridCaption
 import com.limaraya.raya.ui.components.GridDateHeading
 import com.limaraya.raya.ui.components.ThumbnailBadgeRail
-import com.limaraya.raya.ui.components.ThumbnailBadgeIcon
-import com.limaraya.raya.ui.components.thumbnailBadgeScale
 import com.limaraya.raya.data.resetSection
-import com.limaraya.raya.data.StorageAlbumUsage
-import com.limaraya.raya.data.largestStorageAlbums
 import com.limaraya.raya.data.rayaAboutBuildLabel
-import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.RayaLauncherArtwork
 import com.limaraya.raya.ui.components.RayaLauncherIcon
 import com.limaraya.raya.ui.components.LauncherIconAppearance
 import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.RayaIcon
-import com.limaraya.raya.ui.components.BottomBarOrderDialog
 import com.limaraya.raya.ui.theme.Bloom
 import androidx.compose.ui.semantics.heading
 import com.limaraya.raya.ui.theme.RayaTheme
 import com.limaraya.raya.ui.theme.rememberRayaColorScheme
-import java.io.InputStream
-import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -197,10 +160,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Pengaturan Raya v0.3 — dalam tapi tetap ringan dibaca.
- *
- * Semua baris didefinisikan sebagai data (judul + kata kunci + isi) supaya
- * pencarian di atas bisa menyaring lintas bagian tanpa menduplikasi UI.
+ * Pengaturan Raya: lima bagian, 32 baris. Default baik dipilihkan;
+ * perilaku lain dipin ke keputusan desain (lihat RayaSettings.fromMap),
+ * bukan dilempar ke pengguna. Tanpa pencarian pengaturan dan tanpa
+ * rekomendasi: daftarnya cukup pendek untuk dibaca utuh.
  * Perubahan langsung tersimpan: field rinci lewat [RayaViewModel.updateSettings],
  * tema/aksen/kolom/mode bagikan lewat updatePrefs.
  */
@@ -226,49 +189,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     var shareOverride by remember { mutableStateOf<ShareMode?>(null) }
     val s = settingsOverride ?: prefs.settings
     val context = LocalContext.current
-    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-    val systemReduceMotion = com.limaraya.raya.ui.theme.rememberReducedMotion()
-    val deviceProfile = remember(context, configuration.screenWidthDp, configuration.screenHeightDp, configuration.fontScale, systemReduceMotion) {
-        val am = context.getSystemService(android.app.ActivityManager::class.java)
-        val mem = android.app.ActivityManager.MemoryInfo()
-        am?.getMemoryInfo(mem)
-        DeviceProfile(
-            ramGb = mem.totalMem / 1_073_741_824.0,
-            refreshHz = runCatching {
-                (context as? android.app.Activity)?.windowManager
-                    ?.defaultDisplay?.refreshRate ?: 60f
-            }.getOrDefault(60f),
-            screenWidthDp = galleryContentWidthDp(configuration.screenWidthDp, configuration.screenHeightDp),
-            lowRamDevice = am?.isLowRamDevice ?: true,
-            reduceMotion = systemReduceMotion,
-            systemFontScale = configuration.fontScale,
-            touchExploration = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
-                ?.isTouchExplorationEnabled == true,
-            freeStorageGb = runCatching {
-                android.os.StatFs(context.filesDir.path).availableBytes /
-                    1_073_741_824.0
-            }.getOrDefault(0.0),
-        )
-    }
-    val recommended = remember(s, deviceProfile) { recommendedSettings(s, deviceProfile) }
-    val recommendedToggles = mapOf(
-        "gif-autoplay" to recommended.gifAutoplay,
-        "gif-grid-autoplay" to recommended.gifGridAutoplay,
-        "autoplay-video" to recommended.autoplayVideo,
-        "filmstrip" to recommended.showFilmstrip,
-        "badge-kualitas-video" to recommended.badgeVideoQuality,
-        "badge-app-album" to recommended.badgeAlbumApp,
-        "target-sentuh" to recommended.largeTouchTargets,
-        "editor-suggestions" to recommended.smartEditorSuggestions,
-        "hapus-gps" to recommended.stripGps,
-        "hapus-exif" to recommended.stripDeviceExif,
-        "nama-netral" to recommended.stripFileName,
-        "peringatan-gps-asli" to recommended.warnShareOriginalGps,
-        "blokir-ss-vault" to recommended.blockScreenshotVault,
-        "sembunyi-pencarian" to recommended.hideHiddenFromSearch,
-        "konfirmasi-hapus" to recommended.skipTrashPrompt,
-        "simpan-riwayat" to recommended.saveSearchHistory,
-    )
     val effTheme = themeOverride ?: prefs.themeMode
     val effAccent = accentOverride ?: prefs.accentMode
     val effColumns = columnsOverride ?: prefs.columns
@@ -304,11 +224,9 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         onDispose { settingsLifecycle.removeObserver(observer) }
     }
 
-    var query by rememberSaveable { mutableStateOf("") }
-    // Pengaturan terpisah: daftar kategori -> submenu per kategori,
-    // bukan satu scroll utuh. Pencarian tetap lintas kategori.
-    var reorderNavigation by rememberSaveable { mutableStateOf(false) }
-    var openSectionId by rememberSaveable(startInAbout) { mutableStateOf(if (startInAbout) "tentang" else null) }
+    // Daftar kategori -> submenu per kategori, bukan satu scroll utuh.
+    // Lima kategori saja, jadi pencarian pengaturan tidak diperlukan.
+    var openSectionId by rememberSaveable(startInAbout) { mutableStateOf(if (startInAbout) "perangkat-cadangan" else null) }
     var status by rememberSaveable { mutableStateOf<String?>(null) }
     var resetSectionId by rememberSaveable { mutableStateOf<String?>(null) }
     // Save the small enum names, not document bytes, through recreation.
@@ -330,8 +248,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             items.visibleLibrary(prefs.hiddenBuckets, prefs.archived)
         }
     }
-    var askClearVoiceStories by remember { mutableStateOf(false) }
-    var voiceUsageRefresh by remember { mutableStateOf(0) }
     var updateInfo by remember { mutableStateOf<ReleaseInfo?>(null) }
     var crashReport by remember { mutableStateOf<String?>(null) }
     var crashLoaded by remember { mutableStateOf(false) }
@@ -345,110 +261,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     }
     var checkingUpdate by remember { mutableStateOf(false) }
 
-    // --- Cache thumbnail Coil (disk + memori) ---
-    var cacheRefresh by rememberSaveable { mutableIntStateOf(0) }
-    var cacheSizes by remember { mutableStateOf<Pair<Long, Long>?>(null) }
-    LaunchedEffect(cacheRefresh) {
-        cacheSizes = withContext(Dispatchers.IO) {
-            runCatching {
-                val loader = SingletonImageLoader.get(context)
-                val disk = loader.diskCache?.size ?: 0L
-                val memory = (loader.memoryCache?.size ?: 0).toLong()
-                disk to memory
-            }.getOrDefault(0L to 0L)
-        }
-    }
-
     var previewPersistJob by remember { mutableStateOf<Job?>(null) }
     var pendingPreview by remember { mutableStateOf<((RayaSettings) -> RayaSettings)?>(null) }
-
-    // --- Ekspor / impor JSON lewat Storage Access Framework ---
-    val latestExportJson by rememberUpdatedState(
-        s.toJson(effTheme, effAccent, effColumns, effShare),
-    )
-    val documentHost = LocalRayaDocumentPicker.current
-    val documentOwner = "settings-backup"
-    val documentLifecycle = LocalLifecycleOwner.current.lifecycle
-    val returnedDocument = documentHost?.result(documentOwner)
-    var handlingDocument by remember { mutableStateOf(false) }
-    LaunchedEffect(returnedDocument?.request?.token) {
-        val host = documentHost ?: return@LaunchedEffect
-        val token = returnedDocument?.request?.token ?: return@LaunchedEffect
-        val result = consumeRayaDocument(host, documentOwner, token, documentLifecycle) ?: return@LaunchedEffect
-        val uri = result.uri ?: return@LaunchedEffect
-        handlingDocument = true
-        scope.launch {
-            try {
-                if (!host.canProcess(result.request)) return@launch
-                if (result.request.kind == RayaDocumentKind.Json) {
-                    val json = latestExportJson
-                    if (galleryToolRevision(listOf(json)) != result.request.fingerprint) {
-                        status = t("Settings changed before export. Start the export again.", "Pengaturan berubah sebelum ekspor. Mulai ekspor kembali.")
-                        return@launch
-                    }
-                    val ok = withContext(Dispatchers.IO) {
-                        if (!withContext(Dispatchers.Main.immediate) { host.canProcess(result.request) &&
-                                galleryToolRevision(listOf(latestExportJson)) == result.request.fingerprint })
-                            return@withContext false
-                        runCatching {
-                            context.contentResolver.openOutputStream(uri, "wt")?.use {
-                                it.write(json.toByteArray(Charsets.UTF_8))
-                            } ?: error("Destination unavailable")
-                        }.isSuccess
-                    }
-                    status = if (ok) t("Settings exported, including theme, accent, columns, and share mode.",
-                        "Pengaturan diekspor, termasuk tema, aksen, kolom, dan mode bagikan.")
-                    else t("Export was not completed. Try another folder.", "Ekspor tidak selesai. Coba folder lain.")
-                } else if (result.request.kind == RayaDocumentKind.Open) {
-                    val imported = withContext(Dispatchers.IO) {
-                        if (!withContext(Dispatchers.Main.immediate) { host.canProcess(result.request) }) return@withContext null
-                        runCatching {
-                            val stream = context.contentResolver.openInputStream(uri)
-                                ?: error("stream kosong")
-                            val text = stream.use { readTextCapped(it, 1_048_576) }
-                            RayaSettings.parseExport(text)
-                        }.getOrNull()
-                    }
-                    if (!host.canProcess(result.request)) return@launch
-                    if (imported == null) {
-                        status = t("Import failed: the file is not valid Raya settings JSON.", "Impor gagal: file bukan JSON pengaturan Raya yang valid.")
-                    } else {
-                        // Kunci app sengaja tidak diubah dari file: mengaktifkan kunci
-                        // tanpa PIN Vault bisa mengunci pemiliknya sendiri.
-                        val nextSettings = imported.settingsWithBadgeFallback(s).copy(
-                            appLock = s.appLock, galleryLockMethod = s.galleryLockMethod, autoLockMinutes = s.autoLockMinutes,
-                        )
-                        previewPersistJob?.cancel()
-                        pendingPreview = null
-                        settingsOverride = nextSettings
-                        vm.updateSettings { current ->
-                            imported.settingsWithBadgeFallback(current).copy(appLock = current.appLock,
-                                galleryLockMethod = current.galleryLockMethod, autoLockMinutes = current.autoLockMinutes)
-                        }
-                        imported.themeMode?.let { mode ->
-                            themeOverride = mode
-                            vm.updatePrefs { it.setThemeMode(mode) }
-                        }
-                        imported.accentMode?.let { mode ->
-                            accentOverride = mode
-                            vm.updatePrefs { it.setAccentMode(mode) }
-                        }
-                        imported.columns?.let { cols ->
-                            columnsOverride = cols
-                            vm.setColumns(cols)
-                        }
-                        imported.shareMode?.let { mode ->
-                            shareOverride = mode
-                            vm.updatePrefs { it.setShareMode(mode) }
-                        }
-                        status = t("Settings imported. The app lock is not changed from file; ", "Pengaturan diimpor. Kunci app tidak diubah dari file; ") +
-                            t("fields missing from the file return to defaults.", "field yang tidak ada di file kembali ke bawaan.")
-                    }
-
-                }
-            } finally { handlingDocument = false }
-        }
-    }
 
     val rowMinHeight = if (s.largeTouchTargets) 64.dp else 56.dp
 
@@ -500,27 +314,21 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         vm.updatePrefs { it.setShareMode(mode) }
     }
 
-    // --- Pembangun baris (satu definisi untuk tampilan + pencarian) ---
+    // --- Pembangun baris ---
     fun switchRow(
         id: String,
         title: String,
-        keywords: String,
         desc: String?,
         checked: Boolean,
         enabled: Boolean = true,
         onChange: (Boolean) -> Unit,
-    ) = RowDef(id, title, keywords, desc ?: "") {
-        val suggested = recommendedToggles[id]?.takeIf { enabled && it != checked }
-        val recommendation = suggested?.let { value ->
-            SettingRecommendation(if (value) t("On", "Aktif") else t("Off", "Mati")) { onChange(value) }
-        }
-        SwitchRow(title, desc, checked, enabled, rowMinHeight, onChange, recommendation)
+    ) = RowDef(id, title) {
+        SwitchRow(title, desc, checked, enabled, rowMinHeight, onChange)
     }
 
     fun sliderRow(
         id: String,
         title: String,
-        keywords: String,
         desc: String?,
         value: Float,
         range: ClosedFloatingPointRange<Float>,
@@ -529,96 +337,66 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         enabled: Boolean = true,
         onPreview: (Float) -> Unit = {},
         onCommit: (Float) -> Unit,
-    ) = RowDef(id, title, keywords, desc ?: "") {
-        // Visual taste and editing quality are preferences, not prescriptions.
+    ) = RowDef(id, title) {
         SliderRow(title, desc, value, range, steps, format, enabled, onPreview, onCommit)
     }
 
     fun <T> choiceRow(
         id: String,
         title: String,
-        keywords: String,
         desc: String?,
         options: List<Pair<T, String>>,
         selected: T,
         enabled: Boolean = true,
         onSelect: (T) -> Unit,
-    ) = RowDef(id, title, keywords, desc ?: "") {
-        val suggested = options.firstOrNull { (candidate, _) ->
-            enabled && candidate != selected && when (id) {
-                "gerak-antarmuka" -> candidate == recommended.motion
-                "batas-cache" -> candidate == recommended.thumbCacheLimitMb
-                "gallery-performance" -> candidate == recommended.galleryPerformance
-                "mode-sampah" -> candidate == recommended.deleteBehavior
-                else -> false
-            }
-        }
-        val recommendation = suggested?.let { (target, label) -> SettingRecommendation(label) { onSelect(target) } }
-        if (options.size > 3 || id in setOf("bahasa", "kepala-tanggal", "batas-cache", "kanal-update", "jenis-huruf", "gerak-antarmuka", "kurangi-gerak", "gallery-performance")) {
-            CompactChoiceRow(title, desc, options, selected, enabled, onSelect, recommendation)
+    ) = RowDef(id, title) {
+        if (options.size > 3 || id in setOf("bahasa", "mode-sampah")) {
+            CompactChoiceRow(title, desc, options, selected, enabled, onSelect)
         } else {
-            ChoiceRow(title, desc, options, selected, enabled, onSelect, recommendation)
+            ChoiceRow(title, desc, options, selected, enabled, onSelect)
         }
     }
 
     fun <T> segmentedRow(
         id: String,
         title: String,
-        keywords: String,
         desc: String?,
         options: List<Pair<T, String>>,
         selected: T,
         onSelect: (T) -> Unit,
-    ) = RowDef(id, title, keywords, desc ?: "") {
-        val suggested = options.firstOrNull { (candidate, _) ->
-            candidate != selected && when (id) {
-                "kolom-album" -> candidate == recommended.albumColumns && deviceProfile.screenWidthDp < 600
-                "kolom-timeline" -> candidate == recommendedMomentColumns(s, deviceProfile) &&
-                    (deviceProfile.screenWidthDp < 340 ||
-                        deviceProfile.systemFontScale * s.fontScale >= 1.25f ||
-                        deviceProfile.touchExploration || s.largeTouchTargets ||
-                        galleryTileWidthDp(deviceProfile.screenWidthDp.toFloat(), 4f,
-                            s.thumbSpacingDp, adaptiveGridColumns(effColumns, deviceProfile.screenWidthDp)) < 88f)
-                "mode-bagikan" -> candidate == ShareMode.Aman && selected == ShareMode.Asli
-                else -> false
-            }
-        }
-        val recommendation = suggested?.let { (target, label) -> SettingRecommendation(label) { onSelect(target) } }
-        if (options.size > 3 || id in setOf("tema", "kolom-timeline", "kolom-album", "layout-grid", "mode-bagikan")) {
-            CompactChoiceRow(title, desc, options, selected, true, onSelect, recommendation)
+    ) = RowDef(id, title) {
+        if (options.size > 3 || id in setOf("kolom-timeline", "layout-grid", "mode-bagikan")) {
+            CompactChoiceRow(title, desc, options, selected, true, onSelect)
         } else {
-            SegmentedRow(title, desc, options, selected, onSelect, recommendation)
+            SegmentedRow(title, desc, options, selected, onSelect)
         }
     }
 
     fun actionRow(
         id: String,
         title: String,
-        keywords: String,
         desc: String?,
         buttonLabel: String,
         enabled: Boolean = true,
         destructive: Boolean = false,
         onClick: () -> Unit,
-    ) = RowDef(id, title, keywords, desc ?: "") {
+    ) = RowDef(id, title) {
         ActionRow(title, desc, buttonLabel, enabled, destructive, rowMinHeight, onClick)
     }
 
-    val searching = query.isNotBlank()
-    val tokens = remember(query) {
-        query.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
-    }
-
+    // Lima bagian, 32 baris (26 Des 2026). Perilaku lain dipin ke
+    // keputusan desain di RayaSettings.fromMap, bukan dilempar ke
+    // pengguna sebagai pilihan.
     val sections: List<SectionDef> = listOf(
         // ---------------------------------------------------------- Tampilan
         SectionDef(
             id = "tampilan",
             title = t("Appearance", "Tampilan"),
-            subtitle = t("Theme, app icon, and grid", "Tema, ikon aplikasi, dan grid"),
+            subtitle = t("Theme, color, icon, and grid", "Tema, warna, ikon, dan grid"),
             icon = R.drawable.ic_wallpaper,
             resetNote = t(
-                "Resets theme, accent, layout, and linked display options.",
-                "Tema, aksen, tata letak, dan opsi tampilan terkait kembali ke bawaan.",
+                "Resets theme, color, layout, and text options.",
+                "Tema, warna, tata letak, dan opsi teks kembali ke bawaan.",
             ),
             onReset = {
                 upd { it.resetSection(SettingsSection.Tampilan) }
@@ -627,18 +405,9 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 setColumnsLocal(3)
             },
             rows = listOf(
-                RowDef("photo-widget", t("Photo widget", "Widget foto"), "widget foto home screen layar utama wallpaper") {
-                    ActionRow(
-                        title = t("Home screen photo", "Foto layar utama"),
-                        desc = null,
-                        buttonLabel = t("Manage", "Kelola"), enabled = true, destructive = false,
-                        minHeight = rowMinHeight, onClick = { showWidgetManager = true },
-                    )
-                },
                 choiceRow(
                     id = "bahasa",
                     title = t("Language", "Bahasa"),
-                    keywords = "bahasa language english indonesia inggris locale",
                     desc = null,
                     options = listOf(
                         LanguageMode.English to "English",
@@ -652,75 +421,39 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         upd { it.copy(language = v) }
                     },
                 ),
-                RowDef("ikon-aplikasi", t("App icon", "Ikon aplikasi"),
-                    "icon ikon launcher app logo bunga limaraya warna colorful") {
+                RowDef("ikon-aplikasi", t("App icon", "Ikon aplikasi")) {
                     LauncherIconSetting(onAccent = { setAccent(it) })
                 },
-                RowDef("tema", t("Theme", "Tema"), "tema gelap terang sistem amoled dark light oled") {
+                RowDef("tema", t("Theme", "Tema")) {
                     ThemePreviewCarousel(effTheme, effAccent, s, onSelect = { setTheme(it) })
                 },
-                choiceRow(
-                    id = "jenis-huruf",
-                    title = t("Font family", "Jenis huruf"),
-                    keywords = "font typography tipografi manrope dm sans sistem",
-                    desc = null,
-                    options = FontMode.entries.map { it to it.label },
-                    selected = s.fontMode,
-                    onSelect = { mode -> upd { it.copy(fontMode = mode) } },
-                ),
-                RowDef(
-                    "aksen",
-                    t("Accent color", "Aksen warna"),
-                    "aksen warna material you biru limaraya monokrom monochrome hitam putih kustom palet",
-                ) {
+                RowDef("aksen", t("Theme color", "Warna tema")) {
                     AccentRow(
                         selected = effAccent,
                         themeMode = effTheme,
                         highContrast = s.highContrast,
-                        customArgb = s.customAccentArgb,
                         onSelectMode = { mode -> setAccent(mode) },
-                        onCustomColor = { argb -> upd { it.copy(customAccentArgb = argb) } },
-                        onCustomColorPreview = { argb ->
-                            updPreview { it.copy(customAccentArgb = argb) }
-                        },
                     )
                 },
-                switchRow(
-                    "label-navigasi", t("Tab names", "Nama tab"),
-                    "navigation labels bottom bar rail nama tab bilah navigasi",
-                    null,
-                    s.bottomBarLabels,
-                ) { visible -> upd { it.copy(bottomBarLabels = visible) } },
-                actionRow(
-                    id = "urutan-navigasi",
-                    title = t("Tab order", "Urutan tab"),
-                    keywords = "reorder navigation urutan tab momen album kamu alat",
+                choiceRow(
+                    id = "jenis-huruf",
+                    title = t("Font family", "Jenis huruf"),
                     desc = null,
-                    buttonLabel = t("Reorder", "Atur urutan"),
-                    onClick = { reorderNavigation = true },
+                    options = listOf(FontMode.Limaraya, FontMode.System).map { it to it.label },
+                    selected = s.fontMode,
+                    onSelect = { mode -> upd { it.copy(fontMode = mode) } },
                 ),
                 segmentedRow(
                     id = "kolom-timeline",
                     title = t("Moments columns", "Kolom Momen"),
-                    keywords = "kolom grid timeline pinch cubit jumlah",
                     desc = null,
                     options = (2..6).map { it to it.toString() },
                     selected = effColumns,
                     onSelect = { setColumnsLocal(it) },
                 ),
                 segmentedRow(
-                    id = "kolom-album",
-                    title = t("Album columns", "Kolom album"),
-                    keywords = "kolom album daftar jumlah",
-                    desc = t("Adapts to wider screens.", "Menyesuaikan layar lebar."),
-                    options = (2..5).map { it to it.toString() },
-                    selected = s.albumColumns.coerceAtLeast(2),
-                    onSelect = { v -> upd { it.copy(albumColumns = v) } },
-                ),
-                segmentedRow(
                     id = "layout-grid",
                     title = t("Grid layout", "Layout grid"),
-                    keywords = "layout grid mosaic mozaik aspect ratio aspek asli susunan thumbnail",
                     desc = null,
                     options = GridLayoutMode.entries.map { it to it.label },
                     selected = s.gridLayout,
@@ -729,156 +462,52 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 choiceRow(
                     id = "kepala-tanggal",
                     title = t("Date headers", "Kepala tanggal"),
-                    keywords = "kepala tanggal header hari bulan lengkap ringkas sembunyi",
                     desc = null,
-                    options = DateHeaderStyle.entries.map { it to it.label },
+                    options = listOf(DateHeaderStyle.Lengkap, DateHeaderStyle.Ringkas)
+                        .map { it to it.label },
                     selected = s.dateHeader,
                     onSelect = { v -> upd { it.copy(dateHeader = v) } },
                 ),
                 sliderRow(
-                    id = "sudut-thumbnail",
-                    title = t("Thumbnail corners", "Sudut thumbnail"),
-                    keywords = "sudut thumbnail rounded corner lengkung radius",
+                    id = "ukuran-huruf",
+                    title = t("Font size", "Ukuran huruf"),
                     desc = null,
-                    value = s.thumbCornerDp.toFloat(),
-                    range = 0f..24f,
-                    steps = 23,
-                    format = { "${it.roundToInt()} dp" },
-                    onPreview = { v -> updPreview { it.copy(thumbCornerDp = v.roundToInt()) } },
-                    onCommit = { v -> upd { it.copy(thumbCornerDp = v.roundToInt()) } },
-                ),
-                sliderRow(
-                    id = "jarak-thumbnail",
-                    title = t("Thumbnail spacing", "Jarak antar-thumbnail"),
-                    keywords = "jarak thumbnail spacing gap renggang rapat",
-                    desc = null,
-                    value = s.thumbSpacingDp.toFloat(),
-                    range = 0f..16f,
-                    steps = 15,
-                    format = { "${it.roundToInt()} dp" },
-                    onPreview = { v -> updPreview { it.copy(thumbSpacingDp = v.roundToInt()) } },
-                    onCommit = { v -> upd { it.copy(thumbSpacingDp = v.roundToInt()) } },
+                    value = s.fontScale,
+                    range = 0.85f..1.3f,
+                    steps = 8,
+                    format = { "${(it * 100).roundToInt()}%" },
+                    onPreview = { v -> updPreview { it.copy(fontScale = v) } },
+                    onCommit = { v -> upd { it.copy(fontScale = v) } },
                 ),
                 switchRow(
-                    "badge-durasi", t("Video duration badge", "Badge durasi video"),
-                    "badge durasi video lama waktu",
-                    null, s.badgeDuration,
-                ) { v -> upd { it.copy(badgeDuration = v) } },
+                    "kontras-tinggi", t("High contrast", "Kontras tinggi"),
+                    null, s.highContrast,
+                ) { v -> upd { it.copy(highContrast = v) } },
                 switchRow(
-                    "badge-kualitas-video", t("Video quality", "Kualitas video"),
-                    "badge kualitas video HD FHD 4K 8K resolusi resolution",
-                    null, s.badgeVideoQuality,
-                ) { v -> upd { it.copy(badgeVideoQuality = v) } },
-                switchRow(
-                    "badge-app-album", t("App icons on albums", "Ikon aplikasi pada album"),
-                    "badge album app aplikasi ikon sumber folder cover sampul",
-                    null, s.badgeAlbumApp,
-                ) { v -> upd { it.copy(badgeAlbumApp = v) } },
-                switchRow(
-                    "badge-ai", t("AI label badge", "Badge label AI"),
-                    "badge ai label c2pa generated buatan",
-                    null, s.badgeAi,
-                ) { v -> upd { it.copy(badgeAi = v) } },
-                switchRow(
-                    "badge-favorit", t("Favorite badge", "Badge favorit"),
-                    "badge favorit hati suka",
-                    null, s.badgeFavorite,
-                ) { v -> upd { it.copy(badgeFavorite = v) } },
-                switchRow(
-                    "badge-format", t("File format badge", "Badge format file"),
-                    "badge format file jpg png mp4 ekstensi",
-                    null, s.badgeFormat,
-                ) { v -> upd { it.copy(badgeFormat = v) } },
-                switchRow(
-                    "motif-bunga", t("Limaraya flower motif", "Motif bunga Limaraya"),
-                    "motif bunga limaraya dekorasi header kosong",
-                    null, s.showMotif,
-                ) { v -> upd { it.copy(showMotif = v) } },
+                    "target-sentuh", t("Large touch targets", "Target sentuh besar"),
+                    null, s.largeTouchTargets,
+                ) { v -> upd { it.copy(largeTouchTargets = v) } },
             ),
         ),
-        // ------------------------------------------------------ Gerak & rasa
+        // ---------------------------------------------------- Viewer & gerak
         SectionDef(
-            id = "gerak",
-            title = t("Motion & gestures", "Gerak & gestur"),
-            subtitle = t("Animation, haptics, and gestures", "Animasi, getaran, dan gestur"),
-            icon = R.drawable.ic_play_arrow,
-            resetNote = t("Animation, haptics, gestures, and slideshow return to defaults.", "Animasi, getaran, gestur, dan slideshow kembali ke bawaan."),
-            onReset = { upd { it.resetSection(SettingsSection.Gerak) } },
+            id = "viewer-gerak",
+            title = t("Viewer & motion", "Viewer & gerak"),
+            subtitle = t("Playback and touch feel", "Pemutaran dan rasa sentuh"),
+            icon = R.drawable.ic_movie,
+            resetNote = t(
+                "Playback and haptics return to defaults.",
+                "Pemutaran dan getaran kembali ke bawaan.",
+            ),
+            onReset = { upd { it.resetSection(SettingsSection.ViewerGerak) } },
             rows = listOf(
-                choiceRow(
-                    id = "gerak-antarmuka",
-                    title = t("Interface motion", "Gerak antarmuka"),
-                    keywords = "gerak animasi transisi motion penuh ringan mati aksesibilitas kurangi gerak reduce motion",
-                    desc = t("Respects Android’s motion setting.", "Mengikuti batas gerak Android."),
-                    options = MotionMode.entries.map { it to it.label },
-                    selected = s.motion,
-                    onSelect = { v -> upd { it.copy(motion = v) } },
-                ),
                 switchRow(
                     "haptic", t("Touch haptics", "Getaran sentuh"),
-                    "getaran sentuh haptic vibrasi umpan balik",
                     null, s.haptics,
                 ) { v -> upd { it.copy(haptics = v) } },
                 sliderRow(
-                    id = "intensitas-haptic",
-                    title = t("Haptic intensity", "Intensitas getaran"),
-                    keywords = "intensitas getaran haptic kuat ringan sedang",
-                    desc = null,
-                    value = s.hapticIntensity.toFloat(),
-                    range = 1f..3f,
-                    steps = 1,
-                    format = {
-                        when (it.roundToInt()) {
-                            1 -> t("Light", "Ringan")
-                            3 -> t("Strong", "Kuat")
-                            else -> t("Medium", "Sedang")
-                        }
-                    },
-                    enabled = s.haptics,
-                    onPreview = { v -> updPreview { it.copy(hapticIntensity = v.roundToInt()) } },
-                    onCommit = { v -> upd { it.copy(hapticIntensity = v.roundToInt()) } },
-                ),
-                switchRow(
-                    "swipe-tabs", t("Swipe between tabs", "Geser antar tab"),
-                    "swipe horizontal geser kiri kanan tab navigasi",
-                    null,
-                    s.swipeBetweenTabs,
-                ) { v -> upd { it.copy(swipeBetweenTabs = v) } },
-                sliderRow(
-                    id = "sensitivitas-swipe",
-                    title = t("Swipe-down sensitivity", "Sensitivitas swipe-down"),
-                    keywords = "sensitivitas swipe down geser bawah tutup viewer",
-                    desc = null,
-                    value = s.swipeDownSensitivity,
-                    range = 0.5f..2f,
-                    steps = 14,
-                    format = { "${fmt1(it)}×" },
-                    onPreview = { v -> updPreview { it.copy(swipeDownSensitivity = v) } },
-                    onCommit = { v -> upd { it.copy(swipeDownSensitivity = v) } },
-                ),
-                segmentedRow(
-                    id = "ketuk-dua-kali",
-                    title = t("Double tap", "Ketuk dua kali"),
-                    keywords = "ketuk dua kali double tap zoom favorit",
-                    desc = null,
-                    options = DoubleTapAction.entries.map { it to it.label },
-                    selected = s.doubleTapAction,
-                    onSelect = { v -> upd { it.copy(doubleTapAction = v) } },
-                ),
-                choiceRow(
-                    id = "gaya-slideshow",
-                    title = t("Slideshow style", "Gaya tayangan"),
-                    keywords = "slideshow motion style dissolve photo prints pan tayangan gerak cetakan",
-                    desc = t("Photo effects only with Full motion. Videos keep normal playback.",
-                        "Efek foto hanya saat gerak Penuh. Video tetap diputar seperti biasa."),
-                    options = SlideshowStyle.entries.map { it to it.label },
-                    selected = s.slideshowStyle,
-                    onSelect = { v -> upd { it.copy(slideshowStyle = v) } },
-                ),
-                sliderRow(
                     id = "jeda-slideshow",
                     title = t("Slideshow interval", "Jeda slideshow"),
-                    keywords = "jeda slideshow tayang otomatis detik interval",
                     desc = null,
                     value = s.slideshowSeconds.toFloat(),
                     range = 2f..15f,
@@ -887,118 +516,21 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     onPreview = { v -> updPreview { it.copy(slideshowSeconds = v.roundToInt()) } },
                     onCommit = { v -> upd { it.copy(slideshowSeconds = v.roundToInt()) } },
                 ),
-            ),
-        ),
-        // ---------------------------------------------------- Viewer & video
-        SectionDef(
-            id = "viewer",
-            title = t("Viewer & video", "Penampil & video"),
-            subtitle = t("Full-screen photos and video playback", "Foto layar penuh dan pemutaran video"),
-            icon = R.drawable.ic_movie,
-            resetNote = t("All viewer and video settings return to defaults.", "Semua pengaturan viewer dan video kembali ke bawaan."),
-            onReset = { upd { it.resetSection(SettingsSection.Viewer) } },
-            rows = listOf(
-                switchRow(
-                    "filmstrip", t("Viewer filmstrip", "Filmstrip di viewer"),
-                    "filmstrip strip thumbnail viewer bawah",
-                    null, s.showFilmstrip,
-                ) { v -> upd { it.copy(showFilmstrip = v) } },
-                switchRow(
-                    "panel-info", t("Info panel open by default", "Panel info terbuka bawaan"),
-                    "panel info detail exif terbuka bawaan",
-                    null, s.infoPanelDefault,
-                ) { v -> upd { it.copy(infoPanelDefault = v) } },
-                sliderRow(
-                    id = "zoom-maks",
-                    title = t("Maximum zoom", "Zoom maksimum"),
-                    keywords = "zoom maksimum perbesar pinch kali",
-                    desc = null,
-                    value = s.maxZoom,
-                    range = 2f..12f,
-                    steps = 19,
-                    format = { "${fmt1(it)}×" },
-                    onPreview = { v -> updPreview { it.copy(maxZoom = v) } },
-                    onCommit = { v -> upd { it.copy(maxZoom = v) } },
-                ),
                 switchRow(
                     "autoplay-video", t("Autoplay video", "Video diputar otomatis"),
-                    "video autoplay putar otomatis mulai",
-                    t("Starts muted.", "Mulai tanpa suara."), s.autoplayVideo,
+                    null, s.autoplayVideo,
                 ) { v -> upd { it.copy(autoplayVideo = v) } },
                 switchRow(
-                    "resume-videos", t("Resume longer videos", "Lanjutkan video panjang"),
-                    "resume video lanjut posisi menonton",
-                    t("Turning off clears saved positions.", "Menonaktifkan menghapus posisi tersimpan."),
-                    s.resumeVideos,
-                ) { v -> upd { it.copy(resumeVideos = v) } },
-                switchRow(
                     "gif-autoplay", t("Animated GIF autoplay", "GIF animasi diputar otomatis"),
-                    "gif animated autoplay loop animasi webp",
                     null, s.gifAutoplay,
                 ) { v -> upd { it.copy(gifAutoplay = v) } },
-                switchRow(
-                    "gif-grid-autoplay", t("Animate idle grid thumbnails", "Animasikan thumbnail saat diam"),
-                    "gif webp thumbnail grid animasi diam performa scroll",
-                    t("Pauses while scrolling.", "Berhenti saat menggulir."), s.gifGridAutoplay,
-                ) { v -> upd { it.copy(gifGridAutoplay = v) } },
-                switchRow(
-                    "ulang-video", t("Loop video", "Ulang video (loop)"),
-                    "ulang video loop putar terus",
-                    null, s.loopVideo,
-                ) { v -> upd { it.copy(loopVideo = v) } },
-                switchRow(
-                    "video-senyap", t("Start video muted", "Mulai video senyap"),
-                    "video senyap mute bisu suara awal",
-                    null, s.muteVideoStart,
-                ) { v -> upd { it.copy(muteVideoStart = v) } },
-                switchRow(
-                    "pip-otomatis", t("Automatic Picture-in-Picture", "Picture-in-Picture otomatis"),
-                    "picture in picture pip jendela kecil melayang video",
-                    null, s.autoPip,
-                ) { v -> upd { it.copy(autoPip = v) } },
-                switchRow(
-                    "photo-hdr", t("HDR photo display", "Tampilan foto HDR"),
-                    "photo foto hdr sdr ultra",
-                    t("Compatible Android 14+ displays.", "Layar yang mendukung, Android 14+."),
-                    s.photoHdr,
-                ) { v -> upd { it.copy(photoHdr = v) } },
-                switchRow(
-                    "editor-suggestions", t("Editor suggestions", "Saran editor"),
-                    "editor suggestions auto filter enhance saran otomatis",
-                    t("Filters and corrections, on-device.", "Filter dan koreksi di perangkat."),
-                    s.smartEditorSuggestions,
-                ) { v -> upd { it.copy(smartEditorSuggestions = v) } },
-                choiceRow(
-                    id = "lompatan-seek",
-                    title = t("Video seek step", "Lompatan seek video"),
-                    keywords = "lompatan seek video maju mundur detik skip",
-                    desc = null,
-                    options = listOf(5, 10, 15, 30).map { it to t("${it}s", "$it dtk") },
-                    selected = s.seekStepSeconds,
-                    onSelect = { v -> upd { it.copy(seekStepSeconds = v) } },
-                ),
-                switchRow(
-                    "gestur-volume", t("Volume gesture", "Gestur volume"),
-                    "gestur volume geser vertikal suara video",
-                    null, s.gestureVolume,
-                ) { v -> upd { it.copy(gestureVolume = v) } },
-                switchRow(
-                    "gestur-kecerahan", t("Brightness gesture", "Gestur kecerahan"),
-                    "gestur kecerahan brightness geser vertikal video",
-                    null, s.gestureBrightness,
-                ) { v -> upd { it.copy(gestureBrightness = v) } },
-                switchRow(
-                    "layar-menyala", t("Keep screen on during video", "Layar tetap menyala saat video"),
-                    "layar menyala video keep screen on tidur",
-                    null, s.keepScreenOnVideo,
-                ) { v -> upd { it.copy(keepScreenOnVideo = v) } },
             ),
         ),
         // ------------------------------------------------- Privasi & berbagi
         SectionDef(
             id = "privasi",
             title = t("Privacy & sharing", "Privasi & berbagi"),
-            subtitle = t("Safe Share, app lock, and screenshots", "Share Aman, kunci app, dan tangkapan layar"),
+            subtitle = t("Safe Share and app lock", "Share Aman dan kunci app"),
             icon = R.drawable.ic_shield,
             resetNote = t("Sharing returns to Safe mode. Raya lock stays unchanged.", "Berbagi kembali ke mode Aman. Kunci Raya tidak berubah."),
             onReset = {
@@ -1009,86 +541,21 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 segmentedRow(
                     id = "mode-bagikan",
                     title = t("Default share mode", "Mode bagikan bawaan"),
-                    keywords = "mode bagikan share asli aman aman+ kirim",
                     desc = when (effShare) {
                         ShareMode.Asli ->
                             t("Files are sent as-is, including GPS and EXIF.", "File dikirim apa adanya, termasuk GPS dan EXIF.")
                         ShareMode.Aman ->
-                            t("Clean copy. Review remaining GPS and device traces.", "Salinan bersih. Tinjau sisa GPS dan data perangkat.")
+                            t("Clean copy: GPS, device data, and file name are removed.", "Salinan bersih: GPS, data perangkat, dan nama file dibuang.")
                         ShareMode.AmanPlus ->
-                            t("Checked clean copies with neutral file names.", "Salinan diperiksa dan nama file dinetralkan.")
+                            t("Checked clean copies, resized, with neutral file names.", "Salinan diperiksa, diperkecil, nama file dinetralkan.")
                     },
                     options = ShareMode.entries.map { it to it.label },
                     selected = effShare,
                     onSelect = { mode -> setShare(mode) },
                 ),
-                switchRow(
-                    "hapus-gps", t("Strip GPS when sharing", "Bersihkan GPS saat berbagi"),
-                    "bersihkan gps lokasi koordinat share aman hapus jejak",
-                    t("Off retains GPS in Safe JPEG; Void always removes it.", "Nonaktif menyimpan GPS di JPEG Aman; Void selalu membuangnya."), s.stripGps,
-                ) { v -> upd { it.copy(stripGps = v) } },
-                switchRow(
-                    "hapus-exif", t("Strip device EXIF", "Bersihkan EXIF perangkat"),
-                    "bersihkan exif perangkat kamera model share aman",
-                    t("Off may retain capture data in Safe JPEG.", "Nonaktif dapat menyimpan data perangkat di JPEG Aman."), s.stripDeviceExif,
-                ) { v -> upd { it.copy(stripDeviceExif = v) } },
-                RowDef(
-                    "metadata-tetap", t("Other metadata", "Metadata lain"),
-                    "metadata xmp iptc ai c2pa provenance",
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
-                        RowTitle(
-                            t("Other metadata", "Metadata lain"),
-                            t("Safe and Void remove XMP, IPTC and C2PA. Visible watermarks stay.", "Aman dan Void membuang XMP, IPTC dan C2PA. Watermark terlihat tetap ada."),
-                        )
-                    }
-                },
-                switchRow(
-                    "nama-netral", t("Neutral file name", "Nama file netral"),
-                    "nama file netral rename share aman",
-                    null, s.stripFileName,
-                ) { v -> upd { it.copy(stripFileName = v) } },
-                choiceRow(
-                    id = "amanplus-sisi",
-                    title = t("Void longest side", "Sisi terpanjang Void"),
-                    keywords = "aman+ sisi terpanjang resize ukuran piksel px",
-                    desc = null,
-                    options = listOf(1280, 1600, 2048, 2560, 4096).map { it to "$it px" },
-                    selected = s.amanPlusMaxSide,
-                    onSelect = { v -> upd { it.copy(amanPlusMaxSide = v) } },
-                ),
-                sliderRow(
-                    id = "amanplus-kualitas",
-                    title = t("Void quality", "Kualitas Void"),
-                    keywords = "aman+ kualitas kompres jpeg webp persen",
-                    desc = null,
-                    value = s.amanPlusQuality.toFloat(),
-                    range = 40f..100f,
-                    steps = 11,
-                    format = { "${it.roundToInt()}%" },
-                    enabled = s.amanPlusFormat != ShareFormat.Png,
-                    onPreview = { v -> updPreview { it.copy(amanPlusQuality = v.roundToInt()) } },
-                    onCommit = { v -> upd { it.copy(amanPlusQuality = v.roundToInt()) } },
-                ),
-                choiceRow(
-                    id = "amanplus-format",
-                    title = t("Void format", "Format Void"),
-                    keywords = "aman+ format jpeg webp png konversi",
-                    desc = t("PNG is lossless; quality affects JPEG and WebP.", "PNG tanpa kehilangan kualitas; pengaturan kualitas berlaku untuk JPEG dan WebP."),
-                    options = ShareFormat.entries.map { it to it.label },
-                    selected = s.amanPlusFormat,
-                    onSelect = { v -> upd { it.copy(amanPlusFormat = v) } },
-                ),
-                switchRow(
-                    "peringatan-gps-asli", t("GPS warning in Original mode", "Peringatan GPS di mode Asli"),
-                    "peringatan gps mode asli share lokasi",
-                    null,
-                    s.warnShareOriginalGps,
-                ) { v -> upd { it.copy(warnShareOriginalGps = v) } },
                 actionRow(
                     id = "kunci-app",
                     title = t("Raya lock", "Kunci Raya"),
-                    keywords = "security keamanan app lock fingerprint biometrik pin vault",
                     desc = if (!s.appLock) t("Off. Vault has its own lock.", "Mati. Vault punya kunci sendiri.")
                     else when (s.galleryLockMethod) {
                         GalleryLockMethod.Device -> t("Device screen lock", "Kunci layar perangkat")
@@ -1101,7 +568,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 choiceRow(
                     id = "kunci-otomatis",
                     title = t("Auto-lock", "Kunci otomatis"),
-                    keywords = "kunci otomatis auto lock menit pin",
                     desc = if (s.appLock) {
                         t("After the app is left for this long.", "Setelah app ditinggal selama ini.")
                     } else {
@@ -1115,134 +581,72 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     enabled = s.appLock,
                     onSelect = { v -> upd { it.copy(autoLockMinutes = v) } },
                 ),
-                switchRow(
-                    "blokir-ss-vault", t("Block screenshots in Vault", "Blokir tangkapan layar di Vault"),
-                    "blokir tangkapan layar screenshot vault rekam",
-                    t("Always blocked while Raya lock is on.", "Selalu diblokir selama Kunci Raya aktif."), s.blockScreenshotVault,
-                ) { v -> upd { it.copy(blockScreenshotVault = v) } },
-                switchRow(
-                    "blokir-ss-app", t("Block screenshots app-wide", "Blokir tangkapan layar di seluruh app"),
-                    "blokir tangkapan layar screenshot seluruh app rekam",
-                    t("Always blocked while Raya lock is on.", "Selalu diblokir selama Kunci Raya aktif."), s.blockScreenshotApp,
-                ) { v -> upd { it.copy(blockScreenshotApp = v) } },
-                switchRow(
-                    "sembunyi-pencarian", t("Hide private albums in search", "Sembunyikan album dari pencarian"),
-                    "album tersembunyi pencarian hide search sembunyi",
-                    null,
-                    s.hideHiddenFromSearch,
-                ) { v -> upd { it.copy(hideHiddenFromSearch = v) } },
             ),
         ),
-        // ------------------------------------------- Organisasi & pencarian
+        // --------------------------------------------------- Koleksi & hapus
         SectionDef(
-            id = "organisasi",
-            title = t("Organize & search", "Koleksi & pencarian"),
-            subtitle = t("Collections and history", "Koleksi dan riwayat"),
+            id = "koleksi-hapus",
+            title = t("Collections & delete", "Koleksi & hapus"),
+            subtitle = t("Grouping, Trash, and history", "Pengelompokan, Sampah, dan riwayat"),
             icon = R.drawable.ic_photo_album,
-            resetNote = t("Organize and search settings return to defaults. ", "Pengaturan organisasi dan pencarian kembali ke bawaan. ") +
-                t("Search history is not deleted.", "Riwayat pencarian tidak ikut dihapus."),
-            onReset = { upd { it.resetSection(SettingsSection.Organisasi) } },
-            rows = listOf(
-                switchRow(
-                    "album-pintar", t("Automatic collections", "Koleksi otomatis"),
-                    "album pintar smart favorit screenshot video otomatis",
-                    null,
-                    s.showSmartAlbums,
-                ) { v -> upd { it.copy(showSmartAlbums = v) } },
-                switchRow(
-                    "memory-shortcut", t("Memories shortcut", "Pintasan Kenangan"),
-                    "memories kenangan momen pintasan kilas balik",
-                    null,
-                    s.showMemoryShortcut,
-                ) { v -> upd { it.copy(showMemoryShortcut = v) } },
-                switchRow(
-                    "stack-bursts", t("Stack bursts", "Kelompokkan burst"),
-                    "burst sequence photo stack foto beruntun tumpuk",
-                    null, s.stackBursts,
-                ) { v -> upd { it.copy(stackBursts = v) } },
-                switchRow(
-                    "stack-similar", t("Stack similar photos", "Kelompokkan foto serupa"),
-                    "similar photo stack duplicate tampilan foto serupa tumpuk",
-                    t("No photos are deleted.", "Tidak menghapus foto."), s.stackSimilarPhotos,
-                ) { v -> upd { it.copy(stackSimilarPhotos = v) } },
-                switchRow(
-                    "pinch-bulan", t("Pinch-out groups by month", "Pinch-out mengelompokkan per bulan"),
-                    "pinch out cubit bulan kelompok zoom grid",
-                    null,
-                    s.groupByMonthPinchOut,
-                ) { v -> upd { it.copy(groupByMonthPinchOut = v) } },
-                switchRow(
-                    "simpan-riwayat", t("Save search history", "Simpan riwayat pencarian"),
-                    "simpan riwayat pencarian history",
-                    t("Existing history stays until cleared.", "Riwayat lama tetap ada hingga dihapus."),
-                    s.saveSearchHistory,
-                ) { v -> upd { it.copy(saveSearchHistory = v) } },
-                switchRow(
-                    "pencarian-lentur", t("Fuzzy search", "Pencarian lentur (fuzzy)"),
-                    "pencarian lentur fuzzy typo toleran mirip",
-                    t("Tolerates small typos.", "Toleran salah ketik."), s.fuzzySearch,
-                ) { v -> upd { it.copy(fuzzySearch = v) } },
-                actionRow(
-                    id = "hapus-riwayat",
-                    title = t("Clear search history", "Hapus riwayat pencarian"),
-                    keywords = "hapus riwayat pencarian history bersihkan",
-                    desc = if (prefs.searchHistory.isEmpty()) {
-                        t("No saved history yet.", "Belum ada riwayat tersimpan.")
-                    } else {
-                        t("${prefs.searchHistory.size} searches saved on this device.", "${prefs.searchHistory.size} riwayat tersimpan di perangkat ini.")
-                    },
-                    buttonLabel = t("Clear", "Hapus"),
-                    enabled = prefs.searchHistory.isNotEmpty(),
-                    destructive = true,
-                    onClick = {
-                        vm.clearSearchHistory()
-                        status = t("Search history cleared.", "Riwayat pencarian dihapus.")
-                    },
-                ),
+            resetNote = t(
+                "Grouping turns off and deleting returns to Android Trash with confirmation. Search history is not deleted.",
+                "Pengelompokan mati dan hapus kembali ke Sampah Android dengan konfirmasi. Riwayat pencarian tidak ikut dihapus.",
             ),
-        ),
-        SectionDef(
-            id = "hapus-sampah",
-            title = t("Delete & Trash", "Hapus & Sampah"),
-            subtitle = t("Trash mode and confirmation", "Mode sampah dan konfirmasi"),
-            icon = R.drawable.ic_delete,
-            resetNote = t("This does not empty Trash.", "Ini tidak mengosongkan Sampah."),
-            onReset = { upd { it.resetSection(SettingsSection.Sampah) } },
+            onReset = { upd { it.resetSection(SettingsSection.Koleksi) } },
             rows = listOf(
+                switchRow(
+                    "stack-mirip", t("Group similar photos", "Kelompokkan foto mirip"),
+                    t("Bursts and similar shots stack together. No photos are deleted.",
+                        "Foto beruntun dan mirip ditumpuk jadi satu. Tidak menghapus foto."),
+                    s.stackBursts,
+                ) { v -> upd { it.copy(stackBursts = v, stackSimilarPhotos = v) } },
                 choiceRow(
                     id = "mode-sampah",
                     title = t("When deleting", "Saat menghapus"),
-                    keywords = "trash sampah hapus permanen android galeri",
-                    desc = t(
-                        "Changing this does not empty existing Trash.",
-                        "Mengganti mode tidak mengosongkan Sampah yang sudah ada.",
-                    ),
+                    desc = when {
+                        s.deleteBehavior == DeleteBehavior.Permanent -> t(
+                            "Photos are deleted permanently. Raya always asks first.",
+                            "Foto dihapus permanen. Raya selalu bertanya dulu.",
+                        )
+                        s.skipTrashPrompt && manageMediaActive -> t(
+                            "No confirmation from Raya or Android. Photos stay in Trash for 30 days.",
+                            "Tanpa konfirmasi dari Raya maupun Android. Foto tetap di Sampah 30 hari.",
+                        )
+                        s.skipTrashPrompt -> t(
+                            "Raya does not ask; Android may still ask. Photos stay in Trash for 30 days.",
+                            "Raya tidak bertanya; Android mungkin tetap bertanya. Foto tetap di Sampah 30 hari.",
+                        )
+                        else -> t(
+                            "Raya asks first. Photos stay in Trash for 30 days.",
+                            "Raya bertanya dulu. Foto tetap di Sampah 30 hari.",
+                        )
+                    },
                     options = listOf(
-                        DeleteBehavior.AndroidTrash to t("Android Trash", "Sampah Android"),
-                        DeleteBehavior.Permanent to t("No Trash", "Tanpa Sampah"),
+                        0 to t("Android Trash, ask first", "Sampah Android, tanya dulu"),
+                        1 to t("Android Trash, don't ask", "Sampah Android, tanpa tanya"),
+                        2 to t("No Trash, delete permanently", "Tanpa Sampah, hapus permanen"),
                     ),
-                    selected = s.deleteBehavior,
-                ) { v -> upd { it.withDeleteBehavior(v) } },
-                switchRow(
-                    "konfirmasi-hapus", t("Move to Trash without asking", "Pindah ke Sampah tanpa tanya"),
-                    "konfirmasi hapus sampah delete dialog skip tanpa tanya",
-                    if (s.deleteBehavior == DeleteBehavior.AndroidTrash && manageMediaActive) t(
-                        "Skips Raya’s prompt, and media management access keeps Android from asking too.",
-                        "Melewati konfirmasi Raya, dan izin kelola media membuat Android juga tidak bertanya.",
-                    ) else if (s.deleteBehavior == DeleteBehavior.AndroidTrash) t(
-                        "Skips Raya’s prompt only. Android may still ask.",
-                        "Hanya melewati konfirmasi Raya. Android mungkin tetap bertanya.",
-                    ) else t(
-                        "Turn on Android Trash to use this. Permanent deletion always asks.",
-                        "Aktifkan Sampah Android untuk opsi ini. Hapus permanen selalu dikonfirmasi.",
-                    ),
-                    s.skipTrashPrompt,
-                    enabled = s.deleteBehavior == DeleteBehavior.AndroidTrash,
-                ) { v -> upd { it.withSkipTrashPrompt(v) } },
+                    selected = when {
+                        s.deleteBehavior == DeleteBehavior.Permanent -> 2
+                        s.skipTrashPrompt -> 1
+                        else -> 0
+                    },
+                    onSelect = { v ->
+                        upd {
+                            when (v) {
+                                1 -> it.withDeleteBehavior(DeleteBehavior.AndroidTrash)
+                                    .withSkipTrashPrompt(true)
+                                2 -> it.withDeleteBehavior(DeleteBehavior.Permanent)
+                                else -> it.withDeleteBehavior(DeleteBehavior.AndroidTrash)
+                                    .withSkipTrashPrompt(false)
+                            }
+                        }
+                    },
+                ),
                 actionRow(
                     id = "izin-kelola-media",
                     title = t("Media management access", "Izin kelola media"),
-                    keywords = "izin kelola media manage media dialog android hapus tanpa tanya consent",
                     desc = when {
                         Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> t(
                             "Needs Android 12 or newer.",
@@ -1265,29 +669,45 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                     onClick = { openManageMediaSettings(context) },
                 ),
-                switchRow(
-                    "sisa-hari-sampah", t("Days left in trash", "Sisa hari di sampah"),
-                    "sisa hari sampah trash hapus permanen hitung mundur",
-                    null, s.trashShowDaysLeft,
-                ) { v -> upd { it.copy(trashShowDaysLeft = v) } },
+                actionRow(
+                    id = "hapus-riwayat",
+                    title = t("Clear search history", "Hapus riwayat pencarian"),
+                    desc = if (prefs.searchHistory.isEmpty()) {
+                        t("No saved history yet.", "Belum ada riwayat tersimpan.")
+                    } else {
+                        t("${prefs.searchHistory.size} searches saved on this device.", "${prefs.searchHistory.size} riwayat tersimpan di perangkat ini.")
+                    },
+                    buttonLabel = t("Clear", "Hapus"),
+                    enabled = prefs.searchHistory.isNotEmpty(),
+                    destructive = true,
+                    onClick = {
+                        vm.clearSearchHistory()
+                        status = t("Search history cleared.", "Riwayat pencarian dihapus.")
+                    },
+                ),
             ),
         ),
-        // ------------------------------------------- Perangkat & cadangan
-        // Satu rumah untuk cadangan + pairing: keduanya urusan perangkat/
-        // data, bukan koleksi. Tab Kamu fokus koleksi saja.
+        // ----------------------------------------------- Perangkat & tentang
+        // Cadangan + pairing satu rumah di sini; tab Kamu fokus koleksi.
         SectionDef(
             id = "perangkat-cadangan",
-            title = t("Device & backup", "Perangkat & cadangan"),
-            subtitle = t("Local backup and phone-to-phone transfer",
-                "Cadangan lokal dan kirim foto antar-HP"),
+            title = t("Device & about", "Perangkat & tentang"),
+            subtitle = t("Backup, pairing, updates, and version", "Cadangan, pairing, pembaruan, dan versi"),
             icon = R.drawable.ic_raya_device_mobile_light,
             resetNote = null,
             onReset = null,
             rows = listOf(
+                RowDef("photo-widget", t("Photo widget", "Widget foto")) {
+                    ActionRow(
+                        title = t("Home screen photo", "Foto layar utama"),
+                        desc = null,
+                        buttonLabel = t("Manage", "Kelola"), enabled = true, destructive = false,
+                        minHeight = rowMinHeight, onClick = { showWidgetManager = true },
+                    )
+                },
                 actionRow(
                     id = "cadangan-lokal",
                     title = t("Local backup", "Cadangan lokal"),
-                    keywords = "cadangan backup rayabak terenkripsi ekspor impor pulihkan koleksi",
                     desc = t("Encrypted file, no cloud", "Berkas terenkripsi, tanpa cloud"),
                     buttonLabel = t("Open", "Buka"),
                     enabled = deviceLibrary != null,
@@ -1296,236 +716,12 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 actionRow(
                     id = "pasangkan-hp",
                     title = t("Pair phones", "Pasangkan HP"),
-                    keywords = "pasangkan pairing qr transfer kirim foto hp lain wifi lokal",
                     desc = t("Send photos by QR code", "Kirim foto lewat kode QR"),
                     buttonLabel = t("Open", "Buka"),
                     enabled = deviceLibrary != null,
                     onClick = { deviceUtility = "pairing" },
                 ),
-            ),
-        ),
-        // ------------------------------------------------------ Penyimpanan
-        SectionDef(
-            id = "penyimpanan",
-            title = t("Storage", "Penyimpanan"),
-            subtitle = t("Performance, cache, and backup", "Performa, cache, dan cadangan"),
-            icon = R.drawable.ic_history,
-            resetNote = t("Performance returns to Automatic and cache limit to 256 MB. ", "Performa kembali ke Otomatis dan batas cache ke 256 MB. ") +
-                t("The existing cache is not cleared.", "Cache yang ada tidak ikut dibersihkan."),
-            onReset = { upd { it.resetSection(SettingsSection.Penyimpanan) } },
-            rows = listOf(
-                choiceRow(
-                    id = "gallery-performance",
-                    title = t("Gallery performance", "Performa galeri"),
-                    keywords = "performance battery speed quality thumbnail adaptive baterai cepat kualitas hemat",
-                    desc = t("Only affects thumbnails, never originals.", "Hanya thumbnail, bukan foto asli."),
-                    options = GalleryPerformanceMode.entries.map { it to it.label },
-                    selected = s.galleryPerformance,
-                    onSelect = { v -> upd { it.copy(galleryPerformance = v) } },
-                ),
-                RowDef(
-                    "statistik-library",
-                    t("Library statistics", "Statistik library"),
-                    "statistik library jumlah media foto video ukuran album terbesar total",
-                ) {
-                    val favoriteKeys = prefs.favorites
-                    val archivedKeys = prefs.archived
-                    val usage by produceState<LibraryUsage?>(null, items, favoriteKeys, archivedKeys) {
-                        value = null
-                        value = withContext(Dispatchers.Default) {
-                            var photos = 0
-                            var favorites = 0
-                            var archived = 0
-                            var bytes = 0L
-                            val albums = linkedMapOf<Long, StorageFolderTotals>()
-                            for (item in items) {
-                                val size = item.sizeBytes.coerceAtLeast(0L)
-                                if (!item.isVideo) photos++
-                                if (item.key in favoriteKeys) favorites++
-                                if (item.key in archivedKeys) archived++
-                                bytes += size
-                                val folder = albums.getOrPut(item.bucketId) { StorageFolderTotals(item.bucketName) }
-                                folder.items++
-                                folder.bytes += size
-                            }
-                            LibraryUsage(
-                                items.size, photos, items.size - photos, bytes, favorites, archived,
-                                largestStorageAlbums(albums.map { (id, folder) ->
-                                    StorageAlbumUsage(id, folder.name, folder.items, folder.bytes)
-                                }),
-                            )
-                        }
-                    }
-                    val ready = usage
-                    if (ready == null) {
-                        Text(t("Calculating storage…", "Menghitung penyimpanan…"),
-                            Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
-                    } else {
-                        LibraryStats(ready)
-                    }
-                },
-                RowDef("voice-stories", t("Voice stories", "Cerita suara"), "audio cerita suara penyimpanan hapus") {
-                    val usage by produceState<com.limaraya.raya.data.VoiceStoryUsage?>(null, voiceUsageRefresh) {
-                        value = com.limaraya.raya.data.VoiceStoryStore.usage(context)
-                    }
-                    val current = usage
-                    ActionRow(
-                        title = t("Voice stories", "Cerita suara"),
-                        desc = current?.let { "${it.count} · ${formatSize(it.bytes)}" }
-                            ?: t("Calculating…", "Menghitung…"),
-                        buttonLabel = t("Clear", "Bersihkan"),
-                        enabled = current?.let { it.count > 0 || it.bytes > 0L } == true,
-                        destructive = true, minHeight = rowMinHeight,
-                        onClick = { askClearVoiceStories = true },
-                    )
-                },
-                RowDef(
-                    "cache-thumbnail",
-                    t("Thumbnail cache", "Cache thumbnail"),
-                    "cache thumbnail bersihkan ukuran disk memori coil hapus",
-                ) {
-                    val sizes = cacheSizes
-                    ActionRow(
-                        title = t("Thumbnail cache", "Cache thumbnail"),
-                        desc = if (sizes == null) {
-                            t("Calculating cache size…", "Menghitung ukuran cache…")
-                        } else {
-                            t(
-                                "Disk ${formatSize(sizes.first)} · memory ${formatSize(sizes.second)}",
-                                "Disk ${formatSize(sizes.first)} · memori ${formatSize(sizes.second)}",
-                            )
-                        },
-                        buttonLabel = t("Clear", "Bersihkan"),
-                        enabled = sizes != null && (sizes.first > 0 || sizes.second > 0),
-                        destructive = false,
-                        minHeight = rowMinHeight,
-                        onClick = {
-                            scope.launch {
-                                val cleared = withContext(Dispatchers.IO) {
-                                    try {
-                                        val loader = SingletonImageLoader.get(context)
-                                        loader.memoryCache?.clear()
-                                        loader.diskCache?.clear()
-                                        true
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Exception) {
-                                        false
-                                    }
-                                }
-                                cacheRefresh++
-                                status = if (cleared) t("Thumbnail cache cleared.", "Cache thumbnail dibersihkan.")
-                                else t("Couldn't clear the entire cache. Try again.", "Cache tidak dapat dibersihkan seluruhnya. Coba lagi.")
-                            }
-                        },
-                    )
-                },
-                choiceRow(
-                    id = "batas-cache",
-                    title = t("Disk cache limit", "Batas cache disk"),
-                    keywords = "batas cache thumbnail ukuran mb gb limit disk",
-                    desc = t("Applies after restarting Raya.", "Berlaku setelah membuka ulang Raya."),
-                    options = listOf(64, 128, 256, 384, 512, 1024, 2048).map { mb ->
-                        mb to if (mb >= 1024) "${mb / 1024} GB" else "$mb MB"
-                    },
-                    selected = s.thumbCacheLimitMb,
-                    onSelect = { v -> upd { it.copy(thumbCacheLimitMb = v) } },
-                ),
-                actionRow(
-                    id = "ekspor-pengaturan",
-                    title = t("Export settings", "Ekspor pengaturan"),
-                    keywords = "ekspor export cadangan backup json simpan pengaturan",
-                    desc = null,
-                    buttonLabel = t("Export", "Ekspor"),
-                    onClick = {
-                        val started = !handlingDocument && documentHost?.launch(documentOwner, RayaDocumentKind.Json,
-                            name = "raya-pengaturan.json", fingerprint = galleryToolRevision(listOf(latestExportJson))) == true
-                        if (!started) status = t("Document picker unavailable or busy.", "Pemilih berkas tidak tersedia atau sedang digunakan.")
-                    },
-                ),
-                actionRow(
-                    id = "impor-pengaturan",
-                    title = t("Import settings", "Impor pengaturan"),
-                    keywords = "impor import pulihkan restore json muat pengaturan",
-                    desc = t("App lock stays unchanged.", "Kunci aplikasi tetap."),
-                    buttonLabel = t("Import", "Impor"),
-                    onClick = {
-                        val started = !handlingDocument && documentHost?.launch(documentOwner, RayaDocumentKind.Open,
-                            mimeTypes = arrayOf("application/json", "application/octet-stream", "text/plain")) == true
-                        if (!started) status = t("Document picker unavailable or busy.", "Pemilih berkas tidak tersedia atau sedang digunakan.")
-                    },
-                ),
-            ),
-        ),
-        // ---------------------------------------------------- Aksesibilitas
-        SectionDef(
-            id = "aksesibilitas",
-            title = t("Accessibility", "Aksesibilitas"),
-            subtitle = t("Text, contrast and touch", "Teks, kontras dan sentuhan"),
-            icon = R.drawable.ic_verified_user,
-            resetNote = t("Reset text size, contrast and touch targets.", "Atur ulang teks, kontras dan target sentuh."),
-            onReset = { upd { it.resetSection(SettingsSection.Aksesibilitas) } },
-            rows = listOf(
-                sliderRow(
-                    id = "ukuran-huruf",
-                    title = t("Font size", "Ukuran huruf"),
-                    keywords = "ukuran huruf font teks besar kecil skala",
-                    desc = null,
-                    value = s.fontScale,
-                    range = 0.85f..1.3f,
-                    steps = 8,
-                    format = { "${(it * 100).roundToInt()}%" },
-                    onPreview = { v -> updPreview { it.copy(fontScale = v) } },
-                    onCommit = { v -> upd { it.copy(fontScale = v) } },
-                ),
-                RowDef(
-                    "contoh-teks",
-                    t("Sample text", "Contoh teks"),
-                    "contoh teks pratinjau ukuran huruf font",
-                ) {
-                    Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-                        Text(
-                            t("Sample text ${(s.fontScale * 100).roundToInt()}%", "Contoh teks ${(s.fontScale * 100).roundToInt()}%"),
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontSize = (17f * s.fontScale).sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            t("Raya keeps your photos on this device.", "Raya menjaga fotomu tetap di perangkat ini."),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontSize = (15f * s.fontScale).sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                switchRow(
-                    "kontras-tinggi", t("High contrast", "Kontras tinggi"),
-                    "kontras tinggi high contrast jelas terbaca",
-                    null, s.highContrast,
-                ) { v -> upd { it.copy(highContrast = v) } },
-                switchRow(
-                    "target-sentuh", t("Large touch targets", "Target sentuh besar"),
-                    "target sentuh besar tombol mudah tekan aksesibilitas",
-                    null,
-                    s.largeTouchTargets,
-                ) { v -> upd { it.copy(largeTouchTargets = v) } },
-            ),
-        ),
-        // ---------------------------------------------------------- Tentang
-        SectionDef(
-            id = "tentang",
-            title = t("About", "Tentang"),
-            subtitle = t("Version, release notes, and licenses", "Versi, catatan rilis, dan lisensi"),
-            icon = R.drawable.ic_info,
-            resetNote = null,
-            onReset = null,
-            rows = listOf(
-                RowDef(
-                    "tentang-raya",
-                    t("About Raya Gallery", "Tentang Raya Gallery"),
-                    "tentang about raya versi version limaraya bobby update pembaruan",
-                ) {
+                RowDef("tentang-raya", t("About Raya Gallery", "Tentang Raya Gallery")) {
                     val locale = I18n.locale
                     val label = remember(context, locale) {
                         rayaAboutBuildLabel(Updater.installedVersionName(context), locale)
@@ -1546,29 +742,10 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         }
                     }
                 },
-                RowDef(
-                    "kredit-raya",
-                    t("Creator and project links", "Tautan kreator dan proyek"),
-                    "bobby limaraya instagram github threads tiktok youtube akun sosial",
-                ) { RayaAboutLinks(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) },
-                choiceRow(
-                    id = "kanal-update",
-                    title = t("Update channel", "Kanal pembaruan"),
-                    keywords = "update pembaruan kanal nightly release versi baru",
-                    desc = null,
-                    options = listOf(
-                        UpdateChannel.Nightly to "Nightly",
-                        UpdateChannel.ReleaseCandidate to "RC",
-                        UpdateChannel.Release to "Stable",
-                    ),
-                    selected = s.updateChannel,
-                    onSelect = { v -> upd { it.copy(updateChannel = v) } },
-                ),
-                RowDef(
-                    "cek-update",
-                    t("Check for updates", "Cek pembaruan"),
-                    "nightly stable release update pembaruan periksa check",
-                ) {
+                RowDef("kredit-raya", t("Creator and project links", "Tautan kreator dan proyek")) {
+                    RayaAboutLinks(Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+                },
+                RowDef("cek-update", t("Check for updates", "Cek pembaruan")) {
                     ActionRow(
                         t("Check for updates", "Cek pembaruan"),
                         null,
@@ -1578,13 +755,14 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                             checkingUpdate = true
                             scope.launch {
                                 try {
-                                    when (val result = Updater.checkStatus(context, s.updateChannel)) {
+                                    val channel = Updater.installedChannel(context)
+                                    when (val result = Updater.checkStatus(context, channel)) {
                                         is UpdateCheck.Available -> updateInfo = result.release
                                         UpdateCheck.UpToDate -> {
-                                            status = t("No newer ${channelLabel(s.updateChannel)} build.", "Belum ada build ${channelLabel(s.updateChannel)} yang lebih baru.")
+                                            status = t("No newer ${channelLabel(channel)} build.", "Belum ada build ${channelLabel(channel)} yang lebih baru.")
                                         }
                                         UpdateCheck.NoRelease -> {
-                                            status = t("No ${channelLabel(s.updateChannel)} release yet.", "Belum ada rilis ${channelLabel(s.updateChannel)}.")
+                                            status = t("No ${channelLabel(channel)} release yet.", "Belum ada rilis ${channelLabel(channel)}.")
                                         }
                                         UpdateCheck.NoApk -> {
                                             status = t("No installable APK on this release.", "Rilis ini belum punya APK yang bisa dipasang.")
@@ -1609,7 +787,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 actionRow(
                     id = "catatan-rilis",
                     title = t("Release notes", "Catatan rilis"),
-                    keywords = "catatan rilis changelog versi baru riwayat perubahan",
                     desc = null,
                     buttonLabel = t("Open", "Buka"),
                     onClick = { openAbout(RayaAboutPage.Notes) },
@@ -1617,7 +794,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 actionRow(
                     id = "laporan-crash",
                     title = t("Crash report", "Laporan crash"),
-                    keywords = "crash laporan error gagal tertutup force close log diagnostik",
                     desc = when {
                         !crashLoaded -> t("Checking…", "Memeriksa…")
                         crashReport != null -> t(
@@ -1636,16 +812,11 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 actionRow(
                     id = "lisensi",
                     title = t("App license", "Lisensi aplikasi"),
-                    keywords = "lisensi aplikasi apache legal",
                     desc = null,
                     buttonLabel = t("View", "Lihat"),
                     onClick = { openAbout(RayaAboutPage.Licenses) },
                 ),
-                RowDef(
-                    "privasi-lokal",
-                    t("Local-first privacy", "Privasi local-first"),
-                    "privasi local first offline tanpa akun tracker update pembaruan",
-                ) {
+                RowDef("privasi-lokal", t("Local-first privacy", "Privasi local-first")) {
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -1678,63 +849,36 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         ),
     )
 
-    val visibleSections = remember(sections, tokens) {
-        if (tokens.isEmpty()) {
-            sections
-        } else {
-            sections.mapNotNull { section ->
-                val matched = section.rows.filter { row ->
-                    val haystack =
-                        ("${section.title} ${section.subtitle} ${row.title} " +
-                            "${row.keywords} ${row.searchExtra}").lowercase()
-                    tokens.all { it in haystack }
-                }
-                if (matched.isEmpty()) null else section.copy(rows = matched)
-            }
-        }
-    }
-    val matchCount = visibleSections.sumOf { it.rows.size }
-
     val openSection = sections.firstOrNull { it.id == openSectionId }
-    val subpage = openSection != null && !searching
+    val subpage = openSection != null
     val categoryScroll = rememberLazyListState()
-    val searchScroll = rememberLazyListState()
     val sectionScroll = key(openSectionId) { rememberLazyListState() }
-    val settingsScroll = when {
-        searching -> searchScroll
-        subpage -> sectionScroll
-        else -> categoryScroll
-    }
-    LaunchedEffect(query) { if (searching) searchScroll.requestScrollToItem(0) }
+    val settingsScroll = if (subpage) sectionScroll else categoryScroll
     val thumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (s.highContrast) .72f else .38f)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
-            // Kepala + pencarian tetap terlihat saat daftar digeser.
+            // Kepala tetap terlihat saat daftar digeser.
             Row(
                 Modifier
                     .fillMaxWidth()
                     .padding(start = 4.dp, end = 16.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BackHandler(enabled = searching) { query = "" }
-                BackHandler(enabled = openSection != null && !searching && !startInAbout) {
+                BackHandler(enabled = openSection != null && !startInAbout) {
                     openSectionId = null
                 }
                 IconButton(
                     onClick = {
-                        when {
-                            searching -> query = ""
-                            openSection != null && !startInAbout -> openSectionId = null
-                            else -> onBack()
-                        }
+                        if (openSection != null && !startInAbout) openSectionId = null
+                        else onBack()
                     },
                 ) {
                     RayaIcon(R.drawable.ic_arrow_back, contentDescription = t("Back", "Kembali"))
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (openSection != null && !searching) {
+                        if (openSection != null) {
                             openSection.title
                         } else {
                             t("Settings", "Pengaturan")
@@ -1750,30 +894,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         RayaIcon(R.drawable.ic_history, t("Reset this section", "Atur ulang bagian ini"))
                     }
                 }
-            }
-            if (!subpage) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    placeholder = { Text(t("Search settings…", "Cari pengaturan…")) },
-                    leadingIcon = { RayaIcon(R.drawable.ic_search, contentDescription = null) },
-                    trailingIcon = if (query.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { query = "" }) {
-                                RayaIcon(R.drawable.ic_close, t("Clear settings search", "Hapus pencarian pengaturan"))
-                            }
-                        }
-                    } else null,
-                    singleLine = true,
-                    shape = RoundedCornerShape(Bloom.toolRadius),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                )
             }
             status?.let { message ->
                 Surface(
@@ -1823,59 +943,9 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 },
                 state = settingsScroll,
                 contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(if (searching) Bloom.step else if (subpage) 0.dp else Bloom.fine),
+                verticalArrangement = Arrangement.spacedBy(if (subpage) 0.dp else Bloom.fine),
             ) {
-                if (searching) {
-                    item(key = "hasil-cari") {
-                        Text(
-                            if (matchCount == 0) {
-                                t(
-                                    "No settings match \u201c${query.trim()}\u201d.",
-                                    "Tidak ada pengaturan yang cocok dengan \u201c${query.trim()}\u201d.",
-                                )
-                            } else {
-                                t(
-                                    "$matchCount matching settings",
-                                    "$matchCount pengaturan cocok",
-                                )
-                            },
-                            Modifier.padding(horizontal = 20.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    if (matchCount == 0) {
-                        item(key = "cari-kosong") {
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 32.dp, vertical = 24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                FlowerMotif(Modifier.size(56.dp), alpha = 0.85f)
-                                Spacer(Modifier.height(12.dp))
-                                Text(
-                                    t("Try another word, e.g. \u201cgps\u201d, \u201czoom\u201d, or \u201ccache\u201d.", "Coba kata lain, misalnya \u201cgps\u201d, \u201czoom\u201d, atau \u201ccache\u201d."),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                NativeIconAction(
-                                    R.drawable.ic_close, t("Clear search", "Hapus pencarian"),
-                                    onClick = { query = "" }, tonal = true,
-                                )
-                            }
-                        }
-                    }
-                    items(visibleSections, key = { it.id }) { section ->
-                        SectionCard(
-                            section = section,
-                            showReset = false,
-                            onResetClick = { resetSectionId = section.id },
-                        )
-                    }
-                } else if (openSection == null) {
+                if (openSection == null) {
                     items(sections, key = { it.id }) { section ->
                         CategoryCard(section = section) { openSectionId = section.id }
                     }
@@ -1890,20 +960,18 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                                 )
                             }
                         }
-                        if (openSection.id == "tampilan") {
-                            val albumGrid = group.second.any { it.id == "kolom-album" }
-                            val timelineGrid = group.second.any { it.id == "kolom-timeline" }
-                            if (albumGrid || timelineGrid) {
-                                item(key = if (albumGrid) "album-grid-preview" else "timeline-grid-preview") {
-                                    SettingsGridPreview(
-                                        s = s, columns = if (albumGrid) s.albumColumns else effColumns,
-                                        themeMode = effTheme, accentMode = effAccent, album = albumGrid,
-                                        grouping = galleryDateGrouping(
-                                            prefs.sortMode == SortMode.TanggalBaru || prefs.sortMode == SortMode.TanggalLama,
-                                            prefs.timelineGrouping, s.dateHeader, effColumns, s.groupByMonthPinchOut,
-                                        ),
-                                    )
-                                }
+                        if (openSection.id == "tampilan" &&
+                            group.second.any { it.id == "kolom-timeline" }
+                        ) {
+                            item(key = "timeline-grid-preview") {
+                                SettingsGridPreview(
+                                    s = s, columns = effColumns,
+                                    themeMode = effTheme, accentMode = effAccent,
+                                    grouping = galleryDateGrouping(
+                                        prefs.sortMode == SortMode.TanggalBaru || prefs.sortMode == SortMode.TanggalLama,
+                                        prefs.timelineGrouping, s.dateHeader, effColumns, s.groupByMonthPinchOut,
+                                    ),
+                                )
                             }
                         }
                         itemsIndexed(group.second, key = { _, row -> "${openSection.id}-${row.id}" }) { rowIndex, row ->
@@ -1919,14 +987,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         }
 
     }
-
-    if (reorderNavigation) BottomBarOrderDialog(
-        initialOrder = s.bottomBarOrder,
-        hapticsEnabled = s.haptics,
-        hapticIntensity = s.hapticIntensity,
-        onDismiss = { reorderNavigation = false },
-        onSave = { order -> upd { it.copy(bottomBarOrder = order) }; reorderNavigation = false },
-    )
 
     // --- Dialog atur ulang per bagian ---
     val resetTarget = sections.firstOrNull { it.id == resetSectionId }
@@ -1952,22 +1012,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
 
     if (showWidgetManager) com.limaraya.raya.feature.shortcuts.PhotoWidgetDialog(
         item = null, onDismiss = { showWidgetManager = false },
-    )
-    if (askClearVoiceStories) AlertDialog(
-        onDismissRequest = { askClearVoiceStories = false },
-        title = { Text(t("Clear voice stories?", "Bersihkan cerita suara?")) },
-        text = { Text(t("All Raya voice-story copies will be removed. Your photos and original audio stay untouched.",
-            "Seluruh salinan cerita suara Raya akan dihapus. Foto dan audio asli tetap utuh.")) },
-        confirmButton = { TextButton(onClick = {
-            askClearVoiceStories = false
-            scope.launch {
-                val ok = com.limaraya.raya.data.VoiceStoryStore.clear(context)
-                voiceUsageRefresh++
-                status = if (ok) t("Voice stories cleared.", "Cerita suara dibersihkan.")
-                    else t("Couldn't clear every story. Try again.", "Tidak semua cerita berhasil dibersihkan. Coba lagi.")
-            }
-        }) { Text(t("Clear", "Bersihkan"), color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = { askClearVoiceStories = false }) { Text(t("Cancel", "Batal")) } },
     )
     if (showAppLockInfo) {
         GalleryLockControls(
@@ -2102,14 +1146,12 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
 }
 
 // ---------------------------------------------------------------------------
-// Model baris/bagian untuk pencarian lintas bagian
+// Model baris/bagian: lima bagian, tanpa pencarian pengaturan
 // ---------------------------------------------------------------------------
 
 private data class RowDef(
     val id: String,
     val title: String,
-    val keywords: String,
-    val searchExtra: String = "",
     val content: @Composable () -> Unit,
 )
 
@@ -2127,43 +1169,29 @@ private fun settingGroups(section: SectionDef): List<Pair<String?, List<RowDef>>
     fun group(label: String?, vararg ids: String) = label to ids.toList()
     val order = when (section.id) {
         "tampilan" -> listOf(
-            group(t("Style", "Gaya"), "tema", "ikon-aplikasi", "aksen", "jenis-huruf", "bahasa"),
-            group(t("Navigation", "Navigasi"), "label-navigasi", "urutan-navigasi"),
-            group(t("Moments grid", "Grid Momen"), "kolom-timeline", "layout-grid", "kepala-tanggal", "sudut-thumbnail", "jarak-thumbnail"),
-            group(t("Album grid", "Grid album"), "kolom-album", "badge-app-album"),
-            group(t("Badges", "Penanda"), "badge-durasi", "badge-kualitas-video", "badge-ai", "badge-favorit", "badge-format"),
-            group(t("Personalization", "Personalisasi"), "motif-bunga", "photo-widget"),
+            group(t("Style", "Gaya"), "bahasa", "ikon-aplikasi", "tema", "aksen", "jenis-huruf"),
+            group(t("Moments grid", "Grid Momen"), "kolom-timeline", "layout-grid", "kepala-tanggal"),
+            group(t("Text & accessibility", "Teks & aksesibilitas"), "ukuran-huruf", "kontras-tinggi", "target-sentuh"),
         )
-        "gerak" -> listOf(
-            group(t("Motion", "Animasi"), "gerak-antarmuka"),
-            group(t("Haptics", "Getaran"), "haptic", "intensitas-haptic"),
-            group(t("Gestures", "Gestur"), "swipe-tabs", "sensitivitas-swipe", "ketuk-dua-kali"),
-            group(t("Slideshow", "Tayangan"), "gaya-slideshow", "jeda-slideshow"),
-        )
-        "viewer" -> listOf(
-            group(t("Photos", "Foto"), "filmstrip", "panel-info", "zoom-maks", "photo-hdr", "editor-suggestions"),
-            group(t("Animation", "Animasi"), "gif-autoplay", "gif-grid-autoplay"),
-            group(t("Playback", "Pemutaran"), "autoplay-video", "resume-videos", "ulang-video", "video-senyap", "pip-otomatis", "lompatan-seek", "layar-menyala"),
-            group(t("Video gestures", "Gestur video"), "gestur-volume", "gestur-kecerahan"),
+        "viewer-gerak" -> listOf(
+            group(t("Touch", "Sentuh"), "haptic"),
+            group(t("Playback", "Pemutaran"), "jeda-slideshow", "autoplay-video", "gif-autoplay"),
         )
         "privasi" -> listOf(
-            group(t("Sharing", "Berbagi"), "mode-bagikan", "hapus-gps", "hapus-exif", "metadata-tetap", "nama-netral", "peringatan-gps-asli"),
-            group("Void", "amanplus-sisi", "amanplus-kualitas", "amanplus-format"),
-            group(t("Lock & protection", "Kunci & perlindungan"), "kunci-app", "kunci-otomatis", "blokir-ss-vault", "blokir-ss-app", "sembunyi-pencarian"),
+            group(t("Sharing", "Berbagi"), "mode-bagikan"),
+            group(t("Lock", "Kunci"), "kunci-app", "kunci-otomatis"),
         )
-        "organisasi" -> listOf(
-            group(t("Moments & collections", "Momen & koleksi"), "album-pintar", "memory-shortcut", "stack-bursts", "stack-similar", "pinch-bulan"),
-            group(t("Search", "Pencarian"), "pencarian-lentur", "simpan-riwayat", "hapus-riwayat"),
+        "koleksi-hapus" -> listOf(
+            group(t("Grouping", "Pengelompokan"), "stack-mirip"),
+            group(t("Delete", "Hapus"), "mode-sampah", "izin-kelola-media"),
+            group(t("Search", "Pencarian"), "hapus-riwayat"),
         )
-        "penyimpanan" -> listOf(
-            group(t("Performance", "Performa"), "gallery-performance", "batas-cache", "cache-thumbnail"),
-            group(t("Storage use", "Penggunaan ruang"), "statistik-library", "voice-stories"),
-            group(t("Backup", "Cadangan"), "ekspor-pengaturan", "impor-pengaturan"),
-        )
-        "tentang" -> listOf(
-            group(null, "tentang-raya", "kredit-raya"),
-            group(t("Updates", "Pembaruan"), "kanal-update", "cek-update", "catatan-rilis"),
-            group(t("Project", "Proyek"), "lisensi", "privasi-lokal", "laporan-crash"),
+        // Id seksi tetap perangkat-cadangan (dijaga source-check).
+        "perangkat-cadangan" -> listOf(
+            group(t("Device", "Perangkat"), "photo-widget", "cadangan-lokal", "pasangkan-hp"),
+            group(t("About", "Tentang"), "tentang-raya", "kredit-raya"),
+            group(t("Updates", "Pembaruan"), "cek-update", "catatan-rilis"),
+            group(t("Project", "Proyek"), "laporan-crash", "lisensi", "privasi-lokal"),
         )
         else -> emptyList()
     }
@@ -2203,107 +1231,9 @@ private fun CategoryCard(section: SectionDef, onClick: () -> Unit) {
     }
 }
 
-@Composable
-private fun SectionCard(
-    section: SectionDef,
-    showReset: Boolean,
-    onResetClick: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(24.dp),
-        color = if (section.id == "tentang") MaterialTheme.colorScheme.primaryContainer
-            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-    ) {
-        Column {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 18.dp, end = 6.dp, top = 14.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    RayaIcon(
-                        section.icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        section.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        section.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (showReset) {
-                    IconButton(onClick = onResetClick) {
-                        RayaIcon(
-                            R.drawable.ic_history,
-                            contentDescription = t("Reset ${section.title} section", "Atur ulang bagian ${section.title}"),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            section.rows.forEachIndexed { index, row ->
-                if (index > 0) {
-                    HorizontalDivider(
-                        Modifier.padding(start = 18.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    )
-                }
-                // Key per baris: tanpa ini state slider (remember) menempel
-                // pada posisi, bukan barisnya, saat pencarian menyaring daftar.
-                key(row.id) {
-                    row.content()
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Kontrol baris
 // ---------------------------------------------------------------------------
-
-private data class SettingRecommendation(val label: String, val apply: () -> Unit)
-
-@Composable
-private fun RecommendationIcon(title: String, recommendation: SettingRecommendation?) {
-    if (recommendation == null) return
-    IconButton(onClick = recommendation.apply, modifier = Modifier.size(48.dp)) {
-        RayaIcon(
-            R.drawable.ic_recommended_thumb,
-            contentDescription = t(
-                "Apply recommendation for $title: ${recommendation.label}",
-                "Terapkan rekomendasi $title: ${recommendation.label}",
-            ),
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(19.dp),
-        )
-    }
-}
 
 @Composable
 private fun RowTitle(title: String, desc: String?, enabled: Boolean = true) {
@@ -2336,7 +1266,6 @@ private fun SwitchRow(
     enabled: Boolean,
     minHeight: Dp,
     onChange: (Boolean) -> Unit,
-    recommendation: SettingRecommendation? = null,
 ) {
     val interaction = remember(title) {
         androidx.compose.foundation.interaction.MutableInteractionSource()
@@ -2358,8 +1287,7 @@ private fun SwitchRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) { RowTitle(title, desc, enabled) }
-        if (recommendation != null) RecommendationIcon(title, recommendation)
-        else Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(14.dp))
         // Klik ditangani barisnya (target besar); switch hanya penunjuk visual.
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
@@ -2376,7 +1304,6 @@ private fun SliderRow(
     enabled: Boolean,
     onPreview: (Float) -> Unit,
     onCommit: (Float) -> Unit,
-    recommendation: SettingRecommendation? = null,
 ) {
     // Nilai lokal selama geser. Setiap gerakan diteruskan ke onPreview
     // (state optimistis + pratinjau hidup, simpan ter-debounce), nilai
@@ -2396,8 +1323,7 @@ private fun SliderRow(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { RowTitle(title, desc, enabled) }
-            if (recommendation != null) RecommendationIcon(title, recommendation)
-            else Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(12.dp))
             Text(
                 format(local),
                 style = MaterialTheme.typography.titleMedium,
@@ -2435,7 +1361,6 @@ private fun <T> CompactChoiceRow(
     selected: T,
     enabled: Boolean,
     onSelect: (T) -> Unit,
-    recommendation: SettingRecommendation? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val values = if (options.any { it.first == selected }) options
@@ -2454,7 +1379,6 @@ private fun <T> CompactChoiceRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f)) { RowTitle(title, desc, enabled) }
-            RecommendationIcon(title, recommendation)
             Text(
                 current,
                 Modifier.widthIn(max = valueWidth),
@@ -2490,8 +1414,6 @@ private fun <T> CompactChoiceRow(
                             RadioButton(selected = value == selected, onClick = null)
                             Column(Modifier.weight(1f)) {
                                 Text(label, style = MaterialTheme.typography.bodyMedium)
-                                if (label == recommendation?.label) Text(t("Recommended", "Disarankan"),
-                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -2511,7 +1433,6 @@ private fun <T> ChoiceRow(
     selected: T,
     enabled: Boolean,
     onSelect: (T) -> Unit,
-    recommendation: SettingRecommendation? = null,
 ) {
     // Nilai hasil impor yang tidak ada di daftar tetap ditampilkan terpilih.
     val allOptions = if (options.any { it.first == selected }) {
@@ -2526,7 +1447,6 @@ private fun <T> ChoiceRow(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { RowTitle(title, desc, enabled) }
-            RecommendationIcon(title, recommendation)
         }
         Spacer(Modifier.height(8.dp))
         FlowRow(
@@ -2573,7 +1493,6 @@ private fun <T> SegmentedRow(
     options: List<Pair<T, String>>,
     selected: T,
     onSelect: (T) -> Unit,
-    recommendation: SettingRecommendation? = null,
 ) {
     Column(
         Modifier
@@ -2582,7 +1501,6 @@ private fun <T> SegmentedRow(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { RowTitle(title, desc) }
-            RecommendationIcon(title, recommendation)
         }
         Spacer(Modifier.height(10.dp))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -2669,36 +1587,35 @@ private fun ActionRow(
 }
 
 // ---------------------------------------------------------------------------
-// Aksen warna: preset + kustom (palet swatch + slider hue)
+// Warna tema: tepat enam warna Kala (Bobby + lima member)
 // ---------------------------------------------------------------------------
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AccentRow(
     selected: AccentMode,
     themeMode: ThemeMode,
     highContrast: Boolean,
-    customArgb: Long,
     onSelectMode: (AccentMode) -> Unit,
-    onCustomColor: (Long) -> Unit,
-    onCustomColorPreview: (Long) -> Unit,
 ) {
     Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 18.dp, vertical = 12.dp),
     ) {
-        RowTitle(t("Accent color", "Aksen warna"), null)
+        RowTitle(t("Theme color", "Warna tema"), null)
         Spacer(Modifier.height(12.dp))
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            AccentMode.entries.forEach { mode ->
-                val palette = rememberRayaColorScheme(themeMode, mode, customArgb, highContrast)
+            AccentMode.offered.forEach { mode ->
+                // Swatch menampilkan seed Kala persis sebagai identitas;
+                // skema Material-nya disesuaikan kontras di accentScheme.
+                val seed = Color(requireNotNull(accentSeedArgb(mode, 0L)))
+                val palette = rememberRayaColorScheme(themeMode, mode, 0L, highContrast)
                 Column(
                     Modifier
-                        .width(68.dp)
+                        .width(76.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .selectable(
                             selected = mode == selected,
@@ -2706,14 +1623,19 @@ private fun AccentRow(
                             onClick = { onSelectMode(mode) },
                         )
                         .padding(vertical = 6.dp)
-                        .semantics { contentDescription = t("Accent ${mode.label}", "Aksen ${mode.label}") },
+                        .semantics {
+                            contentDescription = t(
+                                "Theme color ${mode.label}, ${mode.meaning}",
+                                "Warna tema ${mode.label}, ${mode.meaning}",
+                            )
+                        },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
                         Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(palette.primary)
+                            .background(seed)
                             .then(
                                 if (mode == selected) {
                                     Modifier.border(
@@ -2736,15 +1658,17 @@ private fun AccentRow(
                                 R.drawable.ic_check,
                                 contentDescription = null,
                                 modifier = Modifier.size(22.dp),
-                                tint = palette.onPrimary,
+                                // Emas Kirana terang: centang gelap agar terbaca.
+                                tint = if (seed.luminance() > 0.45f) Color(0xFF2A1E05)
+                                    else palette.onPrimary,
                             )
                         }
                     }
                     Spacer(Modifier.height(5.dp))
                     Text(
                         mode.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 2,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
                         color = if (mode == selected) {
                             MaterialTheme.colorScheme.primary
                         } else {
@@ -2756,146 +1680,21 @@ private fun AccentRow(
                             FontWeight.Normal
                         },
                     )
+                    Text(
+                        mode.meaning,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 3,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
-
-        if (selected == AccentMode.Kustom) {
-            Spacer(Modifier.height(14.dp))
-            Text(
-                t("Custom color ${hexOf(customArgb)}", "Warna kustom ${hexOf(customArgb)}"),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-            )
-            Spacer(Modifier.height(8.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                CUSTOM_PALETTE.forEach { argb ->
-                    val isCurrent = argb == customArgb
-                    Box(
-                        Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(Color(argb))
-                            .then(
-                                if (isCurrent) {
-                                    Modifier.border(
-                                        3.dp,
-                                        MaterialTheme.colorScheme.onSurface,
-                                        CircleShape,
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .clickable(role = Role.Button) { onCustomColor(argb) }
-                            .semantics {
-                                contentDescription = t("Pick color ${hexOf(argb)}", "Pilih warna ${hexOf(argb)}")
-                                this.selected = isCurrent
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (isCurrent) {
-                            RayaIcon(
-                                R.drawable.ic_check,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                                tint = Color.White,
-                            )
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            CustomHueSlider(
-                customArgb = customArgb,
-                onCustomColor = onCustomColor,
-                onCustomColorPreview = onCustomColorPreview,
-            )
-        }
     }
 }
-
-@Composable
-private fun CustomHueSlider(
-    customArgb: Long,
-    onCustomColor: (Long) -> Unit,
-    onCustomColorPreview: (Long) -> Unit,
-) {
-    val hsv = remember(customArgb) {
-        FloatArray(3).also { AndroidColor.colorToHSV(customArgb.toInt(), it) }
-    }
-    var hue by remember { mutableFloatStateOf(hsv[0]) }
-    var dragging by remember { mutableStateOf(false) }
-    // Ikuti warna dari luar (palet/reset/impor), tapi jangan reset hue
-    // di tengah geseran: pratinjau optimistis mengubah customArgb tiap
-    // gerakan dan remember(customArgb) lama membuat slider melompat.
-    LaunchedEffect(customArgb) {
-        if (!dragging) hue = hsv[0]
-    }
-    // Jaga warna tetap terbaca sebagai aksen: saturasi/nilai tidak terlalu pucat/gelap.
-    val saturation = hsv[1].coerceIn(0.45f, 0.9f)
-    val value = hsv[2].coerceIn(0.55f, 0.9f)
-    val preview = Color(
-        AndroidColor.HSVToColor(floatArrayOf(hue, saturation, value)).toLong()
-            and 0xFFFFFFFFL,
-    )
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(preview)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                "Hue ${hue.roundToInt()}°",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Slider(
-                value = hue,
-                onValueChange = {
-                    dragging = true
-                    hue = it
-                    onCustomColorPreview(
-                        AndroidColor.HSVToColor(
-                            floatArrayOf(it, saturation, value),
-                        ).toLong() and 0xFFFFFFFFL,
-                    )
-                },
-                onValueChangeFinished = {
-                    dragging = false
-                    onCustomColor(
-                        AndroidColor.HSVToColor(
-                            floatArrayOf(hue, saturation, value),
-                        ).toLong() and 0xFFFFFFFFL,
-                    )
-                },
-                valueRange = 0f..360f,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .semantics { contentDescription = t("Custom color hue slider", "Slider hue warna kustom") },
-            )
-        }
-    }
-}
-
-private val CUSTOM_PALETTE: List<Long> = listOf(
-    0xFF3D6FB4, 0xFF2E7D9B, 0xFF2E8B74, 0xFF5B8C3E,
-    0xFF9B8A2E, 0xFFD97A2B, 0xFFC2543A, 0xFFB03A5B,
-    0xFF7A2E3F, 0xFF8A4FA3, 0xFF6D4C9F, 0xFF4A5A8A,
-)
-
-private fun hexOf(argb: Long): String =
-    String.format(Locale.US, "#%06X", argb and 0xFFFFFFL)
 
 // ---------------------------------------------------------------------------
-// Pratinjau grid, statistik, catatan rilis
+// Pratinjau grid Momen
 // ---------------------------------------------------------------------------
 
 /** A sample row uses exactly the same layout rules and badge composables as the gallery. */
@@ -2905,17 +1704,13 @@ private fun SettingsGridPreview(
     columns: Int,
     themeMode: ThemeMode,
     accentMode: AccentMode,
-    album: Boolean,
     grouping: TimelineGrouping,
 ) {
     val config = LocalConfiguration.current
     val contentWidth = galleryContentWidthDp(config.screenWidthDp, config.screenHeightDp)
-    val count = if (album) adaptiveAlbumColumns(
-        columns, contentWidth, (config.screenHeightDp - 24).coerceAtLeast(1),
-        LocalDensity.current.fontScale * s.fontScale,
-    ) else adaptiveGridColumns(columns, contentWidth)
-    val edge = if (album) ALBUM_GRID_EDGE_DP else 2
-    val gap = if (album) ALBUM_GRID_GAP_DP else s.thumbSpacingDp
+    val count = adaptiveGridColumns(columns, contentWidth)
+    val edge = 2
+    val gap = s.thumbSpacingDp
     val maximumWidth = (count * 110 + edge * 2 + gap * (count - 1)).coerceAtMost(620)
     val zone = remember { java.time.ZoneId.systemDefault() }
     val exampleTime = remember(zone) { java.time.LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli() }
@@ -2923,10 +1718,10 @@ private fun SettingsGridPreview(
         val colors = MaterialTheme.colorScheme
         val tiles = listOf(colors.primaryContainer, colors.secondaryContainer, colors.tertiaryContainer)
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-            if (!album && grouping != TimelineGrouping.None) {
+            if (grouping != TimelineGrouping.None) {
                 GridDateHeading(grouping.headerLabel(exampleTime, zone))
             }
-            if (!album && s.gridLayout != GridLayoutMode.Grid) {
+            if (s.gridLayout != GridLayoutMode.Grid) {
                 val blocks = if (s.gridLayout == GridLayoutMode.OriginalAspect)
                     planOriginalAspectRows(0, count * 2, count, { index -> listOf(1.45f, 0.75f, 1f)[index % 3] })
                 else planEditorialMosaic(0, (count + 1) * 2 - 3, count, { MosaicShape.Standard })
@@ -2939,15 +1734,14 @@ private fun SettingsGridPreview(
                     BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(s.thumbCornerDp.dp))
                         .background(tiles[sample])) {
                         val compact = compactGridBadges(maxWidth.value, LocalDensity.current.fontScale)
-                        val format = if (s.badgeFormat) when (sample) { 0 -> "MP4"; 1 -> "JPG"; else -> "GIF" } else null
                         ThumbnailBadgeRail(
                             ai = s.badgeAi && sample == 1,
                             favorite = s.badgeFavorite && sample == 1,
                             duration = if (s.badgeDuration && sample == 0) "0:42" else null,
                             gif = s.badgeDuration && sample == 2,
-                            format = format,
+                            format = null,
                             compact = compact,
-                            quality = "4K".takeIf { s.badgeVideoQuality && sample == 0 },
+                            quality = null,
                         )
                     }
                 }
@@ -2956,39 +1750,19 @@ private fun SettingsGridPreview(
                 horizontalArrangement = Arrangement.spacedBy(gap.dp),
             ) {
                 repeat(count) { index ->
-                    Column(Modifier.weight(1f)) {
-                        val ratio = 1f
-                        val corner = if (album) ALBUM_COVER_CORNER_DP else s.thumbCornerDp
-                        BoxWithConstraints(
-                            Modifier.fillMaxWidth().aspectRatio(ratio)
-                                .clip(RoundedCornerShape(corner.dp)).background(tiles[index % tiles.size]),
-                        ) {
-                            val compactBadges = compactGridBadges(maxWidth.value, LocalDensity.current.fontScale)
-                            if (album) {
-                                RayaIcon(R.drawable.ic_raya_folder_light, null,
-                                    Modifier.align(Alignment.Center).size(24.dp), tint = colors.onPrimaryContainer)
-                                AlbumCoverStatusBadge(pinned = index == 0, hidden = false, compact = compactBadges)
-                                if (s.badgeAlbumApp && index == 0) ThumbnailBadgeIcon(
-                                    R.drawable.ic_app_menu, null, compactBadges,
-                                    Modifier.align(Alignment.TopStart).padding(thumbnailBadgeScale(compactBadges).insetDp.dp),
-                                )
-                            } else {
-                                val samples = index % 3
-                                val format = if (s.badgeFormat) when (samples) { 0 -> "MP4"; 1 -> "JPG"; else -> "GIF" } else null
-                                ThumbnailBadgeRail(
-                                    ai = s.badgeAi && samples == 1,
-                                    favorite = s.badgeFavorite && samples == 1,
-                                    duration = if (s.badgeDuration && samples == 0) "0:42" else null,
-                                    gif = s.badgeDuration && samples == 2,
-                                    format = format,
-                                    compact = compactBadges,
-                                    quality = "4K".takeIf { s.badgeVideoQuality && samples == 0 },
-                                )
-                            }
-                        }
-                        if (album) AlbumGridCaption(
-                            when (index % 3) { 0 -> t("Camera", "Kamera"); 1 -> t("Downloads", "Unduhan"); else -> t("Screenshots", "Tangkapan layar") },
-                            12 + index * 3,
+                    BoxWithConstraints(
+                        Modifier.weight(1f).aspectRatio(1f)
+                            .clip(RoundedCornerShape(s.thumbCornerDp.dp)).background(tiles[index % tiles.size]),
+                    ) {
+                        val samples = index % 3
+                        ThumbnailBadgeRail(
+                            ai = s.badgeAi && samples == 1,
+                            favorite = s.badgeFavorite && samples == 1,
+                            duration = if (s.badgeDuration && samples == 0) "0:42" else null,
+                            gif = s.badgeDuration && samples == 2,
+                            format = null,
+                            compact = compactGridBadges(maxWidth.value, LocalDensity.current.fontScale),
+                            quality = null,
                         )
                     }
                 }
@@ -3000,77 +1774,6 @@ private fun SettingsGridPreview(
             }
         }
     }
-}
-
-private class StorageFolderTotals(val name: String, var items: Int = 0, var bytes: Long = 0L)
-
-private data class LibraryUsage(
-    val total: Int,
-    val photos: Int,
-    val videos: Int,
-    val bytes: Long,
-    val favorites: Int,
-    val archived: Int,
-    val largest: List<StorageAlbumUsage>,
-)
-
-@Composable
-private fun LibraryStats(usage: LibraryUsage) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(formatSize(usage.bytes), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Text(
-            t("${usage.total} items · ${usage.photos} photos · ${usage.videos} videos",
-                "${usage.total} item · ${usage.photos} foto · ${usage.videos} video"),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        if (usage.favorites > 0 || usage.archived > 0) {
-            Text(
-                t("${usage.favorites} favorites · ${usage.archived} archived",
-                    "${usage.favorites} favorit · ${usage.archived} diarsipkan"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (usage.largest.isNotEmpty()) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Text(t("Largest folders by size", "Folder terbesar berdasarkan ukuran"),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val maxBytes = usage.largest.first().bytes.coerceAtLeast(1)
-            usage.largest.forEach { folder ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(folder.name.ifBlank { t("Unnamed folder", "Folder tanpa nama") },
-                        Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(formatSize(folder.bytes), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(3.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-                    val fraction = (folder.bytes.toDouble() / maxBytes).toFloat().coerceIn(0f, 1f)
-                    Box(Modifier.fillMaxWidth(fraction).height(4.dp).background(MaterialTheme.colorScheme.primary))
-                }
-            }
-        }
-    }
-}
-
-private fun fmt1(value: Float): String =
-    String.format(Locale.US, "%.1f", value).replace('.', ',')
-
-/** Baca teks dengan batas ukuran supaya file impor raksasa tidak membanjiri memori. */
-private fun readTextCapped(stream: InputStream, maxBytes: Int): String {
-    val buffer = ByteArray(8192)
-    val out = java.io.ByteArrayOutputStream()
-    var total = 0
-    while (true) {
-        val read = stream.read(buffer)
-        if (read < 0) break
-        total += read
-        require(total <= maxBytes) { "file terlalu besar" }
-        out.write(buffer, 0, read)
-    }
-    return out.toString(Charsets.UTF_8.name())
 }
 
 @Composable

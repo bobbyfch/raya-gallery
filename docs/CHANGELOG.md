@@ -2,12 +2,15 @@
 
 ## v0.5.0-rc.2 — Kandidat rilis kedua
 
+- ⚙️ Pengaturan jauh lebih sederhana: lima bagian, 32 baris. Default baik dipilihkan, perilaku lain diputuskan desain, bukan dilempar ke kamu. Pencarian pengaturan, rekomendasi, ekspor/impor pengaturan, dan urutan tab kustom dihapus.
+- 🎨 Warna tema dan ikon aplikasi kini tepat enam: Bobby, Sarah, Kirana, Aluna, Naya, Keira, dari palet Kala. Pilihan lama dimigrasi ke yang terdekat; ikon lama yang terpasang tetap sampai kamu memilih yang baru.
+- 🌸 Avatar bawaan tepat enam: lima member Limaraya + Bobby, atau foto sendiri. Avatar hewan/fantasi lama berubah jadi Bobby.
+- 🧭 Arah desain: Material 3 standar + token Kala + prinsip Apple (clarity, deference, depth seperlunya), bukan Material Expressive, bukan klon iOS. Foto adalah hero.
+
 - 👥 Orang + Sumber AI kini dikelompokkan otomatis di belakang layar: aktifkan Orang sekali, sesudah itu foto baru terkelompok sendiri, sheet boleh ditutup dan progresnya muncul di bilah notifikasi dengan tombol jeda.
 - 🛠️ Pemindaian wajah yang berhenti dengan galat null diperbaiki di akarnya: registrar ML Kit yang ditemukan lewat nama kelas di manifest kini dipertahankan dari pemangkasan build rilis.
-- 🐱 Pemilih avatar rapi lagi: Bobby masuk grup Limaraya, hewan lucu dan makhluk fantasi (kitsune, unicorn, axolotl) bergaya 3D lembut satu keluarga, grid tiga kolom sama lebar tanpa label kepotong.
 - 👥 Pemindaian Orang menunggu modul Play services benar-benar terpasang sebelum mulai; satu foto rusak tidak lagi menghentikan seluruh pemindaian, dan kegagalan kini bisa disalin diagnostiknya untuk diperiksa.
-- 🐱 Avatar bawaan bertambah: Bobby, kucing, hewan, dan makhluk lucu, berkelompok rapi di pemilih avatar.
-- 🧭 Tab Kamu fokus koleksi saja: cadangan lokal + pasangkan HP pindah ke Pengaturan → Perangkat & cadangan; kepala profil tinggal avatar + nama.
+- 🧭 Tab Kamu fokus koleksi saja: cadangan lokal + pasangkan HP pindah ke Pengaturan → Perangkat & tentang; kepala profil tinggal avatar + nama.
 - 🌸 Tab Kamu lebih sederhana: avatar bawaan ilustrasi lima member Limaraya (Sarah, Kirana, Aluna, Naya, Keira) atau foto sendiri, bagian Temukan untuk Orang + Sumber AI, Album pintar dan Koleksi saya tidak lagi sama-sama bernama Otomatis, menu titik tiga yang tersembunyi dihapus.
 
 - 📱 Pasangkan HP: transfer foto antar-HP lewat QR dan jaringan lokal terenkripsi, penerima menyetujui daftar berkas, masuk ke album Raya Masuk.

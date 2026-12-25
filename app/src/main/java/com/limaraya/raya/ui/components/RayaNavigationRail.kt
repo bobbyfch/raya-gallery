@@ -2,16 +2,14 @@ package com.limaraya.raya.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +51,6 @@ internal fun RayaNavigationRail(
     order: List<RayaTab>,
     onTab: (RayaTab) -> Unit,
     enabled: Boolean,
-    onOrderChange: (List<RayaTab>) -> Unit,
     modifier: Modifier = Modifier,
     showLabels: Boolean = true,
     hapticsEnabled: Boolean = false,
@@ -64,17 +61,6 @@ internal fun RayaNavigationRail(
     val colors = MaterialTheme.colorScheme
     val motion = LocalMotionMode.current
     val haptics = LocalHapticFeedback.current
-    var editingOrder by remember { mutableStateOf(false) }
-    LaunchedEffect(enabled) { if (!enabled) editingOrder = false }
-    if (enabled && editingOrder) {
-        BottomBarOrderDialog(
-            initialOrder = order,
-            onDismiss = { editingOrder = false },
-            onSave = { next -> onOrderChange(next); editingOrder = false },
-            hapticsEnabled = hapticsEnabled,
-            hapticIntensity = hapticIntensity,
-        )
-    }
     Surface(modifier.width(GALLERY_RAIL_WIDTH_DP.dp).fillMaxHeight(), color = colors.surface) {
         BoxWithConstraints(Modifier.fillMaxHeight().navigationBarsPadding()) {
             val compact = maxHeight < 360.dp
@@ -102,14 +88,8 @@ internal fun RayaNavigationRail(
                     Box(
                         Modifier.fillMaxWidth().heightIn(min = if (compact) Bloom.target else 56.dp)
                             .pressScale(interaction, pressedScale = .96f)
-                            .combinedClickable(
+                            .clickable(
                                 enabled = enabled, role = Role.Tab,
-                                onLongClickLabel = t("Reorder tabs", "Atur urutan tab"),
-                                onLongClick = {
-                                    if (hapticsEnabled) haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = true))
-                                    editingOrder = true
-                                },
-                                hapticFeedbackEnabled = false,
                                 interactionSource = interaction, indication = androidx.compose.material3.ripple(),
                                 onClick = {
                                     if (!active && hapticsEnabled) haptics.performHapticFeedback(

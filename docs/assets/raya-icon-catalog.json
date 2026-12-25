@@ -3,18 +3,11 @@
   "default": "Blue",
   "picker": [
     "Blue",
-    "Spectrum",
-    "Nebula",
-    "Aurora",
-    "MonoAomori",
-    "Coral",
-    "Ink",
-    "Eclipse",
-    "Color01",
-    "Color02",
-    "Color05",
-    "Color07",
-    "WhiteColor09"
+    "Sarah",
+    "Kirana",
+    "Aluna",
+    "Naya",
+    "Keira"
   ],
   "appearance": "system",
   "appearanceModes": [
@@ -26,7 +19,7 @@
   "variants": [
     {
       "category": "Monochrome",
-      "label": "Artistic Blue",
+      "label": "Bobby",
       "id": "Blue",
       "resource": "ic_launcher",
       "backgroundResource": "ic_launcher_background",
@@ -450,7 +443,7 @@
     },
     {
       "category": "Monochrome",
-      "label": "Anggrek",
+      "label": "Lavender",
       "id": "Spectrum",
       "resource": "ic_launcher_spectrum",
       "backgroundResource": "ic_launcher_spectrum_background",
@@ -481,8 +474,8 @@
         ]
       ],
       "default": false,
-      "selectable": true,
-      "accent": "Anggrek",
+      "selectable": false,
+      "accent": null,
       "night": {
         "background": [
           "5942B8",
@@ -545,8 +538,8 @@
         ]
       ],
       "default": false,
-      "selectable": true,
-      "accent": "MerahMuda",
+      "selectable": false,
+      "accent": null,
       "night": {
         "background": [
           "B86781",
@@ -578,7 +571,7 @@
     },
     {
       "category": "Monochrome",
-      "label": "Toska",
+      "label": "Ocean",
       "id": "Aurora",
       "resource": "ic_launcher_aurora",
       "backgroundResource": "ic_launcher_aurora_background",
@@ -609,8 +602,8 @@
         ]
       ],
       "default": false,
-      "selectable": true,
-      "accent": "Toska",
+      "selectable": false,
+      "accent": null,
       "night": {
         "background": [
           "218D83",
@@ -642,7 +635,7 @@
     },
     {
       "category": "Monochrome",
-      "label": "Rimba",
+      "label": "Aomori",
       "id": "MonoAomori",
       "resource": "ic_launcher_mono_aomori",
       "backgroundResource": "ic_launcher_mono_aomori_background",
@@ -673,8 +666,8 @@
         ]
       ],
       "default": false,
-      "selectable": true,
-      "accent": "Rimba",
+      "selectable": false,
+      "accent": null,
       "night": {
         "background": [
           "669E5E",
@@ -706,7 +699,7 @@
     },
     {
       "category": "Monochrome",
-      "label": "Senja",
+      "label": "Sunset",
       "id": "Coral",
       "resource": "ic_launcher_coral",
       "backgroundResource": "ic_launcher_coral_background",
@@ -737,8 +730,8 @@
         ]
       ],
       "default": false,
-      "selectable": true,
-      "accent": "Senja",
+      "selectable": false,
+      "accent": null,
       "night": {
         "background": [
           "B8844D",
@@ -801,8 +794,8 @@
         ]
       ],
       "default": false,
-      "selectable": true,
-      "accent": "Monokrom",
+      "selectable": false,
+      "accent": null,
       "night": {
         "background": [
           "1F1F1F",
@@ -865,8 +858,8 @@
         ]
       ],
       "default": false,
-      "selectable": true,
-      "accent": "Langit",
+      "selectable": false,
+      "accent": null,
       "night": {
         "background": [
           "345985",
@@ -1299,8 +1292,8 @@
         ]
       ],
       "default": false,
-      "selectable": true,
-      "accent": "MaterialYou",
+      "selectable": false,
+      "accent": null,
       "night": {
         "background": [
           "1B2A6B",
@@ -1363,8 +1356,8 @@
         ]
       ],
       "default": false,
-      "selectable": true,
-      "accent": "MaterialYou",
+      "selectable": false,
+      "accent": null,
       "night": {
         "background": [
           "1B2A6B",
@@ -1501,8 +1494,8 @@
         ]
       ],
       "default": false,
-      "selectable": true,
-      "accent": "MaterialYou",
+      "selectable": false,
+      "accent": null,
       "night": {
         "background": [
           "1B2A6B",
@@ -1602,8 +1595,8 @@
         ]
       ],
       "default": false,
-      "selectable": true,
-      "accent": "MaterialYou",
+      "selectable": false,
+      "accent": null,
       "night": {
         "background": [
           "1B2A6B",
@@ -1703,8 +1696,8 @@
         ]
       ],
       "default": false,
-      "selectable": true,
-      "accent": "MaterialYou",
+      "selectable": false,
+      "accent": null,
       "night": {
         "background": [
           "1B2A6B",
@@ -1730,6 +1723,326 @@
           [
             "E9BFFA",
             "AA6BE4"
+          ]
+        ]
+      }
+    },
+    {
+      "category": "Monochrome",
+      "label": "Sarah",
+      "id": "Sarah",
+      "resource": "ic_launcher_sarah",
+      "backgroundResource": "ic_launcher_sarah_background",
+      "background": [
+        "8B263E",
+        "4A1220"
+      ],
+      "petals": [
+        [
+          "F6D7DE",
+          "E9ABBB"
+        ],
+        [
+          "F5D3DB",
+          "E9ABBB"
+        ],
+        [
+          "F2C9D3",
+          "E9ABBB"
+        ],
+        [
+          "F1C6D1",
+          "E9ABBB"
+        ],
+        [
+          "F4D1D9",
+          "E9ABBB"
+        ]
+      ],
+      "default": false,
+      "selectable": true,
+      "accent": "BenangMerah",
+      "night": {
+        "background": [
+          "641B2D",
+          "350D17"
+        ],
+        "petals": [
+          [
+            "F6D7DE",
+            "E9ABBB"
+          ],
+          [
+            "F5D3DB",
+            "E9ABBB"
+          ],
+          [
+            "F2C9D3",
+            "E9ABBB"
+          ],
+          [
+            "F1C6D1",
+            "E9ABBB"
+          ],
+          [
+            "F4D1D9",
+            "E9ABBB"
+          ]
+        ]
+      }
+    },
+    {
+      "category": "Monochrome",
+      "label": "Kirana",
+      "id": "Kirana",
+      "resource": "ic_launcher_kirana",
+      "backgroundResource": "ic_launcher_kirana_background",
+      "background": [
+        "E9BD42",
+        "C9962E"
+      ],
+      "petals": [
+        [
+          "5C3D05",
+          "78530F"
+        ],
+        [
+          "5E3F06",
+          "78530F"
+        ],
+        [
+          "654408",
+          "78530F"
+        ],
+        [
+          "664509",
+          "78530F"
+        ],
+        [
+          "604006",
+          "78530F"
+        ]
+      ],
+      "default": false,
+      "selectable": true,
+      "accent": "Matahari",
+      "night": {
+        "background": [
+          "8A6414",
+          "4A3405"
+        ],
+        "petals": [
+          [
+            "FFF3D6",
+            "F3D690"
+          ],
+          [
+            "FEF0D0",
+            "F3D690"
+          ],
+          [
+            "FBE9BF",
+            "F3D690"
+          ],
+          [
+            "FAE8BB",
+            "F3D690"
+          ],
+          [
+            "FDEFCD",
+            "F3D690"
+          ]
+        ]
+      }
+    },
+    {
+      "category": "Monochrome",
+      "label": "Aluna",
+      "id": "Aluna",
+      "resource": "ic_launcher_aluna",
+      "backgroundResource": "ic_launcher_aluna_background",
+      "background": [
+        "914F69",
+        "55263A"
+      ],
+      "petals": [
+        [
+          "F9E3DC",
+          "E6A2A2"
+        ],
+        [
+          "F7DDD7",
+          "E6A2A2"
+        ],
+        [
+          "F3CEC9",
+          "E6A2A2"
+        ],
+        [
+          "F2CAC6",
+          "E6A2A2"
+        ],
+        [
+          "F6DAD4",
+          "E6A2A2"
+        ]
+      ],
+      "default": false,
+      "selectable": true,
+      "accent": "CahayaPersik",
+      "night": {
+        "background": [
+          "68394C",
+          "3D1B2A"
+        ],
+        "petals": [
+          [
+            "F9E3DC",
+            "E6A2A2"
+          ],
+          [
+            "F7DDD7",
+            "E6A2A2"
+          ],
+          [
+            "F3CEC9",
+            "E6A2A2"
+          ],
+          [
+            "F2CAC6",
+            "E6A2A2"
+          ],
+          [
+            "F6DAD4",
+            "E6A2A2"
+          ]
+        ]
+      }
+    },
+    {
+      "category": "Monochrome",
+      "label": "Naya",
+      "id": "Naya",
+      "resource": "ic_launcher_naya",
+      "backgroundResource": "ic_launcher_naya_background",
+      "background": [
+        "397579",
+        "1C4245"
+      ],
+      "petals": [
+        [
+          "D9F0EE",
+          "A1CBC7"
+        ],
+        [
+          "D4EDEB",
+          "A1CBC7"
+        ],
+        [
+          "C7E4E1",
+          "A1CBC7"
+        ],
+        [
+          "C4E2DF",
+          "A1CBC7"
+        ],
+        [
+          "D2EBE9",
+          "A1CBC7"
+        ]
+      ],
+      "default": false,
+      "selectable": true,
+      "accent": "Glasier",
+      "night": {
+        "background": [
+          "295457",
+          "143032"
+        ],
+        "petals": [
+          [
+            "D9F0EE",
+            "A1CBC7"
+          ],
+          [
+            "D4EDEB",
+            "A1CBC7"
+          ],
+          [
+            "C7E4E1",
+            "A1CBC7"
+          ],
+          [
+            "C4E2DF",
+            "A1CBC7"
+          ],
+          [
+            "D2EBE9",
+            "A1CBC7"
+          ]
+        ]
+      }
+    },
+    {
+      "category": "Monochrome",
+      "label": "Keira",
+      "id": "Keira",
+      "resource": "ic_launcher_keira",
+      "backgroundResource": "ic_launcher_keira_background",
+      "background": [
+        "536B56",
+        "2C3D2E"
+      ],
+      "petals": [
+        [
+          "E3EDDD",
+          "BBCCB2"
+        ],
+        [
+          "DFEAD9",
+          "BBCCB2"
+        ],
+        [
+          "D6E2CF",
+          "BBCCB2"
+        ],
+        [
+          "D4E0CD",
+          "BBCCB2"
+        ],
+        [
+          "DEE9D7",
+          "BBCCB2"
+        ]
+      ],
+      "default": false,
+      "selectable": true,
+      "accent": "RuangHijau",
+      "night": {
+        "background": [
+          "3C4D3E",
+          "202C21"
+        ],
+        "petals": [
+          [
+            "E3EDDD",
+            "BBCCB2"
+          ],
+          [
+            "DFEAD9",
+            "BBCCB2"
+          ],
+          [
+            "D6E2CF",
+            "BBCCB2"
+          ],
+          [
+            "D4E0CD",
+            "BBCCB2"
+          ],
+          [
+            "DEE9D7",
+            "BBCCB2"
           ]
         ]
       }

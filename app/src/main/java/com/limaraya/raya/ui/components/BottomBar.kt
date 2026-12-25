@@ -68,8 +68,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.abs
 import androidx.compose.ui.graphics.Color
@@ -182,7 +180,6 @@ fun RayaBottomBar(
     tab: RayaTab,
     onTab: (RayaTab) -> Unit,
     order: List<RayaTab>,
-    onOrderChange: (List<RayaTab>) -> Unit,
     selection: SelectionBarState?,
     largeTargets: Boolean,
     hapticsEnabled: Boolean,
@@ -194,16 +191,6 @@ fun RayaBottomBar(
 ) {
     val motion = LocalMotionMode.current
     val mode = bottomBarMode(selection?.count ?: 0, selection != null)
-    var editingOrder by remember { mutableStateOf(false) }
-    if (editingOrder && mode == BottomBarMode.Navigasi) {
-        BottomBarOrderDialog(
-            initialOrder = order,
-            onDismiss = { editingOrder = false },
-            onSave = { next -> onOrderChange(next); editingOrder = false },
-            hapticsEnabled = hapticsEnabled,
-            hapticIntensity = hapticIntensity,
-        )
-    }
     // Tahan seleksi terakhir selama morph keluar agar bar tidak kosong
     // berkedip di tengah animasi.
     var lastSelection by remember { mutableStateOf(selection) }
@@ -237,7 +224,6 @@ fun RayaBottomBar(
                     showLabels = showLabels,
                     onTab = onTab,
                     order = order,
-                    onEditOrder = { editingOrder = true },
                     hapticsEnabled = hapticsEnabled,
                     hapticIntensity = hapticIntensity,
                     toolsBusy = toolsBusy,
@@ -267,7 +253,6 @@ private fun NavRow(
     showLabels: Boolean,
     onTab: (RayaTab) -> Unit,
     order: List<RayaTab>,
-    onEditOrder: () -> Unit,
     hapticsEnabled: Boolean,
     hapticIntensity: Int,
     toolsBusy: Boolean,
@@ -277,7 +262,6 @@ private fun NavRow(
     val tabs = remember(order) { normalizeTabOrder(order) }
     val activeTab by rememberUpdatedState(tab)
     val navigate by rememberUpdatedState(onTab)
-    val editOrder by rememberUpdatedState(onEditOrder)
     val hapticOn by rememberUpdatedState(hapticsEnabled)
     val hapticPower by rememberUpdatedState(hapticIntensity)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -340,8 +324,10 @@ private fun NavRow(
                             if (!change.pressed) { released = true; break }
                         }
                         if (released && !cancelled) {
-                            if (scrubbed) hovered?.takeIf { it != activeTab }?.let(navigate)
-                            else editOrder()
+                            // Urutan tab tetap; tahan tanpa geser memilih tab itu.
+                            val target = if (scrubbed) hovered
+                                else tabAtBarPosition(tabs, anchor.x, size.width, rtl)
+                            target?.takeIf { it != activeTab }?.let(navigate)
                         }
                     } finally {
                         hovered = null
@@ -379,10 +365,6 @@ private fun NavRow(
                             selected = selectedTab
                             if (option == RayaTab.Tools && toolsBusy) stateDescription = t("Processing files", "Memproses file")
                             if (!showLabels || compactLabels) contentDescription = option.label
-                            customActions = listOf(CustomAccessibilityAction(t("Reorder tabs", "Atur urutan tab")) {
-                                onEditOrder()
-                                true
-                            })
                         },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,

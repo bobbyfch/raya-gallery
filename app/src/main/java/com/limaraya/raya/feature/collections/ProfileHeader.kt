@@ -69,18 +69,6 @@ internal val builtinAvatarDrawables = mapOf(
     "naya" to R.drawable.avatar_naya,
     "keira" to R.drawable.avatar_keira,
     "bobby" to R.drawable.avatar_bobby,
-    "cat_orange" to R.drawable.avatar_cat_orange,
-    "cat_grey" to R.drawable.avatar_cat_grey,
-    "dog" to R.drawable.avatar_dog,
-    "panda" to R.drawable.avatar_panda,
-    "rabbit" to R.drawable.avatar_rabbit,
-    "owl" to R.drawable.avatar_owl,
-    "dragon" to R.drawable.avatar_dragon,
-    "leaf_spirit" to R.drawable.avatar_leaf_spirit,
-    "blob" to R.drawable.avatar_blob,
-    "kitsune" to R.drawable.avatar_kitsune,
-    "unicorn" to R.drawable.avatar_unicorn,
-    "axolotl" to R.drawable.avatar_axolotl,
 )
 
 /**
@@ -248,19 +236,15 @@ internal fun ProfileHeader() {
 
 @Composable
 private fun BuiltinAvatarPicker(selectedSlug: String?, onPick: (String) -> Unit) {
-    // Grid 3 kolom berbobot sama persis: kolom lama tanpa bobot
-    // lebarnya mengikuti label terpanjang sampai kolom terakhir
-    // kepencet ("Anjing" jadi "An...", screenshot Bobby 26 Des 2026).
-    // Tiga grup 6/6/6 selalu penuh 3+3, tidak ada yatim di tengah.
+    // Grid 3 kolom berbobot sama persis, satu grup enam avatar
+    // (lima member + Bobby): selalu penuh 3+3, tidak ada yatim.
     Column(
         Modifier.fillMaxWidth().heightIn(max = 420.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       listOf(
-        t("Limaraya", "Limaraya") to ProfileStore.LIMARAYA_AVATARS,
-        t("Cute animals", "Hewan lucu") to ProfileStore.ANIMAL_AVATARS,
-        t("Fantasy creatures", "Makhluk fantasi") to ProfileStore.CREATURE_AVATARS,
+        t("Limaraya", "Limaraya") to ProfileStore.BUILTIN_AVATARS,
       ).forEach { (groupLabel, slugs) ->
         Text(groupLabel, style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
@@ -325,14 +309,6 @@ private fun BuiltinAvatarPicker(selectedSlug: String?, onPick: (String) -> Unit)
 private fun builtinAvatarName(slug: String): String = when (slug) {
     "sarah" -> "Sarah"; "kirana" -> "Kirana"; "aluna" -> "Aluna"
     "naya" -> "Naya"; "keira" -> "Keira"; "bobby" -> "Bobby"
-    "cat_orange" -> t("Orange cat", "Kucing oren")
-    "cat_grey" -> t("Grey cat", "Kucing abu")
-    "dog" -> t("Dog", "Anjing"); "panda" -> "Panda"
-    "rabbit" -> t("Rabbit", "Kelinci"); "owl" -> t("Owl", "Hantu")
-    "dragon" -> t("Dragon", "Naga")
-    "leaf_spirit" -> t("Leaf spirit", "Roh daun")
-    "blob" -> "Blob"; "kitsune" -> "Kitsune"
-    "unicorn" -> "Unicorn"; "axolotl" -> "Axolotl"
     else -> slug
 }
 

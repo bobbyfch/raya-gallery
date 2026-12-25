@@ -28,11 +28,13 @@ class GalleryPerformanceTest {
                 assertTrue(p.settledSize in 128..1024)
             }
         }
+        // Performance mode is a design decision now, not a user setting:
+        // stored values normalize to Automatic.
         val high = RayaSettings(galleryPerformance = GalleryPerformanceMode.HighQuality)
-        assertEquals(high, RayaSettings.deserialize(high.serialize()))
-        assertEquals(high, RayaSettings.fromJson(high.toJson()))
-        assertEquals(GalleryPerformanceMode.Automatic, RayaSettings.fromMap(mapOf("galleryPerformance" to "unknown")).galleryPerformance)
-        assertEquals(GalleryPerformanceMode.Automatic, high.resetSection(SettingsSection.Penyimpanan).galleryPerformance)
+        assertEquals(GalleryPerformanceMode.Automatic,
+            RayaSettings.deserialize(high.serialize()).galleryPerformance)
+        assertEquals(GalleryPerformanceMode.Automatic,
+            RayaSettings.fromMap(mapOf("galleryPerformance" to "unknown")).galleryPerformance)
     }
     @Test fun startupLoadSkipsRedundantResumeScan() {
         // Cold start and every access change reload; limited scope reviews.

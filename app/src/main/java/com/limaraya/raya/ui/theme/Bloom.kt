@@ -30,5 +30,4 @@ internal object Bloom {
     val mediaLight = Color.White
     const val motionFeedback = 120
     const val motionStandard = 200
-    const val motionExpressive = 320
 }

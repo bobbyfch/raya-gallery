@@ -21,18 +21,24 @@ internal class ProfileStore(context: Context) {
 
     companion object {
         /**
-         * Avatar bawaan; slug = nama berkas drawable, stabil.
-         * Tiga grup seimbang 6/6/6 (Bobby masuk Limaraya, 26 Des 2026)
-         * agar grid 3 kolom picker selalu penuh tanpa yatim di tengah.
+         * Avatar bawaan tepat enam: lima member + Bobby (26 Des 2026).
+         * Slug = nama berkas drawable, stabil. Hewan/fantasi lama tidak
+         * ditawarkan lagi; slug tersimpannya dimigrasi ke Bobby agar
+         * pengguna tidak diam-diam berubah jadi member lain.
          */
-        val LIMARAYA_AVATARS = listOf(
+        val BUILTIN_AVATARS = listOf(
             "sarah", "kirana", "aluna", "naya", "keira", "bobby")
-        val ANIMAL_AVATARS = listOf(
-            "cat_orange", "cat_grey", "dog", "panda", "rabbit", "owl")
-        val CREATURE_AVATARS = listOf(
+        private val LEGACY_AVATARS = setOf(
+            "cat_orange", "cat_grey", "dog", "panda", "rabbit", "owl",
             "dragon", "leaf_spirit", "blob", "kitsune", "unicorn", "axolotl")
-        val BUILTIN_AVATARS = LIMARAYA_AVATARS + ANIMAL_AVATARS + CREATURE_AVATARS
         const val DEFAULT_BUILTIN = "sarah"
+
+        /** Slug tersimpan -> slug yang ditawarkan; legacy hewan/fantasi -> Bobby. */
+        fun normalizeBuiltinSlug(slug: String?): String? = when {
+            slug in BUILTIN_AVATARS -> slug
+            slug in LEGACY_AVATARS -> "bobby"
+            else -> null
+        }
     }
 
     fun loadName(): String = runCatching {
@@ -49,7 +55,7 @@ internal class ProfileStore(context: Context) {
 
     /** Slug avatar bawaan terpilih; null bila foto sendiri yang dipakai. */
     fun loadBuiltinAvatar(): String? = runCatching {
-        builtinFile.readText(Charsets.UTF_8).trim().takeIf { it in BUILTIN_AVATARS }
+        normalizeBuiltinSlug(builtinFile.readText(Charsets.UTF_8).trim())
     }.getOrNull()
 
     fun saveBuiltinAvatar(slug: String) {

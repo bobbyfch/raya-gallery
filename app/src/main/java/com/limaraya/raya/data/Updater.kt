@@ -31,6 +31,19 @@ import org.json.JSONArray
  */
 enum class UpdateChannel { Nightly, ReleaseCandidate, Release }
 
+/**
+ * Kanal mengikuti build yang terpasang, bukan pilihan pengguna
+ * (26 Des 2026): pengguna Nightly tetap dapat Nightly, RC tetap RC,
+ * Stable tetap Stable. versionName membedakan ketiganya sejak awal
+ * (build.gradle.kts: "-nightly." / "-rc." / polos).
+ */
+fun updateChannelForVersion(versionName: String): UpdateChannel = when {
+    "-nightly." in versionName -> UpdateChannel.Nightly
+    Regex("""^\\d+\\.\\d+\\.\\d+-rc\\.[1-9]\\d*$""").matches(versionName.trim()) ->
+        UpdateChannel.ReleaseCandidate
+    else -> UpdateChannel.Release
+}
+
 /** Label kanal untuk pengguna; bukan nama enum mentah. */
 fun channelLabel(channel: UpdateChannel): String = when (channel) {
     UpdateChannel.Nightly -> "Nightly"
@@ -290,6 +303,9 @@ object Updater {
         context.packageManager.getPackageInfo(context.packageName, 0)
             .versionName ?: ""
     }.getOrDefault("")
+
+    fun installedChannel(context: Context): UpdateChannel =
+        updateChannelForVersion(installedVersionName(context))
 
     suspend fun check(context: Context, channel: UpdateChannel): ReleaseInfo? =
         (checkStatus(context, channel) as? UpdateCheck.Available)?.release

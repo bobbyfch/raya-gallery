@@ -11,8 +11,8 @@ class RayaPaletteTest {
     @Test fun samudraKeepsTheBrandHueInLightModeAndReadsLegacyAlias() {
         assertEquals(0xFF2948B8L, accentSeedArgb(AccentMode.Samudra, 0))
         assertEquals(AccentMode.Samudra, AccentMode.fromStored("Limaraya"))
-        assertEquals(AccentMode.Rimba, AccentMode.fromStored("Olive"))
-        assertEquals(AccentMode.Delima, AccentMode.fromStored("Burgundy"))
+        assertEquals(AccentMode.RuangHijau, AccentMode.fromStored("Olive"))
+        assertEquals(AccentMode.BenangMerah, AccentMode.fromStored("Burgundy"))
         val scheme = rayaPresetColors(AccentMode.Samudra, 0, false, false)
         assertEquals(Bloom.artisticBlue, scheme.primary)
         assertEquals(Color.White, scheme.background)
@@ -22,6 +22,19 @@ class RayaPaletteTest {
         assertEquals(Bloom.deepBlue, dark.primaryContainer)
         assertEquals(Bloom.dark, dark.background)
         assertTrue(contrastRatio(scheme.primary, scheme.surface) >= 4.5f)
+    }
+
+    @Test fun kiranaGoldSeedStaysExactAndSchemeStaysReadable() {
+        assertEquals(0xFFE9BD42L, accentSeedArgb(AccentMode.Matahari, 0))
+        for (dark in listOf(false, true)) {
+            val scheme = rayaPresetColors(AccentMode.Matahari, 0, dark, false)
+            assertTrue(contrastRatio(scheme.primary, scheme.surface) >= 4.5f)
+            assertTrue(contrastRatio(scheme.onPrimary, scheme.primary) >= 4.5f)
+        }
+        assertEquals(
+            listOf(0xFF2948B8L, 0xFF8B263EL, 0xFFE9BD42L, 0xFF914F69L, 0xFF397579L, 0xFF536B56L),
+            AccentMode.offered.map { accentSeedArgb(it, 0) },
+        )
     }
 
     @Test fun foregroundTokensReachAaAcrossPresetsAndExtremeCustomColors() {

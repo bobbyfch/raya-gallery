@@ -71,7 +71,7 @@ internal enum class RayaLauncherIcon(
     private val darkBackground: Int = background,
 ) {
     // BEGIN GENERATED ICONS
-    Blue("Blue", R.drawable.ic_launcher_foreground, R.drawable.ic_launcher_background, LauncherIconCategory.Monochrome, "Artistic Blue", AccentMode.Samudra, 0, R.drawable.ic_launcher_fixed_light_foreground, R.drawable.ic_launcher_fixed_light_background, R.drawable.ic_launcher_fixed_dark_foreground, R.drawable.ic_launcher_fixed_dark_background),
+    Blue("Blue", R.drawable.ic_launcher_foreground, R.drawable.ic_launcher_background, LauncherIconCategory.Monochrome, "Bobby", AccentMode.Samudra, 0, R.drawable.ic_launcher_fixed_light_foreground, R.drawable.ic_launcher_fixed_light_background, R.drawable.ic_launcher_fixed_dark_foreground, R.drawable.ic_launcher_fixed_dark_background),
     ChromaticLavender("ChromaticLavender", R.drawable.ic_launcher_chromatic_lavender_foreground, R.drawable.ic_launcher_chromatic_lavender_background, LauncherIconCategory.Chromatic, "Lavender", null, 999),
     ChromaticSakura("ChromaticSakura", R.drawable.ic_launcher_chromatic_sakura_foreground, R.drawable.ic_launcher_chromatic_sakura_background, LauncherIconCategory.Chromatic, "Sakura", null, 999),
     ChromaticOcean("ChromaticOcean", R.drawable.ic_launcher_chromatic_ocean_foreground, R.drawable.ic_launcher_chromatic_ocean_background, LauncherIconCategory.Chromatic, "Ocean", null, 999),
@@ -81,13 +81,13 @@ internal enum class RayaLauncherIcon(
     ChromaticSky("ChromaticSky", R.drawable.ic_launcher_chromatic_sky_foreground, R.drawable.ic_launcher_chromatic_sky_background, LauncherIconCategory.Chromatic, "Sky", null, 999),
     ChromaticIvory("ChromaticIvory", R.drawable.ic_launcher_chromatic_ivory_foreground, R.drawable.ic_launcher_chromatic_ivory_background, LauncherIconCategory.Chromatic, "Ivory", null, 999),
     MonoBlue("MonoBlue", R.drawable.ic_launcher_mono_blue_foreground, R.drawable.ic_launcher_mono_blue_background, LauncherIconCategory.Monochrome, "Artistic Blue", null, 999, R.drawable.ic_launcher_mono_blue_fixed_light_foreground, R.drawable.ic_launcher_mono_blue_fixed_light_background, R.drawable.ic_launcher_mono_blue_fixed_dark_foreground, R.drawable.ic_launcher_mono_blue_fixed_dark_background),
-    Spectrum("Spectrum", R.drawable.ic_launcher_spectrum_foreground, R.drawable.ic_launcher_spectrum_background, LauncherIconCategory.Monochrome, "Anggrek", AccentMode.Anggrek, 1, R.drawable.ic_launcher_spectrum_fixed_light_foreground, R.drawable.ic_launcher_spectrum_fixed_light_background, R.drawable.ic_launcher_spectrum_fixed_dark_foreground, R.drawable.ic_launcher_spectrum_fixed_dark_background),
-    Nebula("Nebula", R.drawable.ic_launcher_nebula_foreground, R.drawable.ic_launcher_nebula_background, LauncherIconCategory.Monochrome, "Sakura", AccentMode.MerahMuda, 2, R.drawable.ic_launcher_nebula_fixed_light_foreground, R.drawable.ic_launcher_nebula_fixed_light_background, R.drawable.ic_launcher_nebula_fixed_dark_foreground, R.drawable.ic_launcher_nebula_fixed_dark_background),
-    Aurora("Aurora", R.drawable.ic_launcher_aurora_foreground, R.drawable.ic_launcher_aurora_background, LauncherIconCategory.Monochrome, "Toska", AccentMode.Toska, 3, R.drawable.ic_launcher_aurora_fixed_light_foreground, R.drawable.ic_launcher_aurora_fixed_light_background, R.drawable.ic_launcher_aurora_fixed_dark_foreground, R.drawable.ic_launcher_aurora_fixed_dark_background),
-    MonoAomori("MonoAomori", R.drawable.ic_launcher_mono_aomori_foreground, R.drawable.ic_launcher_mono_aomori_background, LauncherIconCategory.Monochrome, "Rimba", AccentMode.Rimba, 4, R.drawable.ic_launcher_mono_aomori_fixed_light_foreground, R.drawable.ic_launcher_mono_aomori_fixed_light_background, R.drawable.ic_launcher_mono_aomori_fixed_dark_foreground, R.drawable.ic_launcher_mono_aomori_fixed_dark_background),
-    Coral("Coral", R.drawable.ic_launcher_coral_foreground, R.drawable.ic_launcher_coral_background, LauncherIconCategory.Monochrome, "Senja", AccentMode.Senja, 5, R.drawable.ic_launcher_coral_fixed_light_foreground, R.drawable.ic_launcher_coral_fixed_light_background, R.drawable.ic_launcher_coral_fixed_dark_foreground, R.drawable.ic_launcher_coral_fixed_dark_background),
-    Ink("Ink", R.drawable.ic_launcher_ink_foreground, R.drawable.ic_launcher_ink_background, LauncherIconCategory.Monochrome, "Ink", AccentMode.Monokrom, 6, R.drawable.ic_launcher_ink_fixed_light_foreground, R.drawable.ic_launcher_ink_fixed_light_background, R.drawable.ic_launcher_ink_fixed_dark_foreground, R.drawable.ic_launcher_ink_fixed_dark_background),
-    Eclipse("Eclipse", R.drawable.ic_launcher_eclipse_foreground, R.drawable.ic_launcher_eclipse_background, LauncherIconCategory.Monochrome, "Sky", AccentMode.Langit, 7, R.drawable.ic_launcher_eclipse_fixed_light_foreground, R.drawable.ic_launcher_eclipse_fixed_light_background, R.drawable.ic_launcher_eclipse_fixed_dark_foreground, R.drawable.ic_launcher_eclipse_fixed_dark_background),
+    Spectrum("Spectrum", R.drawable.ic_launcher_spectrum_foreground, R.drawable.ic_launcher_spectrum_background, LauncherIconCategory.Monochrome, "Lavender", null, 999, R.drawable.ic_launcher_spectrum_fixed_light_foreground, R.drawable.ic_launcher_spectrum_fixed_light_background, R.drawable.ic_launcher_spectrum_fixed_dark_foreground, R.drawable.ic_launcher_spectrum_fixed_dark_background),
+    Nebula("Nebula", R.drawable.ic_launcher_nebula_foreground, R.drawable.ic_launcher_nebula_background, LauncherIconCategory.Monochrome, "Sakura", null, 999, R.drawable.ic_launcher_nebula_fixed_light_foreground, R.drawable.ic_launcher_nebula_fixed_light_background, R.drawable.ic_launcher_nebula_fixed_dark_foreground, R.drawable.ic_launcher_nebula_fixed_dark_background),
+    Aurora("Aurora", R.drawable.ic_launcher_aurora_foreground, R.drawable.ic_launcher_aurora_background, LauncherIconCategory.Monochrome, "Ocean", null, 999, R.drawable.ic_launcher_aurora_fixed_light_foreground, R.drawable.ic_launcher_aurora_fixed_light_background, R.drawable.ic_launcher_aurora_fixed_dark_foreground, R.drawable.ic_launcher_aurora_fixed_dark_background),
+    MonoAomori("MonoAomori", R.drawable.ic_launcher_mono_aomori_foreground, R.drawable.ic_launcher_mono_aomori_background, LauncherIconCategory.Monochrome, "Aomori", null, 999, R.drawable.ic_launcher_mono_aomori_fixed_light_foreground, R.drawable.ic_launcher_mono_aomori_fixed_light_background, R.drawable.ic_launcher_mono_aomori_fixed_dark_foreground, R.drawable.ic_launcher_mono_aomori_fixed_dark_background),
+    Coral("Coral", R.drawable.ic_launcher_coral_foreground, R.drawable.ic_launcher_coral_background, LauncherIconCategory.Monochrome, "Sunset", null, 999, R.drawable.ic_launcher_coral_fixed_light_foreground, R.drawable.ic_launcher_coral_fixed_light_background, R.drawable.ic_launcher_coral_fixed_dark_foreground, R.drawable.ic_launcher_coral_fixed_dark_background),
+    Ink("Ink", R.drawable.ic_launcher_ink_foreground, R.drawable.ic_launcher_ink_background, LauncherIconCategory.Monochrome, "Ink", null, 999, R.drawable.ic_launcher_ink_fixed_light_foreground, R.drawable.ic_launcher_ink_fixed_light_background, R.drawable.ic_launcher_ink_fixed_dark_foreground, R.drawable.ic_launcher_ink_fixed_dark_background),
+    Eclipse("Eclipse", R.drawable.ic_launcher_eclipse_foreground, R.drawable.ic_launcher_eclipse_background, LauncherIconCategory.Monochrome, "Sky", null, 999, R.drawable.ic_launcher_eclipse_fixed_light_foreground, R.drawable.ic_launcher_eclipse_fixed_light_background, R.drawable.ic_launcher_eclipse_fixed_dark_foreground, R.drawable.ic_launcher_eclipse_fixed_dark_background),
     Gold("Gold", R.drawable.ic_launcher_gold_foreground, R.drawable.ic_launcher_porcelain_background, LauncherIconCategory.Monochrome, "Ivory", null, 999),
     Midnight("Midnight", R.drawable.ic_launcher_midnight_foreground, R.drawable.ic_launcher_midnight_background, LauncherIconCategory.Midnight, "01", null, 999),
     NightColor02("NightColor02", R.drawable.ic_launcher_night_color02_foreground, R.drawable.ic_launcher_midnight_background, LauncherIconCategory.Midnight, "02", null, 999),
@@ -98,34 +98,31 @@ internal enum class RayaLauncherIcon(
     NightColor07("NightColor07", R.drawable.ic_launcher_night_color07_foreground, R.drawable.ic_launcher_midnight_background, LauncherIconCategory.Midnight, "07", null, 999),
     NightColor08("NightColor08", R.drawable.ic_launcher_night_color08_foreground, R.drawable.ic_launcher_midnight_background, LauncherIconCategory.Midnight, "08", null, 999),
     Color09("Color09", R.drawable.ic_launcher_color09_foreground, R.drawable.ic_launcher_midnight_background, LauncherIconCategory.Midnight, "09", null, 999),
-    Color01("Color01", R.drawable.ic_launcher_color01_foreground, R.drawable.ic_launcher_color01_background, LauncherIconCategory.Colorful, "01", AccentMode.MaterialYou, 8, R.drawable.ic_launcher_color01_fixed_light_foreground, R.drawable.ic_launcher_color01_fixed_light_background, R.drawable.ic_launcher_color01_fixed_dark_foreground, R.drawable.ic_launcher_color01_fixed_dark_background),
-    Color02("Color02", R.drawable.ic_launcher_color02_foreground, R.drawable.ic_launcher_color02_background, LauncherIconCategory.Colorful, "02", AccentMode.MaterialYou, 9, R.drawable.ic_launcher_color02_fixed_light_foreground, R.drawable.ic_launcher_color02_fixed_light_background, R.drawable.ic_launcher_color02_fixed_dark_foreground, R.drawable.ic_launcher_color02_fixed_dark_background),
+    Color01("Color01", R.drawable.ic_launcher_color01_foreground, R.drawable.ic_launcher_color01_background, LauncherIconCategory.Colorful, "01", null, 999, R.drawable.ic_launcher_color01_fixed_light_foreground, R.drawable.ic_launcher_color01_fixed_light_background, R.drawable.ic_launcher_color01_fixed_dark_foreground, R.drawable.ic_launcher_color01_fixed_dark_background),
+    Color02("Color02", R.drawable.ic_launcher_color02_foreground, R.drawable.ic_launcher_color02_background, LauncherIconCategory.Colorful, "02", null, 999, R.drawable.ic_launcher_color02_fixed_light_foreground, R.drawable.ic_launcher_color02_fixed_light_background, R.drawable.ic_launcher_color02_fixed_dark_foreground, R.drawable.ic_launcher_color02_fixed_dark_background),
     Color03("Color03", R.drawable.ic_launcher_color03_foreground, R.drawable.ic_launcher_porcelain_background, LauncherIconCategory.Colorful, "03", null, 999),
     Color04("Color04", R.drawable.ic_launcher_color04_foreground, R.drawable.ic_launcher_porcelain_background, LauncherIconCategory.Colorful, "04", null, 999),
-    Color05("Color05", R.drawable.ic_launcher_color05_foreground, R.drawable.ic_launcher_color05_background, LauncherIconCategory.Colorful, "05", AccentMode.MaterialYou, 10, R.drawable.ic_launcher_color05_fixed_light_foreground, R.drawable.ic_launcher_color05_fixed_light_background, R.drawable.ic_launcher_color05_fixed_dark_foreground, R.drawable.ic_launcher_color05_fixed_dark_background),
+    Color05("Color05", R.drawable.ic_launcher_color05_foreground, R.drawable.ic_launcher_color05_background, LauncherIconCategory.Colorful, "05", null, 999, R.drawable.ic_launcher_color05_fixed_light_foreground, R.drawable.ic_launcher_color05_fixed_light_background, R.drawable.ic_launcher_color05_fixed_dark_foreground, R.drawable.ic_launcher_color05_fixed_dark_background),
     Color06("Color06", R.drawable.ic_launcher_color06_foreground, R.drawable.ic_launcher_porcelain_background, LauncherIconCategory.Colorful, "06", null, 999),
-    Color07("Color07", R.drawable.ic_launcher_color07_foreground, R.drawable.ic_launcher_color07_background, LauncherIconCategory.Colorful, "07", AccentMode.MaterialYou, 11, R.drawable.ic_launcher_color07_fixed_light_foreground, R.drawable.ic_launcher_color07_fixed_light_background, R.drawable.ic_launcher_color07_fixed_dark_foreground, R.drawable.ic_launcher_color07_fixed_dark_background),
+    Color07("Color07", R.drawable.ic_launcher_color07_foreground, R.drawable.ic_launcher_color07_background, LauncherIconCategory.Colorful, "07", null, 999, R.drawable.ic_launcher_color07_fixed_light_foreground, R.drawable.ic_launcher_color07_fixed_light_background, R.drawable.ic_launcher_color07_fixed_dark_foreground, R.drawable.ic_launcher_color07_fixed_dark_background),
     Color08("Color08", R.drawable.ic_launcher_color08_foreground, R.drawable.ic_launcher_porcelain_background, LauncherIconCategory.Colorful, "08", null, 999),
-    WhiteColor09("WhiteColor09", R.drawable.ic_launcher_white_color09_foreground, R.drawable.ic_launcher_white_color09_background, LauncherIconCategory.Colorful, "09", AccentMode.MaterialYou, 12, R.drawable.ic_launcher_white_color09_fixed_light_foreground, R.drawable.ic_launcher_white_color09_fixed_light_background, R.drawable.ic_launcher_white_color09_fixed_dark_foreground, R.drawable.ic_launcher_white_color09_fixed_dark_background);
+    WhiteColor09("WhiteColor09", R.drawable.ic_launcher_white_color09_foreground, R.drawable.ic_launcher_white_color09_background, LauncherIconCategory.Colorful, "09", null, 999, R.drawable.ic_launcher_white_color09_fixed_light_foreground, R.drawable.ic_launcher_white_color09_fixed_light_background, R.drawable.ic_launcher_white_color09_fixed_dark_foreground, R.drawable.ic_launcher_white_color09_fixed_dark_background),
+    Sarah("Sarah", R.drawable.ic_launcher_sarah_foreground, R.drawable.ic_launcher_sarah_background, LauncherIconCategory.Monochrome, "Sarah", AccentMode.BenangMerah, 1, R.drawable.ic_launcher_sarah_fixed_light_foreground, R.drawable.ic_launcher_sarah_fixed_light_background, R.drawable.ic_launcher_sarah_fixed_dark_foreground, R.drawable.ic_launcher_sarah_fixed_dark_background),
+    Kirana("Kirana", R.drawable.ic_launcher_kirana_foreground, R.drawable.ic_launcher_kirana_background, LauncherIconCategory.Monochrome, "Kirana", AccentMode.Matahari, 2, R.drawable.ic_launcher_kirana_fixed_light_foreground, R.drawable.ic_launcher_kirana_fixed_light_background, R.drawable.ic_launcher_kirana_fixed_dark_foreground, R.drawable.ic_launcher_kirana_fixed_dark_background),
+    Aluna("Aluna", R.drawable.ic_launcher_aluna_foreground, R.drawable.ic_launcher_aluna_background, LauncherIconCategory.Monochrome, "Aluna", AccentMode.CahayaPersik, 3, R.drawable.ic_launcher_aluna_fixed_light_foreground, R.drawable.ic_launcher_aluna_fixed_light_background, R.drawable.ic_launcher_aluna_fixed_dark_foreground, R.drawable.ic_launcher_aluna_fixed_dark_background),
+    Naya("Naya", R.drawable.ic_launcher_naya_foreground, R.drawable.ic_launcher_naya_background, LauncherIconCategory.Monochrome, "Naya", AccentMode.Glasier, 4, R.drawable.ic_launcher_naya_fixed_light_foreground, R.drawable.ic_launcher_naya_fixed_light_background, R.drawable.ic_launcher_naya_fixed_dark_foreground, R.drawable.ic_launcher_naya_fixed_dark_background),
+    Keira("Keira", R.drawable.ic_launcher_keira_foreground, R.drawable.ic_launcher_keira_background, LauncherIconCategory.Monochrome, "Keira", AccentMode.RuangHijau, 5, R.drawable.ic_launcher_keira_fixed_light_foreground, R.drawable.ic_launcher_keira_fixed_light_background, R.drawable.ic_launcher_keira_fixed_dark_foreground, R.drawable.ic_launcher_keira_fixed_dark_background);
     // END GENERATED ICONS
 
     val label: String
-        get() = when (this) {
-            Spectrum -> t("Orchid", "Anggrek")
-            Aurora -> t("Teal", "Toska")
-            MonoAomori -> t("Forest", "Rimba")
-            Coral -> t("Sunset", "Senja")
-            Eclipse -> t("Sky", "Langit")
-            else -> if (suggestedAccent == AccentMode.MaterialYou) t("Color $editionName", "Warna $editionName") else if (suggestedAccent != null) editionName else when (category) {
-                LauncherIconCategory.Midnight, LauncherIconCategory.Colorful -> t("Color $editionName", "Warna $editionName")
-                else -> editionName
-            }
+        get() = if (suggestedAccent != null) editionName else when (category) {
+            LauncherIconCategory.Midnight, LauncherIconCategory.Colorful ->
+                t("Color $editionName", "Warna $editionName")
+            else -> editionName
         }
 
-    /** Android 11 has no wallpaper palette. Keep the current accent for colorful icons there. */
-    fun accentFor(apiLevel: Int): AccentMode? = suggestedAccent?.takeUnless {
-        it == AccentMode.MaterialYou && apiLevel < 31
-    }
+    /** Member icons carry their theme color; legacy icons suggest nothing. */
+    fun accentFor(apiLevel: Int): AccentMode? = suggestedAccent
 
     fun foregroundFor(mode: LauncherIconAppearance): Int = when (mode) {
         LauncherIconAppearance.Auto -> foreground
@@ -193,13 +190,19 @@ internal enum class RayaLauncherIcon(
         val curatedEntries: List<RayaLauncherIcon> = entries
             .filter { it.suggestedAccent != null }.sortedBy { it.pickerRank }
 
-        // Retired white-field edition: alias stays registered so an enabled
-        // launcher entry never vanishes, but it is not offered in the picker.
-        val legacyAppearanceEntries: List<RayaLauncherIcon> = listOf(MonoBlue)
+        // Legacy editions (incl. retired white MonoBlue): aliases stay
+        // registered with fixed Light/Dark variants so an installed entry
+        // never vanishes or gets stuck enabled, but the picker offers only
+        // the six member icons. A legacy installed icon stays until its
+        // owner picks a new one.
+        val legacyAppearanceEntries: List<RayaLauncherIcon> = listOf(
+            Spectrum, Nebula, Aurora, MonoAomori, Coral, Ink, Eclipse,
+            Color01, Color02, Color05, Color07, WhiteColor09, MonoBlue,
+        )
 
         // Existing aliases remain valid; explicit variants are opt-in only.
         val selections: List<LauncherIconSelection> = entries.map { LauncherIconSelection(it) } +
-            (curatedEntries + legacyAppearanceEntries).flatMap { icon ->
+            (curatedEntries + legacyAppearanceEntries).distinct().flatMap { icon ->
                 listOf(LauncherIconSelection(icon, LauncherIconAppearance.Light),
                     LauncherIconSelection(icon, LauncherIconAppearance.Dark))
             }

@@ -572,7 +572,11 @@ private fun RayaApp(
         if (lockSettings?.resumeVideos == false)
             com.limaraya.raya.data.VideoResumeStore.clear(context)
     }
-    val launchChannel = lockSettings?.updateChannel
+    // Kanal dari build terpasang; tunggu settings siap agar cek
+    // pembaruan tidak jalan sebelum gerbang kunci tahu keadaannya.
+    val launchChannel = remember(lockSettings != null) {
+        lockSettings?.let { com.limaraya.raya.data.Updater.installedChannel(context) }
+    }
     var updateInfo by remember(launchChannel) { mutableStateOf<ReleaseInfo?>(null) }
     suspend fun refreshRequiredUpdate(channel: com.limaraya.raya.data.UpdateChannel) {
         val result = Updater.checkStatus(context, channel)
@@ -1771,7 +1775,6 @@ private fun RayaApp(
                         if (useRail && !hideTabNavigation) RayaNavigationRail(
                             tab = tab, order = prefs.settings.bottomBarOrder, onTab = switchTab,
                             enabled = vmSelected.isEmpty(),
-                            onOrderChange = { order -> vm.updateSettings { it.copy(bottomBarOrder = order) } },
                             modifier = Modifier.align(Alignment.CenterStart)
                                 .then(if (galleryStatusEdge) Modifier.windowInsetsPadding(
                                     WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier),
@@ -1785,7 +1788,6 @@ private fun RayaApp(
                             tab = tab,
                             onTab = switchTab,
                             order = prefs.settings.bottomBarOrder,
-                            onOrderChange = { order -> vm.updateSettings { it.copy(bottomBarOrder = order) } },
                             selection = if (vmSelected.isEmpty()) null else selectionActions(selectionState, vmSelected),
                             largeTargets = prefs.settings.largeTouchTargets,
                             hapticsEnabled = prefs.settings.haptics,

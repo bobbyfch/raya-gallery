@@ -33,13 +33,23 @@ enum class ThemeMode {
  * tampil sebagai subjudul di Pengaturan.
  */
 enum class AccentMode {
-    MaterialYou, Samudra, Rimba, Senja, Anggrek, Delima, Kunyit,
+    // Enam warna tema resmi (Bobby + lima member, palet Kala) yang
+    // ditawarkan di UI. Nilai lain di bawahnya adalah warisan build
+    // lama: tetap dikenal agar cadangan lama terbaca, lalu dimigrasi
+    // ke warna member terdekat oleh fromStored, tidak pernah ditawarkan.
+    Samudra, BenangMerah, Matahari, CahayaPersik, Glasier, RuangHijau,
+    MaterialYou, Rimba, Senja, Anggrek, Delima, Kunyit,
     Toska, Arang, MerahMuda, Indigo, BiruMalam, Kustom, Monokrom, Langit;
 
     val label: String
         get() = when (this) {
             MaterialYou -> "Material You"
-            Samudra -> "Artistic Blue"
+            Samudra -> "Bobby"
+            BenangMerah -> "Sarah"
+            Matahari -> "Kirana"
+            CahayaPersik -> "Aluna"
+            Glasier -> "Naya"
+            RuangHijau -> "Keira"
             Langit -> t("Sky", "Langit")
             Kunyit -> t("Gold", "Emas")
             MerahMuda -> t("Pink", "Merah muda")
@@ -52,7 +62,12 @@ enum class AccentMode {
     /** Arti nama untuk subjudul; kosong untuk Material You/Kustom. */
     val meaning: String
         get() = when (this) {
-            Samudra -> t("Kala signature blue", "biru khas Kala")
+            Samudra -> t("Artistic Blue, dawn over blue", "Artistic Blue, fajar di atas biru")
+            BenangMerah -> t("Red thread, Sarah's burgundy", "Benang Merah, burgundy Sarah")
+            Matahari -> t("Sun, Kirana's light", "Matahari, cahaya Kirana")
+            CahayaPersik -> t("Peach light, Aluna's glow", "Cahaya Persik, cahaya lembut Aluna")
+            Glasier -> t("Glacier teal for Naya", "Glasier, teal untuk Naya")
+            RuangHijau -> t("Green room, Keira's olive", "Ruang Hijau, olive Keira")
             Langit -> t("clear sky blue", "biru langit cerah")
             Rimba -> t("jungle green", "hijau rimba")
             Senja -> t("dusk orange", "oranye senja")
@@ -69,14 +84,25 @@ enum class AccentMode {
         }
 
     companion object {
-        /** Nama lama (pra-0.5.0) dipetakan agar pilihan pengguna tidak hilang. */
+        /** Enam warna tema yang ditawarkan; urutan = urutan picker. */
+        val offered: List<AccentMode> = listOf(
+            Samudra, BenangMerah, Matahari, CahayaPersik, Glasier, RuangHijau,
+        )
+
+        /**
+         * Nama tersimpan lama dimigrasi ke warna member terdekat
+         * (26 Des 2026: tepat enam warna tema). Material You, kustom,
+         * monokrom, dan biru-biru lain jatuh ke Bobby/Artistic Blue.
+         */
         fun fromStored(name: String?): AccentMode? = when (name) {
-            "Limaraya" -> Samudra
-            "Burgundy" -> Delima
-            "Olive" -> Rimba
-            "Ungu" -> Anggrek
-            "Oranye" -> Senja
-            else -> entries.firstOrNull { it.name == name }
+            "Samudra", "Limaraya", "MaterialYou", "Kustom", "Monokrom",
+            "Langit", "BiruMalam", "Indigo", "Arang" -> Samudra
+            "BenangMerah", "Delima", "Burgundy" -> BenangMerah
+            "Matahari", "Kunyit", "Senja", "Oranye" -> Matahari
+            "CahayaPersik", "MerahMuda", "Anggrek", "Ungu" -> CahayaPersik
+            "Glasier", "Toska" -> Glasier
+            "RuangHijau", "Rimba", "Olive" -> RuangHijau
+            else -> null
         }
     }
 }
@@ -171,6 +197,13 @@ fun isDarkTheme(mode: ThemeMode, systemDark: Boolean): Boolean = when (mode) {
 fun accentSeedArgb(mode: AccentMode, customArgb: Long): Long? = when (mode) {
     AccentMode.MaterialYou -> null
     AccentMode.Samudra -> 0xFF2948B8
+    AccentMode.BenangMerah -> 0xFF8B263E
+    // Emas Matahari persis palet Kala; accentScheme menggelapkan/
+    // menerangkan seed sampai kontras 4.5:1, jadi skema tetap terbaca.
+    AccentMode.Matahari -> 0xFFE9BD42
+    AccentMode.CahayaPersik -> 0xFF914F69
+    AccentMode.Glasier -> 0xFF397579
+    AccentMode.RuangHijau -> 0xFF536B56
     AccentMode.Langit -> 0xFF397CC1
     AccentMode.Rimba -> 0xFF4E7A3A
     AccentMode.Senja -> 0xFFD85C4C
@@ -203,8 +236,8 @@ data class RayaSettings(
     val hideMomentDownloads: Boolean = false,
     val gridLayout: GridLayoutMode = GridLayoutMode.Grid,
     val badgeDuration: Boolean = true,
-    val badgeVideoQuality: Boolean = true,
-    val badgeAlbumApp: Boolean = true,
+    val badgeVideoQuality: Boolean = false,
+    val badgeAlbumApp: Boolean = false,
     val badgeAi: Boolean = true,
     val badgeFavorite: Boolean = true,
     val badgeFormat: Boolean = false,
@@ -228,7 +261,7 @@ data class RayaSettings(
     val infoPanelDefault: Boolean = false,
     val maxZoom: Float = 6f,
     val autoplayVideo: Boolean = false,
-    val resumeVideos: Boolean = false,
+    val resumeVideos: Boolean = true,
     val gifAutoplay: Boolean = true,
     val gifGridAutoplay: Boolean = false,
     val updateChannel: UpdateChannel = UpdateChannel.ReleaseCandidate,
@@ -358,30 +391,6 @@ data class RayaSettings(
 
     fun serialize(): String = toMap().entries.joinToString("\n") { "${it.key}=${it.value}" }
 
-    /**
-     * Ekspor JSON datar (semua nilai string). Tema/aksen/kolom/mode bagikan
-     * ikut bila diberikan, supaya cadangan benar-benar lengkap; file lama
-     * tanpa kunci itu tetap bisa diimpor (nilai di perangkat dipertahankan).
-     */
-    fun toJson(
-        themeMode: ThemeMode? = null,
-        accentMode: AccentMode? = null,
-        columns: Int? = null,
-        shareMode: ShareMode? = null,
-    ): String {
-        val map = linkedMapOf(
-            "_app" to "Raya Gallery",
-            "_kind" to "pengaturan",
-            "_version" to "1",
-        )
-        themeMode?.let { map["_themeMode"] = it.name }
-        accentMode?.let { map["_accentMode"] = it.name }
-        columns?.let { map["_columns"] = it.coerceIn(2, 6).toString() }
-        shareMode?.let { map["_shareMode"] = it.name }
-        map.putAll(toMap().filterKeys { it !in setOf("appLock", "galleryLockMethod", "autoLockMinutes") })
-        return FlatJson.encode(map)
-    }
-
     companion object {
         fun fromMap(m: Map<String, String>): RayaSettings {
             val d = RayaSettings()
@@ -391,87 +400,92 @@ data class RayaSettings(
             fun <E : Enum<E>> e(k: String, def: E, values: Array<E>): E =
                 values.firstOrNull { it.name == m[k] } ?: def
             val deletion = e("deleteBehavior", d.deleteBehavior, DeleteBehavior.entries.toTypedArray())
+            // Penyederhanaan 26 Des 2026: perilaku yang tidak lagi jadi
+            // pilihan pengguna dipin ke keputusan desain (d.*). Nilai lama
+            // di penyimpanan/cadangan dinormalisasi di sini, satu pintu.
+            // Yang tetap dibaca: pilihan yang masih ada di Pengaturan,
+            // kontrol kontekstual (kolom album via pinch, sembunyikan
+            // screenshot/unduhan di Momen), dan kunci app.
             return RayaSettings(
                 language = e("language", d.language, LanguageMode.entries.toTypedArray()),
                 albumColumns = i("albumColumns", d.albumColumns).coerceIn(1, 5),
-                thumbCornerDp = i("thumbCornerDp", d.thumbCornerDp).coerceIn(0, 24),
-                thumbSpacingDp = i("thumbSpacingDp", d.thumbSpacingDp).coerceIn(0, 16),
-                dateHeader = e("dateHeader", d.dateHeader, DateHeaderStyle.entries.toTypedArray()),
-                stackBursts = b("stackBursts", d.stackBursts),
-                stackSimilarPhotos = b("stackSimilarPhotos", d.stackSimilarPhotos),
+                thumbCornerDp = d.thumbCornerDp,
+                thumbSpacingDp = d.thumbSpacingDp,
+                dateHeader = e("dateHeader", d.dateHeader, DateHeaderStyle.entries.toTypedArray())
+                    .let { if (it == DateHeaderStyle.Sembunyi) DateHeaderStyle.Lengkap else it },
+                stackBursts = b("stackBursts", false) || b("stackSimilarPhotos", false),
+                stackSimilarPhotos = b("stackBursts", false) || b("stackSimilarPhotos", false),
                 hideMomentScreenshots = b("hideMomentScreenshots", d.hideMomentScreenshots),
                 hideMomentDownloads = b("hideMomentDownloads", d.hideMomentDownloads),
                 gridLayout = e("gridLayout", d.gridLayout, GridLayoutMode.entries.toTypedArray()),
-                badgeDuration = b("badgeDuration", d.badgeDuration),
-                badgeVideoQuality = b("badgeVideoQuality", d.badgeVideoQuality),
-                badgeAlbumApp = b("badgeAlbumApp", d.badgeAlbumApp),
-                badgeAi = b("badgeAi", d.badgeAi),
-                badgeFavorite = b("badgeFavorite", d.badgeFavorite),
-                badgeFormat = b("badgeFormat", d.badgeFormat),
-                bottomBarLabels = b("bottomBarLabels", d.bottomBarLabels),
-                bottomBarOrder = decodeTabOrder(m["bottomBarOrder"]),
-                showMotif = b("showMotif", d.showMotif),
+                badgeDuration = d.badgeDuration,
+                badgeVideoQuality = d.badgeVideoQuality,
+                badgeAlbumApp = d.badgeAlbumApp,
+                badgeAi = d.badgeAi,
+                badgeFavorite = d.badgeFavorite,
+                badgeFormat = d.badgeFormat,
+                bottomBarLabels = d.bottomBarLabels,
+                bottomBarOrder = DEFAULT_TAB_ORDER,
+                showMotif = d.showMotif,
                 fontScale = f("fontScale", d.fontScale).coerceIn(0.85f, 1.3f),
-                fontMode = e("fontMode", d.fontMode, FontMode.entries.toTypedArray()),
-                customAccentArgb = (m["customAccentArgb"]?.toLongOrNull() ?: d.customAccentArgb) or 0xFF000000L,
+                fontMode = e("fontMode", d.fontMode, FontMode.entries.toTypedArray())
+                    .let { if (it == FontMode.DmSans) FontMode.Limaraya else it },
+                customAccentArgb = d.customAccentArgb,
                 highContrast = b("highContrast", d.highContrast),
                 largeTouchTargets = b("largeTouchTargets", d.largeTouchTargets),
-                motion = e("motion", d.motion, MotionMode.entries.toTypedArray()),
+                motion = d.motion,
                 haptics = b("haptics", d.haptics),
-                hapticIntensity = i("hapticIntensity", d.hapticIntensity).coerceIn(1, 3),
-                swipeBetweenTabs = b("swipeBetweenTabs", d.swipeBetweenTabs),
-                swipeDownSensitivity = f("swipeDownSensitivity", d.swipeDownSensitivity)
-                    .coerceIn(0.5f, 2f),
-                doubleTapAction = e("doubleTapAction", d.doubleTapAction, DoubleTapAction.entries.toTypedArray()),
+                hapticIntensity = d.hapticIntensity,
+                swipeBetweenTabs = d.swipeBetweenTabs,
+                swipeDownSensitivity = d.swipeDownSensitivity,
+                doubleTapAction = d.doubleTapAction,
                 slideshowSeconds = i("slideshowSeconds", d.slideshowSeconds).coerceIn(2, 15),
-                slideshowStyle = e("slideshowStyle", d.slideshowStyle, SlideshowStyle.entries.toTypedArray()),
-                showFilmstrip = b("showFilmstrip", d.showFilmstrip),
-                infoPanelDefault = b("infoPanelDefault", d.infoPanelDefault),
-                maxZoom = f("maxZoom", d.maxZoom).coerceIn(2f, 12f),
+                slideshowStyle = d.slideshowStyle,
+                showFilmstrip = d.showFilmstrip,
+                infoPanelDefault = d.infoPanelDefault,
+                maxZoom = d.maxZoom,
                 // The old key was a no-op with a true default. Opt-in again to prevent surprise playback.
                 autoplayVideo = b("autoplayVideoEnabledV2", d.autoplayVideo),
-                resumeVideos = b("resumeVideos", d.resumeVideos),
+                resumeVideos = d.resumeVideos,
                 gifAutoplay = b("gifAutoplay", d.gifAutoplay),
-                gifGridAutoplay = b("gifGridAutoplay", d.gifGridAutoplay),
-                updateChannel = e("updateChannel", d.updateChannel, UpdateChannel.entries.toTypedArray()),
-                updateAutoCheck = b("updateAutoCheck", d.updateAutoCheck),
-                loopVideo = b("loopVideo", d.loopVideo),
-                muteVideoStart = b("muteVideoStart", d.muteVideoStart),
-                autoPip = b("autoPip", d.autoPip),
-                seekStepSeconds = i("seekStepSeconds", d.seekStepSeconds)
-                    .let { if (it in listOf(5, 10, 15, 30)) it else 10 },
-                gestureVolume = b("gestureVolume", d.gestureVolume),
-                gestureBrightness = b("gestureBrightness", d.gestureBrightness),
-                keepScreenOnVideo = b("keepScreenOnVideo", d.keepScreenOnVideo),
-                stripGps = b("stripGps", d.stripGps),
-                stripDeviceExif = b("stripDeviceExif", d.stripDeviceExif),
-                stripXmpIptc = b("stripXmpIptc", d.stripXmpIptc),
-                stripAiLabel = b("stripAiLabel", d.stripAiLabel),
-                stripFileName = b("stripFileName", d.stripFileName),
-                amanPlusMaxSide = i("amanPlusMaxSide", d.amanPlusMaxSide).coerceIn(640, 4096),
-                amanPlusQuality = i("amanPlusQuality", d.amanPlusQuality).coerceIn(40, 100),
-                amanPlusFormat = e("amanPlusFormat", d.amanPlusFormat, ShareFormat.entries.toTypedArray()),
-                warnShareOriginalGps = b("warnShareOriginalGps", d.warnShareOriginalGps),
+                gifGridAutoplay = d.gifGridAutoplay,
+                updateChannel = d.updateChannel,
+                updateAutoCheck = d.updateAutoCheck,
+                loopVideo = d.loopVideo,
+                muteVideoStart = d.muteVideoStart,
+                autoPip = d.autoPip,
+                seekStepSeconds = d.seekStepSeconds,
+                gestureVolume = d.gestureVolume,
+                gestureBrightness = d.gestureBrightness,
+                keepScreenOnVideo = d.keepScreenOnVideo,
+                stripGps = d.stripGps,
+                stripDeviceExif = d.stripDeviceExif,
+                stripXmpIptc = d.stripXmpIptc,
+                stripAiLabel = d.stripAiLabel,
+                stripFileName = d.stripFileName,
+                amanPlusMaxSide = d.amanPlusMaxSide,
+                amanPlusQuality = d.amanPlusQuality,
+                amanPlusFormat = d.amanPlusFormat,
+                warnShareOriginalGps = d.warnShareOriginalGps,
                 appLock = b("appLock", d.appLock),
                 galleryLockMethod = e("galleryLockMethod", d.galleryLockMethod, GalleryLockMethod.entries.toTypedArray()),
-                photoHdr = b("photoHdr", d.photoHdr),
-                smartEditorSuggestions = b("smartEditorSuggestions", d.smartEditorSuggestions),
+                photoHdr = d.photoHdr,
+                smartEditorSuggestions = d.smartEditorSuggestions,
                 autoLockMinutes = i("autoLockMinutes", d.autoLockMinutes).coerceIn(-1, 60),
-                blockScreenshotVault = b("blockScreenshotVault", d.blockScreenshotVault),
-                blockScreenshotApp = b("blockScreenshotApp", d.blockScreenshotApp),
-                hideHiddenFromSearch = b("hideHiddenFromSearch", d.hideHiddenFromSearch),
-                showSmartAlbums = b("showSmartAlbums", d.showSmartAlbums),
-                showMemoryShortcut = b("showMemoryShortcut", d.showMemoryShortcut),
-                trashShowDaysLeft = b("trashShowDaysLeft", d.trashShowDaysLeft),
-                confirmPermanentDelete = b("confirmPermanentDelete", d.confirmPermanentDelete),
+                blockScreenshotVault = d.blockScreenshotVault,
+                blockScreenshotApp = d.blockScreenshotApp,
+                hideHiddenFromSearch = d.hideHiddenFromSearch,
+                showSmartAlbums = d.showSmartAlbums,
+                showMemoryShortcut = d.showMemoryShortcut,
+                trashShowDaysLeft = d.trashShowDaysLeft,
+                confirmPermanentDelete = d.confirmPermanentDelete,
                 confirmMoveToTrash = !deletion.skipTrashPrompt(b("confirmMoveToTrash", d.confirmMoveToTrash)),
                 deleteBehavior = deletion,
-                groupByMonthPinchOut = b("groupByMonthPinchOut", d.groupByMonthPinchOut),
-                saveSearchHistory = b("saveSearchHistory", d.saveSearchHistory),
-                fuzzySearch = b("fuzzySearch", d.fuzzySearch),
-                galleryPerformance = e("galleryPerformance", d.galleryPerformance, GalleryPerformanceMode.entries.toTypedArray()),
-                thumbCacheLimitMb = i("thumbCacheLimitMb", d.thumbCacheLimitMb)
-                    .coerceIn(32, 2048),
+                groupByMonthPinchOut = d.groupByMonthPinchOut,
+                saveSearchHistory = d.saveSearchHistory,
+                fuzzySearch = d.fuzzySearch,
+                galleryPerformance = d.galleryPerformance,
+                thumbCacheLimitMb = d.thumbCacheLimitMb,
             )
         }
 
@@ -483,212 +497,35 @@ data class RayaSettings(
             }.toMap()
             return fromMap(map)
         }
-
-        fun fromJson(json: String): RayaSettings? = parseExport(json)?.settings
-
-        /**
-         * Baca file ekspor. Ditolak (null) bila bukan objek JSON datar,
-         * atau tidak membawa penanda Raya maupun satu pun field dikenal —
-         * supaya file JSON sembarang tidak mengosongkan pengaturan ke bawaan.
-         */
-        fun parseExport(json: String): SettingsExport? {
-            val map = FlatJson.decode(json) ?: return null
-            val known = RayaSettings().toMap().keys
-            val hasKnownField = map.keys.any { it in known }
-            if (map["_kind"] != "pengaturan" && !hasKnownField) return null
-            return SettingsExport(
-                settings = fromMap(map.filterKeys { it in known }),
-                suppliedBadgeKeys = listOf("badgeVideoQuality", "badgeAlbumApp").filter { map[it]?.toBooleanStrictOrNull() != null }.toSet(),
-                themeMode = ThemeMode.entries.firstOrNull { it.name == map["_themeMode"] },
-                accentMode = AccentMode.fromStored(map["_accentMode"]),
-                columns = map["_columns"]?.toIntOrNull()?.coerceIn(2, 6),
-                shareMode = ShareMode.entries.firstOrNull { it.name == map["_shareMode"] },
-            )
-        }
     }
-}
-
-/** Hasil impor: pengaturan rinci + preferensi tingkat atas bila ada di file. */
-data class SettingsExport(
-    val settings: RayaSettings,
-    val themeMode: ThemeMode? = null,
-    val accentMode: AccentMode? = null,
-    val columns: Int? = null,
-    val shareMode: ShareMode? = null,
-    val suppliedBadgeKeys: Set<String> = setOf("badgeVideoQuality", "badgeAlbumApp"),
-) {
-    /** A pre-badge backup should not silently reset a newer preference. */
-    internal fun settingsWithBadgeFallback(current: RayaSettings): RayaSettings = settings.copy(
-        badgeVideoQuality = if ("badgeVideoQuality" in suppliedBadgeKeys) settings.badgeVideoQuality else current.badgeVideoQuality,
-        badgeAlbumApp = if ("badgeAlbumApp" in suppliedBadgeKeys) settings.badgeAlbumApp else current.badgeAlbumApp,
-    )
 }
 
 /**
- * JSON datar murni Kotlin (objek satu tingkat, nilai string/angka/boolean/null)
- * untuk ekspor/impor pengaturan. Sengaja tanpa org.json: org.json di unit test
- * JVM adalah stub Android yang melempar, jadi logika ini harus bisa dites
- * tanpa perangkat. Nilai non-string dibaca sebagai teksnya ("85", "true").
+ * Lima bagian Pengaturan (26 Des 2026). keys = field yang masih jadi
+ * pilihan pengguna di bagian itu dan boleh direset; field yang dipin
+ * ke keputusan desain tidak perlu direset, kunci app tidak pernah.
  */
-internal object FlatJson {
-    fun encode(map: Map<String, String>): String = buildString {
-        append("{\n")
-        map.entries.forEachIndexed { index, (k, v) ->
-            append("  ").append(quote(k)).append(": ").append(quote(v))
-            if (index < map.size - 1) append(",")
-            append("\n")
-        }
-        append("}")
-    }
-
-    private fun quote(s: String): String = buildString {
-        append('"')
-        for (c in s) {
-            when (c) {
-                '"' -> append("\\\"")
-                '\\' -> append("\\\\")
-                '\n' -> append("\\n")
-                '\r' -> append("\\r")
-                '\t' -> append("\\t")
-                else -> if (c < ' ') {
-                    append("\\u").append(c.code.toString(16).padStart(4, '0'))
-                } else {
-                    append(c)
-                }
-            }
-        }
-        append('"')
-    }
-
-    fun decode(raw: String): Map<String, String>? {
-        val s = raw.trim().removePrefix("\uFEFF")
-        if (!s.startsWith("{") || !s.endsWith("}")) return null
-        var i = 1
-        val out = linkedMapOf<String, String>()
-        fun skipWs() { while (i < s.length && s[i].isWhitespace()) i++ }
-        fun parseString(): String? {
-            if (i >= s.length || s[i] != '"') return null
-            i++
-            val sb = StringBuilder()
-            while (i < s.length) {
-                val c = s[i++]
-                when (c) {
-                    '"' -> return sb.toString()
-                    '\\' -> {
-                        if (i >= s.length) return null
-                        when (val e = s[i++]) {
-                            '"' -> sb.append('"')
-                            '\\' -> sb.append('\\')
-                            '/' -> sb.append('/')
-                            'b' -> sb.append('\b')
-                            'f' -> sb.append('\u000C')
-                            'n' -> sb.append('\n')
-                            'r' -> sb.append('\r')
-                            't' -> sb.append('\t')
-                            'u' -> {
-                                if (i + 4 > s.length) return null
-                                val hex = s.substring(i, i + 4)
-                                sb.append(hex.toIntOrNull(16)?.toChar() ?: return null)
-                                i += 4
-                            }
-                            else -> return null
-                        }
-                    }
-                    else -> sb.append(c)
-                }
-            }
-            return null
-        }
-        skipWs()
-        if (i < s.length && s[i] == '}') return out
-        while (true) {
-            skipWs()
-            val key = parseString() ?: return null
-            skipWs()
-            if (i >= s.length || s[i] != ':') return null
-            i++
-            skipWs()
-            if (i >= s.length) return null
-            val value: String = if (s[i] == '"') {
-                parseString() ?: return null
-            } else {
-                val start = i
-                while (i < s.length && s[i] != ',' && s[i] != '}') i++
-                val token = s.substring(start, i).trim()
-                if (token.isEmpty() || token == "null") {
-                    if (token == "null") "" else return null
-                } else if (token == "true" || token == "false" ||
-                    token.toDoubleOrNull() != null
-                ) {
-                    token
-                } else {
-                    return null
-                }
-            }
-            out[key] = value
-            skipWs()
-            if (i >= s.length) return null
-            when (s[i]) {
-                ',' -> i++
-                '}' -> return if (i == s.length - 1) out else null
-                else -> return null
-            }
-        }
-    }
-}
-
 enum class SettingsSection(val keys: Set<String>) {
-    Tampilan(
-                setOf(
-            "language", "albumColumns", "thumbCornerDp", "thumbSpacingDp", "dateHeader", "gridLayout",
-            "badgeDuration", "badgeVideoQuality", "badgeAlbumApp", "badgeAi", "badgeFavorite", "badgeFormat",
-            "bottomBarLabels", "bottomBarOrder", "showMotif", "fontMode", "customAccentArgb",
-        ),
-    ),
-    Gerak(
-                setOf(
-            "motion", "haptics", "hapticIntensity", "swipeBetweenTabs", "swipeDownSensitivity",
-            "doubleTapAction", "slideshowSeconds", "slideshowStyle",
-        ),
-    ),
-    Viewer(
-                setOf(
-            "showFilmstrip", "infoPanelDefault", "maxZoom", "autoplayVideoEnabledV2", "resumeVideos", "gifAutoplay", "gifGridAutoplay", "loopVideo",
-            "muteVideoStart", "autoPip", "seekStepSeconds", "gestureVolume",
-            "gestureBrightness", "keepScreenOnVideo", "photoHdr", "smartEditorSuggestions",
-        ),
-    ),
-    Privasi(
-                setOf(
-            "stripGps", "stripDeviceExif", "stripXmpIptc", "stripAiLabel", "stripFileName",
-            "amanPlusMaxSide", "amanPlusQuality", "amanPlusFormat", "warnShareOriginalGps",
-            "blockScreenshotVault", "blockScreenshotApp",
-            "hideHiddenFromSearch",
-        ),
-    ),
-    Organisasi(
-                setOf(
-            "showSmartAlbums", "showMemoryShortcut", "stackBursts", "stackSimilarPhotos",
-            "hideMomentScreenshots", "hideMomentDownloads",
-            "groupByMonthPinchOut", "saveSearchHistory", "fuzzySearch",
-        ),
-    ),
-    Sampah(setOf("trashShowDaysLeft", "confirmPermanentDelete", "confirmMoveToTrash", "deleteBehavior")),
-    Penyimpanan(setOf("thumbCacheLimitMb", "galleryPerformance")),
-    Pembaruan(setOf("updateChannel", "updateAutoCheck")),
-    Aksesibilitas(setOf("fontScale", "highContrast", "largeTouchTargets"));
+    Tampilan(setOf(
+        "language", "dateHeader", "gridLayout", "fontScale", "fontMode",
+        "highContrast", "largeTouchTargets",
+    )),
+    ViewerGerak(setOf(
+        "haptics", "slideshowSeconds", "autoplayVideoEnabledV2", "gifAutoplay",
+    )),
+    Privasi(emptySet()),
+    Koleksi(setOf(
+        "stackBursts", "stackSimilarPhotos", "confirmMoveToTrash", "deleteBehavior",
+    )),
+    Perangkat(emptySet());
 
     val label: String
         get() = when (this) {
             Tampilan -> t("Appearance", "Tampilan")
-            Gerak -> t("Motion & feel", "Gerak & rasa")
-            Viewer -> t("Viewer & video", "Viewer & video")
+            ViewerGerak -> t("Viewer & motion", "Viewer & gerak")
             Privasi -> t("Privacy & sharing", "Privasi & berbagi")
-            Organisasi -> t("Organize & search", "Organisasi & pencarian")
-            Sampah -> t("Delete & Trash", "Hapus & Sampah")
-            Penyimpanan -> t("Storage", "Penyimpanan")
-            Pembaruan -> t("Updates", "Pembaruan")
-            Aksesibilitas -> t("Accessibility", "Aksesibilitas")
+            Koleksi -> t("Collections & delete", "Koleksi & hapus")
+            Perangkat -> t("Device & about", "Perangkat & tentang")
         }
 }
 

@@ -1,24 +1,16 @@
 package com.limaraya.raya.ui.theme
 
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
-import android.os.Build
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,14 +21,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.sp
 import com.limaraya.raya.R
@@ -164,7 +153,6 @@ private val RayaTypography = Typography(
 /** Reduced motion sistem: skala animasi 0 di Pengaturan pengembang/aksesibilitas. */
 @Composable
 fun rememberReducedMotion(): Boolean {
-    val context = LocalContext.current
     val resolver = context.contentResolver
     fun readSetting() = runCatching {
         Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -294,24 +282,13 @@ internal fun rememberRayaColorScheme(
     customArgb: Long,
     highContrast: Boolean,
 ): ColorScheme {
-    val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
     val dark = isDarkTheme(themeMode, systemDark)
     val amoled = themeMode == ThemeMode.Amoled
-    val configuration = LocalConfiguration.current
-    return remember(context, configuration, dark, amoled, accentMode, customArgb, highContrast) {
-        val colors = if (accentMode == AccentMode.MaterialYou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val dynamic = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            if (amoled) dynamic.copy(
-                background = Color.Black,
-                surface = Color.Black,
-                surfaceDim = Color.Black,
-                surfaceContainerLowest = Color.Black,
-            )
-            else dynamic
-        } else {
-            rayaPresetColors(accentMode, customArgb, dark, amoled)
-        }
+    return remember(dark, amoled, accentMode, customArgb, highContrast) {
+        // Tepat enam warna tema Kala; Material You tidak ditawarkan dan
+        // nilai lama dimigrasi ke Bobby di AccentMode.fromStored.
+        val colors = rayaPresetColors(accentMode, customArgb, dark, amoled)
         if (highContrast) colors.copy(
             onBackground = if (dark) Color.White else Color.Black,
             onSurface = if (dark) Color.White else Color.Black,
@@ -321,24 +298,6 @@ internal fun rememberRayaColorScheme(
     }
 }
 
-/**
- * Native Material components share Raya's motion preference too. Reduced mode
- * removes automatic spatial travel; Off snaps both spatial and effect specs.
- * User-driven gestures continue following the pointer.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private class AccessibleMotionScheme(private val reduced: Boolean) : MotionScheme {
-    private fun <T> effect(): FiniteAnimationSpec<T> =
-        if (reduced) tween(Bloom.motionFeedback) else snap()
-    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = snap()
-    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = snap()
-    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = snap()
-    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = effect()
-    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = effect()
-    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = effect()
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RayaTheme(
     themeMode: ThemeMode = ThemeMode.Sistem,
@@ -349,7 +308,7 @@ fun RayaTheme(
     val finalColors = rememberRayaColorScheme(themeMode, accentMode, settings.customAccentArgb, settings.highContrast)
     val family = when (settings.fontMode) {
         FontMode.Limaraya -> null
-        FontMode.DmSans -> DmSansFamily
+        FontMode.DmSans -> null // DM Sans keluar dari pilihan; pengguna lama dimigrasi ke Limaraya
         FontMode.System -> FontFamily.Default
     }
     val scaledTypography = if (settings.fontScale == 1f && family == null) {
@@ -378,16 +337,12 @@ fun RayaTheme(
     }
     val reducedMotion = rememberReducedMotion()
     val effectiveMotion = if (reducedMotion) MotionMode.Mati else settings.motion
-    val scheme = remember(effectiveMotion) {
-        when (effectiveMotion) {
-            MotionMode.Penuh -> MotionScheme.expressive()
-            MotionMode.Ringan -> AccessibleMotionScheme(reduced = true)
-            MotionMode.Mati -> AccessibleMotionScheme(reduced = false)
-        }
-    }
-    MaterialExpressiveTheme(
+    // Material 3 standar + token Kala + prinsip Apple (clarity, deference,
+    // depth seperlunya): bukan Material Expressive, bukan klon iOS. Foto
+    // adalah hero; chrome mengalah. Gerak Raya diatur GalleryMotion dan
+    // LocalMotionMode, reduce-motion sistem tetap menang.
+    MaterialTheme(
         colorScheme = finalColors,
-        motionScheme = scheme,
         shapes = RayaShapes,
         typography = scaledTypography,
     ) {

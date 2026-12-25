@@ -4,31 +4,30 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AppearancePreferencesTest {
-    @Test fun gridAutoplayIsOptInAndIndependentOfViewer() {
-        assertEquals(false, RayaSettings.fromMap(mapOf("gifAutoplay" to "true")).gifGridAutoplay)
+    @Test fun gifGridNeverAnimatesAndViewerChoiceRoundTrips() {
+        assertEquals(false, RayaSettings.fromMap(mapOf("gifGridAutoplay" to "true")).gifGridAutoplay)
         val settings = RayaSettings(gifAutoplay = false, gifGridAutoplay = true)
         val restored = RayaSettings.fromMap(settings.toMap())
         assertEquals(false, restored.gifAutoplay)
-        assertEquals(true, restored.gifGridAutoplay)
+        assertEquals(false, restored.gifGridAutoplay)
     }
 
-    @Test fun fontChoiceRoundTripsAndDefaultsOnLegacyOrUnknownValues() {
-        for (font in FontMode.entries) {
+    @Test fun fontChoiceIsLimarayaOrSystemAndDmSansMigrates() {
+        for (font in listOf(FontMode.Limaraya, FontMode.System)) {
             val settings = RayaSettings(fontMode = font, fontScale = 1.25f)
             val restored = RayaSettings.fromMap(settings.toMap())
             assertEquals(font, restored.fontMode)
             assertEquals(1.25f, restored.fontScale, 0.001f)
         }
+        assertEquals(FontMode.Limaraya,
+            RayaSettings.fromMap(mapOf("fontMode" to "DmSans")).fontMode)
         assertEquals(FontMode.Limaraya, RayaSettings.fromMap(emptyMap()).fontMode)
         assertEquals(FontMode.Limaraya, RayaSettings.fromMap(mapOf("fontMode" to "Unavailable")).fontMode)
-        assertEquals(FontMode.Limaraya,
-            RayaSettings(fontMode = FontMode.DmSans).resetSection(SettingsSection.Tampilan).fontMode)
     }
 
-    @Test fun monochromeAccentDoesNotReplaceThemeOrExistingCharcoalChoice() {
-        assertEquals(AccentMode.Monokrom, AccentMode.fromStored("Monokrom"))
-        assertEquals(AccentMode.Arang, AccentMode.fromStored("Arang"))
-        assertEquals(0xFF454545L, accentSeedArgb(AccentMode.Monokrom, 0L))
+    @Test fun legacyMonochromeAndCharcoalMigrateToBobby() {
+        assertEquals(AccentMode.Samudra, AccentMode.fromStored("Monokrom"))
+        assertEquals(AccentMode.Samudra, AccentMode.fromStored("Arang"))
         assertEquals(false, isDarkTheme(ThemeMode.Terang, true))
         assertEquals(true, isDarkTheme(ThemeMode.Amoled, false))
     }

@@ -9,44 +9,61 @@ import org.junit.Test
 class RayaSettingsTest {
 
     @Test
-    fun `encode decode round trip mempertahankan semua field`() {
+    fun `round trip mempertahankan pilihan yang masih ditawarkan`() {
         val original = RayaSettings(
             language = LanguageMode.Indonesia,
             albumColumns = 4,
-            thumbCornerDp = 18,
-            thumbSpacingDp = 9,
             dateHeader = DateHeaderStyle.Ringkas,
             stackBursts = true,
             stackSimilarPhotos = true,
-            bottomBarOrder = moveTab(DEFAULT_TAB_ORDER, RayaTab.Tools, 0),
             gridLayout = GridLayoutMode.Mosaic,
             hideMomentScreenshots = true,
             hideMomentDownloads = true,
+            fontScale = 1.2f,
+            fontMode = FontMode.System,
+            highContrast = true,
+            largeTouchTargets = true,
+            haptics = false,
+            slideshowSeconds = 9,
+            autoplayVideo = true,
+            gifAutoplay = false,
+            appLock = true,
+            galleryLockMethod = GalleryLockMethod.RayaPin,
+            autoLockMinutes = -1,
+        )
+        assertEquals(original, RayaSettings.deserialize(original.serialize()))
+        assertEquals(original, RayaSettings.fromMap(original.toMap()))
+    }
+
+    @Test
+    fun `nilai lama yang dipin dinormalisasi ke keputusan desain`() {
+        val legacy = RayaSettings(
+            thumbCornerDp = 18,
+            thumbSpacingDp = 9,
+            bottomBarOrder = moveTab(DEFAULT_TAB_ORDER, RayaTab.Tools, 0),
             badgeDuration = false,
-            badgeVideoQuality = false,
-            badgeAlbumApp = false,
+            badgeVideoQuality = true,
+            badgeAlbumApp = true,
             badgeAi = false,
             badgeFavorite = false,
             badgeFormat = true,
             bottomBarLabels = false,
             showMotif = false,
-            fontScale = 1.2f,
+            fontMode = FontMode.DmSans,
             customAccentArgb = 0xFFB03A5B,
-            highContrast = true,
-            largeTouchTargets = true,
             motion = MotionMode.Mati,
-            haptics = false,
             hapticIntensity = 3,
             swipeBetweenTabs = false,
             swipeDownSensitivity = 1.5f,
             doubleTapAction = DoubleTapAction.Favorit,
-            slideshowSeconds = 9,
             slideshowStyle = SlideshowStyle.PhotoPrints,
             showFilmstrip = false,
             infoPanelDefault = true,
             maxZoom = 9f,
-            autoplayVideo = false,
-            resumeVideos = true,
+            resumeVideos = false,
+            gifGridAutoplay = true,
+            updateChannel = UpdateChannel.Nightly,
+            updateAutoCheck = false,
             loopVideo = true,
             muteVideoStart = true,
             autoPip = false,
@@ -63,11 +80,8 @@ class RayaSettingsTest {
             amanPlusQuality = 60,
             amanPlusFormat = ShareFormat.WebP,
             warnShareOriginalGps = false,
-            appLock = true,
-            galleryLockMethod = GalleryLockMethod.RayaPin,
             photoHdr = false,
             smartEditorSuggestions = false,
-            autoLockMinutes = -1,
             blockScreenshotVault = false,
             blockScreenshotApp = true,
             hideHiddenFromSearch = false,
@@ -79,43 +93,86 @@ class RayaSettingsTest {
             saveSearchHistory = false,
             fuzzySearch = false,
             thumbCacheLimitMb = 512,
+            galleryPerformance = GalleryPerformanceMode.HighQuality,
         )
-        assertEquals(original, RayaSettings.deserialize(original.serialize()))
-        assertEquals(original, RayaSettings.fromMap(original.toMap()))
+        val s = RayaSettings.fromMap(legacy.toMap())
+        val d = RayaSettings()
+        assertEquals(2, s.thumbCornerDp)
+        assertEquals(2, s.thumbSpacingDp)
+        assertEquals(DEFAULT_TAB_ORDER, s.bottomBarOrder)
+        assertTrue(s.badgeDuration)
+        assertFalse(s.badgeVideoQuality)
+        assertFalse(s.badgeAlbumApp)
+        assertTrue(s.badgeAi)
+        assertTrue(s.badgeFavorite)
+        assertFalse(s.badgeFormat)
+        assertTrue(s.bottomBarLabels)
+        assertTrue(s.showMotif)
+        assertEquals(FontMode.Limaraya, s.fontMode)
+        assertEquals(d.customAccentArgb, s.customAccentArgb)
+        assertEquals(MotionMode.Penuh, s.motion)
+        assertEquals(2, s.hapticIntensity)
+        assertTrue(s.swipeBetweenTabs)
+        assertEquals(1f, s.swipeDownSensitivity)
+        assertEquals(DoubleTapAction.Zoom, s.doubleTapAction)
+        assertEquals(SlideshowStyle.GentlePan, s.slideshowStyle)
+        assertTrue(s.showFilmstrip)
+        assertFalse(s.infoPanelDefault)
+        assertEquals(6f, s.maxZoom)
+        assertTrue(s.resumeVideos)
+        assertFalse(s.gifGridAutoplay)
+        assertEquals(d.updateChannel, s.updateChannel)
+        assertTrue(s.updateAutoCheck)
+        assertFalse(s.loopVideo)
+        assertFalse(s.muteVideoStart)
+        assertTrue(s.autoPip)
+        assertEquals(10, s.seekStepSeconds)
+        assertTrue(s.gestureVolume)
+        assertTrue(s.gestureBrightness)
+        assertTrue(s.keepScreenOnVideo)
+        // Mode Aman satu paket: tidak bisa setengah.
+        assertTrue(s.stripGps && s.stripDeviceExif && s.stripXmpIptc &&
+            s.stripAiLabel && s.stripFileName)
+        assertEquals(2048, s.amanPlusMaxSide)
+        assertEquals(85, s.amanPlusQuality)
+        assertEquals(ShareFormat.Jpeg, s.amanPlusFormat)
+        assertTrue(s.warnShareOriginalGps)
+        assertTrue(s.photoHdr)
+        assertTrue(s.smartEditorSuggestions)
+        assertTrue(s.blockScreenshotVault)
+        assertFalse(s.blockScreenshotApp)
+        assertTrue(s.hideHiddenFromSearch)
+        assertTrue(s.showSmartAlbums)
+        assertTrue(s.showMemoryShortcut)
+        assertTrue(s.trashShowDaysLeft)
+        assertTrue(s.confirmPermanentDelete)
+        assertTrue(s.groupByMonthPinchOut)
+        assertTrue(s.saveSearchHistory)
+        assertTrue(s.fuzzySearch)
+        assertEquals(256, s.thumbCacheLimitMb)
+        assertEquals(GalleryPerformanceMode.Automatic, s.galleryPerformance)
     }
 
     @Test
-    fun videoAndAlbumBadgesDefaultExportResetAndRestore() {
-        val defaults = RayaSettings.fromMap(emptyMap())
-        assertTrue(defaults.badgeVideoQuality)
-        assertTrue(defaults.badgeAlbumApp)
-        val off = defaults.copy(badgeVideoQuality = false, badgeAlbumApp = false)
-        assertEquals(off, RayaSettings.deserialize(off.serialize()))
-        assertEquals(off, RayaSettings.parseExport(off.toJson())!!.settingsWithBadgeFallback(defaults))
-        val legacy = RayaSettings.parseExport(FlatJson.encode(mapOf("badgeDuration" to "true")))!!
-        val restored = legacy.settingsWithBadgeFallback(off)
-        assertFalse(restored.badgeVideoQuality)
-        assertFalse(restored.badgeAlbumApp)
-        val reset = off.resetSection(SettingsSection.Tampilan)
-        assertTrue(reset.badgeVideoQuality)
-        assertTrue(reset.badgeAlbumApp)
+    fun `satu toggle mirip menggabungkan burst dan foto mirip lama`() {
+        val burstOnly = RayaSettings.fromMap(mapOf("stackBursts" to "true"))
+        assertTrue(burstOnly.stackBursts && burstOnly.stackSimilarPhotos)
+        val similarOnly = RayaSettings.fromMap(mapOf("stackSimilarPhotos" to "true"))
+        assertTrue(similarOnly.stackBursts && similarOnly.stackSimilarPhotos)
+        val off = RayaSettings.fromMap(emptyMap())
+        assertFalse(off.stackBursts || off.stackSimilarPhotos)
     }
 
     @Test
     fun retiredChromePreferenceIsIgnoredWithoutChangingOtherPreferences() {
         for (legacy in listOf("Auto", "Liquid", "Solid", "unknown")) {
-            val raw = mapOf("galleryGlassMode" to legacy, "albumColumns" to "4", "badgeAi" to "false")
-            val expected = RayaSettings(albumColumns = 4, badgeAi = false)
-            val parsed = RayaSettings.fromMap(raw)
-            assertEquals(expected, parsed)
-            assertEquals(expected, RayaSettings.deserialize(raw.entries.joinToString("\n") { "${it.key}=${it.value}" }))
-            assertEquals(expected, RayaSettings.parseExport(FlatJson.encode(raw))!!.settings)
-            assertFalse(parsed.toMap().containsKey("galleryGlassMode"))
-            assertFalse(parsed.toJson().contains("galleryGlassMode"))
-            assertEquals(expected, RayaSettings.deserialize(parsed.serialize()))
+            val raw = mapOf("galleryGlassMode" to legacy, "albumColumns" to "4")
+            val expected = RayaSettings(albumColumns = 4)
+            assertEquals(expected, RayaSettings.fromMap(raw))
+            assertEquals(expected, RayaSettings.deserialize(
+                raw.entries.joinToString("\n") { "${it.key}=${it.value}" }))
+            assertFalse(RayaSettings.fromMap(raw).toMap().containsKey("galleryGlassMode"))
         }
-        // A file containing only an obsolete setting must not silently reset all preferences.
-        assertEquals(null, RayaSettings.parseExport(FlatJson.encode(mapOf("galleryGlassMode" to "Liquid"))))
     }
 
     @Test
@@ -124,15 +181,14 @@ class RayaSettingsTest {
         assertFalse(RayaSettings.fromMap(mapOf("autoplayVideoEnabledV2" to "invalid")).autoplayVideo)
         val enabled = RayaSettings(autoplayVideo = true)
         assertTrue(RayaSettings.deserialize(enabled.serialize()).autoplayVideo)
-        assertTrue(RayaSettings.parseExport(enabled.toJson())!!.settings.autoplayVideo)
-        assertFalse(enabled.resetSection(SettingsSection.Viewer).autoplayVideo)
+        assertFalse(enabled.resetSection(SettingsSection.ViewerGerak).autoplayVideo)
     }
 
     @Test
-    fun stackSettingsResetWithOrganize() {
+    fun stackSettingsResetWithCollections() {
         val settings = RayaSettings(stackBursts = true, stackSimilarPhotos = true)
         assertTrue(settings.resetSection(SettingsSection.Tampilan).stackBursts)
-        val reset = settings.resetSection(SettingsSection.Organisasi)
+        val reset = settings.resetSection(SettingsSection.Koleksi)
         assertFalse(reset.stackBursts)
         assertFalse(reset.stackSimilarPhotos)
     }
@@ -149,71 +205,40 @@ class RayaSettingsTest {
         val s = RayaSettings.fromMap(
             mapOf(
                 "albumColumns" to "99",
-                "thumbCornerDp" to "-5",
-                "thumbSpacingDp" to "100",
                 "fontScale" to "NaN",
-                "swipeDownSensitivity" to "Infinity",
-                "maxZoom" to "100",
-                "seekStepSeconds" to "7",
-                "amanPlusQuality" to "3",
-                "thumbCacheLimitMb" to "99999",
-                "customAccentArgb" to "4013371",
+                "slideshowSeconds" to "99",
+                "autoLockMinutes" to "999",
                 "dateHeader" to "Ngawur",
                 "badgeGps" to "iya",
             ),
         )
         assertEquals(5, s.albumColumns)
-        assertEquals(0, s.thumbCornerDp)
-        assertEquals(16, s.thumbSpacingDp)
         assertEquals(1f, s.fontScale)
-        assertEquals(1f, s.swipeDownSensitivity)
-        assertEquals(12f, s.maxZoom)
-        assertEquals(10, s.seekStepSeconds)
-        assertEquals(40, s.amanPlusQuality)
-        assertEquals(2048, s.thumbCacheLimitMb)
-        // Alpha dipaksa opaque supaya aksen tidak transparan tak terlihat.
-        assertEquals(0xFF000000L, s.customAccentArgb and 0xFF000000L)
+        assertEquals(15, s.slideshowSeconds)
+        assertEquals(60, s.autoLockMinutes)
         assertEquals(DateHeaderStyle.Lengkap, s.dateHeader)
         assertFalse(s.toMap().containsKey("badgeGps"))
+        // Kepala tanggal Sembunyi lama naik ke Lengkap; hanya dua pilihan kini.
+        assertEquals(DateHeaderStyle.Lengkap,
+            RayaSettings.fromMap(mapOf("dateHeader" to "Sembunyi")).dateHeader)
+        assertEquals(DateHeaderStyle.Ringkas,
+            RayaSettings.fromMap(mapOf("dateHeader" to "Ringkas")).dateHeader)
     }
 
     @Test
     fun `legacy GPS thumbnail preference is discarded without resetting other preferences`() {
         for (legacy in listOf("true", "false", "iya")) {
-            val settings = RayaSettings.fromMap(mapOf("badgeGps" to legacy, "badgeAi" to "false", "albumColumns" to "4"))
-            assertFalse(settings.badgeAi)
+            val settings = RayaSettings.fromMap(mapOf("badgeGps" to legacy, "albumColumns" to "4"))
             assertEquals(4, settings.albumColumns)
             assertFalse(settings.toMap().containsKey("badgeGps"))
         }
     }
 
     @Test
-    fun `ekspor impor JSON round trip termasuk preferensi tingkat atas`() {
-        val settings = RayaSettings(thumbCornerDp = 12, badgeFormat = true, fontScale = 0.9f)
-        val json = settings.toJson(
-            themeMode = ThemeMode.Amoled,
-            accentMode = AccentMode.Kustom,
-            columns = 5,
-            shareMode = ShareMode.AmanPlus,
-        )
-        val parsed = RayaSettings.parseExport(json)
-        assertEquals(settings, parsed?.settings)
-        assertEquals(ThemeMode.Amoled, parsed?.themeMode)
-        assertEquals(AccentMode.Kustom, parsed?.accentMode)
-        assertEquals(5, parsed?.columns)
-        assertEquals(ShareMode.AmanPlus, parsed?.shareMode)
-        assertEquals(settings, RayaSettings.fromJson(json))
-    }
-
-    @Test
-    fun `settings export excludes gallery lock controls and privacy reset preserves them`() {
+    fun `reset privasi tidak menyentuh kunci app`() {
         val original = RayaSettings(
             appLock = true, galleryLockMethod = GalleryLockMethod.RayaPin, autoLockMinutes = -1,
         )
-        val json = original.toJson()
-        assertFalse(json.contains("appLock"))
-        assertFalse(json.contains("galleryLockMethod"))
-        assertFalse(json.contains("autoLockMinutes"))
         val reset = original.resetSection(SettingsSection.Privasi)
         assertTrue(reset.appLock)
         assertEquals(GalleryLockMethod.RayaPin, reset.galleryLockMethod)
@@ -221,96 +246,35 @@ class RayaSettingsTest {
     }
 
     @Test
-    fun `impor file lama tanpa preferensi tingkat atas tetap bisa`() {
-        val parsed = RayaSettings.parseExport(
-            """{"_app":"Raya Gallery","_kind":"pengaturan","thumbCornerDp":"7"}""",
-        )
-        assertEquals(7, parsed?.settings?.thumbCornerDp)
-        assertNull(parsed?.themeMode)
-        assertNull(parsed?.columns)
-    }
-
-    @Test
-    fun `impor menerima nilai angka dan boolean bukan string`() {
-        val parsed = RayaSettings.parseExport(
-            """{"_kind":"pengaturan","amanPlusQuality":70,"badgeAi":false}""",
-        )
-        assertEquals(70, parsed?.settings?.amanPlusQuality)
-        assertFalse(parsed?.settings?.badgeAi ?: true)
-    }
-
-    @Test
-    fun `impor menolak JSON sembarang dan yang rusak`() {
-        assertNull(RayaSettings.parseExport("""{"nama":"budi","umur":30}"""))
-        assertNull(RayaSettings.parseExport("{}"))
-        assertNull(RayaSettings.parseExport("bukan json"))
-        assertNull(RayaSettings.parseExport("""{"_kind":"pengaturan","""))
-        assertNull(RayaSettings.parseExport("""[1,2,3]"""))
-    }
-
-    @Test
     fun `reset per bagian hanya mengembalikan bagian itu`() {
         val changed = RayaSettings(
-            thumbCornerDp = 20,
-            fontScale = 1.3f,
-            slideshowSeconds = 12,
-            slideshowStyle = SlideshowStyle.Dissolve,
-            stripGps = false,
-            thumbCacheLimitMb = 1024,
-        )
-        val tampilan = changed.resetSection(SettingsSection.Tampilan)
-        assertEquals(RayaSettings().thumbCornerDp, tampilan.thumbCornerDp)
-        assertEquals(1.3f, tampilan.fontScale)
-        assertEquals(12, tampilan.slideshowSeconds)
-        assertEquals(SlideshowStyle.Dissolve, tampilan.slideshowStyle)
-        assertEquals(SlideshowStyle.GentlePan, changed.resetSection(SettingsSection.Gerak).slideshowStyle)
-        assertFalse(tampilan.stripGps)
-        assertEquals(1024, tampilan.thumbCacheLimitMb)
-
-        val privasi = changed.resetSection(SettingsSection.Privasi)
-        assertTrue(privasi.stripGps)
-        assertEquals(20, privasi.thumbCornerDp)
-
-        val penyimpanan = changed.resetSection(SettingsSection.Penyimpanan)
-        assertEquals(256, penyimpanan.thumbCacheLimitMb)
-        assertEquals(20, penyimpanan.thumbCornerDp)
-    }
-
-    @Test
-    fun `reset aksesibilitas tidak mengubah tampilan atau gerak`() {
-        val defaults = RayaSettings()
-        val changed = defaults.copy(
+            language = LanguageMode.Indonesia,
             fontScale = 1.3f,
             highContrast = true,
             largeTouchTargets = true,
-            thumbCornerDp = 20,
+            haptics = false,
             slideshowSeconds = 12,
+            autoplayVideo = true,
+            stackBursts = true,
+            stackSimilarPhotos = true,
         )
-        assertEquals(changed.copy(
-            fontScale = defaults.fontScale,
-            highContrast = defaults.highContrast,
-            largeTouchTargets = defaults.largeTouchTargets,
-        ), changed.resetSection(SettingsSection.Aksesibilitas))
-        val appearance = changed.resetSection(SettingsSection.Tampilan)
-        assertEquals(1.3f, appearance.fontScale)
-        assertTrue(appearance.highContrast)
-        assertTrue(appearance.largeTouchTargets)
-    }
+        val tampilan = changed.resetSection(SettingsSection.Tampilan)
+        assertEquals(RayaSettings().language, tampilan.language)
+        assertEquals(1f, tampilan.fontScale)
+        assertFalse(tampilan.highContrast)
+        assertFalse(tampilan.largeTouchTargets)
+        assertEquals(12, tampilan.slideshowSeconds)
+        assertTrue(tampilan.stackBursts)
 
-    @Test
-    fun `reset pembaruan tidak mengubah preferensi lain`() {
-        val defaults = RayaSettings()
-        val changed = defaults.copy(
-            updateChannel = UpdateChannel.Release,
-            updateAutoCheck = false,
-            thumbCornerDp = 20,
-            stripGps = false,
-        )
-        val reset = changed.resetSection(SettingsSection.Pembaruan)
-        assertEquals(
-            changed.copy(updateChannel = defaults.updateChannel, updateAutoCheck = defaults.updateAutoCheck),
-            reset,
-        )
+        val viewer = changed.resetSection(SettingsSection.ViewerGerak)
+        assertTrue(viewer.haptics)
+        assertEquals(RayaSettings().slideshowSeconds, viewer.slideshowSeconds)
+        assertFalse(viewer.autoplayVideo)
+        assertEquals(1.3f, viewer.fontScale)
+
+        val koleksi = changed.resetSection(SettingsSection.Koleksi)
+        assertFalse(koleksi.stackBursts)
+        assertEquals(12, koleksi.slideshowSeconds)
     }
 
     @Test
@@ -333,39 +297,65 @@ class RayaSettingsTest {
         assertTrue(inconsistentBackup.confirmMoveToTrash)
         assertFalse(inconsistentBackup.withDeleteBehavior(DeleteBehavior.AndroidTrash).skipTrashPrompt)
         assertEquals(DeleteBehavior.AndroidTrash, RayaSettings.fromMap(mapOf("deleteBehavior" to "LegacyUnknown")).deleteBehavior)
-        val reset = updated.resetSection(SettingsSection.Sampah)
+        val reset = updated.resetSection(SettingsSection.Koleksi)
         assertTrue(reset.confirmMoveToTrash)
         assertEquals(DeleteBehavior.AndroidTrash, reset.deleteBehavior)
     }
 
     @Test
-    fun `semua field yang boleh direset tercakup tepat satu bagian reset`() {
+    fun `kunci reset hanya field pilihan dan tepat satu bagian`() {
         val allKeys = RayaSettings().toMap().keys
-        val protectedKeys = setOf("appLock", "galleryLockMethod", "autoLockMinutes")
-        assertTrue(allKeys.containsAll(protectedKeys))
-        val resettableKeys = allKeys - protectedKeys
         val sectionKeys = SettingsSection.entries.flatMap { it.keys }
-        assertEquals("Setiap preferensi yang boleh direset harus punya bagian reset", resettableKeys, sectionKeys.toSet())
-        assertEquals("Setiap preferensi hanya boleh di satu bagian reset", resettableKeys.size, sectionKeys.size)
+        assertEquals(5, SettingsSection.entries.size)
+        assertTrue(allKeys.containsAll(sectionKeys))
+        assertEquals("Setiap kunci reset hanya di satu bagian",
+            sectionKeys.size, sectionKeys.toSet().size)
+        // Kunci app dan field yang dipin tidak pernah direset per bagian.
+        for (protected in listOf(
+            "appLock", "galleryLockMethod", "autoLockMinutes",
+            "thumbCornerDp", "badgeAi", "stripGps", "updateChannel",
+        )) {
+            assertFalse(protected, protected in sectionKeys)
+        }
     }
 
     @Test
-    fun `mapping tema gelap dan seed aksen`() {
+    fun `enam warna tema dan migrasi aksen lama`() {
         assertTrue(isDarkTheme(ThemeMode.Sistem, systemDark = true))
         assertFalse(isDarkTheme(ThemeMode.Sistem, systemDark = false))
         assertFalse(isDarkTheme(ThemeMode.Terang, systemDark = true))
         assertTrue(isDarkTheme(ThemeMode.Gelap, systemDark = false))
         assertTrue(isDarkTheme(ThemeMode.Amoled, systemDark = false))
 
-        assertNull(accentSeedArgb(AccentMode.MaterialYou, 0xFF112233))
-        assertNull(accentSeedArgb(AccentMode.MaterialYou, 0xFF112233))
+        assertEquals(
+            listOf(
+                AccentMode.Samudra, AccentMode.BenangMerah, AccentMode.Matahari,
+                AccentMode.CahayaPersik, AccentMode.Glasier, AccentMode.RuangHijau,
+            ),
+            AccentMode.offered,
+        )
         assertEquals(AccentMode.Samudra, RayaPrefs().accentMode)
         assertEquals(0xFF2948B8, accentSeedArgb(AccentMode.Samudra, 0L))
+        assertEquals(0xFF8B263E, accentSeedArgb(AccentMode.BenangMerah, 0L))
+        assertEquals(0xFFE9BD42, accentSeedArgb(AccentMode.Matahari, 0L))
+        assertEquals(0xFF914F69, accentSeedArgb(AccentMode.CahayaPersik, 0L))
+        assertEquals(0xFF397579, accentSeedArgb(AccentMode.Glasier, 0L))
+        assertEquals(0xFF536B56, accentSeedArgb(AccentMode.RuangHijau, 0L))
+        // Aksen lama ke warna member terdekat; Material You/kustom ke Bobby.
+        assertEquals(AccentMode.Samudra, AccentMode.fromStored("MaterialYou"))
+        assertEquals(AccentMode.Samudra, AccentMode.fromStored("Kustom"))
         assertEquals(AccentMode.Samudra, AccentMode.fromStored("Limaraya"))
-        assertEquals(AccentMode.Delima, AccentMode.fromStored("Burgundy"))
-        assertEquals(AccentMode.Senja, AccentMode.fromStored("Oranye"))
-        assertEquals(0xFFA02C3E, accentSeedArgb(AccentMode.Delima, 0L))
-        assertEquals(0xFF112233, accentSeedArgb(AccentMode.Kustom, 0x00112233))
+        assertEquals(AccentMode.Samudra, AccentMode.fromStored("Langit"))
+        assertEquals(AccentMode.BenangMerah, AccentMode.fromStored("Burgundy"))
+        assertEquals(AccentMode.BenangMerah, AccentMode.fromStored("Delima"))
+        assertEquals(AccentMode.Matahari, AccentMode.fromStored("Oranye"))
+        assertEquals(AccentMode.Matahari, AccentMode.fromStored("Kunyit"))
+        assertEquals(AccentMode.CahayaPersik, AccentMode.fromStored("MerahMuda"))
+        assertEquals(AccentMode.CahayaPersik, AccentMode.fromStored("Anggrek"))
+        assertEquals(AccentMode.Glasier, AccentMode.fromStored("Toska"))
+        assertEquals(AccentMode.RuangHijau, AccentMode.fromStored("Olive"))
+        assertEquals(AccentMode.RuangHijau, AccentMode.fromStored("Rimba"))
+        assertNull(AccentMode.fromStored("Ngawur"))
     }
 
     @Test

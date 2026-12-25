@@ -742,7 +742,6 @@ fun TimelineScreen(
                 sort = prefs.sortMode,
                 group = effectiveGroup,
                 stackBursts = prefs.settings.stackBursts,
-                stackSimilar = prefs.settings.stackSimilarPhotos,
                 hideScreenshots = prefs.settings.hideMomentScreenshots,
                 hideDownloads = prefs.settings.hideMomentDownloads,
                 onHideScreenshots = { enabled -> vm.clearSelection(); vm.updateSettings { it.copy(hideMomentScreenshots = enabled) } },
@@ -765,8 +764,8 @@ fun TimelineScreen(
                     }
                     vm.setTimelineGrouping(group)
                 },
-                onStack = { enabled -> vm.updateSettings { it.copy(stackBursts = enabled) } },
-                onSimilar = { enabled -> vm.updateSettings { it.copy(stackSimilarPhotos = enabled) } },
+                onStack = { enabled -> vm.updateSettings {
+                    it.copy(stackBursts = enabled, stackSimilarPhotos = enabled) } },
                 onDismiss = { sortMenu = false },
             )
         }
@@ -897,14 +896,14 @@ private fun PhotoStackDialog(
 @Composable
 private fun TimelineOptions(
     sort: SortMode, group: TimelineGrouping, stackBursts: Boolean,
-    stackSimilar: Boolean, stackingAvailable: Boolean, scanningSimilar: Boolean, similarPaused: Boolean,
+    stackingAvailable: Boolean, scanningSimilar: Boolean, similarPaused: Boolean,
     hideScreenshots: Boolean, hideDownloads: Boolean,
     onHideScreenshots: (Boolean) -> Unit, onHideDownloads: (Boolean) -> Unit,
     hasExpandedStacks: Boolean, onCollapseStacks: () -> Unit,
     onRestoreAutomaticStacks: (() -> Unit)? = null,
     canJumpDate: Boolean, onJumpDate: () -> Unit,
     onSort: (SortMode) -> Unit, onGroup: (TimelineGrouping) -> Unit,
-    onStack: (Boolean) -> Unit, onSimilar: (Boolean) -> Unit, onDismiss: () -> Unit,
+    onStack: (Boolean) -> Unit, onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -947,25 +946,18 @@ private fun TimelineOptions(
                 style = MaterialTheme.typography.titleSmall)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(t("Stack burst photos", "Tumpuk foto beruntun"), Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium)
-                Switch(checked = stackBursts, onCheckedChange = onStack,
-                    modifier = Modifier.semantics { contentDescription = t("Stack burst photos", "Tumpuk foto beruntun") })
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(t("Stack similar shots", "Tumpuk foto mirip"), style = MaterialTheme.typography.bodyMedium)
+                    Text(t("Group similar photos", "Kelompokkan foto mirip"), style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        t("Up to $STACK_SCAN_LIMIT recent photos, on device",
-                            "Hingga $STACK_SCAN_LIMIT foto terbaru, di perangkat"),
+                        t("Bursts and similar shots, up to $STACK_SCAN_LIMIT recent photos, on device",
+                            "Foto beruntun dan mirip, hingga $STACK_SCAN_LIMIT foto terbaru, di perangkat"),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(checked = stackSimilar, onCheckedChange = onSimilar,
-                    modifier = Modifier.semantics { contentDescription = t("Stack similar shots", "Tumpuk foto mirip") })
+                Switch(checked = stackBursts, onCheckedChange = onStack,
+                    modifier = Modifier.semantics { contentDescription = t("Group similar photos", "Kelompokkan foto mirip") })
             }
-            if ((stackBursts || stackSimilar) && !stackingAvailable) {
+            if (stackBursts && !stackingAvailable) {
                 Text(t("Stacks appear in Moments when sorted by date.", "Tumpukan tampil di Momen saat diurutkan menurut tanggal."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (scanningSimilar) {

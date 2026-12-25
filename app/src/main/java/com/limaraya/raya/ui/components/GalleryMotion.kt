@@ -5,7 +5,10 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -29,8 +32,13 @@ internal object GalleryMotion {
 
     val settleEasing = CubicBezierEasing(.2f, .55f, .35f, 1f)
 
-    fun <T> media(predictive: Boolean = false): TweenSpec<T> =
-        timed(mediaMillis, predictive)
+    /**
+     * Hero buka/tutup viewer: spring halus teredam penuh ala Apple, tanpa
+     * overshoot. Predictive back tetap linear mengikuti gestur.
+     */
+    fun <T> media(predictive: Boolean = false): FiniteAnimationSpec<T> =
+        if (predictive) timed(mediaMillis, predictive = true)
+        else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 380f)
 
     fun <T> route(predictive: Boolean = false): TweenSpec<T> =
         timed(routeMillis, predictive)
