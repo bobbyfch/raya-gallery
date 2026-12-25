@@ -63,11 +63,6 @@ import com.limaraya.raya.data.l2Normalize
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaAlertDialog
-import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import java.security.MessageDigest
-import java.util.zip.ZipInputStream
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -77,60 +72,15 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 /**
- * Model embedding MobileFaceNet (Qualcomm AI Hub, Apache-2.0) diunduh sekali
- * sesudah opt-in, bukan dibundel: APK tetap enteng, wajah tidak pernah
- * dikirim ke mana pun. Deteksi memakai ML Kit unbundled (model dari Play
- * services) dan runtime LiteRT juga dari Play services.
+ * Model embedding MobileFaceNet (Qualcomm AI Hub, Apache-2.0) dibundel di
+ * assets sesudah keputusan batas APK 25 MB (Bobby 25 Des 2026): tidak ada
+ * unduhan model yang bisa gagal di perangkat. Deteksi memakai ML Kit
+ * unbundled (model dari Play services) dan runtime LiteRT juga dari Play
+ * services. Wajah tidak pernah dikirim ke mana pun.
  */
-internal const val PEOPLE_MODEL_URL =
-    "https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/mobile_facenet/releases/v0.62.2/mobile_facenet-tflite-float.zip"
+internal const val PEOPLE_MODEL_ASSET = "models/mobile_facenet.tflite"
 internal const val PEOPLE_MODEL_SHA256 =
     "2254b01065c1f69ff501e9501042441b85323710e3d5a7b6be04a5084b647651"
-internal const val PEOPLE_MODEL_DOWNLOAD_MB = "3,7 MB"
-
-private fun modelFile(context: Context) =
-    File(context.noBackupFilesDir, "models/mobile_facenet.tflite")
-
-private suspend fun downloadModel(context: Context, onProgress: (Float) -> Unit): Boolean =
-    withContext(Dispatchers.IO) {
-        runCatching {
-            val target = modelFile(context)
-            if (target.isFile && sha256(target.readBytes()) == PEOPLE_MODEL_SHA256) return@runCatching true
-            target.parentFile?.mkdirs()
-            val conn = URL(PEOPLE_MODEL_URL).openConnection() as HttpURLConnection
-            conn.connectTimeout = 15_000; conn.readTimeout = 30_000
-            conn.setRequestProperty("User-Agent", "RayaGallery-PeopleModel")
-            val total = conn.contentLengthLong
-            var read = 0L
-            val zipBytes = conn.inputStream.use { input ->
-                val out = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val n = input.read(buffer); if (n < 0) break
-                    out.write(buffer, 0, n); read += n
-                    if (total > 0) onProgress(read.toFloat() / total)
-                }
-                out.toByteArray()
-            }
-            var model: ByteArray? = null
-            ZipInputStream(zipBytes.inputStream()).use { zip ->
-                var entry = zip.nextEntry
-                while (entry != null) {
-                    if (entry.name.endsWith("mobile_facenet.tflite")) model = zip.readBytes()
-                    entry = zip.nextEntry
-                }
-            }
-            val bytes = model ?: return@runCatching false
-            if (sha256(bytes) != PEOPLE_MODEL_SHA256) return@runCatching false
-            val tmp = File(target.parentFile, target.name + ".tmp")
-            tmp.writeBytes(bytes)
-            tmp.renameTo(target)
-            true
-        }.getOrDefault(false)
-    }
-
-private fun sha256(bytes: ByteArray): String =
-    MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
 private fun decodeForFaces(context: Context, item: MediaItem): Bitmap? {
     val resolver = context.contentResolver
@@ -192,7 +142,6 @@ fun PeopleSheet(
     var job by remember { mutableStateOf<Job?>(null) }
     var progress by remember { mutableIntStateOf(0) }
     var total by remember { mutableIntStateOf(0) }
-    var downloading by remember { mutableStateOf<Float?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<PersonGroup?>(null) }
     var merging by remember { mutableStateOf<PersonGroup?>(null) }
@@ -229,20 +178,6 @@ fun PeopleSheet(
         error = null
         job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                val modelReady = withContext(Dispatchers.IO) {
-                    val file = modelFile(context)
-                    file.isFile && sha256(file.readBytes()) == PEOPLE_MODEL_SHA256
-                }
-                if (!modelReady) {
-                    downloading = 0f
-                    val ok = downloadModel(context) { downloading = it }
-                    downloading = null
-                    if (!ok) {
-                        error = t("Model download failed. Check your connection and try again.",
-                            "Unduhan model gagal. Cek koneksi lalu coba lagi.")
-                        return@launch
-                    }
-                }
                 val detector = FaceDetection.getClient(
                     FaceDetectorOptions.Builder()
                         .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
@@ -266,7 +201,7 @@ fun PeopleSheet(
                     val env: Environment? = LiteRt.initialize(context).await()
                     requireNotNull(env) { "LiteRT module unavailable" }
                     val model = CompiledModel.create(
-                        modelFile(context).absolutePath,
+                        context.assets, PEOPLE_MODEL_ASSET,
                         CompiledModel.Options(Accelerator.CPU), env,
                     )
                     val inputs = model.createInputBuffers()
@@ -351,8 +286,8 @@ fun PeopleSheet(
                         "Modul wajah dari Google Play services belum siap. " +
                             "Biarkan HP online sebentar, lalu coba lagi.")
                     PeopleScanError.ModelInvalid -> t(
-                        "The face model could not be opened. Tap scan again to re-download it.",
-                        "Model wajah tidak bisa dibuka. Ketuk pindai lagi untuk mengunduh ulang.")
+                        "The built-in face model could not be opened. Update Raya, then try again.",
+                        "Model wajah bawaan tidak bisa dibuka. Perbarui Raya, lalu coba lagi.")
                     PeopleScanError.Network -> t(
                         "Network trouble stopped the scan. Check your connection and try again.",
                         "Gangguan jaringan menghentikan pemindaian. Cek koneksi lalu coba lagi.")
@@ -361,7 +296,6 @@ fun PeopleSheet(
                         "Pemindaian wajah berhenti. Foto kamu tidak berubah; coba lagi sebentar lagi.")
                 }
             } finally {
-                downloading = null
                 job = null
             }
         }
@@ -379,14 +313,14 @@ fun PeopleSheet(
                 !s.optedIn && groups.isEmpty() -> {
                     Text(t(
                         "Group photos by face, entirely on this device. Faces and embeddings never leave your phone. " +
-                            "First use downloads a $PEOPLE_MODEL_DOWNLOAD_MB face model once; scanning then works offline. " +
+                            "The face model is built into Raya; scanning works offline. " +
                             "Vault, archive, hidden albums and trash are never scanned.",
                         "Kelompokkan foto menurut wajah, sepenuhnya di perangkat ini. Wajah dan embedding tidak pernah " +
-                            "meninggalkan HP. Pemakaian pertama mengunduh model wajah $PEOPLE_MODEL_DOWNLOAD_MB sekali; " +
-                            "sesudah itu pemindaian jalan offline. Vault, arsip, album tersembunyi, dan sampah tidak pernah dipindai.",
+                            "meninggalkan HP. Model wajah sudah ada di dalam Raya; pemindaian jalan offline. " +
+                            "Vault, arsip, album tersembunyi, dan sampah tidak pernah dipindai.",
                     ), style = MaterialTheme.typography.bodyMedium)
                     Button(onClick = { scan() }, enabled = job == null) {
-                        Text(t("Download model and scan", "Unduh model dan pindai"))
+                        Text(t("Start scanning", "Mulai pindai"))
                     }
                 }
                 else -> {
@@ -398,9 +332,7 @@ fun PeopleSheet(
                             progress = { if (total == 0) 0f else progress.toFloat() / total },
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Text(downloading?.let {
-                            t("Downloading model ${(it * 100).toInt()}%", "Mengunduh model ${(it * 100).toInt()}%")
-                        } ?: t("Scanning $progress of $total…", "Memindai $progress dari $total…"))
+                        Text(t("Scanning $progress of $total…", "Memindai $progress dari $total…"))
                         TextButton(onClick = { job?.cancel() }) { Text(t("Cancel", "Batal")) }
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

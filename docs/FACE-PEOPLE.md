@@ -5,18 +5,27 @@ atau ada yang tetap enteng?
 
 ## Jawaban singkat
 
-Bisa enteng, dengan unduhan model sekali sesudah opt-in:
+Bisa enteng. Keputusan awal unduhan model sekali sesudah opt-in **diganti
+25 Des 2026** sesudah Bobby menetapkan batas APK 25 MB (kisaran 15 MB masih
+oke) dan pemindaian pertama di POCO F6 gagal: model embedding kini
+**dibundel di assets**, kelas kegagalan unduhan/jaringan/SHA di perangkat
+hilang. Opt-in privasi sebelum pemindaian pertama tetap wajib.
 
 | Bagian | Pilihan | Tambahan APK | Unduhan sekali |
 | --- | --- | ---: | ---: |
 | Deteksi wajah | ML Kit Face Detection **unbundled** (Play services) | ±800 KB | model via Play services |
 | Runtime embedding | LiteRT in Google Play services (`play-services-litert:17.0.0`) | klien kecil, runtime tidak dibundel (±8 MB lebih kecil dari runtime bundel) | — |
-| Embedding wajah | MobileFaceNet float32, 112×112 → 128-d, Qualcomm AI Hub | 0 | zip 3,72 MB, model 3.988.392 byte |
+| Embedding wajah | MobileFaceNet float32, 112×112 → 128-d, Qualcomm AI Hub | model 3.988.392 byte di assets | — |
 
-Bandingkan jalur bundel penuh: ML Kit bundled +6,9 MB, runtime LiteRT bundel
-beberapa MB per ABI, model 4 MB — APK Raya (9,9 MB) akan melewati disiplin
-12 MB. Jalur terpilih menjaga APK di kisaran ±10,8 MB (diukur dari Nightly
-sebenarnya, bukan estimasi).
+Bandingkan jalur bundel penuh, diukur dari artefak Maven sebenarnya
+25 Des 2026: ML Kit bundled AAR 17,7 MB (native arm64 8,5 MB + model
+±3,9 MB), runtime LiteRT bundel native arm64 5,6 MB, model embedding
+4,0 MB — total mentah ±22 MB di atas APK dasar, tidak masuk akal untuk
+satu fitur dan menembus batas 25 MB. Karena itu deteksi + runtime tetap
+dari Play services, yang dibundel hanya model embedding. Kegagalan NPE
+pertama ditutup dengan mengembalikan transitif compile yang sempat
+dipangkas (Guava/ai-delivery/litert-compatibility/WorkManager/Room/
+fragment) dan menyatakan modul wajah ML Kit di manifest.
 
 ## Sumber
 
@@ -47,10 +56,11 @@ dikenali lagi lewat centroid tersimpan agar nama stabil.
 
 ## Privasi
 
-- Opt-in eksplisit sebelum unduhan dan pemindaian pertama; ukuran unduhan
-  dinyatakan di UI.
-- Wajah dan embedding tidak pernah meninggalkan perangkat. Satu-satunya
-  jaringan fitur ini adalah unduhan model dari URL tetap di atas.
+- Opt-in eksplisit sebelum pemindaian pertama; model sudah di dalam APK,
+  tidak ada unduhan model.
+- Wajah dan embedding tidak pernah meninggalkan perangkat. Fitur ini
+  tidak membuka jaringan sendiri; modul deteksi/runtime datang dari
+  Google Play services.
 - Embedding tersimpan terenkripsi AES-GCM (kunci AndroidKeyStore) di
   penyimpanan privat tanpa backup; bisa dihapus total dari UI.
 - Hanya foto yang sedang terlihat di galeri yang dipindai: Vault, arsip,
@@ -66,18 +76,16 @@ dikenali lagi lewat centroid tersimpan agar nama stabil.
   Foto dan embedding tidak meninggalkan perangkat, tetapi ML Kit dapat
   mengirim metrik penggunaan API ke Google sesuai ketentuannya — jadi
   klaimnya bukan "tanpa Google sama sekali".
-- Bundel penuh (BlazeFace full-range 1,08 MB + MobileFaceNet 3,99 MB +
-  runtime) diperkirakan membawa APK ke ±15,6 MB, melewati disiplin 12 MB;
-  karena itu model embedding diunduh saat opt-in, bukan dibundel.
+- Bundel penuh deteksi+runtime+model ±22 MB mentah (diukur di atas),
+  menembus batas 25 MB; karena itu hanya model embedding yang dibundel.
 - Akurasi pengelompokan di foto nyata POCO F6 belum teruji perangkat;
   ambang 0,55 adalah titik awal dari praktik MobileFaceNet, bukan hasil
   pengukuran library Bobby.
 
 ## Ukuran APK
 
-Keputusan Bobby 25 Des 2026: batas 12 MB bukan gerbang keras, yang
-penting APK sekecil mungkin yang masuk akal untuk fiturnya. Pemangkasan
-yang aman tetap dipertahankan (transitif WorkManager/Room/aset Play,
-native x86/armeabi runtime wajah, modul kompatibilitas TFLite lama);
-kebenaran fitur dan lisensi tidak dikorbankan demi angka. Gate ukuran
-di CI menjadi peringatan di atas 12 MB, bukan kegagalan.
+Keputusan Bobby 25 Des 2026: batas APK 25 MB, kisaran 15 MB masih oke,
+sekecil mungkin yang masuk akal untuk fiturnya. Pemangkasan transitif
+runtime wajah dibatalkan karena mematahkan pemindaian di perangkat;
+yang dipertahankan hanya exclude native x86/x86_64 LiteRT (emulator).
+Gate ukuran di CI: peringatan di atas 22 MB, gagal di atas 25 MB.

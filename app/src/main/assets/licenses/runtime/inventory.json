@@ -1473,6 +1473,32 @@
       "review": "manual-review-required"
     },
     {
+      "artifact_name": "lifecycle-service-2.11.1.aar",
+      "artifact_sha256": "741bb5eb9df9076cf737f391f66701a7c05546fd8929f338f968ef192f234df3",
+      "coordinate": "androidx.lifecycle:lifecycle-service:2.11.1",
+      "notices": [
+        {
+          "bytes": 10175,
+          "entry": "META-INF/androidx/lifecycle/lifecycle-service/LICENSE.txt",
+          "sha256": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+        }
+      ],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache Software License, Version 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://cs.android.com/androidx/platform/frameworks/support",
+        "sha256": "fefe4983adb7b6dac86d548eadf06a43fd9f5f5ca1b7ad6b7bc06fca94b52951",
+        "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.11.1"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
       "artifact_name": "lifecycle-viewmodel.aar",
       "artifact_sha256": "5305020bb0eb1944014407ec16b1c056eba196baa5a4693c05b2267d32e96331",
       "coordinate": "androidx.lifecycle:lifecycle-viewmodel-android:2.11.1",
@@ -1993,6 +2019,66 @@
       "review": "manual-review-required"
     },
     {
+      "artifact_name": "room-common-2.5.0.jar",
+      "artifact_sha256": "0262e2a0e2a2e9c7267b9f7a405847ce636a06c4c16c52976cb68df77866b87d",
+      "coordinate": "androidx.room:room-common:2.5.0",
+      "notices": [],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache Software License, Version 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://cs.android.com/androidx/platform/frameworks/support",
+        "sha256": "caf810ffd3f1602acdcb87376729be4fce1e4d8f6c7f4ee49c4430fa4eba922b",
+        "url": "https://developer.android.com/jetpack/androidx/releases/room#2.5.0"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
+      "artifact_name": "room-ktx-2.5.0.aar",
+      "artifact_sha256": "10f76df56222534c7bf87c98643d6a0fdb7e9d342396a679c315e11036b045f1",
+      "coordinate": "androidx.room:room-ktx:2.5.0",
+      "notices": [],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache Software License, Version 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://cs.android.com/androidx/platform/frameworks/support",
+        "sha256": "b7333e886fa38451a414e8d56dc28a8ec1fbcde9051d996bd967383b34819618",
+        "url": "https://developer.android.com/jetpack/androidx/releases/room#2.5.0"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
+      "artifact_name": "room-runtime-2.5.0.aar",
+      "artifact_sha256": "9882841877a4437f2002ed9d353f757a5452e13b4ab0ebf195c63ccf0e2e0847",
+      "coordinate": "androidx.room:room-runtime:2.5.0",
+      "notices": [],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache Software License, Version 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://cs.android.com/androidx/platform/frameworks/support",
+        "sha256": "746b697c3159f53daa875f7ddffb1338c4038ed0bcbd50f624da79953d15427f",
+        "url": "https://developer.android.com/jetpack/androidx/releases/room#2.5.0"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
       "artifact_name": "savedstate.aar",
       "artifact_sha256": "c191b2b0d3ed2f765743e634f213c0e8150825547810789fc13487332bfc9cd3",
       "coordinate": "androidx.savedstate:savedstate-android:1.5.0",
@@ -2066,6 +2152,46 @@
         "scm": "https://cs.android.com/androidx/platform/frameworks/support",
         "sha256": "ea6df978e1dccaff1d96c95a3942fca040a2d6ed6060fdddeab2f4bb7d8e6d72",
         "url": "https://developer.android.com/jetpack/androidx/releases/savedstate#1.5.0"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
+      "artifact_name": "sqlite-framework-2.3.0.aar",
+      "artifact_sha256": "8b5bd3acef01ea781a8545bdf710b1c06182417669a1a68cd0ae4a536cdae827",
+      "coordinate": "androidx.sqlite:sqlite-framework:2.3.0",
+      "notices": [],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache Software License, Version 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://cs.android.com/androidx/platform/frameworks/support",
+        "sha256": "67915322a0998c207ea90b667436121fe90569e1621b7490645842419e7ee594",
+        "url": "https://developer.android.com/jetpack/androidx/releases/sqlite#2.3.0"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
+      "artifact_name": "sqlite-2.3.0.aar",
+      "artifact_sha256": "d3d37e2403c523a5cee1983b27a6de7ad8dcbb502f446c3f76fca50ed73ce562",
+      "coordinate": "androidx.sqlite:sqlite:2.3.0",
+      "notices": [],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache Software License, Version 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://cs.android.com/androidx/platform/frameworks/support",
+        "sha256": "6cd4c9225b39544ff6b5560cde0d993feae6607eaa8e6905f4e14b0061caafd6",
+        "url": "https://developer.android.com/jetpack/androidx/releases/sqlite#2.3.0"
       },
       "pom_error": null,
       "review": "manual-review-required"
@@ -2244,6 +2370,26 @@
         "scm": "https://cs.android.com/androidx/platform/frameworks/support",
         "sha256": "d4f22b991a69600e2ffc36b42ac199626fd96d5f1648c3beeccd35de06fcc351",
         "url": "https://developer.android.com/jetpack/androidx/releases/window#1.5.0"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
+      "artifact_name": "work-runtime-2.9.1.aar",
+      "artifact_sha256": "1be76486b894af179462941a39cab242b00d7235c3aeb4d756f45262b0c2e4a3",
+      "coordinate": "androidx.work:work-runtime:2.9.1",
+      "notices": [],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache Software License, Version 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://cs.android.com/androidx/platform/frameworks/support",
+        "sha256": "d970bbd71f2b928578a0051ec402c9cca6710d5e68c7de86ffaf5e88706bd5dc",
+        "url": "https://developer.android.com/jetpack/androidx/releases/work#2.9.1"
       },
       "pom_error": null,
       "review": "manual-review-required"
@@ -2460,6 +2606,37 @@
       "review": "manual-review-required"
     },
     {
+      "artifact_name": "play-services-litert-compatibility-17.0.0.aar",
+      "artifact_sha256": "0dc6a61a235d2a359ba8263e4e9dadce13d3489509d2515f9f5fff3c46a5baa6",
+      "coordinate": "com.google.android.gms:play-services-litert-compatibility:17.0.0",
+      "notices": [
+        {
+          "bytes": 3794,
+          "entry": "third_party_licenses.json",
+          "sha256": "f7df617586b382a6fb6ee4e7f8c851484a3284efbff088439b2ec371f08880c5"
+        },
+        {
+          "bytes": 724251,
+          "entry": "third_party_licenses.txt",
+          "sha256": "5df4b80be4e521674bf2d76108afaa41358c008e07e4b50b2cda30b844335630"
+        }
+      ],
+      "pom": {
+        "licenses": [
+          {
+            "name": "Android Software Development Kit License",
+            "url": "https://developer.android.com/studio/terms.html"
+          }
+        ],
+        "parent": null,
+        "scm": null,
+        "sha256": "02f38da2e37b6ef36b8f374288524d5fce2b18852d2df99b27c14d139e719d37",
+        "url": null
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
       "artifact_name": "play-services-litert-17.0.0.aar",
       "artifact_sha256": "9315579d01d228dd7f489555ff527ba7788f2dc21523067ee40f5f072882ada8",
       "coordinate": "com.google.android.gms:play-services-litert:17.0.0",
@@ -2635,33 +2812,117 @@
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "jsr305-3.0.2.jar",
-      "artifact_sha256": "766ad2a0783f2687962c8ad74ceecc38a28b9f72a2d085ee438b7813e928d0c7",
-      "coordinate": "com.google.code.findbugs:jsr305:3.0.2",
-      "notices": [],
+      "artifact_name": "ai-delivery-0.1.1-alpha01.aar",
+      "artifact_sha256": "91359fc01ef3d599f17e818ddcc9743c8ef4e23f87f179cbd6907c3754f37967",
+      "coordinate": "com.google.android.play:ai-delivery:0.1.1-alpha01",
+      "notices": [
+        {
+          "bytes": 919894,
+          "entry": "LICENSE",
+          "sha256": "11e6e759b1d57cdf3208e086bb45b6f14106a8836e548942f21b62c931fff872"
+        },
+        {
+          "bytes": 4628,
+          "entry": "third_party_licenses.json",
+          "sha256": "8f56a286e1ab8258c0204da9639fba43b7475583a12b574709c78e4094129c05"
+        },
+        {
+          "bytes": 919894,
+          "entry": "third_party_licenses.txt",
+          "sha256": "11e6e759b1d57cdf3208e086bb45b6f14106a8836e548942f21b62c931fff872"
+        }
+      ],
       "pom": {
         "licenses": [
           {
-            "name": "The Apache Software License, Version 2.0",
-            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+            "name": "Play Core Software Development Kit Terms of Service",
+            "url": "https://developer.android.com/guide/playcore/license"
           }
         ],
-        "parent": {
-          "artifactId": "oss-parent",
-          "groupId": "org.sonatype.oss",
-          "version": "7"
-        },
-        "scm": "https://code.google.com/p/jsr-305/",
-        "sha256": "19889dbdf1b254b2601a5ee645b8147a974644882297684c798afe5d63d78dfe",
-        "url": "http://findbugs.sourceforge.net/"
+        "parent": null,
+        "scm": null,
+        "sha256": "832db08f45e677a8c862653d906cd9cf717d42ffacd7679c6e76ca406c237347",
+        "url": null
       },
       "pom_error": null,
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "error_prone_annotations-2.28.0.jar",
-      "artifact_sha256": "f3fc8a3a0a4020706a373b00e7f57c2512dd26d1f83d28c7d38768f8682b231e",
-      "coordinate": "com.google.errorprone:error_prone_annotations:2.28.0",
+      "artifact_name": "asset-delivery-2.3.0.aar",
+      "artifact_sha256": "ed21fdcebdcf62e315f4baee3555bc8223ee7b9d66d11a3a204c52a94734b5a5",
+      "coordinate": "com.google.android.play:asset-delivery:2.3.0",
+      "notices": [
+        {
+          "bytes": 919894,
+          "entry": "LICENSE",
+          "sha256": "11e6e759b1d57cdf3208e086bb45b6f14106a8836e548942f21b62c931fff872"
+        },
+        {
+          "bytes": 4628,
+          "entry": "third_party_licenses.json",
+          "sha256": "8f56a286e1ab8258c0204da9639fba43b7475583a12b574709c78e4094129c05"
+        },
+        {
+          "bytes": 919894,
+          "entry": "third_party_licenses.txt",
+          "sha256": "11e6e759b1d57cdf3208e086bb45b6f14106a8836e548942f21b62c931fff872"
+        }
+      ],
+      "pom": {
+        "licenses": [
+          {
+            "name": "Play Core Software Development Kit Terms of Service",
+            "url": "https://developer.android.com/guide/playcore/license"
+          }
+        ],
+        "parent": null,
+        "scm": null,
+        "sha256": "c3a9b259264c569111ff91e4d6209541c2ba948c78dbce21a2e352ded429a408",
+        "url": null
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
+      "artifact_name": "core-common-2.0.4.aar",
+      "artifact_sha256": "36400824014fc61d9379b13dd1ab13f6514847fb04347c0fdfe618bace78f3ed",
+      "coordinate": "com.google.android.play:core-common:2.0.4",
+      "notices": [
+        {
+          "bytes": 733504,
+          "entry": "LICENSE",
+          "sha256": "138a7af1814b6787d5f072db3e24df7903396b918f1815c8043d4806be14ea07"
+        },
+        {
+          "bytes": 3505,
+          "entry": "third_party_licenses.json",
+          "sha256": "16894c7154c1a81d30f70a8737785897aa13ea784f588b09ed6f72f3730ba579"
+        },
+        {
+          "bytes": 733504,
+          "entry": "third_party_licenses.txt",
+          "sha256": "138a7af1814b6787d5f072db3e24df7903396b918f1815c8043d4806be14ea07"
+        }
+      ],
+      "pom": {
+        "licenses": [
+          {
+            "name": "Play Core Software Development Kit Terms of Service",
+            "url": "https://developer.android.com/guide/playcore/license"
+          }
+        ],
+        "parent": null,
+        "scm": null,
+        "sha256": "8dde961cb7e10ca5fa0e55261e7babc1e340bf5972ba3538c7cf4e34d338efbe",
+        "url": null
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
+      "artifact_name": "error_prone_annotations-2.41.0.jar",
+      "artifact_sha256": "a56e782b5b50811ac204073a355a21d915a2107fce13ec711331ad036f660fcc",
+      "coordinate": "com.google.errorprone:error_prone_annotations:2.41.0",
       "notices": [],
       "pom": {
         "licenses": [
@@ -2673,10 +2934,10 @@
         "parent": {
           "artifactId": "error_prone_parent",
           "groupId": "com.google.errorprone",
-          "version": "2.28.0"
+          "version": "2.41.0"
         },
         "scm": null,
-        "sha256": "0ce909f13a568148476e5ee200f380f98c75ba08971aaf15db295eb77598ef3a",
+        "sha256": "a151df1e2e0b48618d8b06a180748a29b3abb39b1b2396f6a1c879a727488c6e",
         "url": null
       },
       "pom_error": null,
@@ -2785,38 +3046,44 @@
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "failureaccess-1.0.2.jar",
-      "artifact_sha256": "8a8f81cf9b359e3f6dfa691a1e776985c061ef2f223c9b2c80753e1b458e8064",
-      "coordinate": "com.google.guava:failureaccess:1.0.2",
-      "notices": [],
+      "artifact_name": "failureaccess-1.0.3.jar",
+      "artifact_sha256": "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb",
+      "coordinate": "com.google.guava:failureaccess:1.0.3",
+      "notices": [
+        {
+          "bytes": 11358,
+          "entry": "META-INF/LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ],
       "pom": {
         "licenses": [],
         "parent": {
           "artifactId": "guava-parent",
           "groupId": "com.google.guava",
-          "version": "26.0-android"
+          "version": "33.4.0-android"
         },
         "scm": null,
-        "sha256": "19ebc6f4bdb4edbb3d07b6ee994f846b54ef295582a9b5634719ffa9f31d03b2",
+        "sha256": "c54beff37f6d42d43e14722d54a522c9ad51ef97fc5b79277e62a3ebf882f3bb",
         "url": null
       },
       "pom_error": null,
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "guava-33.3.1-android.jar",
-      "artifact_sha256": "2c3e41d1b380f2044d257947a3aa82dabf3ae4b978622745254aa18b6cf89ab0",
-      "coordinate": "com.google.guava:guava:33.3.1-android",
+      "artifact_name": "guava-33.5.0-android.jar",
+      "artifact_sha256": "e380b435404653753e894be80ee6fdd5252d55b07f663d8a004b4e5898ecfaa0",
+      "coordinate": "com.google.guava:guava:33.5.0-android",
       "notices": [],
       "pom": {
         "licenses": [],
         "parent": {
           "artifactId": "guava-parent",
           "groupId": "com.google.guava",
-          "version": "33.3.1-android"
+          "version": "33.5.0-android"
         },
         "scm": null,
-        "sha256": "c728db6f2705ca3ea6a3cf2cf1260dbeff3a4524249a1b1b900edcfe9d72142f",
+        "sha256": "7d3d644b38bac031c615c3e8ba7e00dc2135bbadc11ea59a48dbcedc422a62a0",
         "url": "https://github.com/google/guava"
       },
       "pom_error": null,
@@ -2842,9 +3109,9 @@
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "j2objc-annotations-3.0.0.jar",
-      "artifact_sha256": "88241573467ddca44ffd4d74aa04c2bbfd11bf7c17e0c342c94c9de7a70a7c64",
-      "coordinate": "com.google.j2objc:j2objc-annotations:3.0.0",
+      "artifact_name": "j2objc-annotations-3.1.jar",
+      "artifact_sha256": "84d3a150518485f8140ea99b8a985656749629f6433c92b80c75b36aba3b099b",
+      "coordinate": "com.google.j2objc:j2objc-annotations:3.1",
       "notices": [],
       "pom": {
         "licenses": [
@@ -2855,7 +3122,7 @@
         ],
         "parent": null,
         "scm": "http://github.com/google/j2objc",
-        "sha256": "23b3d039e168ad89dd114698e6dd7be383f4a2c577b8877d82c73a6515e74a17",
+        "sha256": "14570838500034fc1b47c8205ce1c9d6b255c1ccdd2d1afdcdcbf75e89b24a33",
         "url": "https://github.com/google/j2objc/"
       },
       "pom_error": null,
@@ -3110,32 +3377,6 @@
         "scm": "http://code.google.com/p/atinject/source/checkout",
         "sha256": "943e12b100627804638fa285805a0ab788a680266531e650921ebfe4621a8bfa",
         "url": "http://code.google.com/p/atinject/"
-      },
-      "pom_error": null,
-      "review": "manual-review-required"
-    },
-    {
-      "artifact_name": "checker-qual-3.43.0.jar",
-      "artifact_sha256": "3fbc2e98f05854c3df16df9abaa955b91b15b3ecac33623208ed6424640ef0f6",
-      "coordinate": "org.checkerframework:checker-qual:3.43.0",
-      "notices": [
-        {
-          "bytes": 1126,
-          "entry": "META-INF/LICENSE.txt",
-          "sha256": "e90eaa08dea089df10f2bf7f9dba63a5f6237c01562c4741e2e86773e78582d5"
-        }
-      ],
-      "pom": {
-        "licenses": [
-          {
-            "name": "The MIT License",
-            "url": "http://opensource.org/licenses/MIT"
-          }
-        ],
-        "parent": null,
-        "scm": "https://github.com/typetools/checker-framework.git",
-        "sha256": "9313bf53b3efd8aaca266eea8b96e307976b65c0b16510cc6f02319fbaebed43",
-        "url": "https://checkerframework.org/"
       },
       "pom_error": null,
       "review": "manual-review-required"
@@ -3453,6 +3694,46 @@
       "review": "manual-review-required"
     },
     {
+      "artifact_name": "kotlin-stdlib-jdk7-1.8.0.jar",
+      "artifact_sha256": "4c889d1d9803f5f2eb6c1592a6b7e62369ac7660c9eee15aba16fec059163666",
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.0",
+      "notices": [],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache License, Version 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://github.com/JetBrains/kotlin",
+        "sha256": "dfa9644a6ae5b898ee475bb1f57e830ba1f770aee6c9c15f8112aa381180184a",
+        "url": "https://kotlinlang.org/"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
+      "artifact_name": "kotlin-stdlib-jdk8-1.8.0.jar",
+      "artifact_sha256": "05b62804441b0c9a1920b6b7d5cf7329a4e24b6258478e32b1f046ca01900946",
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.0",
+      "notices": [],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache License, Version 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://github.com/JetBrains/kotlin",
+        "sha256": "2bb6c7551b97c7ba029f9866582e7aa19d63abfd4cd53da3fc0c462f3ab5fc26",
+        "url": "https://kotlinlang.org/"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
       "artifact_name": "kotlin-stdlib-2.5.0.jar",
       "artifact_sha256": "6163cdd7e635d01bf9f0329f9b4e7f67bb46454497c235e82d129fee470183a7",
       "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:2.5.0",
@@ -3634,7 +3915,7 @@
     }
   ],
   "exact_duplicate_count": 1,
-  "resolved_input_count": 146,
+  "resolved_input_count": 157,
   "status": "unreviewed",
   "variant": "release"
 }

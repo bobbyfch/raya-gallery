@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Guard: face people stays opt-in, on-device, encrypted, deletable."""
+import hashlib
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sheet = (ROOT / "app/src/main/java/com/limaraya/raya/feature/collections/PeopleSheet.kt").read_text()
@@ -8,11 +9,13 @@ build = (ROOT / "app/build.gradle.kts").read_text()
 manifest = (ROOT / "app/src/main/AndroidManifest.xml").read_text()
 collections = (ROOT / "app/src/main/java/com/limaraya/raya/feature/collections/CollectionsScreen.kt").read_text()
 checks = {
-    "model hash pinned": "PEOPLE_MODEL_SHA256" in sheet and "sha256(bytes) != PEOPLE_MODEL_SHA256" in sheet,
-    "only model download network": sheet.count("URL(") == 1 and "PEOPLE_MODEL_URL" in sheet,
+    "bundled model hash pinned": "PEOPLE_MODEL_SHA256" in sheet and hashlib.sha256(
+        (ROOT / "app/src/main/assets/models/mobile_facenet.tflite").read_bytes()
+    ).hexdigest() == "2254b01065c1f69ff501e9501042441b85323710e3d5a7b6be04a5084b647651",
+    "no model download network": "URL(" not in sheet and "HttpURLConnection" not in sheet,
     "encrypted no-backup store": "noBackupFilesDir" in store and "AES/GCM/NoPadding" in store and "AndroidKeyStore" in store,
     "delete face data": "fun clear()" in store and "Delete face data" in sheet,
-    "opt-in copy": "optedIn" in store and "Download model and scan" in sheet,
+    "opt-in copy": "optedIn" in store and "Start scanning" in sheet,
     "no bundled mlkit": "play-services-mlkit-face-detection" in (ROOT / "gradle/libs.versions.toml").read_text(),
     # Pemangkasan transitif runtime wajah 25 Des 2026 mematahkan pemindaian
     # di perangkat; dependensi compile artefak Play services tidak dibuang.
