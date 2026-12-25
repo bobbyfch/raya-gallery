@@ -2,6 +2,7 @@
 
 ## v0.5.0-rc.2 — Kandidat rilis kedua
 
+- 📱 Pasangkan HP: transfer foto antar-HP lewat QR dan jaringan lokal terenkripsi, penerima menyetujui daftar berkas, masuk ke album Raya Masuk.
 - 💾 Cadangan lokal terenkripsi kata sandi (.rayabak): koleksi, album pintar, profil, opsional nama/data wajah; tanpa berkas foto, tanpa cloud, impor dengan pratinjau.
 - 👤 Tab Kamu jadi profil lokal: avatar dan nama tampilan hanya di perangkat ini, statistik foto/video/album/koleksi, kartu Koleksi otomatis Orang + Sumber AI, bagian Perangkat & cadangan.
 - 👥 Sheet Orang dan Koleksi Sumber AI dipoles: penjelasan manfaat dan privasi yang ringkas, tombol utama selebar sheet, progres dan keadaan kosong yang jelas, sampul orang kini wajahnya, aksi nama/gabung/sembunyikan lewat menu.

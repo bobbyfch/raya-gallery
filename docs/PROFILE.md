@@ -57,3 +57,19 @@ Keputusan stack (ukuran/lisensi dari dokumentasi resmi 25 Des 2026):
 - Stack Raya saat ini sudah mutakhir (AGP 9.5.3, Kotlin 2.5.0, Compose BOM
   2026.12.00, Coil 3.7.0, DataStore 1.3.0); tidak ada upgrade membabi
   buta di gelombang fitur.
+
+## Backup + pairing yang diterapkan
+
+- Cadangan `.rayabak`: AES-256-GCM, kunci PBKDF2-HMAC-SHA256 600.000
+  iterasi, header sebagai AAD; isi koleksi (referensi+hash), album
+  pintar, nama profil, opsional nama/centroid orang. Impor pratinjau +
+  gabung, tidak menimpa. Ditolak: security-crypto (deprecated),
+  libsodium/age untuk gelombang ini (dependensi native/format yatim
+  vs nol dependensi platform; interop age dicatat sebagai kandidat).
+- Pairing: QR berisi alamat LAN + port + token 256-bit sekali pakai
+  10 menit; token tidak melintasi jaringan (bukti HMAC dua arah),
+  frame AES-256-GCM kunci turunan token, kode konfirmasi 6 digit di
+  kedua HP, penerima menyetujui daftar berkas, sha256 per berkas,
+  masuk album "Raya Masuk". Scan QR Google Code Scanner (tanpa izin
+  kamera, modul Play services), generate qrcode-kotlin MIT ±115 KB.
+  Android 17: ACCESS_LOCAL_NETWORK. Belum teruji dua perangkat fisik.

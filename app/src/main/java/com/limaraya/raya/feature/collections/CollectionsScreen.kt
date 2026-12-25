@@ -680,12 +680,12 @@ fun CollectionsScreen(
                                             modifier = Modifier.weight(1f),
                                         ) { if (libraryReady && !reviewingScope) openedUtility = "encbackup" }
                                         ProfileActionCard(
-                                            icon = R.drawable.ic_raya_gear_six_light,
-                                            title = t("Settings", "Pengaturan"),
-                                            subtitle = t("Privacy, lock, appearance",
-                                                "Privasi, kunci, tampilan"),
+                                            icon = R.drawable.ic_raya_sparkle_light,
+                                            title = t("Pair phones", "Pasangkan HP"),
+                                            subtitle = t("QR transfer on local network",
+                                                "Transfer QR di jaringan lokal"),
                                             modifier = Modifier.weight(1f),
-                                        ) { onOpenSettings() }
+                                        ) { openedUtility = "pairing" }
                                     }
                                 }
                             }
@@ -1240,6 +1240,7 @@ fun CollectionsScreen(
     }
 
     when (openedUtility?.takeUnless { it == "backup" && reviewingScope }) {
+        "pairing" -> PairingSheet(library, onDismiss = { openedUtility = null })
         "encbackup" -> EncryptedBackupDialog(
             collections = collections, smartAlbums = smartAlbums, library = library,
             onDismiss = { openedUtility = null },

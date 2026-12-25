@@ -35,6 +35,11 @@
     <!-- Pasang wallpaper langsung bila perangkat tidak punya pemilih
          wallpaper sistem. Izin normal, tanpa dialog runtime. -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <!-- Pairing dua HP lewat jaringan lokal (Android 17 target 37).
+         Hanya dipakai saat pengguna membuka Pasangkan HP. -->
+    <uses-permission
+        android:name="android.permission.ACCESS_LOCAL_NETWORK"
+        android:minSdkVersion="37" />
     <!-- Media3 membawa dua izin ini; Raya murni lokal, jadi dicabut. -->
     <uses-permission
         android:name="android.permission.ACCESS_NETWORK_STATE"
@@ -68,7 +73,7 @@
              pemindaian Orang gagal di perangkat. -->
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"
-            android:value="face" />
+            android:value="face,barcode_ui" />
         <!-- Jalur buka galeri bebas inisialisasi wajah: ML Kit dan
              WorkManager (transitif runtime wajah) tidak auto-init lewat
              ContentProvider. Keduanya lazy di belakang opt-in Orang;

@@ -204,6 +204,8 @@ dependencies {
     implementation(libs.play.services.mlkit.face.detection)
     implementation(libs.play.services.litert)
     implementation(libs.kotlinx.coroutines.play.services)
+    implementation(libs.play.services.code.scanner)
+    implementation(libs.qrcode.kotlin)
     // Unit test JVM murni (logika pengaturan + parser pencarian).
     testImplementation("junit:junit:4.13.2")
     // Host-JVM implementation of Android's org.json API.
