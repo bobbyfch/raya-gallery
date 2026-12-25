@@ -64,6 +64,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -92,6 +93,9 @@ fun AiCollectionsSheet(
     }
     LaunchedEffect(items) {
         val state = AiCollectionsCache.prepare(context, items)
+        // Daftar media berubah di tengah prepare: hasil lama jangan
+        // menimpa keadaan daftar yang baru.
+        currentCoroutineContext().ensureActive()
         successes.putAll(state.cached)
         matches.addAll(state.sources.mapNotNull { source ->
             state.cached[source.revision]?.group?.let { it to source.item }
@@ -145,7 +149,9 @@ fun AiCollectionsSheet(
                         label.group?.let { newMatches.add(it to source.item) }
                     }
                     processed++
-                    if (processed % 16 == 0) refresh()
+                    // Refresh berkala: groupBy + recompose tidak per 16 file
+                    // pada library belasan ribu.
+                    if (processed % 64 == 0) refresh()
                     if (processed % SCAN_CHECKPOINT == 0) checkpoint()
                 }
             } finally {
@@ -238,7 +244,7 @@ fun AiCollectionsSheet(
                     }
                     if (!active && scanned > 0 && groups.isEmpty() && scanned + unreadableCount >= total) {
                         CollectionEmptyPanel(
-                            icon = R.drawable.ic_raya_sparkle_light,
+                            icon = R.drawable.ic_sparkles_editor,
                             title = t("No AI hints found", "Tidak ada petunjuk AI"),
                             body = t("No AI metadata was found in the files checked. " +
                                 "That does not prove they were made without AI.",

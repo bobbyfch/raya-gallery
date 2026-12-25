@@ -89,6 +89,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.security.MessageDigest
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
@@ -113,19 +116,27 @@ private fun decodeForFaces(context: Context, item: MediaItem): Bitmap? {
     val bitmap = resolver.openInputStream(item.uri)?.use {
         BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
     } ?: return null
-    val rotation = runCatching {
+    val orientation = runCatching {
         resolver.openInputStream(item.uri)?.use { stream ->
-            when (ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                else -> 0f
-            }
-        } ?: 0f
-    }.getOrDefault(0f)
-    if (rotation == 0f) return bitmap
-    val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height,
-        Matrix().apply { postRotate(rotation) }, true)
+            ExifInterface(stream).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        } ?: ExifInterface.ORIENTATION_NORMAL
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+    if (orientation == ExifInterface.ORIENTATION_NORMAL ||
+        orientation == ExifInterface.ORIENTATION_UNDEFINED) return bitmap
+    val matrix = Matrix().apply {
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> { postRotate(90f); postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_TRANSVERSE -> { postRotate(270f); postScale(-1f, 1f) }
+            else -> Unit
+        }
+    }
+    val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     if (rotated !== bitmap) bitmap.recycle()
     return rotated
 }
@@ -159,6 +170,9 @@ fun PeopleSheet(
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val store = remember(context) { PeopleStore(context) }
+    // Semua simpan/hapus antre satu per satu: simpan lama tidak boleh
+    // menimpa simpan baru, hapus tidak boleh dibangkitkan simpan tertunda.
+    val saveMutex = remember { Mutex() }
     var state by remember { mutableStateOf<PeopleState?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
     var progress by remember { mutableIntStateOf(0) }
@@ -183,7 +197,11 @@ fun PeopleSheet(
 
     fun persist(next: PeopleState) {
         state = next
-        scope.launch(Dispatchers.IO) { runCatching { store.save(next) } }
+        scope.launch(Dispatchers.IO) { saveMutex.withLock { runCatching { store.save(next) } } }
+    }
+
+    suspend fun saveNow(next: PeopleState) {
+        saveMutex.withLock { runCatching { store.save(next) } }
     }
 
     fun updateMeta(id: String, change: (PersonMeta) -> PersonMeta) {
@@ -193,12 +211,40 @@ fun PeopleSheet(
         persist(s.copy(peopleMeta = s.peopleMeta + (id to change(current))))
     }
 
-    fun scan() {
+    fun scan(force: Boolean = false) {
         val current = state ?: return
         if (job != null) return
         error = null
         job = scope.launch(start = CoroutineStart.LAZY) {
             try {
+                var working0 = current.copy(optedIn = true)
+                if (force) {
+                    val keys = photos.mapTo(HashSet()) { it.key }
+                    working0 = working0.copy(
+                        scannedKeys = working0.scannedKeys - keys,
+                        faces = working0.faces.filter { it.itemKey !in keys },
+                    )
+                }
+                if (photos.none { it.key !in working0.scannedKeys }) {
+                    // Tidak ada yang dipindai: jangan bangunkan ML Kit/model.
+                    state = working0
+                    withContext(Dispatchers.IO) { saveNow(working0) }
+                    return@launch
+                }
+                // Model bundel diverifikasi hash-nya sebelum dipakai.
+                val modelHash = withContext(Dispatchers.IO) {
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    context.assets.open(PEOPLE_MODEL_ASSET).use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            digest.update(buffer, 0, read)
+                        }
+                    }
+                    digest.digest().joinToString("") { "%02x".format(it) }
+                }
+                require(modelHash == PEOPLE_MODEL_SHA256) { "Face model hash mismatch" }
                 // ML Kit lazy: auto-init provider dimatikan di manifest
                 // agar buka galeri bebas inisialisasi wajah. Inisialisasi
                 // di sini, di belakang opt-in; sudah-terinisialisasi aman.
@@ -235,9 +281,10 @@ fun PeopleSheet(
                         "Face model buffers unavailable"
                     }
                     try {
-                        var working = current.copy(optedIn = true)
+                        var working = working0
                         val pending = photos.filter { it.key !in working.scannedKeys }
                         total = pending.size; progress = 0
+                        var processed = 0
                         for (item in pending) {
                             ensureActive()
                             val faces = withContext(Dispatchers.Default) {
@@ -257,7 +304,9 @@ fun PeopleSheet(
                                         inputs[0].writeFloat(tensor)
                                         inputs[1].writeFloat(tensor)
                                         model.run(inputs, outputs)
-                                        val embedding = l2Normalize(outputs[0].readFloat().copyOf(128))
+                                        val raw = outputs[0].readFloat()
+                                        require(raw.size >= 128) { "Face model output too small" }
+                                        val embedding = l2Normalize(raw.copyOf(128))
                                         FaceRecord(
                                             itemKey = item.key,
                                             left = left.toFloat() / bitmap.width,
@@ -273,8 +322,13 @@ fun PeopleSheet(
                                 scannedKeys = working.scannedKeys + item.key,
                                 faces = working.faces.filter { it.itemKey != item.key } + faces,
                             )
-                            progress++
-                            if (progress % 25 == 0) {
+                            processed++
+                            // UI diperbarui berkala, bukan tiap foto:
+                            // sheet/grid tidak recompose per foto.
+                            if (processed % 5 == 0 || processed == pending.size) {
+                                progress = processed
+                            }
+                            if (processed % 25 == 0) {
                                 // Simpan centroid orang agar nama stabil antar pindaian.
                                 val clustered = clusterFaces(working.faces, working.peopleMeta)
                                 val meta = working.peopleMeta.toMutableMap()
@@ -282,7 +336,7 @@ fun PeopleSheet(
                                     meta[g.id] = (meta[g.id] ?: PersonMeta()).copy(centroid = g.centroid)
                                 }
                                 working = working.copy(peopleMeta = meta)
-                                withContext(Dispatchers.IO) { runCatching { store.save(working) } }
+                                withContext(Dispatchers.IO) { saveNow(working) }
                                 state = working
                             }
                         }
@@ -292,7 +346,7 @@ fun PeopleSheet(
                             meta[g.id] = (meta[g.id] ?: PersonMeta()).copy(centroid = g.centroid)
                         }
                         working = working.copy(peopleMeta = meta)
-                        withContext(Dispatchers.IO) { runCatching { store.save(working) } }
+                        withContext(Dispatchers.IO) { saveNow(working) }
                         state = working
                     } finally {
                         inputs.forEach { runCatching { it.close() } }
@@ -431,7 +485,7 @@ fun PeopleSheet(
                                     },
                                     icon = R.drawable.ic_raya_user_circle_light,
                                     enabled = photos.isNotEmpty(),
-                                ) { scan() }
+                                ) { scan(force = scannedCount >= photos.size) }
                             }
                             OutlinedButton(
                                 onClick = { confirmDelete = true },
@@ -546,7 +600,7 @@ fun PeopleSheet(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    scope.launch(Dispatchers.IO) { store.clear() }
+                    scope.launch(Dispatchers.IO) { saveMutex.withLock { store.clear() } }
                     state = PeopleState()
                     confirmDelete = false
                 }) { Text(t("Delete", "Hapus")) }

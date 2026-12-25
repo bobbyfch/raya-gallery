@@ -48,6 +48,12 @@ checks = {
             ROOT / "app/src/main/java/com/limaraya/raya/RayaApplication.kt"
         ).read_text()
     ),
+    # Audit 25 Des 2026 malam: hash model diverifikasi sebelum dipakai,
+    # simpan/hapus antre mutex, pindai kosong tidak membangunkan ML Kit.
+    "model hash verified at runtime": "MessageDigest" in sheet
+        and "modelHash == PEOPLE_MODEL_SHA256" in sheet,
+    "people saves serialized": "saveMutex" in sheet and "saveNow" in sheet,
+    "empty scan stays lazy": "photos.none { it.key !in working0.scannedKeys }" in sheet,
     "r8 keeps reflected constructors": all(
         token in (ROOT / "app/proguard-rules.pro").read_text() for token in (
             "-keep class * extends androidx.room.RoomDatabase { <init>(); }",

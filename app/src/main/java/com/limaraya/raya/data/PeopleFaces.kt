@@ -131,25 +131,44 @@ internal fun clusterFaces(
     meta: Map<String, PersonMeta>,
     threshold: Float = FACE_CLUSTER_THRESHOLD,
 ): List<PersonGroup> {
-    data class Bucket(val id: String, val faces: MutableList<FaceRecord>, var centroid: FloatArray)
+    data class Bucket(
+        val id: String, val faces: MutableList<FaceRecord>,
+        var centroid: FloatArray, var weight: Int,
+    )
     val buckets = mutableListOf<Bucket>()
     // Orang lama dikenali lagi lewat centroid tersimpan agar nama tidak hilang
     // saat wajah baru masuk.
     for ((id, m) in meta) {
         if (m.centroid.isNotEmpty()) {
-            buckets += Bucket(id, mutableListOf(), l2Normalize(m.centroid))
+            // Bobot awal: centroid tersimpan mewakili banyak wajah lama,
+            // jangan tertimpa satu wajah baru pertama.
+            buckets += Bucket(id, mutableListOf(), l2Normalize(m.centroid), weight = 8)
         }
     }
+    // Embedding dan centroid selalu ternormalisasi L2, jadi cosine = dot.
+    fun dot(a: FloatArray, b: FloatArray): Float {
+        if (a.size != b.size) return 0f
+        var sum = 0f
+        for (i in a.indices) sum += a[i] * b[i]
+        return sum
+    }
     for (face in faces.sortedBy { it.id }) {
-        val best = buckets.maxByOrNull { cosine(face.embedding, it.centroid) }
-        if (best != null && cosine(face.embedding, best.centroid) >= threshold) {
+        var best: Bucket? = null
+        var bestScore = threshold
+        for (bucket in buckets) {
+            val score = dot(face.embedding, bucket.centroid)
+            if (score >= bestScore) { best = bucket; bestScore = score }
+        }
+        if (best != null) {
             best.faces += face
-            val n = best.faces.size
+            val w = best.weight
             best.centroid = l2Normalize(FloatArray(face.embedding.size) { i ->
-                (best.centroid[i] * (n - 1) + face.embedding[i]) / n
+                (best.centroid[i] * w + face.embedding[i]) / (w + 1)
             })
+            best.weight = w + 1
         } else {
-            buckets += Bucket(UUID.randomUUID().toString(), mutableListOf(face), l2Normalize(face.embedding))
+            buckets += Bucket(UUID.randomUUID().toString(), mutableListOf(face),
+                l2Normalize(face.embedding), weight = 1)
         }
     }
     // Terapkan gabungan manual: wajah orang sumber pindah ke target.
@@ -186,11 +205,19 @@ internal class PeopleStore(context: Context) {
         if (!file.isFile) return PeopleState()
         return runCatching {
             val raw = file.readBytes()
+            require(raw.size > 12) { "people store truncated" }
             val iv = raw.copyOfRange(0, 12)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
             decode(JSONObject(String(cipher.doFinal(raw.copyOfRange(12, raw.size)), Charsets.UTF_8)))
-        }.getOrDefault(PeopleState())
+        }.getOrElse {
+            // Berkas rusak jangan diam-diam ditimpa simpan berikutnya:
+            // sisihkan sebagai bukti, mulai dari keadaan kosong.
+            runCatching {
+                file.renameTo(File(file.parentFile, file.name + ".corrupt-" + System.currentTimeMillis()))
+            }
+            PeopleState()
+        }
     }
 
     fun save(state: PeopleState) {
@@ -199,10 +226,16 @@ internal class PeopleStore(context: Context) {
         val body = cipher.doFinal(encode(state).toString().toByteArray(Charsets.UTF_8))
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.writeBytes(cipher.iv + body)
-        tmp.renameTo(file)
+        if (!tmp.renameTo(file)) {
+            tmp.copyTo(file, overwrite = true)
+            tmp.delete()
+        }
     }
 
-    fun clear() { file.delete() }
+    fun clear() {
+        file.delete()
+        File(file.parentFile, file.name + ".tmp").delete()
+    }
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
