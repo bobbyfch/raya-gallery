@@ -1,0 +1,59 @@
+# Tab Kamu / profil lokal — keputusan IA (25 Des 2026)
+
+Bobby bertanya apakah Orang + Sumber AI sekalian masuk menu **+**, lalu
+meminta redesain total halaman profil (avatar lokal, backup, pairing QR),
+techstack terbaru, dan ATM (amati–tiru–modifikasi) layout app matang.
+
+## Keputusan penempatan Orang + Sumber AI
+
+**Bukan menu +.** Menu + adalah aksi *membuat* (koleksi manual, album
+pintar). Orang dan Sumber AI adalah koleksi otomatis yang *dibuka* —
+memasukkannya ke + mengaburkan makna + dan mengubur fitur di balik menu.
+**Bukan chip, bukan ikon bilah atas** (dobel entri membingungkan).
+Rumah utamanya satu: kartu **Koleksi otomatis** (Orang, Sumber AI)
+berdampingan di bagian Koleksi, berlabel teks + penjelasan satu baris,
+sekelas kartu koleksi lain. Pola ini meniru Google Photos (People/Places
+sebagai koleksi yang dibuka) dimodifikasi ke privasi lokal Raya.
+
+## Struktur tab Kamu
+
+1. **Kepala profil lokal** — avatar (foto pilihan, crop lingkaran, hanya
+   di perangkat, bisa diganti/dihapus), nama tampilan opsional, statistik
+   nyata (foto/video/album/koleksi dari library yang terlihat), tanpa akun.
+2. **Akses cepat** — Favorit, Brankas, Arsip, Sampah, Tinjau cepat, Kenangan.
+3. **Koleksi** — kartu Koleksi otomatis (Orang, Sumber AI), lalu manual +
+   album pintar; menu + tetap khusus membuat.
+4. **Perangkat & cadangan** — cadangan lokal, pairing HP, pengaturan.
+
+Preview mock dari token persis: `docs/assets/profile-redesign-preview.png`
+(dark+light ±390px; metode render mock, bukan screenshot perangkat).
+
+## Techstack + ATM (riset 25 Des 2026, sumber primer)
+
+Referensi yang diamati: Google Photos Collections + chip status backup,
+Samsung Gallery Menu/koleksi otomatis, Immich layar backup, Ente status
+backup (selesai/menunggu/gagal), LocalSend kirim/terima + PIN, Quick Share
+QR fallback + visibilitas berjangka. Ditiru: kartu status, konfirmasi
+penerima berisi siapa/berapa, QR sebagai jalur setara, empty state yang
+menjelaskan penyebab. Ditolak: avatar-akun + kuota cloud, auto-accept
+default, mode link HTTP polos, visibilitas permanen.
+
+Keputusan stack (ukuran/lisensi dari dokumentasi resmi 25 Des 2026):
+- QR scan: ML Kit Barcode bundled +2,4 MB vs unbundled +200 KB (model
+  unduhan pertama) vs Google Code Scanner tanpa izin kamera (modul Play
+  services, UI Google). Dipilih jalur paling kecil yang jalan di POCO
+  Bobby dengan kegagalan jujur bila modul belum siap.
+- QR generate: qrcode-kotlin ±115 KB MIT / Nayuki MIT satu berkas /
+  ZXing core ±589 KB maintenance mode.
+- Transport: Nearby Connections (enkripsi + authentication digits, wajib
+  GMS, izin nearby + ACCESS_LOCAL_NETWORK target 37) vs LAN HTTPS ala
+  LocalSend (prepare-upload, token, sha256, fingerprint sertifikat) vs
+  Wi-Fi Direct/Aware (UX/dukungan hardware bermasalah). QR berisi token
+  sekali pakai + sidik jari kunci untuk autentikasi.
+- Backup terenkripsi: age v1 scrypt (interop CLI, kage masih 0.x),
+  libsodium Argon2id (native besar, format yatim), Tink (tanpa KDF
+  passphrase), AES-GCM + PBKDF2 platform (nol dependensi, OWASP 600 ribu
+  iterasi), security-crypto dideprecate total 2025 — ditolak.
+- Stack Raya saat ini sudah mutakhir (AGP 9.5.3, Kotlin 2.5.0, Compose BOM
+  2026.12.00, Coil 3.7.0, DataStore 1.3.0); tidak ada upgrade membabi
+  buta di gelombang fitur.

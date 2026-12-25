@@ -1,0 +1,77 @@
+package com.limaraya.raya.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.net.Uri
+import androidx.exifinterface.media.ExifInterface
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * Profil lokal Raya: nama tampilan + avatar, hanya di perangkat ini.
+ * Tidak ada akun, tidak diunggah, bisa dihapus kapan pun dari UI.
+ */
+internal class ProfileStore(context: Context) {
+    private val dir = File(context.filesDir, "profile").apply { mkdirs() }
+    private val nameFile = File(dir, "name.txt")
+    val avatarFile = File(dir, "avatar.jpg")
+
+    fun loadName(): String = runCatching {
+        nameFile.readText(Charsets.UTF_8).trim().take(60)
+    }.getOrDefault("")
+
+    fun saveName(name: String) {
+        runCatching { nameFile.writeText(name.trim().take(60), Charsets.UTF_8) }
+    }
+
+    fun hasAvatar(): Boolean = avatarFile.isFile && avatarFile.length() > 0
+
+    fun deleteAvatar() { avatarFile.delete() }
+
+    /** Decode terbatas, putar sesuai EXIF, crop tengah persegi, simpan 512px. */
+    fun saveAvatarFrom(context: Context, uri: Uri): Boolean = runCatching {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1024) sample *= 2
+        var bitmap = resolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null,
+                BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: return false
+        val rotation = runCatching {
+            resolver.openInputStream(uri)?.use { stream ->
+                when (ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } ?: 0f
+        }.getOrDefault(0f)
+        if (rotation != 0f) {
+            val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height,
+                Matrix().apply { postRotate(rotation) }, true)
+            if (rotated !== bitmap) bitmap.recycle()
+            bitmap = rotated
+        }
+        val side = minOf(bitmap.width, bitmap.height)
+        val square = Bitmap.createBitmap(
+            bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side)
+        if (square !== bitmap) bitmap.recycle()
+        val scaled = if (side > 512) Bitmap.createScaledBitmap(square, 512, 512, true) else square
+        if (scaled !== square) square.recycle()
+        val tmp = File(dir, "avatar.jpg.tmp")
+        FileOutputStream(tmp).use { scaled.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+        scaled.recycle()
+        if (!tmp.renameTo(avatarFile)) {
+            tmp.copyTo(avatarFile, overwrite = true)
+            tmp.delete()
+        }
+        true
+    }.getOrDefault(false)
+}

@@ -2,6 +2,7 @@
 
 ## v0.5.0-rc.2 — Kandidat rilis kedua
 
+- 👤 Tab Kamu jadi profil lokal: avatar dan nama tampilan hanya di perangkat ini, statistik foto/video/album/koleksi, kartu Koleksi otomatis Orang + Sumber AI, bagian Perangkat & cadangan.
 - 👥 Sheet Orang dan Koleksi Sumber AI dipoles: penjelasan manfaat dan privasi yang ringkas, tombol utama selebar sheet, progres dan keadaan kosong yang jelas, sampul orang kini wajahnya, aksi nama/gabung/sembunyikan lewat menu.
 - 🛠️ Perbaikan crash saat membuka aplikasi sesudah pembaruan Koleksi Orang; galeri kini membuka tanpa inisialisasi wajah sama sekali.
 - 👥 Pemindaian Orang diperbaiki: modul wajah Play services kini dinyatakan dan dependensi runtime-nya tidak lagi dipangkas; kegagalan tampil sebagai pesan yang jelas, bukan galat mentah. Entri Orang dan Sumber AI kini berlabel teks berdampingan di Koleksi.

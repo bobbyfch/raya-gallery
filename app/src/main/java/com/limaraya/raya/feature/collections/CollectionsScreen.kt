@@ -377,13 +377,10 @@ fun CollectionsScreen(
                         start = {
                             if (rootSelectionMode) IconButton(onClick = { rootSelected = emptySet() }, enabled = !busy) {
                                 RayaIcon(R.drawable.ic_close, t("Cancel selection", "Batal memilih"))
-                            } else Row {
-                                IconButton(onClick = { openedUtility = "people" }) {
-                                    RayaIcon(R.drawable.ic_raya_user_circle_light, t("People", "Orang"))
-                                }
-                                IconButton(onClick = { openedUtility = "ai" }) {
-                                    RayaIcon(R.drawable.ic_raya_sparkle_light, t("AI sources", "Sumber AI"))
-                                }
+                            } else {
+                                // Orang/Sumber AI satu rumah: kartu Koleksi
+                                // otomatis. Bilah atas tidak mendobel entri.
+                                Box(Modifier.size(Bloom.target))
                             }
                         },
                         end = {
@@ -453,6 +450,17 @@ fun CollectionsScreen(
                             verticalArrangement = Arrangement.spacedBy(Bloom.step),
                             horizontalArrangement = Arrangement.spacedBy(Bloom.step),
                         ) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "profile-header", contentType = "heading") {
+                                val stats = remember(library, collections, smartAlbums) {
+                                    ProfileStats(
+                                        photos = library.count { !it.isVideo },
+                                        videos = library.count { it.isVideo },
+                                        albums = library.mapTo(HashSet()) { it.bucketId }.size,
+                                        collections = collections.size + smartAlbums.size,
+                                    )
+                                }
+                                ProfileHeader(stats)
+                            }
                             for (section in youLayout.sections) when (section) {
                                 YouSection.Shortcuts -> {
                                     item(span = { GridItemSpan(maxLineSpan) }, key = "personal-header", contentType = "heading") {
@@ -554,38 +562,31 @@ fun CollectionsScreen(
                                     }
                                     if (!rootSelectionMode) item(span = { GridItemSpan(maxLineSpan) },
                                         key = "collection-utilities", contentType = "heading") {
-                                        // Entri berlabel teks: Orang (wajah) dan Sumber AI
-                                        // (pengelompokan AI lama) berdampingan, tidak hanya
-                                        // ikon tanpa label di bilah atas.
-                                        Row(horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
-                                            AssistChip(
-                                                onClick = { openedUtility = "people" },
-                                                modifier = Modifier.heightIn(min = Bloom.target),
-                                                colors = AssistChipDefaults.assistChipColors(
-                                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                    labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    leadingIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                ),
-                                                label = { Text(t("People", "Orang")) },
-                                                leadingIcon = {
-                                                    RayaIcon(R.drawable.ic_raya_user_circle_light, null,
-                                                        Modifier.size(Bloom.smallIcon))
-                                                },
-                                            )
-                                            AssistChip(
-                                                onClick = { openedUtility = "ai" },
-                                                modifier = Modifier.heightIn(min = Bloom.target),
-                                                colors = AssistChipDefaults.assistChipColors(
-                                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                    labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    leadingIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                ),
-                                                label = { Text(t("AI sources", "Sumber AI")) },
-                                                leadingIcon = {
-                                                    RayaIcon(R.drawable.ic_raya_sparkle_light, null,
-                                                        Modifier.size(Bloom.smallIcon))
-                                                },
-                                            )
+                                        // Keputusan IA: Orang + Sumber AI adalah koleksi
+                                        // otomatis yang dibuka, bukan aksi "buat baru",
+                                        // jadi rumahnya kartu di Koleksi, bukan menu +
+                                        // (khusus membuat) dan bukan chip dobel.
+                                        Column(verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
+                                            Text(t("Automatic collections", "Koleksi otomatis"),
+                                                Modifier.semantics { heading() },
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
+                                                ProfileActionCard(
+                                                    icon = R.drawable.ic_raya_user_circle_light,
+                                                    title = t("People", "Orang"),
+                                                    subtitle = t("Grouped by face, on this device",
+                                                        "Dikelompokkan menurut wajah, di perangkat ini"),
+                                                    modifier = Modifier.weight(1f),
+                                                ) { openedUtility = "people" }
+                                                ProfileActionCard(
+                                                    icon = R.drawable.ic_raya_sparkle_light,
+                                                    title = t("AI sources", "Sumber AI"),
+                                                    subtitle = t("Grouped by metadata hints",
+                                                        "Dikelompokkan dari petunjuk metadata"),
+                                                    modifier = Modifier.weight(1f),
+                                                ) { openedUtility = "ai" }
+                                            }
                                         }
                                     }
                                     if (activeCategory != null) item(span = { GridItemSpan(maxLineSpan) },
@@ -660,6 +661,31 @@ fun CollectionsScreen(
                                                 }
                                             }
                                         }
+                                    }
+                                }
+                            }
+                            if (!rootSelectionMode) item(span = { GridItemSpan(maxLineSpan) },
+                                key = "device-backup", contentType = "heading") {
+                                Column(verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
+                                    Text(t("Device & backup", "Perangkat & cadangan"),
+                                        Modifier.padding(top = Bloom.step).semantics { heading() },
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
+                                        ProfileActionCard(
+                                            icon = R.drawable.ic_raya_shield_check_light,
+                                            title = t("Local backup", "Cadangan lokal"),
+                                            subtitle = t("Collections backup file, no cloud",
+                                                "Berkas cadangan koleksi, tanpa cloud"),
+                                            modifier = Modifier.weight(1f),
+                                        ) { if (libraryReady && !reviewingScope) openedUtility = "backup" }
+                                        ProfileActionCard(
+                                            icon = R.drawable.ic_raya_gear_six_light,
+                                            title = t("Settings", "Pengaturan"),
+                                            subtitle = t("Privacy, lock, appearance",
+                                                "Privasi, kunci, tampilan"),
+                                            modifier = Modifier.weight(1f),
+                                        ) { onOpenSettings() }
                                     }
                                 }
                             }
