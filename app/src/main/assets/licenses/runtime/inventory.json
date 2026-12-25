@@ -2460,37 +2460,6 @@
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "play-services-litert-compatibility-17.0.0.aar",
-      "artifact_sha256": "0dc6a61a235d2a359ba8263e4e9dadce13d3489509d2515f9f5fff3c46a5baa6",
-      "coordinate": "com.google.android.gms:play-services-litert-compatibility:17.0.0",
-      "notices": [
-        {
-          "bytes": 3794,
-          "entry": "third_party_licenses.json",
-          "sha256": "f7df617586b382a6fb6ee4e7f8c851484a3284efbff088439b2ec371f08880c5"
-        },
-        {
-          "bytes": 724251,
-          "entry": "third_party_licenses.txt",
-          "sha256": "5df4b80be4e521674bf2d76108afaa41358c008e07e4b50b2cda30b844335630"
-        }
-      ],
-      "pom": {
-        "licenses": [
-          {
-            "name": "Android Software Development Kit License",
-            "url": "https://developer.android.com/studio/terms.html"
-          }
-        ],
-        "parent": null,
-        "scm": null,
-        "sha256": "02f38da2e37b6ef36b8f374288524d5fce2b18852d2df99b27c14d139e719d37",
-        "url": null
-      },
-      "pom_error": null,
-      "review": "manual-review-required"
-    },
-    {
       "artifact_name": "play-services-litert-17.0.0.aar",
       "artifact_sha256": "9315579d01d228dd7f489555ff527ba7788f2dc21523067ee40f5f072882ada8",
       "coordinate": "com.google.android.gms:play-services-litert:17.0.0",
@@ -2666,9 +2635,33 @@
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "error_prone_annotations-2.41.0.jar",
-      "artifact_sha256": "a56e782b5b50811ac204073a355a21d915a2107fce13ec711331ad036f660fcc",
-      "coordinate": "com.google.errorprone:error_prone_annotations:2.41.0",
+      "artifact_name": "jsr305-3.0.2.jar",
+      "artifact_sha256": "766ad2a0783f2687962c8ad74ceecc38a28b9f72a2d085ee438b7813e928d0c7",
+      "coordinate": "com.google.code.findbugs:jsr305:3.0.2",
+      "notices": [],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache Software License, Version 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": {
+          "artifactId": "oss-parent",
+          "groupId": "org.sonatype.oss",
+          "version": "7"
+        },
+        "scm": "https://code.google.com/p/jsr-305/",
+        "sha256": "19889dbdf1b254b2601a5ee645b8147a974644882297684c798afe5d63d78dfe",
+        "url": "http://findbugs.sourceforge.net/"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
+      "artifact_name": "error_prone_annotations-2.28.0.jar",
+      "artifact_sha256": "f3fc8a3a0a4020706a373b00e7f57c2512dd26d1f83d28c7d38768f8682b231e",
+      "coordinate": "com.google.errorprone:error_prone_annotations:2.28.0",
       "notices": [],
       "pom": {
         "licenses": [
@@ -2680,10 +2673,10 @@
         "parent": {
           "artifactId": "error_prone_parent",
           "groupId": "com.google.errorprone",
-          "version": "2.41.0"
+          "version": "2.28.0"
         },
         "scm": null,
-        "sha256": "a151df1e2e0b48618d8b06a180748a29b3abb39b1b2396f6a1c879a727488c6e",
+        "sha256": "0ce909f13a568148476e5ee200f380f98c75ba08971aaf15db295eb77598ef3a",
         "url": null
       },
       "pom_error": null,
@@ -2792,44 +2785,38 @@
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "failureaccess-1.0.3.jar",
-      "artifact_sha256": "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb",
-      "coordinate": "com.google.guava:failureaccess:1.0.3",
-      "notices": [
-        {
-          "bytes": 11358,
-          "entry": "META-INF/LICENSE",
-          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-        }
-      ],
-      "pom": {
-        "licenses": [],
-        "parent": {
-          "artifactId": "guava-parent",
-          "groupId": "com.google.guava",
-          "version": "33.4.0-android"
-        },
-        "scm": null,
-        "sha256": "c54beff37f6d42d43e14722d54a522c9ad51ef97fc5b79277e62a3ebf882f3bb",
-        "url": null
-      },
-      "pom_error": null,
-      "review": "manual-review-required"
-    },
-    {
-      "artifact_name": "guava-33.5.0-android.jar",
-      "artifact_sha256": "e380b435404653753e894be80ee6fdd5252d55b07f663d8a004b4e5898ecfaa0",
-      "coordinate": "com.google.guava:guava:33.5.0-android",
+      "artifact_name": "failureaccess-1.0.2.jar",
+      "artifact_sha256": "8a8f81cf9b359e3f6dfa691a1e776985c061ef2f223c9b2c80753e1b458e8064",
+      "coordinate": "com.google.guava:failureaccess:1.0.2",
       "notices": [],
       "pom": {
         "licenses": [],
         "parent": {
           "artifactId": "guava-parent",
           "groupId": "com.google.guava",
-          "version": "33.5.0-android"
+          "version": "26.0-android"
         },
         "scm": null,
-        "sha256": "7d3d644b38bac031c615c3e8ba7e00dc2135bbadc11ea59a48dbcedc422a62a0",
+        "sha256": "19ebc6f4bdb4edbb3d07b6ee994f846b54ef295582a9b5634719ffa9f31d03b2",
+        "url": null
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
+      "artifact_name": "guava-33.3.1-android.jar",
+      "artifact_sha256": "2c3e41d1b380f2044d257947a3aa82dabf3ae4b978622745254aa18b6cf89ab0",
+      "coordinate": "com.google.guava:guava:33.3.1-android",
+      "notices": [],
+      "pom": {
+        "licenses": [],
+        "parent": {
+          "artifactId": "guava-parent",
+          "groupId": "com.google.guava",
+          "version": "33.3.1-android"
+        },
+        "scm": null,
+        "sha256": "c728db6f2705ca3ea6a3cf2cf1260dbeff3a4524249a1b1b900edcfe9d72142f",
         "url": "https://github.com/google/guava"
       },
       "pom_error": null,
@@ -2855,9 +2842,9 @@
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "j2objc-annotations-3.1.jar",
-      "artifact_sha256": "84d3a150518485f8140ea99b8a985656749629f6433c92b80c75b36aba3b099b",
-      "coordinate": "com.google.j2objc:j2objc-annotations:3.1",
+      "artifact_name": "j2objc-annotations-3.0.0.jar",
+      "artifact_sha256": "88241573467ddca44ffd4d74aa04c2bbfd11bf7c17e0c342c94c9de7a70a7c64",
+      "coordinate": "com.google.j2objc:j2objc-annotations:3.0.0",
       "notices": [],
       "pom": {
         "licenses": [
@@ -2868,7 +2855,7 @@
         ],
         "parent": null,
         "scm": "http://github.com/google/j2objc",
-        "sha256": "14570838500034fc1b47c8205ce1c9d6b255c1ccdd2d1afdcdcbf75e89b24a33",
+        "sha256": "23b3d039e168ad89dd114698e6dd7be383f4a2c577b8877d82c73a6515e74a17",
         "url": "https://github.com/google/j2objc/"
       },
       "pom_error": null,
@@ -3123,6 +3110,32 @@
         "scm": "http://code.google.com/p/atinject/source/checkout",
         "sha256": "943e12b100627804638fa285805a0ab788a680266531e650921ebfe4621a8bfa",
         "url": "http://code.google.com/p/atinject/"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
+      "artifact_name": "checker-qual-3.43.0.jar",
+      "artifact_sha256": "3fbc2e98f05854c3df16df9abaa955b91b15b3ecac33623208ed6424640ef0f6",
+      "coordinate": "org.checkerframework:checker-qual:3.43.0",
+      "notices": [
+        {
+          "bytes": 1126,
+          "entry": "META-INF/LICENSE.txt",
+          "sha256": "e90eaa08dea089df10f2bf7f9dba63a5f6237c01562c4741e2e86773e78582d5"
+        }
+      ],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The MIT License",
+            "url": "http://opensource.org/licenses/MIT"
+          }
+        ],
+        "parent": null,
+        "scm": "https://github.com/typetools/checker-framework.git",
+        "sha256": "9313bf53b3efd8aaca266eea8b96e307976b65c0b16510cc6f02319fbaebed43",
+        "url": "https://checkerframework.org/"
       },
       "pom_error": null,
       "review": "manual-review-required"
@@ -3621,7 +3634,7 @@
     }
   ],
   "exact_duplicate_count": 1,
-  "resolved_input_count": 145,
+  "resolved_input_count": 146,
   "status": "unreviewed",
   "variant": "release"
 }
