@@ -60,6 +60,7 @@ import com.limaraya.raya.ui.components.RayaDropdownMenu
 import com.limaraya.raya.ui.components.RayaDropdownMenuItem
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
