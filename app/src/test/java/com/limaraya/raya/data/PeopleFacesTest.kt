@@ -51,7 +51,7 @@ class PeopleCoverAndCentroidTest {
         org.junit.Assert.assertTrue(tr.scale > 1f)
         org.junit.Assert.assertTrue(tr.shiftX > 0f)
         // Wajah besar di tengah: tanpa skala/geser berarti.
-        val big = face("b", 0.15f, 0.15f, 0.85f, 0.85f, 1f, 0f)
+        val big = face("b", 0.1f, 0.1f, 0.9f, 0.9f, 1f, 0f)
         val tr2 = faceCoverTransform(big, 3000, 3000)
         org.junit.Assert.assertEquals(1f, tr2.scale, 0.001f)
         org.junit.Assert.assertEquals(0f, tr2.shiftX, 0.001f)

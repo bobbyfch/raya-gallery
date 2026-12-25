@@ -2,8 +2,9 @@ package com.limaraya.raya.data
 
 import java.io.DataInputStream
 import java.io.DataOutputStream
-import java.io.PipedInputStream
-import java.io.PipedOutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -23,46 +24,60 @@ class PairingTest {
         assertNull(decodePairingPayload("https://example.com", nowMs = 0L))
     }
 
-    @Test fun handshakeAndEncryptedFramesOverPipes() {
+    @Test fun handshakeAndEncryptedFramesOverLoopbackSocket() {
         val token = newPairingToken()
-        val receiverIn = PipedInputStream(64 * 1024)
-        val senderIn = PipedInputStream(64 * 1024)
-        val receiver = PairingChannel(
-            DataInputStream(receiverIn),
-            DataOutputStream(PipedOutputStream(senderIn)), token)
-        val sender = PairingChannel(
-            DataInputStream(senderIn),
-            DataOutputStream(PipedOutputStream(receiverIn)), token)
+        val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress())
         var receiverOk = false
-        val thread = Thread { receiverOk = receiver.handshake(isReceiver = true) }
+        var received = ""
+        val thread = Thread {
+            server.accept().use { socket ->
+                val receiver = PairingChannel(
+                    DataInputStream(socket.getInputStream()),
+                    DataOutputStream(socket.getOutputStream()), token)
+                receiverOk = receiver.handshake(isReceiver = true)
+                received = String(receiver.receive(), Charsets.UTF_8)
+                receiver.send("siap".toByteArray(Charsets.UTF_8))
+            }
+        }
         thread.start()
-        assertTrue(sender.handshake(isReceiver = false))
+        Socket(InetAddress.getLoopbackAddress(), server.localPort).use { socket ->
+            val sender = PairingChannel(
+                DataInputStream(socket.getInputStream()),
+                DataOutputStream(socket.getOutputStream()), token)
+            assertTrue(sender.handshake(isReceiver = false))
+            sender.send("halo raya".toByteArray(Charsets.UTF_8))
+            assertEquals("siap", String(sender.receive(), Charsets.UTF_8))
+        }
         thread.join(5_000)
+        server.close()
         assertTrue(receiverOk)
-        sender.send("halo raya".toByteArray(Charsets.UTF_8))
-        assertEquals("halo raya", String(receiver.receive(), Charsets.UTF_8))
-        receiver.send("siap".toByteArray(Charsets.UTF_8))
-        assertEquals("siap", String(sender.receive(), Charsets.UTF_8))
+        assertEquals("halo raya", received)
     }
 
     @Test fun wrongTokenFailsHandshake() {
-        val receiverIn = PipedInputStream(64 * 1024)
-        val senderIn = PipedInputStream(64 * 1024)
-        val receiver = PairingChannel(
-            DataInputStream(receiverIn),
-            DataOutputStream(PipedOutputStream(senderIn)), newPairingToken())
-        val sender = PairingChannel(
-            DataInputStream(senderIn),
-            DataOutputStream(PipedOutputStream(receiverIn)), newPairingToken())
+        val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress())
         var receiverOk = true
         val thread = Thread {
-            receiverOk = runCatching { receiver.handshake(isReceiver = true) }
-                .getOrDefault(false)
+            runCatching {
+                server.accept().use { socket ->
+                    val receiver = PairingChannel(
+                        DataInputStream(socket.getInputStream()),
+                        DataOutputStream(socket.getOutputStream()), newPairingToken())
+                    receiverOk = receiver.handshake(isReceiver = true)
+                }
+            }
         }
         thread.start()
-        val senderOk = runCatching { sender.handshake(isReceiver = false) }
-            .getOrDefault(false)
+        val senderOk = runCatching {
+            Socket(InetAddress.getLoopbackAddress(), server.localPort).use { socket ->
+                val sender = PairingChannel(
+                    DataInputStream(socket.getInputStream()),
+                    DataOutputStream(socket.getOutputStream()), newPairingToken())
+                sender.handshake(isReceiver = false)
+            }
+        }.getOrDefault(false)
         thread.join(5_000)
+        server.close()
         assertTrue(!receiverOk || !senderOk)
     }
 }
