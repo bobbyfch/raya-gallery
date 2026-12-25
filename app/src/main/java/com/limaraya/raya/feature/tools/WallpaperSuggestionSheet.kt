@@ -1,9 +1,6 @@
 package com.limaraya.raya.feature.tools
 
-import android.app.WallpaperManager
-import android.content.ClipData
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
@@ -126,22 +123,16 @@ private fun makeWallpaperCopy(context: Context, item: MediaItem, ratio: Float, o
     finally { image.recycle() }
 }
 
-private fun launchWallpaperChooser(context: Context, uri: Uri): Boolean {
-    fun grant(intent: Intent) = intent.apply {
-        clipData = ClipData.newRawUri("Raya wallpaper", uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    val opened = runCatching {
-        val intent = WallpaperManager.getInstance(context).getCropAndSetWallpaperIntent(uri)
-        context.startActivity(grant(intent))
-    }.isSuccess
-    if (opened) return true
-    // Some launchers supply their own attach-data wallpaper picker. Never set
-    // directly and never claim which destination that launcher supports.
-    return runCatching {
-        val fallback = grant(Intent(Intent.ACTION_ATTACH_DATA).setDataAndType(uri, "image/jpeg").putExtra("mimeType", "image/jpeg"))
-        context.startActivity(Intent.createChooser(fallback, t("Set wallpaper", "Jadikan wallpaper")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-    }.isSuccess
+private suspend fun launchWallpaperChooser(
+    context: Context,
+    uri: Uri,
+    destination: WallpaperDestination,
+): Boolean {
+    if (com.limaraya.raya.ui.components.launchWallpaperCrop(context, uri)) return true
+    // Tanpa pemilih sistem, pasang langsung ke tujuan yang sudah dipilih
+    // pengguna di sheet ini. Intent attach-data generik tidak dipakai:
+    // aplikasi chat mendaftarkannya untuk foto profil/kontak.
+    return com.limaraya.raya.ui.components.setWallpaperDirect(context, uri, destination)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -293,7 +284,11 @@ internal fun WallpaperSuggestionSheet(items: List<MediaItem>, favorites: Set<Str
                                 message = t("Couldn't prepare this wallpaper.", "Wallpaper belum bisa disiapkan.")
                                 return@launch
                             }
-                            handedOff = launchWallpaperChooser(context, output.uri)
+                            handedOff = launchWallpaperChooser(
+                                context, output.uri,
+                                if (target == WallpaperTarget.Lock) WallpaperDestination.Lock
+                                else WallpaperDestination.Home,
+                            )
                             if (handedOff) onDismiss()
                             else message = t("No wallpaper picker on this device.", "Pemilih wallpaper tidak tersedia.")
                         } finally {

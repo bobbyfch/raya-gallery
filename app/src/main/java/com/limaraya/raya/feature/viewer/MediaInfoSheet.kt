@@ -404,12 +404,17 @@ internal fun InfoSheet(
                 }
                 InspectorQuickAction(R.drawable.ic_wallpaper, t("Wallpaper", "Wallpaper"),
                     t("Crop and set wallpaper", "Potong dan jadikan wallpaper"), enabled = !saving) {
-                    if (sourceCurrent()) runCatching {
-                        val intent = android.app.WallpaperManager.getInstance(context).getCropAndSetWallpaperIntent(item.uri)
-                            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        context.startActivity(intent)
-                    }.onFailure {
-                        status = t("Wallpaper picker is unavailable on this device.", "Pemilih wallpaper tidak tersedia di perangkat ini.")
+                    if (sourceCurrent()) {
+                        if (!com.limaraya.raya.ui.components.launchWallpaperCrop(context, item.uri)) {
+                            scope.launch {
+                                val ok = com.limaraya.raya.ui.components.setWallpaperDirect(
+                                    context, item.uri,
+                                    com.limaraya.raya.data.WallpaperDestination.Both,
+                                )
+                                status = if (ok) t("Wallpaper set", "Wallpaper terpasang")
+                                else t("Wallpaper picker is unavailable on this device.", "Pemilih wallpaper tidak tersedia di perangkat ini.")
+                            }
+                        }
                     }
                 }
                 if (showPhotoWidget) com.limaraya.raya.feature.shortcuts.PhotoWidgetDialog(

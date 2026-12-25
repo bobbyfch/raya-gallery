@@ -2,6 +2,7 @@
 
 ## v0.5.0-rc.2 — Kandidat rilis kedua
 
+- 🖼️ Jadikan wallpaper sekarang membuka pemilih wallpaper yang benar, bukan aplikasi lain.
 - 🖼️ Pilih foto untuk kolase dan screenshot panjang langsung dari galeri atau album.
 - 🌼 Kenangan, kalender, kapsul waktu, dan slideshow lebih ringkas.
 - ⬆️ Kembali ke atas Momen dari satu pintasan.

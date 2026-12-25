@@ -50,25 +50,39 @@ fun openWith(context: Context, item: MediaItem) {
     }
 }
 
-/** Jadikan wallpaper lewat pemilih sistem. */
-fun setWallpaper(context: Context, item: MediaItem) {
-    if (item.isVideo) return
-    val mime = item.mimeType.ifBlank { "image/*" }
-    val intent = Intent(Intent.ACTION_ATTACH_DATA).apply {
-        setDataAndType(item.uri, mime)
-        putExtra("mimeType", mime)
-        // Carry the narrowly scoped read grant to the wallpaper provider.
-        clipData = ClipData.newRawUri("Raya photo", item.uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
+/**
+ * Jadikan wallpaper lewat jalur resmi sistem: intent crop-and-set dari
+ * WallpaperManager, yang hanya ditangani pemilih wallpaper. Intent generik
+ * ACTION_ATTACH_DATA tidak dipakai karena aplikasi chat mendaftarkannya
+ * untuk foto profil/kontak. Mengembalikan false bila pemilih sistem tidak
+ * tersedia, supaya pemanggil menawarkan pasang langsung.
+ */
+fun launchWallpaperCrop(context: Context, uri: Uri): Boolean = runCatching {
+    val intent = android.app.WallpaperManager.getInstance(context)
+        .getCropAndSetWallpaperIntent(uri)
+        .apply {
+            clipData = ClipData.newRawUri("Raya photo", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    context.startActivity(intent)
+}.isSuccess
+
+/** Pasang wallpaper langsung tanpa pemilih; butuh izin SET_WALLPAPER. */
+suspend fun setWallpaperDirect(
+    context: Context,
+    uri: Uri,
+    destination: com.limaraya.raya.data.WallpaperDestination,
+): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
     runCatching {
-        context.startActivity(Intent.createChooser(intent, com.limaraya.raya.data.t("Set as wallpaper", "Jadikan wallpaper")))
-    }.onFailure {
-        Toast.makeText(context, com.limaraya.raya.data.t(
-            "Wallpaper picker is unavailable, or the photo cannot be read.",
-            "Pemilih wallpaper tidak tersedia, atau fotonya tidak dapat dibaca."),
-            Toast.LENGTH_SHORT).show()
-    }
+        val stream = context.contentResolver.openInputStream(uri) ?: return@runCatching false
+        stream.use {
+            android.app.WallpaperManager.getInstance(context).setStream(
+                it, null, true,
+                com.limaraya.raya.data.wallpaperDestinationFlags(destination),
+            )
+        }
+        true
+    }.getOrDefault(false)
 }
 
 fun openAppSettings(context: Context) {

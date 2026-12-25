@@ -231,7 +231,8 @@ import com.limaraya.raya.ui.components.rememberBrokerConsent
 import com.limaraya.raya.ui.components.launchJournaled
 import com.limaraya.raya.ui.components.clearJournal
 import com.limaraya.raya.ui.components.consentBusyText
-import com.limaraya.raya.ui.components.setWallpaper
+import com.limaraya.raya.ui.components.launchWallpaperCrop
+import com.limaraya.raya.ui.components.setWallpaperDirect
 import com.limaraya.raya.ui.components.trashRequest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
@@ -295,6 +296,7 @@ fun ViewerScreen(
     var photoGestureLocked by remember { mutableStateOf(false) }
     var photoPinchClosing by remember { mutableStateOf(false) }
     var showCompress by remember { mutableStateOf<MediaItem?>(null) }
+    var wallpaperFallback by remember { mutableStateOf<MediaItem?>(null) }
     var showVideoEditor by remember { mutableStateOf<MediaItem?>(null) }
     var showInfo by remember(prefs.settings.infoPanelDefault) {
         mutableStateOf(prefs.settings.infoPanelDefault)
@@ -925,7 +927,9 @@ fun ViewerScreen(
                                 },
                                 onClick = {
                                     showMenu = false
-                                    setWallpaper(context, current)
+                                    if (!launchWallpaperCrop(context, current.uri)) {
+                                        wallpaperFallback = current
+                                    }
                                 },
                             )
                         }
@@ -1120,6 +1124,45 @@ fun ViewerScreen(
     }
     showCompress?.let { photo ->
         CompressPhotoDialog(item = photo, onDismiss = { showCompress = null }, onSaved = { vm.reload() })
+    }
+    wallpaperFallback?.let { photo ->
+        AlertDialog(
+            onDismissRequest = { wallpaperFallback = null },
+            title = { Text(t("Set as wallpaper", "Jadikan wallpaper")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(t(
+                        "This device has no wallpaper picker, so Raya can set it directly. Where should it go?",
+                        "Perangkat ini tidak punya pemilih wallpaper, jadi Raya bisa memasangnya langsung. Mau dipasang di mana?",
+                    ))
+                    listOf(
+                        com.limaraya.raya.data.WallpaperDestination.Home to
+                            t("Home screen", "Layar utama"),
+                        com.limaraya.raya.data.WallpaperDestination.Lock to
+                            t("Lock screen", "Layar kunci"),
+                        com.limaraya.raya.data.WallpaperDestination.Both to
+                            t("Both", "Keduanya"),
+                    ).forEach { (destination, label) ->
+                        TextButton(onClick = {
+                            wallpaperFallback = null
+                            scope.launch {
+                                val ok = setWallpaperDirect(context, photo.uri, destination)
+                                Toast.makeText(context, if (ok)
+                                    t("Wallpaper set", "Wallpaper terpasang")
+                                else t("Could not set wallpaper", "Wallpaper gagal dipasang"),
+                                    Toast.LENGTH_SHORT).show()
+                            }
+                        }) { Text(label) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { wallpaperFallback = null }) {
+                    Text(t("Cancel", "Batal"))
+                }
+            },
+        )
     }
     showVideoEditor?.let { video ->
         VideoEditorDialog(item = video, onDismiss = { showVideoEditor = null }, onSaved = { vm.reload() })
