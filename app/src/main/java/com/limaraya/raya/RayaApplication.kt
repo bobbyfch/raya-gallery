@@ -32,6 +32,9 @@ class RayaApplication : Application(), SingletonImageLoader.Factory {
         // Paling awal: crash sesudah ini tercatat lokal untuk dibaca
         // pengguna dari Pengaturan, tanpa pengiriman jaringan.
         com.limaraya.raya.data.CrashRecorder.install(this)
+        runCatching {
+            com.limaraya.raya.ui.components.RayaLauncherIcon.migrateRetiredWhiteIcon(this)
+        }
         // Remove abandoned plaintext from a prior process before any new
         // Vault viewer can start. No user media or encrypted originals touched.
         VaultStore.clearAbandonedTemp(this)

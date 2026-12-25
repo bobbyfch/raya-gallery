@@ -98,15 +98,27 @@ def catalog():
     # Default is the blue field in both appearances (Bobby, 25 Dec 2026);
     # the white paint stays selectable as MonoBlue below.
     rows[0] = replace(rows[0], category="Monochrome", background=FAMILIES[0][5], petals=uniform(FAMILIES[0][6]))
+    # Picker icons never use a white/near-white field (Bobby, 25 Dec 2026):
+    # former white-field editions take their family color field, multicolor
+    # editions sit on midnight. Legacy hidden aliases keep their old paint.
+    family_art = {mono: (bg, uniform(light)) for _l,_c,_k,mono,_mk,bg,light,_m in FAMILIES}
+    for i, v in enumerate(rows):
+        if v.alias in family_art and v.alias in CURATED and v.alias != "Eclipse":
+            bg, petals = family_art[v.alias]
+            rows[i] = replace(v, background=bg, petals=petals)
+        elif v.alias == "Eclipse":
+            rows[i] = replace(v, background=("6C9DDF", "345985"), petals=uniform(("D9EDFF", "79B4F0")))
+        elif v.alias in CURATED and CURATED[v.alias][1] == "MaterialYou":
+            number = int(CURATED[v.alias][0])
+            rows[i] = replace(v, background=MIDNIGHT, petals=MULTI[number-1])
     # Each visible color owns its backing resource so it can have a night
     # variant without changing the appearance of any legacy hidden alias.
-    return tuple(replace(v, background_key=v.key) if v.alias in CURATED else v for v in rows)
+    return tuple(replace(v, background_key=v.key) if v.alias in APPEARANCE_ALIASES else v for v in rows)
 
 # Order is the picker order. All other aliases stay available only for users
 # who previously selected them; never force-disable an enabled legacy alias.
 CURATED = {
     "Blue": ("Artistic Blue", "Samudra"),
-    "MonoBlue": ("Putih", "Samudra"),
     "Spectrum": ("Anggrek", "Anggrek"),
     "Nebula": ("Sakura", "MerahMuda"),
     "Aurora": ("Toska", "Toska"),
@@ -120,17 +132,25 @@ CURATED = {
     "Color07": ("07", "MaterialYou"),
     "WhiteColor09": ("09", "MaterialYou"),
 }
+# Aliases that already shipped with fixed Light/Dark components stay
+# registered (incl. the retired white MonoBlue) so an enabled launcher
+# entry never vanishes; only CURATED is offered in the picker.
+APPEARANCE_ALIASES = tuple(CURATED) + ("MonoBlue",)
 VARIANTS = catalog()
 DEFAULT = VARIANTS[0]
 CATEGORIES = ("Chromatic","Monochrome","Midnight","Colorful")
 
 def night_art(v):
     """The same alias uses system night-qualified resource paints."""
-    if v.alias not in CURATED:
+    if v.alias not in APPEARANCE_ALIASES:
         return None
+    if v.alias == "MonoBlue":
+        # Retired white edition: keep its shipped night paint for the
+        # registered legacy alias; it is no longer offered in the picker.
+        return replace(v, background=FAMILIES[0][5], petals=uniform(FAMILIES[0][6]))
     if CURATED[v.alias][1] == "MaterialYou":
         number = int(CURATED[v.alias][0])
-        return replace(v, background=MIDNIGHT, petals=MULTI[number-1])
+        return replace(v, background=("1B2A6B", "050914"), petals=MULTI[number-1])
     if v.alias == "Blue":
         # Default stays blue at night, a step deeper than the day field.
         return replace(v, background=MIDNIGHT, petals=uniform(FAMILIES[0][6]))
@@ -139,7 +159,8 @@ def night_art(v):
         return replace(v, background=("345985", "142742"), petals=uniform(("D9EDFF", "79B4F0")))
     for _label, chromatic_id, _, mono_id, _, bg, light, _ in FAMILIES:
         if v.alias in (chromatic_id, mono_id):
-            return replace(v, background=bg, petals=uniform(light))
+            deeper = tuple(mix(c, "000000", .28) for c in bg)
+            return replace(v, background=deeper, petals=uniform(light))
     raise ValueError("Missing paired artwork: " + v.alias)
 
 HEADER = '''<?xml version="1.0" encoding="utf-8"?>
@@ -208,7 +229,7 @@ def kt_entry(v, idx):
     mode = f"AccentMode.{accent}" if accent else "null"
     rank = list(CURATED).index(v.alias) if accent else 999
     fixed = ""
-    if v.alias in CURATED:
+    if v.alias in APPEARANCE_ALIASES:
         fixed = ", " + ", ".join(f"R.drawable.{v.name}_fixed_{mode}_{layer}" for mode in ("light", "dark") for layer in ("foreground", "background"))
     return f'    {v.alias}("{v.alias}", R.drawable.{v.name}_foreground, R.drawable.{v.bg}, LauncherIconCategory.{v.category}, "{label}", {mode}, {rank}{fixed}){comma}'
 
@@ -239,7 +260,7 @@ def emit():
     put(RES/"drawable/ic_launcher_monochrome.xml",HEADER+f'    <path android:fillColor="#FF000000" android:pathData="{pattern}" />\n</vector>\n')
     put(RES/"drawable/ic_splash.xml",HEADER+f'    <path android:fillColor="#BAC7F4" android:pathData="{pattern}" />\n</vector>\n')
     put(RES/"drawable/ic_raya_notification.xml",HEADER+f'    <path android:fillColor="#FFFFFFFF" android:pathData="{pattern}" />\n</vector>\n')
-    put(MANIFEST,replace_block(MANIFEST.read_text(),"        <!-- BEGIN GENERATED LAUNCHERS -->","        <!-- END GENERATED LAUNCHERS -->","\n\n".join([alias_xml(v) for v in VARIANTS] + [alias_xml(v, mode) for v in VARIANTS if v.alias in CURATED for mode in ("Light", "Dark")])))
+    put(MANIFEST,replace_block(MANIFEST.read_text(),"        <!-- BEGIN GENERATED LAUNCHERS -->","        <!-- END GENERATED LAUNCHERS -->","\n\n".join([alias_xml(v) for v in VARIANTS] + [alias_xml(v, mode) for v in VARIANTS if v.alias in APPEARANCE_ALIASES for mode in ("Light", "Dark")])))
     put(KOTLIN,replace_block(KOTLIN.read_text(),"    // BEGIN GENERATED ICONS","    // END GENERATED ICONS","\n".join(kt_entry(v,i) for i,v in enumerate(VARIANTS))))
     rows=[]
     for v in VARIANTS:
@@ -301,7 +322,7 @@ if __name__ == "__main__":
     if args.check:
         different=[str(path.relative_to(ROOT)) for path,data in files.items() if not path.exists() or path.read_text()!=data]
         if different: raise SystemExit("Regenerate drifted icons: "+", ".join(different))
-        print(f"PASS: {len(CURATED)} selectable icons, {len(VARIANTS)+2*len(CURATED)} compatible aliases; {len(files)} generated resources/docs match.")
+        print(f"PASS: {len(CURATED)} selectable icons, {len(VARIANTS)+2*len(APPEARANCE_ALIASES)} compatible aliases; {len(files)} generated resources/docs match.")
     else:
         for path,data in files.items():
             path.parent.mkdir(parents=True,exist_ok=True);path.write_text(data)

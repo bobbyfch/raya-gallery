@@ -37,17 +37,22 @@ class LauncherIconsTest(unittest.TestCase):
         self.assertEqual(self.catalog['default'],'Blue')
         self.assertEqual([v['id'] for v in self.rows if v['default']],['Blue'])
         self.assertEqual(self.rows[0]['background'],['2948B8','111B42'])
-        # Default field is blue, never white (Bobby, 25 Dec 2026); the white
-        # paint stays selectable as MonoBlue.
-        self.assertNotIn('FFFFFF',self.rows[0]['background'])
+        # Picker fields are never white/near-white, day or night (Bobby,
+        # 25 Dec 2026). The retired white MonoBlue alias stays registered
+        # for migration but is not selectable.
+        def near_white(hex6):
+            return all(int(hex6[i:i+2],16) >= 0xE8 for i in (0,2,4))
+        for v in self.rows:
+            if v['selectable']:
+                for stop in v['background'] + v['night']['background']:
+                    self.assertFalse(near_white(stop), (v['id'], stop))
         white=next(v for v in self.rows if v['id']=='MonoBlue')
-        self.assertEqual(white['background'],['FFFFFF','F7F8FC'])
-        self.assertTrue(white['selectable'])
+        self.assertFalse(white['selectable'])
         picks = self.catalog['picker']
-        self.assertEqual(picks, ['Blue','MonoBlue','Spectrum','Nebula','Aurora','MonoAomori','Coral','Ink','Eclipse','Color01','Color02','Color05','Color07','WhiteColor09'])
+        self.assertEqual(picks, ['Blue','Spectrum','Nebula','Aurora','MonoAomori','Coral','Ink','Eclipse','Color01','Color02','Color05','Color07','WhiteColor09'])
         self.assertEqual({v['id'] for v in self.rows if v['selectable']},set(picks))
         self.assertEqual(sum(v['accent']=='MaterialYou' for v in self.rows if v['selectable']),5)
-        self.assertEqual(sum(v['accent'] is not None for v in self.rows),14)
+        self.assertEqual(sum(v['accent'] is not None for v in self.rows),13)
         self.assertEqual(next(v['accent'] for v in self.rows if v['id']=='Eclipse'),'Langit')
         expected=None
         for row,alias in zip(self.rows,self.aliases):
@@ -73,7 +78,7 @@ class LauncherIconsTest(unittest.TestCase):
 
     def test_system_dark_qualifiers_keep_same_geometry_and_alias(self):
         night_dir=RES/'drawable-night'
-        chosen=[v for v in self.rows if v['selectable']]
+        chosen=[v for v in self.rows if v['night'] is not None]
         self.assertEqual(len(chosen),14)
         expected=set()
         aapt="{http://schemas.android.com/aapt}"
@@ -100,10 +105,10 @@ class LauncherIconsTest(unittest.TestCase):
                 self.assertEqual(paint(fg_xml),[tuple('#'+c for c in pair) for pair in v['night']['petals']])
         self.assertEqual({p.name for p in night_dir.glob('ic_launcher*.xml')},expected)
         self.assertEqual(len(expected),28)
-        self.assertTrue(all(v['night'] is None for v in self.rows if not v['selectable']))
+        self.assertTrue(all(v['night'] is None for v in self.rows if not v['selectable'] and v['id']!='MonoBlue'))
 
     def test_fixed_appearance_aliases_are_not_night_qualified(self):
-        chosen = [v for v in self.rows if v['selectable']]
+        chosen = [v for v in self.rows if v['night'] is not None]
         fixed = self.aliases[36:]
         self.assertEqual(len(fixed),28)
         for v, mode, alias in zip(

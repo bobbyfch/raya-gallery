@@ -3016,9 +3016,9 @@ private fun LauncherIconSetting(onAccent: (AccentMode) -> Unit) {
             selection = RayaLauncherIcon.currentSelection(context)
             if (!failed && selection.icon == icon) icon.accentFor(android.os.Build.VERSION.SDK_INT)?.let(onAccent)
         }
-        // Legacy Auto/Dark aliases still work and are not silently changed.
+        // Legacy Auto/Dark aliases still work until the user picks a color.
         if (active !in choices || !fixedLight) {
-            Text(t("Select an icon to use its white version.", "Pilih ikon untuk memakai versi putih."),
+            Text(t("Select an icon to apply it.", "Pilih ikon untuk memakainya."),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (failed) Text(t("Could not change icon. Try again.", "Ikon gagal diganti. Coba lagi."),

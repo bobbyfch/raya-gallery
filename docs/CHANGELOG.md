@@ -2,7 +2,7 @@
 
 ## v0.5.0-rc.2 — Kandidat rilis kedua
 
-- 🌼 Ikon aplikasi kembali biru sebagai bawaan; versi putih tetap bisa dipilih di Pengaturan → Tampilan → Ikon aplikasi.
+- 🌼 Ikon aplikasi sekarang semuanya berlatar warna, tidak ada lagi yang berlatar putih; bawaan tetap biru.
 
 - 🛠️ Perbaikan crash: crop panorama tipis, pengaturan rusak, dan PIN di gerbang kunci tidak lagi membuat aplikasi tertutup.
 - 🧾 Laporan crash lokal di Pengaturan → Tentang: tersimpan hanya di perangkat ini, bisa disalin, dibagikan, atau dihapus sendiri.

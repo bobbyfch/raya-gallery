@@ -23,10 +23,9 @@ class RayaLauncherIconTest {
         assertEquals("BlueDark", LauncherIconSelection(RayaLauncherIcon.Blue, LauncherIconAppearance.Dark).componentSuffix)
     }
 
-    @Test fun fourteenCuratedIconsHaveDistinctIntendedRoles() {
+    @Test fun thirteenCuratedIconsHaveDistinctIntendedRoles() {
         val expected = listOf(
             RayaLauncherIcon.Blue to AccentMode.Samudra,
-            RayaLauncherIcon.MonoBlue to AccentMode.Samudra,
             RayaLauncherIcon.Spectrum to AccentMode.Anggrek,
             RayaLauncherIcon.Nebula to AccentMode.MerahMuda,
             RayaLauncherIcon.Aurora to AccentMode.Toska,
@@ -42,7 +41,7 @@ class RayaLauncherIconTest {
         )
         assertEquals(expected, RayaLauncherIcon.curatedEntries.map { it to it.accentFor(36) })
         assertEquals(36, RayaLauncherIcon.entries.size)
-        assertEquals(22, RayaLauncherIcon.entries.count { it.suggestedAccent == null })
+        assertEquals(23, RayaLauncherIcon.entries.count { it.suggestedAccent == null })
     }
 
     @Test fun android11RetainsAccentForMulticolorWithoutWallpaperPalette() {
@@ -54,6 +53,6 @@ class RayaLauncherIconTest {
         assertEquals(AccentMode.Langit, RayaLauncherIcon.Eclipse.accentFor(30))
         assertEquals(AccentMode.Langit, AccentMode.fromStored("Langit"))
         assertNotEquals(accentSeedArgb(AccentMode.Samudra, 0), accentSeedArgb(AccentMode.Langit, 0))
-        assertEquals(AccentMode.Samudra, RayaLauncherIcon.MonoBlue.accentFor(36))
+        assertEquals(null, RayaLauncherIcon.MonoBlue.accentFor(36))
     }
 }
