@@ -65,6 +65,29 @@ for rel in gps_readers:
     if "originalMediaUri(" not in read(rel):
         failed.append(f"{rel}: baca GPS harus lewat originalMediaUri")
 
+# Predictive back: opt-in eksplisit agar animasi sistem jalan di
+# Android 13-15 juga, bukan hanya default target 36 di Android 16+.
+if 'android:enableOnBackInvokedCallback="true"' not in manifest:
+    failed.append("manifest: enableOnBackInvokedCallback harus true (predictive back 13-15)")
+
+# Bahasa per-aplikasi Android 13+: Raya harus muncul di pengaturan
+# sistem dengan daftar bahasa yang sama dengan pilihan di aplikasi.
+if 'android:localeConfig="@xml/locales_config"' not in manifest:
+    failed.append("manifest: localeConfig hilang (bahasa per-aplikasi Android 13+)")
+else:
+    locales = read("app/src/main/res/xml/locales_config.xml")
+    for tag in ('android:name="en"', 'android:name="id"'):
+        if tag not in locales:
+            failed.append(f"locales_config: {tag} hilang")
+i18n = read("app/src/main/java/com/limaraya/raya/data/I18n.kt")
+if "syncPerAppLanguage" not in i18n or "SDK_INT < 33" not in i18n:
+    failed.append("I18n: sinkron bahasa per-aplikasi (API 33+) hilang/tanpa guard")
+
+# Preview share sheet: EXTRA_TITLE generik, tanpa nama berkas.
+share = read("app/src/main/java/com/limaraya/raya/ui/components/ShareSheet.kt")
+if "Intent.EXTRA_TITLE" not in share or "sharePreviewTitle" not in share:
+    failed.append("ShareSheet: EXTRA_TITLE preview share sheet hilang")
+
 if failed:
     print("check-android-compat FAILED")
     for line in failed:

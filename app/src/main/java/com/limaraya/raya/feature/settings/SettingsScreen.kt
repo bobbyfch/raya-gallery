@@ -623,6 +623,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     selected = s.language,
                     onSelect = { v ->
                         I18n.mode = v
+                        com.limaraya.raya.data.syncPerAppLanguage(context, v)
                         upd { it.copy(language = v) }
                     },
                 ),

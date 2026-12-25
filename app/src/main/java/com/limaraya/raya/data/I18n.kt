@@ -58,3 +58,30 @@ object I18n {
 
 /** Jalan pintas di titik pakai: t("Settings", "Pengaturan"). */
 fun t(en: String, id: String): String = I18n.t(en, id)
+
+/** Tag bahasa untuk pengaturan per-aplikasi Android 13+; null = ikut sistem. */
+internal fun perAppLanguageTag(mode: LanguageMode): String? = when (mode) {
+    LanguageMode.English -> "en"
+    LanguageMode.Indonesia -> "id"
+    LanguageMode.System -> null
+}
+
+/**
+ * Samakan pilihan bahasa Raya dengan bahasa per-aplikasi sistem
+ * (Android 13+), supaya halaman Pengaturan sistem dan pilihan di
+ * dalam Raya tidak saling bertentangan diam-diam. Di bawah Android 13
+ * tidak ada halaman itu; pilihan di dalam Raya tetap satu-satunya.
+ * Kegagalan sinkron tidak boleh menggagalkan ganti bahasa di aplikasi.
+ */
+fun syncPerAppLanguage(context: android.content.Context, mode: LanguageMode) {
+    if (android.os.Build.VERSION.SDK_INT < 33) return
+    runCatching {
+        val manager = context.getSystemService(android.app.LocaleManager::class.java)
+        val tag = perAppLanguageTag(mode)
+        manager.applicationLocales = if (tag == null) {
+            android.os.LocaleList.getEmptyLocaleList()
+        } else {
+            android.os.LocaleList.forLanguageTags(tag)
+        }
+    }
+}

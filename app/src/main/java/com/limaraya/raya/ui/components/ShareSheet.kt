@@ -145,6 +145,18 @@ private fun traceDisplayDetail(detail: String): String = when {
     else -> detail
 }
 
+/**
+ * Judul preview share sheet sistem (Android 10+ membaca EXTRA_TITLE;
+ * Android 14+ menampilkannya di atas carousel preview). Sengaja
+ * generik hitungan saja: nama berkas/lokasi tidak ikut bocor ke
+ * permukaan sistem sebelum pengguna memilih tujuan.
+ */
+internal fun sharePreviewTitle(count: Int, indonesia: Boolean): String = when {
+    count <= 1 -> if (indonesia) "1 berkas media" else "1 media file"
+    indonesia -> "$count berkas media"
+    else -> "$count media files"
+}
+
 fun shareUris(context: Context, uris: List<Uri>, mimeTypes: List<String>): Boolean {
     if (uris.isEmpty()) return false
     return runCatching {
@@ -164,6 +176,10 @@ fun shareUris(context: Context, uris: List<Uri>, mimeTypes: List<String>): Boole
                 putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
             }
         }
+        intent.putExtra(
+            Intent.EXTRA_TITLE,
+            sharePreviewTitle(uris.size, com.limaraya.raya.data.I18n.isIndonesia),
+        )
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         // FLAG_GRANT saja tidak selalu memberi izin baca untuk semua URI
         // di SEND_MULTIPLE; ClipData memastikan tiap URI ikut ter-grant.
