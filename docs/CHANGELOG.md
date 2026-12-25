@@ -2,6 +2,7 @@
 
 ## v0.5.0-rc.2 — Kandidat rilis kedua
 
+- 🐱 Avatar bawaan bertambah: Bobby, kucing, hewan, dan makhluk lucu, berkelompok rapi di pemilih avatar.
 - 🧭 Tab Kamu fokus koleksi saja: cadangan lokal + pasangkan HP pindah ke Pengaturan → Perangkat & cadangan; kepala profil tinggal avatar + nama.
 - 🌸 Tab Kamu lebih sederhana: avatar bawaan ilustrasi lima member Limaraya (Sarah, Kirana, Aluna, Naya, Keira) atau foto sendiri, bagian Temukan untuk Orang + Sumber AI, Album pintar dan Koleksi saya tidak lagi sama-sama bernama Otomatis, menu titik tiga yang tersembunyi dihapus.
 

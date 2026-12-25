@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
@@ -67,11 +69,16 @@ internal val builtinAvatarDrawables = mapOf(
     "aluna" to R.drawable.avatar_aluna,
     "naya" to R.drawable.avatar_naya,
     "keira" to R.drawable.avatar_keira,
-)
-
-internal val builtinAvatarNames = mapOf(
-    "sarah" to "Sarah", "kirana" to "Kirana", "aluna" to "Aluna",
-    "naya" to "Naya", "keira" to "Keira",
+    "bobby" to R.drawable.avatar_bobby,
+    "cat_orange" to R.drawable.avatar_cat_orange,
+    "cat_grey" to R.drawable.avatar_cat_grey,
+    "dog" to R.drawable.avatar_dog,
+    "panda" to R.drawable.avatar_panda,
+    "rabbit" to R.drawable.avatar_rabbit,
+    "owl" to R.drawable.avatar_owl,
+    "dragon" to R.drawable.avatar_dragon,
+    "leaf_spirit" to R.drawable.avatar_leaf_spirit,
+    "blob" to R.drawable.avatar_blob,
 )
 
 /**
@@ -177,9 +184,9 @@ internal fun ProfileHeader() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        t("Pick a Limaraya avatar or use your own photo. " +
+                        t("Pick a built-in avatar or use your own photo. " +
                             "It stays only on this device.",
-                            "Pilih avatar Limaraya atau pakai foto sendiri. " +
+                            "Pilih avatar bawaan atau pakai foto sendiri. " +
                             "Hanya tersimpan di perangkat ini."),
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -242,15 +249,23 @@ private fun BuiltinAvatarPicker(selectedSlug: String?, onPick: (String) -> Unit)
     // Dua baris seimbang di tengah (3 + 2), bukan FlowRow rata kiri
     // yang terlihat berantakan di dialog sempit.
     Column(
-        Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        Modifier.fillMaxWidth().heightIn(max = 380.dp)
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        ProfileStore.BUILTIN_AVATARS.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      listOf(
+        t("Limaraya", "Limaraya") to ProfileStore.LIMARAYA_AVATARS,
+        t("Bobby & animals", "Bobby & hewan") to ProfileStore.FRIEND_AVATARS,
+        t("Creatures", "Makhluk lucu") to ProfileStore.CREATURE_AVATARS,
+      ).forEach { (groupLabel, slugs) ->
+        Text(groupLabel, style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        slugs.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
                 row.forEach { slug ->
                     val selected = slug == selectedSlug
-                    val label = builtinAvatarNames.getValue(slug)
+                    val label = builtinAvatarName(slug)
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -289,7 +304,7 @@ private fun BuiltinAvatarPicker(selectedSlug: String?, onPick: (String) -> Unit)
                             }
                         }
                         Text(
-                            label,
+                            label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (selected) MaterialTheme.colorScheme.primary
@@ -299,7 +314,21 @@ private fun BuiltinAvatarPicker(selectedSlug: String?, onPick: (String) -> Unit)
                 }
             }
         }
+      }
     }
+}
+
+private fun builtinAvatarName(slug: String): String = when (slug) {
+    "sarah" -> "Sarah"; "kirana" -> "Kirana"; "aluna" -> "Aluna"
+    "naya" -> "Naya"; "keira" -> "Keira"; "bobby" -> "Bobby"
+    "cat_orange" -> t("Orange cat", "Kucing oren")
+    "cat_grey" -> t("Grey cat", "Kucing abu")
+    "dog" -> t("Dog", "Anjing"); "panda" -> "Panda"
+    "rabbit" -> t("Rabbit", "Kelinci"); "owl" -> t("Owl", "Burung hantu")
+    "dragon" -> t("Dragon", "Naga")
+    "leaf_spirit" -> t("Leaf spirit", "Roh daun")
+    "blob" -> "Blob"
+    else -> slug
 }
 
 /** Kartu aksi ringkas satu baris: ikon lingkaran + judul + penjelasan. */
