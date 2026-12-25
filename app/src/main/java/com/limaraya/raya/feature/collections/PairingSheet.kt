@@ -74,7 +74,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
-import qrcode.render.QRCode
+import qrcode.QRCode
 
 private enum class PairingMode { Choose, Receive, Send }
 
