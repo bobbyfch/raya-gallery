@@ -331,7 +331,7 @@ internal fun PairingSheet(
                     } else if (qrText != null) {
                         val bitmap = remember(qrText) {
                             runCatching {
-                                val bytes = QRCode.ofSquares().withSize(18).build(qrText!!).render()
+                                val bytes = QRCode.ofSquares().withSize(18).build(qrText!!).renderToBytes()
                                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                             }.getOrNull()
                         }
