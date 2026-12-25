@@ -16,7 +16,6 @@
     "ic_splash": "Raya splash brand"
   },
   "mapping": {
-    "ic_app_menu": "regular/menu",
     "ic_archive": "regular/archive",
     "ic_arrow_back": "regular/arrow-left",
     "ic_auto_awesome": "regular/spark",
@@ -122,7 +121,6 @@
     "ic_raya_wrench_fill": "derived:wrench-fill",
     "ic_raya_wrench_light": "regular/wrench",
     "ic_raya_x_regular": "regular/xmark",
-    "ic_recommended_thumb": "regular/thumbs-up",
     "ic_redo": "regular/redo",
     "ic_restore_from_trash": "custom:restore-trash",
     "ic_screenshot_monitor": "regular/screenshot",
@@ -142,7 +140,6 @@
     "raya_smart_album": "regular/folder-plus"
   },
   "originalTints": {
-    "ic_app_menu": "#FFFFFFFF",
     "ic_archive": "#FF000000",
     "ic_arrow_back": "#FF000000",
     "ic_auto_awesome": "#FF000000",
@@ -248,7 +245,6 @@
     "ic_raya_wrench_fill": "#FF000000",
     "ic_raya_wrench_light": "#FF000000",
     "ic_raya_x_regular": "#FF000000",
-    "ic_recommended_thumb": "#FFFFFFFF",
     "ic_redo": "#FFFFFFFF",
     "ic_restore_from_trash": "#FF000000",
     "ic_screenshot_monitor": "#FF000000",
