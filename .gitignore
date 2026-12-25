@@ -19,3 +19,4 @@ signing/
 *.apk
 *.aab
 *.rayavault
+__pycache__/
