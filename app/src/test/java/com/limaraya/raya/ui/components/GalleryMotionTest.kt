@@ -1,5 +1,8 @@
 package com.limaraya.raya.ui.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.TweenSpec
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.Route
 import com.limaraya.raya.galleryUsesStationaryCanvas
@@ -8,27 +11,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GalleryMotionTest {
-    @Test fun sharedBoundsAndRouteHaveOneClockWithNoDelayedFade() {
-        val bounds = GalleryMotion.media<Float>()
-        val preview = GalleryMotion.media<Float>(predictive = true)
-        assertEquals(bounds.durationMillis, preview.durationMillis)
-        assertEquals(0, bounds.delay)
+    @Test fun heroSpringIsFullyDampedAndPredictiveStaysLinear() {
+        // Hero buka/tutup viewer: spring teredam penuh ala Apple, tanpa
+        // overshoot; predictive back tetap linear mengikuti gestur.
+        val bounds = GalleryMotion.media<Float>() as SpringSpec<Float>
+        assertEquals(Spring.DampingRatioNoBouncy, bounds.dampingRatio, .0001f)
+        assertEquals(380f, bounds.stiffness, .0001f)
+        val preview = GalleryMotion.media<Float>(predictive = true) as TweenSpec<Float>
+        assertEquals(GalleryMotion.mediaMillis, preview.durationMillis)
         assertEquals(0, preview.delay)
         assertEquals(.5f, preview.easing.transform(.5f), .0001f)
-        assertEquals(0f, bounds.easing.transform(0f), .0001f)
-        assertEquals(1f, bounds.easing.transform(1f), .0001f)
-        // A tap should move immediately, then decelerate; no dead interval
-        // or late burst as in a delayed fade or double-eased transformation.
-        val firstQuarter = bounds.easing.transform(.25f)
-        val lastQuarter = 1f - bounds.easing.transform(.75f)
-        assertTrue(firstQuarter > .25f)
-        assertTrue(firstQuarter > lastQuarter)
-        var previous = 0f
-        for (index in 1..100) {
-            val step = bounds.easing.transform(index / 100f)
-            assertTrue(step >= previous && step <= 1f)
-            previous = step
-        }
     }
 
     @Test fun motionModesAreBoundedAndPredictiveIsSeekable() {
