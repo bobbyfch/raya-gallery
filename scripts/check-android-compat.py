@@ -88,6 +88,12 @@ share = read("app/src/main/java/com/limaraya/raya/ui/components/ShareSheet.kt")
 if "Intent.EXTRA_TITLE" not in share or "sharePreviewTitle" not in share:
     failed.append("ShareSheet: EXTRA_TITLE preview share sheet hilang")
 
+# Ordered selection picker multi: urutan pilihan pengguna dijaga di
+# picker yang mendukung, diabaikan picker lama.
+picker = read("app/src/main/java/com/limaraya/raya/ui/components/RayaDocumentPickerHost.kt")
+if "setOrderedSelection(true)" not in picker:
+    failed.append("RayaDocumentPickerHost: ordered selection picker multi hilang")
+
 if failed:
     print("check-android-compat FAILED")
     for line in failed:

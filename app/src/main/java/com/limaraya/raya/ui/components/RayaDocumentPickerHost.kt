@@ -504,7 +504,16 @@ internal val LocalRayaDocumentPicker = staticCompositionLocalOf<RayaDocumentPick
 internal class RayaPickMultipleVisualMedia : ActivityResultContract<Int, List<Uri>>() {
     override fun createIntent(context: Context, input: Int): Intent =
         ActivityResultContracts.PickMultipleVisualMedia(input).createIntent(
-            context, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            context,
+            // Ordered selection: picker yang mendukung (Android 14+
+            // lewat SDK extension, bawaan Android 16+) menampilkan
+            // nomor urut dan mengembalikan urutan pilihan pengguna,
+            // penting untuk kolase/batch; picker lama mengabaikannya.
+            PickVisualMediaRequest.Builder()
+                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                .setOrderedSelection(true)
+                .build(),
+        )
     override fun parseResult(resultCode: Int, intent: Intent?): List<Uri> {
         // Same shape as the platform contract: clipData wins, single data
         // otherwise, cancelled/empty yields no items. The broker caps to the
