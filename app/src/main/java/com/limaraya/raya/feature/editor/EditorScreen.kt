@@ -2895,6 +2895,16 @@ private fun CropPanel(
 ) {
     var geometryTool by rememberSaveable { mutableStateOf("angle") }
     val fullCrop = NormalizedCrop(0f, 0f, 1f, 1f)
+    if (state.perspective || state.fitRatio != null) {
+        Text(
+            t(
+                "Crop handles pause while perspective or fit-whole-photo is on. Turn it off to drag the crop.",
+                "Pegangan crop berhenti selama perspektif atau muat foto utuh aktif. Matikan untuk menarik crop.",
+            ),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.bodySmall, color = EditMuted,
+        )
+    }
     LazyRow(
         Modifier.fillMaxWidth().selectableGroup(),
         contentPadding = PaddingValues(horizontal = 10.dp),
@@ -3123,6 +3133,14 @@ private fun saveEdited(
             checkCancelled()
             values.clear()
             values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            // Tanggal kamera juga jadi DATE_TAKEN supaya urutan galeri
+            // mengikuti waktu foto, bukan waktu ekspor.
+            cameraDate?.let { date ->
+                runCatching {
+                    java.text.SimpleDateFormat("yyyy:MM:dd HH:mm:ss", java.util.Locale.ROOT)
+                        .parse(date)?.time
+                }.getOrNull()?.let { values.put(MediaStore.Images.Media.DATE_TAKEN, it) }
+            }
             check(resolver.update(uri, values, null, null) == 1) { "MediaStore publish failed" }
         } catch (e: Throwable) {
             runCatching { resolver.delete(uri, null, null) }

@@ -49,6 +49,16 @@ internal object PhotoWidgetStudioStore {
         id > 0 && id in (ids(context) ?: return@runCatching false) && manager(context).getAppWidgetInfo(id)?.provider == component(context)
     }.getOrDefault(false)
     fun hasArchive(context: Context, id: Int): Boolean = archive(context, id).baseFile.isFile
+
+    /** Restore antar-perangkat memberi ID baru; arsip lama dipindah, bukan hilang diam-diam. */
+    fun restore(context: Context, oldWidgetIds: IntArray, newWidgetIds: IntArray) = synchronized(lock) {
+        oldWidgetIds.zip(newWidgetIds.toList()).forEach { (oldId, newId) ->
+            if (oldId == newId) return@forEach
+            val from = archive(context, oldId).baseFile
+            val to = archive(context, newId).baseFile
+            if (from.isFile && !to.isFile) runCatching { from.renameTo(to) }
+        }
+    }
     private fun readMeta(zip: ZipFile): Pair<WidgetPhotoSpec, Int>? = runCatching {
         val entry = zip.getEntry("meta") ?: return@runCatching null
         val lines = zip.getInputStream(entry).use { boundedRead(it, 512) }.decodeToString().lines()

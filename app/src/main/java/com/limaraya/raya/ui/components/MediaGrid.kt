@@ -941,6 +941,7 @@ private fun GridCell(
             }
             .combinedClickable(
                 enabled = interactionEnabled,
+                role = androidx.compose.ui.semantics.Role.Button,
                 onClick = {
                     if (selectionMode) {
                         if (settings.haptics) {

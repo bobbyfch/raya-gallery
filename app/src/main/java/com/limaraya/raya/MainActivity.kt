@@ -251,7 +251,17 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val prefs by vm.prefs.collectAsState()
-            SideEffect { I18n.mode = prefs.settings.language }
+            // Bahasa per-aplikasi dari Pengaturan sistem (Android 13+)
+            // diadopsi, bukan diabaikan: satu sumber kebenaran.
+            val systemLanguageMode = androidx.compose.runtime.remember {
+                com.limaraya.raya.data.readPerAppLanguageMode(this@MainActivity)
+            }
+            androidx.compose.runtime.LaunchedEffect(systemLanguageMode, prefs.settings.language) {
+                if (systemLanguageMode != null && systemLanguageMode != prefs.settings.language) {
+                    vm.updateSettings { it.copy(language = systemLanguageMode) }
+                }
+            }
+            SideEffect { I18n.mode = systemLanguageMode ?: prefs.settings.language }
             RayaTheme(themeMode = prefs.themeMode, accentMode = prefs.accentMode, settings = prefs.settings) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -286,8 +296,9 @@ class MainActivity : ComponentActivity() {
                 PictureInPictureParams.Builder()
                     .setAspectRatio(
                         Rational(
-                            video.width.coerceAtLeast(1),
-                            video.height.coerceAtLeast(1),
+                            (video.width.toFloat() / video.height.coerceAtLeast(1)
+                                ).coerceIn(0.42f, 2.38f).times(1000).toInt(),
+                            1000,
                         ),
                     )
                     .build(),

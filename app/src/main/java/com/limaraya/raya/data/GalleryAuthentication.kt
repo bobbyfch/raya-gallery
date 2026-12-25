@@ -24,6 +24,7 @@ internal fun authenticateGalleryDevice(
     runCatching {
         BiometricPrompt.Builder(context)
             .setTitle(t("Unlock Raya", "Buka kunci Raya"))
+            .setConfirmationRequired(false)
             .setAllowedAuthenticators(
                 BiometricManager.Authenticators.BIOMETRIC_STRONG or
                     BiometricManager.Authenticators.DEVICE_CREDENTIAL,

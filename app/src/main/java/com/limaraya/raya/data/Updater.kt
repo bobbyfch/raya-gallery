@@ -31,6 +31,13 @@ import org.json.JSONArray
  */
 enum class UpdateChannel { Nightly, ReleaseCandidate, Release }
 
+/** Label kanal untuk pengguna; bukan nama enum mentah. */
+fun channelLabel(channel: UpdateChannel): String = when (channel) {
+    UpdateChannel.Nightly -> "Nightly"
+    UpdateChannel.ReleaseCandidate -> "RC"
+    UpdateChannel.Release -> "Release"
+}
+
 data class ReleaseInfo(
     val tag: String,
     val title: String,
@@ -331,7 +338,15 @@ object Updater {
             Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
             Uri.parse("package:${context.packageName}"),
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return runCatching { context.startActivity(intent) }.isSuccess
+        return runCatching { context.startActivity(intent) }.isSuccess ||
+            runCatching {
+                context.startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${context.packageName}"),
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }.isSuccess
     }
 
     sealed interface Result {
@@ -487,10 +502,11 @@ object Updater {
 
     fun install(context: Context, file: File) {
         val uri = FileProvider.getUriForFile(
-            context, "com.limaraya.raya.fileprovider", file,
+            context, "${context.packageName}.fileprovider", file,
         )
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
+            clipData = android.content.ClipData.newRawUri("Raya update", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }

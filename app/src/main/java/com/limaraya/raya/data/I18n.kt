@@ -85,3 +85,28 @@ fun syncPerAppLanguage(context: android.content.Context, mode: LanguageMode) {
         }
     }
 }
+
+/** Mode dari tag bahasa per-aplikasi; null bila belum diatur di sistem. */
+internal fun languageModeForTag(tag: String?): LanguageMode? = when {
+    tag.isNullOrBlank() -> null
+    tag.startsWith("id", true) || tag.startsWith("in", true) -> LanguageMode.Indonesia
+    tag.startsWith("en", true) -> LanguageMode.English
+    else -> null
+}
+
+/**
+ * Baca bahasa per-aplikasi yang diatur pengguna di Pengaturan sistem
+ * (Android 13+). Perubahan dari sana harus menang atas pilihan lama di
+ * dalam Raya, bukan diabaikan diam-diam.
+ */
+fun readPerAppLanguageMode(context: android.content.Context): LanguageMode? {
+    if (android.os.Build.VERSION.SDK_INT < 33) return null
+    return runCatching {
+        val locales = context.getSystemService(android.app.LocaleManager::class.java)
+            .applicationLocales
+        // Kosong = belum pernah diatur di sistem; jangan timpa pilihan
+        // lama di dalam Raya. Hanya pilihan eksplisit yang diadopsi.
+        if (locales.isEmpty) null
+        else languageModeForTag(locales[0].language)
+    }.getOrNull()
+}

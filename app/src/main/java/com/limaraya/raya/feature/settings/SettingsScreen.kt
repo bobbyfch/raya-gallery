@@ -144,6 +144,7 @@ import com.limaraya.raya.ui.components.NativeIconAction
 import com.limaraya.raya.data.Updater
 import com.limaraya.raya.data.UpdateCheck
 import com.limaraya.raya.data.UpdateChannel
+import com.limaraya.raya.data.channelLabel
 import com.limaraya.raya.data.ReleaseInfo
 import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.ALBUM_COVER_CORNER_DP
@@ -1093,12 +1094,12 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 switchRow(
                     "blokir-ss-vault", t("Block screenshots in Vault", "Blokir tangkapan layar di Vault"),
                     "blokir tangkapan layar screenshot vault rekam",
-                    null, s.blockScreenshotVault,
+                    t("Always blocked while Raya lock is on.", "Selalu diblokir selama Kunci Raya aktif."), s.blockScreenshotVault,
                 ) { v -> upd { it.copy(blockScreenshotVault = v) } },
                 switchRow(
                     "blokir-ss-app", t("Block screenshots app-wide", "Blokir tangkapan layar di seluruh app"),
                     "blokir tangkapan layar screenshot seluruh app rekam",
-                    null, s.blockScreenshotApp,
+                    t("Always blocked while Raya lock is on.", "Selalu diblokir selama Kunci Raya aktif."), s.blockScreenshotApp,
                 ) { v -> upd { it.copy(blockScreenshotApp = v) } },
                 switchRow(
                     "sembunyi-pencarian", t("Hide private albums in search", "Sembunyikan album dari pencarian"),
@@ -1524,10 +1525,10 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                                     when (val result = Updater.checkStatus(context, s.updateChannel)) {
                                         is UpdateCheck.Available -> updateInfo = result.release
                                         UpdateCheck.UpToDate -> {
-                                            status = t("No newer ${s.updateChannel.name} build.", "Belum ada build ${s.updateChannel.name} yang lebih baru.")
+                                            status = t("No newer ${channelLabel(s.updateChannel)} build.", "Belum ada build ${channelLabel(s.updateChannel)} yang lebih baru.")
                                         }
                                         UpdateCheck.NoRelease -> {
-                                            status = t("No ${s.updateChannel.name} release yet.", "Belum ada rilis ${s.updateChannel.name}.")
+                                            status = t("No ${channelLabel(s.updateChannel)} release yet.", "Belum ada rilis ${channelLabel(s.updateChannel)}.")
                                         }
                                         UpdateCheck.NoApk -> {
                                             status = t("No installable APK on this release.", "Rilis ini belum punya APK yang bisa dipasang.")

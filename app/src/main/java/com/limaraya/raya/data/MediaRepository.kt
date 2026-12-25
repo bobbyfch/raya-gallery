@@ -23,6 +23,8 @@ object MediaRepository {
     class Library(val items: List<MediaItem>, val trashed: List<MediaItem>) {
         // In-memory checkpoint only; never persist media scope across sessions.
         internal var checkpoint: LibraryCheckpoint? = null
+        /** Query provider gagal total; beda dari library yang memang kosong. */
+        internal var loadFailed: Boolean = false
     }
 
     internal data class LibraryCheckpoint(val volume: String, val version: String, val generation: Long)
@@ -126,10 +128,12 @@ object MediaRepository {
             }
         } else {
             // Fallback rows do not establish a trustworthy delta checkpoint.
+            val active = query(context, MediaStore.MATCH_EXCLUDE)
+            val trashed = query(context, MediaStore.MATCH_ONLY)
             Library(
-                filterRetainingSource(query(context, MediaStore.MATCH_EXCLUDE).orEmpty()) { !it.trashed },
-                query(context, MediaStore.MATCH_ONLY).orEmpty().asTrashed(),
-            )
+                filterRetainingSource(active.orEmpty()) { !it.trashed },
+                trashed.orEmpty().asTrashed(),
+            ).apply { loadFailed = active == null && trashed == null }
         }
     }
 

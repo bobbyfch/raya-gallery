@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1] / "app/src/main/java"
 failures = []
 for path in sorted(ROOT.rglob("*.kt")):
     text = path.read_text(errors="ignore")
-    for match in re.finditer(r"\.clickable\s*(\(|\{)", text):
+    for match in re.finditer(r"\.(?:combined)?[Cc]lickable\s*(\(|\{)", text):
         if match.group(1) == "{":
             failures.append((path, text, match.start()))
             continue

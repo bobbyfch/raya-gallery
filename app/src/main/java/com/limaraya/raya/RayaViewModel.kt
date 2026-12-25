@@ -164,6 +164,8 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
     // "Belum ada media" sebelum query pertama selesai.
     private val _loading = MutableStateFlow(true)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
+    private val _loadError = MutableStateFlow(false)
+    val loadError: StateFlow<Boolean> = _loadError.asStateFlow()
 
     /** False only while a cold load has published its first chunk but not
      *  yet the authoritative library. The grid may paint and scroll, but
@@ -472,6 +474,11 @@ class RayaViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             } else null)
+        _loadError.value = library.loadFailed
+        if (library.loadFailed && (_items.value.isNotEmpty() || _trashed.value.isNotEmpty())) {
+            // Query gagal bukan berarti library kosong: pertahankan yang tampil.
+            return
+        }
         val previousItems = _items.value
         val previousTrashed = _trashed.value
         val (items, trashed) = withContext(Dispatchers.Default) {

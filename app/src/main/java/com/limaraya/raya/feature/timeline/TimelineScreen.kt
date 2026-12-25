@@ -173,6 +173,7 @@ fun TimelineScreen(
     }
     val selected by vm.selected.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
+    val loadError by vm.loadError.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     var shareItems by remember { mutableStateOf<PresentationSnapshot<List<MediaItem>>?>(null) }
     var sortMenu by remember { mutableStateOf(false) }
@@ -693,7 +694,23 @@ fun TimelineScreen(
                             start = 2.dp, end = 2.dp, top = 6.dp + chromeInset, bottom = bottomInset,
                         ),
                         emptyContent = {
-                            EmptyState(
+                            if (loadError) {
+                                androidx.compose.foundation.layout.Column(
+                                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                                ) {
+                                    EmptyState(
+                                        modifier = Modifier.padding(top = chromeInset),
+                                        title = t("Couldn't read your library", "Library tidak dapat dibaca"),
+                                        message = t(
+                                            "Android's media store did not answer. Your photos are still on this device.",
+                                            "Penyimpanan media Android tidak menjawab. Fotomu tetap ada di perangkat ini.",
+                                        ),
+                                    )
+                                    TextButton(onClick = { vm.reload() }) {
+                                        Text(t("Try again", "Coba lagi"))
+                                    }
+                                }
+                            } else EmptyState(
                                 modifier = Modifier.padding(top = chromeInset, bottom = bottomInset),
                                 title = when (filter) {
                                     MediaFilter.Favorit -> t("No favorites yet", "Belum ada favorit")

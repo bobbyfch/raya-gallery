@@ -1907,7 +1907,7 @@ private fun VaultCell(
             .aspectRatio(1f)
             .clip(RoundedCornerShape(4.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onMark,
+            .combinedClickable(enabled = enabled, role = Role.Button, onClick = onClick, onLongClick = onMark,
                 onLongClickLabel = t("Select item", "Pilih item"))
             .semantics { selected = selectedNow },
     ) {

@@ -342,6 +342,12 @@ class RayaPhotoWidget : AppWidgetProvider() {
 
     override fun onDisabled(context: Context) = async(context) { RayaPhotoWidgetStore.refresh(it) }
 
+    override fun onRestored(context: Context, oldWidgetIds: IntArray, newWidgetIds: IntArray) =
+        async(context) { app ->
+            PhotoWidgetStudioStore.restore(app, oldWidgetIds, newWidgetIds)
+            RayaPhotoWidgetStore.refresh(app)
+        }
+
     private fun async(context: Context, work: (Context) -> Unit) {
         val pending = goAsync()
         executor.execute {
