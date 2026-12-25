@@ -42,4 +42,8 @@ def verify(actual, bundle=BUNDLE):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('actual',type=Path)
-    verify(json.loads(parser.parse_args().actual.read_text()))
+    try:
+        verify(json.loads(parser.parse_args().actual.read_text()))
+    except ValueError as e:
+        print(f'::error::{e}')
+        raise SystemExit(1)
