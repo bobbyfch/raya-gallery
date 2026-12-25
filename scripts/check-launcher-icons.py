@@ -28,7 +28,7 @@ class LauncherIconsTest(unittest.TestCase):
 
     def test_catalog_and_manifest(self):
         self.assertEqual(len(self.rows),36)
-        self.assertEqual(len(self.aliases),62)
+        self.assertEqual(len(self.aliases),64)
         self.assertEqual(Counter(v['category'] for v in self.rows),dict(Chromatic=8,Monochrome=10,Midnight=9,Colorful=9))
         self.assertEqual([x.get(A+'name') for x in self.aliases if x.get(A+'enabled')=='true'],['.RayaLauncherBlue'])
         ids={v['id'] for v in self.rows}
@@ -36,12 +36,18 @@ class LauncherIconsTest(unittest.TestCase):
         self.assertEqual(OLD, ids)
         self.assertEqual(self.catalog['default'],'Blue')
         self.assertEqual([v['id'] for v in self.rows if v['default']],['Blue'])
-        self.assertEqual(self.rows[0]['background'],['FFFFFF','F7F8FC'])
+        self.assertEqual(self.rows[0]['background'],['2948B8','111B42'])
+        # Default field is blue, never white (Bobby, 25 Dec 2026); the white
+        # paint stays selectable as MonoBlue.
+        self.assertNotIn('FFFFFF',self.rows[0]['background'])
+        white=next(v for v in self.rows if v['id']=='MonoBlue')
+        self.assertEqual(white['background'],['FFFFFF','F7F8FC'])
+        self.assertTrue(white['selectable'])
         picks = self.catalog['picker']
-        self.assertEqual(picks, ['Blue','Spectrum','Nebula','Aurora','MonoAomori','Coral','Ink','Eclipse','Color01','Color02','Color05','Color07','WhiteColor09'])
+        self.assertEqual(picks, ['Blue','MonoBlue','Spectrum','Nebula','Aurora','MonoAomori','Coral','Ink','Eclipse','Color01','Color02','Color05','Color07','WhiteColor09'])
         self.assertEqual({v['id'] for v in self.rows if v['selectable']},set(picks))
         self.assertEqual(sum(v['accent']=='MaterialYou' for v in self.rows if v['selectable']),5)
-        self.assertEqual(sum(v['accent'] is not None for v in self.rows),13)
+        self.assertEqual(sum(v['accent'] is not None for v in self.rows),14)
         self.assertEqual(next(v['accent'] for v in self.rows if v['id']=='Eclipse'),'Langit')
         expected=None
         for row,alias in zip(self.rows,self.aliases):
@@ -68,7 +74,7 @@ class LauncherIconsTest(unittest.TestCase):
     def test_system_dark_qualifiers_keep_same_geometry_and_alias(self):
         night_dir=RES/'drawable-night'
         chosen=[v for v in self.rows if v['selectable']]
-        self.assertEqual(len(chosen),13)
+        self.assertEqual(len(chosen),14)
         expected=set()
         aapt="{http://schemas.android.com/aapt}"
         def paint(root):
@@ -77,27 +83,31 @@ class LauncherIconsTest(unittest.TestCase):
             with self.subTest(icon=v['id']):
                 fg=v['resource']+'_foreground'
                 bg=v['backgroundResource']
+                paints=[]
                 for name in (fg,bg):
                     expected.add(name+'.xml')
                     light=ElementTree.parse(RES/'drawable'/f'{name}.xml').getroot()
                     dark=ElementTree.parse(night_dir/f'{name}.xml').getroot()
                     self.assertEqual([p.get(A+'pathData') for p in light.findall('path')],
                                      [p.get(A+'pathData') for p in dark.findall('path')])
-                    self.assertNotEqual(paint(light),paint(dark))
+                    paints.append((paint(light),paint(dark)))
+                # At least one layer must change at night; the blue default
+                # keeps its petals and deepens only the field.
+                self.assertTrue(any(light!=dark for light,dark in paints))
                 bg_xml=ElementTree.parse(night_dir/f'{bg}.xml').getroot()
                 fg_xml=ElementTree.parse(night_dir/f'{fg}.xml').getroot()
                 self.assertEqual(paint(bg_xml),[tuple('#'+c for c in v['night']['background'])])
                 self.assertEqual(paint(fg_xml),[tuple('#'+c for c in pair) for pair in v['night']['petals']])
         self.assertEqual({p.name for p in night_dir.glob('ic_launcher*.xml')},expected)
-        self.assertEqual(len(expected),26)
+        self.assertEqual(len(expected),28)
         self.assertTrue(all(v['night'] is None for v in self.rows if not v['selectable']))
 
     def test_fixed_appearance_aliases_are_not_night_qualified(self):
         chosen = [v for v in self.rows if v['selectable']]
         fixed = self.aliases[36:]
-        self.assertEqual(len(fixed),26)
+        self.assertEqual(len(fixed),28)
         for v, mode, alias in zip(
-            [v for v in chosen for _ in range(2)], ['Light','Dark']*13, fixed
+            [v for v in chosen for _ in range(2)], ['Light','Dark']*14, fixed
         ):
             with self.subTest(icon=v['id'], mode=mode):
                 self.assertEqual(alias.get(A+'name'),'.RayaLauncher'+v['id']+mode)
@@ -113,6 +123,18 @@ class LauncherIconsTest(unittest.TestCase):
                     self.assertEqual(source.read_bytes(),(RES/'drawable'/f'{resource}.xml').read_bytes())
                     self.assertFalse((RES/'drawable-night'/f'{resource}.xml').exists())
         self.assertEqual(self.catalog['appearanceModes'],['Auto','Light','Dark'])
+
+    def test_default_icon_surfaces_and_no_legacy_png(self):
+        app=ElementTree.parse(MANIFEST).find('./application')
+        self.assertEqual(app.get(A+'icon'),'@mipmap/ic_launcher')
+        self.assertEqual(app.get(A+'roundIcon'),'@mipmap/ic_launcher_round')
+        round_icon=ElementTree.parse(RES/'mipmap-anydpi-v26/ic_launcher_round.xml')
+        self.assertEqual(round_icon.find('background').get(A+'drawable'),'@drawable/ic_launcher_background')
+        self.assertEqual(round_icon.find('foreground').get(A+'drawable'),'@drawable/ic_launcher_foreground')
+        # minSdk 30 > 26, so adaptive XML is the only launcher surface;
+        # a stray legacy PNG density would silently diverge from it.
+        legacy=[str(p) for p in RES.glob('mipmap-*/ic_launcher*.png')]
+        self.assertEqual(legacy,[])
 
     def test_picker_accent_binding_and_legacy(self):
         section=SETTINGS.read_text().split('private fun LauncherIconSetting(')[1].split('private fun ThemePreviewCarousel')[0]

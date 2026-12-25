@@ -3,6 +3,7 @@
   "default": "Blue",
   "picker": [
     "Blue",
+    "MonoBlue",
     "Spectrum",
     "Nebula",
     "Aurora",
@@ -31,29 +32,29 @@
       "resource": "ic_launcher",
       "backgroundResource": "ic_launcher_background",
       "background": [
-        "FFFFFF",
-        "F7F8FC"
+        "2948B8",
+        "111B42"
       ],
       "petals": [
         [
-          "8195E7",
-          "304EBC"
+          "BAC7F4",
+          "8699E8"
         ],
         [
-          "7A8FE3",
-          "304EBC"
+          "B5C3F3",
+          "8699E8"
         ],
         [
-          "677ED9",
-          "304EBC"
+          "A9B8F0",
+          "8699E8"
         ],
         [
-          "627AD7",
-          "304EBC"
+          "A6B6EF",
+          "8699E8"
         ],
         [
-          "768CE1",
-          "304EBC"
+          "B3C1F2",
+          "8699E8"
         ]
       ],
       "default": true,
@@ -62,7 +63,7 @@
       "night": {
         "background": [
           "2948B8",
-          "111B42"
+          "101C43"
         ],
         "petals": [
           [
@@ -386,10 +387,10 @@
     },
     {
       "category": "Monochrome",
-      "label": "Artistic Blue",
+      "label": "Putih",
       "id": "MonoBlue",
       "resource": "ic_launcher_mono_blue",
-      "backgroundResource": "ic_launcher_porcelain_background",
+      "backgroundResource": "ic_launcher_mono_blue_background",
       "background": [
         "FFFFFF",
         "F7F8FC"
@@ -417,9 +418,36 @@
         ]
       ],
       "default": false,
-      "selectable": false,
-      "accent": null,
-      "night": null
+      "selectable": true,
+      "accent": "Samudra",
+      "night": {
+        "background": [
+          "2948B8",
+          "111B42"
+        ],
+        "petals": [
+          [
+            "BAC7F4",
+            "8699E8"
+          ],
+          [
+            "B5C3F3",
+            "8699E8"
+          ],
+          [
+            "A9B8F0",
+            "8699E8"
+          ],
+          [
+            "A6B6EF",
+            "8699E8"
+          ],
+          [
+            "B3C1F2",
+            "8699E8"
+          ]
+        ]
+      }
     },
     {
       "category": "Monochrome",

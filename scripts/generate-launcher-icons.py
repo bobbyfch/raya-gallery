@@ -95,7 +95,9 @@ def catalog():
         deeper = tuple((a,mix(b,"111B42",.10)) for a,b in pairs)
         rows.append(Variant("Colorful",f"{i:02}",alias,key,WHITE,deeper,"porcelain"))
     # Keep the original default component ID; replace its paint, not its identity.
-    rows[0] = replace(rows[0], category="Monochrome", background=WHITE, petals=uniform(FAMILIES[0][-1]))
+    # Default is the blue field in both appearances (Bobby, 25 Dec 2026);
+    # the white paint stays selectable as MonoBlue below.
+    rows[0] = replace(rows[0], category="Monochrome", background=FAMILIES[0][5], petals=uniform(FAMILIES[0][6]))
     # Each visible color owns its backing resource so it can have a night
     # variant without changing the appearance of any legacy hidden alias.
     return tuple(replace(v, background_key=v.key) if v.alias in CURATED else v for v in rows)
@@ -104,6 +106,7 @@ def catalog():
 # who previously selected them; never force-disable an enabled legacy alias.
 CURATED = {
     "Blue": ("Artistic Blue", "Samudra"),
+    "MonoBlue": ("Putih", "Samudra"),
     "Spectrum": ("Anggrek", "Anggrek"),
     "Nebula": ("Sakura", "MerahMuda"),
     "Aurora": ("Toska", "Toska"),
@@ -128,6 +131,9 @@ def night_art(v):
     if CURATED[v.alias][1] == "MaterialYou":
         number = int(CURATED[v.alias][0])
         return replace(v, background=MIDNIGHT, petals=MULTI[number-1])
+    if v.alias == "Blue":
+        # Default stays blue at night, a step deeper than the day field.
+        return replace(v, background=MIDNIGHT, petals=uniform(FAMILIES[0][6]))
     if v.alias == "Eclipse":
         # Sky has its own midnight blue field, not a second Artistic Blue.
         return replace(v, background=("345985", "142742"), petals=uniform(("D9EDFF", "79B4F0")))
@@ -264,12 +270,12 @@ def social_svg():
     defs,paths=gradients(DEFAULT,0)
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-label="Raya Gallery">
 <defs>{defs}</defs>
-<rect width="1280" height="640" fill="#FFFFFF"/>
+<rect width="1280" height="640" fill="url(#b0)"/>
 <g transform="translate(-27,20) scale(5.5)">{paths}</g>
-<text x="560" y="270" fill="#111B42" font-family="sans-serif" font-weight="700" font-size="70">Raya Gallery</text>
-<text x="563" y="330" fill="#2948B8" font-family="sans-serif" font-size="31">Your photos stay with you.</text>
-<text x="563" y="407" fill="#4E5768" font-family="sans-serif" font-size="26">Local gallery and photo editor</text>
-<text x="563" y="446" fill="#4E5768" font-family="sans-serif" font-size="26">Android 11+ · Limaraya</text>
+<text x="560" y="270" fill="#FFFFFF" font-family="sans-serif" font-weight="700" font-size="70">Raya Gallery</text>
+<text x="563" y="330" fill="#BAC7F4" font-family="sans-serif" font-size="31">Your photos stay with you.</text>
+<text x="563" y="407" fill="#D6DEFA" font-family="sans-serif" font-size="26">Local gallery and photo editor</text>
+<text x="563" y="446" fill="#D6DEFA" font-family="sans-serif" font-size="26">Android 11+ · Limaraya</text>
 </svg>\n'''
 
 def preview_svg():
