@@ -3424,7 +3424,7 @@
    "review": "manual-review-required"
   },
   {
-   "artifact_name": "qrcode-kotlin-android-4.5.0.aar",
+   "artifact_name": "qrcode-kotlin-release.aar",
    "artifact_sha256": "3c0f8e5f98e8464deda4dc593d1c885a09aecac921f4699521e5e81cb3aebcc9",
    "coordinate": "io.github.g0dkar:qrcode-kotlin-android:4.5.0",
    "notices": [],
