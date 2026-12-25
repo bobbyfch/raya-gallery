@@ -1,6 +1,6 @@
 Candidate release runtime dependencies (opaque chrome; exact graph verification pending)
-157 distinct artifact files expected, 157 input observations expected. Shared exact license texts are in texts/; mapping and SHA-256 in inventory.json.
-60 artifacts have no embedded notice detected in this candidate; this index does not assert exhaustive copyright or NOTICE coverage.
+160 distinct artifact files expected, 160 input observations expected. Shared exact license texts are in texts/; mapping and SHA-256 in inventory.json.
+61 artifacts have no embedded notice detected in this candidate; this index does not assert exhaustive copyright or NOTICE coverage.
 
 androidx.activity:activity-compose:1.13.1 | The Apache Software License, Version 2.0
 androidx.activity:activity-ktx:1.13.1 | The Apache Software License, Version 2.0
@@ -107,6 +107,7 @@ com.google.android.datatransport:transport-backend-cct:2.3.3 | The Apache Softwa
 com.google.android.datatransport:transport-runtime:2.2.6 | The Apache Software License, Version 2.0
 com.google.android.gms:play-services-base:18.5.0 | Android Software Development Kit License
 com.google.android.gms:play-services-basement:18.11.0 | Android Software Development Kit License
+com.google.android.gms:play-services-code-scanner:16.1.0 | ML Kit Terms of Service
 com.google.android.gms:play-services-litert-compatibility:17.0.0 | Android Software Development Kit License
 com.google.android.gms:play-services-litert:17.0.0 | Android Software Development Kit License
 com.google.android.gms:play-services-mlkit-face-detection:17.1.0 | ML Kit Terms of Service
@@ -121,11 +122,12 @@ com.google.firebase:firebase-annotations:16.0.0 | The Apache Software License, V
 com.google.firebase:firebase-components:16.1.0 | The Apache Software License, Version 2.0
 com.google.firebase:firebase-encoders-json:17.1.0 | The Apache Software License, Version 2.0
 com.google.firebase:firebase-encoders:16.1.0 | The Apache Software License, Version 2.0
-com.google.guava:failureaccess:1.0.3 | Tidak dinyatakan di POM
-com.google.guava:guava:33.5.0-android | Tidak dinyatakan di POM
-com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava | Tidak dinyatakan di POM
+com.google.guava:failureaccess:1.0.3 | No POM license declared
+com.google.guava:guava:33.5.0-android | No POM license declared
+com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava | No POM license declared
 com.google.j2objc:j2objc-annotations:3.1 | Apache License, Version 2.0
-com.google.mlkit:common:18.5.0 | ML Kit Terms of Service
+com.google.mlkit:barcode-scanning-common:17.0.0 | ML Kit Terms of Service
+com.google.mlkit:common:18.9.0 | ML Kit Terms of Service
 com.google.mlkit:vision-common:17.2.0 | ML Kit Terms of Service
 com.google.mlkit:vision-interfaces:16.1.0 | ML Kit Terms of Service
 com.squareup.okio:okio-jvm:3.18.2 | The Apache Software License, Version 2.0
@@ -135,6 +137,7 @@ io.coil-kt.coil3:coil-compose-core-android:3.7.0 | The Apache License, Version 2
 io.coil-kt.coil3:coil-core-android:3.7.0 | The Apache License, Version 2.0
 io.coil-kt.coil3:coil-gif:3.7.0 | The Apache License, Version 2.0
 io.coil-kt.coil3:coil-video:3.7.0 | The Apache License, Version 2.0
+io.github.g0dkar:qrcode-kotlin-android:4.5.0 | MIT
 javax.inject:javax.inject:1 | The Apache Software License, Version 2.0
 org.jetbrains.compose.animation:animation-android:1.13.0 | The Apache Software License, Version 2.0
 org.jetbrains.compose.animation:animation-core-android:1.13.0 | The Apache Software License, Version 2.0
