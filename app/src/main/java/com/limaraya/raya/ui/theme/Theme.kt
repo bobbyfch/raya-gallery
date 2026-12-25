@@ -37,6 +37,7 @@ import com.limaraya.raya.data.ThemeMode
 import com.limaraya.raya.data.accentSeedArgb
 import com.limaraya.raya.data.isDarkTheme
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 
 /** Mode gerak efektif untuk komponen yang menganimasikan sendiri. */
 val LocalMotionMode = staticCompositionLocalOf { MotionMode.Penuh }
@@ -153,7 +154,7 @@ private val RayaTypography = Typography(
 /** Reduced motion sistem: skala animasi 0 di Pengaturan pengembang/aksesibilitas. */
 @Composable
 fun rememberReducedMotion(): Boolean {
-    val resolver = context.contentResolver
+    val resolver = LocalContext.current.contentResolver
     fun readSetting() = runCatching {
         Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }.getOrDefault(false)
