@@ -1967,8 +1967,13 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                             putExtra(android.content.Intent.EXTRA_TEXT, report)
                         }
                         runCatching {
-                            context.startActivity(android.content.Intent.createChooser(
-                                send, t("Share crash report", "Bagikan laporan crash")))
+                            context.startActivity(
+                                com.limaraya.raya.ui.components.chooserWithGrant(
+                                    context, send,
+                                    t("Share crash report", "Bagikan laporan crash"),
+                                    emptyList(),
+                                ),
+                            )
                         }.onFailure {
                             status = t("No app can receive the report.", "Tidak ada aplikasi penerima laporan.")
                         }
