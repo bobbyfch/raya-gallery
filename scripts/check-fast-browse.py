@@ -28,10 +28,19 @@ assert "val shortcuts: List<YouShortcut> = YouShortcut.entries.toList()" in pers
 assert "YouShortcut.QuickReview ->" in you and "YouShortcut.Memories ->" in you
 assert 'R.drawable.ic_raya_check_square_light' in you
 assert 'Button(onClick = create, modifier = Modifier.heightIn(min = Bloom.target))' in you
-# No hidden overflow menu on You: backup lives on the Cadangan lokal card
-# (which links to collection backup), layout arranging on Pintasan > Atur.
-assert 'collectionOptionsMenu' not in you and 'openedUtility = "encbackup"' in you
-assert 't("Discover", "Temukan")' in you and 't("Smart albums", "Album pintar")' in you
+# No hidden overflow menu on You, and You is collections-only: backup and
+# pairing live in Settings > Device & backup, never as cards on You.
+assert 'collectionOptionsMenu' not in you
+assert 'openedUtility = "encbackup"' not in you and 'openedUtility = "pairing"' not in you
+assert 'key = "device-backup"' not in you
+settings = (root / "feature/settings/SettingsScreen.kt").read_text()
+assert 'id = "perangkat-cadangan"' in settings
+assert 'deviceUtility = "encbackup"' in settings and 'deviceUtility = "pairing"' in settings
+pairing = (root / "feature/collections/PairingSheet.kt").read_text()
+assert "ic_raya_sparkle_light" not in pairing
+backup_dialog = (root / "feature/collections/EncryptedBackupDialog.kt").read_text()
+assert "showAdvanced" in backup_dialog
+assert 't("Smart albums", "Album pintar")' in you and 'ProfileHeader()' in you
 profile = (root / "feature/collections/ProfileHeader.kt").read_text()
 assert "BuiltinAvatarPicker" in profile and "avatar_sarah" in profile
 assert ".animateItem(" not in tools and ".animateItem(" not in grid and ".animateItem(" not in you

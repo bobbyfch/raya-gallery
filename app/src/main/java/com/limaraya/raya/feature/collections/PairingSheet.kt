@@ -260,7 +260,7 @@ internal fun PairingSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             CollectionSheetHeader(
-                icon = R.drawable.ic_raya_sparkle_light,
+                icon = R.drawable.ic_raya_device_mobile_light,
                 title = t("Pair phones", "Pasangkan HP"),
                 subtitle = t("Encrypted local transfer · no account, no cloud",
                     "Transfer lokal terenkripsi · tanpa akun, tanpa cloud"),
@@ -297,7 +297,7 @@ internal fun PairingSheet(
                             modifier = Modifier.weight(1f),
                         ) { startReceive() }
                         ProfileActionCard(
-                            icon = R.drawable.ic_raya_sparkle_light,
+                            icon = R.drawable.ic_raya_device_mobile_light,
                             title = t("Send", "Kirim"),
                             subtitle = t("Scan QR, pick photos", "Pindai QR, pilih foto"),
                             modifier = Modifier.weight(1f),
@@ -386,7 +386,7 @@ internal fun PairingSheet(
                     if (scanned == null) {
                         CollectionPrimaryAction(
                             text = t("Scan pairing QR", "Pindai QR pairing"),
-                            icon = R.drawable.ic_raya_sparkle_light,
+                            icon = R.drawable.ic_raya_device_mobile_light,
                         ) { scanQr() }
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

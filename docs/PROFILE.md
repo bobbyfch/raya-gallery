@@ -33,18 +33,38 @@ lokal Raya.
   foto sendiri tetap bisa dan menggantikan bawaan, hapus foto kembali
   ke bawaan. Pilihan tersimpan lokal (`ProfileStore`), tidak diunggah.
 
-## Struktur tab Kamu
+## Struktur tab Kamu (rombak 25 Des 2026 malam, screenshot Bobby)
 
-1. **Kepala profil lokal** — avatar bawaan/foto sendiri, nama tampilan
-   opsional, statistik nyata satu baris, tanpa akun.
+Bobby: "Berantakan babe, dan bikin tambah bingung, untuk pair dan
+cadangkan kenapa [ga] taruh setting? You lebih fokus collection aja" +
+"Berpikir seperti steve jobs": fokus = berani bilang tidak. Tab Kamu
+satu pekerjaan: **koleksi**. Yang tidak melayani itu keluar.
+
+1. **Avatar + nama saja** — tanpa kartu, tanpa statistik, tanpa
+   subjudul penjelasan.
 2. **Pintasan** — Favorit, Brankas, Arsip, Sampah, Tinjau cepat,
    Kenangan + tombol Atur.
-3. **Koleksi** — bagian Temukan (Orang, Sumber AI), Koleksi saya,
-   Album pintar; menu + tetap khusus membuat.
-4. **Perangkat & cadangan** — cadangan lokal, pasangkan HP.
+3. **Koleksi** — Orang + Sumber AI (tanpa label bagian dan tanpa
+   subjudul, kartunya bicara sendiri), Koleksi saya, Album pintar;
+   menu + tetap khusus membuat.
 
-Preview mock dari token persis: `docs/assets/profile-simple-preview.png`
-(dark+light ±390px; metode render mock, bukan screenshot perangkat).
+**Cadangan lokal + Pasangkan HP keluar dari tab Kamu** ke satu rumah:
+**Pengaturan (ikon gear) → Perangkat & cadangan**. Alasan IA: cadangan
+adalah urusan data/perangkat (pola Immich Account → Settings → Backup,
+Ente backup di pengaturan), pairing adalah transfer perangkat; dua-
+duanya bukan koleksi. Tren yang diamati 25 Des 2026: Google Photos
+Collections 7.97 (Okt 2026) murni koleksi — Pinned, On this device,
+People & pets, Albums, Documents, Other Collections — tanpa backup/
+transfer di tab itu; backup Google Photos hidup di avatar/pengaturan.
+Ditolak: kartu Perangkat & cadangan di Kamu (dobel makna tab), entri
+dobel di Alat + Pengaturan, opsi JSON setara di dialog cadangan
+(sekarang di balik "Lanjutan"), ikon sparkle untuk pairing (sekarang
+ikon perangkat di semua permukaan), grid avatar rata kiri 3+2
+(sekarang dua baris seimbang di tengah).
+
+Preview mock dari token persis: `docs/assets/you-collections-preview.png`
+(tab Kamu + Pengaturan Perangkat & cadangan, dark+light ±390px;
+metode render mock, bukan screenshot perangkat).
 
 ## Techstack + ATM (riset 25 Des 2026, sumber primer)
 

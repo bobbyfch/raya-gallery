@@ -450,15 +450,7 @@ fun CollectionsScreen(
                             horizontalArrangement = Arrangement.spacedBy(Bloom.step),
                         ) {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "profile-header", contentType = "heading") {
-                                val stats = remember(library, collections, smartAlbums) {
-                                    ProfileStats(
-                                        photos = library.count { !it.isVideo },
-                                        videos = library.count { it.isVideo },
-                                        albums = library.mapTo(HashSet()) { it.bucketId }.size,
-                                        collections = collections.size + smartAlbums.size,
-                                    )
-                                }
-                                ProfileHeader(stats)
+                                ProfileHeader()
                             }
                             for (section in youLayout.sections) when (section) {
                                 YouSection.Shortcuts -> {
@@ -549,23 +541,17 @@ fun CollectionsScreen(
                                         // bagian Temukan, bukan menu + (khusus membuat)
                                         // dan bukan chip dobel.
                                         Column(verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
-                                            Text(t("Discover", "Temukan"),
-                                                Modifier.semantics { heading() },
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold)
                                             Row(horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
                                                 ProfileActionCard(
                                                     icon = R.drawable.ic_raya_user_circle_light,
                                                     title = t("People", "Orang"),
-                                                    subtitle = t("Photos by face",
-                                                        "Foto menurut wajah"),
+                                                    subtitle = "",
                                                     modifier = Modifier.weight(1f),
                                                 ) { openedUtility = "people" }
                                                 ProfileActionCard(
                                                     icon = R.drawable.ic_raya_sparkle_light,
                                                     title = t("AI sources", "Sumber AI"),
-                                                    subtitle = t("Photos from AI apps",
-                                                        "Foto dari aplikasi AI"),
+                                                    subtitle = "",
                                                     modifier = Modifier.weight(1f),
                                                 ) { openedUtility = "ai" }
                                             }
@@ -643,31 +629,6 @@ fun CollectionsScreen(
                                                 }
                                             }
                                         }
-                                    }
-                                }
-                            }
-                            if (!rootSelectionMode) item(span = { GridItemSpan(maxLineSpan) },
-                                key = "device-backup", contentType = "heading") {
-                                Column(verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
-                                    Text(t("Device & backup", "Perangkat & cadangan"),
-                                        Modifier.padding(top = Bloom.step).semantics { heading() },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
-                                        ProfileActionCard(
-                                            icon = R.drawable.ic_raya_shield_check_light,
-                                            title = t("Local backup", "Cadangan lokal"),
-                                            subtitle = t("Encrypted file, no cloud",
-                                                "Berkas terenkripsi, tanpa cloud"),
-                                            modifier = Modifier.weight(1f),
-                                        ) { if (libraryReady && !reviewingScope) openedUtility = "encbackup" }
-                                        ProfileActionCard(
-                                            icon = R.drawable.ic_raya_device_mobile_light,
-                                            title = t("Pair phones", "Pasangkan HP"),
-                                            subtitle = t("Send photos by QR code",
-                                                "Kirim foto lewat kode QR"),
-                                            modifier = Modifier.weight(1f),
-                                        ) { openedUtility = "pairing" }
                                     }
                                 }
                             }
@@ -1179,11 +1140,6 @@ fun CollectionsScreen(
     tagItems?.let { batch ->
         BatchTagDialog(vm, batch, onDismiss = { tagItems = null }, onApplied = { tagItems = null; selected = emptySet() })
     }
-    LaunchedEffect(reviewingScope) {
-        if (reviewingScope) {
-            if (openedUtility == "backup") openedUtility = null
-        }
-    }
     (packageItems ?: curationItems)?.let { (source, batch) ->
         // Keep the SAF launcher/request alive across ON_RESUME permission review.
         // A projection revision can change on refresh without changing any selected
@@ -1221,17 +1177,9 @@ fun CollectionsScreen(
         )
     }
 
-    when (openedUtility?.takeUnless { it == "backup" && reviewingScope }) {
-        "pairing" -> PairingSheet(library, onDismiss = { openedUtility = null })
-        "encbackup" -> EncryptedBackupDialog(
-            collections = collections, smartAlbums = smartAlbums, library = library,
-            onDismiss = { openedUtility = null },
-            onOpenCollectionBackup = { openedUtility = "backup" },
-        )
-        "backup" -> CollectionBackupDialog(
-            collections = collections, visibleLibrary = library, isLibraryCurrent = ::liveLibraryMatches,
-            onDismiss = { openedUtility = null },
-        )
+    // Cadangan + pairing bukan urusan tab Kamu (fokus koleksi):
+    // rumahnya Pengaturan -> Perangkat & cadangan.
+    when (openedUtility) {
         "people" -> PeopleSheet(library, onDismiss = { openedUtility = null }, onOpen = { items, item ->
             openedUtility = null
             onOpenViewer(items, item)
@@ -1743,7 +1691,7 @@ private fun CollectionViewTabs(merged: Boolean, onChange: (Boolean) -> Unit) {
 
 @Composable
 private fun CollectionSection(title: String, count: Int) {
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 7.dp),
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, Modifier.weight(1f).semantics { heading() },
             style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)

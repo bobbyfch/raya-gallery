@@ -80,6 +80,7 @@ internal fun EncryptedBackupDialog(
     var status by remember { mutableStateOf<String?>(null) }
     var preview by remember { mutableStateOf<BackupPayload?>(null) }
     var pendingImportBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var showAdvanced by remember { mutableStateOf(false) }
 
     fun fail(message: String) { status = message; busy = false }
 
@@ -337,8 +338,18 @@ internal fun EncryptedBackupDialog(
                             }
                         })
                 }
-                RayaDialogSecondary(t("Collection backup only (JSON)", "Cadangan koleksi saja (JSON)"),
-                    enabled = !busy, onClick = onOpenCollectionBackup)
+                // Jalur JSON lama bukan pilihan setara: tersembunyi di
+                // Lanjutan supaya dialog utama tetap satu jalan jelas.
+                RayaDialogSecondary(
+                    if (showAdvanced) t("Hide advanced", "Sembunyikan lanjutan")
+                    else t("Advanced", "Lanjutan"),
+                    enabled = !busy, onClick = { showAdvanced = !showAdvanced })
+                if (showAdvanced) {
+                    RayaDialogSecondary(
+                        t("Collection backup only (JSON, legacy)",
+                            "Cadangan koleksi saja (JSON, lama)"),
+                        enabled = !busy, onClick = onOpenCollectionBackup)
+                }
             }
             RayaDialogSecondary(t("Close", "Tutup"), enabled = !busy, onClick = onDismiss)
         },

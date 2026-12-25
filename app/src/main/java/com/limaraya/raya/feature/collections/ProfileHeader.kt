@@ -7,13 +7,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
@@ -61,10 +60,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal data class ProfileStats(
-    val photos: Int, val videos: Int, val albums: Int, val collections: Int,
-)
-
 /** Avatar bawaan ilustrasi Limaraya: slug -> drawable + nama tampil. */
 internal val builtinAvatarDrawables = mapOf(
     "sarah" to R.drawable.avatar_sarah,
@@ -80,11 +75,11 @@ internal val builtinAvatarNames = mapOf(
 )
 
 /**
- * Kepala profil tab Kamu: ringkas satu kartu — avatar (bawaan Limaraya
- * atau foto sendiri), nama lokal, statistik nyata satu baris, tanpa akun.
+ * Kepala tab Kamu: avatar + nama saja. Tab ini pekerjaannya koleksi;
+ * statistik dan penjelasan tidak melayani itu, jadi dibuang.
  */
 @Composable
-internal fun ProfileHeader(stats: ProfileStats) {
+internal fun ProfileHeader() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember(context) { ProfileStore(context.applicationContext) }
@@ -116,22 +111,17 @@ internal fun ProfileHeader(stats: ProfileStats) {
         }
     }
     val shownBuiltin = builtinSlug ?: ProfileStore.DEFAULT_BUILTIN
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Bloom.sheetRadius),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Column(
-            Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Box(
-                    Modifier.size(64.dp).clip(CircleShape)
+                    Modifier.size(56.dp).clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primaryContainer)
                         .clickable(role = Role.Button) { editing = true }
                         .semantics {
@@ -147,7 +137,7 @@ internal fun ProfileHeader(stats: ProfileStats) {
                                 .crossfade(false)
                                 .build(),
                             contentDescription = null,
-                            modifier = Modifier.size(64.dp),
+                            modifier = Modifier.size(56.dp),
                             contentScale = ContentScale.Crop,
                         )
                     } else {
@@ -155,7 +145,7 @@ internal fun ProfileHeader(stats: ProfileStats) {
                             painter = painterResource(
                                 builtinAvatarDrawables.getValue(shownBuiltin)),
                             contentDescription = null,
-                            modifier = Modifier.size(64.dp),
+                            modifier = Modifier.size(56.dp),
                             contentScale = ContentScale.Crop,
                         )
                     }
@@ -168,33 +158,16 @@ internal fun ProfileHeader(stats: ProfileStats) {
                         fontWeight = FontWeight.SemiBold, maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        t("Local gallery · no account",
-                            "Galeri lokal · tanpa akun"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
                 IconButton(onClick = { editing = true }, modifier = Modifier.size(Bloom.target)) {
                     RayaIcon(R.drawable.ic_raya_pencil_simple_light,
                         t("Edit local profile", "Ubah profil lokal"), Modifier.size(20.dp))
                 }
             }
-            Text(
-                t(
-                    "%,d photos · %,d videos · %,d albums · %,d collections"
-                        .format(stats.photos, stats.videos, stats.albums, stats.collections),
-                    "%,d foto · %,d video · %,d album · %,d koleksi"
-                        .format(stats.photos, stats.videos, stats.albums, stats.collections),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             notice?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error)
             }
-        }
     }
     if (editing) {
         var draftName by remember(name) { mutableStateOf(name) }
@@ -264,59 +237,66 @@ internal fun ProfileHeader(stats: ProfileStats) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuiltinAvatarPicker(selectedSlug: String?, onPick: (String) -> Unit) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    // Dua baris seimbang di tengah (3 + 2), bukan FlowRow rata kiri
+    // yang terlihat berantakan di dialog sempit.
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        ProfileStore.BUILTIN_AVATARS.forEach { slug ->
-            val selected = slug == selectedSlug
-            val label = builtinAvatarNames.getValue(slug)
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(Bloom.panelRadius))
-                    .clickable(role = Role.RadioButton) { onPick(slug) }
-                    .semantics {
-                        this.selected = selected
-                        contentDescription = t("Avatar $label", "Avatar $label")
-                    }
-                    .padding(4.dp),
-            ) {
-                Box(contentAlignment = Alignment.BottomEnd) {
-                    Image(
-                        painter = painterResource(builtinAvatarDrawables.getValue(slug)),
-                        contentDescription = null,
-                        modifier = Modifier.size(56.dp).clip(CircleShape)
-                            .then(
-                                if (selected) Modifier.border(
-                                    3.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                                else Modifier,
-                            ),
-                        contentScale = ContentScale.Crop,
-                    )
-                    if (selected) {
-                        Box(
-                            Modifier.size(20.dp).clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            RayaIcon(R.drawable.ic_raya_check_regular, null,
-                                Modifier.size(13.dp),
-                                tint = MaterialTheme.colorScheme.onPrimary)
+        ProfileStore.BUILTIN_AVATARS.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { slug ->
+                    val selected = slug == selectedSlug
+                    val label = builtinAvatarNames.getValue(slug)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .widthIn(min = Bloom.target)
+                            .clip(RoundedCornerShape(Bloom.panelRadius))
+                            .clickable(role = Role.RadioButton) { onPick(slug) }
+                            .semantics {
+                                this.selected = selected
+                                contentDescription = t("Avatar $label", "Avatar $label")
+                            }
+                            .padding(4.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.BottomEnd) {
+                            Image(
+                                painter = painterResource(builtinAvatarDrawables.getValue(slug)),
+                                contentDescription = null,
+                                modifier = Modifier.size(56.dp).clip(CircleShape)
+                                    .then(
+                                        if (selected) Modifier.border(
+                                            3.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                                        else Modifier,
+                                    ),
+                                contentScale = ContentScale.Crop,
+                            )
+                            if (selected) {
+                                Box(
+                                    Modifier.size(20.dp).clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    RayaIcon(R.drawable.ic_raya_check_regular, null,
+                                        Modifier.size(13.dp),
+                                        tint = MaterialTheme.colorScheme.onPrimary)
+                                }
+                            }
                         }
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }
@@ -333,7 +313,7 @@ internal fun ProfileActionCard(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 72.dp),
+        modifier = modifier.heightIn(min = 64.dp),
         shape = RoundedCornerShape(Bloom.panelRadius),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
@@ -354,7 +334,7 @@ internal fun ProfileActionCard(
                 Text(title, style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
                     overflow = TextOverflow.Ellipsis)
             }

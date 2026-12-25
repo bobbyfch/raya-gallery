@@ -4,6 +4,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.limaraya.raya.data.canManageMedia
+import com.limaraya.raya.data.RayaCollectionsStore
+import com.limaraya.raya.data.visibleLibrary
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.data.openManageMediaSettings
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import com.limaraya.raya.ui.components.uri
@@ -316,6 +319,17 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
 
     var showAppLockInfo by rememberSaveable { mutableStateOf(false) }
     var showWidgetManager by remember { mutableStateOf(false) }
+    // Cadangan + pairing: satu rumah di Pengaturan, bukan tab Kamu
+    // (tab Kamu fokus koleksi). State dialog di sini.
+    var deviceUtility by rememberSaveable { mutableStateOf<String?>(null) }
+    val collectionsStore = remember(context) { RayaCollectionsStore(context.applicationContext) }
+    val deviceCollections by collectionsStore.collections.collectAsStateWithLifecycle(initialValue = emptyList())
+    val deviceSmartAlbums by vm.smartAlbums.collectAsStateWithLifecycle()
+    val deviceLibrary by produceState<List<com.limaraya.raya.data.MediaItem>?>(null, items, prefs.hiddenBuckets, prefs.archived) {
+        value = withContext(Dispatchers.Default) {
+            items.visibleLibrary(prefs.hiddenBuckets, prefs.archived)
+        }
+    }
     var askClearVoiceStories by remember { mutableStateOf(false) }
     var voiceUsageRefresh by remember { mutableStateOf(0) }
     var updateInfo by remember { mutableStateOf<ReleaseInfo?>(null) }
@@ -1258,6 +1272,38 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 ) { v -> upd { it.copy(trashShowDaysLeft = v) } },
             ),
         ),
+        // ------------------------------------------- Perangkat & cadangan
+        // Satu rumah untuk cadangan + pairing: keduanya urusan perangkat/
+        // data, bukan koleksi. Tab Kamu fokus koleksi saja.
+        SectionDef(
+            id = "perangkat-cadangan",
+            title = t("Device & backup", "Perangkat & cadangan"),
+            subtitle = t("Local backup and phone-to-phone transfer",
+                "Cadangan lokal dan kirim foto antar-HP"),
+            icon = R.drawable.ic_raya_device_mobile_light,
+            resetNote = null,
+            onReset = null,
+            rows = listOf(
+                actionRow(
+                    id = "cadangan-lokal",
+                    title = t("Local backup", "Cadangan lokal"),
+                    keywords = "cadangan backup rayabak terenkripsi ekspor impor pulihkan koleksi",
+                    desc = t("Encrypted file, no cloud", "Berkas terenkripsi, tanpa cloud"),
+                    buttonLabel = t("Open", "Buka"),
+                    enabled = deviceLibrary != null,
+                    onClick = { deviceUtility = "encbackup" },
+                ),
+                actionRow(
+                    id = "pasangkan-hp",
+                    title = t("Pair phones", "Pasangkan HP"),
+                    keywords = "pasangkan pairing qr transfer kirim foto hp lain wifi lokal",
+                    desc = t("Send photos by QR code", "Kirim foto lewat kode QR"),
+                    buttonLabel = t("Open", "Buka"),
+                    enabled = deviceLibrary != null,
+                    onClick = { deviceUtility = "pairing" },
+                ),
+            ),
+        ),
         // ------------------------------------------------------ Penyimpanan
         SectionDef(
             id = "penyimpanan",
@@ -2010,6 +2056,33 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             TextButton(onClick = { askClearCrash = false }) { Text(t("Cancel", "Batal")) }
         },
     )
+
+    when (deviceUtility) {
+        "pairing" -> deviceLibrary?.let { library ->
+            com.limaraya.raya.feature.collections.PairingSheet(
+                library, onDismiss = { deviceUtility = null })
+        }
+        "encbackup" -> deviceLibrary?.let { library ->
+            com.limaraya.raya.feature.collections.EncryptedBackupDialog(
+                collections = deviceCollections, smartAlbums = deviceSmartAlbums,
+                library = library,
+                onDismiss = { deviceUtility = null },
+                onOpenCollectionBackup = { deviceUtility = "backup" },
+            )
+        }
+        "backup" -> deviceLibrary?.let { library ->
+            com.limaraya.raya.feature.collections.CollectionBackupDialog(
+                collections = deviceCollections, visibleLibrary = library,
+                isLibraryCurrent = {
+                    deviceLibrary === library &&
+                        vm.items.value === items &&
+                        vm.prefs.value.hiddenBuckets == prefs.hiddenBuckets &&
+                        vm.prefs.value.archived == prefs.archived
+                },
+                onDismiss = { deviceUtility = null },
+            )
+        }
+    }
 
     updateInfo?.let { info ->
         UpdateDialog(info) { updateInfo = null }
