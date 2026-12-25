@@ -2,9 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- INTERNET khusus self-updater: cek/unduh APK dari GitHub
-         Releases repo Raya. Tanpa analytics/tracking; foto tidak
-         pernah diunggah. REQUEST_INSTALL_PACKAGES untuk memasang
+    <!-- INTERNET khusus self-updater (cek/unduh APK dari GitHub
+         Releases repo Raya) dan unduhan model wajah sekali sesudah
+         opt-in Koleksi Orang. Tanpa analytics/tracking; foto dan
+         wajah tidak pernah diunggah. REQUEST_INSTALL_PACKAGES untuk memasang
          update sesudah pengguna memberi izin di settings sistem. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

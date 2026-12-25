@@ -13,6 +13,9 @@ media3 = "1.11.2"
 coil = "3.7.0"
 profileinstaller = "1.4.1"
 coroutines = "1.11.0"
+mlkitFace = "17.1.0"
+playServicesLitert = "17.0.0"
+coroutinesPlayServices = "1.10.2"
 androidxTestRunner = "1.7.0"
 androidxTestExtJunit = "1.3.0"
 
@@ -40,6 +43,11 @@ coil-video = { group = "io.coil-kt.coil3", name = "coil-video", version.ref = "c
 coil-gif = { group = "io.coil-kt.coil3", name = "coil-gif", version.ref = "coil" }
 androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+# Face people: unbundled ML Kit detection + LiteRT runtime from Play services
+# keep the APK light; the embedding model downloads once after opt-in.
+play-services-mlkit-face-detection = { group = "com.google.android.gms", name = "play-services-mlkit-face-detection", version.ref = "mlkitFace" }
+play-services-litert = { group = "com.google.android.gms", name = "play-services-litert", version.ref = "playServicesLitert" }
+kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "coroutinesPlayServices" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
 androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestExtJunit" }
 androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }

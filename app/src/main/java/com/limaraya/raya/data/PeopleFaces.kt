@@ -1,0 +1,239 @@
+package com.limaraya.raya.data
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.io.File
+import java.nio.ByteBuffer
+import java.security.KeyStore
+import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import kotlin.math.sqrt
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Koleksi orang otomatis dari wajah, sepenuhnya di perangkat.
+ *
+ * Privasi: embedding wajah tidak pernah meninggalkan perangkat, tersimpan
+ * terenkripsi AES-GCM dengan kunci AndroidKeyStore di penyimpanan privat
+ * tanpa backup, dan bisa dihapus total dari UI. Pemindaian hanya jalan
+ * sesudah opt-in eksplisit pengguna dan hanya atas foto yang sedang
+ * terlihat di galeri (Vault/arsip/tersembunyi/sampah tidak ikut).
+ */
+internal data class FaceRecord(
+    val itemKey: String,
+    /** Kotak wajah ternormalisasi 0..1 terhadap foto. */
+    val left: Float, val top: Float, val right: Float, val bottom: Float,
+    /** Embedding ternormalisasi L2. */
+    val embedding: FloatArray,
+) {
+    val id: String get() = "$itemKey@${(left * 1000).toInt()},${(top * 1000).toInt()}"
+}
+
+internal data class PersonGroup(
+    val id: String,
+    val name: String,
+    val hidden: Boolean,
+    val faceIds: List<String>,
+    val itemKeys: List<String>,
+    val centroid: FloatArray,
+)
+
+internal data class PeopleState(
+    val optedIn: Boolean = false,
+    val scannedKeys: Set<String> = emptySet(),
+    val faces: List<FaceRecord> = emptyList(),
+    /** Nama/sembunyi/gabung per id orang yang stabil. */
+    val peopleMeta: Map<String, PersonMeta> = emptyMap(),
+)
+
+internal data class PersonMeta(
+    val name: String = "",
+    val hidden: Boolean = false,
+    val mergedInto: String? = null,
+    val centroid: FloatArray = FloatArray(0),
+)
+
+internal fun cosine(a: FloatArray, b: FloatArray): Float {
+    if (a.size != b.size || a.isEmpty()) return 0f
+    var dot = 0f; var na = 0f; var nb = 0f
+    for (i in a.indices) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i] }
+    val denom = sqrt(na) * sqrt(nb)
+    return if (denom == 0f) 0f else dot / denom
+}
+
+internal fun l2Normalize(v: FloatArray): FloatArray {
+    val norm = sqrt(v.sumOf { (it * it).toDouble() }).toFloat()
+    return if (norm == 0f) v.copyOf() else FloatArray(v.size) { v[it] / norm }
+}
+
+/**
+ * Clustering greedy berbasis centroid (keluarga DBSCAN inkremental seperti
+ * Immich): wajah masuk orang terdekat bila cosine >= ambang, selain itu
+ * membuka orang baru. Orang dengan <2 wajah tidak ditampilkan sebagai
+ * koleksi agar wajah sekali lewat tidak jadi sampah koleksi.
+ */
+internal const val FACE_CLUSTER_THRESHOLD = 0.55f
+internal const val FACE_MIN_GROUP = 2
+
+internal fun clusterFaces(
+    faces: List<FaceRecord>,
+    meta: Map<String, PersonMeta>,
+    threshold: Float = FACE_CLUSTER_THRESHOLD,
+): List<PersonGroup> {
+    data class Bucket(val id: String, val faces: MutableList<FaceRecord>, var centroid: FloatArray)
+    val buckets = mutableListOf<Bucket>()
+    // Orang lama dikenali lagi lewat centroid tersimpan agar nama tidak hilang
+    // saat wajah baru masuk.
+    for ((id, m) in meta) {
+        if (m.centroid.isNotEmpty() && m.mergedInto == null) {
+            buckets += Bucket(id, mutableListOf(), l2Normalize(m.centroid))
+        }
+    }
+    for (face in faces.sortedBy { it.id }) {
+        val best = buckets.maxByOrNull { cosine(face.embedding, it.centroid) }
+        if (best != null && cosine(face.embedding, best.centroid) >= threshold) {
+            best.faces += face
+            val n = best.faces.size
+            best.centroid = l2Normalize(FloatArray(face.embedding.size) { i ->
+                (best.centroid[i] * (n - 1) + face.embedding[i]) / n
+            })
+        } else {
+            buckets += Bucket(UUID.randomUUID().toString(), mutableListOf(face), l2Normalize(face.embedding))
+        }
+    }
+    // Terapkan gabungan manual: wajah orang sumber pindah ke target.
+    val byId = buckets.associateBy { it.id }.toMutableMap()
+    for ((id, m) in meta) {
+        val target = m.mergedInto?.let { byId[it] } ?: continue
+        val source = byId.remove(id) ?: continue
+        target.faces += source.faces
+    }
+    return byId.values
+        .filter { it.faces.size >= FACE_MIN_GROUP }
+        .map { bucket ->
+            val m = meta[bucket.id]
+            PersonGroup(
+                id = bucket.id,
+                name = m?.name.orEmpty(),
+                hidden = m?.hidden == true,
+                faceIds = bucket.faces.map { it.id },
+                itemKeys = bucket.faces.map { it.itemKey }.distinct(),
+                centroid = bucket.centroid,
+            )
+        }
+        .sortedByDescending { it.itemKeys.size }
+}
+
+/** Penyimpanan terenkripsi lokal untuk data wajah. */
+internal class PeopleStore(context: Context) {
+    private val file = File(context.noBackupFilesDir, "people-faces.bin")
+
+    fun load(): PeopleState {
+        if (!file.isFile) return PeopleState()
+        return runCatching {
+            val raw = file.readBytes()
+            val iv = raw.copyOfRange(0, 12)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+            decode(JSONObject(String(cipher.doFinal(raw.copyOfRange(12, raw.size)), Charsets.UTF_8)))
+        }.getOrDefault(PeopleState())
+    }
+
+    fun save(state: PeopleState) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val body = cipher.doFinal(encode(state).toString().toByteArray(Charsets.UTF_8))
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.writeBytes(cipher.iv + body)
+        tmp.renameTo(file)
+    }
+
+    fun clear() { file.delete() }
+
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    private fun encodeVector(v: FloatArray): String {
+        val buffer = ByteBuffer.allocate(v.size * 4)
+        v.forEach { buffer.putFloat(it) }
+        return Base64.encodeToString(buffer.array(), Base64.NO_WRAP)
+    }
+
+    private fun decodeVector(s: String): FloatArray {
+        val bytes = Base64.decode(s, Base64.NO_WRAP)
+        val buffer = ByteBuffer.wrap(bytes)
+        return FloatArray(bytes.size / 4) { buffer.getFloat(it * 4) }
+    }
+
+    private fun encode(state: PeopleState): JSONObject = JSONObject().apply {
+        put("optedIn", state.optedIn)
+        put("scanned", JSONArray(state.scannedKeys.toList()))
+        put("faces", JSONArray().apply {
+            state.faces.forEach { f ->
+                put(JSONObject().apply {
+                    put("k", f.itemKey); put("l", f.left.toDouble()); put("t", f.top.toDouble())
+                    put("r", f.right.toDouble()); put("b", f.bottom.toDouble())
+                    put("e", encodeVector(f.embedding))
+                })
+            }
+        })
+        put("meta", JSONObject().apply {
+            state.peopleMeta.forEach { (id, m) ->
+                put(id, JSONObject().apply {
+                    put("name", m.name); put("hidden", m.hidden)
+                    m.mergedInto?.let { put("mergedInto", it) }
+                    if (m.centroid.isNotEmpty()) put("centroid", encodeVector(m.centroid))
+                })
+            }
+        })
+    }
+
+    private fun decode(root: JSONObject): PeopleState {
+        val scanned = root.optJSONArray("scanned")?.let { arr ->
+            (0 until arr.length()).map { arr.getString(it) }.toSet()
+        } ?: emptySet()
+        val faces = root.optJSONArray("faces")?.let { arr ->
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                FaceRecord(
+                    itemKey = o.getString("k"),
+                    left = o.getDouble("l").toFloat(), top = o.getDouble("t").toFloat(),
+                    right = o.getDouble("r").toFloat(), bottom = o.getDouble("b").toFloat(),
+                    embedding = decodeVector(o.getString("e")),
+                )
+            }
+        } ?: emptyList()
+        val meta = mutableMapOf<String, PersonMeta>()
+        root.optJSONObject("meta")?.let { obj ->
+            obj.keys().forEach { id ->
+                val o = obj.getJSONObject(id)
+                meta[id] = PersonMeta(
+                    name = o.optString("name"),
+                    hidden = o.optBoolean("hidden"),
+                    mergedInto = o.optString("mergedInto").ifEmpty { null },
+                    centroid = o.optString("centroid").takeIf { it.isNotEmpty() }
+                        ?.let { decodeVector(it) } ?: FloatArray(0),
+                )
+            }
+        }
+        return PeopleState(root.optBoolean("optedIn"), scanned, faces, meta)
+    }
+
+    private companion object { const val ALIAS = "raya-people-faces" }
+}

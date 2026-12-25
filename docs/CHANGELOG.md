@@ -2,6 +2,8 @@
 
 ## v0.5.0-rc.2 — Kandidat rilis kedua
 
+- 👥 Koleksi Orang baru: foto dikelompokkan menurut wajah sepenuhnya di perangkat, sesudah kamu setuju dan mengunduh model 3,7 MB sekali. Nama bisa diubah, orang bisa digabung/disembunyikan, data wajah bisa dihapus total.
+
 - 🌼 Ikon aplikasi sekarang semuanya berlatar warna, tidak ada lagi yang berlatar putih; bawaan tetap biru.
 
 - 🛠️ Perbaikan crash: crop panorama tipis, pengaturan rusak, dan PIN di gerbang kunci tidak lagi membuat aplikasi tertutup.

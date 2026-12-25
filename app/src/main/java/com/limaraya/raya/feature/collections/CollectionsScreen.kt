@@ -375,8 +375,13 @@ fun CollectionsScreen(
                         start = {
                             if (rootSelectionMode) IconButton(onClick = { rootSelected = emptySet() }, enabled = !busy) {
                                 RayaIcon(R.drawable.ic_close, t("Cancel selection", "Batal memilih"))
-                            } else IconButton(onClick = { openedUtility = "ai" }) {
-                                RayaIcon(R.drawable.ic_raya_sparkle_light, t("AI sources", "Sumber AI"))
+                            } else Row {
+                                IconButton(onClick = { openedUtility = "people" }) {
+                                    RayaIcon(R.drawable.ic_raya_user_circle_light, t("People", "Orang"))
+                                }
+                                IconButton(onClick = { openedUtility = "ai" }) {
+                                    RayaIcon(R.drawable.ic_raya_sparkle_light, t("AI sources", "Sumber AI"))
+                                }
                             }
                         },
                         end = {
@@ -1175,6 +1180,10 @@ fun CollectionsScreen(
             collections = collections, visibleLibrary = library, isLibraryCurrent = ::liveLibraryMatches,
             onDismiss = { openedUtility = null },
         )
+        "people" -> PeopleSheet(library, onDismiss = { openedUtility = null }, onOpen = { items, item ->
+            openedUtility = null
+            onOpenViewer(items, item)
+        })
         "ai" -> AiCollectionsSheet(library, onDismiss = { openedUtility = null }, onOpen = { items, item ->
             openedUtility = null
             onOpenViewer(items, item)
