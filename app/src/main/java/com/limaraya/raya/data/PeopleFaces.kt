@@ -91,7 +91,7 @@ internal fun clusterFaces(
     // Orang lama dikenali lagi lewat centroid tersimpan agar nama tidak hilang
     // saat wajah baru masuk.
     for ((id, m) in meta) {
-        if (m.centroid.isNotEmpty() && m.mergedInto == null) {
+        if (m.centroid.isNotEmpty()) {
             buckets += Bucket(id, mutableListOf(), l2Normalize(m.centroid))
         }
     }
