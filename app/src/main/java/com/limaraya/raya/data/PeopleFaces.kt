@@ -42,7 +42,34 @@ internal data class PersonGroup(
     val faceIds: List<String>,
     val itemKeys: List<String>,
     val centroid: FloatArray,
+    /** Wajah terbesar grup, untuk sampul yang benar-benar wajahnya. */
+    val coverFace: FaceRecord? = null,
 )
+
+/** Transform sampul wajah: skala + geser (fraksi ukuran kotak) agar wajah
+ *  di tengah kotak persegi yang sudah di-crop tengah oleh ContentScale.Crop. */
+internal data class FaceCoverTransform(val scale: Float, val shiftX: Float, val shiftY: Float)
+
+internal fun faceCoverTransform(
+    face: FaceRecord, imageWidth: Int, imageHeight: Int,
+): FaceCoverTransform {
+    val aspect = if (imageWidth > 0 && imageHeight > 0) {
+        imageWidth.toFloat() / imageHeight
+    } else 1f
+    val cx = (face.left + face.right) / 2f
+    val cy = (face.top + face.bottom) / 2f
+    // Posisi pusat wajah sesudah crop-tengah ke persegi.
+    val displayX = if (aspect > 1f) (cx - (1f - 1f / aspect) / 2f) * aspect else cx
+    val displayY = if (aspect < 1f) (cy - (1f - aspect) / 2f) / aspect else cy
+    val displayW = (face.right - face.left) * if (aspect > 1f) aspect else 1f
+    val displayH = (face.bottom - face.top) * if (aspect < 1f) 1f / aspect else 1f
+    val scale = (0.74f / maxOf(displayW, displayH, 0.01f)).coerceIn(1f, 3.2f)
+    return FaceCoverTransform(
+        scale = scale,
+        shiftX = (0.5f - displayX) * scale,
+        shiftY = (0.5f - displayY) * scale,
+    )
+}
 
 internal data class PeopleState(
     val optedIn: Boolean = false,
@@ -143,6 +170,9 @@ internal fun clusterFaces(
                 faceIds = bucket.faces.map { it.id },
                 itemKeys = bucket.faces.map { it.itemKey }.distinct(),
                 centroid = bucket.centroid,
+                coverFace = bucket.faces.maxByOrNull {
+                    (it.right - it.left) * (it.bottom - it.top)
+                },
             )
         }
         .sortedByDescending { it.itemKeys.size }

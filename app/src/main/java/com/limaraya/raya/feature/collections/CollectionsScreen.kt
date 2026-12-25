@@ -58,7 +58,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import com.limaraya.raya.ui.components.RayaDropdownMenu
 import com.limaraya.raya.ui.components.RayaDropdownMenuItem
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -556,18 +557,28 @@ fun CollectionsScreen(
                                         // (pengelompokan AI lama) berdampingan, tidak hanya
                                         // ikon tanpa label di bilah atas.
                                         Row(horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
-                                            FilterChip(
-                                                selected = false,
+                                            AssistChip(
                                                 onClick = { openedUtility = "people" },
+                                                modifier = Modifier.heightIn(min = Bloom.target),
+                                                colors = AssistChipDefaults.assistChipColors(
+                                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                    labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    leadingIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                ),
                                                 label = { Text(t("People", "Orang")) },
                                                 leadingIcon = {
                                                     RayaIcon(R.drawable.ic_raya_user_circle_light, null,
                                                         Modifier.size(Bloom.smallIcon))
                                                 },
                                             )
-                                            FilterChip(
-                                                selected = false,
+                                            AssistChip(
                                                 onClick = { openedUtility = "ai" },
+                                                modifier = Modifier.heightIn(min = Bloom.target),
+                                                colors = AssistChipDefaults.assistChipColors(
+                                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                    labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    leadingIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                ),
                                                 label = { Text(t("AI sources", "Sumber AI")) },
                                                 leadingIcon = {
                                                     RayaIcon(R.drawable.ic_raya_sparkle_light, null,

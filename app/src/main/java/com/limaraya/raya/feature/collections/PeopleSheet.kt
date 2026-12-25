@@ -5,6 +5,26 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
+import com.limaraya.raya.R
+import com.limaraya.raya.data.faceCoverTransform
+import com.limaraya.raya.ui.components.RayaDropdownMenu
+import com.limaraya.raya.ui.components.RayaDropdownMenuItem
+import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.theme.Bloom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -308,96 +328,164 @@ fun PeopleSheet(
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(t("People", "Orang"), Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleLarge)
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CollectionSheetHeader(
+                icon = R.drawable.ic_raya_user_circle_light,
+                title = t("People", "Orang"),
+                subtitle = t("Grouped by face, on this device", "Dikelompokkan menurut wajah, di perangkat ini"),
+                onClose = onDismiss,
+            )
+            error?.let {
+                CollectionErrorBanner(it, t("Try again", "Coba lagi")) { scan() }
+            }
             val s = state
             when {
-                s == null -> Text(t("Loading…", "Memuat…"))
+                s == null -> {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(t("Loading…", "Memuat…"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 !s.optedIn && groups.isEmpty() -> {
-                    Text(t(
-                        "Group photos by face, entirely on this device. Faces and embeddings never leave your phone. " +
-                            "The face model is built into Raya; scanning works offline. " +
-                            "Vault, archive, hidden albums and trash are never scanned.",
-                        "Kelompokkan foto menurut wajah, sepenuhnya di perangkat ini. Wajah dan embedding tidak pernah " +
-                            "meninggalkan HP. Model wajah sudah ada di dalam Raya; pemindaian jalan offline. " +
-                            "Vault, arsip, album tersembunyi, dan sampah tidak pernah dipindai.",
-                    ), style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = { scan() }, enabled = job == null) {
-                        Text(t("Start scanning", "Mulai pindai"))
+                    Column(
+                        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CollectionHeroPanel(
+                            headline = t("Find your people, not just photos",
+                                "Temukan orang-orangmu, bukan cuma foto"),
+                            body = t(
+                                "Raya groups photos of the same face so family and friends are one tap away.",
+                                "Raya mengelompokkan foto wajah yang sama, jadi keluarga dan teman tinggal sekali ketuk."),
+                        )
+                        CollectionBenefitRow(
+                            R.drawable.ic_raya_shield_check_light,
+                            t("Faces stay on your phone", "Wajah tetap di HP kamu"),
+                            t("Faces and embeddings never leave this device and are stored encrypted. " +
+                                "The detection module comes from Google Play services; photos are never sent.",
+                                "Wajah dan embedding tidak pernah meninggalkan perangkat ini dan tersimpan terenkripsi. " +
+                                "Modul deteksi datang dari Google Play services; foto tidak pernah dikirim."),
+                        )
+                        CollectionBenefitRow(
+                            R.drawable.ic_raya_sparkle_light,
+                            t("Model built in, works offline", "Model sudah di dalam, jalan offline"),
+                            t("No download needed. Scanning runs in the background and can be paused.",
+                                "Tanpa unduhan. Pemindaian jalan di latar dan bisa dijeda."),
+                        )
+                        CollectionBenefitRow(
+                            R.drawable.ic_raya_lock_key_light,
+                            t("Private places are never scanned", "Tempat privat tidak pernah dipindai"),
+                            t("Vault, archive, hidden albums and trash are left alone.",
+                                "Brankas, arsip, album tersembunyi, dan sampah tidak disentuh."),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CollectionStatChip(t("${photos.size} photos ready", "${photos.size} foto siap dipindai"))
+                        }
+                        CollectionPrimaryAction(
+                            text = t("Start scanning", "Mulai pindai"),
+                            icon = R.drawable.ic_raya_user_circle_light,
+                            enabled = job == null && photos.isNotEmpty(),
+                        ) { scan() }
+                        if (photos.isEmpty()) {
+                            Text(t("No photos visible to scan yet.",
+                                "Belum ada foto yang terlihat untuk dipindai."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
                 else -> {
-                    Text(t("$scannedCount of ${photos.size} photos scanned · ${groups.count { !it.hidden }} people",
-                        "$scannedCount dari ${photos.size} foto dipindai · ${groups.count { !it.hidden }} orang"),
-                        style = MaterialTheme.typography.bodyMedium)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        CollectionStatChip(t("${groups.count { !it.hidden }} people",
+                            "${groups.count { !it.hidden }} orang"))
+                        CollectionStatChip(t("$scannedCount of ${photos.size} photos scanned",
+                            "$scannedCount dari ${photos.size} foto dipindai"))
+                    }
                     if (job != null) {
-                        LinearProgressIndicator(
-                            progress = { if (total == 0) 0f else progress.toFloat() / total },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text(t("Scanning $progress of $total…", "Memindai $progress dari $total…"))
-                        TextButton(onClick = { job?.cancel() }) { Text(t("Cancel", "Batal")) }
+                        CollectionProgressPanel(
+                            title = t("Scanning faces…", "Memindai wajah…"),
+                            detail = t("$progress of $total photos · you can close this sheet",
+                                "$progress dari $total foto · sheet ini boleh ditutup"),
+                            fraction = if (total == 0) null else progress.toFloat() / total,
+                            cancelText = t("Pause scan", "Jeda pindai"),
+                        ) { job?.cancel() }
                     } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { scan() }) {
-                                Text(t("Scan new photos", "Pindai foto baru"))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.weight(1f)) {
+                                CollectionPrimaryAction(
+                                    text = if (scannedCount >= photos.size && photos.isNotEmpty()) {
+                                        t("Scan again", "Pindai ulang")
+                                    } else {
+                                        t("Scan new photos", "Pindai foto baru")
+                                    },
+                                    icon = R.drawable.ic_raya_user_circle_light,
+                                    enabled = photos.isNotEmpty(),
+                                ) { scan() }
                             }
-                            TextButton(onClick = { confirmDelete = true }) {
-                                Text(t("Delete face data", "Hapus data wajah"))
-                            }
+                            OutlinedButton(
+                                onClick = { confirmDelete = true },
+                                modifier = Modifier.heightIn(min = 52.dp),
+                                shape = RoundedCornerShape(Bloom.panelRadius),
+                            ) { Text(t("Delete face data", "Hapus data wajah")) }
                         }
                     }
                     if (groups.any { it.hidden }) {
-                        TextButton(onClick = { showHidden = !showHidden }) {
+                        TextButton(
+                            onClick = { showHidden = !showHidden },
+                            modifier = Modifier.heightIn(min = Bloom.target),
+                        ) {
                             Text(if (showHidden) t("Hide hidden people", "Sembunyikan yang disembunyikan")
                                 else t("Show hidden people", "Tampilkan yang disembunyikan"))
                         }
                     }
                     if (visibleGroups.isEmpty() && job == null) {
-                        Text(t("No person found in at least two photos yet.",
-                            "Belum ada orang yang ditemukan di minimal dua foto."))
+                        CollectionEmptyPanel(
+                            icon = R.drawable.ic_raya_user_circle_light,
+                            title = t("No people yet", "Belum ada orang"),
+                            body = t("A person appears after the same face is found in at least two photos.",
+                                "Seseorang muncul sesudah wajah yang sama ditemukan di minimal dua foto."),
+                        )
                     }
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(104.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(visibleGroups, key = { it.id }) { group ->
-                            val cover = group.itemKeys.firstNotNullOfOrNull { byKey[it] }
-                            Column(
-                                Modifier.clickable(role = Role.Button) {
-                                    val groupItems = group.itemKeys.mapNotNull { byKey[it] }
-                                    if (groupItems.isNotEmpty()) onOpen(groupItems, groupItems.first())
-                                },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                if (cover != null) MediaThumb(cover, Modifier.size(88.dp), cornerRadius = 44)
-                                Text(group.name.ifEmpty { t("Unnamed", "Tanpa nama") },
-                                    style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                                Text(t("${group.itemKeys.size} photos", "${group.itemKeys.size} foto"),
-                                    style = MaterialTheme.typography.labelSmall)
-                                Row {
-                                    TextButton(onClick = { renaming = group }) {
-                                        Text(t("Name", "Nama"))
-                                    }
-                                    TextButton(onClick = { merging = group }) {
-                                        Text(t("Merge", "Gabung"))
-                                    }
-                                    TextButton(onClick = {
+                    if (visibleGroups.isNotEmpty()) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(104.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            contentPadding = PaddingValues(vertical = 4.dp),
+                        ) {
+                            items(visibleGroups, key = { it.id }) { group ->
+                                PersonCard(
+                                    group = group,
+                                    cover = group.coverFace?.let { byKey[it.itemKey] }
+                                        ?: group.itemKeys.firstNotNullOfOrNull { byKey[it] },
+                                    actionsEnabled = job == null,
+                                    onOpen = {
+                                        val groupItems = group.itemKeys.mapNotNull { byKey[it] }
+                                        if (groupItems.isNotEmpty()) onOpen(groupItems, groupItems.first())
+                                    },
+                                    onRename = { renaming = group },
+                                    onMerge = { merging = group },
+                                    onToggleHidden = {
                                         updateMeta(group.id) { it.copy(hidden = !group.hidden) }
-                                    }) {
-                                        Text(if (group.hidden) t("Show", "Tampilkan") else t("Hide", "Sembunyikan"))
-                                    }
-                                }
+                                    },
+                                )
                             }
                         }
                     }
                 }
             }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
 
@@ -426,14 +514,18 @@ fun PeopleSheet(
             onDismissRequest = { merging = null },
             title = { Text(t("Merge into…", "Gabung ke…")) },
             text = {
-                Column {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                     groups.filter { it.id != group.id && !it.hidden }.forEach { target ->
-                        TextButton(onClick = {
+                        TextButton(
+                            onClick = {
                             updateMeta(group.id) { it.copy(mergedInto = target.id) }
-                            merging = null
-                        }) {
+                                merging = null
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = Bloom.target),
+                        ) {
                             Text(target.name.ifEmpty { t("Unnamed (${target.itemKeys.size} photos)",
-                                "Tanpa nama (${target.itemKeys.size} foto)") })
+                                "Tanpa nama (${target.itemKeys.size} foto)") },
+                                Modifier.fillMaxWidth())
                         }
                     }
                 }
@@ -463,5 +555,100 @@ fun PeopleSheet(
                 TextButton(onClick = { confirmDelete = false }) { Text(t("Cancel", "Batal")) }
             },
         )
+    }
+}
+
+@Composable
+private fun PersonCard(
+    group: PersonGroup,
+    cover: MediaItem?,
+    actionsEnabled: Boolean,
+    onOpen: () -> Unit,
+    onRename: () -> Unit,
+    onMerge: () -> Unit,
+    onToggleHidden: () -> Unit,
+) {
+    var menu by remember(group.id) { mutableStateOf(false) }
+    val name = group.name.ifEmpty { t("Unnamed", "Tanpa nama") }
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Box(contentAlignment = Alignment.TopEnd) {
+            Box(
+                Modifier.size(96.dp).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(role = Role.Button, onClickLabel = name) { onOpen() }
+                    .semantics { contentDescription = name },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (cover != null) {
+                    val face = group.coverFace?.takeIf { it.itemKey == cover.key }
+                    val transform = face?.let { faceCoverTransform(it, cover.width, cover.height) }
+                    MediaThumb(
+                        cover,
+                        Modifier.size(96.dp),
+                        contentDescription = null,
+                        cornerRadius = 48,
+                        sizePx = 288,
+                        imageModifier = if (transform != null) {
+                            Modifier.graphicsLayer {
+                                scaleX = transform.scale
+                                scaleY = transform.scale
+                                translationX = transform.shiftX * size.width
+                                translationY = transform.shiftY * size.height
+                            }
+                        } else Modifier,
+                    )
+                } else {
+                    RayaIcon(R.drawable.ic_raya_user_circle_light, null, Modifier.size(40.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (group.hidden) {
+                    Box(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f))
+                            .padding(vertical = 3.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(t("Hidden", "Disembunyikan"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.inverseOnSurface, maxLines = 1)
+                    }
+                }
+            }
+            Box {
+                IconButton(
+                    onClick = { menu = true },
+                    enabled = actionsEnabled,
+                    modifier = Modifier.size(Bloom.target),
+                ) {
+                    RayaIcon(R.drawable.ic_raya_dots_three_vertical_light,
+                        t("Actions for $name", "Aksi untuk $name"), Modifier.size(20.dp))
+                }
+                RayaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    RayaDropdownMenuItem(
+                        text = { Text(t("Name", "Beri nama")) },
+                        onClick = { menu = false; onRename() },
+                    )
+                    RayaDropdownMenuItem(
+                        text = { Text(t("Merge into another person", "Gabung ke orang lain")) },
+                        onClick = { menu = false; onMerge() },
+                    )
+                    RayaDropdownMenuItem(
+                        text = {
+                            Text(if (group.hidden) t("Show", "Tampilkan") else t("Hide", "Sembunyikan"))
+                        },
+                        onClick = { menu = false; onToggleHidden() },
+                    )
+                }
+            }
+        }
+        Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
+        Text(t("${group.itemKeys.size} photos", "${group.itemKeys.size} foto"),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }
