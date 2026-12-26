@@ -330,7 +330,12 @@ internal enum class RayaLauncherIcon(
         private const val ENABLE_PHASE_DELAY_MS = 2_500L
         private const val DISABLE_PHASE_DELAY_MS = 2_500L
 
-        private val applyHandler = Handler(Looper.getMainLooper())
+        // Lazy: inisialisasi kelas ini tidak boleh menyentuh Looper.
+        // Fungsi murni di berkas ini (urutan langkah, antrean, pilihan
+        // tampil) diuji unit test JVM dengan stub android.jar yang
+        // melempar pada Looper.getMainLooper(); handler baru dibuat
+        // saat penjadwalan sungguhan di aplikasi.
+        private val applyHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
         private var scheduledApply: Runnable? = null
 
         /**
