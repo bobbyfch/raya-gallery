@@ -1405,12 +1405,12 @@ private fun FastScrollHandle(
                             // Centre the capsule on the 56dp thumb.
                             IntOffset((-48).dp.roundToPx(), (fraction * trackPx).roundToInt() + 11.dp.roundToPx())
                         }
-                        .clip(RoundedCornerShape(Bloom.capsuleRadius))
+                        .clip(PillShape)
                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
                         .border(
                             0.5.dp,
                             MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
-                            RoundedCornerShape(Bloom.capsuleRadius),
+                            PillShape,
                         )
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                 ) {

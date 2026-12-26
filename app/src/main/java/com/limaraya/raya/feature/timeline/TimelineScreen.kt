@@ -599,11 +599,13 @@ fun TimelineScreen(
                                 }
                             }
                         } else {
-                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).padding(vertical = Bloom.fine)) {
+                                Row(Modifier.weight(1f),
+                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
                                     title()
-                                    count()
+                                    Box(Modifier.padding(bottom = 3.dp)) { count() }
                                 }
                                 actions()
                             }
@@ -613,15 +615,16 @@ fun TimelineScreen(
                         MediaFilter.entries.filterNot { it == MediaFilter.Favorit }.forEach { option ->
                             val active = filter == option
                             Box(
-                                Modifier.widthIn(min = Bloom.target).heightIn(min = Bloom.target)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (active) MaterialTheme.colorScheme.surface else androidx.compose.ui.graphics.Color.Transparent)
+                                Modifier.widthIn(min = Bloom.target).height(Bloom.target)
                                     .selectable(selected = active, role = Role.Tab, onClick = {
                                         if (!active) {
                                             vm.clearSelection()
                                             vm.setFilter(option)
                                         }
-                                    }).padding(horizontal = Bloom.step),
+                                    }).padding(horizontal = 2.dp, vertical = 6.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (active) MaterialTheme.colorScheme.surface else androidx.compose.ui.graphics.Color.Transparent)
+                                    .padding(horizontal = Bloom.step),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(option.label, style = MaterialTheme.typography.labelLarge,
@@ -634,17 +637,17 @@ fun TimelineScreen(
                     if (LocalDensity.current.fontScale * prefs.settings.fontScale > 1.3f) {
                         // Large type needs whole labels, not a partly visible string at the edge.
                         FlowRow(
-                            Modifier.fillMaxWidth().padding(horizontal = Bloom.compactGutter, vertical = Bloom.fine)
+                            Modifier.fillMaxWidth().padding(horizontal = Bloom.gutter)
                                 .clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                                .selectableGroup().padding(Bloom.fine),
+                                .selectableGroup().padding(horizontal = Bloom.fine, vertical = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
                         ) { filterItems() }
                     } else {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = Bloom.compactGutter, vertical = Bloom.fine)
+                            Modifier.fillMaxWidth().padding(horizontal = Bloom.gutter)
                                 .clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
                                 .horizontalScroll(rememberScrollState()).selectableGroup()
-                                .padding(Bloom.fine),
+                                .padding(horizontal = Bloom.fine, vertical = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
                         ) { filterItems() }
                     }

@@ -1,5 +1,6 @@
 package com.limaraya.raya.feature.viewer
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.PillShape
 import com.limaraya.raya.ui.components.uri
 import com.limaraya.raya.ui.components.RayaDocumentKind
 import com.limaraya.raya.ui.components.RayaPickerResultEffect
@@ -1183,11 +1184,11 @@ fun ViewerScreen(
                             Row(
                                 Modifier.fillMaxWidth()
                                     .height(ViewerChromeGeometry.capsuleHeight)
-                                    .shadow(12.dp, RoundedCornerShape(Bloom.capsuleRadius), clip = false)
-                                    .clip(RoundedCornerShape(Bloom.capsuleRadius))
+                                    .shadow(12.dp, PillShape, clip = false)
+                                    .clip(PillShape)
                                     .background(chromeContainer)
                                     .border(0.5.dp, chromeHairline,
-                                        RoundedCornerShape(Bloom.capsuleRadius))
+                                        PillShape)
                                     .padding(horizontal = 6.dp),
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1304,7 +1305,7 @@ private fun ViewerAction(
     // Icon-only capsule/rail action: 48dp target, label in semantics only.
     Box(
         modifier
-            .clip(RoundedCornerShape(Bloom.capsuleRadius))
+            .clip(PillShape)
             .pressScale(interaction, pressedScale = 0.90f)
             .then(
                 if (isSelected == null) Modifier

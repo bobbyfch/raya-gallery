@@ -2338,7 +2338,7 @@ private fun RayaApp(
             vm = vm, visible = !reviewingMediaScope,
             modifier = Modifier.align(Alignment.BottomCenter)
                 .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
-                .padding(bottom = if (atHome) 76.dp else 0.dp)
+                .padding(bottom = if (atHome) 66.dp else 0.dp)
                 .widthIn(max = 560.dp),
         )
     }

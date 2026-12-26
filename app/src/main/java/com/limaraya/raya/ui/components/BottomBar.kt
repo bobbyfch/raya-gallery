@@ -113,27 +113,28 @@ import androidx.compose.foundation.selection.selectableGroup
  * (grid inset lewat galleryBottomInset, scrub, selection bar rute)
  * membaca angka ini lewat bottomChromeHeight, jadi tidak ada yang lompat.
  */
-val BottomBarHeight: Dp = 76.dp
-val BottomBarHeightLarge: Dp = 84.dp
+val BottomBarHeight: Dp = 66.dp
+val BottomBarHeightLarge: Dp = 74.dp
 
 /**
- * Geometri dock terkunci skala 4/8/12/16, satu sumber untuk kapsul,
- * pill aktif, ripple, dan target sentuh. Di 390dp: margin samping 16dp,
- * kapsul 358×56dp radius 28dp (persis setengah tinggi, kapsul penuh),
- * margin atas 8dp dan bawah 12dp di luar kapsul, padding kapsul 8×4dp,
- * item 85,5dp, pill aktif/target 77,5×48dp radius 24dp, jarak pill ke
- * tepi kapsul 12dp, celah antar-pill 8dp, ikon 24dp + label 10sp.
- * Varian target besar: kapsul 64dp radius 32dp, pill 56dp radius 28dp.
+ * Geometri dock proporsi Telegram (screenshot Bobby 26 Des 2026),
+ * satu sumber untuk kapsul, pill aktif, ripple, dan target sentuh.
+ * Di 390dp: margin samping 32dp, kapsul 326×52dp radius 26dp
+ * (persis setengah tinggi), margin atas 4dp dan bawah 10dp,
+ * padding kapsul 6×2dp, item 78,5dp, pill visual 70,5×44dp
+ * radius 22dp, target sentuh tak terlihat 78,5×48dp, ikon 22dp
+ * + label 10sp. Varian target besar: kapsul 60dp radius 30dp,
+ * pill visual 52dp radius 26dp, target 56dp.
  */
 internal object DockGeometry {
-    val outerHorizontal = 16.dp
-    val outerTop = 8.dp
-    val outerBottom = 12.dp
-    val capsuleHorizontalPadding = 8.dp
-    val capsuleVerticalPadding = 4.dp
+    val outerHorizontal = 32.dp
+    val outerTop = 4.dp
+    val outerBottom = 10.dp
+    val capsuleHorizontalPadding = 6.dp
+    val capsuleVerticalPadding = 2.dp
     val pillInsetHorizontal = 4.dp
-    val icon = 24.dp
-    val iconLabelGap = 4.dp
+    val icon = 22.dp
+    val iconLabelGap = 2.dp
     /** Label dock lebih kecil dari labelSmall umum (11sp) agar seimbang
      *  dengan ikon di pill 48dp; diskalakan mengikuti preferensi font. */
     const val labelFontSizeSp = 10f
@@ -141,7 +142,7 @@ internal object DockGeometry {
     // Rail tablet sekeluarga: pill selebar rail dikurangi padding 8dp
     // dua sisi (68dp di rail 84dp), tinggi sama keluarga pill dock.
     val railHorizontalPadding = 8.dp
-    val railPillHeight = 56.dp
+    val railPillHeight = 52.dp
     val railCompactPillHeight = 48.dp
 
     fun capsuleWidth(containerWidth: Dp): Dp = containerWidth - outerHorizontal * 2
@@ -157,8 +158,12 @@ internal object DockGeometry {
     fun pillWidth(containerWidth: Dp, count: Int): Dp =
         itemWidth(containerWidth, count) - pillInsetHorizontal * 2
 
-    /** Tinggi pill/target di dalam tinggi chrome total. */
+    /** Tinggi pill visual: 44dp di kapsul 52dp, radius setengahnya. */
     fun pillHeight(chromeHeight: Dp): Dp =
+        capsuleHeight(chromeHeight) - capsuleVerticalPadding * 2 - 4.dp
+
+    /** Tinggi target sentuh tak terlihat, selalu >= 48dp. */
+    fun touchHeight(chromeHeight: Dp): Dp =
         capsuleHeight(chromeHeight) - capsuleVerticalPadding * 2
 }
 
@@ -355,9 +360,12 @@ private fun NavRow(
             motionEffectsSpec(motion), label = "navPillWash",
         )
         Box(
-            Modifier.offset(x = itemWidth * physicalPill + DockGeometry.pillInsetHorizontal)
+            Modifier.offset(
+                    x = itemWidth * physicalPill + DockGeometry.pillInsetHorizontal,
+                    y = 2.dp,
+                )
                 .width(itemWidth - DockGeometry.pillInsetHorizontal * 2)
-                .height(maxHeight - labelLine)
+                .height((maxHeight - labelLine - 4.dp).coerceAtLeast(0.dp))
                 .clip(PillShape)
                 .background(pillWash),
         )
@@ -427,7 +435,7 @@ private fun NavRow(
                     motionEffectsSpec(motion), label = "navTint",
                 )
                 // Padding pemisah di luar clip: bounds clickable = pill
-                // aktif (77,5×48dp di 390dp), ripple terpotong pill yang
+                // aktif (70,5×44dp visual, target 78,5×48dp di 390dp), ripple
                 // sama dan tidak menyentuh tepi kapsul dock.
                 Box(
                     Modifier.weight(1f).fillMaxHeight()

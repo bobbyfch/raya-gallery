@@ -21,7 +21,6 @@ internal object Bloom {
     const val chromeAlpha = 0.86f
     const val chromeAlphaDark = 0.82f
     val cardRadius = 16.dp
-    val capsuleRadius = 28.dp
     // Gallery chrome uses Kala's production palette; media stages retain neutral,
     // hue-free backgrounds to avoid changing the perception of photographs.
     val artisticBlue = Color(0xFF2948B8)
