@@ -56,13 +56,16 @@ import coil3.request.crossfade
 import com.limaraya.raya.R
 import com.limaraya.raya.data.AccentMode
 import com.limaraya.raya.data.ProfileStore
+import com.limaraya.raya.data.AvatarMode
 import com.limaraya.raya.data.RayaPersona
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.AvatarModeSegmented
 import com.limaraya.raya.ui.components.PersonaPicker
-import com.limaraya.raya.ui.components.applyPersona
-import com.limaraya.raya.ui.components.builtinAvatarDrawables
-import com.limaraya.raya.ui.components.currentPersona
+import com.limaraya.raya.ui.components.applyAvatar
+import com.limaraya.raya.ui.components.builtinAvatarDrawable
+import com.limaraya.raya.ui.components.currentAvatarIdentity
+import com.limaraya.raya.ui.components.matchColorToAvatar
 import com.limaraya.raya.ui.components.personaRingColor
 import com.limaraya.raya.ui.components.RayaAlertDialog
 import com.limaraya.raya.ui.components.RayaDocumentKind
@@ -86,12 +89,14 @@ private class ProfileState(val store: ProfileStore) {
     // terpilih; keduanya kosong -> bawaan default (Sarah).
     var avatarVersion by mutableIntStateOf(0)
     var builtinSlug by mutableStateOf<String?>(null)
+    var avatarMode by mutableStateOf(AvatarMode.Orang)
     val shownBuiltin: String get() = builtinSlug ?: ProfileStore.DEFAULT_BUILTIN
     val ownPhoto: Boolean get() = avatarVersion > 0 && builtinSlug == null
 
     suspend fun reload() {
         name = withContext(Dispatchers.IO) { store.loadName() }
         builtinSlug = withContext(Dispatchers.IO) { store.loadBuiltinAvatar() }
+        avatarMode = withContext(Dispatchers.IO) { store.loadAvatarMode() }
         if (withContext(Dispatchers.IO) { store.hasAvatar() }) {
             if (avatarVersion == 0) avatarVersion = 1
         } else avatarVersion = 0
@@ -140,7 +145,7 @@ private fun ProfileAvatarImage(state: ProfileState, size: Dp) {
             )
         } else {
             Image(
-                painter = painterResource(builtinAvatarDrawables.getValue(state.shownBuiltin)),
+                painter = painterResource(builtinAvatarDrawable(state.shownBuiltin, state.avatarMode)),
                 contentDescription = null,
                 modifier = Modifier.size(size),
                 contentScale = ContentScale.Crop,
@@ -180,7 +185,7 @@ internal fun ProfileSettingsButton(onClick: () -> Unit) {
 }
 
 /**
- * Kartu avatar paling atas Pengaturan, di atas semua section. Bukan baris
+ * Kartu Avatar paling atas Pengaturan, di atas semua section. Bukan baris
  * pengaturan: hitungan 41 baris tidak berubah karenanya. Ketuk kartu atau
  * pensil membuka edit nama + avatar yang sama.
  */
@@ -194,18 +199,15 @@ internal fun ProfileSettingsCard(
     val context = LocalContext.current
     val state = rememberProfileState()
     var editing by remember { mutableStateOf(false) }
-    // Label diturunkan dari kecocokan nyata, bukan disimpan: ganti avatar,
-    // warna, atau ikon manual di jalur lain langsung mengubahnya jadi Kamu.
-    val persona = currentPersona(
-        context,
+    // Identitas avatar saja; warna tema pilihan terpisah di Tampilan.
+    val persona = currentAvatarIdentity(
         avatarSlug = if (state.ownPhoto) null else state.shownBuiltin,
-        accent = accent,
     )
     Surface(
         onClick = { editing = true },
         modifier = Modifier.fillMaxWidth().padding(horizontal = Bloom.compactGutter)
             .semantics {
-                contentDescription = t("Edit persona and local profile", "Ubah persona dan profil lokal")
+                contentDescription = t("Edit avatar and local profile", "Ubah avatar dan profil lokal")
             },
         shape = RoundedCornerShape(Bloom.toolRadius),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -231,7 +233,7 @@ internal fun ProfileSettingsCard(
                 )
                 Text(
                     if (state.name.isEmpty()) t("Local profile", "Profil lokal")
-                    else t("Persona ${persona.label}", "Persona ${persona.label}"),
+                    else t("Avatar ${persona.label}", "Avatar ${persona.label}"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -240,7 +242,7 @@ internal fun ProfileSettingsCard(
             IconButton(onClick = { editing = true }, modifier = Modifier.size(Bloom.target)) {
                 RayaIcon(
                     R.drawable.ic_raya_pencil_simple_light,
-                    t("Edit persona and local profile", "Ubah persona dan profil lokal"), Modifier.size(20.dp))
+                    t("Edit avatar and local profile", "Ubah avatar dan profil lokal"), Modifier.size(20.dp))
             }
         }
     }
@@ -277,23 +279,33 @@ private fun ProfileEditDialog(
     }
     RayaAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(t("Persona & local profile", "Persona & profil lokal")) },
+        title = { Text(t("Avatar & local profile", "Avatar & profil lokal")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    t("A persona binds avatar, theme color, app icon and loading flower. " +
-                        "You keeps your own mix and changes nothing.",
-                        "Persona mengikat avatar, warna tema, ikon aplikasi, dan bunga loading. " +
-                        "Kamu mempertahankan campuranmu sendiri dan tidak mengubah apa pun."),
+                    t("Avatar and theme color are separate. Changing one never changes the other; match them only if you want.",
+                        "Avatar dan warna tema terpisah. Mengganti satu tidak mengubah yang lain; samakan hanya bila kamu mau."),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                PersonaPicker(selected = persona, hapticsEnabled = hapticsEnabled,
+                AvatarModeSegmented(mode = state.avatarMode, onMode = { mode ->
+                    state.avatarMode = mode
+                    scope.launch(Dispatchers.IO) { state.store.saveAvatarMode(mode) }
+                })
+                PersonaPicker(selected = persona, mode = state.avatarMode,
+                    hapticsEnabled = hapticsEnabled,
                     hapticIntensity = hapticIntensity, onPick = { picked ->
-                    // Member menerapkan ulang bundelnya; Kamu tidak
-                    // menghapus kustomisasi yang ada.
-                    applyPersona(context, picked, onAccent)
+                    // Avatar saja: warna/ikon tidak ikut berubah.
+                    applyAvatar(context, picked)
                     if (picked != RayaPersona.You) state.builtinSlug = picked.slug
                 })
+                if (persona != RayaPersona.You) {
+                    TextButton(
+                        onClick = { matchColorToAvatar(context, persona, onAccent) },
+                        modifier = Modifier.heightIn(min = Bloom.target),
+                    ) {
+                        Text(t("Match color to avatar", "Samakan warna dengan avatar"))
+                    }
+                }
                 Text(
                     t("Pick a built-in avatar or use your own photo. " +
                         "It stays only on this device.",
@@ -302,6 +314,7 @@ private fun ProfileEditDialog(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 BuiltinAvatarPicker(
+                    mode = state.avatarMode,
                     selectedSlug = if (state.ownPhoto) null else state.shownBuiltin,
                     onPick = { slug ->
                         state.builtinSlug = slug
@@ -358,7 +371,7 @@ private fun ProfileEditDialog(
 }
 
 @Composable
-private fun BuiltinAvatarPicker(selectedSlug: String?, onPick: (String) -> Unit) {
+private fun BuiltinAvatarPicker(mode: AvatarMode, selectedSlug: String?, onPick: (String) -> Unit) {
     // Grid 3 kolom berbobot sama persis, satu grup enam avatar
     // (lima member + Bobby): selalu penuh 3+3, tidak ada yatim.
     Column(
@@ -392,7 +405,7 @@ private fun BuiltinAvatarPicker(selectedSlug: String?, onPick: (String) -> Unit)
                     ) {
                         Box(contentAlignment = Alignment.BottomEnd) {
                             Image(
-                                painter = painterResource(builtinAvatarDrawables.getValue(slug)),
+                                painter = painterResource(builtinAvatarDrawable(slug, mode)),
                                 contentDescription = null,
                                 // Latar avatar transparan: warna lingkaran
                                 // mengikuti warna tema aktif.

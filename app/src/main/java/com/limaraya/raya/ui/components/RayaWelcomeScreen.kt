@@ -49,6 +49,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.limaraya.raya.data.AccentMode
+import com.limaraya.raya.data.AvatarMode
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaPersona
 import com.limaraya.raya.data.t
@@ -57,12 +59,13 @@ import com.limaraya.raya.ui.theme.LocalMotionMode
 internal enum class PermissionChip { Required, Optional, Granted, Skipped }
 
 /**
- * Sambutan dua langkah. Langkah 1 persona: memilih karakter (enam member
- * + Kamu, semua terbuka, tanpa poin/kunci), pratinjau tema berubah hidup.
+ * Sambutan dua langkah. Langkah 1 avatar + warna tema: dua keputusan
+ * ringan satu layar, mode Orang/Pet, warna mengikuti saran avatar
+ * sampai pengguna memilih warna sendiri.
  * Langkah 2 ledger izin: media wajib dan memblokir; lokasi foto dan
  * notifikasi opsional, diterangkan, diminta sendiri-sendiri sesudah media
  * diizinkan, dan bisa dilewati. Pengguna lama yang aksesnya dicabut
- * langsung ke langkah 2, tidak dipaksa memilih persona lagi.
+ * langsung ke langkah 2, tidak dipaksa memilih avatar lagi.
  */
 @Composable
 internal fun RayaWelcomeScreen(
@@ -73,10 +76,14 @@ internal fun RayaWelcomeScreen(
     askedMediaOnce: Boolean,
     revokedGate: Boolean,
     persona: RayaPersona,
+    avatarMode: AvatarMode,
+    themeColor: AccentMode,
     hapticsEnabled: Boolean,
     hapticIntensity: Int,
     onPersonaPreview: (RayaPersona) -> Unit,
-    onPersonaConfirm: (RayaPersona) -> Unit,
+    onAvatarMode: (AvatarMode) -> Unit,
+    onThemeColorPick: (AccentMode) -> Unit,
+    onPersonaConfirm: () -> Unit,
     onRequestMedia: () -> Unit,
     onRequestLocation: () -> Unit,
     onRequestNotification: () -> Unit,
@@ -149,16 +156,14 @@ internal fun RayaWelcomeScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Text(
-                    t("Choose your persona", "Pilih personamu"),
+                    t("Choose your avatar", "Pilih avatarmu"),
                     modifier = Modifier.semantics { heading() },
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    t("One pick binds avatar, theme color, app icon and the loading flower. " +
-                        "Everyone is open from the start; change anytime in Settings.",
-                        "Satu pilihan mengikat avatar, warna tema, ikon aplikasi, dan bunga loading. " +
-                        "Semua terbuka sejak awal; ganti kapan pun di Pengaturan."),
+                    t("Avatar and theme color are separate picks. Color follows your avatar until you choose your own; change either anytime in Settings.",
+                        "Avatar dan warna tema pilihan terpisah. Warna mengikuti avatarmu sampai kamu memilih sendiri; keduanya bisa diganti kapan pun di Pengaturan."),
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.onSurfaceVariant,
                 )
@@ -167,7 +172,7 @@ internal fun RayaWelcomeScreen(
                         .border(3.dp, personaRingColor(persona), CircleShape)
                         .padding(6.dp),
                     contentAlignment = Alignment.Center,
-                ) { PersonaAvatarCircle(persona, 112.dp) }
+                ) { PersonaAvatarCircle(persona, 112.dp, avatarMode) }
                 Column(horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(persona.label, style = MaterialTheme.typography.titleLarge,
@@ -175,12 +180,30 @@ internal fun RayaWelcomeScreen(
                     Text(persona.metaphor, style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant)
                 }
+                AvatarModeSegmented(mode = avatarMode, onMode = onAvatarMode)
                 PersonaPicker(
                     selected = persona,
                     onPick = onPersonaPreview,
+                    mode = avatarMode,
                     hapticsEnabled = hapticsEnabled,
                     hapticIntensity = hapticIntensity,
                 )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        t("Theme color", "Warna tema"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    ThemeColorPicker(selected = themeColor, onPick = onThemeColorPick)
+                    Text(
+                        themeColor.meaning,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             }
           } else {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -287,10 +310,10 @@ internal fun RayaWelcomeScreen(
         ) {
             if (currentStep == 1) {
                 Button(
-                    onClick = { onPersonaConfirm(persona); step = 2 },
+                    onClick = { onPersonaConfirm(); step = 2 },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 ) {
-                    Text(t("Continue with ${persona.label}", "Lanjut dengan ${persona.label}"))
+                    Text(t("Continue", "Lanjut"))
                 }
             } else if (mediaGranted) {
                 Button(
@@ -320,7 +343,7 @@ internal fun RayaWelcomeScreen(
                     onClick = { step = 1 },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
-                    Text(t("Back to persona", "Kembali ke persona"))
+                    Text(t("Back to avatar", "Kembali ke avatar"))
                 }
             }
         }
@@ -353,7 +376,7 @@ private fun WelcomeStepIndicator(step: Int) {
                 contentAlignment = Alignment.Center,
             ) {
                 FlowerMotif(
-                    Modifier.size(if (index == step) 18.dp else 14.dp),
+                    Modifier.size(if (index == step) 15.dp else 12.dp),
                     color = if (index == step) colors.primary else colors.onSurfaceVariant,
                     alpha = if (index == step) 1f else 0.55f,
                 )

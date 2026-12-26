@@ -18,6 +18,7 @@ internal class ProfileStore(context: Context) {
     private val nameFile = File(dir, "name.txt")
     private val builtinFile = File(dir, "avatar-builtin.txt")
     private val personaFile = File(dir, "persona.txt")
+    private val avatarModeFile = File(dir, "avatar-mode.txt")
     val avatarFile = File(dir, "avatar.jpg")
 
     companion object {
@@ -77,6 +78,15 @@ internal class ProfileStore(context: Context) {
 
     fun savePersonaSlug(slug: String) {
         runCatching { personaFile.writeText(slug, Charsets.UTF_8) }
+    }
+
+    /** Mode avatar Orang/Pet; pengguna lama default Orang, tidak berubah. */
+    fun loadAvatarMode(): AvatarMode = runCatching {
+        AvatarMode.fromSlug(avatarModeFile.readText(Charsets.UTF_8).trim())
+    }.getOrDefault(AvatarMode.Orang)
+
+    fun saveAvatarMode(mode: AvatarMode) {
+        runCatching { avatarModeFile.writeText(mode.slug, Charsets.UTF_8) }
     }
 
     /** Decode terbatas, putar sesuai EXIF, crop tengah persegi, simpan 512px. */

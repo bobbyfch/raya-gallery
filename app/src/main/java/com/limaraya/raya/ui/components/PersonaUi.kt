@@ -43,13 +43,13 @@ import com.limaraya.raya.data.AccentMode
 import com.limaraya.raya.data.ProfileStore
 import com.limaraya.raya.data.RayaPersona
 import com.limaraya.raya.data.accentSeedArgb
-import com.limaraya.raya.data.bundle
-import com.limaraya.raya.data.derivePersona
+import com.limaraya.raya.data.AvatarMode
+import com.limaraya.raya.data.deriveAvatarIdentity
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.theme.LocalMotionMode
 
-/** Avatar bawaan ilustrasi Limaraya: slug -> drawable. */
+/** Avatar bawaan mode Orang: slug -> drawable. */
 internal val builtinAvatarDrawables = mapOf(
     "sarah" to R.drawable.avatar_sarah,
     "kirana" to R.drawable.avatar_kirana,
@@ -59,65 +59,89 @@ internal val builtinAvatarDrawables = mapOf(
     "bobby" to R.drawable.avatar_bobby,
 )
 
+/** Avatar bawaan mode Pet: pasangan hewan tiap karakter, gaya sama. */
+internal val builtinPetAvatarDrawables = mapOf(
+    "sarah" to R.drawable.avatar_sarah_pet,
+    "kirana" to R.drawable.avatar_kirana_pet,
+    "aluna" to R.drawable.avatar_aluna_pet,
+    "naya" to R.drawable.avatar_naya_pet,
+    "keira" to R.drawable.avatar_keira_pet,
+    "bobby" to R.drawable.avatar_bobby_pet,
+)
+
+internal fun builtinAvatarDrawable(slug: String, mode: AvatarMode): Int =
+    (if (mode == AvatarMode.Pet) builtinPetAvatarDrawables else builtinAvatarDrawables)
+        .getValue(slug)
+
 /**
- * Terapkan bundel persona: avatar + warna tema (+ ikon alias jalur yang
- * sama dengan pemilih ikon manual, varian terang). You tidak menerapkan
- * apa pun dan tidak menghapus kustomisasi yang ada; hanya pilihannya
- * yang diingat. [applyIcon] false untuk pratinjau welcome: alias ikon
- * tidak diganti-ganti selama pengguna masih mengetuk-ngetuk pilihan,
- * diterapkan sekali saat dikonfirmasi.
+ * Terapkan avatar saja: identitas visual, tidak menyentuh warna tema,
+ * ikon, atau loading. You tidak menghapus kustomisasi yang ada.
  */
-internal fun applyPersona(
+internal fun applyAvatar(context: Context, avatar: RayaPersona) {
+    val store = ProfileStore(context.applicationContext)
+    store.savePersonaSlug(avatar.slug)
+    if (avatar != RayaPersona.You) store.saveBuiltinAvatar(avatar.slug)
+}
+
+/**
+ * Terapkan warna tema: aksen + ikon aplikasi mengikuti warna yang sama
+ * (bunga loading mengikuti aksen). Tidak menyentuh avatar/mode.
+ * [applyIcon] false untuk pratinjau welcome agar alias ikon tidak
+ * diganti-ganti selama pengguna masih memilih.
+ */
+internal fun applyThemeColor(
     context: Context,
-    persona: RayaPersona,
+    accent: AccentMode,
     setAccent: (AccentMode) -> Unit,
     applyIcon: Boolean = true,
 ): Boolean {
-    val store = ProfileStore(context.applicationContext)
-    store.savePersonaSlug(persona.slug)
-    val bundle = persona.bundle() ?: return true
-    store.saveBuiltinAvatar(bundle.avatarSlug)
-    setAccent(bundle.accent)
+    setAccent(accent)
     if (!applyIcon) return true
     val icon = RayaLauncherIcon.curatedEntries
-        .firstOrNull { it.suggestedAccent == bundle.accent } ?: return false
+        .firstOrNull { it.suggestedAccent == accent } ?: return false
     return icon.set(context, LauncherIconAppearance.Light)
 }
 
-/** Persona dari keadaan nyata: avatar tampil + aksen + ikon aktif. */
-internal fun currentPersona(
+/** Aksi jelas satu ketuk: samakan warna tema dengan pasangan avatar. */
+internal fun matchColorToAvatar(
     context: Context,
-    avatarSlug: String?,
-    accent: AccentMode,
-): RayaPersona = derivePersona(
-    avatarSlug = avatarSlug,
-    accent = accent,
-    iconSuffix = RayaLauncherIcon.currentSelection(context).icon.componentSuffix,
-)
+    avatar: RayaPersona,
+    setAccent: (AccentMode) -> Unit,
+): Boolean {
+    val accent = avatar.suggestedAccent ?: return false
+    return applyThemeColor(context, accent, setAccent, applyIcon = true)
+}
+
+/** Identitas avatar dari slug yang tampil; warna/ikon tidak ikut dinilai. */
+internal fun currentAvatarIdentity(avatarSlug: String?): RayaPersona =
+    deriveAvatarIdentity(avatarSlug)
 
 /** Warna latar lingkaran persona: seed Kala-nya dilembutkan di atas permukaan. */
 @Composable
 internal fun personaCircleColor(persona: RayaPersona): Color {
-    val seed = persona.accent?.let { accentSeedArgb(it, 0L) }
+    val seed = persona.suggestedAccent?.let { accentSeedArgb(it, 0L) }
     return if (seed != null) Color(seed).copy(alpha = 0.22f)
     else MaterialTheme.colorScheme.primaryContainer
 }
 
 @Composable
-internal fun PersonaAvatarCircle(persona: RayaPersona, size: androidx.compose.ui.unit.Dp) {
+internal fun PersonaAvatarCircle(persona: RayaPersona, size: androidx.compose.ui.unit.Dp, mode: AvatarMode = AvatarMode.Orang) {
     Box(
         Modifier.size(size).clip(CircleShape).background(personaCircleColor(persona)),
         contentAlignment = Alignment.Center,
     ) {
         if (persona == RayaPersona.You) {
-            FlowerMotif(Modifier.size(size * 0.62f))
-            RayaIcon(
-                R.drawable.ic_raya_user_circle_light, null, Modifier.size(size * 0.52f),
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            // Bunga Limaraya lima kelopak sebagai figurine chibi 3D,
+            // sekeluarga avatar lain; bentuknya bunga resmi, tanpa ring.
+            Image(
+                painter = painterResource(R.drawable.avatar_you),
+                contentDescription = null,
+                modifier = Modifier.size(size),
+                contentScale = ContentScale.Crop,
             )
         } else {
             Image(
-                painter = painterResource(builtinAvatarDrawables.getValue(persona.slug)),
+                painter = painterResource(builtinAvatarDrawable(persona.slug, mode)),
                 contentDescription = null,
                 modifier = Modifier.size(size),
                 contentScale = ContentScale.Crop,
@@ -129,19 +153,20 @@ internal fun PersonaAvatarCircle(persona: RayaPersona, size: androidx.compose.ui
 /** Cincin persona: seed Kala penuh; Kamu memakai primary tema aktif. */
 @Composable
 internal fun personaRingColor(persona: RayaPersona): Color {
-    val seed = persona.accent?.let { accentSeedArgb(it, 0L) }
+    val seed = persona.suggestedAccent?.let { accentSeedArgb(it, 0L) }
     return if (seed != null) Color(seed) else MaterialTheme.colorScheme.primary
 }
 
 /**
- * Pemilih persona: enam member + Kamu/You, lingkaran avatar berlatar
- * warna masing-masing. Dipakai welcome langkah 1 dan dialog Persona di
- * Pengaturan agar tidak ada dua pemilih yang berbeda rasa.
+ * Pemilih avatar: enam karakter + Kamu/You, lingkaran berlatar warna
+ * pasangan masing-masing, mode Orang/Pet. Dipakai welcome dan dialog
+ * Avatar di Pengaturan agar tidak ada dua pemilih yang berbeda rasa.
  */
 @Composable
 internal fun PersonaPicker(
     selected: RayaPersona,
     onPick: (RayaPersona) -> Unit,
+    mode: AvatarMode = AvatarMode.Orang,
     modifier: Modifier = Modifier,
     hapticsEnabled: Boolean = true,
     hapticIntensity: Int = 2,
@@ -171,7 +196,7 @@ internal fun PersonaPicker(
                             .semantics {
                                 this.selected = isSelected
                                 contentDescription = t(
-                                    "Persona ${persona.label}", "Persona ${persona.label}")
+                                    "Avatar ${persona.label}", "Avatar ${persona.label}")
                             }
                             .padding(vertical = 6.dp),
                     ) {
@@ -209,7 +234,7 @@ internal fun PersonaPicker(
                                     ),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    PersonaAvatarCircle(persona, 64.dp)
+                                    PersonaAvatarCircle(persona, 64.dp, mode)
                                 }
                             }
                             if (isSelected) {
@@ -238,6 +263,86 @@ internal fun PersonaPicker(
                 // Baris kedua 3 pilihan: sisa ruang kosong agar lingkaran
                 // tetap seukuran baris pertama.
                 repeat(4 - row.size) { Box(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** Segmented kecil mode avatar Orang/Pet. */
+@Composable
+internal fun AvatarModeSegmented(
+    mode: AvatarMode,
+    onMode: (AvatarMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier.clip(MaterialTheme.shapes.extraLarge)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        AvatarMode.entries.forEach { entry ->
+            val selected = entry == mode
+            Box(
+                Modifier.clip(MaterialTheme.shapes.extraLarge)
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary
+                        else Color.Transparent)
+                    .clickable(role = Role.RadioButton) { if (!selected) onMode(entry) }
+                    .semantics {
+                        this.selected = selected
+                        contentDescription = t(
+                            "Avatar mode ${entry.label}", "Mode avatar ${entry.label}")
+                    }
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    entry.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** Enam lingkaran warna tema Kala; memilih warna tidak mengubah avatar. */
+@Composable
+internal fun ThemeColorPicker(
+    selected: AccentMode,
+    onPick: (AccentMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        RayaPersona.members.forEach { member ->
+            val accent = member.suggestedAccent ?: return@forEach
+            val isSelected = accent == selected
+            val seed = accentSeedArgb(accent, 0L)?.let { Color(it) }
+                ?: MaterialTheme.colorScheme.primary
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(seed)
+                    .then(
+                        if (isSelected) Modifier.border(
+                            3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                        else Modifier)
+                    .clickable(role = Role.RadioButton) { if (!isSelected) onPick(accent) }
+                    .semantics {
+                        this.selected = isSelected
+                        contentDescription = t(
+                            "Theme color ${accent.label}, ${accent.meaning}",
+                            "Warna tema ${accent.label}, ${accent.meaning}")
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isSelected) {
+                    RayaIcon(
+                        R.drawable.ic_raya_check_regular, null, Modifier.size(18.dp),
+                        tint = Color.White,
+                    )
+                }
             }
         }
     }

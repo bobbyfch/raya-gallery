@@ -122,9 +122,12 @@ import com.limaraya.raya.data.hasIncomingReadGrant
 import com.limaraya.raya.data.resolve
 import com.limaraya.raya.data.saveIncomingCopies
 import com.limaraya.raya.ui.components.RayaWelcomeScreen
-import com.limaraya.raya.ui.components.applyPersona
+import com.limaraya.raya.ui.components.applyAvatar
+import com.limaraya.raya.ui.components.applyThemeColor
 import com.limaraya.raya.data.ProfileStore
+import com.limaraya.raya.data.AvatarMode
 import com.limaraya.raya.data.RayaPersona
+import com.limaraya.raya.data.welcomeSuggestedAccent
 import com.limaraya.raya.data.OnboardingStage
 import com.limaraya.raya.data.OnboardingStore
 import com.limaraya.raya.data.WelcomeGate
@@ -367,6 +370,12 @@ private fun RayaApp(
             RayaPersona.fromSlug(ProfileStore(context.applicationContext).loadPersonaSlug())
                 ?: RayaPersona.Bobby)
     }
+    var welcomeAvatarMode by remember {
+        mutableStateOf(ProfileStore(context.applicationContext).loadAvatarMode())
+    }
+    // Warna welcome mengikuti saran avatar sampai pengguna memilih
+    // warna sendiri; sesudah itu terkunci pilihan pengguna.
+    var welcomeColorChosen by rememberSaveable { mutableStateOf(false) }
     var onboardingStage by remember {
         mutableStateOf(
             when {
@@ -1083,22 +1092,39 @@ private fun RayaApp(
             notificationGranted = RayaNotifications.granted(context),
             askedMediaOnce = askedOnce,
             revokedGate = gate == WelcomeGate.ShowPermissionGate,
-            // Persona default Bobby (biru induk Kala) agar kesan pertama
-            // tetap brand; pilihan tersimpan menang bila welcome terulang.
+            // Avatar default Bobby + warna biru pasangan; keduanya
+            // bebas diganti terpisah, warna mengikuti saran avatar
+            // sampai pengguna memilih warna sendiri.
             persona = welcomePersona,
+            avatarMode = welcomeAvatarMode,
+            themeColor = prefs.accentMode,
             hapticsEnabled = prefs.settings.haptics,
             hapticIntensity = prefs.settings.hapticIntensity,
             onPersonaPreview = { picked ->
                 welcomePersona = picked
-                // Pratinjau hidup: avatar + tema langsung berubah, alias
-                // ikon menunggu konfirmasi agar tidak diganti-ganti.
-                applyPersona(context, picked, setAccent = { mode ->
+                applyAvatar(context, picked)
+                val suggested = welcomeSuggestedAccent(
+                    picked, prefs.accentMode, welcomeColorChosen)
+                if (suggested != prefs.accentMode) {
+                    applyThemeColor(context, suggested, setAccent = { mode ->
+                        vm.updatePrefs { it.setAccentMode(mode) }
+                    }, applyIcon = false)
+                }
+            },
+            onAvatarMode = { mode ->
+                welcomeAvatarMode = mode
+                ProfileStore(context.applicationContext).saveAvatarMode(mode)
+            },
+            onThemeColorPick = { accent ->
+                welcomeColorChosen = true
+                applyThemeColor(context, accent, setAccent = { mode ->
                     vm.updatePrefs { it.setAccentMode(mode) }
                 }, applyIcon = false)
             },
-            onPersonaConfirm = { picked ->
-                welcomePersona = picked
-                applyPersona(context, picked, setAccent = { mode ->
+            onPersonaConfirm = {
+                applyAvatar(context, welcomePersona)
+                // Ikon mengikuti warna tema terpilih, diterapkan sekali.
+                applyThemeColor(context, prefs.accentMode, setAccent = { mode ->
                     vm.updatePrefs { it.setAccentMode(mode) }
                 }, applyIcon = true)
             },

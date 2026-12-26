@@ -6,65 +6,62 @@ import org.junit.Test
 
 class PersonaTest {
     @Test
-    fun memberBundleBindsAvatarAccentAndIcon() {
-        val bundle = RayaPersona.Sarah.bundle()
-        assertEquals("sarah", bundle?.avatarSlug)
-        assertEquals(AccentMode.BenangMerah, bundle?.accent)
-        assertEquals("Sarah", bundle?.iconSuffix)
-        // Bobby memakai alias biru induk yang sudah ada.
-        assertEquals("Blue", RayaPersona.Bobby.bundle()?.iconSuffix)
-        assertEquals(AccentMode.Samudra, RayaPersona.Bobby.bundle()?.accent)
-    }
-
-    @Test
-    fun youHasNoBundleAndChangesNothing() {
-        assertNull(RayaPersona.You.bundle())
+    fun avatarIdentityIsSeparateFromColor() {
+        // Identitas dari slug avatar saja; warna tidak ikut dinilai.
+        assertEquals(RayaPersona.Sarah, deriveAvatarIdentity("sarah"))
+        assertEquals(RayaPersona.Bobby, deriveAvatarIdentity("bobby"))
+        assertEquals(RayaPersona.You, deriveAvatarIdentity(null))
         assertEquals(7, RayaPersona.choices.size)
-        assertEquals(RayaPersona.You, RayaPersona.choices.last())
+        assertNull(RayaPersona.You.suggestedAccent)
     }
 
     @Test
-    fun exactMatchDerivesMemberPersona() {
+    fun suggestedColorPairsWithAvatar() {
+        assertEquals(AccentMode.BenangMerah, RayaPersona.Sarah.suggestedAccent)
+        assertEquals(AccentMode.Samudra, RayaPersona.Bobby.suggestedAccent)
+        assertEquals(AccentMode.Glasier, RayaPersona.Naya.suggestedAccent)
+    }
+
+    @Test
+    fun welcomeColorFollowsAvatarUntilManualPick() {
+        // Belum memilih warna sendiri: saran avatar menang.
         assertEquals(
-            RayaPersona.Kirana,
-            derivePersona("kirana", AccentMode.Matahari, "Kirana"),
+            AccentMode.BenangMerah,
+            welcomeSuggestedAccent(RayaPersona.Sarah, AccentMode.Samudra, false),
+        )
+        // Sekali memilih manual: ganti avatar tidak mengutak-atik warna.
+        assertEquals(
+            AccentMode.Glasier,
+            welcomeSuggestedAccent(RayaPersona.Sarah, AccentMode.Glasier, true),
         )
         assertEquals(
-            RayaPersona.Bobby,
-            derivePersona("bobby", AccentMode.Samudra, "Blue"),
+            AccentMode.Glasier,
+            welcomeSuggestedAccent(RayaPersona.Keira, AccentMode.Glasier, true),
+        )
+        // You tidak menyarankan warna apa pun.
+        assertEquals(
+            AccentMode.Matahari,
+            welcomeSuggestedAccent(RayaPersona.You, AccentMode.Matahari, false),
         )
     }
 
     @Test
-    fun manualMixOrOwnPhotoDerivesYou() {
-        // Warna diganti manual sesudah memilih Sarah.
-        assertEquals(
-            RayaPersona.You,
-            derivePersona("sarah", AccentMode.Glasier, "Sarah"),
-        )
-        // Avatar unggah sendiri: tidak ada slug bawaan yang tampil.
-        assertEquals(
-            RayaPersona.You,
-            derivePersona(null, AccentMode.BenangMerah, "Sarah"),
-        )
-        // Ikon warisan lama bukan ikon persona mana pun.
-        assertEquals(
-            RayaPersona.You,
-            derivePersona("naya", AccentMode.Glasier, "Spectrum"),
-        )
+    fun avatarModeDefaultsToOrangAndRoundTrips() {
+        assertEquals(AvatarMode.Orang, AvatarMode.fromSlug(null))
+        assertEquals(AvatarMode.Orang, AvatarMode.fromSlug("asing"))
+        assertEquals(AvatarMode.Pet, AvatarMode.fromSlug("pet"))
+        assertEquals("orang", AvatarMode.Orang.slug)
     }
 
     @Test
-    fun legacyUserStateIsDerivedNotRewritten() {
-        // Pengguna lama: avatar bawaan lama Sarah, aksen biru, ikon biru.
-        // Turunannya You dan tidak ada bundel yang diterapkan diam-diam:
-        // derivePersona murni membaca, tidak menulis apa pun.
+    fun legacyUserStateIsKeptAsIs() {
+        // Pengguna lama avatar Sarah + warna biru: identitas Sarah,
+        // warna biru dipertahankan, tidak diselaraskan diam-diam.
+        assertEquals(RayaPersona.Sarah, deriveAvatarIdentity("sarah"))
         assertEquals(
-            RayaPersona.You,
-            derivePersona("sarah", AccentMode.Samudra, "Blue"),
+            AccentMode.Samudra,
+            welcomeSuggestedAccent(RayaPersona.Sarah, AccentMode.Samudra, true),
         )
-        assertEquals(RayaPersona.You, RayaPersona.fromSlug("you"))
         assertNull(RayaPersona.fromSlug("campuran"))
-        assertNull(RayaPersona.fromSlug(null))
     }
 }

@@ -19,7 +19,7 @@ aplikasi local-first.
 - [Nightly](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly) untuk fitur terbaru.
 
 Butuh Android 11 atau lebih baru. Unduh berkas `.apk` dari bagian Assets,
-pasang, lalu ikuti layar sambutan dua langkah (persona, lalu izin): akses foto dan video wajib agar galeri
+pasang, lalu ikuti layar sambutan dua langkah (avatar + warna tema, lalu izin): akses foto dan video wajib agar galeri
 bisa tampil (boleh semua atau hanya pilihan di Android 14+), sedangkan
 lokasi foto dan notifikasi opsional dan bisa dilewati. Raya masih dalam
 tahap uji coba, bukan rilis final.
@@ -64,14 +64,17 @@ tahap uji coba, bukan rilis final.
 ### Kamu: koleksi, orang, dan sumber AI
 
 - Profil lokal: avatar dan nama tampilan hanya di perangkat ini. Kartu
-  Persona ada di paling atas Pengaturan; di tab Kamu avatar kecil
-  berlencana gerigi adalah pintu Pengaturan. Kartu Persona bukan baris
-  pengaturan, jumlah baris tetap 43.
-- Persona mengikat avatar, warna tema, ikon aplikasi, dan bunga loading:
-  enam persona member (Bobby, Sarah, Kirana, Aluna, Naya, Keira) + Kamu
-  untuk campuran sendiri. Welcome dua langkah: memilih persona seperti
-  memilih karakter (semua terbuka sejak awal), lalu izin. Mengganti
-  avatar, warna, atau ikon manual tetap boleh; labelnya jadi Kamu.
+  Avatar ada di paling atas Pengaturan; di tab Kamu avatar kecil
+  berlencana gerigi adalah pintu Pengaturan. Kartu Avatar bukan baris
+  pengaturan, jumlah baris tetap 41.
+- Avatar dan warna tema pilihan terpisah. Enam karakter (Bobby, Sarah,
+  Kirana, Aluna, Naya, Keira) + Kamu untuk foto sendiri, masing-masing
+  mode Orang atau Pet dengan gaya figurine chibi yang sama. Warna tema
+  enam warna Kala dipilih sendiri; ikon aplikasi dan bunga loading
+  mengikuti warna tema. Di welcome warna mengikuti saran avatar sampai
+  kamu memilih warna sendiri; di Pengaturan ada aksi "Samakan warna
+  dengan avatar" bila mau koheren. Mengganti avatar tidak mengubah
+  warna, mengganti warna tidak mengubah avatar.
 - Koleksi satu section utuh: Orang, Sumber AI, koleksi manual, dan album
   pintar tanpa sekat. Album pintar memakai badge di kartunya; koleksi
   beralbum tertaut juga ber-badge. Kartu Orang/Sumber AI setinggi kartu

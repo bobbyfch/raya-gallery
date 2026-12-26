@@ -302,6 +302,10 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     fun setAccent(mode: AccentMode) {
         accentOverride = mode
         vm.updatePrefs { it.setAccentMode(mode) }
+        // Ikon aplikasi mengikuti warna tema terpilih; avatar tidak berubah.
+        RayaLauncherIcon.curatedEntries
+            .firstOrNull { it.suggestedAccent == mode }
+            ?.set(context, LauncherIconAppearance.Light)
     }
 
     fun setShare(mode: ShareMode) {

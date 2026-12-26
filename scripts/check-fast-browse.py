@@ -54,7 +54,8 @@ assert "ProfileSettingsCard" in settings
 people = (root / "feature/collections/PeopleSheet.kt").read_text()
 assert "AutoCollectionDetail(" in people and "onOpen(groupItems" not in people
 persona = (root / "data/Persona.kt").read_text()
-assert "enum class RayaPersona" in persona and "derivePersona" in persona
+assert "enum class RayaPersona" in persona and "deriveAvatarIdentity" in persona
+assert "welcomeSuggestedAccent" in persona and "enum class AvatarMode" in persona
 welcome = (root / "ui/components/RayaWelcomeScreen.kt").read_text()
 assert "WelcomeStepIndicator" in welcome and "PersonaPicker(" in welcome
 assert ".animateItem(" not in tools and ".animateItem(" not in grid and ".animateItem(" not in you
