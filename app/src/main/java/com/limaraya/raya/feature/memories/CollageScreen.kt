@@ -707,7 +707,7 @@ private fun CollageLayoutsPanel(
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (onBooth != null) FilterChip(
             ratio == CollageRatio.Booth, { onBooth() },
-            label = { Text(t("Photo booth", "Photo booth")) }, enabled = !saving,
+            label = { Text(t("Photo booth", "Bilik foto")) }, enabled = !saving,
         )
         CollageRatio.entries.filter { it != CollageRatio.Booth }.forEach { option ->
             FilterChip(option == ratio, { onRatio(option) }, label = { Text("${option.x}:${option.y}") }, enabled = !saving)

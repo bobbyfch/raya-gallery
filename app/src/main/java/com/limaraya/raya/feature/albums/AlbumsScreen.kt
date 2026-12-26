@@ -105,6 +105,7 @@ import com.limaraya.raya.data.searchMediaSource
 import com.limaraya.raya.data.sortedAlbumIds
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.ui.components.EmptyState
+import com.limaraya.raya.ui.components.DetailHero
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.hapticType
 import com.limaraya.raya.ui.components.rememberGridGestureModifier
@@ -797,7 +798,7 @@ fun AlbumDetailScreen(
                 )
                 Text(
                     if (!ready) t("Loading photos…", "Memuat foto…")
-                    else if (items.size == 1) t("1 item", "1 item") else t("${items.size} items", "${items.size} item"),
+                    else if (items.size == 1) t("1 item", "1 berkas") else t("${items.size} items", "${items.size} item"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -862,6 +863,18 @@ fun AlbumDetailScreen(
                 animatedVisibilityScope = animatedVisibilityScope,
                 returnKey = vm.pendingReturnKey,
                 onReturnConsumed = { vm.pendingReturnKey = null },
+                headerContent = {
+                    val cover = items.firstOrNull()
+                    DetailHero(
+                        title = cover?.bucketName ?: t("Album", "Album"),
+                        kindLabel = t("Album", "Album"),
+                        items = items,
+                        cover = cover,
+                        onCoverClick = cover?.takeIf { selected.isEmpty() }?.let { item ->
+                            { liveItems()?.let { onOpenViewer(it, item) } }
+                        },
+                    )
+                },
                 contentPadding = PaddingValues(
                     start = 2.dp, end = 2.dp, top = 2.dp,
                     bottom = if (selected.isNotEmpty()) 104.dp else 24.dp,

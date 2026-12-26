@@ -3,8 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- INTERNET khusus self-updater (cek/unduh APK dari GitHub
-         Releases repo Raya) dan unduhan model wajah sekali sesudah
-         opt-in Koleksi Orang. Tanpa analytics/tracking; foto dan
+         Releases repo Raya). Model wajah terbundel di APK, tidak
+         diunduh. Tanpa analytics/tracking; foto dan
          wajah tidak pernah diunggah. REQUEST_INSTALL_PACKAGES untuk memasang
          update sesudah pengguna memberi izin di settings sistem. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -113,6 +113,10 @@
         <!-- Aksi Jeda/Lanjutkan notifikasi pengelompokan otomatis. -->
         <receiver
             android:name=".feature.collections.AutoCollectionsActionReceiver"
+            android:exported="false" />
+        <!-- Aksi Berhenti notifikasi operasi berkas. -->
+        <receiver
+            android:name=".data.FileOperationActionReceiver"
             android:exported="false" />
         <!-- Photo picker backport: perangkat tanpa Google System Updates
              tetap dapat pemilih foto, bukan jatuh ke pemilih dokumen. -->

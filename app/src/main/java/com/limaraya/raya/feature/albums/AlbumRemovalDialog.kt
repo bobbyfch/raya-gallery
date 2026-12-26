@@ -227,9 +227,27 @@ internal fun AlbumRemovalDialog(
                         "Pemindahan tidak bisa disiapkan. Tidak ada file dipindah."))
                     return@launch
                 }
-                val report = transferSelectionRoutes(context, target.items.map { SelectionFolderRoute(it, to) },
-                    SelectionTransferMode.Move, ::approveMove, { stop.get() || latestReview },
-                    { progress = it.processed }, skipVisibleNameConflicts = true)
+                val fileNotice = RayaNotifications.FileOperationSession(
+                    context, move = true,
+                    onStopRequest = { stop.set(true) },
+                )
+                val report = try {
+                    transferSelectionRoutes(context, target.items.map { SelectionFolderRoute(it, to) },
+                        SelectionTransferMode.Move, ::approveMove, { stop.get() || latestReview },
+                        {
+                            progress = it.processed
+                            fileNotice.onProgress(it.processed, it.total)
+                        }, skipVisibleNameConflicts = true)
+                } catch (cancelled: CancellationException) {
+                    fileNotice.interrupted(progress, target.items.size)
+                    throw cancelled
+                } catch (failure: Exception) {
+                    fileNotice.interrupted(progress, target.items.size)
+                    throw failure
+                }
+                fileNotice.finish(
+                    report.progress.succeeded, report.progress.failed,
+                    report.progress.skipped, report.progress.total, report.stopped)
                 val allMoved = !report.stopped && report.progress.succeeded == target.items.size &&
                     !latestReview && albumMoveVerified(context, target, to)
                 if (allMoved) finish(t(

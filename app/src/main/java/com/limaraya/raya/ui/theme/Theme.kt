@@ -86,7 +86,8 @@ private val RayaShapes = Shapes(
 /**
  * Kala 2027, local OFL font files. Native role mapping is intentionally
  * restrained: Cal Sans heads, Android system type for dense media controls.
- * DM Sans is still an explicit user preference, not a migration casualty.
+ * DM Sans is no longer a user choice (old users migrate to Limaraya);
+ * its files remain only for the Memory postcard.
  */
 private val KalaDisplayFamily = FontFamily(
     Font(R.font.cal_sans_display, FontWeight.Bold),

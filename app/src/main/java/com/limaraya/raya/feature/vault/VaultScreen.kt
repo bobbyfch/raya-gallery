@@ -117,6 +117,7 @@ import com.limaraya.raya.data.formatDuration
 import com.limaraya.raya.data.formatSize
 import com.limaraya.raya.data.fullDateLabel
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
+import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaDocumentKind
 import com.limaraya.raya.ui.components.RayaDocumentReturned
@@ -288,7 +289,7 @@ fun VaultScreen(
         vaultItems = result.getOrElse {
             status = t(
                 "Vault could not be read. No files were changed.",
-                "Vault tidak bisa dibaca. Tidak ada file yang diubah.",
+                "Brankas tidak bisa dibaca. Tidak ada file yang diubah.",
             )
             emptyList()
         }
@@ -340,10 +341,10 @@ fun VaultScreen(
                 if (viewerItem?.id?.let(moved::contains) == true) viewerItem = null
                 reload()
                 status = buildString {
-                    append(t("${moved.size} restored", "${moved.size} keluar dari Vault"))
-                    if (copied > 0) append(t(" · $copied copied, still in Vault", " · $copied tersalin, masih di Vault"))
+                    append(t("${moved.size} restored", "${moved.size} keluar dari Brankas"))
+                    if (copied > 0) append(t(" · $copied copied, still in Vault", " · $copied tersalin, masih di Brankas"))
                     if (hiddenCopyRetained > 0) append(t(" · $hiddenCopyRetained encrypted files retained", " · $hiddenCopyRetained file terenkripsi tertinggal"))
-                    if (failed > 0) append(t(" · $failed failed and kept", " · $failed gagal dan tetap di Vault"))
+                    if (failed > 0) append(t(" · $failed failed and kept", " · $failed gagal dan tetap di Brankas"))
                     val remaining = snapshot.size - processed
                     if (remaining > 0) append(t(" · $remaining not processed", " · $remaining belum diproses"))
                 }
@@ -432,7 +433,7 @@ fun VaultScreen(
             } else buildString {
                 append(t("${result.copied} copied", "${result.copied} disalin"))
                 if (result.failed != 0) append(t(", ${result.failed} failed", ", ${result.failed} gagal"))
-                if (result.skipped != 0) append(t(", ${result.skipped} already in Vault", ", ${result.skipped} sudah di Vault"))
+                if (result.skipped != 0) append(t(", ${result.skipped} already in Vault", ", ${result.skipped} sudah di Brankas"))
                 if (result.remaining != 0) append(t(", ${result.remaining} not processed", ", ${result.remaining} belum diproses"))
                 append(t(". Originals kept.", ". File asli tetap ada."))
             }
@@ -624,41 +625,39 @@ fun VaultScreen(
 
     Box(Modifier.fillMaxSize()) {
         when {
-            vaultDisabled == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            vaultDisabled == null -> GalleryLoading(
+                Modifier.fillMaxSize(), t("Loading Vault", "Memuat Brankas"))
 
             vaultDisabled == true -> Column(
                 Modifier.fillMaxSize().padding(24.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(t("Vault is off", "Vault nonaktif"), style = MaterialTheme.typography.headlineSmall)
+                Text(t("Vault is off", "Brankas nonaktif"), style = MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    if (hasPin) t("Your Vault PIN is still saved on this device.", "PIN Vault tetap tersimpan di perangkat ini.")
-                    else t("The original Vault PIN is unavailable. No files were changed.", "PIN asli Vault tidak tersedia. Tidak ada file yang diubah."),
+                    if (hasPin) t("Your Vault PIN is still saved on this device.", "PIN Brankas tetap tersimpan di perangkat ini.")
+                    else t("The original Vault PIN is unavailable. No files were changed.", "PIN asli Brankas tidak tersedia. Tidak ada file yang diubah."),
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(14.dp))
                 Button(enabled = hasPin, onClick = { showAvailabilityDialog = true }) {
-                    Text(t("Enable Vault", "Aktifkan Vault"))
+                    Text(t("Enable Vault", "Aktifkan Brankas"))
                 }
                 TextButton(onClick = { if (incomingAlbum != null) onIncomingAlbumHandled(); onBack() }) {
                     Text(t("Back", "Kembali"))
                 }
             }
 
-            !unlocked && !hasPin && pinRecoveryBlocked == null -> Box(
-                Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator() }
+            !unlocked && !hasPin && pinRecoveryBlocked == null -> GalleryLoading(
+                Modifier.fillMaxSize(), t("Loading Vault", "Memuat Brankas"))
 
             !unlocked && !hasPin && pinRecoveryBlocked == true -> Column(
                 Modifier.fillMaxSize().padding(24.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(t("Vault stays locked", "Vault tetap terkunci"), style = MaterialTheme.typography.headlineSmall)
+                Text(t("Vault stays locked", "Brankas tetap terkunci"), style = MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.height(8.dp))
                 Text(t("The original PIN is unavailable. Existing files are kept; Raya won't reset access silently.",
                     "PIN asli tidak tersedia. File tetap disimpan; Raya tidak mereset akses otomatis."),
@@ -798,7 +797,7 @@ fun VaultScreen(
                     Column(Modifier.weight(1f).padding(start = 4.dp)) {
                         Text(
                             if (selectedVault.isEmpty()) "Vault"
-                            else t("${selectedVault.size} selected", "${selectedVault.size} dipilih"),
+                            else t("${selectedVault.size} selected", "${selectedBrankas.size} dipilih"),
                             modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
@@ -825,7 +824,7 @@ fun VaultScreen(
                         }
                     } else {
                         IconButton(enabled = busy == null, onClick = { showPicker = true }) {
-                            RayaIcon(R.drawable.ic_raya_plus_regular, t("Add to Vault", "Tambah ke Vault"))
+                            RayaIcon(R.drawable.ic_raya_plus_regular, t("Add to Vault", "Tambah ke Brankas"))
                         }
                         Box {
                             IconButton(enabled = busy == null, onClick = { menuOpen = true }) {
@@ -863,7 +862,7 @@ fun VaultScreen(
                                     },
                                 )
                                 RayaDropdownMenuItem(
-                                    text = { Text(t("Vault access", "Akses Vault")) },
+                                    text = { Text(t("Vault access", "Akses Brankas")) },
                                     onClick = { menuOpen = false; showAccessSettings = true },
                                 )
                                 RayaDropdownMenuItem(
@@ -922,12 +921,8 @@ fun VaultScreen(
                 val current = vaultItems
                 val grouped = remember(current) { current.orEmpty().groupBy { it.albumId } }
                 when {
-                    current == null -> Box(
-                        Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
+                    current == null -> GalleryLoading(
+                        Modifier.fillMaxSize(), t("Loading Vault", "Memuat Brankas"))
                     current.isEmpty() -> VaultEmptyState(
                         onAdd = { showPicker = true },
                     )
@@ -997,7 +992,7 @@ fun VaultScreen(
             AlertDialog(
                 onDismissRequest = { albumCandidate = null },
                 icon = { RayaIcon(R.drawable.ic_shield, null) },
-                title = { Text(t("Copy album to Vault?", "Salin album ke Vault?")) },
+                title = { Text(t("Copy album to Vault?", "Salin album ke Brankas?")) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(batch.label, style = MaterialTheme.typography.titleMedium)
@@ -1081,7 +1076,7 @@ fun VaultScreen(
                     if (vaultItems.isNullOrEmpty()) {
                         status = t(
                             "The vault is empty, nothing to export.",
-                            "Vault kosong, tidak ada yang diekspor.",
+                            "Brankas kosong, tidak ada yang diekspor.",
                         )
                     } else {
                         val chars = password.toCharArray()
@@ -1266,16 +1261,16 @@ private fun VaultAvailabilityDialog(
     var message by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(if (enable) t("Enable Vault", "Aktifkan Vault") else t("Disable Vault", "Nonaktifkan Vault")) },
+        title = { Text(if (enable) t("Enable Vault", "Aktifkan Brankas") else t("Disable Vault", "Nonaktifkan Brankas")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(if (enable) t("Confirm your existing PIN.", "Konfirmasi PIN Vault yang sudah ada.")
+                Text(if (enable) t("Confirm your existing PIN.", "Konfirmasi PIN Brankas yang sudah ada.")
                     else t("Vault can only be disabled when empty. No files or credentials will be deleted.",
-                        "Vault hanya bisa dinonaktifkan saat kosong. File dan PIN tidak dihapus."))
+                        "Brankas hanya bisa dinonaktifkan saat kosong. File dan PIN tidak dihapus."))
                 OutlinedTextField(
                     value = pin,
                     onValueChange = { pin = it.filter { ch -> ch in '0'..'9' }.take(8); message = null },
-                    label = { Text(t("Vault PIN", "PIN Vault")) },
+                    label = { Text(t("Vault PIN", "PIN Brankas")) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     enabled = !busy,
@@ -1303,10 +1298,10 @@ private fun VaultAvailabilityDialog(
                                 "PIN belum terverifikasi. Cek PIN atau tunggu bila percobaan dibatasi.")
                         VaultAvailabilityChange.NotEmpty ->
                             message = t("Vault still contains data. Nothing was deleted.",
-                                "Vault masih berisi data. Tidak ada yang dihapus.")
+                                "Brankas masih berisi data. Tidak ada yang dihapus.")
                         VaultAvailabilityChange.Unverified ->
                             message = t("Vault's safe state could not be verified. The request was not completed.",
-                                "Kondisi aman Vault tidak bisa diverifikasi. Permintaan tidak diselesaikan.")
+                                "Kondisi aman Brankas tidak bisa diverifikasi. Permintaan tidak diselesaikan.")
                     }
                 }
             }) { Text(if (enable) t("Enable", "Aktifkan") else t("Disable", "Nonaktifkan")) }
@@ -1328,7 +1323,7 @@ private fun VaultRestoreDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(t("Restored files are visible in your gallery. Failed items stay in Vault.",
-                    "File yang berhasil dikeluarkan akan terlihat di galeri. Item yang gagal tetap di Vault."))
+                    "File yang berhasil dikeluarkan akan terlihat di galeri. Item yang gagal tetap di Brankas."))
                 VaultRestoreDestination.entries.forEach { option ->
                     val isSelected = option == destination
                     Row(
@@ -1380,13 +1375,13 @@ private fun VaultAccessDialog(
             val saved = withContext(Dispatchers.IO) { AppLock.setVaultBiometricsEnabled(context, value) }
             busy = false
             if (saved) onBiometricsChanged(value)
-            else error = t("Vault access setting could not be saved.", "Pengaturan akses Vault tidak bisa disimpan.")
+            else error = t("Vault access setting could not be saved.", "Pengaturan akses Brankas tidak bisa disimpan.")
         }
     }
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(t("Vault access", "Akses Vault")) },
+        title = { Text(t("Vault access", "Akses Brankas")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(if (allowBiometrics) t("PIN + optional biometrics", "PIN + biometrik opsional") else t("PIN only", "Hanya PIN"),
@@ -1394,14 +1389,14 @@ private fun VaultAccessDialog(
                 Text(when {
                     allowBiometrics -> t("PIN still works. Biometrics never open automatically.", "PIN tetap bisa dipakai. Biometrik tidak dibuka otomatis.")
                     !available -> t("Strong biometrics are not configured on this device.", "Biometrik kuat belum disiapkan di perangkat ini.")
-                    else -> t("Enter your Vault PIN to enable biometrics on this device.", "Masukkan PIN Vault untuk mengaktifkan biometrik di perangkat ini.")
+                    else -> t("Enter your Vault PIN to enable biometrics on this device.", "Masukkan PIN Brankas untuk mengaktifkan biometrik di perangkat ini.")
                 })
                 if (!allowBiometrics && available) {
                     OutlinedTextField(
                         value = pin,
                         onValueChange = { pin = it.filter { char -> char in '0'..'9' }.take(8); error = null },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text(t("Vault PIN", "PIN Vault")) },
+                        label = { Text(t("Vault PIN", "PIN Brankas")) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -1413,9 +1408,9 @@ private fun VaultAccessDialog(
                 TextButton(
                     enabled = !busy && canDisable,
                     onClick = onDisable,
-                ) { Text(t("Disable Vault", "Nonaktifkan Vault")) }
+                ) { Text(t("Disable Vault", "Nonaktifkan Brankas")) }
                 if (!canDisable) {
-                    Text(t("Vault must be empty to turn it off.", "Vault harus kosong sebelum dinonaktifkan."),
+                    Text(t("Vault must be empty to turn it off.", "Brankas harus kosong sebelum dinonaktifkan."),
                         style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -1586,9 +1581,9 @@ private fun PinGate(
             }
             Text(
                 when {
-                    setup && firstPin == null -> t("Create a Vault PIN", "Buat PIN Vault")
-                    setup -> t("Repeat the Vault PIN", "Ulangi PIN Vault")
-                    else -> t("Vault locked", "Vault terkunci")
+                    setup && firstPin == null -> t("Create a Vault PIN", "Buat PIN Brankas")
+                    setup -> t("Repeat the Vault PIN", "Ulangi PIN Brankas")
+                    else -> t("Vault locked", "Brankas terkunci")
                 },
                 modifier = Modifier.semantics { heading() },
                 style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
@@ -1599,7 +1594,7 @@ private fun PinGate(
                 when {
                     setup && firstPin == null -> t(
                         "Choose a 4–8 digit PIN. Vault items stay encrypted on this device.",
-                        "Pilih PIN 4–8 angka. Isi Vault tetap dienkripsi di perangkat ini.",
+                        "Pilih PIN 4–8 angka. Isi Brankas tetap dienkripsi di perangkat ini.",
                     )
                     setup -> t("Enter the same PIN again.", "Masukkan PIN yang sama sekali lagi.")
                     else -> t("Enter your PIN to open the vault.", "Masukkan PIN untuk membuka vault.")
@@ -1783,7 +1778,7 @@ private fun promptBiometric(
     runCatching {
         val executor = ContextCompat.getMainExecutor(context)
         val prompt = BiometricPrompt.Builder(context)
-            .setTitle(t("Open Vault", "Buka Vault"))
+            .setTitle(t("Open Vault", "Buka Brankas"))
             .setSubtitle(
                 t(
                     "Verify it's you to open the vault",
@@ -1841,7 +1836,7 @@ private fun VaultEmptyState(onAdd: () -> Unit) {
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            t("Vault is empty", "Vault kosong"),
+            t("Vault is empty", "Brankas kosong"),
             modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
@@ -2069,7 +2064,7 @@ private fun VaultPicker(
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    t("Add to Vault", "Tambah ke Vault"),
+                    t("Add to Vault", "Tambah ke Brankas"),
                     modifier = Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
@@ -2181,7 +2176,7 @@ private fun VaultPicker(
                                         .padding(horizontal = 6.dp, vertical = 3.dp),
                                 ) {
                                     Text(
-                                        t("In Vault", "Di Vault"),
+                                        t("In Vault", "Di Brankas"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
@@ -2241,11 +2236,11 @@ private fun VaultPicker(
             Spacer(Modifier.size(8.dp))
             Text(
                 if (selected.isEmpty()) {
-                    t("Add to Vault", "Tambahkan ke Vault")
+                    t("Add to Vault", "Tambahkan ke Brankas")
                 } else {
                     t(
                         "Add ${selected.size} to Vault",
-                        "Tambahkan ${selected.size} ke Vault",
+                        "Tambahkan ${selected.size} ke Brankas",
                     )
                 },
             )
@@ -2269,7 +2264,7 @@ private fun VaultPicker(
                         "item",
                         "items",
                         "item",
-                    ) + t(" into the Vault?", " ke Vault?"),
+                    ) + t(" into the Vault?", " ke Brankas?"),
                 )
             },
             text = {
@@ -2554,7 +2549,7 @@ private fun VaultViewer(
                     tint = MaterialTheme.colorScheme.error,
                 )
             },
-            title = { Text(t("Delete permanently from Vault?", "Hapus permanen dari Vault?")) },
+            title = { Text(t("Delete permanently from Vault?", "Hapus permanen dari Brankas?")) },
             text = {
                 Text(
                     t(
@@ -2611,7 +2606,7 @@ private fun ExportPasswordDialog(
                 tint = MaterialTheme.colorScheme.primary,
             )
         },
-        title = { Text(t("Export Vault", "Ekspor Vault")) },
+        title = { Text(t("Export Vault", "Ekspor Brankas")) },
         text = {
             Column {
                 Text(
@@ -2683,7 +2678,7 @@ private fun ImportPasswordDialog(
                 tint = MaterialTheme.colorScheme.primary,
             )
         },
-        title = { Text(t("Import Vault", "Impor Vault")) },
+        title = { Text(t("Import Vault", "Impor Brankas")) },
         text = {
             Column {
                 Text(
@@ -2740,7 +2735,7 @@ private fun ChangePinDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(t("Change Vault PIN", "Ganti PIN Vault")) },
+        title = { Text(t("Change Vault PIN", "Ganti PIN Brankas")) },
         text = {
             Column {
                 OutlinedTextField(
@@ -2810,7 +2805,7 @@ private fun ChangePinDialog(
                             onDone(
                                 t(
                                     "Vault PIN changed.",
-                                    "PIN Vault sudah diganti.",
+                                    "PIN Brankas sudah diganti.",
                                 ),
                             )
                         } else {

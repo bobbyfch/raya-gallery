@@ -9,7 +9,7 @@
 | 1 | Physical-device performance and gesture evidence. The synthetic emulator benchmark indexed 100,000 media; hardware frame timing and gestures still need device validation. | Measure cold open, fast fling, hold + sweep, fold/rotation and return from the viewer on one low/mid-tier device plus a tablet. Use generated fixtures and report frame timings and peak memory. |
 | 2 | Portable organization. Vault export/restore and portable collection backup/package now exist; cross-device relink, partial access, and bad-file recovery need device validation. | Export/preview/restore collection structure locally. Show missing media and do not duplicate or erase photos on import. |
 | 3 | Recoverable batch operations. Transfers report completed/skipped/failed, with local receipts and retry for eligible failures. Physical move undo crosses Android approval and is not guaranteed. | A receipt with source and target plus retry failed only. An undo must ask through the same Android permission flow and never overwrite a file. |
-| Later | Verify Content Credentials without bloating the gallery. | Compare a maintained verifier against the 8 MiB preferred core size (12 MB release cap), source coverage and physical-device latency. Keep labels visibly unverified until a signature and file binding have actually been checked. |
+| Later | Verify Content Credentials without bloating the gallery. | Compare a maintained verifier against the 25 MB release cap (measured Nightly 18.3 MB), source coverage and physical-device latency. Keep labels visibly unverified until a signature and file binding have actually been checked. |
 
 **Not next:** social downloaders, cloud library, auto-upload verification, or more filter count for its own sake.
 
@@ -25,7 +25,7 @@ Gallery lain terbelah tiga kubu, masing-masing mengorbankan sesuatu:
 
 **Jalan tengah Raya:** rasa Google Photos (motion, gesture, search yang pintar),
 privasi Fossify (pemrosesan lokal, tanpa akun), kelengkapan ReFra/Aves
-(editor, vault, metadata), dengan target APK universal 8 MiB, cap 12 MB, dengan
+(editor, vault, metadata), dengan cap APK universal 25 MB (APK Nightly terukur 18,3 MB (dex ±9,1 MB, model wajah terbundel ±4,0 MB, native lib, lisensi runtime ±0,95 MB); batas 25 MB), dengan
 identitas visual Limaraya (bunga lima kelopak dan aksen biru). Bar navigasi memakai permukaan berlapis ringan tanpa sampling foto.
 AI dan sync adalah **paket opsional terpisah**, bukan beban APK inti.
 

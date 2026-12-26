@@ -1,6 +1,6 @@
 # Raya — Merayakan hidup
 
-Raya adalah galeri lokal. **Lihat, kenang, berkarya, rayakan.** Empat tab (Momen, Album, Kamu, Alat) tetap dapat diurutkan. Tidak ada akun, iklan, unggah media, atau model AI besar.
+Raya adalah galeri lokal. **Lihat, kenang, berkarya, rayakan.** Empat tab (Momen, Album, Kamu, Alat) urutannya tetap; tahan-geser untuk berpindah tab. Tidak ada akun, iklan, unggah media, atau model AI besar.
 
 ## Pengalaman terpadu
 - **Momen:** grid cepat, pengelompokan dan tumpukan, akses tanggal, Momen terkait, filter, posisi dan gesture konsisten.
@@ -14,7 +14,7 @@ Raya adalah galeri lokal. **Lihat, kenang, berkarya, rayakan.** Empat tab (Momen
 - Selesaikan gesture dan anchor dulu. Android Back harus tetap native, batal tidak mengubah state, swipe tab tidak mengambil alih edge Android/marking/scroll/pinch/karusel.
 - Pertahankan izin parsial, Vault, Archive, Trash, dan hidden scope. Kenangan memakai tanggal sebenarnya; perkiraan, tanggal impor, dan lokasi manual harus ditandai. Tidak ada GPS palsu.
 - Hindari pengambilan metadata massal saat startup. Pemrosesan latar harus dapat dibatalkan, terbatas, serta mengutamakan scrolling.
-- 8 MiB target ringan, 12 MB batas signed universal APK. Pertumbuhan harus memiliki alasan; report size per komponen dan benchmark skala. Tidak ada dependency baru tanpa manfaat terbukti.
+- Batas signed universal APK 25 MB (APK Nightly terukur 18,3 MB (dex ±9,1 MB, model wajah terbundel ±4,0 MB, native lib, lisensi runtime ±0,95 MB); batas 25 MB). Pertumbuhan harus memiliki alasan; report size per komponen dan benchmark skala. Tidak ada dependency baru tanpa manfaat terbukti.
 - Uji fungsi, keamanan data dan UI pada HP kecil, tablet, landscape, font besar, light/dark/AMOLED, reduced motion. Pengujian emulator tidak menggantikan perangkat nyata.
 - Kembangkan fungsi dalam vertical slice, bukan menu placeholder. Changelog menggambarkan fungsi yang telah tersedia; bagian roadmap bukan klaim shipping.
 
@@ -45,3 +45,5 @@ Execution after the current RC2 audit fixes are verified. Do not claim these as 
 - You: collection empty state is not an active card; use a neutral section-level visual and existing clear add action.
 - Popup audit: align row icons, checkmarks and text, readable wrap/insets; explicit unchecked icon or status where meaningful; consistent empty, loading/error, disabled states. Do not add icons without a semantic function.
 - Verify all screenshots and flows with synthetic media, 320/390dp, landscape and tablet, ID/EN, light/dark/OLED, large font, reduced motion, TalkBack and selection/permissions. No personal media in test artifacts.
+
+<!-- Sapuan konsistensi docs: 26 Des 2026 (cap APK, urutan tab). -->

@@ -82,6 +82,7 @@ import com.limaraya.raya.data.SelectionTransferReport
 import com.limaraya.raya.data.SelectionTransferStatus
 import com.limaraya.raya.data.selectionFolders
 import com.limaraya.raya.data.t
+import com.limaraya.raya.data.RayaNotifications
 import com.limaraya.raya.data.transferSelectionToFolder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -248,8 +249,27 @@ fun SelectionTransferDialog(
                     }
                     journalEntry = entry
                 }
-                val result = transferSelectionToFolder(context, sources, destination, mode, ::approve,
-                    stopRequested = stopSignal::get, onProgress = { progress = it })
+                val fileNotice = RayaNotifications.FileOperationSession(
+                    context, move = mode == SelectionTransferMode.Move,
+                    onStopRequest = { stopSignal.set(true); stop = true },
+                )
+                val result = try {
+                    transferSelectionToFolder(context, sources, destination, mode, ::approve,
+                        stopRequested = stopSignal::get,
+                        onProgress = {
+                            progress = it
+                            fileNotice.onProgress(it.processed, it.total)
+                        })
+                } catch (cancelled: CancellationException) {
+                    fileNotice.interrupted(progress?.processed ?: 0, sources.size)
+                    throw cancelled
+                } catch (failure: Exception) {
+                    fileNotice.interrupted(progress?.processed ?: 0, sources.size)
+                    throw failure
+                }
+                fileNotice.finish(
+                    result.progress.succeeded, result.progress.failed,
+                    result.progress.skipped, result.progress.total, result.stopped)
                 journalEntry = null
                 withContext(Dispatchers.IO) {
                     com.limaraya.raya.data.ConsentJournal.clear(context, "selection-transfer")

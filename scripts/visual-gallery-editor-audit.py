@@ -223,7 +223,7 @@ def screenshot_browsing(reporter):
     tap(reporter, "You", "Kamu")
     tap(reporter, "Vault", "Brankas")
     # FLAG_SECURE must remain effective; don't capture a private canvas.
-    reporter.assert_label("Create a Vault PIN", "Buat PIN Vault")
+    reporter.assert_label("Create a Vault PIN", "Buat PIN Brankas")
     (reporter.out / "22-vault-pin-structure.xml").write_bytes(reporter.last_xml)
     reporter.back()
     smoke.start_moments(reporter)

@@ -55,7 +55,7 @@ Check Nightly with an older officially signed build and with the current build. 
 
 - At 320 and 390 dp, landscape, and tablet widths, open Appearance, Timeline & albums, gestures, and storage settings. Choices with short values (such as 4, Grid or System) end at the same section inset as switches and the slider values. Retest with larger text and longer English/Indonesian labels.
 - Update over Nightly 467dfe1 with the detector previously enabled. The detector controls are gone; gallery previews open normally. Confirm Vault, Share settings, albums, and any original download are untouched.
-- Nightly and Stable must pass a 12 MB signed universal APK budget (8 MiB remains the lightweight target) before publishing.
+- Nightly and Stable must pass the 25 MB signed universal APK budget before publishing (APK Nightly terukur 18,3 MB (dex ±9,1 MB, model wajah terbundel ±4,0 MB, native lib, lisensi runtime ±0,95 MB); batas 25 MB).
 
 ### Editor, collection routes, and photo sequences
 
@@ -110,7 +110,7 @@ Check Nightly with an older officially signed build and with the current build. 
 - Compare preview and saved copy of bright, dark, and mixed-light images. Test Grain zero on a preset, near-neutral slider changes, EV versus brightness, cropped and rotated photos, and the same color grade at both preview and export sizes.
 - On 320/360/390 dp, short landscape, and tablet, the editor has one active control and all preset families are reachable through Browse/search. Check Smart Look does not auto-apply and reopening preserves recipes.
 - Verify launcher in square/circle masks, themed icons, dark/light onboarding and a permission-denied retry. Confirm export never replaces the source.
-- Measure cold editor open, p95 slider preview latency, peak memory and 12 MP export on a physical device. APK size (8 MiB target, 12 MB signed cap) does not prove runtime smoothness.
+- Measure cold editor open, p95 slider preview latency, peak memory and 12 MP export on a physical device. APK size (25 MB signed cap; measured Nightly 18.3 MB) does not prove runtime smoothness.
 
 ### Crop, white balance, and export
 

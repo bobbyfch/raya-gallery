@@ -32,6 +32,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
@@ -217,6 +218,8 @@ fun MediaGrid(
     sharedOpenEnabled: Boolean = true,
     onTopReached: () -> Unit = {},
     onLeadingDepthChanged: ((Float) -> Unit)? = null,
+    /** Header full-span (hero detail) yang ikut scroll bersama grid. */
+    headerContent: (@Composable () -> Unit)? = null,
     emptyContent: @Composable () -> Unit,
 ) {
     val returnReady = LocalGalleryReturnReady.current
@@ -228,7 +231,12 @@ fun MediaGrid(
         LaunchedEffect(returnKey, interactionEnabled, returnReady) {
             if (returnKey != null && interactionEnabled && returnReady) onReturnConsumed()
         }
-        emptyContent()
+        if (headerContent != null) {
+            Column(Modifier.fillMaxSize()) {
+                headerContent()
+                Box(Modifier.weight(1f)) { emptyContent() }
+            }
+        } else emptyContent()
         return
     }
     val group = grouping ?: galleryDateGrouping(grouped, null, settings.dateHeader,
@@ -336,6 +344,7 @@ fun MediaGrid(
         interactionEnabled && prepared?.currentFor(items, mediaEpoch) != null
     }
     val currentReadyGeneration by rememberUpdatedState(readyGeneration)
+    val headerOffset = if (headerContent != null) 1 else 0
     val scrubRequests = remember(readyGeneration) { Channel<Int>(Channel.CONFLATED) }
     val gridState = rememberLazyGridState()
     val anchorHolder = remember { ReflowAnchorHolder() }
@@ -347,13 +356,13 @@ fun MediaGrid(
         if (returnKey == null && previous != null && previous.libraryEpoch === libraryEpoch &&
             previous.layout != layoutKey && items.getOrNull(previous.flatIndex)?.key == previous.key) {
             (entries as? IndexedGridRows)?.rowForFlat(previous.flatIndex)?.let { row ->
-                gridState.requestScrollToItem(row)
+                gridState.requestScrollToItem(row + headerOffset)
             }
         }
         snapshotFlow { gridState.firstVisibleItemIndex }.distinctUntilChanged().collectLatest { row ->
             if (!readyGeneration.matchesPresentation(currentReadyGeneration)) return@collectLatest
-            val cell = entries.getOrNull(row)?.firstCell()
-                ?: entries.getOrNull(row + 1)?.firstCell()
+            val cell = entries.getOrNull(row - headerOffset)?.firstCell()
+                ?: entries.getOrNull(row + 1 - headerOffset)?.firstCell()
             cell?.let { anchorHolder.last = ReflowAnchor(libraryEpoch, layoutKey, it.item.key, it.flatIndex) }
         }
     }
@@ -375,7 +384,7 @@ fun MediaGrid(
         for (index in scrubRequests) {
             // Last request wins when a rapid swipe emits several updates per frame.
             if (readyGeneration.matchesPresentation(currentReadyGeneration)) {
-                gridState.requestScrollToItem(index)
+                gridState.requestScrollToItem(index + headerOffset)
             }
         }
     }
@@ -396,7 +405,7 @@ fun MediaGrid(
         if (entryIndex >= 0) {
             val entry = entries.getOrNull(entryIndex)
             val layout = gridState.layoutInfo
-            val visible = layout.visibleItemsInfo.firstOrNull { it.index == entryIndex && it.key == entry?.entryKey() }
+            val visible = layout.visibleItemsInfo.firstOrNull { it.index == entryIndex + headerOffset && it.key == entry?.entryKey() }
             val tileRect = if (entry is GridEntry.Mosaic && visible != null) {
                 val geometry = mosaicGeometry(entry.block, visible.size.width,
                     (settings.thumbSpacingDp * density.density).roundToInt(), layoutDirection == LayoutDirection.Rtl)
@@ -408,7 +417,7 @@ fun MediaGrid(
             if (!tileVisible) {
                 val viewportH = layout.viewportSize.height
                 val offset = (tileRect?.y ?: 0) - viewportH / 3
-                gridState.requestScrollToItem(entryIndex, offset)
+                gridState.requestScrollToItem(entryIndex + headerOffset, offset)
             }
         }
         if (returnKey != null && readyGeneration.matchesPresentation(currentReadyGeneration)) {
@@ -770,6 +779,11 @@ fun MediaGrid(
             horizontalArrangement = Arrangement.spacedBy(settings.thumbSpacingDp.dp),
             verticalArrangement = Arrangement.spacedBy(settings.thumbSpacingDp.dp),
         ) {
+            if (headerContent != null) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "detail-hero", contentType = "hero") {
+                    headerContent()
+                }
+            }
             items(
                 entries,
                 key = { entry -> entry.entryKey() },

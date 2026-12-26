@@ -80,7 +80,7 @@ private fun PickerLoading(title: String, onDismiss: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
-            CircularProgressIndicator()
+            BloomLoadingMark(com.limaraya.raya.ui.theme.LocalMotionMode.current)
             TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) }
         }
     }
@@ -270,7 +270,7 @@ internal fun RayaPhotoPicker(
                 }) { Text(t("Select matching", "Pilih hasil")) }
             }
             if (projection == null || (!browsingAlbums && filtering)) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                GalleryLoading(Modifier.weight(1f).fillMaxWidth(), t("Loading media", "Memuat media"))
             } else if ((browsingAlbums && shownAlbums.isEmpty()) || (!browsingAlbums && displayed.isEmpty())) {
                 Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center) {

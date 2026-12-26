@@ -266,6 +266,8 @@ data class RayaSettings(
     val gifGridAutoplay: Boolean = false,
     val updateChannel: UpdateChannel = UpdateChannel.ReleaseCandidate,
     val updateAutoCheck: Boolean = true,
+    /** Kabar senyap sekali per versi saat pembaruan tersedia. */
+    val notifyUpdates: Boolean = true,
     val loopVideo: Boolean = false,
     val muteVideoStart: Boolean = false,
     val autoPip: Boolean = true,
@@ -354,6 +356,7 @@ data class RayaSettings(
         "gifGridAutoplay" to gifGridAutoplay.toString(),
         "updateChannel" to updateChannel.name,
         "updateAutoCheck" to updateAutoCheck.toString(),
+        "notifyUpdates" to notifyUpdates.toString(),
         "loopVideo" to loopVideo.toString(),
         "muteVideoStart" to muteVideoStart.toString(),
         "autoPip" to autoPip.toString(),
@@ -454,6 +457,7 @@ data class RayaSettings(
                 gifGridAutoplay = b("gifGridAutoplay", d.gifGridAutoplay),
                 updateChannel = d.updateChannel,
                 updateAutoCheck = b("updateAutoCheck", d.updateAutoCheck),
+                notifyUpdates = b("notifyUpdates", d.notifyUpdates),
                 loopVideo = d.loopVideo,
                 muteVideoStart = d.muteVideoStart,
                 autoPip = d.autoPip,
@@ -524,7 +528,7 @@ enum class SettingsSection(val keys: Set<String>) {
         "stackBursts", "stackSimilarPhotos", "confirmMoveToTrash", "deleteBehavior",
         "autoCollectionsEnabled", "showMemoryShortcut", "saveSearchHistory",
     )),
-    Perangkat(setOf("updateAutoCheck"));
+    Perangkat(setOf("updateAutoCheck", "notifyUpdates"));
 
     val label: String
         get() = when (this) {

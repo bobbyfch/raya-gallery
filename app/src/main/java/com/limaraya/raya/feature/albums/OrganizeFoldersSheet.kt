@@ -71,6 +71,7 @@ import com.limaraya.raya.data.organizerMedia
 import com.limaraya.raya.data.planFolderOrganization
 import com.limaraya.raya.data.selectionFolders
 import com.limaraya.raya.data.t
+import com.limaraya.raya.data.RayaNotifications
 import com.limaraya.raya.data.transferSelectionRoutes
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -284,9 +285,17 @@ internal fun OrganizeFoldersSheet(
                     }
                     journalEntry = entry
                 }
-                val result = transferSelectionRoutes(
+                val fileNotice = RayaNotifications.FileOperationSession(
+                    context, move = action == SelectionTransferMode.Move,
+                    onStopRequest = { stop.set(true); stopTapped = true },
+                )
+                val result = try {
+                    transferSelectionRoutes(
                     context, request, action, ::approve, stop::get,
-                    onProgress = { progressing = it; checkpoint = includingPreviewSkips(it) },
+                    onProgress = {
+                        progressing = it; checkpoint = includingPreviewSkips(it)
+                        fileNotice.onProgress(it.processed, it.total)
+                    },
                     skipVisibleNameConflicts = true,
                     expectedVolumeVersions = versions,
                     onOutcome = { item, status ->
@@ -302,7 +311,17 @@ internal fun OrganizeFoldersSheet(
                             save(FolderTransferReceipt(action, checkpoint, inProgress = true, stopped = false))
                         }
                     },
-                )
+                    )
+                } catch (cancelled: CancellationException) {
+                    fileNotice.interrupted(checkpoint.processed, checkpoint.total)
+                    throw cancelled
+                } catch (failure: Exception) {
+                    fileNotice.interrupted(checkpoint.processed, checkpoint.total)
+                    throw failure
+                }
+                fileNotice.finish(
+                    result.progress.succeeded, result.progress.failed,
+                    result.progress.skipped, result.progress.total, result.stopped)
                 val finalReceipt = FolderTransferReceipt(action, includingPreviewSkips(result.progress), inProgress = false,
                     stopped = result.stopped, retry = failures)
                 val saved = save(finalReceipt)
@@ -380,7 +399,7 @@ internal fun OrganizeFoldersSheet(
                         Text(t("Last transfer", "Transfer terakhir"))
                     }
                     Text(t("Includes Archive and hidden albums, not Vault or Trash. Stays on this device.",
-                        "Termasuk Arsip dan album tersembunyi, bukan Vault atau Sampah. Hanya di perangkat ini."),
+                        "Termasuk Arsip dan album tersembunyi, bukan Brankas atau Sampah. Hanya di perangkat ini."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

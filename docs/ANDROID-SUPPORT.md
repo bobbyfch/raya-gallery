@@ -1,6 +1,6 @@
 # Dukungan Android Raya Gallery — API 30–37
 
-Audit 25 Desember 2026. `minSdk 30` (Android 11), `targetSdk 37`
+Audit 25 Desember 2026, disapu ulang 26 Desember 2026. `minSdk 30` (Android 11), `targetSdk 37`
 (Android 17), `compileSdk 37.2`. Matriks ini bukti level kode, lint,
 dan CI; tidak ada emulator/perangkat multi-versi di lingkungan build,
 jadi perilaku fisik tiap versi tetap belum teruji kecuali POCO F6
@@ -18,7 +18,7 @@ milik Bobby. Sumber perilaku: dokumentasi Android Developers
 | 34 · Android 14 | + `READ_MEDIA_VISUAL_USER_SELECTED` (`minSdkVersion 34`): akses sebagian foto terpilih, reselection dari dalam aplikasi | sama seperti 31 | Ultra HDR gainmap dijaga `SDK >= UPSIDE_DOWN_CAKE`, fallback SDR. `dataExtractionRules` untuk backup. Exact alarm/FGS type tidak dipakai. Ordered selection picker multi diminta; picker yang mendukung menampilkan nomor urut. Share sheet membaca judul preview generik (`EXTRA_TITLE`). |
 | 35 · Android 15 | sama seperti 34 | sama seperti 31 | Edge-to-edge dipaksakan untuk target 35: Raya `enableEdgeToEdge` + insets `safeDrawing` di semua activity. Halaman 16 KB: dua native lib bawaan dependensi (`libandroidx.graphics.path`, `libdatastore_shared_counter`) terverifikasi segmen LOAD align `0x4000` dan tersimpan align 16 KB di APK Nightly `124759a`. Audio focus hanya saat aplikasi di depan (pemutar jeda saat pause). TLS lama dibatasi sistem; updater HTTPS modern. Animasi predictive back sistem tampil karena opt-in eksplisit, tanpa opsi pengembang. |
 | 36 · Android 16 | sama seperti 34; foto milik aplikasi ter-preselect saat pengguna membatasi akses | sama seperti 31 | Predictive back default untuk target 36: semua back lewat `BackHandler`/dispatcher AndroidX, tidak ada `onBackPressed`. Opt-out edge-to-edge hilang, Raya tidak memakainya. Batasan orientasi/resize diabaikan di layar ≥600dp; Raya tidak mengunci orientasi dan layout-nya adaptif. |
-| 37 · Android 17 | sama seperti 34 | sama seperti 31 | Diaudit saat target dinaikkan (lihat AUDIT-2027): bitmap widget dibatasi 384px di bawah cap RemoteViews, tidak ada akses LAN sehingga `ACCESS_LOCAL_NETWORK` tidak ditambah, Certificate Transparency default untuk updater HTTPS, Vault `FLAG_SECURE`, tidak ada pemutaran audio latar. |
+| 37 · Android 17 | sama seperti 34 | sama seperti 31 | Diaudit saat target dinaikkan (lihat AUDIT-2027): bitmap widget dibatasi 384px di bawah cap RemoteViews, `ACCESS_LOCAL_NETWORK` dinyatakan untuk pairing antar-HP di jaringan lokal, Certificate Transparency default untuk updater HTTPS, Vault `FLAG_SECURE`, tidak ada pemutaran audio latar. |
 
 ## Yang berlaku di semua versi
 

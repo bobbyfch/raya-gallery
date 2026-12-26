@@ -1,114 +1,200 @@
 <p align="center">
-  <img src="docs/assets/social-preview.png" alt="Raya Gallery — Your photos stay with you." width="860">
+  <img src="docs/assets/social-preview.png" alt="Raya Gallery" width="860">
 </p>
 
-<p align="center">
-  <strong>Rayakan setiap momen.</strong><br>
-  Galeri pribadi, editor foto dan kenangan. Ringan, tanpa iklan, tanpa akun.<br>
-  <sub>Private Android gallery · film-inspired photo editor · local-first</sub>
-</p>
+# Raya Gallery
 
-<p align="center">
-  <a href="https://github.com/bobbyfch/raya-gallery/releases"><img src="https://img.shields.io/badge/Android-11+-2948B8?style=flat&logo=android&logoColor=white" alt="Android 11+"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-2948B8" alt="Apache 2.0"></a>
-  <a href="https://github.com/bobbyfch/raya-gallery/releases"><img src="https://img.shields.io/github/downloads/bobbyfch/raya-gallery/total?color=2948B8&label=Release%20downloads" alt="Unduhan aset rilis yang tersedia di GitHub"></a>
-  <a href="https://github.com/bobbyfch/raya-gallery/stargazers"><img src="https://img.shields.io/github/stars/bobbyfch/raya-gallery?style=flat&color=2948B8" alt="GitHub stars"></a>
-  <a href="https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml"><img src="https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml/badge.svg" alt="Status build"></a>
-</p>
+Galeri Android pribadi dari Limaraya. Foto dan video tetap di perangkat:
+tanpa akun, tanpa iklan, tanpa unggahan ke cloud. Raya menggabungkan galeri,
+editor foto bergaya film, kenangan, koleksi, dan alat privasi dalam satu
+aplikasi local-first.
 
-## 📲 Unduh Raya
+[![Android 11+](https://img.shields.io/badge/Android-11%2B-2948B8?style=flat&logo=android&logoColor=white)](https://github.com/bobbyfch/raya-gallery/releases)
+[![Lisensi Apache 2.0](https://img.shields.io/badge/Lisensi-Apache_2.0-2948B8)](LICENSE)
+[![Status build](https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml/badge.svg)](https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml)
 
-<p>
-  <a href="https://github.com/bobbyfch/raya-gallery/releases/tag/v0.5.0-rc.2"><img src="https://img.shields.io/badge/UNDUH_APK-Kandidat_rilis-2948B8?style=for-the-badge&logo=android&logoColor=white" alt="Unduh APK kandidat rilis"></a>
-  <a href="https://github.com/bobbyfch/raya-gallery/releases/tag/nightly"><img src="https://img.shields.io/badge/COBA_NIGHTLY-Fitur_terbaru-111B42?style=for-the-badge&logo=github&logoColor=white" alt="Unduh Nightly terbaru"></a>
-</p>
+## Unduh
 
-Android 11 ke atas. Unduh `.apk` dari **Assets**, buka file, lalu beri akses foto dan video yang kamu pilih. Raya masih dalam tahap uji coba.
+- [Kandidat rilis](https://github.com/bobbyfch/raya-gallery/releases/tag/v0.5.0-rc.2) untuk versi uji yang lebih stabil.
+- [Nightly](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly) untuk fitur terbaru.
 
-## ✨ Semua yang bisa kamu lakukan
+Butuh Android 11 atau lebih baru. Unduh berkas `.apk` dari bagian Assets,
+pasang, lalu ikuti layar sambutan: akses foto dan video wajib agar galeri
+bisa tampil (boleh semua atau hanya pilihan di Android 14+), sedangkan
+lokasi foto dan notifikasi opsional dan bisa dilewati. Raya masih dalam
+tahap uji coba, bukan rilis final.
 
-### 🖼️ Galeri & album
-- **Momen:** grid, mozaik editorial dan aspek asli; urut waktu, nama atau ukuran.
-- **Jelajahi:** kalender foto, highlight bulan/tahun, pencarian, filter media, favorit dan lokasi; filter dan riwayat pencarian.
-- **Gestur:** cubit grid, tahan-sapu tandai, geser tab, kembali ke atas, Ctrl+A saat grid fokus.
-- **Album:** buat, sematkan, sembunyikan, urutkan, pindah atau salin foto; hapus isi maupun folder sesuai izin Android.
-- **Album pintar:** aturan otomatis, tag, peninjauan cepat dan pengelompokan media.
-- **Badge:** AI, favorit, format, durasi dan HD/FHD/4K/8K dengan ukuran yang seragam.
-- **Tampilan bersih:** sembunyikan screenshot dan unduhan dari Momen tanpa menghapus file.
+## Sorotan
 
-### 💌 Kenangan & koleksi
-- **Kilas balik:** kenangan, kartu, kalender visual, kapsul waktu, rangkuman dan jurnal.
-- **Buat cerita:** Story/Reels 15, 30 atau 60 detik, kartu foto, jurnal dan slideshow dari satu pilihan media.
-- **Koleksi:** gabungkan tautan lintas album dan foto; koleksi manual dan otomatis, sampul, kategori, sematan, pilih banyak.
-- **Kamu:** atur urutan akses cepat dan koleksi, kepadatan kartu, serta urutan koleksi manual/otomatis.
-- **Zine dan paket koleksi:** susun dan simpan kenangan dalam berbagai tata letak.
+- **Local-first.** Tidak ada akun dan tidak ada server Raya. Pengelompokan
+  orang dan deteksi sumber AI berjalan di perangkat.
+- **Foto adalah hero.** Material 3 standar, token warna Kala, dan chrome
+  yang mengalah pada foto. Loading memakai bunga Limaraya warna tema aktif.
+- **Serba enam.** Tepat enam warna tema, ikon aplikasi, dan avatar bawaan:
+  Bobby, Sarah, Kirana, Aluna, Naya, dan Keira, dari palet Kala. Latar
+  avatar mengikuti warna tema aktif; foto sendiri juga bisa dipakai.
+- **Pengaturan yang masuk akal.** 43 baris dalam lima bagian. Yang benar-benar
+  berbeda antar-orang jadi pilihan; sisanya default baik yang diputuskan
+  desain, bukan dilempar ke pengguna.
 
-### 🎨 Editor foto
-- **Camera Lab:** 100+ gaya film, kamera digital retro, flagship, kota dan cinema; saran warna sesuai foto.
-- **Auto Enhance:** saran pencahayaan dan warna dengan intensitas yang bisa diatur.
-- **Cahaya & warna:** exposure, highlight, shadow, kontras, white balance, HSL, RGB curves, split tone.
-- **Crop:** rasio, rotate, flip, perspektif dan fit.
-- **Efek film:** grain, halation, glow, light leak, vignette, fade, sharpening, bingkai dan tanggal.
-- **LUT:** impor/ekspor 3D LUT .cube, simpan resep, salin dan tempel warna ke banyak foto.
-- **Edit aman:** before/after, undo/redo, draft, versi edit, simpan salinan tanpa menimpa asli.
-- **RAW:** lihat pratinjau atau edit format yang dapat dibaca decoder perangkat.
+## Fitur
 
-### 🎬 Foto bergerak & video
-- **Pemutar:** layar penuh, gesture volume/kecerahan, seek dengan pratinjau, kecepatan, mute, loop dan PiP.
-- **Subtitle:** pilih trek dan file subtitle yang didukung perangkat/pemutar.
-- **Edit video:** trim, mute, simpan frame, ekspor MP4 dan ekstrak audio.
-- **Media modern:** GIF/WebP animasi, HDR dan 4K sesuai dukungan HP.
+### Momen, album, dan pencarian
 
-### 🧰 Alat untuk sehari-hari
-- 🗂️ Alat tersusun dalam Rapikan, Buat, Privasi dan Ubah file; pilih foto/video dari galeri atau album.
-- 🎨 Tempel tone di antrean salinan sambil menjelajah; pantau dan hentikan dari Alat.
-- 🎀 Kolase, photostrip, pola Bloom, washi, renda, kertas, filter tiap foto dan pola gambar sendiri.
-- 📏 Kompres & konversi foto/video, ubah ukuran, ganti nama massal dengan pratinjau.
-- 📜 Sambung screenshot panjang dan sensor foto dengan hitam, blur atau mozaik.
-- 🧹 Temukan duplikat, foto serupa, file besar, tumpukan foto dan saran penggabungan folder.
-- 🖼️ Saran wallpaper layar utama/kunci dengan pratinjau crop dan pemilih bawaan Android.
-- 🌸 Widget foto tujuh bentuk, pilih banyak foto/album, slideshow, kolase dan pintasan alat.
+- Empat tab tetap: Momen, Album, Kamu, dan Alat.
+- Grid, mozaik editorial, dan aspek asli; cubit untuk mengubah kolom,
+  tahan-sapu untuk menandai banyak berkas, geser antar-tab, dan kembali
+  ke atas dari satu pintasan.
+- Kepala tanggal lengkap atau ringkas, pengelompokan foto mirip dan
+  burst, sembunyikan screenshot/unduhan dari Momen tanpa menghapus berkas.
+- Badge durasi video, favorit, dan sumber AI. Hierarkinya diputuskan
+  desain, bukan pengaturan.
+- Album perangkat: buat, sematkan, sembunyikan, urutkan, salin atau
+  pindahkan isi, kelola folder sesuai izin Android.
+- Detail album dan koleksi punya hero sampul foto nyata selebar layar,
+  judul, jumlah berkas, dan rentang tanggal, ikut scroll bersama grid.
+  Ketuk sampul membuka fotonya.
+- Pencarian dengan filter media, favorit, lokasi, dan riwayat yang bisa
+  dimatikan atau dihapus. Album pintar memakai aturan otomatis dan tag.
 
-### 🔒 Privasi & pengelolaan file
-- **Vault & kunci galeri:** perlindungan PIN/biometrik sesuai pengaturan.
-- **Sampah & Arsip:** pulihkan file atau hapus permanen dengan konfirmasi.
-- **Cek privasi:** lokasi GPS, identitas kamera, metadata, jejak aplikasi dan indikasi sumber AI.
-- **Bersihkan metadata:** salinan JPEG, PNG dan WebP diperiksa sebelum disimpan.
-- **Void sharing:** bagikan foto dengan pengaturan privasi tambahan; ekspor/impor pengaturan yang didukung.
-- **Buka langsung:** Open with dan Share dari aplikasi lain; izin media penuh atau foto terpilih.
+### Kamu: koleksi, orang, dan sumber AI
 
-### 🌈 Sesuai gayamu
-- Tema terang, gelap, AMOLED, enam warna tema dan ikon member Limaraya (Bobby, Sarah, Kirana, Aluna, Naya, Keira).
-- Font, ukuran grid, jarak thumbnail, badge, urutan tab dan pin/urut alat.
-- Navigasi solid, pengaturan motion/haptic dan pilihan performa.
-- Bahasa Indonesia/Inggris, HP kecil, tablet dan landscape.
+- Profil lokal: avatar dan nama tampilan hanya di perangkat ini.
+- Koleksi manual menggabungkan foto pilihan dan tautan album utuh, dengan
+  sampul pilihan sendiri, kategori, sematan, deskripsi, dan kurasi.
+- Album pintar berisi hasil aturan yang selalu segar mengikuti galeri.
+- **Orang:** wajah dikelompokkan sepenuhnya di perangkat sesudah persetujuan
+  sekali. Nama bisa diubah, orang bisa digabung atau disembunyikan, dan
+  data wajah bisa dihapus total. Model wajah sudah terbundel, tanpa unduhan.
+- **Sumber AI:** media berlabel AI dari metadata dan petunjuk nama berkas
+  dikelompokkan otomatis. Label adalah indikasi metadata, bukan bukti
+  keaslian.
+- Pengelompokan Orang dan Sumber AI berjalan otomatis di belakang layar
+  sesudah diaktifkan, bisa dijeda secara persisten, dan bisa dimatikan
+  dari pengaturan tanpa menghapus grup yang sudah ada.
 
-## 🌈 Gaya kamu, pilihanmu
+### Kenangan dan karya
 
-<p align="center">
-  <img src="docs/assets/raya-icon-catalog.webp" alt="Pilihan warna ikon Raya Bloom" width="520">
-</p>
+- Kenangan, kalender visual, kapsul waktu, rangkuman, dan jurnal.
+- Slideshow, kolase, photostrip, kartu foto, zine, paket kenangan ZIP,
+  dan Story/Reels 15, 30, atau 60 detik dari satu pilihan media.
+- Widget foto dengan beberapa bentuk, pilihan banyak foto atau album,
+  slideshow, dan pintasan alat.
 
-Artistic Blue, pilihan warna Raya Bloom, tema terang, gelap dan AMOLED.
+### Editor foto
 
-<sub>Fitur terbaru tersedia di Nightly. RAW, HDR, subtitle dan ikon launcher mengikuti kemampuan perangkat. Void untuk foto; label AI berasal dari metadata, bukan bukti keaslian. Pengaturan tertentu dapat dicadangkan Android.</sub>
+- Camera Lab: lebih dari 100 gaya film, kamera digital retro, flagship,
+  kota, dan cinema, dengan saran warna mengikuti foto.
+- Auto Enhance, exposure, highlight, shadow, kontras, white balance,
+  HSL, kurva RGB, dan split tone.
+- Crop rasio dan bebas dengan pegangan sudut/sisi, rotate, flip,
+  perspektif, dan fit.
+- Grain, halation, glow, light leak, vignette, fade, sharpening,
+  bingkai, dan cap tanggal.
+- Impor/ekspor LUT 3D `.cube`, resep tersimpan, salin-tempel warna ke
+  banyak foto lewat antrean yang bisa dipantau dan dihentikan.
+- Before/after, undo/redo, draft, dan versi edit. Hasil disimpan sebagai
+  salinan; foto asli tidak ditimpa. RAW dibuka sejauh decoder perangkat
+  mendukungnya.
 
-[Yang baru](docs/CHANGELOG.md) · [Panduan editor](docs/EDITOR.md) · [Kompatibilitas](docs/QA.md)
+### Video dan media bergerak
 
-## 🛠️ Dibuat dengan
+- Pemutar layar penuh dengan gestur volume/kecerahan, seek berpratinjau,
+  kecepatan, mute, loop, dan picture-in-picture.
+- Subtitle dari trek atau berkas yang didukung perangkat.
+- Trim, mute, simpan frame sebagai foto, ekspor MP4, dan ekstrak audio.
+- GIF/WebP animasi, HDR, dan video resolusi tinggi mengikuti dukungan HP.
 
-[![Kotlin](https://img.shields.io/badge/Kotlin-2948B8?logo=kotlin&logoColor=white)](gradle/libs.versions.toml)
-[![Jetpack Compose](https://img.shields.io/badge/Compose-2948B8?logo=jetpackcompose&logoColor=white)](gradle/libs.versions.toml)
-[![Material 3](https://img.shields.io/badge/Material_3-2948B8)](gradle/libs.versions.toml)
-[![Media3](https://img.shields.io/badge/Media3-2948B8)](gradle/libs.versions.toml)
-[![Coil](https://img.shields.io/badge/Coil-2948B8)](gradle/libs.versions.toml)
-[![Iconoir](https://img.shields.io/badge/Iconoir-2948B8)](docs/assets/iconoir/mapping.json)
-[![Gradle](https://img.shields.io/badge/Gradle-2948B8?logo=gradle&logoColor=white)](gradle/wrapper/gradle-wrapper.properties)
+### Alat
 
-[Panduan pengembang](docs/DEVELOPMENT.md) · [Kontribusi](CONTRIBUTING.md)
+- Rapikan, Buat, Privasi, dan Ubah file dalam satu tab Alat.
+- Kompres dan konversi foto/video, ubah ukuran, ganti nama massal dengan
+  pratinjau, sambung screenshot panjang, dan sensor foto dengan hitam,
+  blur, atau mozaik.
+- Temukan duplikat, foto serupa, berkas besar, dan tumpukan foto;
+  saran penggabungan folder.
+- Saran wallpaper layar utama dan layar kunci dengan pratinjau crop dan
+  pemilih wallpaper bawaan Android.
 
----
+### Privasi dan berkas
 
-**Raya Gallery** · [Bobby Fajar Christian](https://github.com/bobbyfch) · [Limaraya](https://limaraya.com)
+- Brankas dan kunci galeri dengan PIN atau biometrik; screenshot Brankas
+  selalu diblokir, blokir seluruh aplikasi bisa dipilih.
+- Sampah dan Arsip: pulihkan atau hapus permanen dengan konfirmasi.
+  Izin kelola media opsional agar Android tidak bertanya berulang kali.
+- Cek privasi untuk lokasi GPS, identitas kamera, metadata, dan jejak
+  aplikasi. Bersihkan metadata menghasilkan salinan JPEG, PNG, atau WebP
+  yang diperiksa sebelum disimpan.
+- Bagikan aman (Void) membersihkan GPS, EXIF perangkat, XMP/IPTC, label
+  AI, dan nama berkas sebagai satu paket, tidak pernah setengah aman.
+  Mode asli tetap tersedia dengan peringatan GPS.
+- Buka dan terima berbagi dari aplikasi lain; akses media penuh atau
+  hanya foto terpilih sama-sama dihormati.
+- Cadangan lokal terenkripsi kata sandi (`.rayabak`) untuk koleksi, album
+  pintar, profil, dan opsional data wajah, dengan pratinjau saat impor.
+  Berkas foto tidak ikut dan tidak ada cloud.
+- Pasangkan HP: transfer foto antar-HP lewat QR dan jaringan lokal
+  terenkripsi, penerima menyetujui daftar berkas, hasil masuk album
+  Raya Masuk.
 
-Kode Raya: [Apache-2.0](LICENSE). Aset dan komponen pihak ketiga tetap memakai [lisensi masing-masing](docs/ABOUT-CONTENT.md).
+## Pengaturan, izin, dan notifikasi
+
+Pengaturan berisi 43 baris: Tampilan; Viewer & gerak; Privasi & berbagi;
+Koleksi & hapus; Perangkat & tentang. Di antaranya bahasa Indonesia/
+Inggris, tema terang/gelap/AMOLED/sistem, enam warna dan ikon, jenis
+huruf Limaraya atau sistem, gerak antarmuka, ketuk dua kali, filmstrip,
+GIF di grid, blokir screenshot, Kenangan, riwayat pencarian, serta cek
+dan notifikasi pembaruan. Cadangan `.rayabak` menutup kebutuhan pindah
+perangkat.
+
+Izin diminta dengan penjelasan sebelum dialog sistem. Foto dan video
+wajib; lokasi foto membaca GPS yang tersimpan di dalam foto, bukan lokasi
+sekarang; notifikasi untuk progres dan kabar pembaruan. Keduanya opsional.
+
+Notifikasi senyap dan terpisah per kategori, bisa diatur di pengaturan
+sistem: progres pengelompokan otomatis dengan tombol Jeda/Lanjutkan,
+operasi salin/pindah yang lama dengan progres dan tombol Berhenti
+(operasi kecil dan cepat tidak memunculkan apa-apa), dan pembaruan
+tersedia sekali per versi.
+
+Pembaruan mengikuti kanal build yang terpasang: Nightly menerima Nightly,
+kandidat rilis menerima kandidat rilis. Cek otomatis saat membuka aplikasi
+bisa dimatikan; cek manual selalu tersedia.
+
+## Bangun dari sumber
+
+Butuh JDK 21 dan Android SDK sesuai [panduan pengembang](docs/DEVELOPMENT.md).
+
+```bash
+./gradlew testDebugUnitTest lintDebug assembleDebug
+```
+
+Kotlin dan Jetpack Compose dengan Material 3, Media3 untuk video, Coil
+untuk thumbnail, DataStore untuk pengaturan, dan ML Kit untuk deteksi
+wajah di perangkat. CI menjalankan test, lint, dan build; Nightly
+ditandatangani dan diterbitkan lewat GitHub Actions.
+
+## Batasan jujur
+
+- Raya masih kandidat rilis. Perilaku di banyak merek dan versi Android
+  belum teruji perangkat satu per satu; matriks kompatibilitas ada di
+  [docs/ANDROID-SUPPORT.md](docs/ANDROID-SUPPORT.md).
+- Tidak ada sinkronisasi cloud, akun, peta di dalam aplikasi, atau
+  pencarian teks di dalam foto (OCR).
+- RAW, HDR, subtitle, dan ikon launcher mengikuti kemampuan perangkat.
+- Label sumber AI berasal dari metadata dan nama berkas; bukan bukti
+  sebuah foto dibuat AI atau asli.
+- Transfer pasangan dua HP dan sebagian alur ekspor/impor masih menunggu
+  vonis perangkat nyata yang lebih luas.
+
+## Dokumen dan lisensi
+
+[Yang baru](docs/CHANGELOG.md) · [Panduan editor](docs/EDITOR.md) ·
+[Pengaturan](docs/SETTINGS-AUDIT.md) · [Kompatibilitas](docs/QA.md) ·
+[Kontribusi](CONTRIBUTING.md)
+
+Kode Raya berlisensi [Apache-2.0](LICENSE). Aset dan komponen pihak
+ketiga memakai [lisensi masing-masing](docs/ABOUT-CONTENT.md).
+
+**Raya Gallery** · [Bobby Fajar Christian](https://github.com/bobbyfch) ·
+[Limaraya](https://limaraya.com)

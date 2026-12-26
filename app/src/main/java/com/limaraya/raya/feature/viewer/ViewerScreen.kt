@@ -873,7 +873,7 @@ fun ViewerScreen(
                                 onClick = { showMenu = false; showShare = true },
                             )
                             RayaDropdownMenuItem(
-                                text = { Text(t("Edit video", "Edit video")) },
+                                text = { Text(t("Edit video", "Sunting video")) },
                                 onClick = { showMenu = false; showVideoEditor = current },
                             )
                         }

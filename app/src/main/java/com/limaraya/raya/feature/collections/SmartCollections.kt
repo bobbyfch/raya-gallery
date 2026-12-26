@@ -66,6 +66,7 @@ import com.limaraya.raya.data.SelectionActionId
 import com.limaraya.raya.data.selectionMembership
 import com.limaraya.raya.feature.viewer.canComparePhotos
 import com.limaraya.raya.ui.components.favoriteSelectionActions
+import com.limaraya.raya.ui.components.DetailHero
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.SelectionAction
@@ -304,11 +305,22 @@ internal fun SmartAlbumContents(
                 if (results == null) {
                     GalleryLoading(Modifier.weight(1f).fillMaxWidth(), t("Finding album contents", "Memuat isi album"))
                 } else if (results.isEmpty()) {
-                    EmptyState(
-                        title = t("No matches yet", "Belum ada yang cocok"),
-                        message = t("Edit the search rule to include more.", "Edit filter untuk menampilkan lebih banyak."),
-                        icon = R.drawable.raya_smart_album,
-                    )
+                    Column(Modifier.weight(1f).fillMaxWidth()) {
+                        DetailHero(
+                            title = smart.name,
+                            kindLabel = t("Smart album", "Album pintar"),
+                            items = results,
+                            cover = null,
+                            description = displaySmartRule(smart.query),
+                        )
+                        Box(Modifier.weight(1f)) {
+                            EmptyState(
+                                title = t("No matches yet", "Belum ada yang cocok"),
+                                message = t("Edit the search rule to include more.", "Edit filter untuk menampilkan lebih banyak."),
+                                icon = R.drawable.raya_smart_album,
+                            )
+                        }
+                    }
                 } else {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         MediaGrid(
@@ -335,6 +347,19 @@ internal fun SmartAlbumContents(
                                 }
                             },
                             modifier = Modifier.fillMaxSize(),
+                            headerContent = {
+                                val cover = results.firstOrNull()
+                                DetailHero(
+                                    title = smart.name,
+                                    kindLabel = t("Smart album", "Album pintar"),
+                                    items = results,
+                                    cover = cover,
+                                    description = displaySmartRule(smart.query),
+                                    onCoverClick = cover?.takeIf { selectedKeys.isEmpty() }?.let { item ->
+                                        { currentResults()?.let { onOpen(it, item) } }
+                                    },
+                                )
+                            },
                             contentPadding = PaddingValues(start = 3.dp, end = 3.dp, bottom = 110.dp),
                             emptyContent = {},
                         )

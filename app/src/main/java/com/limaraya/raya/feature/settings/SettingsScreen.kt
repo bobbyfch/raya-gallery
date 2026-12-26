@@ -163,7 +163,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Pengaturan Raya: lima bagian, 41 baris. Default baik dipilihkan;
+ * Pengaturan Raya: lima bagian, 43 baris. Default baik dipilihkan;
  * perilaku lain dipin ke keputusan desain (lihat RayaSettings.fromMap),
  * bukan dilempar ke pengguna. Tanpa pencarian pengaturan dan tanpa
  * rekomendasi: daftarnya cukup pendek untuk dibaca utuh.
@@ -387,7 +387,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         ActionRow(title, desc, buttonLabel, enabled, destructive, rowMinHeight, onClick)
     }
 
-    // Lima bagian, 41 baris (26 Des 2026). Perilaku lain dipin ke
+    // Lima bagian, 43 baris (26 Des 2026; +2 notifikasi). Perilaku lain dipin ke
     // keputusan desain di RayaSettings.fromMap, bukan dilempar ke
     // pengguna sebagai pilihan.
     val sections: List<SectionDef> = listOf(
@@ -591,11 +591,11 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 actionRow(
                     id = "kunci-app",
                     title = t("Raya lock", "Kunci Raya"),
-                    desc = if (!s.appLock) t("Off. Vault has its own lock.", "Mati. Vault punya kunci sendiri.")
+                    desc = if (!s.appLock) t("Off. Vault has its own lock.", "Mati. Brankas punya kunci sendiri.")
                     else when (s.galleryLockMethod) {
                         GalleryLockMethod.Device -> t("Device screen lock", "Kunci layar perangkat")
                         GalleryLockMethod.RayaPin -> t("Raya PIN", "PIN Raya")
-                        GalleryLockMethod.LegacyVaultPin -> t("Legacy Vault PIN", "PIN Vault lama")
+                        GalleryLockMethod.LegacyVaultPin -> t("Legacy Vault PIN", "PIN Brankas lama")
                     },
                     buttonLabel = t("Manage", "Atur"),
                     onClick = { showAppLockInfo = true },
@@ -767,8 +767,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             subtitle = t("Backup, pairing, updates, and version", "Cadangan, pairing, pembaruan, dan versi"),
             icon = R.drawable.ic_raya_device_mobile_light,
             resetNote = t(
-                "Automatic update checks turn back on.",
-                "Cek pembaruan otomatis hidup kembali."),
+                "Automatic update checks and update notifications turn back on.",
+                "Cek pembaruan otomatis dan notifikasi pembaruan hidup kembali."),
             onReset = { upd { it.resetSection(SettingsSection.Perangkat) } },
             rows = listOf(
                 RowDef("photo-widget", t("Photo widget", "Widget foto")) {
@@ -826,6 +826,35 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         "Mengecek saat aplikasi dibuka. Cek manual di bawah selalu jalan."),
                     s.updateAutoCheck,
                 ) { v -> upd { it.copy(updateAutoCheck = v) } },
+                switchRow(
+                    "notifikasi-pembaruan",
+                    t("Update notifications", "Notifikasi pembaruan"),
+                    t("One quiet note per version when an update is ready.",
+                        "Satu kabar senyap per versi saat pembaruan tersedia."),
+                    s.notifyUpdates,
+                ) { v -> upd { it.copy(notifyUpdates = v) } },
+                actionRow(
+                    id = "pengaturan-notifikasi",
+                    title = t("Notification settings", "Pengaturan notifikasi"),
+                    desc = t("Grouping, file operations, and updates, per category",
+                        "Pengelompokan, operasi berkas, dan pembaruan, per kategori"),
+                    buttonLabel = t("Open", "Buka"),
+                    enabled = true,
+                    destructive = false,
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings
+                                        .ACTION_APP_NOTIFICATION_SETTINGS,
+                                ).putExtra(
+                                    android.provider.Settings.EXTRA_APP_PACKAGE,
+                                    context.packageName,
+                                ),
+                            )
+                        }
+                    },
+                ),
                 RowDef("cek-update", t("Check for updates", "Cek pembaruan")) {
                     ActionRow(
                         t("Check for updates", "Cek pembaruan"),
@@ -1997,13 +2026,13 @@ private fun GalleryLockControls(
                 if (!verified) {
                     if (settings.galleryLockMethod != GalleryLockMethod.Device) {
                         PinBox(pin, if (settings.galleryLockMethod == GalleryLockMethod.RayaPin)
-                            t("Raya PIN", "PIN Raya") else t("Existing Vault PIN", "PIN Vault lama")) { pin = it }
+                            t("Raya PIN", "PIN Raya") else t("Existing Vault PIN", "PIN Brankas lama")) { pin = it }
                     } else Text(t("Confirm your device lock to make changes.", "Konfirmasi kunci perangkat untuk mengubah pengaturan."))
                 } else if (creatingPin) {
                     PinBox(pin, t("New Raya PIN (6–12 digits)", "PIN Raya baru (6–12 angka)")) { pin = it }
                     PinBox(confirmation, t("Confirm PIN", "Konfirmasi PIN")) { confirmation = it }
                 } else {
-                    Text(t("This locks Raya, not other gallery apps or the Vault.", "Ini mengunci Raya, bukan aplikasi galeri lain atau Vault."))
+                    Text(t("This locks Raya, not other gallery apps or the Vault.", "Ini mengunci Raya, bukan aplikasi galeri lain atau Brankas."))
                     TextButton(enabled = context.hasDeviceScreenLock(), onClick = {
                         authenticateDevice { onSave(true, GalleryLockMethod.Device) }
                     }) { Text(t("Use device lock", "Pakai kunci perangkat")) }

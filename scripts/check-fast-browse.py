@@ -117,7 +117,7 @@ assert "val restoreKey = returnKey ?: previewReturnKey" in grid
 assert "LocalGalleryPreviewReturnKey provides previewReturnKeyFor(route)" in nav
 assert "returnKey != null && readyGeneration.matchesPresentation(currentReadyGeneration)" in grid
 assert "returnIndexHint?.takeIf { items.getOrNull(it)?.key == key }" in grid
-assert "gridState.requestScrollToItem(entryIndex, offset)" in grid
+assert "gridState.requestScrollToItem(entryIndex + headerOffset, offset)" in grid
 assert "initialState.rayaMotionRoute()" in main and "targetState.rayaMotionRoute()" in main
 assert "entries.lastOrNull()?.metadata?.get(RAYA_ROUTE_METADATA)" in nav
 assert "metadata = original.metadata + (RAYA_ROUTE_METADATA to route)" in nav

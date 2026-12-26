@@ -11,7 +11,7 @@ not an iOS clone. The photo is the hero; chrome defers to it. Good
 defaults are chosen for the user, system settings are respected, and
 frequent/contextual actions live near their feature.
 
-## Five sections, 41 rows
+## Five sections, 43 rows
 
 | Section | Rows |
 | --- | --- |
@@ -19,7 +19,7 @@ frequent/contextual actions live near their feature.
 | Viewer & gerak (7) | Getaran sentuh, Ketuk dua kali (Zoom/Favorit), Jeda slideshow, Video diputar otomatis, GIF animasi diputar otomatis, Filmstrip, Putar GIF di grid |
 | Privasi & berbagi (4) | Mode bagikan bawaan, Kunci Raya, Kunci otomatis, Blokir screenshot seluruh aplikasi (termasuk screenshot sendiri; Brankas selalu terblokir) |
 | Koleksi & hapus (7) | Pengelompokan otomatis (Orang + Sumber AI on/off; off keeps existing groups), Kelompokkan foto mirip (one toggle: bursts + similar), Kenangan (pintasan di Momen), Saat menghapus (one choice incl. no-ask), Izin kelola media, Simpan riwayat pencarian (off keeps existing history), Hapus riwayat pencarian |
-| Perangkat & tentang (11) | Widget foto, Cadangan lokal, Pasangkan HP, Tentang Raya Gallery, Tautan kreator dan proyek, Cek pembaruan otomatis (launch only; manual check always works), Cek pembaruan, Catatan rilis, Laporan crash, Lisensi aplikasi, Privasi local-first |
+| Perangkat & tentang (13) | Widget foto, Cadangan lokal, Pasangkan HP, Tentang Raya Gallery, Tautan kreator dan proyek, Cek pembaruan otomatis (launch only; manual check always works), Notifikasi pembaruan (sekali per versi, senyap), Pengaturan notifikasi (sistem, per kategori), Cek pembaruan, Catatan rilis, Laporan crash, Lisensi aplikasi, Privasi local-first |
 
 Section id `perangkat-cadangan` is kept for source-check stability; the
 visible title is "Perangkat & tentang".
@@ -93,7 +93,7 @@ Per-section reset is kept where simple and only covers fields still
 offered. Privacy reset returns sharing to Safe, turns app-wide screenshot
 blocking off, and never touches the app lock; collections reset never
 deletes search history; device/about reset only turns automatic update
-checks back on.
+checks and update notifications back on.
 
 ## Verification
 
@@ -102,3 +102,49 @@ checks back on.
   scope, six colors/icons/avatars and build-derived channel.
 - CI is the compile gate; physical-device QA (POCO F6) is separate and
   still required for launcher redraw, TalkBack, font scale and playback.
+
+## Notifications (26 Dec 2026 audit)
+
+Three channels, separately controllable in system settings, all silent:
+automatic collections (grouping progress + pause/resume), updates (one
+quiet note per version when the automatic launch check finds a release;
+`notifyUpdates` switch, default on), and file operations (long copy/move
+with determinate progress, honest result, and a Stop action).
+
+File-operation notifications are thresholded against spam: small/fast
+operations never appear; the notification shows after 3 seconds, or after
+1.5 seconds for operations of 10+ files, updates at most every 500 ms on
+percent change, and reuses one notification id. Without notification
+permission operations run exactly as before and in-app UI stays the
+source of truth. Installed on the three selection copy/move paths that
+already had progress + a safe stop signal (organize folders, selection
+transfer, album-removal move).
+
+Deliberately not notified, with reasons:
+- Edit/export finished: the user is looking at the result; a notification
+  adds noise, not information.
+- Delete/trash: destructive actions already confirm in-app with undo;
+  notifying afterwards cannot help and can alarm.
+- Backup: user-initiated, foreground, ends with an in-app receipt and a
+  file picker; nothing to return to later.
+- Pairing transfer: both phones are in hand and the flow needs approvals
+  on screen; progress belongs in the flow.
+- Trash cleanup/expiry: no scheduler exists; inventing one for a
+  notification is backwards.
+- Daily Memories: no scheduler and resurfacing needs its own consent
+  design (master off switch exists in Settings); postponed, not rejected.
+- Bulk delete, batch editor export, vault import: no existing
+  progress+stop path that is safe to leave; not building a new engine
+  for a notification. Revisit if those flows gain background progress.
+
+## Welcome and permission gate (26 Dec 2026)
+
+One welcome screen, no carousel: flower artwork, benefit headline, and a
+permission ledger. Photos & videos is required and blocks entry (limited
+selection counts); photo location and notifications are optional,
+explained with what happens if declined, requested separately only after
+media access, and skippable. `ACCESS_MEDIA_LOCATION` is no longer bundled
+into the media request. Fresh installs see the welcome; existing users
+with media access are marked done silently and never re-welcomed; revoked
+access after onboarding shows the permission gate again without forcing
+the optional steps; explicit external files are never blocked.

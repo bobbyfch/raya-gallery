@@ -121,7 +121,12 @@ import com.limaraya.raya.data.incomingMedia
 import com.limaraya.raya.data.hasIncomingReadGrant
 import com.limaraya.raya.data.resolve
 import com.limaraya.raya.data.saveIncomingCopies
-import com.limaraya.raya.ui.components.RayaWelcomeHeader
+import com.limaraya.raya.ui.components.RayaWelcomeScreen
+import com.limaraya.raya.data.OnboardingStage
+import com.limaraya.raya.data.OnboardingStore
+import com.limaraya.raya.data.WelcomeGate
+import com.limaraya.raya.data.welcomeGate
+import com.limaraya.raya.data.RayaNotifications
 import com.limaraya.raya.ui.components.UpdateDialog
 import com.limaraya.raya.data.shouldAutoCheck
 import com.limaraya.raya.data.Updater
@@ -314,16 +319,13 @@ private fun requiredPermissions(): Array<String> = when {
         Manifest.permission.READ_MEDIA_IMAGES,
         Manifest.permission.READ_MEDIA_VIDEO,
         Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
-        Manifest.permission.ACCESS_MEDIA_LOCATION,
     )
     Build.VERSION.SDK_INT >= 33 -> arrayOf(
         Manifest.permission.READ_MEDIA_IMAGES,
         Manifest.permission.READ_MEDIA_VIDEO,
-        Manifest.permission.ACCESS_MEDIA_LOCATION,
     )
     else -> arrayOf(
         Manifest.permission.READ_EXTERNAL_STORAGE,
-        Manifest.permission.ACCESS_MEDIA_LOCATION,
     )
 }
 
@@ -357,6 +359,23 @@ private fun RayaApp(
     var previousAccess by remember { mutableStateOf<MediaAccess?>(null) }
     var refreshTick by remember { mutableStateOf(0) }
     var askedOnce by rememberSaveable { mutableStateOf(false) }
+    var onboardingStage by remember {
+        mutableStateOf(
+            when {
+                OnboardingStore.stage(context) != OnboardingStage.NotStarted ->
+                    OnboardingStore.stage(context)
+                incoming != null -> OnboardingStage.NotStarted
+                access != MediaAccess.None -> {
+                    OnboardingStore.setStage(context, OnboardingStage.Done)
+                    OnboardingStage.Done
+                }
+                else -> {
+                    OnboardingStore.setStage(context, OnboardingStage.Started)
+                    OnboardingStage.Started
+                }
+            },
+        )
+    }
     var tab by rememberSaveable { mutableStateOf(RayaTab.Timeline) }
     var albumDetailId by rememberSaveable { mutableStateOf<Long?>(null) }
     // Back stack + posisi viewer bertahan melewati process death lewat
@@ -432,6 +451,16 @@ private fun RayaApp(
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        refreshPermissionScope()
+    }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        refreshPermissionScope()
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
     ) {
         refreshPermissionScope()
     }
@@ -578,8 +607,15 @@ private fun RayaApp(
         lockSettings?.let { com.limaraya.raya.data.Updater.installedChannel(context) }
     }
     var updateInfo by remember(launchChannel) { mutableStateOf<ReleaseInfo?>(null) }
+    val launchNotifyUpdates = remember(lockSettings != null) {
+        lockSettings?.notifyUpdates
+    }
     suspend fun refreshRequiredUpdate(channel: com.limaraya.raya.data.UpdateChannel) {
         val result = Updater.checkStatus(context, channel)
+        if (result is com.limaraya.raya.data.UpdateCheck.Available &&
+            launchNotifyUpdates != false) {
+            RayaNotifications.notifyUpdateAvailable(context, result.release)
+        }
         val accepted = result is com.limaraya.raya.data.UpdateCheck.Available &&
             Updater.rememberRequired(context, channel, result.release)
         val next = com.limaraya.raya.data.requiredReleaseAfterCheck(updateInfo, result, accepted)
@@ -788,9 +824,9 @@ private fun RayaApp(
                 else
                     "An earlier Vault delete request couldn't be verified.",
                 if (reconciled > 0)
-                    "Vault sudah memeriksa permintaan hapus sebelumnya dan memperbarui labelnya."
+                    "Brankas sudah memeriksa permintaan hapus sebelumnya dan memperbarui labelnya."
                 else
-                    "Permintaan hapus Vault sebelumnya tidak bisa diverifikasi.",
+                    "Permintaan hapus Brankas sebelumnya tidak bisa diverifikasi.",
             ), android.widget.Toast.LENGTH_LONG).show()
         }
     }
@@ -1024,14 +1060,40 @@ private fun RayaApp(
         }
         return
     }
-    if (access == MediaAccess.None && !externalViewer) {
-        PermissionScreen(
-            askedOnce = askedOnce,
-            onRequest = {
+    val gate = welcomeGate(
+        stage = onboardingStage,
+        hasMediaAccess = access != MediaAccess.None,
+        external = externalViewer || incoming != null ||
+            received != null || receivedMessage != null,
+    )
+    if (gate == WelcomeGate.ShowWelcome || gate == WelcomeGate.ShowPermissionGate) {
+        RayaWelcomeScreen(
+            mediaGranted = access != MediaAccess.None,
+            mediaLimited = access == MediaAccess.Limited,
+            locationGranted = context.hasPermission(
+                Manifest.permission.ACCESS_MEDIA_LOCATION),
+            notificationGranted = RayaNotifications.granted(context),
+            askedMediaOnce = askedOnce,
+            revokedGate = gate == WelcomeGate.ShowPermissionGate,
+            onRequestMedia = {
                 askedOnce = true
                 permissionLauncher.launch(requiredPermissions())
             },
+            onRequestLocation = {
+                locationPermissionLauncher.launch(
+                    Manifest.permission.ACCESS_MEDIA_LOCATION)
+            },
+            onRequestNotification = {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    notificationPermissionLauncher.launch(
+                        Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
             onOpenSettings = { openAppSettings(context) },
+            onStart = {
+                OnboardingStore.setStage(context, OnboardingStage.Done)
+                onboardingStage = OnboardingStage.Done
+            },
         )
         return
     }
@@ -2151,76 +2213,6 @@ private fun RayaApp(
 }
 
 @Composable
-private fun PermissionScreen(
-    askedOnce: Boolean,
-    onRequest: () -> Unit,
-    onOpenSettings: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    Box(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            Modifier
-                .widthIn(max = 440.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            RayaWelcomeHeader()
-            androidx.compose.material3.HorizontalDivider(color = colors.outlineVariant)
-            Column(
-                Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                    PermissionReason(
-                        t("Photos & videos", "Foto & video"),
-                        if (Build.VERSION.SDK_INT >= 34) {
-                            t(
-                                "Show everything or just the items you pick.",
-                                "Tampilkan semua atau hanya yang kamu pilih.",
-                            )
-                        } else {
-                            t("Show media from this device.", "Tampilkan media dari perangkat ini.")
-                        },
-                    )
-                    PermissionReason(
-                        t("Photo location · optional", "Lokasi foto · opsional"),
-                        t("Read GPS saved in the photo, not your current location.",
-                            "Baca GPS yang tersimpan di foto, bukan lokasi kamu sekarang."),
-                    )
-            }
-            Button(onClick = onRequest, modifier = Modifier.fillMaxWidth()) {
-                Text(t("Allow photo & video access", "Izinkan akses foto & video"))
-            }
-            if (askedOnce) {
-                TextButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
-                    Text(t("Open app settings", "Buka pengaturan aplikasi"))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PermissionReason(title: String, description: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall)
-        Text(
-            description,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
 private fun MediaScopeContent(limited: Boolean, onManage: () -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         if (limited) LimitedMediaNotice(onManage = onManage)
@@ -2281,7 +2273,7 @@ internal fun AppLockScreen(method: GalleryLockMethod, onUnlocked: () -> Unit) {
             when (method) {
                 GalleryLockMethod.Device -> t("Use your device screen lock.", "Gunakan kunci layar perangkat.")
                 GalleryLockMethod.RayaPin -> t("Enter your Raya PIN.", "Masukkan PIN Raya.")
-                GalleryLockMethod.LegacyVaultPin -> t("Enter your existing Vault PIN to open Raya.", "Masukkan PIN Vault yang lama untuk membuka Raya.")
+                GalleryLockMethod.LegacyVaultPin -> t("Enter your existing Vault PIN to open Raya.", "Masukkan PIN Brankas yang lama untuk membuka Raya.")
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

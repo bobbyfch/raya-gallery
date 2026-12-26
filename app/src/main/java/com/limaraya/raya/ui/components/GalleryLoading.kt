@@ -1,5 +1,7 @@
 package com.limaraya.raya.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -23,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -55,11 +58,7 @@ internal fun GalleryLoading(
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Bloom.compactGutter)) {
-                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                    if (animate) CircularProgressIndicator(Modifier.size(44.dp), strokeWidth = 2.dp)
-                    if (LocalBloomMotif.current) FlowerMotif(Modifier.size(23.dp))
-                    else if (!animate) RayaIcon(R.drawable.ic_raya_arrow_clockwise_regular, null, Modifier.size(Bloom.icon))
-                }
+                BloomLoadingMark(LocalMotionMode.current)
                 Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -77,7 +76,10 @@ private fun SkeletonGrid(columns: Int, animate: Boolean) {
             label = "gallerySkeletonAlpha",
         )
     } else null
-    val tile = MaterialTheme.colorScheme.surfaceVariant
+    // Campuran keluarga warna tema aktif, bukan abu generik.
+    val tile = lerp(
+        MaterialTheme.colorScheme.surfaceVariant,
+        MaterialTheme.colorScheme.primaryContainer, 0.45f)
     Column(
         Modifier.fillMaxSize().padding(2.dp)
             .graphicsLayer { alpha = pulse?.value ?: 0.5f },
@@ -92,6 +94,62 @@ private fun SkeletonGrid(columns: Int, animate: Boolean) {
                     Box(Modifier.weight(1f).fillMaxHeight().background(tile))
                 }
             }
+        }
+    }
+}
+
+/**
+ * Loading hero Raya: bunga Limaraya warna primary tema aktif (enam warna
+ * member/Bobby otomatis) di dalam cincin progres tipis.
+ * Penuh: bernapas (skala 0,92-1,0) + rotasi pelan kontinu.
+ * Ringan: bunga statis + cincin indeterminate standar.
+ * Mati/reduce-motion: statis penuh, label tetap tampil.
+ * Infinite transition hanya hidup selama komposisi loading ini tampil.
+ */
+@Composable
+internal fun BloomLoadingMark(mode: MotionMode) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+        if (mode != MotionMode.Mati) {
+            CircularProgressIndicator(
+                Modifier.size(64.dp),
+                color = colors.primary,
+                trackColor = colors.primaryContainer,
+                strokeWidth = 2.5.dp,
+            )
+        }
+        if (!LocalBloomMotif.current) {
+            RayaIcon(
+                R.drawable.ic_raya_arrow_clockwise_regular, null,
+                Modifier.size(Bloom.icon), tint = colors.primary)
+            return@Box
+        }
+        if (mode == MotionMode.Penuh) {
+            val transition = rememberInfiniteTransition(label = "bloomLoading")
+            val rotation = transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(
+                    tween(12_000, easing = LinearEasing), RepeatMode.Restart),
+                label = "bloomRotation",
+            )
+            val breathe = transition.animateFloat(
+                initialValue = 0.92f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    tween(2_400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                label = "bloomBreathe",
+            )
+            FlowerMotif(
+                Modifier.size(34.dp).graphicsLayer {
+                    rotationZ = rotation.value
+                    scaleX = breathe.value
+                    scaleY = breathe.value
+                },
+                color = colors.primary,
+            )
+        } else {
+            FlowerMotif(Modifier.size(34.dp), color = colors.primary)
         }
     }
 }

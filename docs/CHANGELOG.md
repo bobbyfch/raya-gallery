@@ -2,11 +2,15 @@
 
 ## v0.5.0-rc.2 — Kandidat rilis kedua
 
-- ⚙️ Pengaturan jauh lebih sederhana: lima bagian, 41 baris. Default baik dipilihkan; yang benar-benar berbeda antar-orang jadi pilihan (gerak antarmuka, ketuk dua kali, filmstrip, GIF di grid, blokir screenshot, Kenangan, riwayat pencarian, cek pembaruan otomatis), sisanya diputuskan desain, bukan dilempar ke kamu. Pencarian pengaturan, rekomendasi, ekspor/impor pengaturan, dan urutan tab kustom dihapus.
+- ⚙️ Pengaturan jauh lebih sederhana: lima bagian, 43 baris. Default baik dipilihkan; yang benar-benar berbeda antar-orang jadi pilihan (gerak antarmuka, ketuk dua kali, filmstrip, GIF di grid, blokir screenshot, Kenangan, riwayat pencarian, cek pembaruan otomatis), sisanya diputuskan desain, bukan dilempar ke kamu. Pencarian pengaturan, rekomendasi, ekspor/impor pengaturan, dan urutan tab kustom dihapus.
 - 🎨 Warna tema dan ikon aplikasi kini tepat enam: Bobby, Sarah, Kirana, Aluna, Naya, Keira, dari palet Kala. Pilihan lama dimigrasi ke yang terdekat; ikon lama yang terpasang tetap sampai kamu memilih yang baru.
 - 🌸 Avatar bawaan tepat enam: lima member Limaraya + Bobby, atau foto sendiri. Avatar hewan/fantasi lama berubah jadi Bobby. Latar avatar mengikuti warna tema aktif.
 - 🔔 Progres pengelompokan otomatis kini benar-benar muncul di bilah notifikasi: izin diminta saat sheet Orang dibuka dan kanal notifikasi tidak lagi masuk seksi senyap.
 - ⏸️ Pengelompokan otomatis bisa dijeda beneran: jeda tersimpan dan tidak hidup lagi oleh pemicu berikutnya sampai kamu menekan Lanjutkan (di notifikasi atau sheet). Ada juga saklar Pengelompokan otomatis di Pengaturan → Koleksi & hapus; mematikannya tidak menghapus grup yang sudah ada.
+- 🌼 Layar sambutan baru untuk pemasangan pertama: satu layar, bunga Limaraya, dan daftar izin yang diterangkan satu-satu. Foto & video wajib (tanpa itu Raya tidak lanjut, boleh hanya pilihan), lokasi foto dan notifikasi opsional dan bisa dilewati. Pengguna lama tidak disambut ulang.
+- 🔔 Notifikasi kini per kategori dan bisa diatur di pengaturan sistem: pengelompokan otomatis, pembaruan tersedia (sekali per versi, senyap, ada saklarnya), dan operasi berkas lama. Salin/pindah yang lama menampilkan progres + tombol Berhenti di bilah notifikasi; operasi kecil dan cepat tidak memunculkan apa-apa.
+- 🌸 Loading kini bunga Limaraya warna tema aktif yang bernapas pelan di dalam cincin tipis, bukan spinner generik. Mode gerak Ringan/Mati dan reduce-motion sistem tetap dihormati; skeleton grid memakai campuran warna tema.
+- 🖼️ Detail album dan koleksi kini punya hero: sampul foto nyata selebar layar, judul, jumlah, dan rentang tanggal di bawahnya, ikut scroll bersama grid. Ketuk sampul membuka fotonya; album/koleksi kosong memakai bunga tema.
 - 🧭 Arah desain: Material 3 standar + token Kala + prinsip Apple (clarity, deference, depth seperlunya), bukan Material Expressive, bukan klon iOS. Foto adalah hero.
 
 - 👥 Orang + Sumber AI kini dikelompokkan otomatis di belakang layar: aktifkan Orang sekali, sesudah itu foto baru terkelompok sendiri, sheet boleh ditutup dan progresnya muncul di bilah notifikasi dengan tombol jeda.

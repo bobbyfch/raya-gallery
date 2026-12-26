@@ -1,0 +1,293 @@
+package com.limaraya.raya.ui.components
+
+import android.os.Build
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.limaraya.raya.data.MotionMode
+import com.limaraya.raya.data.t
+import com.limaraya.raya.ui.theme.LocalMotionMode
+
+internal enum class PermissionChip { Required, Optional, Granted, Skipped }
+
+/**
+ * Sambutan satu layar: bunga Limaraya, manfaat, lalu ledger izin.
+ * Izin media wajib dan memblokir; lokasi foto dan notifikasi opsional,
+ * diterangkan, diminta sendiri-sendiri sesudah media diizinkan, dan bisa
+ * dilewati. Tanpa carousel, tanpa animasi dekoratif.
+ */
+@Composable
+internal fun RayaWelcomeScreen(
+    mediaGranted: Boolean,
+    mediaLimited: Boolean,
+    locationGranted: Boolean,
+    notificationGranted: Boolean,
+    askedMediaOnce: Boolean,
+    revokedGate: Boolean,
+    onRequestMedia: () -> Unit,
+    onRequestLocation: () -> Unit,
+    onRequestNotification: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onStart: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    var askedLocation by rememberSaveable { mutableStateOf(false) }
+    val enterMotion = LocalMotionMode.current == MotionMode.Penuh
+    var entered by rememberSaveable { mutableStateOf(!enterMotion) }
+    LaunchedEffect(Unit) { entered = true }
+    val enterAlpha by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(420, easing = FastOutSlowInEasing),
+        label = "welcomeEnterAlpha",
+    )
+    val enterShift by animateFloatAsState(
+        targetValue = if (entered) 0f else 18f,
+        animationSpec = tween(420, easing = FastOutSlowInEasing),
+        label = "welcomeEnterShift",
+    )
+    var askedNotification by rememberSaveable { mutableStateOf(false) }
+    Column(
+        Modifier
+            .graphicsLayer {
+                alpha = enterAlpha
+                translationY = enterShift
+            }
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            Modifier
+                .widthIn(max = 440.dp)
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(top = 28.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                RayaLauncherArtwork(RayaLauncherIcon.Blue, Modifier.size(72.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Raya Gallery",
+                        modifier = Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        if (revokedGate) t(
+                            "Photo and video access was turned off. Allow it again to browse your gallery. Your files are unchanged.",
+                            "Akses foto dan video dimatikan. Izinkan lagi untuk melihat galerimu. Berkasmu tidak berubah.",
+                        ) else t(
+                            "A gallery that stays on your phone. No account, no cloud: your photos are grouped and kept here.",
+                            "Galeri yang tinggal di HP kamu. Tanpa akun, tanpa cloud: fotomu dikelompokkan dan disimpan di sini.",
+                        ),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            }
+            HorizontalDivider(color = colors.outlineVariant)
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                PermissionLedgerRow(
+                    title = t("Photos & videos", "Foto & video"),
+                    chip = when {
+                        mediaGranted -> PermissionChip.Granted
+                        else -> PermissionChip.Required
+                    },
+                    description = when {
+                        mediaLimited -> t(
+                            "Only the items you picked are visible. You can widen this later in Raya.",
+                            "Hanya yang kamu pilih yang terlihat. Bisa diperluas nanti di Raya.",
+                        )
+                        Build.VERSION.SDK_INT >= 34 -> t(
+                            "To show and organize your gallery. You can allow everything or only the items you pick. Without this, Raya cannot continue.",
+                            "Untuk menampilkan dan merapikan galerimu. Boleh semua, boleh hanya yang kamu pilih. Tanpa ini, Raya tidak bisa lanjut.",
+                        )
+                        else -> t(
+                            "To show and organize media on this device. Without this, Raya cannot continue.",
+                            "Untuk menampilkan dan merapikan media di perangkat ini. Tanpa ini, Raya tidak bisa lanjut.",
+                        )
+                    },
+                    actionLabel = null,
+                    actionEnabled = false,
+                    onAction = {},
+                )
+                PermissionLedgerRow(
+                    title = t("Photo location", "Lokasi foto"),
+                    chip = when {
+                        locationGranted -> PermissionChip.Granted
+                        askedLocation -> PermissionChip.Skipped
+                        else -> PermissionChip.Optional
+                    },
+                    description = t(
+                        "Reads the GPS saved inside a photo for its location info, which can open in your maps app. Never your current location. Decline and only location details stay empty.",
+                        "Membaca GPS yang tersimpan di dalam foto untuk info lokasinya, yang bisa dibuka di aplikasi peta kamu. Bukan lokasi kamu sekarang. Ditolak pun hanya detail lokasi yang kosong.",
+                    ),
+                    actionLabel = if (locationGranted) null
+                        else t("Allow", "Izinkan"),
+                    actionEnabled = mediaGranted,
+                    onAction = { askedLocation = true; onRequestLocation() },
+                )
+                if (Build.VERSION.SDK_INT >= 33) {
+                    PermissionLedgerRow(
+                        title = t("Notifications", "Notifikasi"),
+                        chip = when {
+                            notificationGranted -> PermissionChip.Granted
+                            askedNotification -> PermissionChip.Skipped
+                            else -> PermissionChip.Optional
+                        },
+                        description = t(
+                            "Quiet progress for automatic grouping and long file operations, plus a note when an update is ready. Decline and Raya simply stays silent.",
+                            "Progres senyap pengelompokan otomatis dan operasi berkas lama, plus kabar saat pembaruan tersedia. Ditolak pun Raya tinggal diam.",
+                        ),
+                        actionLabel = if (notificationGranted) null
+                            else t("Allow", "Izinkan"),
+                        actionEnabled = mediaGranted,
+                        onAction = { askedNotification = true; onRequestNotification() },
+                    )
+                }
+            }
+            if (!mediaGranted && askedMediaOnce) {
+                Text(
+                    t(
+                        "Still no access. If Android no longer asks, allow Photos and videos for Raya in app settings, then come back.",
+                        "Akses belum diberikan. Kalau Android tidak bertanya lagi, izinkan Foto dan video untuk Raya di pengaturan aplikasi, lalu kembali ke sini.",
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+        Column(
+            Modifier
+                .widthIn(max = 440.dp)
+                .fillMaxWidth()
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (mediaGranted) {
+                Button(
+                    onClick = onStart,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                ) {
+                    Text(t("Start", "Mulai"))
+                }
+            } else {
+                Button(
+                    onClick = onRequestMedia,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                ) {
+                    Text(t("Allow photos & videos", "Izinkan foto & video"))
+                }
+                if (askedMediaOnce) {
+                    TextButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) {
+                        Text(t("Open app settings", "Buka pengaturan aplikasi"))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionLedgerRow(
+    title: String,
+    chip: PermissionChip,
+    description: String,
+    actionLabel: String?,
+    actionEnabled: Boolean,
+    onAction: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            PermissionStatusChip(chip)
+            if (actionLabel != null) {
+                TextButton(
+                    onClick = onAction,
+                    enabled = actionEnabled,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(actionLabel)
+                }
+            }
+        }
+        Text(
+            description,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun PermissionStatusChip(chip: PermissionChip) {
+    val colors = MaterialTheme.colorScheme
+    val (label, container, content) = when (chip) {
+        PermissionChip.Required -> Triple(
+            t("Required", "Wajib"), colors.primaryContainer, colors.onPrimaryContainer)
+        PermissionChip.Optional -> Triple(
+            t("Optional", "Opsional"), colors.surfaceVariant, colors.onSurfaceVariant)
+        PermissionChip.Granted -> Triple(
+            t("Allowed", "Diizinkan"), colors.secondaryContainer, colors.onSecondaryContainer)
+        PermissionChip.Skipped -> Triple(
+            t("Skipped", "Dilewati"), colors.surfaceVariant, colors.onSurfaceVariant)
+    }
+    Surface(color = container, shape = RoundedCornerShape(50)) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = content,
+        )
+    }
+}

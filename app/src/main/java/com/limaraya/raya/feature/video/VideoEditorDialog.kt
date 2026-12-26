@@ -198,7 +198,7 @@ fun VideoEditorDialog(item: MediaItem, onDismiss: () -> Unit, onSaved: () -> Uni
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(t("Edit video", "Edit video"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        Text(t("Edit video", "Sunting video"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                         IconButton(
                             enabled = !savingFrame,
                             onClick = { if (exporting) job?.cancel() else onDismiss() },

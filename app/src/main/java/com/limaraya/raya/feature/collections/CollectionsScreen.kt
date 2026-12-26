@@ -121,6 +121,7 @@ import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.galleryBottomInset
 import com.limaraya.raya.ui.components.GalleryScrollLayout
 import com.limaraya.raya.ui.components.rememberHeaderScrollState
+import com.limaraya.raya.ui.components.DetailHero
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.SelectionBarState
@@ -1017,19 +1018,6 @@ fun CollectionsScreen(
                         }
                     })
                     if (openedFolder == null) {
-                        if (!editing &&
-                            (open.kind != CollectionKind.General || open.description.isNotEmpty())) {
-                            Column(Modifier.fillMaxWidth().padding(horizontal = Bloom.gutter, vertical = Bloom.fine),
-                                verticalArrangement = Arrangement.spacedBy(Bloom.fine)) {
-                                if (open.kind != CollectionKind.General)
-                                    Text(collectionKindLabel(open.kind), style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary)
-                                if (open.description.isNotEmpty())
-                                    Text(open.description, style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
                         CollectionViewTabs(merged) { merged = it; selected = emptySet() }
                         CollectionRelinkAction(collection = open, library = library, fullLibrary = items,
                             loading = libraryLoading || !libraryReady, modifier = Modifier.padding(horizontal = 16.dp))
@@ -1073,6 +1061,26 @@ fun CollectionsScreen(
                             }
                         },
                         modifier = Modifier.fillMaxSize(),
+                        headerContent = {
+                            val heroItems = if (openedFolder != null) gridItems else members
+                            val cover = heroItems.firstOrNull { it.key == open.preferredCoverKey }
+                                ?: heroItems.firstOrNull()
+                            DetailHero(
+                                title = if (openedFolder != null)
+                                    openedFolder.relativePath.substringAfterLast('/') else open.name,
+                                kindLabel = if (openedFolder != null) t("Album", "Album")
+                                    else if (open.kind == CollectionKind.General)
+                                        t("Collection", "Koleksi") else collectionKindLabel(open.kind),
+                                items = heroItems,
+                                cover = cover,
+                                description = if (openedFolder == null) open.description else "",
+                                onCoverClick = cover?.takeIf {
+                                    currentVisibleSelected.isEmpty() && !editing
+                                }?.let { item ->
+                                    { if (liveLibraryMatches()) onOpenViewer(heroItems, item) }
+                                },
+                            )
+                        },
                         contentPadding = PaddingValues(start = 3.dp, end = 3.dp, bottom = 110.dp),
                         returnKey = vm.pendingReturnKey,
                         onReturnConsumed = { vm.pendingReturnKey = null },
@@ -1729,7 +1737,7 @@ private fun LinkedAlbumShelf(
             } else Box(Modifier.width(140.dp)) {
                 CollectionTile(name, when {
                     (duplicateNames[name.lowercase()] ?: 0) > 1 -> "${folder.relativePath} · ${folder.volume}"
-                    media.size == 1 -> t("1 item", "1 item")
+                    media.size == 1 -> t("1 item", "1 berkas")
                     else -> t("${media.size} items", "${media.size} item")
                 }, media.firstOrNull(), onUnlink = { onUnlink(folder) }) {
                     if (editing) onUnlink(folder) else onOpen(folder)
@@ -1802,7 +1810,7 @@ private fun CollectionFolderPicker(
             val marked = entry.key in draft
             val detail = if (entry.name.lowercase() in duplicateNames)
                 "${entry.key.relativePath} · ${entry.key.volume}"
-            else if (entry.count == 1) t("1 item", "1 item") else t("${entry.count} items", "${entry.count} item")
+            else if (entry.count == 1) t("1 item", "1 berkas") else t("${entry.count} items", "${entry.count} item")
             TransferDestinationTile(
                 name = entry.name,
                 subtitle = if (added) t("Already added · $detail", "Sudah ditambahkan · $detail") else detail,
