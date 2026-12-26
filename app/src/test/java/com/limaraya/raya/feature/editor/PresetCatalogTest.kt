@@ -27,7 +27,9 @@ class PresetCatalogTest {
         assertEquals(listOf(fl06), searchPresetCatalog("FL-06") { it })
         assertTrue(searchPresetCatalog("RawTherapee") { it }.isEmpty())
         val velvia = checkNotNull(FilmFilters.byId("camera100-fl-03"))
-        assertEquals("Fujifilm Velvia 50", presetReferenceLabel(velvia))
+        // Nama stok jadi nama utama; baris referensi tidak mengulangnya.
+        assertEquals("Fujifilm Velvia 50", presetDisplayName(velvia))
+        assertEquals(null, presetReferenceLabel(velvia))
         assertTrue(velvia in searchPresetCatalog("fuji velvia 50") { it })
     }
 

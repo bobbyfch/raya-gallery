@@ -174,7 +174,7 @@ internal fun searchPresetCatalog(query: String, familyLabel: (String) -> String)
         val code = FilmFilters.displayCode(filter.id)
         val category = catalogCategory(filter.id)?.let(familyLabel).orEmpty()
         val studio = StudioCinemaLooks.info(filter.id)
-        val searchText = listOfNotNull(code, filter.name, filter.family, studio?.notes, studioAliases(code),
+        val searchText = listOfNotNull(code, filter.name, presetDisplayName(filter), filter.family, studio?.notes, studioAliases(code),
             familyLabel(canonicalPresetFamily(filter.family)), presetReferenceLabel(filter), category,
             familyLabel(presetCategoryForSelection(filter.id))).joinToString(" ")
         val rank = when {

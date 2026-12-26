@@ -50,9 +50,9 @@ class RayaChromeSizingTest {
         assertEquals(62.dp, bottomChromeHeight(false, true, 1f))
         val large = bottomChromeHeight(false, true, 2f * 1.3f)
         assertTrue(large > BottomBarHeight)
-        // Compact label line (42dp cap) sits on top of the 62dp base so
-        // the pill row itself never drops below the 48dp target.
-        assertEquals(104.dp, large)
+        // Compact label line 16dp * 2.6 = 41.6dp (cap 42dp) sits on top
+        // of the 62dp base so the pill row never drops below 48dp.
+        assertEquals(103.6.dp, large)
     }
 
     @Test fun dockPillGeometryAt390dp() {
