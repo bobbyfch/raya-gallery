@@ -173,16 +173,13 @@ internal fun RayaDialogPrimary(
     enabled: Boolean = true,
     danger: Boolean = false,
 ) {
-    val colors = MaterialTheme.colorScheme
-    Button(
-        onClick = onClick, enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = Bloom.target),
-        colors = if (danger) ButtonDefaults.buttonColors(
-            containerColor = colors.error, contentColor = colors.onError,
-        ) else ButtonDefaults.buttonColors(),
-    ) {
-        Text(label)
-    }
+    RayaPrimaryButton(
+        label = label,
+        onClick = onClick,
+        enabled = enabled,
+        danger = danger,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -192,11 +189,13 @@ internal fun RayaDialogSecondary(
     enabled: Boolean = true,
     danger: Boolean = false,
 ) {
-    TextButton(onClick = onClick, enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = Bloom.target)) {
-        val colors = MaterialTheme.colorScheme
-        Text(label, color = if (!enabled) Color.Unspecified else if (danger) colors.error else colors.onSurfaceVariant)
-    }
+    RayaSecondaryButton(
+        label = label,
+        onClick = onClick,
+        enabled = enabled,
+        danger = danger,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /**
@@ -378,10 +377,10 @@ internal fun RayaEditorExitDialog(
                         if (saving) t("Saving draft…", "Menyimpan draf…") else t("Keep draft", "Simpan draf"),
                         onClick = onKeepDraft, enabled = !saving,
                     )
-                    FilledTonalButton(
+                    RayaDialogSecondary(
+                        t("Keep editing", "Lanjut edit"),
                         onClick = onKeepEditing, enabled = !saving,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = Bloom.target),
-                    ) { Text(t("Keep editing", "Lanjut edit")) }
+                    )
                 } else {
                     RayaDialogPrimary(t("Keep editing", "Lanjut edit"), onClick = onKeepEditing, enabled = !saving)
                 }

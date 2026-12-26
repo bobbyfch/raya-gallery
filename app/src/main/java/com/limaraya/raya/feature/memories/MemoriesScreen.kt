@@ -71,6 +71,8 @@ import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.RayaDropdownMenu
 import com.limaraya.raya.ui.components.RayaDropdownMenuItem
+import com.limaraya.raya.ui.components.RayaPrimaryButton
+import com.limaraya.raya.ui.components.RayaSecondaryButton
 import java.time.Duration
 import java.time.LocalDate
 import java.time.MonthDay
@@ -241,13 +243,13 @@ fun MemoriesScreen(
             else -> LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 320.dp),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "memory-utilities", span = { GridItemSpan(maxLineSpan) }) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val sideBySide = maxWidth >= 560.dp && LocalDensity.current.fontScale <= 1.5f
+                        val sideBySide = maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.3f
                         // Weighted children avoid a one-pixel overflow wrapping the second
                         // shortcut to another row on otherwise wide displays.
                         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -276,7 +278,7 @@ fun MemoriesScreen(
                         message = if (hiddenGroups.isNotEmpty() || exclusionKeys.isNotEmpty())
                             t("Hidden memories can be restored from the options menu.", "Kenangan tersembunyi bisa ditampilkan kembali lewat menu opsi.")
                         else t("Memories appear when media has a date.", "Kenangan muncul dari foto atau video bertanggal."),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp),
                         icon = R.drawable.ic_memories,
                     )
                 }
@@ -330,14 +332,18 @@ fun MemoriesScreen(
             onDismissRequest = { pendingExclusion = null },
             title = { Text(t("Hide from automatic memories?", "Sembunyikan dari kenangan otomatis?")) },
             text = { Text(t(
-                "Hide ${exclusion.description} from automatic memories. Capsules and originals stay. Restore in Memories options.",
-                "Sembunyikan ${exclusion.description} dari kenangan otomatis. Kapsul dan foto asli tetap utuh. Pulihkan di opsi Kenangan.",
+                "Hide ${exclusion.description} from automatic memories?",
+                "Sembunyikan ${exclusion.description} dari kenangan otomatis?",
             )) },
-            confirmButton = { TextButton(onClick = {
-                setExclusions(exclusionKeys + exclusion.key)
-                pendingExclusion = null
-            }) { Text(t("Hide", "Sembunyikan")) } },
-            dismissButton = { TextButton(onClick = { pendingExclusion = null }) { Text(t("Cancel", "Batal")) } },
+            confirmButton = {
+                RayaPrimaryButton(t("Hide", "Sembunyikan"), onClick = {
+                    setExclusions(exclusionKeys + exclusion.key)
+                    pendingExclusion = null
+                })
+            },
+            dismissButton = {
+                RayaSecondaryButton(t("Cancel", "Batal"), onClick = { pendingExclusion = null })
+            },
         )
     }
 }
@@ -417,9 +423,9 @@ private fun MemoryCard(
     var menu by remember(spec.visibilityKey) { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))) {
         when (previews.size) {
-            1 -> MemoryPreview(previews[0], Modifier.fillMaxWidth().aspectRatio(1.6f), onOpen)
-            2 -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                previews.forEach { item -> MemoryPreview(item, Modifier.weight(1f).aspectRatio(1f), onOpen) }
+            1 -> MemoryPreview(previews[0], Modifier.fillMaxWidth().aspectRatio(1.65f), onOpen)
+            2 -> Row(Modifier.fillMaxWidth().aspectRatio(1.65f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                previews.forEach { item -> MemoryPreview(item, Modifier.weight(1f).fillMaxSize(), onOpen) }
             }
             else -> Row(Modifier.fillMaxWidth().aspectRatio(1.65f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 MemoryPreview(previews[0], Modifier.weight(2f).fillMaxSize(), onOpen)
@@ -434,29 +440,42 @@ private fun MemoryCard(
         Row(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .72f))))
-                .padding(start = 16.dp, end = 8.dp, top = 40.dp, bottom = 8.dp),
+                .padding(start = 16.dp, end = 8.dp, top = 32.dp, bottom = 8.dp),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Column(Modifier.weight(1f).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleLarge,
+                Text(title, style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold, color = Color.White,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.semantics { heading() })
-                Text(spec.dateLabel(), style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = .85f))
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(spec.countLabel(), style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = .85f))
-                    if (group.items.size > previews.size) Text(
-                        t("View all", "Lihat semua"),
-                        Modifier.clickable(role = Role.Button) { onOpen(group.items.first()) }
-                            .padding(horizontal = 4.dp, vertical = 10.dp),
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.labelLarge,
+                    Text(
+                        spec.dateLabel() + " · " + spec.countLabel(),
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = .85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    if (group.items.size > previews.size) {
+                        Box(
+                            Modifier.heightIn(min = 48.dp)
+                                .clip(com.limaraya.raya.ui.components.PillShape)
+                                .clickable(role = Role.Button) { onOpen(group.items.first()) }
+                                .padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                t("View all", "Lihat semua"),
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
             ChromeCircleButton(
@@ -479,17 +498,17 @@ private fun MemoryCard(
                     ) }
                     onCreate?.let { create -> RayaDropdownMenuItem(
                         text = { Text(t("Create", "Buat")) },
-                        leadingIcon = { RayaIcon(R.drawable.ic_dashboard, null) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_raya_sparkle_regular, null) },
                         onClick = { menu = false; create() },
                     ) }
                     onPresent?.let { present -> RayaDropdownMenuItem(
                         text = { Text(t("Present", "Presentasikan")) },
-                        leadingIcon = { RayaIcon(R.drawable.ic_play_arrow, null) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_raya_player_fullscreen, null) },
                         onClick = { menu = false; present() },
                     ) }
                     onPostcard?.let { create -> RayaDropdownMenuItem(
                         text = { Text(t("Create postcard", "Buat kartu kenangan")) },
-                        leadingIcon = { RayaIcon(R.drawable.ic_dashboard, null) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_raya_image_square_light, null) },
                         onClick = { menu = false; create() },
                     ) }
                     onFilm?.let { create -> RayaDropdownMenuItem(
@@ -504,7 +523,7 @@ private fun MemoryCard(
                     )
                     onExcludePlace?.let { exclude -> RayaDropdownMenuItem(
                         text = { Text(t("Hide this place from memories", "Sembunyikan tempat ini dari kenangan")) },
-                        leadingIcon = { RayaIcon(R.drawable.ic_visibility_off, null) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_location_on, null) },
                         onClick = { menu = false; exclude() },
                     ) }
                     spec.commonTags.sorted().take(4).forEach { tag -> RayaDropdownMenuItem(

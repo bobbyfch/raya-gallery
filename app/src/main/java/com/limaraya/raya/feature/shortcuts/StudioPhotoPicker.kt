@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
 import com.limaraya.raya.data.*
 import com.limaraya.raya.ui.components.MediaThumb
+import com.limaraya.raya.ui.components.RayaChoiceChip
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.theme.Bloom
 
@@ -91,14 +92,16 @@ internal fun StudioPhotoPicker(photos: List<MediaItem>, collections: List<RayaCo
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 items(StudioTab.entries) { option ->
-                    FilterChip(selected = tab == option, onClick = { tab = option; opened = null }, label = {
-                        Text(when (option) {
+                    RayaChoiceChip(
+                        label = when (option) {
                             StudioTab.Photos -> t("Photos", "Foto")
                             StudioTab.Albums -> t("Albums", "Album")
                             StudioTab.Collections -> t("Collections", "Koleksi")
                             StudioTab.Favorites -> t("Favorites", "Favorit")
-                        })
-                    })
+                        },
+                        selected = tab == option,
+                        onClick = { tab = option; opened = null },
+                    )
                 }
             }
             if (selected.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp),

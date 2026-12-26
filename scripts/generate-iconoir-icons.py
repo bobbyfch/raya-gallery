@@ -115,6 +115,11 @@ def custom(root,name,tint):
     elif name=="sliders":
         stroke(root,"M3 6H8M12 6H21M3 12H14M18 12H21M3 18H6M10 18H21",tint)
         for x,y in ((10,6),(16,12),(8,18)): stroke(root,circle_path(x,y,2),tint)
+    elif name=="eye":
+        stroke(root,"M2.5 12C5 6.8 8.3 4.5 12 4.5C15.7 4.5 19 6.8 21.5 12C19 17.2 15.7 19.5 12 19.5C8.3 19.5 5 17.2 2.5 12Z",tint)
+        stroke(root,circle_path(12,12,3),tint)
+    elif name=="hourglass":
+        stroke(root,"M6 3H18M6 21H18M7.5 3C7.5 7 10 8.5 12 12C14 8.5 16.5 7 16.5 3M7.5 21C7.5 17 10 15.5 12 12C14 15.5 16.5 17 16.5 21",tint)
     elif name=="grip":
         for x in (9,15):
             for y in (6,12,18): filled(root,circle_path(x,y,1.1),tint)

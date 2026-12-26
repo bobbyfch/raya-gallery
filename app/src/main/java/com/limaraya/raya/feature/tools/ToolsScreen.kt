@@ -93,6 +93,11 @@ import com.limaraya.raya.ui.components.GalleryScrollLayout
 import com.limaraya.raya.ui.components.rememberHeaderScrollState
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.RayaPhotoPicker
+import com.limaraya.raya.ui.components.RayaCompactTile
+import com.limaraya.raya.ui.components.RayaDialog
+import com.limaraya.raya.ui.components.RayaActionGroup
+import com.limaraya.raya.ui.components.RayaActionRow
+import com.limaraya.raya.ui.components.RayaActionCancel
 import com.limaraya.raya.ui.components.RayaReopenEffect
 import com.limaraya.raya.ui.components.hapticType
 import com.limaraya.raya.ui.components.pressScale
@@ -110,7 +115,7 @@ private fun toolIcon(tool: ToolEntry): Int = when (tool) {
     ToolEntry.LongScreenshot -> R.drawable.ic_raya_stack_light
     ToolEntry.ExtractAudio -> R.drawable.ic_raya_player_volume
     ToolEntry.Redact -> R.drawable.ic_visibility_off
-    ToolEntry.Wallpaper -> R.drawable.ic_wallpaper
+    ToolEntry.Wallpaper -> R.drawable.ic_raya_device_mobile_light
     ToolEntry.Story -> R.drawable.ic_movie
 }
 
@@ -173,6 +178,8 @@ fun ToolsScreen(
         header = {
         CenteredGalleryBar(
             highContrast = prefs.settings.highContrast,
+            root = true,
+            hasEnd = false,
             start = {
                 Box {
                     NativeIconAction(R.drawable.ic_raya_sort_ascending_light, t("Sort tools", "Urutkan alat"), onClick = { sortMenu = true })
@@ -254,21 +261,38 @@ fun ToolsScreen(
             toolsPrefs.edit().putString("sort", sort.name)
                 .putString("order", customOrder.joinToString(",") { tool -> tool.name }).apply()
         }
-        AlertDialog(
+        RayaDialog(
+            title = entry.title,
             onDismissRequest = { manage = null },
-            title = { Text(entry.title) },
-            text = {
-                Column {
-                    TextButton(onClick = {
-                        pinned = if (entry.name in pinned) pinned - entry.name else pinned + entry.name
-                        toolsPrefs.edit().putStringSet("pins", pinned).apply()
-                        manage = null
-                    }) { Text(if (entry.name in pinned) t("Unpin", "Lepas pin") else t("Pin to top", "Sematkan di atas")) }
-                    TextButton(enabled = place > 0, onClick = { move(-1) }) { Text(t("Move earlier", "Majukan")) }
-                    TextButton(enabled = place >= 0 && place < peerGroup.lastIndex, onClick = { move(1) }) { Text(t("Move later", "Mundurkan")) }
+            message = {},
+            actions = {
+                RayaActionGroup {
+                    RayaActionRow(
+                        title = if (entry.name in pinned) t("Unpin", "Lepas pin") else t("Pin to top", "Sematkan di atas"),
+                        iconRes = if (entry.name in pinned) R.drawable.ic_push_pin else R.drawable.ic_raya_push_pin_fill,
+                        onClick = {
+                            pinned = if (entry.name in pinned) pinned - entry.name else pinned + entry.name
+                            toolsPrefs.edit().putStringSet("pins", pinned).apply()
+                            manage = null
+                        },
+                    )
+                    RayaActionRow(
+                        title = t("Move earlier", "Majukan"),
+                        iconRes = R.drawable.ic_raya_arrow_left_regular,
+                        enabled = place > 0,
+                        showDivider = true,
+                        onClick = { move(-1) },
+                    )
+                    RayaActionRow(
+                        title = t("Move later", "Mundurkan"),
+                        iconRes = R.drawable.ic_native_chevron_right,
+                        enabled = place >= 0 && place < peerGroup.lastIndex,
+                        showDivider = true,
+                        onClick = { move(1) },
+                    )
                 }
+                RayaActionCancel(t("Done", "Selesai"), onClick = { manage = null })
             },
-            confirmButton = { TextButton(onClick = { manage = null }) { Text(t("Done", "Selesai")) } },
         )
     }
 
@@ -373,7 +397,6 @@ private fun ToolGroupHeading(label: String) {
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ToolTile(
     entry: ToolEntry,
@@ -385,56 +408,20 @@ private fun ToolTile(
     modifier: Modifier = Modifier,
     horizontalTile: Boolean = false,
 ) {
-    val interaction = remember(entry) { MutableInteractionSource() }
     val haptics = LocalHapticFeedback.current
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(Bloom.panelRadius)
-    val tile = modifier.fillMaxWidth().heightIn(min = if (horizontalTile) 64.dp else 84.dp)
-        .pressScale(interaction, pressedScale = 0.985f)
-        .clip(shape)
-        .background(colors.surfaceContainer)
-        .semantics(mergeDescendants = true) {
-            if (pinned) stateDescription = t("Pinned", "Disematkan")
-        }
-        .combinedClickable(
-            interactionSource = interaction, indication = ripple(), role = Role.Button,
-            onLongClickLabel = t("Manage tool", "Atur alat"),
-            onLongClick = onManage,
-            onClick = {
-                if (hapticsEnabled) haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = false))
-                onClick()
-            },
-        )
-        .padding(Bloom.compactGutter)
-    val icon: @Composable () -> Unit = {
-        RayaIcon(toolIcon(entry), null, Modifier.size(Bloom.icon), tint = colors.primary)
-    }
-    val pin: @Composable () -> Unit = {
-        if (pinned) RayaIcon(R.drawable.ic_raya_push_pin_fill, null,
-            Modifier.size(15.dp), tint = colors.primary)
-    }
-    val copy: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(entry.title, style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold, color = colors.onSurface)
-            Text(entry.description, style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant)
-        }
-    }
-    if (horizontalTile) {
-        Row(tile, verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
-            icon()
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { copy() }
-            pin()
-        }
-    } else {
-        Column(tile, verticalArrangement = Arrangement.spacedBy(Bloom.fine)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically) { icon(); pin() }
-            copy()
-        }
-    }
+    RayaCompactTile(
+        title = entry.title,
+        subtitle = entry.description,
+        icon = toolIcon(entry),
+        pinned = pinned,
+        modifier = modifier,
+        onLongClick = onManage,
+        longClickLabel = t("Manage tool", "Atur alat"),
+        onClick = {
+            if (hapticsEnabled) haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = false))
+            onClick()
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -502,9 +489,9 @@ fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
                         if (result.readable > 0) {
                             BoxWithConstraints(Modifier.fillMaxWidth()) {
                                 val sideBySide = maxWidth >= 280.dp && LocalDensity.current.fontScale <= 1.3f
-                                if (sideBySide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    PrivacyMetric(t("GPS traces", "Jejak GPS"), result.withGps, Modifier.weight(1f))
-                                    PrivacyMetric(t("AI / C2PA labels", "Label AI / C2PA"), result.withAiLabel, Modifier.weight(1f))
+                                if (sideBySide) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    PrivacyMetric(t("GPS traces", "Jejak GPS"), result.withGps, Modifier.weight(1f).fillMaxHeight())
+                                    PrivacyMetric(t("AI / C2PA labels", "Label AI / C2PA"), result.withAiLabel, Modifier.weight(1f).fillMaxHeight())
                                 } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     PrivacyMetric(t("GPS traces", "Jejak GPS"), result.withGps, Modifier.fillMaxWidth())
                                     PrivacyMetric(t("AI / C2PA labels", "Label AI / C2PA"), result.withAiLabel, Modifier.fillMaxWidth())
@@ -568,6 +555,6 @@ private fun PrivacyMetric(label: String, count: Int, modifier: Modifier = Modifi
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(count.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
     }
 }

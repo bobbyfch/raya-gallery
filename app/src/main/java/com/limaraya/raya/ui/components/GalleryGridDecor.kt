@@ -39,11 +39,9 @@ internal fun BoxScope.AlbumCoverStatusBadge(pinned: Boolean, hidden: Boolean, co
 
 @Composable
 internal fun AlbumGridCaption(name: String, count: Int, modifier: Modifier = Modifier) {
-    androidx.compose.foundation.layout.Column(modifier) {
-        androidx.compose.foundation.layout.Spacer(Modifier.size(6.dp))
-        Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(if (count == 1) t("1 item", "1 berkas") else t("$count items", "$count item"),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+    RayaCardCaption(
+        title = name,
+        subtitle = if (count == 1) t("1 item", "1 item") else t("$count items", "$count item"),
+        modifier = modifier,
+    )
 }

@@ -36,6 +36,9 @@ import coil3.request.ImageRequest
 import com.limaraya.raya.R
 import com.limaraya.raya.data.*
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.RayaChoiceChip
+import com.limaraya.raya.ui.components.RayaPrimaryButton
+import com.limaraya.raya.ui.components.RayaSecondaryButton
 import com.limaraya.raya.ui.components.RayaPhotoPicker
 import com.limaraya.raya.ui.components.LocalMediaScopeReview
 import com.limaraya.raya.ui.theme.Bloom
@@ -245,8 +248,9 @@ internal fun LongScreenshotDialog(items: List<MediaItem>, onDismiss:()->Unit,onS
                         if(matches.isNotEmpty()) {
                             val index=activeSeam.coerceIn(0,matches.lastIndex)
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                matches.indices.forEach{i->FilterChip(selected=i==index,enabled=enabled,
-                                    onClick={activeSeam=i;showWhole=false},label={Text((i+1).toString()+"–"+(i+2))})}
+                                matches.indices.forEach{i->RayaChoiceChip(
+                                    label=(i+1).toString()+"–"+(i+2),selected=i==index,enabled=enabled,
+                                    onClick={activeSeam=i;showWhole=false})}
                             }
                             val isManual=manual.getOrNull(index)?.let{it>=0}==true
                             val confident=matches[index].confident
@@ -269,8 +273,8 @@ internal fun LongScreenshotDialog(items: List<MediaItem>, onDismiss:()->Unit,onS
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                             Text(t("Preview","Pratinjau"),style=MaterialTheme.typography.titleSmall)
                             Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                FilterChip(selected=!showWhole,onClick={showWhole=false},label={Text(t("Seam","Sambungan"))})
-                                FilterChip(selected=showWhole,onClick={showWhole=true},label={Text(t("Whole","Utuh"))})
+                                RayaChoiceChip(label=t("Seam","Sambungan"),selected=!showWhole,onClick={showWhole=false})
+                                RayaChoiceChip(label=t("Whole","Utuh"),selected=showWhole,onClick={showWhole=true})
                             }
                         }
                         val whole=ready.bitmap
@@ -309,17 +313,17 @@ internal fun LongScreenshotDialog(items: List<MediaItem>, onDismiss:()->Unit,onS
             }
             when {
                 receipt!=null->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    Button(onClick={openSavedMedia(context,receipt.uri,"image/png")},modifier=Modifier.weight(1f)){Text(t("Open","Buka"))}
-                    TextButton(onClick={
+                    RayaSecondaryButton(label=t("Open","Buka"),onClick={openSavedMedia(context,receipt.uri,"image/png")},modifier=Modifier.weight(1f))
+                    RayaPrimaryButton(label=t("Share","Bagikan"),modifier=Modifier.weight(1f),onClick={
                         runCatching{context.startActivity(com.limaraya.raya.ui.components.chooserWithGrant(context,Intent(Intent.ACTION_SEND).apply{
                             type="image/png";putExtra(Intent.EXTRA_STREAM,receipt.uri)
                             clipData=ClipData.newRawUri("Long screenshot",receipt.uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         },t("Share","Bagikan"),listOf(receipt.uri)))}.onFailure{message=t("Couldn't share image.","Gambar tidak dapat dibagikan.")}
-                    }){Text(t("Share","Bagikan"))}
+                    })
                 }
-                busy->Button(onClick={stop.set(true);stopping=true},enabled=!stopping,modifier=Modifier.fillMaxWidth()){Text(t("Cancel export","Batalkan ekspor"))}
-                photos.size<2->Button(onClick=::choose,modifier=Modifier.fillMaxWidth()){Text(t("Choose screenshots","Pilih screenshot"))}
-                else->Button(enabled=ready!=null && photos.size>=2 && outputLayout!=null && current!=null,modifier=Modifier.fillMaxWidth(),onClick=save@{
+                busy->RayaSecondaryButton(label=t("Cancel export","Batalkan ekspor"),onClick={stop.set(true);stopping=true},enabled=!stopping,modifier=Modifier.fillMaxWidth())
+                photos.size<2->RayaPrimaryButton(label=t("Choose screenshots","Pilih screenshot"),onClick=::choose,modifier=Modifier.fillMaxWidth())
+                else->RayaPrimaryButton(label=t("Save long screenshot","Simpan screenshot panjang"),enabled=ready!=null && photos.size>=2 && outputLayout!=null && current!=null,modifier=Modifier.fillMaxWidth(),onClick=save@{
                     val request=current?:return@save
                     val seamValues=overlaps.toList()
                     stop.set(false);stopping=false;running=true;progress=0;message=null
@@ -339,7 +343,7 @@ internal fun LongScreenshotDialog(items: List<MediaItem>, onDismiss:()->Unit,onS
                         catch(_:Exception){message=t("Couldn't save. Check available storage.","Gagal menyimpan. Periksa ruang penyimpanan.")}
                         finally{running=false;stopping=false}
                     }
-                }){Text(t("Save long screenshot","Simpan screenshot panjang"))}
+                })
             }
         }
     }

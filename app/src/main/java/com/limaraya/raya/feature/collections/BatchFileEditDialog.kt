@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -27,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.*
 import com.limaraya.raya.ui.components.RayaAlertDialog
+import com.limaraya.raya.ui.components.RayaChoiceChip
 import com.limaraya.raya.ui.components.LocalMediaScopeReview
 import com.limaraya.raya.ui.components.clearJournal
 import com.limaraya.raya.ui.components.consentBusyText
@@ -180,10 +180,10 @@ fun BatchFileEditDialog(
                 } else {
                     Text(t("${requested.size} selected", "${requested.size} dipilih"))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = copyMode, enabled = !busy, onClick = { if (!copyMode) { copyMode = true; input = ""; error = null } },
-                            label = { Text(t("Named copies", "Salinan bernama")) })
-                        FilterChip(selected = !copyMode, enabled = !busy, onClick = { if (copyMode) { copyMode = false; input = ""; error = null } },
-                            label = { Text(t("Date", "Tanggal")) })
+                        RayaChoiceChip(t("Named copies", "Salinan bernama"), selected = copyMode, enabled = !busy,
+                            onClick = { if (!copyMode) { copyMode = true; input = ""; error = null } })
+                        RayaChoiceChip(t("Date", "Tanggal"), selected = !copyMode, enabled = !busy,
+                            onClick = { if (copyMode) { copyMode = false; input = ""; error = null } })
                     }
                     Text(if (copyMode) t("Create numbered copies in Raya. Originals stay unchanged; existing names are skipped.",
                         "Buat salinan bernomor di Raya. File asli tetap utuh; nama yang sudah ada dilewati.")

@@ -17,11 +17,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -44,6 +42,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.limaraya.raya.data.FolderOrganizationIssue
+import com.limaraya.raya.ui.components.RayaChoiceChip
+import com.limaraya.raya.ui.components.RayaSearchPill
 import com.limaraya.raya.data.FolderOrganizationLayout
 import com.limaraya.raya.data.FolderOrganizationPlan
 import com.limaraya.raya.data.FolderRetryRow
@@ -390,11 +390,10 @@ internal fun OrganizeFoldersSheet(
                 Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge,
             )
             if (step == OrganizeStep.Sources || step == OrganizeStep.Destination) {
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (step == OrganizeStep.Destination || showingFolders) t("Find a folder", "Cari folder")
-                        else t("Find a file", "Cari file")) },
+                RayaSearchPill(
+                    value = query, onValueChange = { query = it },
+                    placeholder = if (step == OrganizeStep.Destination || showingFolders)
+                        t("Find a folder", "Cari folder") else t("Find a file", "Cari file"),
                 )
             }
             when (step) {
@@ -407,10 +406,10 @@ internal fun OrganizeFoldersSheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = showingFolders, onClick = { showingFolders = true },
-                            label = { Text(t("Folders", "Folder")) })
-                        FilterChip(selected = !showingFolders, onClick = { showingFolders = false },
-                            label = { Text(t("Files", "File")) })
+                        RayaChoiceChip(t("Folders", "Folder"), selected = showingFolders,
+                            onClick = { showingFolders = true })
+                        RayaChoiceChip(t("Files", "File"), selected = !showingFolders,
+                            onClick = { showingFolders = false })
                     }
                     Text(t(
                         "${sourceFolders.size} folders · ${sourceItems.size} individual files",
@@ -447,10 +446,12 @@ internal fun OrganizeFoldersSheet(
                         item {
                             Text(t("File action", "Aksi file"), style = MaterialTheme.typography.titleMedium)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(selected = method == SelectionTransferMode.Copy, onClick = { method = SelectionTransferMode.Copy },
-                                    label = { Text(t("Copy", "Salin")) })
-                                FilterChip(selected = method == SelectionTransferMode.Move, onClick = { method = SelectionTransferMode.Move },
-                                    label = { Text(t("Move", "Pindah")) })
+                                RayaChoiceChip(t("Copy", "Salin"),
+                                    selected = method == SelectionTransferMode.Copy,
+                                    onClick = { method = SelectionTransferMode.Copy })
+                                RayaChoiceChip(t("Move", "Pindah"),
+                                    selected = method == SelectionTransferMode.Move,
+                                    onClick = { method = SelectionTransferMode.Move })
                             }
                             if (method == SelectionTransferMode.Move) Text(t(
                                 "Same storage only. Android asks permission before files move.",
@@ -458,10 +459,12 @@ internal fun OrganizeFoldersSheet(
                             ))
                             Text(t("Folder structure", "Susunan folder"), style = MaterialTheme.typography.titleMedium)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(selected = layout == FolderOrganizationLayout.Flatten, onClick = { layout = FolderOrganizationLayout.Flatten },
-                                    label = { Text(t("One folder", "Satu folder")) })
-                                FilterChip(selected = layout == FolderOrganizationLayout.KeepSubfolders, onClick = { layout = FolderOrganizationLayout.KeepSubfolders },
-                                    label = { Text(t("Keep subfolders", "Pertahankan subfolder")) })
+                                RayaChoiceChip(t("One folder", "Satu folder"),
+                                    selected = layout == FolderOrganizationLayout.Flatten,
+                                    onClick = { layout = FolderOrganizationLayout.Flatten })
+                                RayaChoiceChip(t("Keep subfolders", "Pertahankan subfolder"),
+                                    selected = layout == FolderOrganizationLayout.KeepSubfolders,
+                                    onClick = { layout = FolderOrganizationLayout.KeepSubfolders })
                             }
                         }
                         items(shownFolders, key = { folderId(it) }) { entry ->

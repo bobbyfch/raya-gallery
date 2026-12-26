@@ -56,17 +56,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -152,6 +146,9 @@ import com.limaraya.raya.ui.components.RayaLauncherIcon
 import com.limaraya.raya.ui.components.LauncherIconAppearance
 import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.RayaChoiceChip
+import com.limaraya.raya.ui.components.RayaSecondaryButton
+import com.limaraya.raya.ui.components.RayaSegmented
 import com.limaraya.raya.ui.theme.Bloom
 import androidx.compose.ui.semantics.heading
 import com.limaraya.raya.ui.theme.RayaTheme
@@ -1299,7 +1296,7 @@ private fun CategoryCard(section: SectionDef, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(horizontal = Bloom.compactGutter)) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 58.dp)
+            Modifier.fillMaxWidth().heightIn(min = 56.dp)
                 .clip(RoundedCornerShape(Bloom.toolRadius))
                 .pressScale(interaction, pressedScale = .985f)
                 .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)
@@ -1310,9 +1307,9 @@ private fun CategoryCard(section: SectionDef, onClick: () -> Unit) {
             RayaIcon(section.icon, null, Modifier.size(Bloom.icon), colors.primary)
             Column(Modifier.weight(1f)) {
                 Text(section.title, color = colors.onSurface,
-                    style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(section.subtitle, style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             RayaIcon(R.drawable.ic_keyboard_arrow_down, null,
                 Modifier.size(Bloom.smallIcon).graphicsLayer { rotationZ = -90f }, colors.onSurfaceVariant)
@@ -1544,31 +1541,11 @@ private fun <T> ChoiceRow(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             allOptions.forEach { (value, label) ->
-                val chipInteraction = remember(label) {
-                    androidx.compose.foundation.interaction
-                        .MutableInteractionSource()
-                }
-                FilterChip(
+                RayaChoiceChip(
+                    label = label,
                     selected = value == selected,
-                    onClick = { onSelect(value) },
                     enabled = enabled,
-                    interactionSource = chipInteraction,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .pressScale(chipInteraction),
-                    label = { Text(label, maxLines = 1, softWrap = false) },
-                    leadingIcon = if (value == selected) {
-                        {
-                            RayaIcon(
-                                R.drawable.ic_check,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                        }
-                    } else {
-                        null
-                    },
+                    onClick = { onSelect(value) },
                 )
             }
         }
@@ -1603,24 +1580,19 @@ private fun <T> SegmentedRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     options.forEach { (value, label) ->
-                        FilterChip(selected = value == selected, onClick = { onSelect(value) },
-                            label = { Text(label) })
+                        RayaChoiceChip(
+                            label = label,
+                            selected = value == selected,
+                            onClick = { onSelect(value) },
+                        )
                     }
                 }
             } else {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    options.forEachIndexed { index, (value, label) ->
-                        SegmentedButton(
-                            selected = value == selected,
-                            onClick = { onSelect(value) },
-                            shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                        ) {
-                            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
+                RayaSegmented(
+                    options = options,
+                    selected = selected,
+                    onSelect = onSelect,
+                )
             }
         }
     }
@@ -1636,25 +1608,13 @@ private fun ActionRow(
     minHeight: Dp,
     onClick: () -> Unit,
 ) {
-    val buttonInteraction = remember(title) {
-        androidx.compose.foundation.interaction.MutableInteractionSource()
-    }
     val control: @Composable () -> Unit = {
-        if (destructive) {
-            OutlinedButton(
-                onClick = onClick,
-                enabled = enabled,
-                interactionSource = buttonInteraction,
-                modifier = Modifier.heightIn(min = 48.dp).pressScale(buttonInteraction),
-            ) { Text(buttonLabel, color = MaterialTheme.colorScheme.error) }
-        } else {
-            FilledTonalButton(
-                onClick = onClick,
-                enabled = enabled,
-                interactionSource = buttonInteraction,
-                modifier = Modifier.heightIn(min = 48.dp).pressScale(buttonInteraction),
-            ) { Text(buttonLabel) }
-        }
+        RayaSecondaryButton(
+            label = buttonLabel,
+            onClick = onClick,
+            enabled = enabled,
+            danger = destructive,
+        )
     }
     BoxWithConstraints(
         Modifier.fillMaxWidth().heightIn(min = minHeight)

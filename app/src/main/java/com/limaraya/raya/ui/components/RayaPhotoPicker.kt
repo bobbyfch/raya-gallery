@@ -85,7 +85,7 @@ private fun PickerLoading(title: String, onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             BloomLoadingMark(com.limaraya.raya.ui.theme.LocalMotionMode.current)
-            TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) }
+            RayaSecondaryButton(t("Cancel", "Batal"), onClick = onDismiss)
         }
     }
 }
@@ -208,10 +208,10 @@ internal fun RayaPhotoPicker(
         containerColor = colors.surface,
         shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
     ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(.92f).padding(horizontal = 12.dp)) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(.92f).padding(horizontal = Bloom.gutter)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (activeAlbum != null) IconButton(onClick = { albumId = null }) {
-                    RayaIcon(R.drawable.ic_arrow_back, t("Back to albums", "Kembali ke album"))
+                    RayaIcon(R.drawable.ic_raya_arrow_left_regular, t("Back to albums", "Kembali ke album"))
                 }
                 Column(Modifier.weight(1f)) {
                     Text(activeAlbum?.value?.firstOrNull()?.bucketName?.ifBlank { t("Album", "Album") } ?: title,
@@ -220,9 +220,9 @@ internal fun RayaPhotoPicker(
                     Text(if (minimum > 1) t("${selection.size}/$maximum selected · min. $minimum", "${selection.size}/$maximum dipilih · min. $minimum") else t("${selection.size}/$maximum selected", "${selection.size}/$maximum dipilih"),
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
-                IconButton(onClick = onDismiss) { RayaIcon(R.drawable.ic_close, t("Cancel", "Batal")) }
+                IconButton(onClick = onDismiss) { RayaIcon(R.drawable.ic_raya_x_regular, t("Cancel", "Batal")) }
             }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
                 items(PickerTab.entries.filter {
                     when (it) {
                         PickerTab.All -> mediaType == PickerMediaType.All
@@ -232,37 +232,39 @@ internal fun RayaPhotoPicker(
                         PickerTab.Albums -> true
                     }
                 }, key = { it.name }) { option ->
-                    FilterChip(selected = tab == option, onClick = { tab = option; albumId = null }, label = {
-                        Text(when (option) {
+                    RayaChoiceChip(
+                        label = when (option) {
                             PickerTab.All -> t("All media", "Semua media")
                             PickerTab.Photos -> t("Photos", "Foto")
                             PickerTab.Videos -> t("Videos", "Video")
                             PickerTab.Screenshots -> t("Screenshots", "Screenshot")
                             PickerTab.Albums -> t("Albums", "Album")
-                        })
-                    })
+                        },
+                        selected = tab == option,
+                        onClick = { tab = option; albumId = null },
+                    )
                 }
             }
-            OutlinedTextField(
-                value = query, onValueChange = { query = it.take(100) },
-                modifier = Modifier.fillMaxWidth(), singleLine = true,
-                placeholder = { Text(t("Search media or albums", "Cari media atau album")) },
-                leadingIcon = { RayaIcon(R.drawable.ic_raya_magnifying_glass_light, null) },
-                trailingIcon = if (query.isNotEmpty()) ({
-                    IconButton(onClick = { query = "" }) { RayaIcon(R.drawable.ic_close, t("Clear search", "Hapus pencarian")) }
-                }) else null,
+            RayaSearchPill(
+                value = query,
+                onValueChange = { query = it.take(100) },
+                placeholder = if (tab == PickerTab.Albums && activeAlbum == null) {
+                    t("Search albums", "Cari album")
+                } else {
+                    t("Search media", "Cari media")
+                },
             )
-            if (maximum > 1) LazyRow(
-                modifier = Modifier.fillMaxWidth().height(66.dp).padding(vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            if (maximum > 1 && selection.isNotEmpty()) LazyRow(
+                modifier = Modifier.fillMaxWidth().height(60.dp).padding(vertical = Bloom.fine),
+                horizontalArrangement = Arrangement.spacedBy(Bloom.step),
             ) {
                 items(selection, key = { it }) { identity ->
                     byIdentity[identity]?.let { item ->
-                        Box(Modifier.size(54.dp).clip(MaterialTheme.shapes.small).clickable(
+                        Box(Modifier.size(52.dp).clip(RoundedCornerShape(6.dp)).clickable(
                             role = Role.Button, onClickLabel = t("Remove", "Keluarkan"),
                         ) { toggle(identity) }.semantics { contentDescription = item.name }) {
                             MediaThumb(item, Modifier.fillMaxSize(), contentDescription = null, animateGif = false)
-                            RayaIcon(R.drawable.ic_close, null, Modifier.align(Alignment.TopEnd).padding(3.dp)
+                            RayaIcon(R.drawable.ic_raya_x_regular, null, Modifier.align(Alignment.TopEnd).padding(3.dp)
                                 .background(colors.surface, CircleShape).padding(2.dp).size(14.dp))
                         }
                     }
@@ -270,22 +272,46 @@ internal fun RayaPhotoPicker(
             }
             val browsingAlbums = tab == PickerTab.Albums && activeAlbum == null
             if (!browsingAlbums && !filtering && displayed.isNotEmpty() && maximum > 1) {
-                TextButton(enabled = selection.size < maximum && displayedIds.any { it !in order }, onClick = {
-                    draft = ArrayList(pickerAddSelection(selection, displayedIds, byIdentity.keys, maximum))
-                }) { Text(t("Select matching", "Pilih hasil")) }
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = Bloom.target),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        I18n.count(displayed.size, "result", "results", "hasil"),
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                    TextButton(
+                        enabled = selection.size < maximum && displayedIds.any { it !in order },
+                        onClick = {
+                            draft = ArrayList(pickerAddSelection(selection, displayedIds, byIdentity.keys, maximum))
+                        },
+                    ) { Text(t("Select matching", "Pilih hasil")) }
+                }
             }
             if (projection == null || (!browsingAlbums && filtering)) {
                 GalleryLoading(Modifier.weight(1f).fillMaxWidth(), t("Loading media", "Memuat media"))
             } else if ((browsingAlbums && shownAlbums.isEmpty()) || (!browsingAlbums && displayed.isEmpty())) {
-                Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center) {
-                    RayaIcon(R.drawable.ic_raya_images_light, null, Modifier.size(40.dp), tint = colors.onSurfaceVariant)
-                    Text(if (tab == PickerTab.Screenshots) t("No available screenshots", "Tidak ada screenshot tersedia")
-                        else t("No matching media", "Tidak ada media yang cocok"), style = MaterialTheme.typography.titleMedium)
-                    if (tab == PickerTab.Screenshots) TextButton(onClick = { tab = PickerTab.Photos; query = "" }) {
-                        Text(t("Browse all photos", "Jelajahi semua foto"))
-                    }
-                }
+                EmptyState(
+                    title = if (tab == PickerTab.Screenshots) {
+                        t("No screenshots", "Tidak ada screenshot")
+                    } else {
+                        t("No matching media", "Tidak ada media yang cocok")
+                    },
+                    message = "",
+                    icon = R.drawable.ic_raya_images_light,
+                    compact = true,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    action = if (tab == PickerTab.Screenshots) {
+                        {
+                            RayaSecondaryButton(
+                                t("Browse all photos", "Jelajahi semua foto"),
+                                onClick = { tab = PickerTab.Photos; query = "" },
+                            )
+                        }
+                    } else null,
+                )
             } else key(tab, albumId) {
                 val gridState = rememberLazyGridState()
                 val hold = remember { GridHold() }
@@ -338,8 +364,11 @@ internal fun RayaPhotoPicker(
                         }
                     }
                 }
+                val pickerColumns = RayaControlGeometry.pickerColumns(
+                    androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat() - 32f
+                )
                 val marking = if (!browsingAlbums && maximum > 1) rememberGridGestureModifier(
-                    columns = 3, minColumns = 3, maxColumns = 3, selectionMode = selection.isNotEmpty(),
+                    columns = pickerColumns, minColumns = pickerColumns, maxColumns = pickerColumns, selectionMode = selection.isNotEmpty(),
                     onColumnsChange = {}, onPinchStep = {},
                     onDragSelect = { anchor, target, start, _ ->
                         if (start) strokeStart = selection
@@ -355,26 +384,32 @@ internal fun RayaPhotoPicker(
                     },
                 ) else Modifier
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(if (browsingAlbums) 132.dp else 84.dp),
+                    columns = GridCells.Fixed(pickerColumns),
                     modifier = Modifier.weight(1f).then(marking),
                     state = gridState,
-                    contentPadding = PaddingValues(vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(vertical = Bloom.step),
+                    horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+                    verticalArrangement = Arrangement.spacedBy(Bloom.step),
                 ) {
                     if (browsingAlbums) items(shownAlbums, key = { it.key }) { album ->
                         val cover = album.value.first()
-                        Column(Modifier.clip(MaterialTheme.shapes.small).clickable(role = Role.Button) { albumId = album.key }) {
-                            MediaThumb(cover, Modifier.fillMaxWidth().aspectRatio(1f), contentDescription = null, animateGif = false)
-                            Text(cover.bucketName.ifBlank { t("Album", "Album") }, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelLarge)
-                            Text("${album.value.size} $noun", style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant)
+                        Column(Modifier.clickable(role = Role.Button) { albumId = album.key }) {
+                            MediaThumb(
+                                cover,
+                                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(6.dp)),
+                                contentDescription = null,
+                                animateGif = false,
+                                cornerRadius = 6,
+                            )
+                            RayaCardCaption(
+                                cover.bucketName.ifBlank { t("Album", "Album") },
+                                "${album.value.size} $noun",
+                            )
                         }
                     } else items(displayed, key = { it.photoPickerIdentity() }) { item ->
                         val identity = item.photoPickerIdentity()
                         val position = order[identity]
-                        val shape = MaterialTheme.shapes.small
+                        val shape = RoundedCornerShape(6.dp)
                         Box(Modifier.aspectRatio(1f).clip(shape)
                             .selectable(position != null, enabled = maximum == 1 || position != null || selection.size < maximum, role = Role.Checkbox) { toggle(identity) }
                             .semantics { contentDescription = item.name }) {
@@ -399,17 +434,29 @@ internal fun RayaPhotoPicker(
                     Text(t("Browse other sources", "Jelajahi sumber lain"))
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(enabled = selection.isNotEmpty(), onClick = { draft = arrayListOf() }) { Text(t("Clear", "Hapus pilihan")) }
-                Button(enabled = selection.size in minimum..maximum, modifier = Modifier.weight(1f), onClick = {
-                    val chosen = pickerSelection(draft, byIdentity.keys, maximum).mapNotNull(byIdentity::get)
-                    if (chosen.size in minimum..maximum) onApply(chosen)
-                }) { Text(if (selection.size == 1) when (mediaType) {
-                    PickerMediaType.Photos -> t("Use 1 photo", "Gunakan 1 foto")
-                    PickerMediaType.Videos -> t("Use 1 video", "Gunakan 1 video")
-                    PickerMediaType.All -> t("Use 1 item", "Gunakan 1 item")
-                } else t("Use ${selection.size} $noun", "Gunakan ${selection.size} $noun")) }
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = Bloom.step),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+            ) {
+                RayaSecondaryButton(
+                    label = t("Clear", "Hapus pilihan"),
+                    onClick = { draft = arrayListOf() },
+                    enabled = selection.isNotEmpty(),
+                )
+                RayaPrimaryButton(
+                    label = if (selection.size == 1) when (mediaType) {
+                        PickerMediaType.Photos -> t("Use 1 photo", "Gunakan 1 foto")
+                        PickerMediaType.Videos -> t("Use 1 video", "Gunakan 1 video")
+                        PickerMediaType.All -> t("Use 1 item", "Gunakan 1 item")
+                    } else t("Use ${selection.size} $noun", "Gunakan ${selection.size} $noun"),
+                    onClick = {
+                        val chosen = pickerSelection(draft, byIdentity.keys, maximum).mapNotNull(byIdentity::get)
+                        if (chosen.size in minimum..maximum) onApply(chosen)
+                    },
+                    enabled = selection.size in minimum..maximum,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }

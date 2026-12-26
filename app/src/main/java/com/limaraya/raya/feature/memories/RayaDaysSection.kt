@@ -6,18 +6,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,31 +33,103 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
+import com.limaraya.raya.data.HolidaySource
+import com.limaraya.raya.data.HolidayYear
 import com.limaraya.raya.data.I18n
 import com.limaraya.raya.data.MAX_RAYA_DAYS
 import com.limaraya.raya.data.MediaItem
+import com.limaraya.raya.data.PublicHoliday
 import com.limaraya.raya.data.RayaDay
 import com.limaraya.raya.data.decodeRayaDays
 import com.limaraya.raya.data.encodeRayaDay
+import com.limaraya.raya.data.loadIndonesiaHolidays
 import com.limaraya.raya.data.newRayaDay
 import com.limaraya.raya.data.t
+import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.RayaAlertDialog
-import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.RayaChoiceChip
 import com.limaraya.raya.ui.components.RayaDropdownMenu
 import com.limaraya.raya.ui.components.RayaDropdownMenuItem
+import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.RayaPrimaryButton
+import com.limaraya.raya.ui.components.RayaSearchPill
+import com.limaraya.raya.ui.components.RayaSecondaryButton
+import com.limaraya.raya.ui.components.RayaSheetHeader
+import com.limaraya.raya.ui.components.RayaUtilityRow
+import com.limaraya.raya.ui.theme.Bloom
+import java.time.Instant
 import java.time.LocalDate
-import java.time.MonthDay
 import java.time.Month
-import java.time.format.TextStyle
+import java.time.MonthDay
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 
-private fun dayLabel(day: MonthDay): String =
+private fun monthDayLabel(day: MonthDay): String =
     day.atYear(2000).format(DateTimeFormatter.ofPattern("d MMMM", I18n.locale))
 
-/** Recurring date bookmarks, not time capsules. Match captures on exactly the
- * chosen month/day in the current visible, privacy-filtered Memories index. */
+private fun dateLabel(date: LocalDate): String =
+    date.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", I18n.locale))
+
+private fun captureDate(item: MediaItem): LocalDate? {
+    val ms = if (item.dateTakenMs > 0) item.dateTakenMs else item.sortTimeMs
+    if (ms <= 0) return null
+    return Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
+}
+
+private data class DayCaptures(
+    val all: List<MediaItem>,
+    val todayCount: Int,
+    val previousCount: Int,
+)
+
+private fun capturesFor(
+    monthDay: MonthDay,
+    today: LocalDate,
+    captureDays: Map<MonthDay, List<MediaItem>>,
+): DayCaptures {
+    val all = captureDays[monthDay].orEmpty()
+    var todayCount = 0
+    var previousCount = 0
+    all.forEach { item ->
+        val date = captureDate(item)
+        when {
+            date == today -> todayCount++
+            date != null && date.year < today.year -> previousCount++
+        }
+    }
+    return DayCaptures(all, todayCount, previousCount)
+}
+
+private fun captureSummary(captures: DayCaptures): String = when {
+    captures.all.isEmpty() -> t("No photos yet", "Belum ada foto")
+    captures.todayCount > 0 && captures.previousCount > 0 -> t(
+        "${captures.todayCount} today · ${captures.previousCount} from earlier years",
+        "${captures.todayCount} hari ini · ${captures.previousCount} tahun lalu",
+    )
+    captures.todayCount > 0 -> t(
+        "${captures.todayCount} photos today",
+        "${captures.todayCount} foto hari ini",
+    )
+    captures.previousCount > 0 -> t(
+        "${captures.previousCount} photos from earlier years",
+        "${captures.previousCount} foto tahun lalu",
+    )
+    else -> I18n.count(captures.all.size, "capture", "captures", "jepretan")
+}
+
+/**
+ * Raya Day: Indonesian public holidays plus the user's own recurring dates.
+ * Public holidays load automatically from Nager.Date, cache on-device, and
+ * fall back to bundled data offline. Turning automatic holidays off stops
+ * the fetch and hides public holidays; custom dates always stay local.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RayaDaysSection(
     today: LocalDate,
@@ -62,7 +140,14 @@ internal fun RayaDaysSection(
 ) {
     val context = LocalContext.current.applicationContext
     val prefs = remember(context) { context.getSharedPreferences("raya_recurring_days", 0) }
-    var records by remember(prefs) { mutableStateOf(decodeRayaDays(prefs.getStringSet("days", emptySet()).orEmpty())) }
+    var records by remember(prefs) {
+        mutableStateOf(decodeRayaDays(prefs.getStringSet("days", emptySet()).orEmpty()))
+    }
+    var automatic by remember(prefs) {
+        mutableStateOf(prefs.getBoolean("automatic_holidays", true))
+    }
+    var holidayYears by remember { mutableStateOf<List<HolidayYear>>(emptyList()) }
+    var loadingHolidays by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
@@ -70,119 +155,423 @@ internal fun RayaDaysSection(
     var chooseMonth by remember { mutableStateOf(false) }
     var chooseDay by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<RayaDay?>(null) }
+
+    LaunchedEffect(context, today, automatic) {
+        loadingHolidays = automatic
+        holidayYears = loadIndonesiaHolidays(context, today, automatic)
+        loadingHolidays = false
+    }
+
     fun store(days: List<RayaDay>) {
         if (records != null && days.size <= MAX_RAYA_DAYS && days.all(RayaDay::isValid)) {
             prefs.edit().putStringSet("days", days.mapTo(HashSet(), ::encodeRayaDay)).apply()
             records = days.sortedWith(compareBy<RayaDay> { it.date }.thenBy { it.title })
         }
     }
-    val due = records.orEmpty().count { it.date == MonthDay.from(today) }
-    Row(modifier.fillMaxWidth().heightIn(min = 56.dp)
-        .clip(RoundedCornerShape(12.dp))
-        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-        .clickable(role = Role.Button) { open = true; editing = false }
-        .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        RayaIcon(R.drawable.ic_raya_sun_regular, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-        Column(Modifier.weight(1f)) {
-            Text("Raya Day", style = MaterialTheme.typography.titleSmall)
-            Text(when {
-                due > 0 -> t("$due special days today", "$due hari istimewa hari ini")
-                records.orEmpty().isNotEmpty() -> I18n.count(records!!.size, "special day", "special days", "hari istimewa")
-                else -> t("Recurring special dates", "Tanggal istimewa tahunan")
-            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+    val holidays = if (automatic) {
+        holidayYears.flatMap { it.holidays }.distinctBy { it.date to it.localName }.sortedBy { it.date }
+    } else emptyList()
+    val dueHolidays = holidays.filter { it.date == today }
+    val dueCustom = records.orEmpty().filter { it.date == MonthDay.from(today) }
+    val nextHoliday = holidays.firstOrNull { it.date.isAfter(today) }
+    val nextCustom = records.orEmpty()
+        .map { day ->
+            val thisYear = day.date.atYear(today.year)
+            day to if (thisYear.isAfter(today)) thisYear else day.date.atYear(today.year + 1)
         }
-        RayaIcon(R.drawable.ic_native_chevron_right, null, Modifier.size(20.dp))
+        .minByOrNull { it.second }
+    val subtitle = when {
+        dueHolidays.isNotEmpty() -> dueHolidays.first().title(I18n.isIndonesia) +
+            " · " + t("Today", "Hari ini")
+        dueCustom.isNotEmpty() -> dueCustom.first().title + " · " + t("Today", "Hari ini")
+        nextHoliday != null && (nextCustom == null || !nextHoliday.date.isAfter(nextCustom.second)) ->
+            nextHoliday.title(I18n.isIndonesia) + " · " + dateLabel(nextHoliday.date)
+        nextCustom != null -> nextCustom.first.title + " · " + dateLabel(nextCustom.second)
+        automatic && loadingHolidays -> t("Loading holidays…", "Memuat hari besar…")
+        else -> t("Holidays and special dates", "Hari besar dan tanggal istimewa")
     }
 
-    if (open) RayaAlertDialog(
-        onDismissRequest = { open = false; editing = false },
-        title = { Text(if (editing) t("Add a special day", "Tambah hari istimewa") else "Raya Day") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    RayaUtilityRow(
+        title = "Raya Day",
+        subtitle = subtitle,
+        icon = R.drawable.ic_raya_calendar_blank_regular,
+        onClick = { open = true; editing = false },
+        modifier = modifier,
+    )
+
+    if (open) {
+        ModalBottomSheet(
+            onDismissRequest = { open = false; editing = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
+        ) {
+            Column(
+                Modifier.fillMaxWidth().navigationBarsPadding()
+                    .padding(horizontal = Bloom.gutter, vertical = Bloom.step),
+                verticalArrangement = Arrangement.spacedBy(Bloom.step),
+            ) {
+                RayaSheetHeader(
+                    title = if (editing) t("Add special day", "Tambah hari istimewa") else "Raya Day",
+                    onClose = { if (editing) editing = false else open = false },
+                )
                 if (editing) {
-                    Text(t("Repeats every year. Only captures on this exact date appear.",
-                        "Berulang setiap tahun. Hanya jepretan pada tanggal persis ini yang ditampilkan."))
-                    CapsuleTextField(title, { title = it.take(64) }, t("Name", "Nama"), Modifier.fillMaxWidth())
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RayaSearchPill(
+                        value = title,
+                        onValueChange = { title = it.take(64) },
+                        placeholder = t("Name", "Nama"),
+                        leadingIcon = R.drawable.ic_raya_calendar_blank_regular,
+                        clearContentDescription = t("Clear name", "Hapus nama"),
+                        imeAction = ImeAction.Done,
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+                    ) {
                         Box(Modifier.weight(1f)) {
-                            TextButton(onClick = { chooseMonth = true }) {
-                                Text(date.month.getDisplayName(TextStyle.FULL, I18n.locale))
-                            }
-                            RayaDropdownMenu(expanded = chooseMonth, onDismissRequest = { chooseMonth = false }) {
-                                Month.values().forEach { month ->
-                                    RayaDropdownMenuItem(text = { Text(month.getDisplayName(TextStyle.FULL, I18n.locale)) },
+                            RayaChoiceChip(
+                                label = date.month.getDisplayName(TextStyle.FULL, I18n.locale),
+                                selected = true,
+                                onClick = { chooseMonth = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            RayaDropdownMenu(
+                                expanded = chooseMonth,
+                                onDismissRequest = { chooseMonth = false },
+                            ) {
+                                Month.entries.forEach { month ->
+                                    RayaDropdownMenuItem(
+                                        text = {
+                                            Text(month.getDisplayName(TextStyle.FULL, I18n.locale))
+                                        },
+                                        trailingIcon = if (month == date.month) {
+                                            { RayaIcon(R.drawable.ic_raya_check_regular, null) }
+                                        } else null,
                                         onClick = {
-                                            date = MonthDay.of(month, date.dayOfMonth.coerceAtMost(month.maxLength()))
+                                            date = MonthDay.of(
+                                                month,
+                                                date.dayOfMonth.coerceAtMost(month.maxLength()),
+                                            )
                                             chooseMonth = false
-                                        })
+                                        },
+                                    )
                                 }
                             }
                         }
                         Box(Modifier.weight(1f)) {
-                            TextButton(onClick = { chooseDay = true }) { Text(date.dayOfMonth.toString()) }
-                            RayaDropdownMenu(expanded = chooseDay, onDismissRequest = { chooseDay = false }) {
+                            RayaChoiceChip(
+                                label = date.dayOfMonth.toString(),
+                                selected = true,
+                                onClick = { chooseDay = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            RayaDropdownMenu(
+                                expanded = chooseDay,
+                                onDismissRequest = { chooseDay = false },
+                            ) {
                                 (1..date.month.maxLength()).forEach { day ->
-                                    RayaDropdownMenuItem(text = { Text(day.toString()) }, onClick = {
-                                        date = MonthDay.of(date.month, day); chooseDay = false
-                                    })
+                                    RayaDropdownMenuItem(
+                                        text = { Text(day.toString()) },
+                                        trailingIcon = if (day == date.dayOfMonth) {
+                                            { RayaIcon(R.drawable.ic_raya_check_regular, null) }
+                                        } else null,
+                                        onClick = {
+                                            date = MonthDay.of(date.month, day)
+                                            chooseDay = false
+                                        },
+                                    )
                                 }
                             }
                         }
                     }
-                    Text(dayLabel(date), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        monthDayLabel(date) + " · " + t("Every year", "Setiap tahun"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+                    ) {
+                        RayaSecondaryButton(
+                            label = t("Cancel", "Batal"),
+                            onClick = { editing = false },
+                            modifier = Modifier.weight(1f),
+                        )
+                        RayaPrimaryButton(
+                            label = t("Save", "Simpan"),
+                            onClick = {
+                                newRayaDay(title, date)?.let { day ->
+                                    store(records.orEmpty() + day)
+                                    editing = false
+                                }
+                            },
+                            enabled = title.isNotBlank() && title.none(Char::isISOControl) &&
+                                records != null && records.orEmpty().size < MAX_RAYA_DAYS,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Spacer(Modifier.size(Bloom.step))
                 } else {
-                    Text(t("Special dates shown in Memories. No reminder or locked media.",
-                        "Tanggal istimewa dalam Kenangan. Tidak ada pengingat atau media yang dikunci."),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (records == null) Text(t("Could not read saved dates.", "Tanggal tersimpan tidak dapat dibaca."),
-                        color = MaterialTheme.colorScheme.error)
-                    else if (records.orEmpty().isEmpty()) Text(t("No special dates yet.", "Belum ada hari istimewa."))
-                    records.orEmpty().forEach { day ->
-                        val captures = captureDays[day.date].orEmpty()
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(day.title, style = MaterialTheme.typography.titleSmall)
-                                Text(dayLabel(day.date) + if (day.date == MonthDay.from(today)) " · " + t("Today", "Hari ini") else "",
-                                    style = MaterialTheme.typography.bodySmall)
-                                Text(I18n.count(captures.size, "capture", "captures", "jepretan"),
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(Bloom.panelRadius))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .padding(horizontal = Bloom.compactGutter, vertical = Bloom.step),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                t("Automatic holidays", "Hari besar otomatis"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                t(
+                                    "Only the holiday list is loaded. Photos and user data are not sent.",
+                                    "Hanya daftar hari besar yang dimuat. Foto dan data pengguna tidak dikirim.",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = automatic,
+                            onCheckedChange = { enabled ->
+                                automatic = enabled
+                                prefs.edit().putBoolean("automatic_holidays", enabled).apply()
+                            },
+                        )
+                    }
+                    if (automatic) {
+                        val source = when {
+                            loadingHolidays -> t("Loading…", "Memuat…")
+                            holidayYears.any { it.source == HolidaySource.Network } ->
+                                t("Nager.Date · saved on device", "Nager.Date · tersimpan di perangkat")
+                            holidayYears.any { it.source == HolidaySource.Cache } ->
+                                t("Saved on device", "Tersimpan di perangkat")
+                            else -> t("Offline list", "Daftar offline")
+                        }
+                        Text(
+                            source,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    LazyColumn(
+                        Modifier.fillMaxWidth().heightIn(max = 520.dp),
+                        verticalArrangement = Arrangement.spacedBy(Bloom.step),
+                    ) {
+                        if (automatic && holidays.isNotEmpty()) {
+                            item(key = "holidays-heading") {
+                                Text(
+                                    t("Public holidays", "Hari besar"),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                             }
-                            IconButton(onClick = { removing = day }) {
-                                RayaIcon(R.drawable.ic_raya_trash_regular, t("Remove ${day.title}", "Hapus ${day.title}"))
+                            val shown = holidays.filter { !it.date.isBefore(today) }.take(8)
+                            items(shown, key = { "holiday:${it.date}:${it.localName}" }) { holiday ->
+                                HolidayRow(
+                                    holiday = holiday,
+                                    today = today,
+                                    captures = capturesFor(MonthDay.from(holiday.date), today, captureDays),
+                                    onOpen = { rows, item -> open = false; onOpen(rows, item) },
+                                    onPlay = { rows -> open = false; onPlay(rows) },
+                                )
                             }
                         }
-                        if (captures.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = { open = false; onOpen(captures, captures.first()) }) {
-                                Text(t("View", "Lihat"))
+                        item(key = "custom-heading") {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    t("My dates", "Tanggal saya"),
+                                    Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                IconButton(
+                                    onClick = {
+                                        editing = true
+                                        title = ""
+                                        date = MonthDay.from(today)
+                                    },
+                                    enabled = records != null && records.orEmpty().size < MAX_RAYA_DAYS,
+                                ) {
+                                    RayaIcon(
+                                        R.drawable.ic_raya_plus_regular,
+                                        t("Add special day", "Tambah hari istimewa"),
+                                    )
+                                }
                             }
-                            TextButton(onClick = { open = false; onPlay(captures) }) { Text(t("Play", "Putar")) }
+                        }
+                        if (records == null) {
+                            item(key = "custom-error") {
+                                Text(
+                                    t("Saved dates could not be read.", "Tanggal tersimpan tidak dapat dibaca."),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        } else if (records.orEmpty().isEmpty()) {
+                            item(key = "custom-empty") {
+                                EmptyState(
+                                    title = t("No special dates yet", "Belum ada hari istimewa"),
+                                    message = "",
+                                    icon = R.drawable.ic_raya_calendar_blank_regular,
+                                    compact = true,
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 132.dp),
+                                    action = {
+                                        RayaPrimaryButton(
+                                            label = t("Add day", "Tambah hari"),
+                                            onClick = {
+                                                editing = true
+                                                title = ""
+                                                date = MonthDay.from(today)
+                                            },
+                                            icon = R.drawable.ic_raya_plus_regular,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        items(records.orEmpty(), key = { "custom:${it.id}" }) { day ->
+                            CustomDayRow(
+                                day = day,
+                                today = today,
+                                captures = capturesFor(day.date, today, captureDays),
+                                onOpen = { rows, item -> open = false; onOpen(rows, item) },
+                                onPlay = { rows -> open = false; onPlay(rows) },
+                                onRemove = { removing = day },
+                            )
                         }
                     }
+                    Spacer(Modifier.size(Bloom.fine))
                 }
             }
-        },
-        confirmButton = {
-            if (editing) TextButton(onClick = {
-                newRayaDay(title, date)?.let { day -> store(records.orEmpty() + day); editing = false }
-            }, enabled = title.isNotBlank() && title.none(Char::isISOControl) && records != null &&
-                records.orEmpty().size < MAX_RAYA_DAYS) { Text(t("Save", "Simpan")) }
-            else TextButton(onClick = { editing = true; title = ""; date = MonthDay.from(today) },
-                enabled = records != null && records.orEmpty().size < MAX_RAYA_DAYS) { Text(t("Add day", "Tambah hari")) }
-        },
-        dismissButton = { TextButton(onClick = { if (editing) editing = false else open = false }) {
-            Text(if (editing) t("Cancel", "Batal") else t("Close", "Tutup"))
-        } },
-    )
+        }
+    }
+
     removing?.let { day ->
-        RayaAlertDialog(onDismissRequest = { removing = null },
+        RayaAlertDialog(
+            onDismissRequest = { removing = null },
             title = { Text(t("Remove this day?", "Hapus hari ini?")) },
-            text = { Text(t("Only the saved recurring date is removed. Original media stays.",
-                "Hanya tanggal berulang yang dihapus. Media asli tetap utuh.")) },
-            confirmButton = { TextButton(onClick = {
-                store(records.orEmpty().filterNot { it.id == day.id }); removing = null
-            }) { Text(t("Remove", "Hapus")) } },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text(t("Cancel", "Batal")) } })
+            text = { Text(day.title + " · " + monthDayLabel(day.date)) },
+            confirmButton = {
+                RayaPrimaryButton(
+                    label = t("Remove", "Hapus"),
+                    danger = true,
+                    onClick = {
+                        store(records.orEmpty().filterNot { it.id == day.id })
+                        removing = null
+                    },
+                )
+            },
+            dismissButton = {
+                RayaSecondaryButton(t("Cancel", "Batal"), onClick = { removing = null })
+            },
+        )
+    }
+}
+
+@Composable
+private fun HolidayRow(
+    holiday: PublicHoliday,
+    today: LocalDate,
+    captures: DayCaptures,
+    onOpen: (List<MediaItem>, MediaItem) -> Unit,
+    onPlay: (List<MediaItem>) -> Unit,
+) {
+    DayRow(
+        title = holiday.title(I18n.isIndonesia),
+        subtitle = dateLabel(holiday.date) +
+            if (holiday.date == today) " · " + t("Today", "Hari ini") else "",
+        captures = captures,
+        onOpen = onOpen,
+        onPlay = onPlay,
+    )
+}
+
+@Composable
+private fun CustomDayRow(
+    day: RayaDay,
+    today: LocalDate,
+    captures: DayCaptures,
+    onOpen: (List<MediaItem>, MediaItem) -> Unit,
+    onPlay: (List<MediaItem>) -> Unit,
+    onRemove: () -> Unit,
+) {
+    DayRow(
+        title = day.title,
+        subtitle = monthDayLabel(day.date) +
+            if (day.date == MonthDay.from(today)) " · " + t("Today", "Hari ini") else "",
+        captures = captures,
+        onOpen = onOpen,
+        onPlay = onPlay,
+        onRemove = onRemove,
+    )
+}
+
+@Composable
+private fun DayRow(
+    title: String,
+    subtitle: String,
+    captures: DayCaptures,
+    onOpen: (List<MediaItem>, MediaItem) -> Unit,
+    onPlay: (List<MediaItem>) -> Unit,
+    onRemove: (() -> Unit)? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp)
+            .clip(RoundedCornerShape(Bloom.panelRadius))
+            .background(colors.surfaceContainer)
+            .padding(start = Bloom.compactGutter, top = Bloom.step, bottom = Bloom.step, end = Bloom.fine),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+    ) {
+        Box(
+            Modifier.size(36.dp).clip(RoundedCornerShape(percent = 50))
+                .background(colors.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            RayaIcon(
+                R.drawable.ic_raya_calendar_blank_regular,
+                null,
+                Modifier.size(Bloom.icon),
+                tint = colors.onPrimaryContainer,
+            )
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                subtitle + " · " + captureSummary(captures),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (captures.all.isNotEmpty()) {
+            IconButton(onClick = { onOpen(captures.all, captures.all.first()) }) {
+                RayaIcon(R.drawable.ic_raya_images_light, t("View photos", "Lihat foto"))
+            }
+            IconButton(onClick = { onPlay(captures.all) }) {
+                RayaIcon(R.drawable.ic_raya_play_regular, t("Play photos", "Putar foto"))
+            }
+        }
+        if (onRemove != null) {
+            IconButton(onClick = onRemove) {
+                RayaIcon(R.drawable.ic_raya_trash_regular, t("Remove $title", "Hapus $title"))
+            }
+        }
     }
 }

@@ -23,6 +23,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.limaraya.raya.ui.components.CenteredGalleryBar
 import com.limaraya.raya.ui.components.GalleryBarTitle
+import com.limaraya.raya.ui.components.EmptyState
+import com.limaraya.raya.ui.components.RayaCardCaption
+import com.limaraya.raya.ui.components.RayaChoiceChip
+import com.limaraya.raya.ui.components.RayaCompactTile
+import com.limaraya.raya.ui.components.RayaPrimaryButton
+import com.limaraya.raya.ui.components.RayaSecondaryButton
+import com.limaraya.raya.ui.components.RayaSegmented
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
@@ -63,7 +70,6 @@ import com.limaraya.raya.ui.components.RayaDropdownMenu
 import com.limaraya.raya.ui.components.RayaDropdownMenuItem
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -415,13 +421,11 @@ fun CollectionsScreen(
                         header = {
                     CenteredGalleryBar(
                         highContrast = prefs.settings.highContrast,
+                        root = !rootSelectionMode,
+                        hasStart = rootSelectionMode,
                         start = {
                             if (rootSelectionMode) IconButton(onClick = { rootSelected = emptySet() }, enabled = !busy) {
                                 RayaIcon(R.drawable.ic_close, t("Cancel selection", "Batal memilih"))
-                            } else {
-                                // Sumber AI satu rumah: kartu Koleksi
-                                // otomatis. Bilah atas tidak mendobel entri.
-                                Box(Modifier.size(Bloom.target))
                             }
                         },
                         end = {
@@ -511,17 +515,41 @@ fun CollectionsScreen(
                                             }
                                         }
                                     }
-                                    items(youLayout.shortcuts, key = { "personal:${it.name}" }, contentType = { "shortcut" }) { shortcut ->
-                                        PersonalShortcut(youShortcutTitle(shortcut), youShortcutIcon(shortcut), {
-                                            if (!rootSelectionMode) when (shortcut) {
-                                                YouShortcut.Favorites -> onOpenFavorites()
-                                                YouShortcut.Vault -> onOpenVault()
-                                                YouShortcut.Archive -> onOpenArchive()
-                                                YouShortcut.Trash -> onOpenTrash()
-                                                YouShortcut.QuickReview -> openedUtility = "inbox"
-                                                YouShortcut.Memories -> onOpenMemories()
+                                    item(span = { GridItemSpan(maxLineSpan) }, key = "personal-shortcuts", contentType = "shortcut-grid") {
+                                        val shortcutColumns = when {
+                                            maxWidth >= 700.dp -> 3
+                                            maxWidth >= 340.dp && LocalDensity.current.fontScale <= 1.3f -> 2
+                                            else -> 1
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
+                                            youLayout.shortcuts.chunked(shortcutColumns).forEach { row ->
+                                                Row(
+                                                    Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+                                                ) {
+                                                    row.forEach { shortcut ->
+                                                        PersonalShortcut(
+                                                            youShortcutTitle(shortcut),
+                                                            youShortcutIcon(shortcut),
+                                                            {
+                                                                if (!rootSelectionMode) when (shortcut) {
+                                                                    YouShortcut.Favorites -> onOpenFavorites()
+                                                                    YouShortcut.Vault -> onOpenVault()
+                                                                    YouShortcut.Archive -> onOpenArchive()
+                                                                    YouShortcut.Trash -> onOpenTrash()
+                                                                    YouShortcut.QuickReview -> openedUtility = "inbox"
+                                                                    YouShortcut.Memories -> onOpenMemories()
+                                                                }
+                                                            },
+                                                            Modifier.weight(1f),
+                                                        )
+                                                    }
+                                                    repeat(shortcutColumns - row.size) {
+                                                        Spacer(Modifier.weight(1f))
+                                                    }
+                                                }
                                             }
-                                        })
+                                        }
                                     }
                                 }
                                 YouSection.Collections -> {
@@ -597,24 +625,26 @@ fun CollectionsScreen(
                                         }
                                     }
                                     if (noCollections) {
-                                        item(span = { GridItemSpan(maxLineSpan) }, key = "collections-empty", contentType = "empty") {
-                                            Column(
-                                                Modifier.fillMaxWidth(),
-                                                horizontalAlignment = Alignment.Start,
-                                                verticalArrangement = Arrangement.spacedBy(Bloom.fine),
-                                            ) {
-                                                Text(
-                                                    t("No collections yet", "Belum ada koleksi"),
-                                                    style = MaterialTheme.typography.titleSmall,
+                                        item(
+                                            span = {
+                                                GridItemSpan(
+                                                    if (!rootSelectionMode && activeCategory == null && columns > 1) {
+                                                        columns - 1
+                                                    } else maxLineSpan
                                                 )
-                                                Text(
-                                                    t("Group photos and albums. Originals stay put.",
-                                                        "Satukan foto dan album. File asli tetap di tempatnya."),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                                createControl(true)
-                                            }
+                                            },
+                                            key = "collections-empty",
+                                            contentType = "empty",
+                                        ) {
+                                            EmptyState(
+                                                title = t("No collections yet", "Belum ada koleksi"),
+                                                message = "",
+                                                icon = R.drawable.ic_raya_folder_light,
+                                                compact = true,
+                                                modifier = Modifier.fillMaxWidth().fillMaxHeight()
+                                                    .heightIn(min = 150.dp),
+                                                action = { createControl(true) },
+                                            )
                                         }
                                     }
                                     if (cards == null && collections.isNotEmpty()) {
@@ -910,7 +940,7 @@ fun CollectionsScreen(
                                                     if (folder != null) t("Use as album cover", "Jadikan sampul album")
                                                     else t("Use as collection cover", "Jadikan sampul koleksi"),
                                                 ) },
-                                                leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
+                                                leadingIcon = { RayaIcon(R.drawable.ic_raya_image_square_light, null) },
                                                 onClick = {
                                                     more = false
                                                     currentSelection().singleOrNull()?.let { photo ->
@@ -1000,7 +1030,7 @@ fun CollectionsScreen(
                                         if (onCompare != null && canComparePhotos(selectedMedia)) {
                                             RayaDropdownMenuItem(
                                                 text = { Text(t("Compare photos", "Bandingkan foto")) },
-                                                leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
+                                                leadingIcon = { RayaIcon(R.drawable.ic_raya_image_square_light, null) },
                                                 onClick = { more = false; currentSelection().takeIf(::canComparePhotos)?.let(onCompare) },
                                             )
                                         }
@@ -1061,7 +1091,7 @@ fun CollectionsScreen(
                                     ) {
                                         RayaDropdownMenuItem(
                                             text = { Text(t("Choose cover…", "Pilih sampul…")) },
-                                            leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
+                                            leadingIcon = { RayaIcon(R.drawable.ic_raya_image_square_light, null) },
                                             onClick = { folderMenu = false; pickingCover = true },
                                         )
                                         if (folderCoverOwner(openedFolder) in albumCovers) {
@@ -1556,12 +1586,11 @@ private fun CollectionCreateAction(
     val create = { if (allowAutomatic) expanded = true else onRegular() }
     Box {
         if (showLabel) {
-            Button(onClick = create, modifier = Modifier.heightIn(min = Bloom.target)) {
-                RayaIcon(R.drawable.ic_raya_plus_light, null, Modifier.size(Bloom.smallIcon),
-                    tint = MaterialTheme.colorScheme.onPrimary)
-                Spacer(Modifier.width(Bloom.step))
-                Text(t("New collection", "Koleksi baru"))
-            }
+            RayaPrimaryButton(
+                label = t("New collection", "Koleksi baru"),
+                onClick = create,
+                icon = R.drawable.ic_raya_plus_light,
+            )
         } else {
             FilledTonalIconButton(onClick = create) {
                 RayaIcon(R.drawable.ic_raya_plus_light, t("New collection", "Koleksi baru"))
@@ -1590,21 +1619,7 @@ private fun PersonalShortcut(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val compact = LocalConfiguration.current.screenHeightDp < 400
-    Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-        color = colors.surfaceContainer) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = Bloom.target)
-                .padding(horizontal = Bloom.compactGutter, vertical = if (compact) Bloom.fine else Bloom.step),
-            horizontalArrangement = Arrangement.spacedBy(Bloom.step),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RayaIcon(icon, null, Modifier.size(Bloom.icon), tint = colors.primary)
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold, color = colors.onSurface)
-        }
-    }
+    RayaCompactTile(title = title, icon = icon, onClick = onClick, modifier = modifier)
 }
 
 private fun youShortcutTitle(shortcut: YouShortcut): String = when (shortcut) {
@@ -1619,10 +1634,10 @@ private fun youShortcutTitle(shortcut: YouShortcut): String = when (shortcut) {
 private fun youShortcutIcon(shortcut: YouShortcut): Int = when (shortcut) {
     YouShortcut.Favorites -> R.drawable.ic_raya_heart_light
     YouShortcut.Vault -> R.drawable.ic_raya_lock_key_light
-    YouShortcut.Archive -> R.drawable.ic_archive
+    YouShortcut.Archive -> R.drawable.ic_raya_folder_light
     YouShortcut.Trash -> R.drawable.ic_raya_trash_light
     YouShortcut.QuickReview -> R.drawable.ic_raya_check_square_light
-    YouShortcut.Memories -> R.drawable.ic_memories
+    YouShortcut.Memories -> R.drawable.ic_raya_calendar_blank_regular
 }
 
 @Composable
@@ -1641,13 +1656,15 @@ private fun YouPersonalizationDialog(
                 Text(t("Layout", "Tata letak"), style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     YouDensity.entries.forEach { value ->
-                        FilterChip(value == draft.density, { draft = draft.copy(density = value) }, label = {
-                            Text(when (value) {
+                        RayaChoiceChip(
+                            label = when (value) {
                                 YouDensity.Large -> t("Large", "Besar")
                                 YouDensity.Balanced -> t("Balanced", "Seimbang")
                                 YouDensity.Compact -> t("Compact", "Ringkas")
-                            })
-                        })
+                            },
+                            selected = value == draft.density,
+                            onClick = { draft = draft.copy(density = value) },
+                        )
                     }
                 }
                 Text(t("Sizes adapt to your screen and text size.", "Ukuran menyesuaikan layar dan ukuran teks."),
@@ -1692,8 +1709,12 @@ private fun YouPersonalizationDialog(
                 TextButton(onClick = { draft = YouPersonalization() }) { Text(t("Reset layout", "Reset tata letak")) }
             }
         },
-        confirmButton = { TextButton(onClick = { onApply(draft) }) { Text(t("Apply", "Terapkan")) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) } },
+        confirmButton = {
+            RayaPrimaryButton(t("Apply", "Terapkan"), onClick = { onApply(draft) })
+        },
+        dismissButton = {
+            RayaSecondaryButton(t("Cancel", "Batal"), onClick = onDismiss)
+        },
     )
 }
 
@@ -1736,11 +1757,7 @@ private fun RootCollectionTile(
                 }
             }
         }
-        Text(name, Modifier.padding(start = 2.dp, end = 2.dp, top = 6.dp),
-            style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, Modifier.padding(start = 2.dp, end = 2.dp, bottom = 7.dp),
-            color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        RayaCardCaption(name, subtitle)
     }
 }
 
@@ -1771,11 +1788,7 @@ private fun CollectionTile(
                 cornerRadius = 0, showDurationBadge = false, animateGif = false,
             ) else RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(26.dp), tint = colors.onSurfaceVariant)
         }
-        Text(name, Modifier.padding(start = 2.dp, end = 2.dp, top = 6.dp),
-            style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, Modifier.padding(start = 2.dp, end = 2.dp, bottom = 7.dp),
-            color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        RayaCardCaption(name, subtitle)
     }
 }
 
@@ -1823,16 +1836,17 @@ private fun CollectionActions(
             ) }
             onPickCover?.let { pick -> RayaDropdownMenuItem(
                 text = { Text(t("Choose cover…", "Pilih sampul…")) },
-                leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
+                leadingIcon = { RayaIcon(R.drawable.ic_raya_image_square_light, null) },
                 onClick = { more = false; pick() },
             ) }
             if (onResetCover != null) RayaDropdownMenuItem(
                 text = { Text(t("Automatic cover", "Sampul otomatis")) },
-                leadingIcon = { RayaIcon(R.drawable.ic_raya_image_regular, null) },
+                leadingIcon = { RayaIcon(R.drawable.ic_raya_arrow_clockwise_regular, null) },
                 onClick = { more = false; onResetCover() },
             )
-            RayaDropdownMenuItem(text = { Text(t("Delete collection", "Hapus koleksi"), color = MaterialTheme.colorScheme.error) },
-                leadingIcon = { RayaIcon(R.drawable.ic_raya_trash_regular, null, tint = MaterialTheme.colorScheme.error) },
+            RayaDropdownMenuItem(text = { Text(t("Delete collection", "Hapus koleksi")) },
+                leadingIcon = { RayaIcon(R.drawable.ic_raya_trash_regular, null) },
+                destructive = true,
                 onClick = { more = false; onDelete() })
         }
     }
@@ -1852,11 +1866,15 @@ private fun collectionSelectionCount(selection: CollectionSelection): String = b
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CollectionViewTabs(merged: Boolean, onChange: (Boolean) -> Unit) {
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = Bloom.gutter),
-        horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
-        FilterChip(!merged, { onChange(false) }, { Text(t("By section", "Per bagian")) })
-        FilterChip(merged, { onChange(true) }, { Text(t("All media", "Semua media")) })
-    }
+    RayaSegmented(
+        options = listOf(
+            false to t("By section", "Per bagian"),
+            true to t("All media", "Semua media"),
+        ),
+        selected = merged,
+        onSelect = onChange,
+        modifier = Modifier.padding(horizontal = Bloom.gutter),
+    )
 }
 
 @Composable
@@ -1889,9 +1907,13 @@ private fun LinkedAlbumShelf(
         rowItems(rows, key = { "${it.key.volume.length}:${it.key.volume}${it.key.relativePath}" }) { (folder, media) ->
             val name = folder.relativePath.substringAfterLast('/')
             if (shortWindow) {
-                FilterChip(false, { if (editing) onUnlink(folder) else onOpen(folder) }, { Text(
-                    if (editing) t("Unlink $name", "Lepas $name") else name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.width(136.dp), leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(16.dp)) })
+                RayaChoiceChip(
+                    label = if (editing) t("Unlink $name", "Lepas $name") else name,
+                    selected = false,
+                    onClick = { if (editing) onUnlink(folder) else onOpen(folder) },
+                    modifier = Modifier.width(136.dp),
+                    icon = R.drawable.ic_raya_folder_light,
+                )
             } else Box(Modifier.width(140.dp)) {
                 CollectionTile(name, when {
                     (duplicateNames[name.lowercase()] ?: 0) > 1 -> "${folder.relativePath} · ${folder.volume}"
@@ -1918,11 +1940,16 @@ private fun LinkedAlbumShelf(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CollectionPickerTabs(current: Picker, busy: Boolean, onPick: (Picker) -> Unit) {
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = Bloom.gutter),
-        horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
-        FilterChip(current == Picker.Media, { onPick(Picker.Media) }, { Text(t("Photos & video", "Foto & video")) }, enabled = !busy)
-        FilterChip(current == Picker.Folders, { onPick(Picker.Folders) }, { Text(t("Albums", "Album")) }, enabled = !busy)
-    }
+    RayaSegmented(
+        options = listOf(
+            Picker.Media to t("Photos & video", "Foto & video"),
+            Picker.Folders to t("Albums", "Album"),
+        ),
+        selected = current,
+        onSelect = onPick,
+        enabled = !busy,
+        modifier = Modifier.padding(horizontal = Bloom.gutter),
+    )
 }
 
 private fun albumTiles(

@@ -24,17 +24,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
@@ -57,7 +54,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,6 +81,9 @@ import com.limaraya.raya.feature.video.EXTRACTED_AUDIO_MIME
 import com.limaraya.raya.feature.video.extractAudioCopy
 import com.limaraya.raya.feature.video.inspectAudioExtraction
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.RayaPrimaryButton
+import com.limaraya.raya.ui.components.RayaSecondaryButton
+import com.limaraya.raya.ui.components.RayaSheetHeader
 import com.limaraya.raya.ui.components.RayaToolMediaPicker
 import com.limaraya.raya.data.MediaItem as GalleryMediaItem
 import com.limaraya.raya.data.PickerMediaType
@@ -167,14 +166,11 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit, items: List<GalleryMediaI
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(t("Extract audio", "Ekstrak audio"), Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge)
-                IconButton(onClick = { if (running) job?.cancel() else onDismiss() }) {
-                    RayaIcon(R.drawable.ic_raya_x_regular, if (running) t("Cancel", "Batalkan") else t("Close", "Tutup"),
-                        Modifier.size(22.dp))
-                }
-            }
+            RayaSheetHeader(
+                title = t("Extract audio", "Ekstrak audio"),
+                onClose = { if (running) job?.cancel() else onDismiss() },
+                closeContentDescription = if (running) t("Cancel", "Batalkan") else t("Close", "Tutup"),
+            )
             Column(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 520.dp).clipToBounds()
                 .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (source == null) Text(when {
@@ -193,7 +189,7 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit, items: List<GalleryMediaI
                                 .memoryCachePolicy(CachePolicy.DISABLED)
                                 .diskCachePolicy(CachePolicy.DISABLED).build()
                         }
-                        Box(Modifier.size(64.dp).clip(RoundedCornerShape(14.dp))
+                        Box(Modifier.size(60.dp).clip(RoundedCornerShape(12.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                             contentAlignment = Alignment.Center) {
                             RayaIcon(R.drawable.ic_movie, null, Modifier.size(24.dp))
@@ -201,7 +197,7 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit, items: List<GalleryMediaI
                                 modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(source.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(source.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(t("Source video", "Video asal") +
                                 (if (source.durationMs > 0) " · " + formatDuration(source.durationMs) else ""),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -259,18 +255,27 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit, items: List<GalleryMediaI
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             when {
-                running -> TextButton(onClick = { job?.cancel() }, modifier = Modifier.fillMaxWidth()) { Text(t("Cancel", "Batalkan")) }
+                running -> RayaSecondaryButton(
+                    label = t("Cancel", "Batalkan"),
+                    onClick = { job?.cancel() },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 saved != null -> {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(onClick = {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
+                        RayaSecondaryButton(
+                            label = t("Done", "Selesai"),
+                            onClick = onDismiss,
+                            modifier = Modifier.weight(1f),
+                        )
+                        RayaSecondaryButton(label = t("Open", "Buka"), onClick = {
                             previewRequested = false
                             val view = Intent(Intent.ACTION_VIEW).apply {
                                 setDataAndType(saved.uri, EXTRACTED_AUDIO_MIME)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
                             handoffError = runCatching { context.startActivity(com.limaraya.raya.ui.components.chooserWithGrant(context, view, t("Open with", "Buka dengan"), listOf(saved.uri))) }.isFailure
-                        }, modifier = Modifier.weight(1f)) { Text(t("Open", "Buka")) }
-                        Button(onClick = {
+                        }, modifier = Modifier.weight(1f))
+                        RayaPrimaryButton(label = t("Share", "Bagikan"), onClick = {
                             previewRequested = false
                             val send = Intent(Intent.ACTION_SEND).apply {
                                 type = EXTRACTED_AUDIO_MIME
@@ -279,11 +284,13 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit, items: List<GalleryMediaI
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
                             handoffError = runCatching { context.startActivity(com.limaraya.raya.ui.components.chooserWithGrant(context, send, null, listOf(saved.uri))) }.isFailure
-                        }, modifier = Modifier.weight(1f)) { Text(t("Share", "Bagikan")) }
+                        }, modifier = Modifier.weight(1f))
                     }
-                    TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text(t("Done", "Selesai")) }
                 }
-                source != null -> Button(modifier = Modifier.fillMaxWidth(), onClick = {
+                source != null -> RayaPrimaryButton(
+                    label = t("Save audio copy", "Simpan salinan audio"),
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
                     previewRequested = false
                     result = null
                     cancelled = false
@@ -306,8 +313,13 @@ internal fun ExtractAudioDialog(onDismiss: () -> Unit, items: List<GalleryMediaI
                             running = false
                         }
                     }
-                }) { Text(t("Save audio copy", "Simpan salinan audio")) }
-                else -> Button(onClick = ::chooseVideo, enabled = !reading, modifier = Modifier.fillMaxWidth()) { Text(t("Choose video", "Pilih video")) }
+                })
+                else -> RayaPrimaryButton(
+                    label = t("Choose video", "Pilih video"),
+                    onClick = ::chooseVideo,
+                    enabled = !reading,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
@@ -415,10 +427,10 @@ private fun AudioExtractionPreview(uri: Uri, sourceDuration: Long, saved: Boolea
                         else -> it.play()
                     }
                 }
-            }, modifier = Modifier.size(56.dp).clip(CircleShape).background(colors.primary)) {
+            }, modifier = Modifier.size(48.dp).clip(CircleShape).background(colors.primary)) {
                 RayaIcon(if (pauseControl) R.drawable.ic_raya_pause_regular else R.drawable.ic_raya_play_regular,
                     if (pauseControl) t("Pause", "Jeda") else t("Play", "Putar"),
-                    Modifier.size(28.dp), tint = colors.onPrimary)
+                    Modifier.size(24.dp), tint = colors.onPrimary)
             }
             Column(Modifier.weight(1f)) {
                 val slider = rememberSliderState()

@@ -40,6 +40,7 @@ import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.MediaThumb
+import com.limaraya.raya.ui.components.RayaCardCaption
 import com.limaraya.raya.ui.components.RayaIcon
 
 /**
@@ -76,11 +77,9 @@ internal fun AiCollectionTile(library: List<MediaItem>, onClick: () -> Unit) {
     val scanning = progress?.phase == AutoScanPhase.Ai
     val p = preview
     val subtitle = when {
-        scanning -> t(
-            "Grouping… ${progress?.processed ?: 0}/${progress?.total ?: 0}",
-            "Mengelompokkan… ${progress?.processed ?: 0}/${progress?.total ?: 0}")
+        scanning -> t("Grouping…", "Mengelompokkan…")
         p == null -> t("Loading…", "Memuat…")
-        paused -> t("Paused · ${p.sources} sources", "Dijeda · ${p.sources} sumber")
+        paused -> t("Paused", "Dijeda")
         p.sources == 0 && p.checked >= p.total && p.total > 0 ->
             t("No AI hints found", "Tidak ada petunjuk AI")
         p.sources == 0 -> t("Checking metadata…", "Memeriksa metadata…")
@@ -89,9 +88,7 @@ internal fun AiCollectionTile(library: List<MediaItem>, onClick: () -> Unit) {
     AutoCollectionTile(
         title = t("AI sources", "Sumber AI"),
         subtitle = subtitle,
-        heroValue = p?.sources?.takeIf { it > 0 }?.toString() ?: "—",
-        heroUnit = t("sources", "sumber"),
-        icon = R.drawable.ic_raya_sparkle_light,
+        icon = R.drawable.ic_raya_images_light,
         circles = p?.circles.orEmpty(),
         onClick = onClick,
     )
@@ -109,8 +106,6 @@ private data class AiPreview(
 private fun AutoCollectionTile(
     title: String,
     subtitle: String,
-    heroValue: String,
-    heroUnit: String,
     icon: Int,
     circles: List<AutoCircle>,
     onClick: () -> Unit,
@@ -125,50 +120,19 @@ private fun AutoCollectionTile(
         Box(
             Modifier.fillMaxWidth().aspectRatio(1.65f).clip(shape)
                 .background(colors.primaryContainer),
+            contentAlignment = Alignment.Center,
         ) {
-            // Bunga tema samar di kiri sebagai identitas, bukan dekorasi acak.
             FlowerMotif(
-                Modifier.align(Alignment.CenterStart).offset(x = (-14).dp).size(72.dp),
-                color = colors.primary, alpha = 0.14f,
+                Modifier.align(Alignment.CenterStart).offset(x = (-18).dp).size(76.dp),
+                color = colors.primary, alpha = 0.12f,
             )
-            Column(
-                Modifier.align(Alignment.CenterStart).padding(start = 12.dp, end = 76.dp),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-            ) {
-                RayaIcon(icon, null, Modifier.size(18.dp), tint = colors.onPrimaryContainer)
-                Text(
-                    heroValue,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.onPrimaryContainer,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    heroUnit,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onPrimaryContainer,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
             CircleStack(
                 circles = circles,
                 placeholderIcon = icon,
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp),
+                modifier = Modifier.align(Alignment.Center),
             )
         }
-        Text(
-            title,
-            Modifier.padding(start = 2.dp, end = 2.dp, top = 6.dp),
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            subtitle,
-            Modifier.padding(start = 2.dp, end = 2.dp, bottom = 7.dp),
-            color = colors.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        RayaCardCaption(title, subtitle)
     }
 }
 

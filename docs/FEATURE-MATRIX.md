@@ -52,7 +52,7 @@ Pola platform yang diadopsi: Google Photos (selection mode
 menggantikan chrome bawah, detail sheet geser naik, motion
 shared-element) dan navigasi berlabel dengan indikator aktif yang bergeser. Garis besar Raya: 4 menu jelas, selection
 morph satu bar, detail berkelompok, editor non-destruktif, motion
-spring halus. Ditolak tetap: cloud/server dan akun; jaringan dipakai updater GitHub.
+spring halus. Ditolak tetap: cloud/server dan akun; jaringan hanya dipakai updater GitHub dan daftar hari besar Indonesia opsional Raya Day (tahun + kode negara saja, bisa dimatikan, cache perangkat, fallback bawaan).
 
 ## Arsip keputusan pengembangan 0.4.0
 
@@ -214,10 +214,13 @@ Status: ✅ sudah ada v0.1.0 · 🟢 ambil (inti) · 🟡 paket opsional/nanti �
 
 ## Arah resmi: privacy & local-first 
 
-Raya adalah gallery **privacy-first dan local-first**. Semua pemrosesan di
-perangkat, tanpa akun, tanpa jaringan di APK inti, tanpa tracker. Fitur
-pintar/cloud tidak boleh menggerus arah ini; bila dibangun, bentuknya paket
-atau flavor opsional yang terpisah jelas.
+Raya adalah gallery **privacy-first dan local-first**. Semua pemrosesan foto di
+perangkat, tanpa akun dan tanpa tracker. Jaringan dibatasi pada updater
+GitHub dan daftar hari besar Indonesia opsional Raya Day; permintaan hari
+besar hanya berisi tahun dan kode negara, hasilnya di-cache di perangkat,
+data bawaan menjadi fallback offline, dan muat otomatis bisa dimatikan.
+Fitur pintar/cloud tidak boleh menggerus arah ini; bila dibangun, bentuknya
+paket atau flavor opsional yang terpisah jelas.
 
 ### Share Aman — satu pintu
 

@@ -83,13 +83,14 @@ internal fun RayaDropdownMenu(
     )
 }
 
-/** Action icons sit in the trailing slot; a leading+trailing pair (e.g. a
- * category icon plus its checkmark) keeps both slots as authored. */
-internal enum class RayaMenuIconSlot { None, Trailing, Both }
+/** Menu anatomy is literal: action icons lead, selection checks trail.
+ * The old remap moved every action icon to the checkmark slot and made
+ * unrelated menus read backwards. */
+internal enum class RayaMenuIconSlot { None, Leading, Trailing, Both }
 
 internal fun rayaMenuIconSlot(hasLeading: Boolean, hasTrailing: Boolean): RayaMenuIconSlot = when {
     hasLeading && hasTrailing -> RayaMenuIconSlot.Both
-    hasLeading -> RayaMenuIconSlot.Trailing
+    hasLeading -> RayaMenuIconSlot.Leading
     hasTrailing -> RayaMenuIconSlot.Trailing
     else -> RayaMenuIconSlot.None
 }
@@ -103,15 +104,38 @@ internal fun RayaDropdownMenuItem(
     trailingIcon: @Composable (() -> Unit)? = null,
     enabled: Boolean = true,
     isSelected: Boolean? = null,
+    destructive: Boolean = false,
 ) {
-    val slot = rayaMenuIconSlot(leadingIcon != null, trailingIcon != null)
+    val colors = MaterialTheme.colorScheme
+    val ink = when {
+        !enabled -> colors.onSurface.copy(alpha = 0.38f)
+        destructive -> colors.error
+        else -> colors.onSurface
+    }
     DropdownMenuItem(
-        text = text,
+        text = {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides ink,
+            ) { text() }
+        },
         onClick = onClick,
-        modifier = if (isSelected == null) modifier else modifier.semantics { selected = isSelected },
-        leadingIcon = if (slot == RayaMenuIconSlot.Both) leadingIcon else null,
-        trailingIcon = if (slot == RayaMenuIconSlot.Both) trailingIcon else trailingIcon ?: leadingIcon,
+        modifier = modifier.heightIn(min = Bloom.target)
+            .then(if (isSelected == null) Modifier else Modifier.semantics { selected = isSelected }),
+        leadingIcon = leadingIcon?.let { icon ->
+            {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalContentColor provides ink,
+                ) { icon() }
+            }
+        },
+        trailingIcon = trailingIcon?.let { icon ->
+            {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalContentColor provides ink,
+                ) { icon() }
+            }
+        },
         enabled = enabled,
-        contentPadding = PaddingValues(horizontal = Bloom.compactGutter),
+        contentPadding = PaddingValues(horizontal = Bloom.compactGutter, vertical = Bloom.fine),
     )
 }

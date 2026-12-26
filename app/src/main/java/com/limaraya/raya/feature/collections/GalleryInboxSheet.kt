@@ -23,7 +23,6 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +63,7 @@ import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.SourcePresentationSnapshot
 import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.theme.Bloom
+import com.limaraya.raya.ui.components.RayaChoiceChip
 import com.limaraya.raya.ui.components.RayaIcon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -172,8 +172,9 @@ fun GalleryInboxSheet(
             if (candidates != null && candidates.orEmpty().isNotEmpty()) {
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     (listOf(null) + GalleryInboxKind.entries).forEach { entry ->
-                        FilterChip(selected = filter == entry, onClick = { filter = entry; selection = emptySet() },
-                            label = { Text(entry?.let(::inboxLabel) ?: t("All", "Semua")) })
+                        RayaChoiceChip(entry?.let(::inboxLabel) ?: t("All", "Semua"),
+                            selected = filter == entry,
+                            onClick = { filter = entry; selection = emptySet() })
                     }
                 }
             }

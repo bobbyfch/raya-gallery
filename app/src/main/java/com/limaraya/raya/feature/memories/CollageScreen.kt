@@ -57,7 +57,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -157,6 +156,10 @@ import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.RayaPhotoPicker
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.RayaChoiceChip
+import com.limaraya.raya.ui.components.RayaPrimaryButton
+import com.limaraya.raya.ui.components.RayaSecondaryButton
+import com.limaraya.raya.ui.components.RayaSegmented
 import com.limaraya.raya.ui.components.rippleClip
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -381,7 +384,7 @@ fun CollageScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, enabled = !saving) {
-                RayaIcon(R.drawable.ic_arrow_back, t("Back", "Kembali"))
+                RayaIcon(R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali"))
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -399,12 +402,12 @@ fun CollageScreen(
             if (layout != null) IconButton(onClick = { showingPhotos = true }, enabled = !saving) {
                 RayaIcon(R.drawable.ic_raya_images_light, t("Change photos", "Ubah foto"))
             }
-            Button(
-                modifier = Modifier.heightIn(min = 48.dp),
+            RayaPrimaryButton(
+                label = if (saving) t("Saving…", "Menyimpan…") else t("Save", "Simpan"),
                 enabled = layout != null && !saving && !pendingImport,
                 onClick = {
-                    val template = layout ?: return@Button
-                    if (saving) return@Button
+                    val template = layout ?: return@RayaPrimaryButton
+                    if (saving) return@RayaPrimaryButton
                     saving = true
                     status = null
                     val export = selected
@@ -447,19 +450,12 @@ fun CollageScreen(
                         }
                     }
                 },
-            ) {
-                if (saving) {
-                    CircularProgressIndicator(
-                        Modifier.size(18.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp,
-                    )
-                } else Text(t("Save", "Simpan"))
-            }
+            )
         }
 
         if (availableArchive.isNotEmpty()) {
-            FilterChip(
+            RayaChoiceChip(
+                label = t("Include archive", "Sertakan arsip"),
                 selected = includeArchive,
                 onClick = {
                     if (includeArchive) {
@@ -471,7 +467,6 @@ fun CollageScreen(
                     includeArchive = !includeArchive
                 },
                 enabled = !saving,
-                label = { Text(t("Include archive", "Sertakan arsip")) },
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
@@ -493,11 +488,13 @@ fun CollageScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    TextButton(onClick = { openSavedMedia(context, saved.uri, "image/jpeg") }, enabled = !saving) {
-                        Text(t("Open", "Buka"))
-                    }
+                    RayaSecondaryButton(
+                        label = t("Open", "Buka"),
+                        onClick = { openSavedMedia(context, saved.uri, "image/jpeg") },
+                        enabled = !saving,
+                    )
                     IconButton(onClick = { receipt = null }) {
-                        RayaIcon(R.drawable.ic_close, t("Dismiss save receipt", "Tutup info penyimpanan"))
+                        RayaIcon(R.drawable.ic_raya_x_regular, t("Dismiss save receipt", "Tutup info penyimpanan"))
                     }
                 }
             }
@@ -521,9 +518,11 @@ fun CollageScreen(
                 RayaIcon(R.drawable.ic_dashboard, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
                 Text(t("Start with two photos", "Mulai dengan dua foto"),
                     Modifier.padding(top = 12.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                Button(onClick = { showingPhotos = true }, modifier = Modifier.padding(top = 10.dp)) {
-                    Text(t("Choose photos", "Pilih foto"))
-                }
+                RayaPrimaryButton(
+                    label = t("Choose photos", "Pilih foto"),
+                    onClick = { showingPhotos = true },
+                    modifier = Modifier.padding(top = 10.dp),
+                )
             }
         } else {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -613,10 +612,18 @@ fun CollageScreen(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            FilterChip(key !in fitKeys, { fitKeys = ArrayList(fitKeys - key) },
-                                                label = { Text(t("Fill", "Isi")) }, enabled = !saving)
-                                            FilterChip(key in fitKeys, { fitKeys = ArrayList((fitKeys + key).distinct()) },
-                                                label = { Text(t("Fit", "Muat utuh")) }, enabled = !saving)
+                                            RayaChoiceChip(
+                                                label = t("Fill", "Isi"),
+                                                selected = key !in fitKeys,
+                                                enabled = !saving,
+                                                onClick = { fitKeys = ArrayList(fitKeys - key) },
+                                            )
+                                            RayaChoiceChip(
+                                                label = t("Fit", "Muat utuh"),
+                                                selected = key in fitKeys,
+                                                enabled = !saving,
+                                                onClick = { fitKeys = ArrayList((fitKeys + key).distinct()) },
+                                            )
                                             Spacer(Modifier.weight(1f))
                                             TextButton(
                                                 onClick = { editPhoto(activePhoto) }, enabled = !saving,
@@ -819,32 +826,22 @@ fun CollageScreen(
 
 @Composable
 private fun CollageModeBar(tab: CollageTab, saving: Boolean, onSelect: (CollageTab) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().height(IntrinsicSize.Max).selectableGroup().padding(horizontal = 8.dp),
-    ) {
-        listOf(
-            Triple(CollageTab.Layout, R.drawable.ic_raya_grid_four_light, t("Layout", "Tata letak")),
-            Triple(CollageTab.Style, R.drawable.ic_raya_sliders_horizontal_regular, t("Style", "Gaya")),
-            Triple(CollageTab.Photo, R.drawable.ic_raya_image_regular, t("Photo", "Foto")),
-        ).forEach { (value, icon, label) ->
-            val active = value == tab
-            val ink = if (active) colors.primary else colors.onSurfaceVariant
-            Column(
-                Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp)
-                    .selectable(active, enabled = !saving, role = Role.Tab, onClick = { onSelect(value) })
-                    .padding(top = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                RayaIcon(icon, null, Modifier.size(20.dp), ink)
-                Text(label, style = MaterialTheme.typography.labelMedium, color = ink, maxLines = 2,
-                    overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                Box(Modifier.padding(top = 4.dp).height(2.dp).width(16.dp)
-                    .background(if (active) colors.primary else Color.Transparent))
-            }
-        }
-    }
+    RayaSegmented(
+        options = listOf(
+            CollageTab.Layout to t("Layout", "Tata letak"),
+            CollageTab.Style to t("Style", "Gaya"),
+            CollageTab.Photo to t("Photo", "Foto"),
+        ),
+        selected = tab,
+        enabled = !saving,
+        onSelect = onSelect,
+        modifier = Modifier.padding(horizontal = 8.dp),
+        icons = mapOf(
+            CollageTab.Layout to R.drawable.ic_raya_grid_four_light,
+            CollageTab.Style to R.drawable.ic_raya_sliders_horizontal_regular,
+            CollageTab.Photo to R.drawable.ic_raya_image_regular,
+        ),
+    )
 }
 
 @Composable
@@ -858,12 +855,19 @@ private fun CollageLayoutsPanel(
     onLayout: (CollageLayout) -> Unit,
 ) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (onBooth != null) FilterChip(
-            ratio == CollageRatio.Booth, { onBooth() },
-            label = { Text(t("Photo booth", "Bilik foto")) }, enabled = !saving,
+        if (onBooth != null) RayaChoiceChip(
+            label = t("Photo booth", "Bilik foto"),
+            selected = ratio == CollageRatio.Booth,
+            enabled = !saving,
+            onClick = { onBooth() },
         )
         CollageRatio.entries.filter { it != CollageRatio.Booth }.forEach { option ->
-            FilterChip(option == ratio, { onRatio(option) }, label = { Text("${option.x}:${option.y}") }, enabled = !saving)
+            RayaChoiceChip(
+                label = "${option.x}:${option.y}",
+                selected = option == ratio,
+                enabled = !saving,
+                onClick = { onRatio(option) },
+            )
         }
     }
     val layoutStrip = rememberLazyListState()
@@ -932,8 +936,12 @@ private fun CollageStylesPanel(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(t("Outer margin", "Tepi luar"), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-        FilterChip(outerGap == null, { onOuterGap(if (outerGap == null) gap else null) },
-            label = { Text(t("Follow spacing", "Ikuti jarak")) }, enabled = !saving)
+        RayaChoiceChip(
+            label = t("Follow spacing", "Ikuti jarak"),
+            selected = outerGap == null,
+            enabled = !saving,
+            onClick = { onOuterGap(if (outerGap == null) gap else null) },
+        )
     }
     if (outerGap != null) Slider(
         outerGap, { onOuterGap(it) }, valueRange = 0f..6f, enabled = !saving,
@@ -942,8 +950,18 @@ private fun CollageStylesPanel(
     Text(t("Background", "Latar"), style = MaterialTheme.typography.labelLarge,
         modifier = Modifier.padding(top = 3.dp).semantics { heading() })
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.selectableGroup()) {
-        FilterChip(!showPatterns, { onMode(false) }, label = { Text(t("Color", "Warna")) }, enabled = !saving)
-        FilterChip(showPatterns, { onMode(true) }, label = { Text(t("Pattern", "Pola")) }, enabled = !saving)
+        RayaChoiceChip(
+            label = t("Color", "Warna"),
+            selected = !showPatterns,
+            enabled = !saving,
+            onClick = { onMode(false) },
+        )
+        RayaChoiceChip(
+            label = t("Pattern", "Pola"),
+            selected = showPatterns,
+            enabled = !saving,
+            onClick = { onMode(true) },
+        )
     }
     if (!showPatterns) {
         val colorStrip = rememberLazyListState()
@@ -994,10 +1012,18 @@ private fun CollageStylesPanel(
                 enabled = !saving,
                 modifier = Modifier.semantics { contentDescription = t("Pattern size", "Ukuran pola") })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.selectableGroup()) {
-                FilterChip(repeat == CollageRepeat.Grid, { onRepeat(CollageRepeat.Grid) },
-                    label = { Text(t("Tile", "Ulang")) }, enabled = !saving)
-                FilterChip(repeat == CollageRepeat.Mirror, { onRepeat(CollageRepeat.Mirror) },
-                    label = { Text(t("Mirror edges", "Cermin")) }, enabled = !saving)
+                RayaChoiceChip(
+                    label = t("Tile", "Ulang"),
+                    selected = repeat == CollageRepeat.Grid,
+                    enabled = !saving,
+                    onClick = { onRepeat(CollageRepeat.Grid) },
+                )
+                RayaChoiceChip(
+                    label = t("Mirror edges", "Cermin"),
+                    selected = repeat == CollageRepeat.Mirror,
+                    enabled = !saving,
+                    onClick = { onRepeat(CollageRepeat.Mirror) },
+                )
             }
         }
         if (customSelected) TextButton(onClick = onRemoveImport, enabled = !saving) {

@@ -26,18 +26,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,8 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
@@ -67,6 +60,10 @@ import com.limaraya.raya.feature.video.describeVideoCompression
 import com.limaraya.raya.feature.video.planVideoCompression
 import com.limaraya.raya.feature.video.saveVideoCompression
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.RayaPrimaryButton
+import com.limaraya.raya.ui.components.RayaSecondaryButton
+import com.limaraya.raya.ui.components.RayaSegmented
+import com.limaraya.raya.ui.components.RayaSheetHeader
 import com.limaraya.raya.ui.components.RayaToolMediaPicker
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.PickerMediaType
@@ -85,17 +82,14 @@ internal fun CompressMediaDialog(onDismiss: () -> Unit, onSaved: () -> Unit = {}
     else CompressPhotoDialog(item = null, onDismiss = onDismiss, onSaved = onSaved, switchToVideo = { video = true }, items = items)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MediaCompressionTypeSwitch(video: Boolean, enabled: Boolean, switchType: () -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        listOf(false, true).forEachIndexed { index, option ->
-            SegmentedButton(selected = option == video, enabled = enabled,
-                onClick = { if (option != video) switchType() },
-                shape = SegmentedButtonDefaults.itemShape(index, 2),
-                label = { Text(if (option) t("Video", "Video") else t("Photo", "Foto")) })
-        }
-    }
+    RayaSegmented(
+        options = listOf(false to t("Photo", "Foto"), true to t("Video", "Video")),
+        selected = video,
+        enabled = enabled,
+        onSelect = { option -> if (option != video) switchType() },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -189,13 +183,11 @@ internal fun CompressVideoDialog(
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(t("Convert & compress", "Konversi & kompres"),
-                    Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                IconButton(onClick = { if (running) job?.cancel() else onDismiss() }) {
-                    RayaIcon(R.drawable.ic_raya_x_regular, if (running) t("Cancel", "Batalkan") else t("Close", "Tutup"), Modifier.size(22.dp))
-                }
-            }
+            RayaSheetHeader(
+                title = t("Convert & compress", "Konversi & kompres"),
+                onClose = { if (running) job?.cancel() else onDismiss() },
+                closeContentDescription = if (running) t("Cancel", "Batalkan") else t("Close", "Tutup"),
+            )
             Column(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 520.dp).clipToBounds()
                 .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (switchToPhoto != null) MediaCompressionTypeSwitch(true, !running, switchToPhoto)
@@ -298,14 +290,28 @@ internal fun CompressVideoDialog(
                 }
             }
             when {
-                running -> TextButton(onClick = { job?.cancel() }, modifier = Modifier.fillMaxWidth()) { Text(t("Cancel", "Batalkan")) }
-                saved != null -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    TextButton(onClick = onDismiss) { Text(t("Done", "Selesai")) }
-                    Button(onClick = { openSavedMedia(context, saved.uri, "video/mp4") }) {
-                        Text(t("Open copy", "Buka salinan"))
-                    }
+                running -> RayaSecondaryButton(
+                    label = t("Cancel", "Batalkan"),
+                    onClick = { job?.cancel() },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                saved != null -> Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+                ) {
+                    RayaSecondaryButton(
+                        label = t("Done", "Selesai"),
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
+                    RayaPrimaryButton(
+                        label = t("Open copy", "Buka salinan"),
+                        onClick = { openSavedMedia(context, saved.uri, "video/mp4") },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-                before != null && plan != null -> Button(
+                before != null && plan != null -> RayaPrimaryButton(
+                    label = t("Save copy", "Simpan salinan"),
                     modifier = Modifier.fillMaxWidth(),
                     enabled = codecs?.contains(codec) == true && canVerifySmallerCopy(before.size, requireSmaller),
                     onClick = {
@@ -334,10 +340,13 @@ internal fun CompressVideoDialog(
                             }
                         }
                     },
-                ) { Text(t("Save copy", "Simpan salinan")) }
-                else -> Button(onClick = ::chooseVideo, modifier = Modifier.fillMaxWidth(), enabled = !reading) {
-                    Text(t("Choose video", "Pilih video"))
-                }
+                )
+                else -> RayaPrimaryButton(
+                    label = t("Choose video", "Pilih video"),
+                    onClick = ::chooseVideo,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !reading,
+                )
             }
         }
     }

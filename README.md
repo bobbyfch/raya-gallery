@@ -27,7 +27,9 @@ tahap uji coba, bukan rilis final.
 ## Sorotan
 
 - **Local-first.** Tidak ada akun dan tidak ada server Raya. Deteksi
-  sumber AI berjalan di perangkat.
+  sumber AI berjalan di perangkat. Jaringan hanya untuk cek pembaruan
+  dan daftar hari besar Raya Day yang bisa dimatikan; foto dan data
+  pengguna tidak dikirim.
 - **Foto adalah hero.** Material 3 standar, token warna Raya, chrome
   translusen dan dock kapsul melayang yang mengalah pada foto, mengikuti
   bahasa pola galeri modern tanpa menyalin aset platform lain. Loading
@@ -119,6 +121,13 @@ tahap uji coba, bukan rilis final.
 - Kenangan berkartu mosaik dengan judul, tanggal, dan jumlah di atas
   gradasi foto plus tombol putar melayang; kalender visual, kapsul waktu,
   rangkuman, dan jurnal.
+- **Raya Day:** hari besar Indonesia tampil di Kenangan pada tanggalnya
+  bersama foto hari itu dan tahun-tahun sebelumnya. Daftar tahun berjalan
+  dan berikutnya dimuat otomatis dari Nager.Date tanpa kunci API, disimpan
+  di perangkat, dan tetap tersedia offline dari data bawaan 2026–2027.
+  Permintaan hanya berisi tahun dan kode negara `ID`; foto dan data
+  pengguna tidak dikirim. Muat otomatis bisa dimatikan, dan tanggal khusus
+  bisa ditambah sendiri. Cuti bersama tidak termasuk daftar otomatis.
 - Slideshow, kolase, photostrip, kartu foto, zine, paket kenangan ZIP,
   dan Story/Reels 15, 30, atau 60 detik dari satu pilihan media.
 - Widget foto dengan beberapa bentuk, pilihan banyak foto atau album,

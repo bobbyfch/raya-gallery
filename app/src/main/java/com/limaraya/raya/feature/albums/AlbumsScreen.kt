@@ -10,6 +10,7 @@ import com.limaraya.raya.ui.components.PresentationSnapshot
 import com.limaraya.raya.ui.theme.Bloom
 import com.limaraya.raya.ui.components.CenteredGalleryBar
 import com.limaraya.raya.ui.components.GalleryBarTitle
+import com.limaraya.raya.ui.components.RayaPrimaryButton
 import com.limaraya.raya.ui.components.ChromeCircleButton
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -381,6 +382,7 @@ fun AlbumsScreen(
                     CenteredGalleryBar(
                         paintSurface = !statusUnderlay,
                         highContrast = prefs.settings.highContrast,
+                        root = true,
                         start = {
                             AlbumSortMenu(
                                 selected = prefs.albumSort,
@@ -419,21 +421,20 @@ fun AlbumsScreen(
                     ) {
                         if (albums.isEmpty() && emptyCreatedFolders.isEmpty()) {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "albums-empty") {
-                                Column(Modifier.fillMaxWidth().padding(Bloom.gutter),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
-                                    RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(32.dp),
-                                        tint = MaterialTheme.colorScheme.primary)
-                                    Text(t("No albums yet", "Belum ada album"),
-                                        style = MaterialTheme.typography.titleMedium)
-                                    Text(t("Albums help keep photos and videos together.", "Album membantu mengelompokkan foto dan video."),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                    Button(onClick = { creatingDeviceAlbum = true }) {
-                                        Text(t("Create album", "Buat album"))
-                                    }
-                                }
+                                EmptyState(
+                                    title = t("No albums yet", "Belum ada album"),
+                                    message = "",
+                                    icon = R.drawable.ic_raya_folder_light,
+                                    compact = true,
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp),
+                                    action = {
+                                        RayaPrimaryButton(
+                                            label = t("Create album", "Buat album"),
+                                            onClick = { creatingDeviceAlbum = true },
+                                            icon = R.drawable.ic_raya_plus_light,
+                                        )
+                                    },
+                                )
                             }
                         }
                         if (orderedMode && albums.size > 1) {
@@ -478,29 +479,15 @@ fun AlbumsScreen(
                                 ) else null)
                         }
                         items(emptyCreatedFolders, key = { folder -> "created:${folder.volume}:${folder.path}" }) { folder ->
-                            Surface(
-                                onClick = { organizerTarget = folder; organizingFolders = true },
-                                shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                            ) {
-                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-                                        Spacer(Modifier.weight(1f))
-                                        IconButton(onClick = {
-                                            if (createdFolders.any { it.volume == folder.volume && it.path == folder.path }) {
-                                                removalTarget = AlbumRemovalTarget(folder, emptyList())
-                                            }
-                                        }) {
-                                            RayaIcon(R.drawable.ic_raya_dots_three_light, t("Folder actions", "Aksi folder"))
-                                        }
+                            EmptyAlbumCell(
+                                folder = folder,
+                                onOpen = { organizerTarget = folder; organizingFolders = true },
+                                onRemove = {
+                                    if (createdFolders.any { it.volume == folder.volume && it.path == folder.path }) {
+                                        removalTarget = AlbumRemovalTarget(folder, emptyList())
                                     }
-                                    Text(folder.label, style = MaterialTheme.typography.titleSmall,
-                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(t("No visible media", "Belum ada media"), style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
+                                },
+                            )
                         }
                         if (hidden.isNotEmpty()) {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "hidden-header") {
@@ -597,11 +584,11 @@ private fun AlbumSortMenu(selected: AlbumSort, onSelect: (AlbumSort) -> Unit, on
         RayaDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             RayaDropdownMenuItem(
                 text = { Text(t("Organize folders", "Rapikan folder")) },
-                leadingIcon = { RayaIcon(R.drawable.ic_native_move, null) },
+                leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null) },
                 onClick = { expanded = false; onOrganize() },
             )
             HorizontalDivider()
-            Text(t("Sort folders", "Urutkan folder"), Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            Text(t("Sort albums", "Urutkan album"), Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.labelMedium)
             AlbumSort.entries.forEach { sort ->
                 RayaDropdownMenuItem(
@@ -613,6 +600,50 @@ private fun AlbumSortMenu(selected: AlbumSort, onSelect: (AlbumSort) -> Unit, on
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun EmptyAlbumCell(
+    folder: SelectionFolder,
+    onOpen: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    var menu by remember(folder.volume, folder.path) { mutableStateOf(false) }
+    val shape = RoundedCornerShape(ALBUM_COVER_CORNER_DP.dp)
+    Column(Modifier.fillMaxWidth()) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .combinedClickable(role = Role.Button, onClick = onOpen, onLongClick = { menu = true }),
+            contentAlignment = Alignment.Center,
+        ) {
+            RayaIcon(
+                R.drawable.ic_raya_folder_light,
+                null,
+                Modifier.size(28.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Box(Modifier.align(Alignment.TopEnd)) {
+                IconButton(onClick = { menu = true }) {
+                    RayaIcon(R.drawable.ic_raya_dots_three_light, t("Album actions", "Aksi album"))
+                }
+                RayaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    RayaDropdownMenuItem(
+                        text = { Text(t("Organize folder", "Rapikan folder")) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_raya_folder_light, null) },
+                        onClick = { menu = false; onOpen() },
+                    )
+                    RayaDropdownMenuItem(
+                        text = { Text(t("Remove empty album", "Hapus album kosong")) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_raya_trash_regular, null) },
+                        destructive = true,
+                        onClick = { menu = false; onRemove() },
+                    )
+                }
+            }
+        }
+        AlbumGridCaption(folder.label, 0)
     }
 }
 
@@ -775,33 +806,43 @@ private fun AlbumCell(
                 RayaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     RayaDropdownMenuItem(
                         text = { Text(togglePinLabel) },
-                        leadingIcon = { RayaIcon(R.drawable.ic_raya_push_pin_fill, null) },
+                        leadingIcon = {
+                            RayaIcon(
+                                if (album.pinned) R.drawable.ic_push_pin else R.drawable.ic_raya_push_pin_fill,
+                                null,
+                            )
+                        },
                         onClick = { onTogglePin(id); menu = false },
                     )
                     RayaDropdownMenuItem(
                         text = { Text(toggleHideLabel) },
-                        leadingIcon = { RayaIcon(R.drawable.ic_visibility_off, null) },
+                        leadingIcon = {
+                            RayaIcon(
+                                if (album.hidden) R.drawable.ic_raya_eye_regular else R.drawable.ic_visibility_off,
+                                null,
+                            )
+                        },
                         onClick = { onToggleHide(id); menu = false },
                     )
                     RayaDropdownMenuItem(
                         text = { Text(manageLabel) },
-                        leadingIcon = { RayaIcon(R.drawable.ic_raya_trash_regular, null) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_raya_sliders_horizontal_regular, null) },
                         onClick = { menu = false; onManageAlbum(album) },
                     )
                     if (album.items.isNotEmpty()) RayaDropdownMenuItem(
                         text = { Text(pickCoverLabel) },
-                        leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_raya_image_square_light, null) },
                         onClick = { menu = false; onPickCover(album) },
                     )
                     if (hasCoverChoice) RayaDropdownMenuItem(
                         text = { Text(automaticCoverLabel) },
-                        leadingIcon = { RayaIcon(R.drawable.ic_raya_image_regular, null) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_raya_arrow_clockwise_regular, null) },
                         onClick = { menu = false; onResetCover(album) },
                     )
                     if (onAddAlbumToVault != null && album.items.isNotEmpty()) {
                         RayaDropdownMenuItem(
                             text = { Text(vaultLabel) },
-                            leadingIcon = { RayaIcon(R.drawable.ic_shield, null) },
+                            leadingIcon = { RayaIcon(R.drawable.ic_raya_lock_key_light, null) },
                             onClick = { menu = false; onAddAlbumToVault(album) },
                         )
                     }
@@ -1115,7 +1156,7 @@ fun AlbumDetailScreen(
                         )
                         RayaDropdownMenuItem(
                             text = { Text(t("Choose cover…", "Pilih sampul…")) },
-                            leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
+                            leadingIcon = { RayaIcon(R.drawable.ic_raya_image_square_light, null) },
                             onClick = { showAlbumActions = false; if (liveItems()?.isNotEmpty() == true) pickingCover = true },
                         )
                         if (hasCoverChoice) {

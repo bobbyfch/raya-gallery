@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
- * Self-updater Raya. Satu-satunya pemakai izin INTERNET: cek dan
+ * Self-updater Raya. Pemakai izin INTERNET untuk update: cek dan
  * unduh APK dari GitHub Releases repo ini. Tanpa analytics/tracking,
  * foto tidak pernah diunggah.
  *

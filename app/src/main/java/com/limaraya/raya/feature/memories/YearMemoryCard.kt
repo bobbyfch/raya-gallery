@@ -1,5 +1,15 @@
 package com.limaraya.raya.feature.memories
 
+import androidx.compose.ui.text.font.FontWeight
+
+import androidx.compose.foundation.layout.Spacer
+
+import com.limaraya.raya.ui.components.rippleClip
+
+import com.limaraya.raya.ui.components.PillShape
+
+import androidx.compose.foundation.layout.heightIn
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -119,7 +129,7 @@ internal fun YearMemoryCard(
                 YearRecapAction(R.drawable.ic_raya_play_regular, t("Play", "Putar"),
                     { onPlay(selected.items) }, Modifier.weight(1f))
                 onCreate?.takeIf { canCreateStory(selected.items) }?.let { create ->
-                    YearRecapAction(R.drawable.ic_raya_plus_regular, t("Create", "Buat"),
+                    YearRecapAction(R.drawable.ic_raya_sparkle_regular, t("Create", "Buat"),
                         { create(selected.items) }, Modifier.weight(1f))
                 }
             }
@@ -129,11 +139,24 @@ internal fun YearMemoryCard(
 
 @Composable
 private fun YearRecapAction(icon: Int, label: String, onClick: () -> Unit, modifier: Modifier) {
-    TextButton(onClick = onClick, modifier = modifier) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            RayaIcon(icon, null, Modifier.size(22.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge)
-        }
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier.heightIn(min = 48.dp)
+            .rippleClip(PillShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .background(colors.surfaceContainerHigh, PillShape)
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RayaIcon(icon, null, Modifier.size(18.dp), tint = colors.primary)
+        Spacer(Modifier.size(6.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
     }
 }
 

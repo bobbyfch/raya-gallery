@@ -1,5 +1,10 @@
 # Yang baru di Raya Gallery
 
+## Belum dirilis
+
+- 🎉 **Raya Day** kini memuat hari besar Indonesia otomatis untuk tahun berjalan dan berikutnya dari Nager.Date tanpa kunci API. Hasilnya disimpan di perangkat, data bawaan 2026–2027 menjadi cadangan offline, muat otomatis bisa dimatikan, dan tanggal khusus tetap bisa ditambah sendiri. Permintaan hanya berisi tahun dan kode negara; foto dan data pengguna tidak dikirim. Hari besar tampil di Kenangan pada tanggalnya bersama foto hari itu dan tahun sebelumnya. Cuti bersama tidak termasuk daftar otomatis.
+- 🧭 Poles menyeluruh dari tangkapan layar Nightly: bar atas Album, Kamu, Alat, dan Kenangan memakai bahasa yang sama; menu konteks ikonnya di kiri dengan makna yang benar; segmented, chip, pencarian, tombol utama/sekunder, header sheet, keadaan kosong, kartu pintasan/alat, dan caption kartu kini satu komponen bersama dengan radius kapsul setengah tinggi dan target sentuh minimal 48dp. Pemilih kolase, wallpaper, Konversi, Ekstrak audio, Bagikan, Pengaturan, dan kolase memakai bahasa kontrol yang sama; kartu Sumber AI tidak lagi mengulang angka dan ikon sparkle.
+
 ## v0.5.0-rc.2 — Kandidat rilis kedua
 
 - 🖼️ Hero detail album, koleksi, album pintar, dan sumber AI kini mozaik potongan momen: sampul pilihan jadi potongan utama besar dengan 2–4 potongan isi lain beda ukuran, parallax beda kecepatan yang tipis, aksen permukaan mengikuti sampul, dan judul besar menyusut jadi pil kaca saat hero lewat. Ketuk potongan membuka foto itu. Ken Burns sangat halus hanya di potongan utama saat gerak penuh dan diam.

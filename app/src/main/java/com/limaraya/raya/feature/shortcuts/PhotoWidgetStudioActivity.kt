@@ -46,6 +46,7 @@ import com.limaraya.raya.R
 import com.limaraya.raya.data.*
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
+import com.limaraya.raya.ui.components.RayaChoiceChip
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.rippleClip
 import com.limaraya.raya.ui.theme.RayaTheme
@@ -294,10 +295,11 @@ private fun StudioScreen(
         if (selected.isNotEmpty()) {
             Text(t("${selected.size} selected", "${selected.size} dipilih"), style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = applyShape, enabled = !batchBusy, onClick = { applyShape = !applyShape },
-                    label = { Text(t("Shape", "Bentuk")) })
-                FilterChip(selected = applyInterval, enabled = !batchBusy && records.any { it.id in selected && it.spec.mode == WidgetPhotoMode.Sequence },
-                    onClick = { applyInterval = !applyInterval }, label = { Text(t("Slideshow interval", "Jeda slideshow")) })
+                RayaChoiceChip(t("Shape", "Bentuk"), selected = applyShape, enabled = !batchBusy,
+                    onClick = { applyShape = !applyShape })
+                RayaChoiceChip(t("Slideshow interval", "Jeda slideshow"), selected = applyInterval,
+                    enabled = !batchBusy && records.any { it.id in selected && it.spec.mode == WidgetPhotoMode.Sequence },
+                    onClick = { applyInterval = !applyInterval })
             }
             if (applyShape) StudioStyles(batchStyle, onStyle = { batchStyle = it })
             if (applyInterval) StudioIntervals(batchInterval, onInterval = { batchInterval = it })
@@ -446,10 +448,12 @@ private fun StudioEditor(
             if (count > 1) {
                 Text(t("Layout", "Tampilan"), style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = effectiveMode == WidgetPhotoMode.Sequence, onClick = { mode = WidgetPhotoMode.Sequence },
-                        label = { Text(t("Slideshow", "Slideshow")) })
-                    FilterChip(selected = effectiveMode == WidgetPhotoMode.Collage, enabled = count <= 4,
-                        onClick = { mode = WidgetPhotoMode.Collage }, label = { Text(t("Collage", "Kolase")) })
+                    RayaChoiceChip(t("Slideshow", "Slideshow"),
+                        selected = effectiveMode == WidgetPhotoMode.Sequence,
+                        onClick = { mode = WidgetPhotoMode.Sequence })
+                    RayaChoiceChip(t("Collage", "Kolase"),
+                        selected = effectiveMode == WidgetPhotoMode.Collage, enabled = count <= 4,
+                        onClick = { mode = WidgetPhotoMode.Collage })
                 }
                 if (count > 4) Text(t("Collage uses 2–4 photos.", "Kolase memakai 2–4 foto."), style = MaterialTheme.typography.bodySmall)
             }
@@ -525,8 +529,8 @@ private fun StudioEditor(
 private fun StudioStyles(selected: PhotoWidgetStyle, onStyle: (PhotoWidgetStyle) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items(PhotoWidgetStyle.entries, key = { it.storageKey }) { style ->
-            FilterChip(selected = selected == style, onClick = { onStyle(style) }, label = {
-                Text(when (style) {
+            RayaChoiceChip(
+                label = when (style) {
                     PhotoWidgetStyle.Rounded -> t("Classic", "Klasik")
                     PhotoWidgetStyle.Bloom -> t("Flower", "Bunga")
                     PhotoWidgetStyle.Circle -> t("Circle", "Lingkaran")
@@ -534,8 +538,10 @@ private fun StudioStyles(selected: PhotoWidgetStyle, onStyle: (PhotoWidgetStyle)
                     PhotoWidgetStyle.Star -> t("Star", "Bintang")
                     PhotoWidgetStyle.Heart -> t("Heart", "Hati")
                     PhotoWidgetStyle.Oval -> t("Capsule", "Kapsul")
-                })
-            })
+                },
+                selected = selected == style,
+                onClick = { onStyle(style) },
+            )
         }
     }
 }
@@ -544,14 +550,16 @@ private fun StudioStyles(selected: PhotoWidgetStyle, onStyle: (PhotoWidgetStyle)
 private fun StudioIntervals(selected: Int, onInterval: (Int) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items(listOf(0, 30, 60, 1440)) { interval ->
-            FilterChip(selected = selected == interval, onClick = { onInterval(interval) }, label = {
-                Text(when (interval) {
+            RayaChoiceChip(
+                label = when (interval) {
                     0 -> t("Manual", "Manual")
                     30 -> t("30 min", "30 menit")
                     60 -> t("1 hour", "1 jam")
                     else -> t("Daily", "Harian")
-                })
-            })
+                },
+                selected = selected == interval,
+                onClick = { onInterval(interval) },
+            )
         }
     }
 }

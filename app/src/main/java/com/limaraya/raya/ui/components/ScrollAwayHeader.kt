@@ -234,29 +234,45 @@ internal fun GalleryScrollLayout(
     }
 }
 
-/** Equal action slots keep the title centered instead of centering it in the leftover space. */
+/**
+ * Telegram-language gallery bar.
+ *
+ * Root tabs: title at the left edge, actions grouped at the right.
+ * Detail routes: back/start action first, title immediately after it,
+ * remaining actions at the right. The old centered title with matching
+ * 48dp slots on both sides made every tab read like a modal dialog.
+ */
 @Composable
 internal fun CenteredGalleryBar(
     start: @Composable () -> Unit = {},
     end: @Composable () -> Unit = {},
     paintSurface: Boolean = true,
     highContrast: Boolean = false,
+    root: Boolean = false,
+    hasStart: Boolean = true,
+    hasEnd: Boolean = true,
     title: @Composable () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth().zIndex(1f)
             .then(if (paintSurface) Modifier.galleryChrome(top = true, highContrast = highContrast) else Modifier)
-            .heightIn(min = 56.dp).padding(horizontal = Bloom.fine),
+            .heightIn(min = 56.dp)
+            .padding(start = if (root || !hasStart) Bloom.gutter else Bloom.fine, end = Bloom.fine),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(Bloom.target), contentAlignment = Alignment.Center) { start() }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { title() }
-        Box(Modifier.width(Bloom.target), contentAlignment = Alignment.Center) { end() }
+        if (!root && hasStart) {
+            Box(Modifier.width(Bloom.target), contentAlignment = Alignment.Center) { start() }
+        }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { title() }
+        if (root && hasStart) {
+            Box(Modifier.width(Bloom.target), contentAlignment = Alignment.Center) { start() }
+        }
+        if (hasEnd) Box(Modifier.width(Bloom.target), contentAlignment = Alignment.Center) { end() }
     }
 }
 
-/** One title voice for every centered gallery bar: tab roots and detail
- *  routes (Trash, Archive, collection) share size, weight and truncation. */
+/** One title voice for every gallery bar: tab roots and detail routes
+ *  share size, weight and truncation. */
 @Composable
 internal fun GalleryBarTitle(text: String) {
     androidx.compose.material3.Text(

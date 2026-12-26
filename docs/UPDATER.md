@@ -3,9 +3,13 @@
 Added 2026-12-19. This supersedes the old "no internet permission"
 positioning.
 
-- Permissions: `INTERNET` (check/download from GitHub Releases of
-  `bobbyfch/raya-gallery` only) and `REQUEST_INSTALL_PACKAGES`.
-- No analytics/tracking; photos never uploaded. Channels: RC (default for new settings), Nightly, and Stable. Existing saved choices stay intact. RC also accepts a newer Stable.
+- Permissions: `INTERNET` (update check/download from GitHub Releases of
+  `bobbyfch/raya-gallery`, plus the optional Raya Day Indonesian public
+  holiday list from Nager.Date) and `REQUEST_INSTALL_PACKAGES`.
+- The holiday request contains only the year and country code `ID`, is
+  cached on-device, has bundled 2026–2027 offline fallback, and can be
+  disabled in Raya Day. It does not include cuti bersama.
+- No analytics/tracking; photos and user data never uploaded. Channels: RC (default for new settings), Nightly, and Stable. Existing saved choices stay intact. RC also accepts a newer Stable.
 - Cold launch checks the channel derived from the installed build's versionName (Nightly/RC/Stable); the channel is not a user setting, so each build keeps receiving its own line. An asset with trusted link, digest, plausible size, and publication newer than the installed version can require installation at Home. An offline launch without a recent confirmed candidate is not blocked. Once a new APK is identified, dismissing the dialog or cancelling Android's installer does not count as updating.
 - Flow: popup → Update → install permission first (system settings
   if needed, nothing downloaded before) → download to private cache

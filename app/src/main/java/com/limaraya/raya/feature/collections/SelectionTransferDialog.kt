@@ -34,6 +34,10 @@ import com.limaraya.raya.data.CollectionLibraryIndex
 import com.limaraya.raya.data.selectionFolderPath
 import com.limaraya.raya.feature.albums.CreateDeviceAlbumSheet
 import com.limaraya.raya.ui.components.MediaThumb
+import com.limaraya.raya.ui.components.RayaChoiceChip
+import com.limaraya.raya.ui.components.RayaPrimaryButton
+import com.limaraya.raya.ui.components.RayaSearchPill
+import com.limaraya.raya.ui.components.RayaSecondaryButton
 import com.limaraya.raya.ui.components.rayaDisplayPath
 import com.limaraya.raya.ui.components.rayaStorageLabel
 import androidx.compose.foundation.selection.toggleable
@@ -49,12 +53,10 @@ import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -390,7 +392,7 @@ fun SelectionTransferDialog(
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                Button(onClick = ::closeDialog, modifier = Modifier.fillMaxWidth()) { Text(t("Done", "Selesai")) }
+                RayaPrimaryButton(t("Done", "Selesai"), onClick = ::closeDialog, modifier = Modifier.fillMaxWidth())
             } else if (busy && kind == DestinationKind.Folder) {
                 val current = progress
                 if (current == null) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -417,13 +419,17 @@ fun SelectionTransferDialog(
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = kind == DestinationKind.Folder, onClick = { kind = DestinationKind.Folder; error = null },
-                        label = { Text(t("Albums", "Album"), maxLines = 1, overflow = TextOverflow.Ellipsis) }, enabled = !busy)
-                    FilterChip(selected = kind == DestinationKind.Collection, onClick = { kind = DestinationKind.Collection; error = null },
-                        label = { Text(t("Collections", "Koleksi"), maxLines = 1, overflow = TextOverflow.Ellipsis) }, enabled = !busy)
+                    RayaChoiceChip(t("Albums", "Album"), selected = kind == DestinationKind.Folder,
+                        onClick = { kind = DestinationKind.Folder; error = null }, enabled = !busy)
+                    RayaChoiceChip(t("Collections", "Koleksi"), selected = kind == DestinationKind.Collection,
+                        onClick = { kind = DestinationKind.Collection; error = null }, enabled = !busy)
                 }
-                OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text(if (kind == DestinationKind.Folder) t("Find an album", "Cari album") else t("Find a collection", "Cari koleksi")) }, enabled = !busy)
+                RayaSearchPill(
+                    value = query, onValueChange = { query = it },
+                    placeholder = if (kind == DestinationKind.Folder) t("Find an album", "Cari album")
+                        else t("Find a collection", "Cari koleksi"),
+                    enabled = !busy,
+                )
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(132.dp),
@@ -471,22 +477,23 @@ fun SelectionTransferDialog(
                 }
                 if (kind == DestinationKind.Folder) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = fileMode == SelectionTransferMode.Copy,
-                            onClick = { fileMode = SelectionTransferMode.Copy }, label = { Text(t("Copy", "Salin")) })
-                        FilterChip(selected = fileMode == SelectionTransferMode.Move,
-                            onClick = { fileMode = SelectionTransferMode.Move }, label = { Text(t("Move", "Pindah")) })
+                        RayaChoiceChip(t("Copy", "Salin"), selected = fileMode == SelectionTransferMode.Copy,
+                            onClick = { fileMode = SelectionTransferMode.Copy })
+                        RayaChoiceChip(t("Move", "Pindah"), selected = fileMode == SelectionTransferMode.Move,
+                            onClick = { fileMode = SelectionTransferMode.Move })
                     }
-                    TextButton(onClick = { creatingAlbum = true }) { Text(t("New album", "Album baru")) }
-                    Button(onClick = { confirming = true }, modifier = Modifier.fillMaxWidth(),
-                        enabled = activeFolder != null && sources.isNotEmpty()) { Text(t("Review transfer", "Tinjau transfer")) }
+                    RayaSecondaryButton(t("New album", "Album baru"), onClick = { creatingAlbum = true })
+                    RayaPrimaryButton(t("Review transfer", "Tinjau transfer"), onClick = { confirming = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = activeFolder != null && sources.isNotEmpty())
                 } else {
                     Text(t("Original files stay where they are.", "Lokasi file asli tidak berubah."),
                         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     if (originCollectionId != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !moveRefs, onClick = { moveRefs = false }, enabled = !busy,
-                            label = { Text(t("Add", "Tambah")) })
-                        FilterChip(selected = moveRefs, onClick = { moveRefs = true }, enabled = !busy,
-                            label = { Text(t("Move links", "Pindah rujukan")) })
+                        RayaChoiceChip(t("Add", "Tambah"), selected = !moveRefs,
+                            onClick = { moveRefs = false }, enabled = !busy)
+                        RayaChoiceChip(t("Move links", "Pindah rujukan"), selected = moveRefs,
+                            onClick = { moveRefs = true }, enabled = !busy)
                     }
                     if (fromInbox) {
                         ListItem(
@@ -498,11 +505,13 @@ fun SelectionTransferDialog(
                             trailingContent = { Checkbox(checked = markInboxReviewed, onCheckedChange = null) },
                         )
                     }
-                    Button(onClick = ::performCollections, modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy && sources.isNotEmpty() && activeCollections.isNotEmpty()) {
-                        Text(if (moveRefs && originCollectionId != null) t("Move to ${activeCollections.size} collections", "Pindah ke ${activeCollections.size} koleksi")
-                        else t("Add to ${activeCollections.size} collections", "Tambah ke ${activeCollections.size} koleksi"))
-                    }
+                    RayaPrimaryButton(
+                        label = if (moveRefs && originCollectionId != null)
+                            t("Move to ${activeCollections.size} collections", "Pindah ke ${activeCollections.size} koleksi")
+                        else t("Add to ${activeCollections.size} collections", "Tambah ke ${activeCollections.size} koleksi"),
+                        onClick = ::performCollections, modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy && sources.isNotEmpty() && activeCollections.isNotEmpty(),
+                    )
                 }
             }
         }
@@ -553,9 +562,9 @@ internal fun TransferDestinationTile(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(Bloom.panelRadius)
     Surface(
-        modifier = Modifier.fillMaxWidth().clip(shape).then(modifier),
+        modifier = Modifier.fillMaxWidth().fillMaxHeight().clip(shape).then(modifier),
         shape = shape,
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -584,10 +593,11 @@ internal fun TransferDestinationTile(
             }
             Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                 Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                subtitle?.let {
-                    Text(it, style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
+                // Subtitle slot is always two lines, present or not, so
+                // neighbouring tiles never change height.
+                Text(subtitle.orEmpty(), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }

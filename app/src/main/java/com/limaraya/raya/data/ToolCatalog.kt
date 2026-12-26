@@ -29,33 +29,33 @@ enum class ToolEntry(val group: ToolGroup) {
     val title: String
         get() = when (this) {
             Collage -> t("Collage", "Kolase")
-            Compress -> t("Convert & compress", "Konversi & kompres")
+            Compress -> t("Convert", "Konversi")
             PasteTone -> t("Paste tone", "Tempel tone")
             Cleanup -> t("Clean up", "Bersihkan")
-            OrganizeFolders -> t("Organize library", "Rapikan galeri")
-            PrivacyScan -> t("Privacy scan", "Cek privasi")
-            BatchRename -> t("Batch rename", "Ganti nama massal")
+            OrganizeFolders -> t("Organize albums", "Rapikan album")
+            PrivacyScan -> t("Privacy check", "Cek privasi")
+            BatchRename -> t("Rename files", "Ganti nama")
             LongScreenshot -> t("Long screenshot", "Screenshot panjang")
             ExtractAudio -> t("Extract audio", "Ekstrak audio")
             Redact -> t("Redact", "Sensor foto")
             Wallpaper -> t("Wallpaper", "Wallpaper")
-            Story -> t("Story studio", "Buat cerita")
+            Story -> t("Story", "Cerita")
         }
 
     val description: String
         get() = when (this) {
-            Collage -> t("Combine photos", "Susun beberapa foto")
-            Compress -> t("Resize or convert photos and videos", "Ubah ukuran atau format media")
-            PasteTone -> t("Apply copied edits to photos", "Terapkan edit yang disalin ke foto")
-            Cleanup -> t("Duplicates, similar, blurry & large files", "Duplikat, mirip, buram & file besar")
-            OrganizeFolders -> t("Group or move files", "Kelompokkan atau pindahkan file")
-            PrivacyScan -> t("Check GPS and AI labels", "Cek GPS dan label AI")
-            BatchRename -> t("Preview and rename files", "Pratinjau dan ganti nama file")
-            LongScreenshot -> t("Join overlapping screenshots", "Sambungkan tangkapan layar")
+            Collage -> t("Combine photos", "Susun foto")
+            Compress -> t("Resize or convert media", "Ubah ukuran atau format")
+            PasteTone -> t("Apply copied edits", "Terapkan edit salinan")
+            Cleanup -> t("Duplicates and large files", "Duplikat dan file besar")
+            OrganizeFolders -> t("Group or move files", "Kelompokkan file")
+            PrivacyScan -> t("GPS and AI labels", "GPS dan label AI")
+            BatchRename -> t("Preview before renaming", "Pratinjau dulu")
+            LongScreenshot -> t("Join screenshots", "Sambungkan screenshot")
             ExtractAudio -> t("Save sound from video", "Simpan suara dari video")
             Redact -> t("Hide private details", "Tutup detail pribadi")
-            Wallpaper -> t("Photos that fit your screen", "Foto yang pas dengan layarmu")
-            Story -> t("Video, slideshow & photo journal", "Video, slideshow & jurnal foto")
+            Wallpaper -> t("Fit photos to your screen", "Foto pas di layar")
+            Story -> t("Slideshow and journal", "Slideshow dan jurnal")
         }
 }
 

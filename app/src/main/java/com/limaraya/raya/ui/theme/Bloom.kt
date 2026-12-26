@@ -16,6 +16,20 @@ internal object Bloom {
     val toolRadius = 10.dp
     val panelRadius = 16.dp
     val sheetRadius = 24.dp
+    // Shared control geometry. Capsules always use PillShape (radius is
+    // exactly half the visual height); touch bounds stay at least 48dp
+    // even when the painted pill is shorter.
+    val controlHeight = 48.dp
+    val segmentedTrackHeight = 44.dp
+    val segmentedActiveHeight = 36.dp
+    val choiceChipHeight = 36.dp
+    val searchHeight = 48.dp
+    val compactTileHeight = 56.dp
+    // 22 icon + 2 + 20 title + 2 + 36 two-line subtitle + 22 padding.
+    val toolTileHeight = 104.dp
+    // 6 top + 20 title + 1 + 18 subtitle + 2 bottom.
+    val captionHeight = 47.dp
+    val utilityRowHeight = 64.dp
     // Apple Photos language, Raya tokens: translucent chrome over content,
     // pill controls, one card radius family. Alpha only, never blur in grid.
     const val chromeAlpha = 0.86f

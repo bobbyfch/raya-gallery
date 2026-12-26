@@ -25,14 +25,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -50,7 +46,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -372,23 +367,15 @@ private fun ShareSheetContent(
                         }
                     }
                 } else {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        ShareMode.entries.forEachIndexed { index, option ->
-                            SegmentedButton(
-                                selected = mode == option, enabled = !busy,
-                                onClick = { chooseMode(option) },
-                                shape = SegmentedButtonDefaults.itemShape(index, ShareMode.entries.size),
-                                icon = {
-                                    RayaIcon(
-                                        if (option == ShareMode.Asli) R.drawable.ic_photo
-                                        else R.drawable.ic_shield,
-                                        contentDescription = null, modifier = Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                },
-                            ) { Text(option.label) }
-                        }
-                    }
+                    RayaSegmented(
+                        options = ShareMode.entries.map { it to it.label },
+                        selected = mode,
+                        enabled = !busy,
+                        onSelect = chooseMode,
+                        icons = ShareMode.entries.associateWith {
+                            if (it == ShareMode.Asli) R.drawable.ic_photo else R.drawable.ic_shield
+                        },
+                    )
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -430,7 +417,16 @@ private fun ShareSheetContent(
             }
 
             Spacer(Modifier.height(18.dp))
-            Button(
+            RayaPrimaryButton(
+                label = when {
+                    busy -> t("Cleaning…", "Membersihkan…")
+                    mode == ShareMode.AmanPlus && (voidFailure || voidPreview?.verified == 0) -> t("Done", "Selesai")
+                    mode == ShareMode.AmanPlus && voidPreview != null -> t("Share ${voidPreview?.verified} copies", "Bagikan ${voidPreview?.verified} salinan")
+                    mode == ShareMode.AmanPlus -> t("Preview copies", "Tinjau salinan")
+                    prepared != null -> t("Share prepared copies", "Bagikan salinan siap")
+                    mode == ShareMode.Asli -> t("Share original", "Bagikan asli")
+                    else -> t("Share safe version", "Bagikan versi aman")
+                },
                 enabled = !busy && items.isNotEmpty() &&
                     (mode == ShareMode.AmanPlus || traces != null),
                 modifier = Modifier.fillMaxWidth(),
@@ -467,7 +463,7 @@ private fun ShareSheetContent(
                                 }
                             }
                         }
-                        return@Button
+                        return@RayaPrimaryButton
                     }
                     val ready = prepared
                     if (ready != null) {
@@ -476,7 +472,7 @@ private fun ShareSheetContent(
                             onShared()
                             onDismiss()
                         } else status = t("Could not open the share chooser. Try again.", "Pemilih berbagi tidak terbuka. Coba lagi.")
-                        return@Button
+                        return@RayaPrimaryButton
                     }
                     val gpsTrace = traces?.any {
                         it.label.contains("GPS", true) || it.label.contains(t("location", "lokasi"), true)
@@ -571,28 +567,7 @@ private fun ShareSheetContent(
                         }
                     }
                 },
-            ) {
-                if (busy) {
-                    CircularProgressIndicator(
-                        Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = Color.White,
-                    )
-                    Spacer(Modifier.size(10.dp))
-                    Text(t("Cleaning…", "Membersihkan…"))
-                } else {
-                    Text(
-                        when {
-                            mode == ShareMode.AmanPlus && (voidFailure || voidPreview?.verified == 0) -> t("Done", "Selesai")
-                            mode == ShareMode.AmanPlus && voidPreview != null -> t("Share ${voidPreview?.verified} copies", "Bagikan ${voidPreview?.verified} salinan")
-                            mode == ShareMode.AmanPlus -> t("Preview copies", "Tinjau salinan")
-                            prepared != null -> t("Share prepared copies", "Bagikan salinan siap")
-                            mode == ShareMode.Asli -> t("Share original", "Bagikan asli")
-                            else -> t("Share safe version", "Bagikan versi aman")
-                        },
-                    )
-                }
-            }
+            )
         }
     }
 }

@@ -24,35 +24,59 @@ import com.limaraya.raya.R
 import com.limaraya.raya.ui.theme.Bloom
 import com.limaraya.raya.ui.theme.LocalBloomMotif
 
+/**
+ * Compact shared empty state. One icon, one title, at most one short
+ * supporting line and one optional action; no explanatory paragraph and
+ * no giant pill competing with the content around it.
+ */
 @Composable
 fun EmptyState(
     title: String,
     message: String,
     modifier: Modifier = Modifier,
     @DrawableRes icon: Int = R.drawable.ic_photo,
+    compact: Boolean = false,
+    action: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(
         modifier.fillMaxSize().padding(horizontal = Bloom.gutter, vertical = Bloom.step),
         contentAlignment = Alignment.Center,
     ) {
-        // Empty states also appear inside scrollable tool sheets. Only add an
-        // inner scroll area when this surface actually has a bounded viewport.
-        val overflowScroll = if (constraints.hasBoundedHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        val overflowScroll = if (constraints.hasBoundedHeight) {
+            Modifier.verticalScroll(rememberScrollState())
+        } else Modifier
         Column(
             Modifier.widthIn(max = 360.dp).then(overflowScroll),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Bloom.step),
+            verticalArrangement = Arrangement.spacedBy(if (compact) Bloom.fine else Bloom.step),
         ) {
+            val iconSize = if (compact) 28.dp else 36.dp
             if (icon == R.drawable.ic_photo && LocalBloomMotif.current) {
-                FlowerMotif(Modifier.size(40.dp), alpha = .90f)
-            } else RayaIcon(icon, null, Modifier.size(40.dp), tint = colors.primary)
-            Text(title, modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center)
+                FlowerMotif(Modifier.size(iconSize), alpha = .90f)
+            } else {
+                RayaIcon(icon, null, Modifier.size(iconSize), tint = colors.primary)
+            }
+            Text(
+                title,
+                modifier = Modifier.semantics { heading() },
+                style = if (compact) MaterialTheme.typography.titleMedium
+                else MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+            )
             if (message.isNotBlank()) {
-                Text(message, style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                )
+            }
+            if (action != null) {
+                androidx.compose.foundation.layout.Box(Modifier.padding(top = Bloom.fine)) { action() }
             }
         }
     }

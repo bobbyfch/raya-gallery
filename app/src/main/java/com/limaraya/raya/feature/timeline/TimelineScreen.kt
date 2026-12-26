@@ -1,6 +1,7 @@
 package com.limaraya.raya.feature.timeline
 
 import androidx.compose.ui.text.style.TextOverflow
+import com.limaraya.raya.ui.components.PillShape
 import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.rippleClip
 import com.limaraya.raya.ui.components.CenteredGalleryBar
@@ -20,6 +21,9 @@ import com.limaraya.raya.data.t
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
@@ -614,16 +618,33 @@ fun TimelineScreen(
                     val filterItems: @Composable () -> Unit = {
                         MediaFilter.entries.filterNot { it == MediaFilter.Favorit }.forEach { option ->
                             val active = filter == option
+                            val interaction = remember(option) { MutableInteractionSource() }
+                            val pressed by interaction.collectIsPressedAsState()
+                            val focused by interaction.collectIsFocusedAsState()
                             Box(
                                 Modifier.widthIn(min = Bloom.target).height(Bloom.target)
-                                    .selectable(selected = active, role = Role.Tab, onClick = {
-                                        if (!active) {
-                                            vm.clearSelection()
-                                            vm.setFilter(option)
+                                    .selectable(
+                                        selected = active,
+                                        interactionSource = interaction,
+                                        indication = null,
+                                        role = Role.Tab,
+                                        onClick = {
+                                            if (!active) {
+                                                vm.clearSelection()
+                                                vm.setFilter(option)
+                                            }
+                                        },
+                                    )
+                                    .padding(horizontal = 2.dp, vertical = 6.dp)
+                                    .clip(PillShape)
+                                    .background(
+                                        when {
+                                            pressed || focused ->
+                                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                            active -> MaterialTheme.colorScheme.surface
+                                            else -> androidx.compose.ui.graphics.Color.Transparent
                                         }
-                                    }).padding(horizontal = 2.dp, vertical = 6.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (active) MaterialTheme.colorScheme.surface else androidx.compose.ui.graphics.Color.Transparent)
+                                    )
                                     .padding(horizontal = Bloom.step),
                                 contentAlignment = Alignment.Center,
                             ) {

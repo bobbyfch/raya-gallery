@@ -10,7 +10,6 @@ import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.widthIn
 import com.limaraya.raya.ui.components.RayaDropdownMenu
@@ -28,13 +27,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,8 +54,6 @@ import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
@@ -76,6 +71,9 @@ import com.limaraya.raya.data.canVerifySmallerCopy
 import com.limaraya.raya.data.suggestedCompression
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.RayaPrimaryButton
+import com.limaraya.raya.ui.components.RayaSecondaryButton
+import com.limaraya.raya.ui.components.RayaSheetHeader
 import com.limaraya.raya.ui.theme.Bloom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -174,13 +172,11 @@ fun CompressPhotoDialog(
             Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(t("Convert & compress", "Konversi & kompres"), Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge)
-                IconButton(onClick = { if (running) job?.cancel() else onDismiss() }) {
-                    RayaIcon(R.drawable.ic_raya_x_regular, if (running) t("Cancel", "Batalkan") else t("Close", "Tutup"), Modifier.size(22.dp))
-                }
-            }
+            RayaSheetHeader(
+                title = t("Convert & compress", "Konversi & kompres"),
+                onClose = { if (running) job?.cancel() else onDismiss() },
+                closeContentDescription = if (running) t("Cancel", "Batalkan") else t("Close", "Tutup"),
+            )
             Column(
                 Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 520.dp).clipToBounds()
                     .verticalScroll(rememberScrollState()),
@@ -323,17 +319,28 @@ fun CompressPhotoDialog(
                 }
             }
             when {
-                running -> TextButton(onClick = { job?.cancel() }, modifier = Modifier.fillMaxWidth()) { Text(t("Cancel", "Batalkan")) }
+                running -> RayaSecondaryButton(
+                    label = t("Cancel", "Batalkan"),
+                    onClick = { job?.cancel() },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 saved != null -> Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(Bloom.step),
                 ) {
-                    TextButton(onClick = onDismiss) { Text(t("Done", "Selesai")) }
-                    Button(onClick = { openSavedMedia(context, saved.uri, format.mimeType) }) {
-                        Text(t("Open copy", "Buka salinan"))
-                    }
+                    RayaSecondaryButton(
+                        label = t("Done", "Selesai"),
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
+                    RayaPrimaryButton(
+                        label = t("Open copy", "Buka salinan"),
+                        onClick = { openSavedMedia(context, saved.uri, format.mimeType) },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-                before != null -> Button(
+                before != null -> RayaPrimaryButton(
+                    label = if (running) t("Compressing…", "Mengompres…") else t("Save copy", "Simpan salinan"),
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !running && canVerifySmallerCopy(before.size, requireSmaller),
                     onClick = {
@@ -362,11 +369,13 @@ fun CompressPhotoDialog(
                             }
                         }
                     },
-                ) { Text(if (running) t("Compressing…", "Mengompres…") else t("Save copy", "Simpan salinan")) }
-                else -> Button(onClick = ::choosePhoto, enabled = !reading,
-                    modifier = Modifier.fillMaxWidth()) {
-                    Text(t("Choose photo", "Pilih foto"))
-                }
+                )
+                else -> RayaPrimaryButton(
+                    label = t("Choose photo", "Pilih foto"),
+                    onClick = ::choosePhoto,
+                    enabled = !reading,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
@@ -393,17 +402,19 @@ internal fun <T> ExportChoice(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    Column {
-        Box(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, role = Role.Button) { expanded = true }
-                .padding(horizontal = 4.dp, vertical = 8.dp),
+    Box(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().heightIn(min = Bloom.target)
+                .clip(RoundedCornerShape(Bloom.panelRadius))
+                .background(colors.surfaceContainer)
+                .clickable(enabled = enabled, role = Role.Button) { expanded = true }
+                .padding(horizontal = Bloom.compactGutter, vertical = Bloom.step),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
                 Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant)
+                    color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(label(selected), Modifier.widthIn(max = 160.dp), style = MaterialTheme.typography.labelLarge,
-                    color = if (enabled) colors.onSurface else colors.onSurfaceVariant)
+                    color = if (enabled) colors.onSurface else colors.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                 RayaIcon(R.drawable.ic_raya_caret_down_regular, null, Modifier.size(18.dp),
                     tint = colors.onSurfaceVariant)
             }
@@ -416,15 +427,13 @@ internal fun <T> ExportChoice(
                         onClick = { expanded = false; onSelect(option) })
                 }
             }
-        }
-        HorizontalDivider(color = colors.outlineVariant.copy(alpha = .55f))
     }
 }
 
 @Composable
 internal fun CompressionOutcome(title: String, detail: String) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-        .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp),
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Bloom.panelRadius))
+        .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(Bloom.compactGutter),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall)
         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

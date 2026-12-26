@@ -35,7 +35,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -105,6 +104,8 @@ import com.limaraya.raya.ui.components.SourcePresentationSnapshot
 import com.limaraya.raya.ui.theme.Bloom
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
+import com.limaraya.raya.ui.components.PillShape
+import com.limaraya.raya.ui.components.RayaChoiceChip
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.data.SelectionActionId
 import com.limaraya.raya.data.selectionMembership
@@ -457,16 +458,15 @@ fun SearchScreen(
         ) {
             val parsedColors = remember(query) { parseQuery(query).colors }
             PhotoColor.entries.forEach { color ->
-                FilterChip(
-                    shape = RoundedCornerShape(50),
+                RayaChoiceChip(
+                    label = color.label,
                     selected = color in parsedColors,
                     onClick = { changeQuery(toggleSearchFacet(query, "color", color.token)); keyboard?.hide() },
-                    label = { Text(color.label) },
-                    leadingIcon = {
+                    leading = {
                         Box(
                             Modifier.size(16.dp)
-                                .background(photoColorSwatch(color), RoundedCornerShape(50))
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50)),
+                                .background(photoColorSwatch(color), PillShape)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, PillShape),
                         )
                     },
                 )
@@ -843,12 +843,5 @@ private fun SearchFilterGroup(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun SearchFacetChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) },
-        leadingIcon = if (selected) ({
-            RayaIcon(R.drawable.ic_raya_check_regular, null, Modifier.size(Bloom.smallIcon))
-        }) else null,
-    )
+    RayaChoiceChip(label = label, selected = selected, onClick = onClick)
 }

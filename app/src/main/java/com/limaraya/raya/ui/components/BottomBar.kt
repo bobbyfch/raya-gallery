@@ -37,6 +37,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -434,18 +436,16 @@ private fun NavRow(
                     } else MaterialTheme.colorScheme.onSurfaceVariant,
                     motionEffectsSpec(motion), label = "navTint",
                 )
-                // Padding pemisah di luar clip: bounds clickable = pill
-                // aktif (70,5×44dp visual, target 78,5×48dp di 390dp), ripple
-                // sama dan tidak menyentuh tepi kapsul dock.
+                // Touch bounds are the whole item (78,5x48dp at 390dp);
+                // press/focus feedback is painted on the inset pill
+                // (70,5x44dp), exactly where the active indicator sits.
+                val dockPressed by interaction.collectIsPressedAsState()
+                val dockFocused by interaction.collectIsFocusedAsState()
+                Box(Modifier.weight(1f).fillMaxHeight()) {
                 Box(
-                    Modifier.weight(1f).fillMaxHeight()
-                        .padding(horizontal = DockGeometry.pillInsetHorizontal),
-                ) {
-                Column(
                     Modifier.fillMaxSize()
-                        .rippleClip()
                         .pressScale(interaction, pressedScale = .96f)
-                        .clickable(interactionSource = interaction, indication = ripple(), role = Role.Tab) {
+                        .clickable(interactionSource = interaction, indication = null, role = Role.Tab) {
                             if (hapticsEnabled && !selectedTab) {
                                 haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = false))
                             }
@@ -457,6 +457,16 @@ private fun NavRow(
                             if (option == RayaTab.Tools && toolsBusy) stateDescription = t("Processing files", "Memproses file")
                             if (!showLabels || compactLabels) contentDescription = option.label
                         },
+                ) {
+                    if (dockPressed || dockFocused) Box(
+                        Modifier.fillMaxSize()
+                            .padding(horizontal = DockGeometry.pillInsetHorizontal, vertical = 2.dp)
+                            .clip(PillShape)
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+                    )
+                Column(
+                    Modifier.fillMaxSize()
+                        .padding(horizontal = DockGeometry.pillInsetHorizontal, vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(DockGeometry.iconLabelGap, Alignment.CenterVertically),
                 ) {
@@ -482,6 +492,7 @@ private fun NavRow(
                         textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
                 }
                 }
             } }

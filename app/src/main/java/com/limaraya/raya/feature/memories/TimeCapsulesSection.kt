@@ -68,6 +68,9 @@ import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.EmptyState
+import com.limaraya.raya.ui.components.RayaPrimaryButton
+import com.limaraya.raya.ui.components.RayaUtilityRow
 import com.limaraya.raya.ui.theme.Bloom
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -143,29 +146,17 @@ internal fun TimeCapsulesSection(
         if (!busy) { panel = null; active = null; refs = emptyList(); title = ""; message = ""; problem = null }
     }
 
-    Row(
-        modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(role = Role.Button) { panel = CapsulePanel.List; problem = null }
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        RayaIcon(R.drawable.ic_raya_notebook_light, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-        Column(Modifier.weight(1f)) {
-            Text(t("Time capsules", "Kapsul waktu"), style = MaterialTheme.typography.titleSmall)
-            Text(
-                when {
-                    dueCount > 0 -> I18n.count(dueCount,"capsule ready","capsules ready","kapsul siap dibuka")
-                    capsules.orEmpty().isNotEmpty() -> I18n.count(capsules!!.size,"saved capsule","saved capsules","kapsul tersimpan")
-                    else -> t("Revisit photos later", "Kenang kembali nanti")
-                },
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        RayaIcon(R.drawable.ic_native_chevron_right, null, Modifier.size(20.dp))
-    }
+    RayaUtilityRow(
+        title = t("Time capsules", "Kapsul waktu"),
+        subtitle = when {
+            dueCount > 0 -> I18n.count(dueCount, "capsule ready", "capsules ready", "kapsul siap dibuka")
+            capsules.orEmpty().isNotEmpty() -> I18n.count(capsules!!.size, "saved capsule", "saved capsules", "kapsul tersimpan")
+            else -> t("Open photos later", "Buka foto nanti")
+        },
+        icon = R.drawable.ic_raya_hourglass_regular,
+        onClick = { panel = CapsulePanel.List; problem = null },
+        modifier = modifier,
+    )
 
     if (panel != null) {
         val configuration = LocalConfiguration.current
@@ -215,19 +206,27 @@ internal fun TimeCapsulesSection(
                                 Text(t("Saved capsules could not be read. Existing data was not changed.",
                                     "Kapsul tersimpan tidak bisa dibaca. Data lama tidak diubah."), color = MaterialTheme.colorScheme.error)
                             } else if (capsules.orEmpty().isEmpty()) item {
-                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(t("Choose photos and a date to revisit them.", "Pilih foto dan tanggal untuk melihatnya lagi."),
-                                        style = MaterialTheme.typography.bodyMedium)
-                                    Button(onClick = ::startDraft, enabled = items.isNotEmpty() && !busy) {
-                                        Text(t("Create capsule", "Buat kapsul"))
-                                    }
-                                }
+                                EmptyState(
+                                    title = t("No capsules yet", "Belum ada kapsul"),
+                                    message = "",
+                                    icon = R.drawable.ic_raya_hourglass_regular,
+                                    compact = true,
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp),
+                                    action = {
+                                        RayaPrimaryButton(
+                                            label = t("Create capsule", "Buat kapsul"),
+                                            onClick = ::startDraft,
+                                            enabled = items.isNotEmpty() && !busy,
+                                            icon = R.drawable.ic_raya_plus_regular,
+                                        )
+                                    },
+                                )
                             }
                             items(capsules.orEmpty(), key = { it.id }) { capsule ->
                                 val due = capsule.isDue(today)
                                 Row(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Bloom.panelRadius))
+                                        .background(MaterialTheme.colorScheme.surfaceContainer)
                                         .clickable(enabled = due && !busy, role = Role.Button) {
                                             active = capsule; panel = CapsulePanel.Open; problem = null
                                         }.padding(start = 12.dp, top = 10.dp, bottom = 10.dp),
@@ -245,12 +244,6 @@ internal fun TimeCapsulesSection(
                                         RayaIcon(R.drawable.ic_raya_trash_regular, t("Remove capsule", "Hapus kapsul"))
                                     }
                                 }
-                            }
-                            item {
-                                Text(t("Photos stay where they are. A capsule is a reminder, not a locked vault.",
-                                    "Foto tetap di tempatnya. Kapsul adalah pengingat, bukan brankas terkunci."),
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(bottom = 8.dp))
                             }
                         }
                     }

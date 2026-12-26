@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -52,6 +51,7 @@ import com.limaraya.raya.data.RayaCollectionsStore
 import com.limaraya.raya.data.collectionFolderKey
 import com.limaraya.raya.data.missingCollectionFolders
 import com.limaraya.raya.data.t
+import com.limaraya.raya.ui.components.RayaChoiceChip
 import com.limaraya.raya.ui.components.rayaDisplayPath
 import com.limaraya.raya.ui.components.rayaStorageLabel
 import com.limaraya.raya.ui.theme.Bloom
@@ -110,7 +110,8 @@ internal fun CollectionRelinkAction(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
 
-    FilterChip(
+    RayaChoiceChip(
+        label = t("Relink folder", "Tautkan ulang folder"),
         selected = false,
         onClick = {
             source = availability.missing.keys.singleOrNull()
@@ -119,7 +120,6 @@ internal fun CollectionRelinkAction(
             error = false
             opened = true
         },
-        label = { Text(t("Relink folder", "Tautkan ulang folder")) },
         modifier = modifier,
     )
     if (!opened) return

@@ -2,6 +2,7 @@ package com.limaraya.raya.ui.components
 
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.feature.viewer.ViewerChromeGeometry
+import com.limaraya.raya.ui.theme.Bloom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
@@ -35,8 +36,8 @@ class RayaChromeSizingTest {
         assertEquals(44.dp, ViewerChromeGeometry.filmstripThumbHeight)
     }
 
-    @Test fun menuActionIconMovesTrailingUnlessCheckmarkPair() {
-        assertEquals(RayaMenuIconSlot.Trailing, rayaMenuIconSlot(hasLeading = true, hasTrailing = false))
+    @Test fun menuActionIconStaysLeadingAndCheckStaysTrailing() {
+        assertEquals(RayaMenuIconSlot.Leading, rayaMenuIconSlot(hasLeading = true, hasTrailing = false))
         assertEquals(RayaMenuIconSlot.Both, rayaMenuIconSlot(hasLeading = true, hasTrailing = true))
         assertEquals(RayaMenuIconSlot.Trailing, rayaMenuIconSlot(hasLeading = false, hasTrailing = true))
         assertEquals(RayaMenuIconSlot.None, rayaMenuIconSlot(hasLeading = false, hasTrailing = false))
@@ -94,5 +95,43 @@ class RayaChromeSizingTest {
         // Compact-label dock: label line added, touch row stays >=48dp.
         val compact = bottomChromeHeight(false, true, 2f)
         assertEquals(48.dp + 32.dp, DockGeometry.touchHeight(compact))
+    }
+
+    @Test fun sharedControlCapsulesUseHalfHeightRadiusAndTouchFloor() {
+        assertEquals(48.dp, RayaControlGeometry.touchHeight)
+        assertEquals(44.dp, RayaControlGeometry.segmentedTrackHeight)
+        assertEquals(22.dp, RayaControlGeometry.segmentedTrackRadius)
+        assertEquals(RayaControlGeometry.segmentedTrackHeight / 2, RayaControlGeometry.segmentedTrackRadius)
+        assertEquals(36.dp, RayaControlGeometry.segmentedActiveHeight)
+        assertEquals(18.dp, RayaControlGeometry.segmentedActiveRadius)
+        assertEquals(RayaControlGeometry.segmentedActiveHeight / 2, RayaControlGeometry.segmentedActiveRadius)
+        assertEquals(48.dp, RayaControlGeometry.primaryHeight)
+        assertEquals(24.dp, RayaControlGeometry.primaryRadius)
+        assertEquals(48.dp, RayaControlGeometry.searchHeight)
+        assertEquals(24.dp, RayaControlGeometry.searchRadius)
+        assertEquals(36.dp, RayaControlGeometry.choiceChipHeight)
+        assertEquals(18.dp, RayaControlGeometry.choiceChipRadius)
+        assertTrue(RayaControlGeometry.touchHeight >= 48.dp)
+        assertTrue(RayaControlGeometry.primaryHeight >= 48.dp)
+        assertTrue(RayaControlGeometry.searchHeight >= 48.dp)
+    }
+
+    @Test fun pickerAndWallpaperColumnsAreDeterministicAtPhoneAndTablet() {
+        // Content width after 16dp gutters on both sides.
+        assertEquals(4, RayaControlGeometry.pickerColumns(390f - 32f))
+        assertEquals(3, RayaControlGeometry.pickerColumns(320f - 32f))
+        assertEquals(8, RayaControlGeometry.pickerColumns(800f - 32f))
+        assertEquals(3, RayaControlGeometry.wallpaperColumns(390f - 32f))
+        assertEquals(3, RayaControlGeometry.wallpaperColumns(320f - 32f))
+        assertEquals(6, RayaControlGeometry.wallpaperColumns(800f - 32f))
+    }
+
+    @Test fun compactCardAnatomyHeightsStayLocked() {
+        assertEquals(47.dp, Bloom.captionHeight)
+        assertEquals(56.dp, Bloom.compactTileHeight)
+        assertEquals(104.dp, Bloom.toolTileHeight)
+        assertEquals(64.dp, Bloom.utilityRowHeight)
+        assertTrue(Bloom.compactTileHeight >= Bloom.target)
+        assertTrue(Bloom.utilityRowHeight >= Bloom.target)
     }
 }

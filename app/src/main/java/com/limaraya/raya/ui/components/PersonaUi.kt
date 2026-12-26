@@ -289,38 +289,12 @@ internal fun AvatarModeSegmented(
     onMode: (AvatarMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        AvatarMode.entries.forEach { entry ->
-            val selected = entry == mode
-            Box(
-                Modifier.weight(1f).heightIn(min = 48.dp).rippleClip()
-                    .background(
-                        if (selected) MaterialTheme.colorScheme.surface
-                        else Color.Transparent)
-                    .clickable(role = Role.RadioButton) { if (!selected) onMode(entry) }
-                    .semantics {
-                        this.selected = selected
-                        contentDescription = t(
-                            "Avatar mode ${entry.label}", "Mode avatar ${entry.label}")
-                    }
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    entry.label, maxLines = 1,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (selected) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
+    RayaSegmented(
+        options = AvatarMode.entries.map { it to it.label },
+        selected = mode,
+        onSelect = onMode,
+        modifier = modifier,
+    )
 }
 
 /** Enam lingkaran warna tema Kala; memilih warna tidak mengubah avatar. */

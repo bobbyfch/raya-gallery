@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,6 +37,7 @@ import com.limaraya.raya.ui.components.DetailOverlayBar
 import com.limaraya.raya.ui.components.rememberDetailHeroState
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.MediaGrid
+import com.limaraya.raya.ui.components.RayaChoiceChip
 import com.limaraya.raya.ui.components.RayaFullscreenDialogBars
 import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.SelectionAction
@@ -146,13 +146,13 @@ internal fun AutoCollectionDetail(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     filters.forEachIndexed { index, filter ->
-                                        FilterChip(
+                                        RayaChoiceChip(
+                                            label = "${filter.label} ${filter.items.size}",
                                             selected = index == filterIndex.coerceIn(filters.indices),
                                             onClick = {
                                                 filterIndex = index
                                                 selected = emptySet()
                                             },
-                                            label = { Text("${filter.label} ${filter.items.size}") },
                                         )
                                     }
                                 }

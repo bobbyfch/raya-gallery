@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Raya custom 24dp glyph (eye); see docs/assets/iconoir/mapping.json. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M2.5 12C5 6.8 8.3 4.5 12 4.5C15.7 4.5 19 6.8 21.5 12C19 17.2 15.7 19.5 12 19.5C8.3 19.5 5 17.2 2.5 12Z" android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="1.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M15 12A3 3 0 1 0 9 12A3 3 0 1 0 15 12Z" android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="1.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

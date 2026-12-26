@@ -572,9 +572,10 @@ internal fun DetailGlassPill(
     onClick: () -> Unit,
     enabled: Boolean = true,
 ) {
-    Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+    Box(contentAlignment = Alignment.Center) {
         val palette = MaterialTheme.colorScheme
         Surface(
+            modifier = Modifier.heightIn(min = 48.dp),
             onClick = onClick,
             enabled = enabled,
             shape = RoundedCornerShape(50),

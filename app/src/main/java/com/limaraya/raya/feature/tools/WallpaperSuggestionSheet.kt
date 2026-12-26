@@ -34,6 +34,12 @@ import com.limaraya.raya.data.*
 import com.limaraya.raya.ui.components.LocalMediaScopeReview
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.EmptyState
+import com.limaraya.raya.ui.components.RayaChoiceChip
+import com.limaraya.raya.ui.components.RayaControlGeometry
+import com.limaraya.raya.ui.components.RayaPrimaryButton
+import com.limaraya.raya.ui.components.RayaSegmented
+import com.limaraya.raya.ui.components.RayaSheetHeader
 import com.limaraya.raya.ui.theme.Bloom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -183,40 +189,37 @@ internal fun WallpaperSuggestionSheet(items: List<MediaItem>, favorites: Set<Str
     ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), dragHandle = null, containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius)) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(.94f).padding(horizontal = 16.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(t("Wallpaper suggestions", "Saran wallpaper"), Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge)
-                IconButton(onClick = onDismiss, enabled = !busy) { RayaIcon(R.drawable.ic_close, t("Close", "Tutup")) }
-            }
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                listOf(
+            RayaSheetHeader(
+                title = t("Wallpaper suggestions", "Saran wallpaper"),
+                onClose = onDismiss,
+                closeEnabled = !busy,
+                modifier = Modifier.padding(top = Bloom.step),
+            )
+            RayaSegmented(
+                options = listOf(
                     WallpaperTarget.Lock to t("Lock screen", "Layar kunci"),
                     WallpaperTarget.Home to t("Home screen", "Layar utama"),
-                ).forEachIndexed { index, (option, label) ->
-                    SegmentedButton(
-                        selected = target == option, enabled = !busy,
-                        onClick = { target = option; manualOffset = null },
-                        shape = SegmentedButtonDefaults.itemShape(index, 2),
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text(label, maxLines = 1) }
-                }
-            }
+                ),
+                selected = target,
+                onSelect = { option -> target = option; manualOffset = null },
+                enabled = !busy,
+            )
             if (suggestions == null) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator()
                     Text(t("Looking for well-framed photos…", "Mencari foto yang pas…"))
                 }
             } else if (ranked.isEmpty()) {
-                Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center) {
-                    RayaIcon(R.drawable.ic_wallpaper, null, Modifier.size(40.dp), tint = colors.onSurfaceVariant)
-                    Text(if (scanFailed) t("Couldn't find suggestions", "Saran belum tersedia") else t("No suitable photos yet", "Belum ada foto yang pas"),
-                        style = MaterialTheme.typography.titleMedium)
-                    Text(t("Choose wallpaper from any ordinary photo in its info menu.",
-                        "Pilih wallpaper dari menu Info foto biasa."), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                }
-            } else LazyVerticalGrid(columns = GridCells.Adaptive(108.dp), modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                EmptyState(
+                    title = if (scanFailed) t("Couldn't find suggestions", "Saran belum tersedia")
+                    else t("No suitable photos yet", "Belum ada foto yang pas"),
+                    message = "",
+                    icon = R.drawable.ic_raya_device_mobile_light,
+                    compact = true,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            } else LazyVerticalGrid(columns = GridCells.Fixed(RayaControlGeometry.wallpaperColumns(config.screenWidthDp.toFloat() - 32f)), modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(Bloom.step), horizontalArrangement = Arrangement.spacedBy(Bloom.step),
                 contentPadding = PaddingValues(vertical = 8.dp)) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -224,17 +227,25 @@ internal fun WallpaperSuggestionSheet(items: List<MediaItem>, favorites: Set<Str
                         val fitWidth = chosen?.item?.let { it.width.toFloat() / it.height.coerceAtLeast(1) } ?: ratio
                         if (kotlin.math.abs(fitWidth - ratio) > .03f) {
                             val across = fitWidth > ratio
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(Bloom.step), modifier = Modifier.fillMaxWidth()) {
                                 item {
-                                    FilterChip(selected = manualOffset == null, enabled = !busy, onClick = { manualOffset = null },
-                                        label = { Text(t("Auto", "Otomatis")) })
+                                    RayaChoiceChip(
+                                        label = t("Auto", "Otomatis"),
+                                        selected = manualOffset == null,
+                                        enabled = !busy,
+                                        onClick = { manualOffset = null },
+                                    )
                                 }
                                 items(count = 3) { index ->
                                     val offset = listOf(0f, .5f, 1f)[index]
                                     val label = if (across) listOf(t("Left", "Kiri"), t("Center", "Tengah"), t("Right", "Kanan"))[index]
                                         else listOf(t("Top", "Atas"), t("Center", "Tengah"), t("Bottom", "Bawah"))[index]
-                                    FilterChip(selected = manualOffset == offset, enabled = !busy, onClick = { manualOffset = offset },
-                                        label = { Text(label) })
+                                    RayaChoiceChip(
+                                        label = label,
+                                        selected = manualOffset == offset,
+                                        enabled = !busy,
+                                        onClick = { manualOffset = offset },
+                                    )
                                 }
                             }
                         }
@@ -242,11 +253,11 @@ internal fun WallpaperSuggestionSheet(items: List<MediaItem>, favorites: Set<Str
                 }
                 items(ranked, key = { it.item.photoPickerIdentity() }) { option ->
                     val selected = option == chosen
-                    val shape = MaterialTheme.shapes.medium
+                    val shape = RoundedCornerShape(Bloom.panelRadius)
                     // No repeated caption under every card: the photo is the
                     // information. Favorite keeps its family heart badge,
                     // selection its border + check, like the editor grid.
-                    Box(Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(.6f, .8f)).clip(shape)
+                    Box(Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(.55f, .75f)).clip(shape)
                         .selectable(selected, enabled = !busy, role = Role.RadioButton) {
                             selectedKey = option.item.photoPickerIdentity(); manualOffset = null
                         }) {
@@ -269,8 +280,11 @@ internal fun WallpaperSuggestionSheet(items: List<MediaItem>, favorites: Set<Str
                     modifier = Modifier.padding(top = 8.dp))
             }
             if (chosen != null) {
-                Button(enabled = ready, modifier = Modifier.fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 16.dp).heightIn(min = 52.dp), onClick = {
+                RayaPrimaryButton(
+                    label = if (busy) t("Preparing…", "Menyiapkan…") else t("Set wallpaper", "Jadikan wallpaper"),
+                    enabled = ready,
+                    modifier = Modifier.fillMaxWidth().padding(top = Bloom.compactGutter, bottom = Bloom.gutter),
+                    onClick = {
                     val item = chosen.item
                     val offset = alignment
                     busy = true
@@ -301,7 +315,8 @@ internal fun WallpaperSuggestionSheet(items: List<MediaItem>, favorites: Set<Str
                             busy = false
                         }
                     }
-                }) { Text(if (busy) t("Preparing…", "Menyiapkan…") else t("Set wallpaper", "Jadikan wallpaper")) }
+                    },
+                )
             }
         }
     }
@@ -321,10 +336,8 @@ private fun PhoneWallpaperPreview(bitmap: Bitmap?, ratio: Float, target: Wallpap
             verticalArrangement = Arrangement.SpaceBetween) {
             if (target == WallpaperTarget.Lock) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(t("Clock area", "Area jam"), color = tint, style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.background(veil, RoundedCornerShape(8.dp)).padding(6.dp))
-                    Text(t("Widgets", "Widget"), color = tint, style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.background(veil, RoundedCornerShape(8.dp)).padding(5.dp))
+                    Box(Modifier.size(width = 54.dp, height = 18.dp).clip(RoundedCornerShape(percent = 50)).background(veil))
+                    Box(Modifier.size(width = 72.dp, height = 28.dp).clip(RoundedCornerShape(10.dp)).background(veil))
                 }
                 Spacer(Modifier.height(20.dp))
             } else {
@@ -336,8 +349,7 @@ private fun PhoneWallpaperPreview(bitmap: Bitmap?, ratio: Float, target: Wallpap
                         }
                     }
                 }
-                Text(t("App area", "Area aplikasi"), color = tint, style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.background(veil, RoundedCornerShape(8.dp)).padding(5.dp))
+                Box(Modifier.size(width = 72.dp, height = 18.dp).clip(RoundedCornerShape(percent = 50)).background(veil))
             }
         }
     }
