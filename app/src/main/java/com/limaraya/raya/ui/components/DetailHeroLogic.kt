@@ -99,3 +99,7 @@ internal fun heroAccentArgb(pixels: IntArray): Int {
     return (0xFF shl 24) or (soften(rSum) shl 16) or (soften(gSum) shl 8) or soften(bSum)
 }
 
+
+/** Tinggi kartu hero inset dari lebar kartu: 0,74×, dibatasi 220–340dp. */
+internal fun heroCardHeightDp(cardWidthDp: Float): Float =
+    (cardWidthDp * 0.74f).coerceIn(220f, 340f)

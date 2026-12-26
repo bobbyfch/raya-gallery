@@ -82,6 +82,13 @@ class DetailHeroLogicTest {
         assertEquals(0, heroAccentArgb(IntArray(16) { 0xFF050505.toInt() }))
     }
 
+    @Test fun insetCardHeightAtPhoneWidth() {
+        // 390dp layar, margin 16+16: kartu 358dp, tinggi 264,9dp.
+        assertEquals(264.92f, heroCardHeightDp(358f), 0.01f)
+        assertEquals(220f, heroCardHeightDp(200f), 0.01f)
+        assertEquals(340f, heroCardHeightDp(900f), 0.01f)
+    }
+
     @Test fun stateCollapsedFlipsOncePerCrossing() {
         val state = DetailHeroState()
         state.onHeroHeight(1000)

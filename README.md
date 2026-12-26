@@ -62,11 +62,11 @@ tahap uji coba, bukan rilis final.
   isinya sendiri; bila foto sampul hilang atau bukan anggota lagi,
   sampul kembali otomatis. Album pintar dan Sumber AI selalu sampul
   otomatis perwakilan isi.
-- Detail album, koleksi, album pintar, dan sumber AI punya hero mozaik
-  potongan momen: sampul pilihan jadi potongan utama besar ditemani
-  potongan isi lain beda ukuran, parallax tipis saat scroll, lalu judul
-  besar menyusut jadi pil kaca di bar atas. Judul dan meta tetap di
-  permukaan tema beraksen halus dari sampul. Ketuk potongan membuka foto
+- Detail album, koleksi, album pintar, dan sumber AI punya hero kartu
+  inset mozaik potongan momen: sampul pilihan jadi potongan utama besar
+  ditemani potongan isi lain beda ukuran, judul dan meta di atas scrim
+  di dalam kartu, parallax tipis saat scroll, lalu judul besar menyusut
+  jadi pil kaca di bar atas. Ketuk potongan membuka foto
   itu; ketuk label sumber AI masuk detailnya dulu, bukan langsung ke
   viewer.
 - Pencarian dengan chip cepat pill, filter media, favorit, lokasi, dan

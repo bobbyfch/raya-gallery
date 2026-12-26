@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -184,7 +185,7 @@ internal fun DetailHero(
             val end = format.format(Date(max))
             if (min == max) end else "${format.format(Date(min))} – $end"
         }
-        listOfNotNull(kindLabel, count, range, metaSuffix.takeIf { it.isNotEmpty() })
+        listOfNotNull(count, range, metaSuffix.takeIf { it.isNotEmpty() })
             .joinToString(" · ")
     }
     // Ken Burns berhenti begitu scroll bergerak; boolean ini hanya
@@ -214,79 +215,112 @@ internal fun DetailHero(
         animationSpec = if (motion == MotionMode.Mati) snap() else tween(420),
         label = "hero-accent-surface",
     )
-    Column(
+    // Kartu inset: bingkai + margin + radius besar membedakan hero dari
+    // grid rapat tepi di bawahnya sejak pandangan pertama. Judul/meta di
+    // atas scrim di dalam kartu, tidak ada blok judul terpisah.
+    BoxWithConstraints(
         modifier.fillMaxWidth()
-            .onSizeChanged { state?.onHeroHeight(it.height) },
+            .onSizeChanged { state?.onHeroHeight(it.height) }
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
     ) {
-        BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds()) {
-            // Mozaik tidak menelan layar: ±64% lebar (250dp di 390dp),
-            // tombol melayang 48dp di atasnya, judul/meta dapat ruang
-            // napas dan grid tetap terlihat.
-            val mosaicHeight = (maxWidth * 0.64f).coerceIn(190.dp, 300.dp)
+        val cardWidth = maxWidth
+        val cardHeight = heroCardHeightDp(cardWidth.value).dp
+        val shape = RoundedCornerShape(28.dp)
+        Box(
+            Modifier.fillMaxWidth().height(cardHeight)
+                .shadow(12.dp, shape, clip = false)
+                .clip(shape)
+                .border(0.5.dp, palette.onSurface.copy(alpha = 0.12f), shape)
+                .background(titleSurface),
+        ) {
             if (pieces.isEmpty()) {
-                Box(
-                    Modifier.fillMaxWidth().height(mosaicHeight)
-                        .background(palette.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
+                Box(Modifier.fillMaxWidth().height(cardHeight), contentAlignment = Alignment.Center) {
                     FlowerMotif(Modifier.size(64.dp))
                 }
             } else {
                 HeroMosaic(
                     pieces = pieces,
-                    width = maxWidth,
-                    height = mosaicHeight,
+                    width = cardWidth,
+                    height = cardHeight,
                     state = state,
                     motion = motion,
                     kenBurns = kenBurns,
                     onItemClick = onItemClick,
                 )
             }
-        }
-        Column(
-            Modifier.fillMaxWidth()
-                // Sudah kolaps: judul tunggal pindah ke bar kaca, termasuk
-                // untuk pembaca layar.
-                .then(
-                    if (state?.collapsed == true) Modifier.clearAndSetSemantics {}
-                    else Modifier
-                )
-                .background(titleSurface)
-                // Judul besar memudar seiring bar kaca muncul: tidak dobel.
-                .graphicsLayer {
-                    val fraction = state?.let {
-                        heroCollapseFraction(it.scrollPx, it.heroHeightPx)
-                    } ?: 0f
-                    alpha = 1f - fraction
-                    translationY = -fraction * 8.dp.toPx()
+            // Scrim bawah cukup pekat untuk foto terang: putih di atas
+            // hitam 0.78 kontrasnya jauh di atas AA.
+            Box(
+                Modifier.fillMaxWidth().height(cardHeight * 0.62f)
+                    .align(Alignment.BottomStart)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.45f to Color.Black.copy(alpha = 0.38f),
+                            1f to Color.Black.copy(alpha = 0.78f),
+                        ),
+                    ),
+            )
+            Column(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    .then(
+                        if (state?.collapsed == true) Modifier.clearAndSetSemantics {}
+                        else Modifier
+                    )
+                    .graphicsLayer {
+                        val fraction = state?.let {
+                            heroCollapseFraction(it.scrollPx, it.heroHeightPx)
+                        } ?: 0f
+                        alpha = 1f - fraction
+                        translationY = -fraction * 8.dp.toPx()
+                    }
+                    .padding(start = 20.dp, end = 20.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(50))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        kindLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
                 }
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                title,
-                Modifier.widthIn(max = 720.dp).semantics { heading() },
-                style = MaterialTheme.typography.headlineLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                meta,
-                Modifier.widthIn(max = 720.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (description.isNotEmpty()) {
                 Text(
-                    description,
-                    Modifier.widthIn(max = 720.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.onSurfaceVariant,
+                    title,
+                    Modifier.widthIn(max = 720.dp).semantics { heading() },
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
+                    color = Color.White,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Text(
+                    meta,
+                    Modifier.widthIn(max = 720.dp),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
+                    color = Color.White.copy(alpha = 0.88f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (description.isNotEmpty()) {
+                    Text(
+                        description,
+                        Modifier.widthIn(max = 720.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.82f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -546,7 +580,8 @@ internal fun DetailOverlayBar(
                             palette.onSurface.copy(alpha = 0.10f),
                             RoundedCornerShape(50),
                         )
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .height(48.dp).padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         heroState.title,
@@ -572,24 +607,31 @@ internal fun DetailGlassPill(
     onClick: () -> Unit,
     enabled: Boolean = true,
 ) {
-    Box(contentAlignment = Alignment.Center) {
-        val palette = MaterialTheme.colorScheme
-        Surface(
-            modifier = Modifier.heightIn(min = 48.dp),
-            onClick = onClick,
-            enabled = enabled,
-            shape = RoundedCornerShape(50),
-            color = palette.surface.copy(
-                alpha = if (palette.surface.luminance() < 0.5f)
-                    Bloom.chromeAlphaDark else Bloom.chromeAlpha,
-            ),
-            border = BorderStroke(0.5.dp, palette.onSurface.copy(alpha = 0.10f)),
-            shadowElevation = 6.dp,
+    val palette = MaterialTheme.colorScheme
+    // Tinggi terkunci 48dp dan isi ditengah Box: padding vertikal teks
+    // lama membuat Surface 48dp dengan isi 44dp rata atas, jadi bawah
+    // terlihat kelebihan. Sekarang teks tengah persis.
+    Surface(
+        modifier = Modifier.height(48.dp),
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(50),
+        color = palette.surface.copy(
+            alpha = if (palette.surface.luminance() < 0.5f)
+                Bloom.chromeAlphaDark else Bloom.chromeAlpha,
+        ),
+        border = BorderStroke(0.5.dp, palette.onSurface.copy(alpha = 0.10f)),
+        shadowElevation = 6.dp,
+    ) {
+        Box(
+            Modifier.height(48.dp).padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center,
         ) {
             Text(
                 text,
-                Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
