@@ -53,7 +53,7 @@ enum class PhotoColor(val token: String) {
     }
 }
 
-internal data class SmartInsight(
+data class SmartInsight(
     val dHash: Long? = null,
     val sharpness: Float? = null,
     val colorMask: Int = 0,
