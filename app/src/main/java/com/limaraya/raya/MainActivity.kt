@@ -122,6 +122,9 @@ import com.limaraya.raya.data.hasIncomingReadGrant
 import com.limaraya.raya.data.resolve
 import com.limaraya.raya.data.saveIncomingCopies
 import com.limaraya.raya.ui.components.RayaWelcomeScreen
+import com.limaraya.raya.ui.components.applyPersona
+import com.limaraya.raya.data.ProfileStore
+import com.limaraya.raya.data.RayaPersona
 import com.limaraya.raya.data.OnboardingStage
 import com.limaraya.raya.data.OnboardingStore
 import com.limaraya.raya.data.WelcomeGate
@@ -359,6 +362,11 @@ private fun RayaApp(
     var previousAccess by remember { mutableStateOf<MediaAccess?>(null) }
     var refreshTick by remember { mutableStateOf(0) }
     var askedOnce by rememberSaveable { mutableStateOf(false) }
+    var welcomePersona by remember {
+        mutableStateOf(
+            RayaPersona.fromSlug(ProfileStore(context.applicationContext).loadPersonaSlug())
+                ?: RayaPersona.Bobby)
+    }
     var onboardingStage by remember {
         mutableStateOf(
             when {
@@ -1075,6 +1083,25 @@ private fun RayaApp(
             notificationGranted = RayaNotifications.granted(context),
             askedMediaOnce = askedOnce,
             revokedGate = gate == WelcomeGate.ShowPermissionGate,
+            // Persona default Bobby (biru induk Kala) agar kesan pertama
+            // tetap brand; pilihan tersimpan menang bila welcome terulang.
+            persona = welcomePersona,
+            hapticsEnabled = prefs.settings.haptics,
+            hapticIntensity = prefs.settings.hapticIntensity,
+            onPersonaPreview = { picked ->
+                welcomePersona = picked
+                // Pratinjau hidup: avatar + tema langsung berubah, alias
+                // ikon menunggu konfirmasi agar tidak diganti-ganti.
+                applyPersona(context, picked, setAccent = { mode ->
+                    vm.updatePrefs { it.setAccentMode(mode) }
+                }, applyIcon = false)
+            },
+            onPersonaConfirm = { picked ->
+                welcomePersona = picked
+                applyPersona(context, picked, setAccent = { mode ->
+                    vm.updatePrefs { it.setAccentMode(mode) }
+                }, applyIcon = true)
+            },
             onRequestMedia = {
                 askedOnce = true
                 permissionLauncher.launch(requiredPermissions())

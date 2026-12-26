@@ -15,6 +15,7 @@ import com.limaraya.raya.data.authenticateGalleryDevice
 import com.limaraya.raya.data.hasDeviceScreenLock
 import com.limaraya.raya.data.t
 import com.limaraya.raya.feature.collections.AutoCollections
+import com.limaraya.raya.feature.collections.ProfileSettingsCard
 
 import android.os.Build
 import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
@@ -1056,6 +1057,9 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 verticalArrangement = Arrangement.spacedBy(if (subpage) 0.dp else Bloom.fine),
             ) {
                 if (openSection == null) {
+                    // Kartu avatar di atas semua section. Ini kartu profil,
+                    // bukan baris pengaturan: 43 baris tetap 43.
+                    item(key = "profile-card") { ProfileSettingsCard(prefs.accentMode, s.haptics, s.hapticIntensity) { setAccent(it) } }
                     items(sections, key = { it.id }) { section ->
                         CategoryCard(section = section) { openSectionId = section.id }
                     }

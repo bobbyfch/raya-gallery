@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
+import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.PeopleState
 import com.limaraya.raya.data.PeopleStore
@@ -89,6 +90,7 @@ internal const val PEOPLE_MODEL_SHA256 =
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PeopleSheet(
+    vm: RayaViewModel,
     items: List<MediaItem>,
     onDismiss: () -> Unit,
     onOpen: (List<MediaItem>, MediaItem) -> Unit,
@@ -104,6 +106,7 @@ fun PeopleSheet(
     var merging by remember { mutableStateOf<PersonGroup?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var showHidden by remember { mutableStateOf(false) }
+    var openPersonId by remember { mutableStateOf<String?>(null) }
 
     val progress by AutoCollectionsState.progress.collectAsState()
     val peopleVersion by AutoCollectionsState.peopleVersion.collectAsState()
@@ -412,12 +415,9 @@ fun PeopleSheet(
                                     // worker jalan agar checkpoint-nya tidak
                                     // menimpa perubahan pengguna.
                                     actionsEnabled = !scanning,
-                                    onOpen = {
-                                        val groupItems = group.itemKeys.mapNotNull { byKey[it] }
-                                        if (groupItems.isNotEmpty()) {
-                                            onOpen(groupItems, groupItems.first())
-                                        }
-                                    },
+                                    // Ketuk orang masuk detail koleksi
+                                    // (hero + grid), bukan langsung viewer.
+                                    onOpen = { openPersonId = group.id },
                                     onRename = { renaming = group },
                                     onMerge = { merging = group },
                                     onToggleHidden = {
@@ -431,6 +431,59 @@ fun PeopleSheet(
             }
         }
     }
+
+    // Detail satu orang: koleksi sejati dengan hero, sama seperti album.
+    val openGroup = groups.firstOrNull { it.id == openPersonId }
+    if (openGroup != null) {
+        val groupItems = remember(openGroup, byKey) {
+            openGroup.itemKeys.mapNotNull { byKey[it] }
+        }
+        var detailMenu by remember(openGroup.id) { mutableStateOf(false) }
+        AutoCollectionDetail(
+            vm = vm,
+            title = openGroup.name.ifEmpty { t("Unnamed", "Tanpa nama") },
+            kindLabel = t("Person", "Orang"),
+            description = t(
+                "Grouped by face on this device. Rename, merge or hide from the menu.",
+                "Dikelompokkan menurut wajah di perangkat ini. Ganti nama, gabung, atau sembunyikan dari menu."),
+            items = groupItems,
+            cover = openGroup.coverFace?.let { byKey[it.itemKey] } ?: groupItems.firstOrNull(),
+            emptyTitle = t("No visible photos", "Tidak ada foto yang terlihat"),
+            onBack = { openPersonId = null },
+            onOpenViewer = onOpen,
+            menu = {
+                Box {
+                    IconButton(onClick = { detailMenu = true }, enabled = !scanning) {
+                        RayaIcon(
+                            R.drawable.ic_raya_dots_three_vertical_light,
+                            t("Person options", "Opsi orang"))
+                    }
+                    RayaDropdownMenu(expanded = detailMenu, onDismissRequest = { detailMenu = false }) {
+                        RayaDropdownMenuItem(
+                            text = { Text(t("Name", "Beri nama")) },
+                            onClick = { detailMenu = false; renaming = openGroup },
+                        )
+                        RayaDropdownMenuItem(
+                            text = { Text(t("Merge into another person", "Gabung ke orang lain")) },
+                            onClick = { detailMenu = false; merging = openGroup },
+                        )
+                        RayaDropdownMenuItem(
+                            text = {
+                                Text(if (openGroup.hidden) t("Show", "Tampilkan")
+                                    else t("Hide", "Sembunyikan"))
+                            },
+                            onClick = {
+                                detailMenu = false
+                                updateMeta(openGroup.id) { it.copy(hidden = !openGroup.hidden) }
+                                if (!openGroup.hidden) openPersonId = null
+                            },
+                        )
+                    }
+                }
+            },
+        )
+    }
+
 
     renaming?.let { group ->
         var name by remember(group.id) { mutableStateOf(group.name) }
@@ -464,6 +517,7 @@ fun PeopleSheet(
                             onClick = {
                                 updateMeta(group.id) { it.copy(mergedInto = target.id) }
                                 merging = null
+                                if (openPersonId == group.id) openPersonId = null
                             },
                             modifier = Modifier.fillMaxWidth().heightIn(min = Bloom.target),
                         ) {

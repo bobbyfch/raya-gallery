@@ -17,6 +17,7 @@ internal class ProfileStore(context: Context) {
     private val dir = File(context.filesDir, "profile").apply { mkdirs() }
     private val nameFile = File(dir, "name.txt")
     private val builtinFile = File(dir, "avatar-builtin.txt")
+    private val personaFile = File(dir, "persona.txt")
     val avatarFile = File(dir, "avatar.jpg")
 
     companion object {
@@ -64,6 +65,19 @@ internal class ProfileStore(context: Context) {
     }
 
     fun clearBuiltinAvatar() { builtinFile.delete() }
+
+    /**
+     * Persona terakhir yang dipilih (slug, termasuk "you"). Ini ingatan
+     * pilihan, bukan label: label persona diturunkan dari kecocokan
+     * avatar + warna + ikon nyata, jadi tidak pernah basi.
+     */
+    fun loadPersonaSlug(): String? = runCatching {
+        personaFile.readText(Charsets.UTF_8).trim().takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
+    fun savePersonaSlug(slug: String) {
+        runCatching { personaFile.writeText(slug, Charsets.UTF_8) }
+    }
 
     /** Decode terbatas, putar sesuai EXIF, crop tengah persegi, simpan 512px. */
     fun saveAvatarFrom(context: Context, uri: Uri): Boolean = runCatching {

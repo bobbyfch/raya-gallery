@@ -11,6 +11,7 @@ store = (ROOT / "app/src/main/java/com/limaraya/raya/data/PeopleFaces.kt").read_
 build = (ROOT / "app/build.gradle.kts").read_text()
 manifest = (ROOT / "app/src/main/AndroidManifest.xml").read_text()
 collections = (ROOT / "app/src/main/java/com/limaraya/raya/feature/collections/CollectionsScreen.kt").read_text()
+tiles = (ROOT / "app/src/main/java/com/limaraya/raya/feature/collections/AutoCollectionTiles.kt").read_text()
 checks = {
     "bundled model hash pinned": "PEOPLE_MODEL_SHA256" in sheet and hashlib.sha256(
         (ROOT / "app/src/main/assets/models/mobile_facenet.tflite").read_bytes()
@@ -52,7 +53,8 @@ checks = {
     "no raw scan error in ui": "Pemindaian wajah berhenti: ${" not in engine
         and "peopleScanErrorKind" in worker,
     "ai grouping entry labeled": 'openedUtility = "ai"' in collections
-        and 't("AI sources", "Sumber AI")' in collections
+        and 't("AI sources", "Sumber AI")' in tiles
+        and 't("People", "Orang")' in tiles
         and 'openedUtility = "people"' in collections,
     # Crash startup 41a98a3: R8 membuang konstruktor WorkDatabase_Impl/
     # InputMerger (refleksi) dan WorkManager auto-init meledak sebelum

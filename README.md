@@ -19,7 +19,7 @@ aplikasi local-first.
 - [Nightly](https://github.com/bobbyfch/raya-gallery/releases/tag/nightly) untuk fitur terbaru.
 
 Butuh Android 11 atau lebih baru. Unduh berkas `.apk` dari bagian Assets,
-pasang, lalu ikuti layar sambutan: akses foto dan video wajib agar galeri
+pasang, lalu ikuti layar sambutan dua langkah (persona, lalu izin): akses foto dan video wajib agar galeri
 bisa tampil (boleh semua atau hanya pilihan di Android 14+), sedangkan
 lokasi foto dan notifikasi opsional dan bisa dilewati. Raya masih dalam
 tahap uji coba, bukan rilis final.
@@ -51,15 +51,29 @@ tahap uji coba, bukan rilis final.
   desain, bukan pengaturan.
 - Album perangkat: buat, sematkan, sembunyikan, urutkan, salin atau
   pindahkan isi, kelola folder sesuai izin Android.
-- Detail album dan koleksi punya hero sampul foto nyata selebar layar,
-  judul, jumlah berkas, dan rentang tanggal, ikut scroll bersama grid.
-  Ketuk sampul membuka fotonya.
+- Detail album, koleksi, album pintar, orang, dan sumber AI punya hero
+  sampul foto nyata selebar layar, judul, jumlah berkas, dan rentang
+  tanggal, ikut scroll bersama grid. Ketuk sampul membuka fotonya;
+  ketuk orang atau label sumber AI masuk detailnya dulu, bukan langsung
+  ke viewer.
 - Pencarian dengan filter media, favorit, lokasi, dan riwayat yang bisa
   dimatikan atau dihapus. Album pintar memakai aturan otomatis dan tag.
 
 ### Kamu: koleksi, orang, dan sumber AI
 
-- Profil lokal: avatar dan nama tampilan hanya di perangkat ini.
+- Profil lokal: avatar dan nama tampilan hanya di perangkat ini. Kartu
+  Persona ada di paling atas Pengaturan; di tab Kamu avatar kecil
+  berlencana gerigi adalah pintu Pengaturan. Kartu Persona bukan baris
+  pengaturan, jumlah baris tetap 43.
+- Persona mengikat avatar, warna tema, ikon aplikasi, dan bunga loading:
+  enam persona member (Bobby, Sarah, Kirana, Aluna, Naya, Keira) + Kamu
+  untuk campuran sendiri. Welcome dua langkah: memilih persona seperti
+  memilih karakter (semua terbuka sejak awal), lalu izin. Mengganti
+  avatar, warna, atau ikon manual tetap boleh; labelnya jadi Kamu.
+- Koleksi satu section utuh: Orang, Sumber AI, koleksi manual, dan album
+  pintar tanpa sekat. Album pintar memakai badge di kartunya; koleksi
+  beralbum tertaut juga ber-badge. Kartu Orang/Sumber AI setinggi kartu
+  koleksi lain, dengan lingkaran wajah/contoh berkas melayang di kanan.
 - Koleksi manual menggabungkan foto pilihan dan tautan album utuh, dengan
   sampul pilihan sendiri, kategori, sematan, deskripsi, dan kurasi.
 - Album pintar berisi hasil aturan yang selalu segar mengikuti galeri.

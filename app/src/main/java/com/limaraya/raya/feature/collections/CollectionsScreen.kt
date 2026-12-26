@@ -22,6 +22,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.limaraya.raya.ui.components.CenteredGalleryBar
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import com.limaraya.raya.data.SmartAlbum
@@ -39,6 +40,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -138,6 +140,7 @@ import kotlinx.coroutines.withContext
 
 private enum class Picker { Media, Folders }
 private data class CollectionCard(val collection: RayaCollection, val count: Int, val cover: MediaItem?)
+private data class RootEntry(val key: String, val card: CollectionCard? = null, val smart: SmartAlbum? = null)
 private data class CollectionContents(
     val workspace: CollectionWorkspace<MediaItem>,
     val albums: List<CollectionAlbumTile>,
@@ -393,8 +396,10 @@ fun CollectionsScreen(
                                 IconButton(onClick = { rootDelete = true }, enabled = !busy) {
                                     RayaIcon(R.drawable.ic_raya_trash_light, t("Remove collections", "Hapus koleksi"))
                                 }
-                            } else IconButton(onClick = onOpenSettings) {
-                                RayaIcon(R.drawable.ic_raya_gear_six_light, t("Settings", "Pengaturan"))
+                            } else {
+                                // Satu-satunya pintu Pengaturan dari Kamu:
+                                // avatar pengguna + lencana gerigi kecil.
+                                ProfileSettingsButton(onOpenSettings)
                             }
                         },
                     ) {
@@ -415,13 +420,21 @@ fun CollectionsScreen(
                         )
                         val gridState = rememberLazyGridState()
                         val paddingPx = with(LocalDensity.current) { Bloom.gutter.roundToPx() }
-                        val rootKeys = remember(cards, activeCategory, smartAlbums, prefs.settings.showSmartAlbums, youLayout.automaticFirst) {
-                            val manual = cards.orEmpty().filter { activeCategory == null || it.collection.kind == activeCategory }
-                                .sortedByDescending { it.collection.pinned }.map { "manual:${it.collection.id}" }
-                            val automatic = if (prefs.settings.showSmartAlbums) sortedSmartAlbums.map { "smart:${it.id}" }
+                        // Koleksi satu section utuh: Orang + Sumber AI di depan,
+                        // lalu koleksi manual (termasuk folder tertaut) dan album
+                        // pintar bercampur tanpa sekat; album pintar cukup badge.
+                        // Filter kategori menyembunyikan yang bukan kategori itu.
+                        val rootEntries = remember(cards, activeCategory, smartAlbums, prefs.settings.showSmartAlbums, youLayout.automaticFirst) {
+                            val manual = cards.orEmpty()
+                                .filter { activeCategory == null || it.collection.kind == activeCategory }
+                                .sortedByDescending { it.collection.pinned }
+                                .map { RootEntry("manual:${it.collection.id}", card = it) }
+                            val automatic = if (prefs.settings.showSmartAlbums && activeCategory == null)
+                                sortedSmartAlbums.map { RootEntry("smart:${it.id}", smart = it) }
                                 else emptyList()
                             if (youLayout.automaticFirst) automatic + manual else manual + automatic
                         }
+                        val rootKeys = remember(rootEntries) { rootEntries.map { it.key } }
                         val rootHold = remember { GridHold() }
                         val rootDrag = remember(rootKeys) { RangeSelectionSession() }
                         val rootGesture = rememberGridGestureModifier(
@@ -455,9 +468,6 @@ fun CollectionsScreen(
                             verticalArrangement = Arrangement.spacedBy(Bloom.step),
                             horizontalArrangement = Arrangement.spacedBy(Bloom.step),
                         ) {
-                            item(span = { GridItemSpan(maxLineSpan) }, key = "profile-header", contentType = "heading") {
-                                ProfileHeader()
-                            }
                             for (section in youLayout.sections) when (section) {
                                 YouSection.Shortcuts -> {
                                     item(span = { GridItemSpan(maxLineSpan) }, key = "personal-header", contentType = "heading") {
@@ -541,26 +551,12 @@ fun CollectionsScreen(
                                             if (!noCollections) createControl(false)
                                         }
                                     }
-                                    if (!rootSelectionMode) item(span = { GridItemSpan(maxLineSpan) },
-                                        key = "collection-utilities", contentType = "heading") {
-                                        // Keputusan IA: Orang + Sumber AI dibuka dari
-                                        // bagian Temukan, bukan menu + (khusus membuat)
-                                        // dan bukan chip dobel.
-                                        Column(verticalArrangement = Arrangement.spacedBy(Bloom.step)) {
-                                            Row(horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
-                                                ProfileActionCard(
-                                                    icon = R.drawable.ic_raya_user_circle_light,
-                                                    title = t("People", "Orang"),
-                                                    subtitle = "",
-                                                    modifier = Modifier.weight(1f),
-                                                ) { openedUtility = "people" }
-                                                ProfileActionCard(
-                                                    icon = R.drawable.ic_raya_sparkle_light,
-                                                    title = t("AI sources", "Sumber AI"),
-                                                    subtitle = "",
-                                                    modifier = Modifier.weight(1f),
-                                                ) { openedUtility = "ai" }
-                                            }
+                                    if (!rootSelectionMode && activeCategory == null) {
+                                        item(key = "auto-people", contentType = "collection") {
+                                            PeopleCollectionTile(library) { openedUtility = "people" }
+                                        }
+                                        item(key = "auto-ai", contentType = "collection") {
+                                            AiCollectionTile(library) { openedUtility = "ai" }
                                         }
                                     }
                                     if (activeCategory != null) item(span = { GridItemSpan(maxLineSpan) },
@@ -598,41 +594,44 @@ fun CollectionsScreen(
                                             GalleryLoading(Modifier.fillMaxWidth().heightIn(min = 96.dp), t("Loading collections", "Memuat koleksi"))
                                         }
                                     }
-                                    for (automatic in if (youLayout.automaticFirst) listOf(true, false) else listOf(false, true)) {
-                                        if (!automatic) {
-                                            if (collections.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "manual-collections") {
-                                                CollectionSection(t("My collections", "Koleksi saya"), collections.size)
+                                    items(rootEntries, key = { it.key }, contentType = { "collection" }) { entry ->
+                                        val card = entry.card
+                                        val smartEntry = entry.smart
+                                        if (card != null) {
+                                            val count = t("${card.count} items", "${card.count} item")
+                                            val linked = card.collection.folderKeys.isNotEmpty()
+                                            RootCollectionTile(
+                                                card.collection.name,
+                                                if (linked && card.collection.kind != CollectionKind.General)
+                                                    "$count · " + t("Linked album", "Album tertaut") else count,
+                                                card.cover?.takeIf { library.isNotEmpty() },
+                                                rootSelectionMode, entry.key in rootSelected, ::selectRoot, entry.key,
+                                                pinned = card.collection.pinned,
+                                                badge = when {
+                                                    card.collection.kind != CollectionKind.General ->
+                                                        collectionKindLabel(card.collection.kind)
+                                                    linked -> t("Linked album", "Album tertaut")
+                                                    else -> null
+                                                },
+                                            ) {
+                                                if (rootSelectionMode) toggleRoot(entry.key)
+                                                else { selected = emptySet(); openId = card.collection.id }
                                             }
-                                            items(cards.orEmpty().filter { activeCategory == null || it.collection.kind == activeCategory }.sortedByDescending { it.collection.pinned },
-                                                key = { "manual:${it.collection.id}" }, contentType = { "collection" }) { card ->
-                                                val count = t("${card.count} items", "${card.count} item")
-                                                val rootKey = "manual:${card.collection.id}"
-                                                RootCollectionTile(card.collection.name,
-                                                    if (card.collection.kind == CollectionKind.General) count
-                                                    else "${collectionKindLabel(card.collection.kind)} · $count",
-                                                    card.cover?.takeIf { library.isNotEmpty() },
-                                                    rootSelectionMode, rootKey in rootSelected, ::selectRoot, rootKey, pinned = card.collection.pinned) {
-                                                    if (rootSelectionMode) toggleRoot(rootKey) else { selected = emptySet(); openId = card.collection.id }
+                                        } else if (smartEntry != null) {
+                                            val revision = remember(smartEntry, smartCoverSamples, itemMeta, libraryRevision) { Any() }
+                                            val cover by produceState<PresentationSnapshot<MediaItem?>?>(null, revision) {
+                                                value = withContext(Dispatchers.Default) {
+                                                    PresentationSnapshot(revision, evalSmartAlbum(smartEntry.query, smartCoverSamples, itemMeta).firstOrNull())
                                                 }
                                             }
-                                        } else {
-                                            if (prefs.settings.showSmartAlbums && smartAlbums.isNotEmpty()) {
-                                                item(span = { GridItemSpan(maxLineSpan) }, key = "automatic-collections", contentType = "heading") {
-                                                    CollectionSection(t("Smart albums", "Album pintar"), smartAlbums.size)
-                                                }
-                                            }
-                                            if (prefs.settings.showSmartAlbums) items(sortedSmartAlbums, key = { "smart:${it.id}" }, contentType = { "collection" }) { entry ->
-                                                val revision = remember(entry, smartCoverSamples, itemMeta, libraryRevision) { Any() }
-                                                val cover by produceState<PresentationSnapshot<MediaItem?>?>(null, revision) {
-                                                    value = withContext(Dispatchers.Default) {
-                                                        PresentationSnapshot(revision, evalSmartAlbum(entry.query, smartCoverSamples, itemMeta).firstOrNull())
-                                                    }
-                                                }
-                                                val rootKey = "smart:${entry.id}"
-                                                RootCollectionTile(entry.name, t("Smart album", "Album pintar"), cover?.currentFor(revision),
-                                                    rootSelectionMode, rootKey in rootSelected, ::selectRoot, rootKey, pinned = entry.pinned) {
-                                                    if (rootSelectionMode) toggleRoot(rootKey) else openSmartId = entry.id
-                                                }
+                                            RootCollectionTile(
+                                                smartEntry.name, displaySmartRule(smartEntry.query),
+                                                cover?.currentFor(revision),
+                                                rootSelectionMode, entry.key in rootSelected, ::selectRoot, entry.key,
+                                                pinned = smartEntry.pinned,
+                                                badge = t("Smart album", "Album pintar"),
+                                            ) {
+                                                if (rootSelectionMode) toggleRoot(entry.key) else openSmartId = smartEntry.id
                                             }
                                         }
                                     }
@@ -1193,11 +1192,11 @@ fun CollectionsScreen(
     // Cadangan + pairing bukan urusan tab Kamu (fokus koleksi):
     // rumahnya Pengaturan -> Perangkat & cadangan.
     when (openedUtility) {
-        "people" -> PeopleSheet(library, onDismiss = { openedUtility = null }, onOpen = { items, item ->
+        "people" -> PeopleSheet(vm, library, onDismiss = { openedUtility = null }, onOpen = { items, item ->
             openedUtility = null
             onOpenViewer(items, item)
         })
-        "ai" -> AiCollectionsSheet(library, onDismiss = { openedUtility = null }, onOpen = { items, item ->
+        "ai" -> AiCollectionsSheet(vm, library, onDismiss = { openedUtility = null }, onOpen = { items, item ->
             openedUtility = null
             onOpenViewer(items, item)
         })
@@ -1520,8 +1519,8 @@ private fun YouPersonalizationDialog(
                 Text(t("Sections", "Bagian"), Modifier.padding(top = Bloom.step), style = MaterialTheme.typography.labelLarge)
                 val quick = t("Shortcuts", "Pintasan")
                 val collections = t("Collections", "Koleksi")
-                val manual = t("My collections", "Koleksi saya")
-                val automatic = t("Smart albums", "Album pintar")
+                val manual = t("My collections first", "Koleksi saya dulu")
+                val automatic = t("Smart albums first", "Album pintar dulu")
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (draft.collectionsFirst) "$collections · $quick" else "$quick · $collections",
                         Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -1566,11 +1565,12 @@ private fun YouPersonalizationDialog(
 @Composable
 private fun RootCollectionTile(
     name: String, subtitle: String, cover: MediaItem?,
-    selecting: Boolean, checked: Boolean, onSelect: (String) -> Unit, key: String, pinned: Boolean = false, onClick: () -> Unit,
+    selecting: Boolean, checked: Boolean, onSelect: (String) -> Unit, key: String, pinned: Boolean = false,
+    badge: String? = null, onClick: () -> Unit,
 ) {
     val shape = MaterialTheme.shapes.medium
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.clip(shape).combinedClickable(
+    Column(Modifier.fillMaxHeight().clip(shape).combinedClickable(
         role = Role.Button, onClick = onClick,
         onLongClickLabel = t("Select collection", "Pilih koleksi"), onLongClick = { onSelect(key) },
     ).semantics { if (selecting) selected = checked }) {
@@ -1579,6 +1579,13 @@ private fun RootCollectionTile(
             if (cover != null) MediaThumb(cover, modifier = Modifier.fillMaxSize(), contentDescription = null,
                 cornerRadius = 0, showDurationBadge = false, animateGif = false)
             else RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(26.dp), tint = colors.onSurfaceVariant)
+            if (badge != null && !selecting) Surface(Modifier.align(Alignment.TopStart).padding(5.dp),
+                shape = CircleShape, color = colors.primaryContainer) {
+                Text(badge, Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onPrimaryContainer, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
             if (pinned && !selecting) Surface(Modifier.align(Alignment.BottomStart).padding(5.dp),
                 shape = shape, color = colors.primaryContainer) {
                 Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {

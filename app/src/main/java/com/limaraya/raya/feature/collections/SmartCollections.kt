@@ -109,7 +109,7 @@ internal enum class SmartAlbumTemplate(val query: String) {
         }
 }
 
-private fun displaySmartRule(query: String): String =
+internal fun displaySmartRule(query: String): String =
     SmartAlbumTemplate.entries.firstOrNull { query.equals(it.query, ignoreCase = true) }?.title ?: query
 
 @Composable

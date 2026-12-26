@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.ui.draw.clip
 import com.limaraya.raya.ui.theme.Bloom
@@ -24,7 +23,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -48,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
+import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.AiCollectionAction
 import com.limaraya.raya.data.AiCollectionsCache
 import com.limaraya.raya.data.AiCollectionGroup
@@ -61,6 +60,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiCollectionsSheet(
+    vm: RayaViewModel,
     items: List<MediaItem>,
     onDismiss: () -> Unit,
     onOpen: (List<MediaItem>, MediaItem) -> Unit,
@@ -222,48 +222,6 @@ fun AiCollectionsSheet(
                         }
                     }
                 }
-            } else {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = { selected = null },
-                        modifier = Modifier.heightIn(min = Bloom.target),
-                        shape = RoundedCornerShape(Bloom.panelRadius),
-                    ) { Text(t("All sources", "Semua sumber")) }
-                    Column(Modifier.weight(1f)) {
-                        Text(group.key.provider ?: t("Unknown source", "Sumber tak diketahui"),
-                            style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
-                        Text("${aiActionLabel(group.key.action)} · " +
-                            t("${group.value.size} files", "${group.value.size} file"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    }
-                }
-                LazyColumn(
-                    Modifier.fillMaxWidth().heightIn(max = 450.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    items(group.value, key = { it.key }) { item ->
-                        ListItem(
-                            modifier = Modifier.clickable(role = Role.Button) { onOpen(group.value, item) }
-                                .heightIn(min = 64.dp),
-                            headlineContent = {
-                                Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            },
-                            supportingContent = {
-                                Text(aiActionLabel(group.key.action), maxLines = 1)
-                            },
-                            leadingContent = {
-                                MediaThumb(item, Modifier.size(52.dp), contentDescription = null,
-                                    cornerRadius = 12, sizePx = 156, animateGif = false)
-                            },
-                        )
-                    }
-                }
             }
             if (!active && group == null && prepared != null &&
                 unreadableCount > 0 && scanned + unreadableCount >= total) {
@@ -286,6 +244,25 @@ fun AiCollectionsSheet(
                 ) { AutoCollections.resume(context, AutoScanPhase.Ai) }
             }
         }
+    }
+
+    // Detail satu sumber AI: koleksi sejati dengan hero, sama seperti
+    // album/koleksi. Ketuk label tidak lagi membuka daftar berkas mentah
+    // atau melompat ke viewer; viewer hanya dari foto di grid/sampul.
+    group?.let { entry ->
+        AutoCollectionDetail(
+            vm = vm,
+            title = entry.key.provider ?: t("Unknown source", "Sumber tak diketahui"),
+            kindLabel = t("AI source", "Sumber AI"),
+            description = aiActionLabel(entry.key.action) + " · " + t(
+                "From metadata hints on this device. A hint, not proof of origin.",
+                "Dari petunjuk metadata di perangkat ini. Petunjuk, bukan bukti asal berkas."),
+            items = entry.value,
+            cover = entry.value.firstOrNull(),
+            emptyTitle = t("No visible files", "Tidak ada berkas yang terlihat"),
+            onBack = { selected = null },
+            onOpenViewer = onOpen,
+        )
     }
 }
 

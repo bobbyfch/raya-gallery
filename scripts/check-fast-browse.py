@@ -40,9 +40,23 @@ pairing = (root / "feature/collections/PairingSheet.kt").read_text()
 assert "ic_raya_sparkle_light" not in pairing
 backup_dialog = (root / "feature/collections/EncryptedBackupDialog.kt").read_text()
 assert "showAdvanced" in backup_dialog
-assert 't("Smart albums", "Album pintar")' in you and 'ProfileHeader()' in you
-profile = (root / "feature/collections/ProfileHeader.kt").read_text()
-assert "BuiltinAvatarPicker" in profile and "avatar_sarah" in profile
+# Koleksi satu section: no smart/manual subheads, smart albums carry a
+# badge, People/AI are collection tiles, profile header is gone from You.
+assert 'key = "manual-collections"' not in you and 'key = "automatic-collections"' not in you
+assert 'badge = t("Smart album", "Album pintar")' in you
+assert "PeopleCollectionTile(library)" in you and "AiCollectionTile(library)" in you
+assert "ProfileHeader()" not in you and "ProfileSettingsButton(onOpenSettings)" in you
+profile = (root / "feature/collections/ProfileAvatar.kt").read_text()
+assert "BuiltinAvatarPicker" in profile
+persona_ui = (root / "ui/components/PersonaUi.kt").read_text()
+assert "avatar_sarah" in persona_ui and "PersonaPicker" in persona_ui
+assert "ProfileSettingsCard" in settings
+people = (root / "feature/collections/PeopleSheet.kt").read_text()
+assert "AutoCollectionDetail(" in people and "onOpen(groupItems" not in people
+persona = (root / "data/Persona.kt").read_text()
+assert "enum class RayaPersona" in persona and "derivePersona" in persona
+welcome = (root / "ui/components/RayaWelcomeScreen.kt").read_text()
+assert "WelcomeStepIndicator" in welcome and "PersonaPicker(" in welcome
 assert ".animateItem(" not in tools and ".animateItem(" not in grid and ".animateItem(" not in you
 # Only the current origin photo may register shared bounds; never every tile.
 motion = (root / "ui/components/GalleryMotion.kt").read_text()

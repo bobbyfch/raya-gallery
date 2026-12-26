@@ -797,7 +797,7 @@ fun VaultScreen(
                     Column(Modifier.weight(1f).padding(start = 4.dp)) {
                         Text(
                             if (selectedVault.isEmpty()) "Vault"
-                            else t("${selectedVault.size} selected", "${selectedBrankas.size} dipilih"),
+                            else t("${selectedVault.size} selected", "${selectedVault.size} dipilih"),
                             modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,

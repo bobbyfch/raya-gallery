@@ -1,5 +1,15 @@
 # Tab Kamu / profil lokal — keputusan IA (25 Des 2026)
 
+> **Diperbarui 26 Des 2026 (screenshot Bobby):** Koleksi jadi satu section
+> utuh — Orang, Sumber AI, koleksi manual/album tertaut, album pintar
+> bercampur tanpa subjudul sekat; album pintar cukup badge di kartu.
+> Kartu Orang/Sumber AI setinggi kartu koleksi lain dengan lingkaran
+> melayang. Ketuk orang/label Sumber AI masuk detail hero + grid.
+> Header profil besar di Kamu dihapus; avatar kecil berlencana gerigi di
+> kanan atas Kamu membuka Pengaturan, kartu avatar + nama di paling atas
+> Pengaturan (bukan baris; 43 baris tetap). Bagian di bawah adalah
+> riwayat keputusan sebelumnya.
+
 Bobby bertanya apakah Orang + Sumber AI sekalian masuk menu **+**, lalu
 meminta redesain total halaman profil (avatar lokal, backup, pairing QR),
 techstack terbaru, dan ATM (amati–tiru–modifikasi) layout app matang.

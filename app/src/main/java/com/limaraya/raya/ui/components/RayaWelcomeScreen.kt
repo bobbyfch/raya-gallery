@@ -1,10 +1,19 @@
 package com.limaraya.raya.ui.components
 
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -27,27 +37,32 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.data.MotionMode
+import com.limaraya.raya.data.RayaPersona
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.theme.LocalMotionMode
 
 internal enum class PermissionChip { Required, Optional, Granted, Skipped }
 
 /**
- * Sambutan satu layar: bunga Limaraya, manfaat, lalu ledger izin.
- * Izin media wajib dan memblokir; lokasi foto dan notifikasi opsional,
- * diterangkan, diminta sendiri-sendiri sesudah media diizinkan, dan bisa
- * dilewati. Tanpa carousel, tanpa animasi dekoratif.
+ * Sambutan dua langkah. Langkah 1 persona: memilih karakter (enam member
+ * + Kamu, semua terbuka, tanpa poin/kunci), pratinjau tema berubah hidup.
+ * Langkah 2 ledger izin: media wajib dan memblokir; lokasi foto dan
+ * notifikasi opsional, diterangkan, diminta sendiri-sendiri sesudah media
+ * diizinkan, dan bisa dilewati. Pengguna lama yang aksesnya dicabut
+ * langsung ke langkah 2, tidak dipaksa memilih persona lagi.
  */
 @Composable
 internal fun RayaWelcomeScreen(
@@ -57,6 +72,11 @@ internal fun RayaWelcomeScreen(
     notificationGranted: Boolean,
     askedMediaOnce: Boolean,
     revokedGate: Boolean,
+    persona: RayaPersona,
+    hapticsEnabled: Boolean,
+    hapticIntensity: Int,
+    onPersonaPreview: (RayaPersona) -> Unit,
+    onPersonaConfirm: (RayaPersona) -> Unit,
     onRequestMedia: () -> Unit,
     onRequestLocation: () -> Unit,
     onRequestNotification: () -> Unit,
@@ -65,7 +85,8 @@ internal fun RayaWelcomeScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     var askedLocation by rememberSaveable { mutableStateOf(false) }
-    val enterMotion = LocalMotionMode.current == MotionMode.Penuh
+    val motionMode = LocalMotionMode.current
+    val enterMotion = motionMode == MotionMode.Penuh
     var entered by rememberSaveable { mutableStateOf(!enterMotion) }
     LaunchedEffect(Unit) { entered = true }
     val enterAlpha by animateFloatAsState(
@@ -79,6 +100,7 @@ internal fun RayaWelcomeScreen(
         label = "welcomeEnterShift",
     )
     var askedNotification by rememberSaveable { mutableStateOf(false) }
+    var step by rememberSaveable(revokedGate) { mutableIntStateOf(if (revokedGate) 2 else 1) }
     Column(
         Modifier
             .graphicsLayer {
@@ -91,6 +113,26 @@ internal fun RayaWelcomeScreen(
             .padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (!revokedGate) WelcomeStepIndicator(step)
+        AnimatedContent(
+            targetState = step,
+            transitionSpec = {
+                val forward = targetState > initialState
+                when (motionMode) {
+                    MotionMode.Penuh -> (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) {
+                        if (forward) it / 3 else -it / 3
+                    } + fadeIn(tween(320))) togetherWith
+                        (slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) {
+                            if (forward) -it / 3 else it / 3
+                        } + fadeOut(tween(320)))
+                    MotionMode.Ringan -> fadeIn(tween(180)) togetherWith fadeOut(tween(180))
+                    MotionMode.Mati -> fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                }
+            },
+            label = "welcomeStep",
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) { currentStep ->
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
             Modifier
                 .widthIn(max = 440.dp)
@@ -100,6 +142,47 @@ internal fun RayaWelcomeScreen(
                 .padding(top = 28.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+          if (currentStep == 1) {
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    t("Choose your persona", "Pilih personamu"),
+                    modifier = Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    t("One pick binds avatar, theme color, app icon and the loading flower. " +
+                        "Everyone is open from the start; change anytime in Settings.",
+                        "Satu pilihan mengikat avatar, warna tema, ikon aplikasi, dan bunga loading. " +
+                        "Semua terbuka sejak awal; ganti kapan pun di Pengaturan."),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.onSurfaceVariant,
+                )
+                Box(
+                    Modifier.size(124.dp).clip(CircleShape)
+                        .border(3.dp, personaRingColor(persona), CircleShape)
+                        .padding(6.dp),
+                    contentAlignment = Alignment.Center,
+                ) { PersonaAvatarCircle(persona, 112.dp) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(persona.label, style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(persona.metaphor, style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant)
+                }
+                PersonaPicker(
+                    selected = persona,
+                    onPick = onPersonaPreview,
+                    hapticsEnabled = hapticsEnabled,
+                    hapticIntensity = hapticIntensity,
+                )
+            }
+          } else {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 RayaLauncherArtwork(RayaLauncherIcon.Blue, Modifier.size(72.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -193,6 +276,7 @@ internal fun RayaWelcomeScreen(
                     color = colors.onSurfaceVariant,
                 )
             }
+          }
         }
         Column(
             Modifier
@@ -201,7 +285,14 @@ internal fun RayaWelcomeScreen(
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (mediaGranted) {
+            if (currentStep == 1) {
+                Button(
+                    onClick = { onPersonaConfirm(persona); step = 2 },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                ) {
+                    Text(t("Continue with ${persona.label}", "Lanjut dengan ${persona.label}"))
+                }
+            } else if (mediaGranted) {
                 Button(
                     onClick = onStart,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
@@ -223,6 +314,49 @@ internal fun RayaWelcomeScreen(
                         Text(t("Open app settings", "Buka pengaturan aplikasi"))
                     }
                 }
+            }
+            if (currentStep == 2 && !revokedGate) {
+                TextButton(
+                    onClick = { step = 1 },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Text(t("Back to persona", "Kembali ke persona"))
+                }
+            }
+        }
+        }
+        }
+    }
+}
+
+/** Indikator langkah: dua bunga kecil, yang aktif penuh warna tema. */
+@Composable
+private fun WelcomeStepIndicator(step: Int) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.padding(top = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            t("Step $step of 2", "Langkah $step dari 2"),
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.semantics { heading() },
+        )
+        for (index in 1..2) {
+            Box(
+                Modifier.size(if (index == step) 26.dp else 20.dp).clip(CircleShape)
+                    .background(
+                        if (index == step) colors.primaryContainer else colors.surfaceVariant)
+                    .border(1.dp, colors.outlineVariant, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                FlowerMotif(
+                    Modifier.size(if (index == step) 18.dp else 14.dp),
+                    color = if (index == step) colors.primary else colors.onSurfaceVariant,
+                    alpha = if (index == step) 1f else 0.55f,
+                )
             }
         }
     }
