@@ -20,14 +20,15 @@ assert 'contentType = { "tool-row" }' in tools
 assert 'key = "group:pinned", contentType = "heading"' in tools
 # Personal shortcuts use the same lazy grid, never a full-width last row.
 assert "columns = GridCells.Fixed(columns)" in you
-personal = [line for line in you.splitlines() if 'items(youLayout.shortcuts,' in line]
-assert len(personal) == 1 and 'key = { "personal:${it.name}" }' in personal[0] and "span" not in personal[0]
+assert 'key = "personal-shortcuts", contentType = "shortcut-grid"' in you
+assert "youLayout.shortcuts.chunked(shortcutColumns).forEach { row ->" in you
+assert "repeat(shortcutColumns - row.size)" in you
 personal_layout = (root / "feature/collections/YouPersonalization.kt").read_text()
 assert "enum class YouShortcut { Favorites, Vault, Archive, Trash, QuickReview, Memories }" in personal_layout
 assert "val shortcuts: List<YouShortcut> = YouShortcut.entries.toList()" in personal_layout
 assert "YouShortcut.QuickReview ->" in you and "YouShortcut.Memories ->" in you
 assert 'R.drawable.ic_raya_check_square_light' in you
-assert 'Button(onClick = create, modifier = Modifier.heightIn(min = Bloom.target))' in you
+assert "RayaPrimaryButton(" in you and 'label = t("New collection", "Koleksi baru")' in you
 # No hidden overflow menu on You, and You is collections-only: backup and
 # pairing live in Settings > Device & backup, never as cards on You.
 assert 'collectionOptionsMenu' not in you
@@ -79,7 +80,14 @@ assert "RayaAlertDialog(" not in rename and "stillVisible(request)" in rename
 assert "StartIntentSenderForResult" not in rename and 'rememberBrokerConsent("batch-rename")' in rename
 assert "applyBatchRename(context, request)" in rename
 picker = (root / "ui/components/RayaPhotoPicker.kt").read_text()
-assert "LazyVerticalGrid(" in picker and "GridCells.Adaptive(" in picker
+# Picker stays a lazy grid; columns are deterministic from width (bounded
+# 3..8 in RayaControlGeometry) so tiles never reflow while scrolling, and
+# the hold-drag gesture locks to the same column count.
+assert "LazyVerticalGrid(" in picker and "columns = GridCells.Fixed(pickerColumns)" in picker
+assert "val pickerColumns = RayaControlGeometry.pickerColumns(" in picker
+controls = (root / "ui/components/RayaControls.kt").read_text()
+assert "fun pickerColumns(widthDp: Float): Int" in controls and "coerceIn(3, 8)" in controls
+assert "columns = pickerColumns, minColumns = pickerColumns, maxColumns = pickerColumns" in picker
 assert "withContext(Dispatchers.Default)" in picker and "rememberGridGestureModifier(" in picker
 assert "ContactSheet" not in tools and not (root / "feature/tools/ContactSheetDialog.kt").exists()
 # Predictive preview keeps destination canvases opaque and clipped.
