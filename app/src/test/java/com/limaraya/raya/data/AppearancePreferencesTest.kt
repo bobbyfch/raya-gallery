@@ -4,12 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AppearancePreferencesTest {
-    @Test fun gifGridNeverAnimatesAndViewerChoiceRoundTrips() {
-        assertEquals(false, RayaSettings.fromMap(mapOf("gifGridAutoplay" to "true")).gifGridAutoplay)
+    @Test fun gifGridChoiceRoundTrips() {
+        // Putar GIF di grid kembali jadi pilihan pengguna (26 Des 2026).
+        assertEquals(true, RayaSettings.fromMap(mapOf("gifGridAutoplay" to "true")).gifGridAutoplay)
+        assertEquals(false, RayaSettings().gifGridAutoplay)
         val settings = RayaSettings(gifAutoplay = false, gifGridAutoplay = true)
         val restored = RayaSettings.fromMap(settings.toMap())
         assertEquals(false, restored.gifAutoplay)
-        assertEquals(false, restored.gifGridAutoplay)
+        assertEquals(true, restored.gifGridAutoplay)
     }
 
     @Test fun fontChoiceIsLimarayaOrSystemAndDmSansMigrates() {
