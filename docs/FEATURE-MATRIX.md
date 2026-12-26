@@ -25,7 +25,7 @@ Gallery lain terbelah tiga kubu, masing-masing mengorbankan sesuatu:
 
 **Jalan tengah Raya:** rasa Google Photos (motion, gesture, search yang pintar),
 privasi Fossify (pemrosesan lokal, tanpa akun), kelengkapan ReFra/Aves
-(editor, vault, metadata), dengan cap APK universal 25 MB (APK Nightly terukur 18,3 MB (dex ±9,1 MB, model wajah terbundel ±4,0 MB, native lib, lisensi runtime ±0,95 MB); batas 25 MB), dengan
+(editor, vault, metadata), dengan cap APK universal 25 MB (APK Nightly terukur 18,3 MB (dex, native lib, lisensi runtime ±0,95 MB); batas 25 MB), dengan
 identitas visual Raya (bunga lima kelopak dan aksen biru). Bar navigasi memakai permukaan berlapis ringan tanpa sampling foto.
 AI dan sync adalah **paket opsional terpisah**, bukan beban APK inti.
 

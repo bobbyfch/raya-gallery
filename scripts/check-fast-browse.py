@@ -41,18 +41,20 @@ assert "ic_raya_sparkle_light" not in pairing
 backup_dialog = (root / "feature/collections/EncryptedBackupDialog.kt").read_text()
 assert "showAdvanced" in backup_dialog
 # Koleksi satu section: no smart/manual subheads, smart albums carry a
-# badge, People/AI are collection tiles, profile header is gone from You.
+# badge, AI sources is a collection tile, profile header is gone from You.
 assert 'key = "manual-collections"' not in you and 'key = "automatic-collections"' not in you
 assert 'badge = t("Smart album", "Album pintar")' in you
-assert "PeopleCollectionTile(library)" in you and "AiCollectionTile(library)" in you
+assert "PeopleCollectionTile" not in you and "AiCollectionTile(library)" in you
 assert "ProfileHeader()" not in you and "ProfileSettingsButton(onOpenSettings)" in you
 profile = (root / "feature/collections/ProfileAvatar.kt").read_text()
 assert "BuiltinAvatarPicker" in profile
 persona_ui = (root / "ui/components/PersonaUi.kt").read_text()
 assert "avatar_sarah" in persona_ui and "PersonaPicker" in persona_ui
 assert "ProfileSettingsCard" in settings
-people = (root / "feature/collections/PeopleSheet.kt").read_text()
-assert "AutoCollectionDetail(" in people and "onOpen(groupItems" not in people
+assert not (root / "feature/collections/PeopleSheet.kt").exists()
+assert not (root / "data/PeopleFaces.kt").exists()
+ai_sheet = (root / "feature/collections/AiCollectionsSheet.kt").read_text()
+assert "AutoCollectionDetail(" in ai_sheet
 persona = (root / "data/Persona.kt").read_text()
 assert "enum class RayaPersona" in persona and "deriveAvatarIdentity" in persona
 assert "welcomeSuggestedAccent" in persona and "enum class AvatarMode" in persona

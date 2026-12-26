@@ -2,10 +2,7 @@ package com.limaraya.raya.feature.collections
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -17,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -27,7 +23,6 @@ import com.limaraya.raya.data.BackupPayload
 import com.limaraya.raya.data.MAX_ENCRYPTED_BACKUP_BYTES
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.OrganizeStore
-import com.limaraya.raya.data.PeopleStore
 import com.limaraya.raya.data.ProfileStore
 import com.limaraya.raya.data.RayaCollection
 import com.limaraya.raya.data.RayaCollectionsStore
@@ -58,7 +53,7 @@ private const val OWNER = "encrypted-backup"
 
 /**
  * Cadangan lokal terenkripsi kata sandi: koleksi (referensi+hash), album
- * pintar, nama profil, opsional nama/centroid orang. Tanpa berkas foto,
+ * pintar, nama profil. Tanpa berkas foto,
  * tanpa cloud. Impor selalu pratinjau dulu, tidak menimpa tanpa konfirmasi.
  */
 @Composable
@@ -75,7 +70,6 @@ internal fun EncryptedBackupDialog(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
-    var includePeople by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var preview by remember { mutableStateOf<BackupPayload?>(null) }
@@ -167,9 +161,6 @@ internal fun EncryptedBackupDialog(
                         collectionsBackupJson = String(
                             encodeCollectionBackup(manifest), Charsets.UTF_8),
                         smartAlbums = smartAlbums,
-                        peopleMeta = if (includePeople) {
-                            PeopleStore(context.applicationContext).load().peopleMeta
-                        } else emptyMap(),
                     )
                 }
                 val bytes = withContext(Dispatchers.Default) { encryptBackup(payload, pw) }
@@ -238,12 +229,6 @@ internal fun EncryptedBackupDialog(
                     val existing = organize.smartAlbums.first().mapTo(HashSet()) { it.id }
                     payload.smartAlbums.filter { it.id !in existing }
                         .forEach { organize.saveSmartAlbum(it) }
-                    if (payload.peopleMeta.isNotEmpty()) {
-                        val peopleStore = PeopleStore(context.applicationContext)
-                        val current = peopleStore.load()
-                        peopleStore.save(current.copy(
-                            peopleMeta = payload.peopleMeta + current.peopleMeta))
-                    }
                 }
                 preview = null
                 pendingImportBytes = null
@@ -281,13 +266,6 @@ internal fun EncryptedBackupDialog(
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = Bloom.target)) {
-                        Checkbox(checked = includePeople, onCheckedChange = { includePeople = it })
-                        Text(t("Include people names and face data (encrypted)",
-                            "Sertakan nama orang dan data wajah (terenkripsi)"),
-                            style = MaterialTheme.typography.bodyMedium)
-                    }
                 } else {
                     val payload = preview!!
                     val collectionCount = remember(payload) {
@@ -298,11 +276,9 @@ internal fun EncryptedBackupDialog(
                     Text(t("Backup preview", "Pratinjau cadangan"),
                         style = MaterialTheme.typography.titleMedium)
                     Text(t(
-                        "$collectionCount collections · ${payload.smartAlbums.size} smart albums · " +
-                            "${payload.peopleMeta.size} people" +
+                        "$collectionCount collections · ${payload.smartAlbums.size} smart albums" +
                             if (payload.profileName.isNotBlank()) " · profile “${payload.profileName}”" else "",
-                        "$collectionCount koleksi · ${payload.smartAlbums.size} album pintar · " +
-                            "${payload.peopleMeta.size} orang" +
+                        "$collectionCount koleksi · ${payload.smartAlbums.size} album pintar" +
                             if (payload.profileName.isNotBlank()) " · profil “${payload.profileName}”" else ""))
                     Text(t("Restoring merges with what you have. Nothing existing is replaced.",
                         "Pemulihan menggabungkan dengan data yang ada. Tidak ada data lama yang diganti."),

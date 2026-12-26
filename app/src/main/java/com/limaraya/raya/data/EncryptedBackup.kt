@@ -19,7 +19,7 @@ import org.json.JSONObject
  * AAD. Kunci dari PBKDF2-HMAC-SHA256 600.000 iterasi (acuan OWASP bila
  * Argon2 tidak tersedia di platform; nol dependensi tambahan). Isi:
  * cadangan koleksi (referensi+hash, tanpa berkas foto), album pintar,
- * nama profil, dan — hanya bila pengguna memilih — nama/centroid orang.
+ * nama profil. Cadangan lama yang memuat data orang diabaikan saat dibaca.
  * Tidak ada cloud; berkas dipilih pengguna sendiri.
  */
 internal const val BACKUP_PBKDF2_ITERATIONS = 600_000
@@ -31,7 +31,6 @@ internal data class BackupPayload(
     val profileName: String,
     val collectionsBackupJson: String,
     val smartAlbums: List<SmartAlbum>,
-    val peopleMeta: Map<String, PersonMeta>,
 )
 
 private fun deriveKey(password: CharArray, salt: ByteArray, iterations: Int): SecretKeySpec {
@@ -111,19 +110,6 @@ private fun encodePayload(payload: BackupPayload): String = JSONObject().apply {
             })
         }
     })
-    put("peopleMeta", JSONObject().apply {
-        payload.peopleMeta.forEach { (id, meta) ->
-            put(id, JSONObject().apply {
-                put("name", meta.name); put("hidden", meta.hidden)
-                meta.mergedInto?.let { put("mergedInto", it) }
-                if (meta.centroid.isNotEmpty()) {
-                    val buf = ByteBuffer.allocate(meta.centroid.size * 4)
-                    meta.centroid.forEach { buf.putFloat(it) }
-                    put("centroid", Base64.getEncoder().encodeToString(buf.array()))
-                }
-            })
-        }
-    })
 }.toString()
 
 private fun decodePayload(text: String): BackupPayload {
@@ -141,29 +127,11 @@ private fun decodePayload(text: String): BackupPayload {
             )
         }
     } ?: emptyList()
-    val people = mutableMapOf<String, PersonMeta>()
-    root.optJSONObject("peopleMeta")?.let { obj ->
-        require(obj.length() <= 2048)
-        obj.keys().forEach { id ->
-            val o = obj.getJSONObject(id)
-            people[id.take(128)] = PersonMeta(
-                name = o.optString("name").take(200),
-                hidden = o.optBoolean("hidden"),
-                mergedInto = o.optString("mergedInto").ifEmpty { null },
-                centroid = o.optString("centroid").takeIf { it.isNotEmpty() }?.let { encoded ->
-                    val bytes = Base64.getDecoder().decode(encoded)
-                    require(bytes.size % 4 == 0 && bytes.size <= 4096)
-                    val buf = ByteBuffer.wrap(bytes)
-                    FloatArray(bytes.size / 4) { buf.getFloat(it * 4) }
-                } ?: FloatArray(0),
-            )
-        }
-    }
+    // peopleMeta cadangan lama sengaja diabaikan: fitur wajah sudah dihapus.
     return BackupPayload(
         createdAtMs = root.optLong("createdAtMs"),
         profileName = root.optString("profileName").take(60),
         collectionsBackupJson = root.optString("collectionsBackup"),
         smartAlbums = smart,
-        peopleMeta = people,
     )
 }

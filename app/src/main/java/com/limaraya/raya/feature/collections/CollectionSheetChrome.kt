@@ -39,7 +39,7 @@ import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.theme.Bloom
 
 /**
- * Chrome bersama sheet Koleksi (Orang + Sumber AI) agar keduanya satu
+ * Chrome sheet Koleksi Sumber AI agar satu
  * keluarga desain: token Bloom, motif bunga Raya, target sentuh >=48dp,
  * warna selalu dari MaterialTheme agar light/dark/AMOLED ikut.
  */

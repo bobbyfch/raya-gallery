@@ -24,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -35,11 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.limaraya.raya.R
 import com.limaraya.raya.data.AiCollectionsCache
-import com.limaraya.raya.data.FaceRecord
 import com.limaraya.raya.data.MediaItem
-import com.limaraya.raya.data.PeopleStore
-import com.limaraya.raya.data.clusterFaces
-import com.limaraya.raya.data.faceCoverTransform
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.MediaThumb
@@ -48,71 +43,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Kartu koleksi otomatis (Orang, Sumber AI) sekeluarga persis dengan kartu
- * koleksi lain di grid Koleksi: sampul rasio 1,65 lalu judul + meta di
- * bawah kiri, jadi tingginya sama. Bedanya sampul bukan satu foto melainkan
- * permukaan tema dengan lingkaran-lingkaran melayang tumpang tindih di kanan
- * (wajah orang teratas / contoh berkas berlabel AI) dan angka jujur di kiri.
- * Pola wajah lingkaran mengikuti Google Photos People & Apple Photos
- * People and Pets; isinya tetap lokal dan tanpa gradasi/blur.
+ * Kartu koleksi otomatis Sumber AI sekeluarga persis dengan kartu koleksi
+ * lain di grid Koleksi: sampul rasio 1,65 lalu judul + meta di bawah kiri,
+ * jadi tingginya sama. Sampulnya permukaan tema dengan lingkaran contoh
+ * berkas berlabel AI melayang di kanan dan angka jujur di kiri.
  */
-internal data class AutoCircle(val item: MediaItem?, val face: FaceRecord? = null)
-
-@Composable
-internal fun PeopleCollectionTile(library: List<MediaItem>, onClick: () -> Unit) {
-    val context = LocalContext.current.applicationContext
-    val progress by AutoCollectionsState.progress.collectAsState()
-    val paused by AutoCollectionsState.paused.collectAsState()
-    val peopleVersion by AutoCollectionsState.peopleVersion.collectAsState()
-    val revision = remember(library, peopleVersion) { Any() }
-    val preview by produceState<PeoplePreview?>(null, revision) {
-        value = withContext(Dispatchers.Default) {
-            val state = withContext(Dispatchers.IO) { PeopleStore(context).load() }
-            val photos = library.filter { !it.isVideo && !it.trashed }
-            val byKey = photos.associateBy { it.key }
-            val groups = clusterFaces(state.faces.filter { it.itemKey in byKey }, state.peopleMeta)
-                .filter { !it.hidden }
-            PeoplePreview(
-                optedIn = state.optedIn,
-                people = groups.size,
-                photos = groups.flatMap { it.itemKeys }.distinct().size,
-                circles = groups.take(3).map { group ->
-                    val cover = group.coverFace?.let { byKey[it.itemKey] }
-                        ?: group.itemKeys.firstNotNullOfOrNull { byKey[it] }
-                    AutoCircle(cover, group.coverFace?.takeIf { it.itemKey == cover?.key })
-                },
-            )
-        }
-    }
-    val scanning = progress?.phase == AutoScanPhase.People
-    val p = preview
-    val subtitle = when {
-        scanning -> t(
-            "Grouping… ${progress?.processed ?: 0}/${progress?.total ?: 0}",
-            "Mengelompokkan… ${progress?.processed ?: 0}/${progress?.total ?: 0}")
-        p == null -> t("Loading…", "Memuat…")
-        !p.optedIn && p.people == 0 -> t("Not on yet · tap to start", "Belum aktif · ketuk untuk mulai")
-        paused -> t("Paused · ${p.people} people", "Dijeda · ${p.people} orang")
-        p.people == 0 -> t("No people yet", "Belum ada orang")
-        else -> t("${p.people} people · ${p.photos} photos", "${p.people} orang · ${p.photos} foto")
-    }
-    AutoCollectionTile(
-        title = t("People", "Orang"),
-        subtitle = subtitle,
-        heroValue = p?.people?.takeIf { it > 0 }?.toString() ?: "—",
-        heroUnit = t("people", "orang"),
-        icon = R.drawable.ic_raya_user_circle_light,
-        circles = p?.circles.orEmpty(),
-        onClick = onClick,
-    )
-}
-
-private data class PeoplePreview(
-    val optedIn: Boolean,
-    val people: Int,
-    val photos: Int,
-    val circles: List<AutoCircle>,
-)
+internal data class AutoCircle(val item: MediaItem?)
 
 @Composable
 internal fun AiCollectionTile(library: List<MediaItem>, onClick: () -> Unit) {
@@ -264,7 +200,6 @@ private fun CircleStack(
             ) {
                 val item = circle.item
                 if (item != null) {
-                    val transform = circle.face?.let { faceCoverTransform(it, item.width, item.height) }
                     MediaThumb(
                         item,
                         Modifier.fillMaxSize(),
@@ -272,15 +207,7 @@ private fun CircleStack(
                         cornerRadius = 999,
                         sizePx = 168,
                         showDurationBadge = false,
-                        animateGif = false,
-                        imageModifier = if (transform != null) {
-                            Modifier.graphicsLayer {
-                                scaleX = transform.scale
-                                scaleY = transform.scale
-                                translationX = transform.shiftX * this.size.width
-                                translationY = transform.shiftY * this.size.height
-                            }
-                        } else Modifier,
+                        animateGif = false
                     )
                 } else {
                     RayaIcon(

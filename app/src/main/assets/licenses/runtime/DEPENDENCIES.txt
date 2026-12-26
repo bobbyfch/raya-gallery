@@ -1,5 +1,5 @@
 Candidate release runtime dependencies (opaque chrome; exact graph verification pending)
-160 distinct artifact files expected, 160 input observations expected. Shared exact license texts are in texts/; mapping and SHA-256 in inventory.json.
+156 distinct artifact files expected, 156 input observations expected. Shared exact license texts are in texts/; mapping and SHA-256 in inventory.json.
 61 artifacts have no embedded notice detected in this candidate; this index does not assert exhaustive copyright or NOTICE coverage.
 
 androidx.activity:activity-compose:1.13.1 | The Apache Software License, Version 2.0
@@ -101,16 +101,12 @@ androidx.window:window-core-android:1.5.0 | The Apache Software License, Version
 androidx.window:window:1.5.0 | The Apache Software License, Version 2.0
 androidx.work:work-runtime:2.9.1 | The Apache Software License, Version 2.0
 com.google.accompanist:accompanist-drawablepainter:0.37.3 | The Apache Software License, Version 2.0
-com.google.ai.edge.litert:litert-api:2.3.2 | The Apache Software License, Version 2.0
 com.google.android.datatransport:transport-api:2.2.1 | The Apache Software License, Version 2.0
 com.google.android.datatransport:transport-backend-cct:2.3.3 | The Apache Software License, Version 2.0
 com.google.android.datatransport:transport-runtime:2.2.6 | The Apache Software License, Version 2.0
 com.google.android.gms:play-services-base:18.5.0 | Android Software Development Kit License
 com.google.android.gms:play-services-basement:18.11.0 | Android Software Development Kit License
 com.google.android.gms:play-services-code-scanner:16.1.0 | ML Kit Terms of Service
-com.google.android.gms:play-services-litert-compatibility:17.0.0 | Android Software Development Kit License
-com.google.android.gms:play-services-litert:17.0.0 | Android Software Development Kit License
-com.google.android.gms:play-services-mlkit-face-detection:17.1.0 | ML Kit Terms of Service
 com.google.android.gms:play-services-tasks:18.2.0 | Android Software Development Kit License
 com.google.android.gms:play-services-tflite-impl:16.6.0 | Android Software Development Kit License
 com.google.android.odml:image:1.0.0-beta1 | Android Software Development Kit License

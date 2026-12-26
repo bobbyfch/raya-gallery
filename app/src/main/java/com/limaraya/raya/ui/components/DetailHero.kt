@@ -63,9 +63,9 @@ internal fun DetailHero(
     }
     Column(modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // Sinematik secukupnya: sekitar 2:1 di HP, tinggi dibatasi
-            // agar baris grid pertama tetap terlihat di layar lebar.
-            val heroHeight = (maxWidth / 2).coerceIn(160.dp, 260.dp)
+            // Sampul tidak menelan layar: ±42% lebar (164dp di 390dp),
+            // judul/meta dapat ruang napas dan grid tetap terlihat.
+            val heroHeight = (maxWidth * 0.42f).coerceIn(150.dp, 220.dp)
             val coverModifier = Modifier
                 .fillMaxWidth()
                 .height(heroHeight)
@@ -98,13 +98,13 @@ internal fun DetailHero(
         Column(
             Modifier
                 .widthIn(max = 720.dp)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 title,
                 Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

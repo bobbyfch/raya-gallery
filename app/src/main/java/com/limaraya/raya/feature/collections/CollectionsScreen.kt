@@ -300,7 +300,7 @@ fun CollectionsScreen(
     }
     val library = currentLibrary.orEmpty()
     val libraryReady = currentLibrary != null
-    // Pengelompokan Orang + Sumber AI otomatis di belakang layar:
+    // Pengelompokan Sumber AI otomatis di belakang layar:
     // membuka tab Kamu cukup, tidak ada tombol pindai manual.
     androidx.compose.runtime.LaunchedEffect(libraryReady) {
         if (libraryReady) AutoCollections.enqueueThrottled(context.applicationContext)
@@ -386,7 +386,7 @@ fun CollectionsScreen(
                             if (rootSelectionMode) IconButton(onClick = { rootSelected = emptySet() }, enabled = !busy) {
                                 RayaIcon(R.drawable.ic_close, t("Cancel selection", "Batal memilih"))
                             } else {
-                                // Orang/Sumber AI satu rumah: kartu Koleksi
+                                // Sumber AI satu rumah: kartu Koleksi
                                 // otomatis. Bilah atas tidak mendobel entri.
                                 Box(Modifier.size(Bloom.target))
                             }
@@ -420,7 +420,7 @@ fun CollectionsScreen(
                         )
                         val gridState = rememberLazyGridState()
                         val paddingPx = with(LocalDensity.current) { Bloom.gutter.roundToPx() }
-                        // Koleksi satu section utuh: Orang + Sumber AI di depan,
+                        // Koleksi satu section utuh: Sumber AI di depan,
                         // lalu koleksi manual (termasuk folder tertaut) dan album
                         // pintar bercampur tanpa sekat; album pintar cukup badge.
                         // Filter kategori menyembunyikan yang bukan kategori itu.
@@ -552,9 +552,6 @@ fun CollectionsScreen(
                                         }
                                     }
                                     if (!rootSelectionMode && activeCategory == null) {
-                                        item(key = "auto-people", contentType = "collection") {
-                                            PeopleCollectionTile(library) { openedUtility = "people" }
-                                        }
                                         item(key = "auto-ai", contentType = "collection") {
                                             AiCollectionTile(library) { openedUtility = "ai" }
                                         }
@@ -1192,10 +1189,6 @@ fun CollectionsScreen(
     // Cadangan + pairing bukan urusan tab Kamu (fokus koleksi):
     // rumahnya Pengaturan -> Perangkat & cadangan.
     when (openedUtility) {
-        "people" -> PeopleSheet(vm, library, onDismiss = { openedUtility = null }, onOpen = { items, item ->
-            openedUtility = null
-            onOpenViewer(items, item)
-        })
         "ai" -> AiCollectionsSheet(vm, library, onDismiss = { openedUtility = null }, onOpen = { items, item ->
             openedUtility = null
             onOpenViewer(items, item)

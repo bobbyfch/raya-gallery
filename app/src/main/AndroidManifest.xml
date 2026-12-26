@@ -3,9 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- INTERNET khusus self-updater (cek/unduh APK dari GitHub
-         Releases repo Raya). Model wajah terbundel di APK, tidak
-         diunduh. Tanpa analytics/tracking; foto dan
-         wajah tidak pernah diunggah. REQUEST_INSTALL_PACKAGES untuk memasang
+         Releases repo Raya). Tanpa analytics/tracking; foto tidak
+         pernah diunggah. REQUEST_INSTALL_PACKAGES untuk memasang
          update sesudah pengguna memberi izin di settings sistem. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -44,11 +43,10 @@
     <uses-permission
         android:name="android.permission.ACCESS_NETWORK_STATE"
         tools:node="remove" />
-    <!-- Pengelompokan otomatis Orang + Sumber AI jalan di belakang layar
+    <!-- Pengelompokan otomatis Sumber AI jalan di belakang layar
          sebagai foreground worker WorkManager: progresnya wajib terlihat
          di bilah notifikasi dan bisa dijeda dari sana. WAKE_LOCK agar
-         pemindaian tidak ikut tidur saat layar mati; POST_NOTIFICATIONS
-         diminta runtime saat pengguna mengaktifkan Orang. -->
+         pemindaian tidak ikut tidur saat layar mati. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -76,18 +74,13 @@
         android:enableOnBackInvokedCallback="true"
         android:localeConfig="@xml/locales_config"
         android:theme="@style/Theme.Raya">
-        <!-- ML Kit unbundled: model deteksi wajah diunduh Play services.
-             Tanpa meta-data ini modul wajah tidak pernah terpasang dan
-             pemindaian Orang gagal di perangkat. -->
+        <!-- Pemindai QR pairing memakai modul barcode Play services. -->
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"
-            android:value="face,barcode_ui" />
-        <!-- Jalur buka galeri bebas inisialisasi wajah: ML Kit dan
-             WorkManager (transitif runtime wajah) tidak auto-init lewat
-             ContentProvider. Keduanya lazy di belakang opt-in Orang;
-             WorkManager on-demand lewat Configuration.Provider di
-             RayaApplication, ML Kit lewat MlKit.initialize saat pindai.
-             Auto-init WorkManager pernah crash startup (41a98a3). -->
+            android:value="barcode_ui" />
+        <!-- WorkManager tidak auto-init lewat ContentProvider; on-demand
+             lewat Configuration.Provider di RayaApplication. Auto-init
+             WorkManager pernah crash startup (41a98a3). -->
         <provider
             android:name="com.google.mlkit.common.internal.MlKitInitProvider"
             android:authorities="${applicationId}.mlkitinitprovider"

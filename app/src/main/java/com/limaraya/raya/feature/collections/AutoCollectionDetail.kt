@@ -46,12 +46,9 @@ import com.limaraya.raya.ui.components.ShareSheet
 import com.limaraya.raya.ui.components.favoriteSelectionActions
 
 /**
- * Detail koleksi otomatis (satu orang / satu sumber AI): bentuknya sama
- * persis dengan detail album/koleksi/album pintar — hero sampul nyata,
- * judul, meta, lalu grid. Ketuk orang/label tidak lagi melompat langsung
- * ke viewer; viewer hanya terbuka dari foto di grid atau sampul hero.
- * Pola ini mengikuti Google Photos (wajah -> album orang) dan Apple
- * Photos (People and Pets -> koleksi orang itu).
+ * Detail koleksi otomatis satu sumber AI: bentuknya sama persis dengan
+ * detail album/koleksi (hero sampul, judul, meta, lalu grid). Ketuk label
+ * tidak melompat langsung ke viewer; viewer hanya dari foto di grid/sampul.
  */
 @Composable
 internal fun AutoCollectionDetail(

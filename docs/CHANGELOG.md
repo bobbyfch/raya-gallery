@@ -2,6 +2,8 @@
 
 ## v0.5.0-rc.2 — Kandidat rilis kedua
 
+- 🧹 Pengelompokan wajah (Orang) dihapus seluruhnya: tidak bisa dimulai dengan andal di perangkat nyata, jadi kartu, sheet, model, dan runtime-nya dibuang, data wajah lama dibersihkan, dan cadangan lama tetap bisa diimpor. Sumber AI tetap otomatis. Hero detail album/koleksi kini lebih ramping dengan judul dan meta yang bernapas.
+
 - 🍎 Bahasa visual diselaraskan ke pola galeri Apple Photos tanpa menyalin asetnya: chrome translusen di atas konten, dock bawah kapsul melayang, filter Momen dan mode avatar segmented pill, kolom pencarian pill terisi, tanda seleksi lingkaran di pojok kanan bawah foto, radius kartu satu keluarga. Identitas Raya tetap: bunga, enam warna tema, avatar figurine, tab dan istilah Indonesia; Android tetap Android.
 
 - 🍎 Pola interaksi menyusul bahasa visualnya: chip pencarian cepat pill terisi dan riwayat dalam kartu grup, keadaan kosong satu gaya di semua permukaan, tab editor pill (bukan garis bawah) dengan tombol Ekspor terisi, kartu Kenangan mosaik bergradasi dengan judul di atas foto dan tombol putar melayang, sheet info berkepala tanggal besar dengan EXIF tiga kolom, detail album ber-overlay melayang (kembali, Pilih, menu) dengan judul hanya di hero, seleksi massal ber-X lingkaran dan sheet aksi kartu grup dengan Batal terpisah, sheet utama satu permukaan dan radius, konfirmasi hapus permanen jadi action sheet, dan semua menu overflow kini titik tiga horizontal.

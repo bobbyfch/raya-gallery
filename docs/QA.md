@@ -55,7 +55,7 @@ Check Nightly with an older officially signed build and with the current build. 
 
 - At 320 and 390 dp, landscape, and tablet widths, open Appearance, Timeline & albums, gestures, and storage settings. Choices with short values (such as 4, Grid or System) end at the same section inset as switches and the slider values. Retest with larger text and longer English/Indonesian labels.
 - Update over Nightly 467dfe1 with the detector previously enabled. The detector controls are gone; gallery previews open normally. Confirm Vault, Share settings, albums, and any original download are untouched.
-- Nightly and Stable must pass the 25 MB signed universal APK budget before publishing (APK Nightly terukur 18,3 MB (dex ±9,1 MB, model wajah terbundel ±4,0 MB, native lib, lisensi runtime ±0,95 MB); batas 25 MB).
+- Nightly and Stable must pass the 25 MB signed universal APK budget before publishing (APK Nightly terukur 18,3 MB (dex, native lib, lisensi runtime ±0,95 MB); batas 25 MB).
 
 ### Editor, collection routes, and photo sequences
 

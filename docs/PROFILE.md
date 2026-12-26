@@ -3,8 +3,9 @@
 > **Diperbarui 26 Des 2026 (tinjauan layar):** Koleksi jadi satu section
 > utuh — Orang, Sumber AI, koleksi manual/album tertaut, album pintar
 > bercampur tanpa subjudul sekat; album pintar cukup badge di kartu.
-> Kartu Orang/Sumber AI setinggi kartu koleksi lain dengan lingkaran
-> melayang. Ketuk orang/label Sumber AI masuk detail hero + grid.
+> Kartu Sumber AI setinggi kartu koleksi lain dengan lingkaran
+> melayang. Ketuk label Sumber AI masuk detail hero + grid. Pengelompokan
+> wajah dihapus 26 Des 2026.
 > Header profil besar di Kamu dihapus; avatar kecil berlencana gerigi di
 > kanan atas Kamu membuka Pengaturan, kartu avatar + nama di paling atas
 > Pengaturan (bukan baris; 41 baris tetap). Bagian di bawah adalah
@@ -17,7 +18,7 @@ dengan techstack terbaru dan ATM (amati–tiru–modifikasi) layout app matang.
 ## Keputusan penempatan Orang + Sumber AI
 
 **Bukan menu +.** Menu + adalah aksi *membuat* (koleksi manual, album
-pintar). Orang dan Sumber AI adalah koleksi yang *dibuka* —
+pintar). Sumber AI adalah koleksi yang *dibuka* —
 memasukkannya ke + mengaburkan makna + dan mengubur fitur di balik menu.
 **Bukan chip, bukan ikon bilah atas** (dobel entri membingungkan).
 Rumah utamanya satu: bagian **Temukan** (Orang, Sumber AI) berdampingan,
@@ -110,7 +111,7 @@ Keputusan stack (ukuran/lisensi dari dokumentasi resmi 25 Des 2026):
 
 - Cadangan `.rayabak`: AES-256-GCM, kunci PBKDF2-HMAC-SHA256 600.000
   iterasi, header sebagai AAD; isi koleksi (referensi+hash), album
-  pintar, nama profil, opsional nama/centroid orang. Impor pratinjau +
+  pintar, nama profil. Impor pratinjau +
   gabung, tidak menimpa. Ditolak: security-crypto (deprecated),
   libsodium/age untuk gelombang ini (dependensi native/format yatim
   vs nol dependensi platform; interop age dicatat sebagai kandidat).

@@ -26,8 +26,8 @@ tahap uji coba, bukan rilis final.
 
 ## Sorotan
 
-- **Local-first.** Tidak ada akun dan tidak ada server Raya. Pengelompokan
-  orang dan deteksi sumber AI berjalan di perangkat.
+- **Local-first.** Tidak ada akun dan tidak ada server Raya. Deteksi
+  sumber AI berjalan di perangkat.
 - **Foto adalah hero.** Material 3 standar, token warna Raya, chrome
   translusen dan dock kapsul melayang yang mengalah pada foto, mengikuti
   bahasa pola galeri modern tanpa menyalin aset platform lain. Loading
@@ -56,17 +56,17 @@ tahap uji coba, bukan rilis final.
   desain, bukan pengaturan.
 - Album perangkat: buat, sematkan, sembunyikan, urutkan, salin atau
   pindahkan isi, kelola folder sesuai izin Android.
-- Detail album, koleksi, album pintar, orang, dan sumber AI punya hero
-  sampul foto nyata selebar layar, judul, jumlah berkas, dan rentang
+- Detail album, koleksi, album pintar, dan sumber AI punya hero sampul
+  foto nyata, judul besar dengan ruang napas, jumlah berkas, dan rentang
   tanggal, ikut scroll bersama grid. Detail album ber-overlay melayang
   (kembali, Pilih untuk masuk seleksi, menu) di atas hero. Ketuk sampul
-  membuka fotonya; ketuk orang atau label sumber AI masuk detailnya dulu,
-  bukan langsung ke viewer.
+  membuka fotonya; ketuk label sumber AI masuk detailnya dulu, bukan
+  langsung ke viewer.
 - Pencarian dengan chip cepat pill, filter media, favorit, lokasi, dan
   riwayat dalam kartu grup yang bisa dimatikan atau dihapus. Album pintar
   memakai aturan otomatis dan tag.
 
-### Kamu: koleksi, orang, dan sumber AI
+### Kamu: koleksi dan sumber AI
 
 - Profil lokal: avatar dan nama tampilan hanya di perangkat ini. Kartu
   Avatar ada di paling atas Pengaturan; di tab Kamu avatar kecil
@@ -81,22 +81,19 @@ tahap uji coba, bukan rilis final.
   kamu memilih warna sendiri; di Pengaturan ada aksi "Samakan warna
   dengan avatar" bila mau koheren. Mengganti avatar tidak mengubah
   warna, mengganti warna tidak mengubah avatar.
-- Koleksi satu section utuh: Orang, Sumber AI, koleksi manual, dan album
+- Koleksi satu section utuh: Sumber AI, koleksi manual, dan album
   pintar tanpa sekat. Album pintar memakai badge di kartunya; koleksi
-  beralbum tertaut juga ber-badge. Kartu Orang/Sumber AI setinggi kartu
-  koleksi lain, dengan lingkaran wajah/contoh berkas melayang di kanan.
+  beralbum tertaut juga ber-badge. Kartu Sumber AI setinggi kartu koleksi
+  lain, dengan lingkaran contoh berkas melayang di kanan.
 - Koleksi manual menggabungkan foto pilihan dan tautan album utuh, dengan
   sampul pilihan sendiri, kategori, sematan, deskripsi, dan kurasi.
 - Album pintar berisi hasil aturan yang selalu segar mengikuti galeri.
-- **Orang:** wajah dikelompokkan sepenuhnya di perangkat sesudah persetujuan
-  sekali. Nama bisa diubah, orang bisa digabung atau disembunyikan, dan
-  data wajah bisa dihapus total. Model wajah sudah terbundel, tanpa unduhan.
 - **Sumber AI:** media berlabel AI dari metadata dan petunjuk nama berkas
   dikelompokkan otomatis. Label adalah indikasi metadata, bukan bukti
   keaslian.
-- Pengelompokan Orang dan Sumber AI berjalan otomatis di belakang layar
-  sesudah diaktifkan, bisa dijeda secara persisten, dan bisa dimatikan
-  dari pengaturan tanpa menghapus grup yang sudah ada.
+- Pengelompokan Sumber AI berjalan otomatis di belakang layar, bisa
+  dijeda secara persisten, dan bisa dimatikan dari pengaturan tanpa
+  menghapus grup yang sudah ada.
 
 ### Kenangan dan karya
 
@@ -158,7 +155,7 @@ tahap uji coba, bukan rilis final.
 - Buka dan terima berbagi dari aplikasi lain; akses media penuh atau
   hanya foto terpilih sama-sama dihormati.
 - Cadangan lokal terenkripsi kata sandi (`.rayabak`) untuk koleksi, album
-  pintar, profil, dan opsional data wajah, dengan pratinjau saat impor.
+  pintar dan profil, dengan pratinjau saat impor.
   Berkas foto tidak ikut dan tidak ada cloud.
 - Pasangkan HP: transfer foto antar-HP lewat QR dan jaringan lokal
   terenkripsi, penerima menyetujui daftar berkas, hasil masuk album
@@ -197,8 +194,8 @@ Butuh JDK 21 dan Android SDK sesuai [panduan pengembang](docs/DEVELOPMENT.md).
 ```
 
 Kotlin dan Jetpack Compose dengan Material 3, Media3 untuk video, Coil
-untuk thumbnail, DataStore untuk pengaturan, dan ML Kit untuk deteksi
-wajah di perangkat. CI menjalankan test, lint, dan build; Nightly
+untuk thumbnail, dan DataStore untuk pengaturan. CI menjalankan test,
+lint, dan build; Nightly
 ditandatangani dan diterbitkan lewat GitHub Actions.
 
 ## Batasan jujur

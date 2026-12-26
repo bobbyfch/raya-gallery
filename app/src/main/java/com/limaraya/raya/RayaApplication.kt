@@ -28,9 +28,8 @@ import kotlinx.coroutines.launch
  */
 class RayaApplication : Application(), SingletonImageLoader.Factory,
     androidx.work.Configuration.Provider {
-    // WorkManager hanya transitif runtime wajah; auto-init dimatikan di
-    // manifest agar jalur buka galeri bebas inisialisasi wajah. Bila ada
-    // yang benar-benar membutuhkannya, ia bangun on-demand dari sini.
+    // WorkManager auto-init dimatikan di manifest; ia bangun on-demand
+    // dari sini saat pengelompokan Sumber AI pertama kali diantrekan.
     override val workManagerConfiguration: androidx.work.Configuration
         get() = androidx.work.Configuration.Builder().build()
     override fun onCreate() {
@@ -54,6 +53,12 @@ class RayaApplication : Application(), SingletonImageLoader.Factory,
                 val legacyDetector = filesDir.resolve("sensitive-v3-320n.onnx")
                 if (legacyDetector.isFile) legacyDetector.delete()
                 deleteSharedPreferences("sensitive_previews")
+                // Fitur pengelompokan wajah dihapus: data wajah lama
+                // dibersihkan, tidak dibaca lagi oleh versi ini.
+                noBackupFilesDir.listFiles()?.forEach { file ->
+                    if (file.name.startsWith("people-faces.bin") ||
+                        file.name == "people-scan-diagnostic.txt") file.delete()
+                }
             }
             runCatching { pruneTemporaryGalleryCache(cacheDir) }
             RayaQuickLinks.publish(this@RayaApplication)

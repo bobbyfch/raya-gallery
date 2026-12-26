@@ -287,7 +287,7 @@ data class RayaSettings(
     val blockScreenshotApp: Boolean = false,
     val hideHiddenFromSearch: Boolean = true,
     val showSmartAlbums: Boolean = true,
-    /** Saklar fitur pengelompokan otomatis Orang + Sumber AI. */
+    /** Saklar fitur pengelompokan otomatis Sumber AI. */
     val autoCollectionsEnabled: Boolean = true,
     val showMemoryShortcut: Boolean = true,
     val trashShowDaysLeft: Boolean = true,

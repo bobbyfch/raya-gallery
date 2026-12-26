@@ -2415,42 +2415,6 @@
    "review": "manual-review-required"
   },
   {
-   "artifact_name": "litert-api-2.3.2.aar",
-   "artifact_sha256": "1b7bfa1e8ceba5fd1a8a90db4615cc95839848cc11816786e6052df02cd55919",
-   "coordinate": "com.google.ai.edge.litert:litert-api:2.3.2",
-   "notices": [
-    {
-     "bytes": 13575,
-     "entry": "LICENSE",
-     "sha256": "71c6915d04265772a0339bed47276942c678b45cc01534210ebe6984fd1aec65"
-    },
-    {
-     "bytes": 1960672,
-     "entry": "THIRD_PARTY_NOTICE.txt",
-     "sha256": "db6e1ff4b16c11eb01c45f135928527a50a05282739054686793ec70f442f119"
-    },
-    {
-     "bytes": 24,
-     "entry": "classes.jar!/META-INF/third_party.odml.litert.litert.kotlin_litert_api_for_maven.kotlin_module",
-     "sha256": "06d262cf732152000d8cb1453e8dc1209b37fa4411e5c4d202265ff0d18ec16d"
-    }
-   ],
-   "pom": {
-    "licenses": [
-     {
-      "name": "The Apache Software License, Version 2.0",
-      "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
-     }
-    ],
-    "parent": null,
-    "scm": null,
-    "sha256": "2620b31d4c5c80b5d664988b304958019a2c3ea1fb48d47bf4547b39a4fc10cd",
-    "url": "https://ai.google.dev/edge/litert"
-   },
-   "pom_error": null,
-   "review": "manual-review-required"
-  },
-  {
    "artifact_name": "transport-api-2.2.1.aar",
    "artifact_sha256": "e62f73ba1c7f5d15f5d86d8e9a298c42ccd0648e7ce60b9e312f2ecd123b5ed0",
    "coordinate": "com.google.android.datatransport:transport-api:2.2.1",
@@ -2631,109 +2595,6 @@
     "parent": null,
     "scm": null,
     "sha256": "bc2ed0ddc8f2e3a27275d0bea19236fa726054ac1deb66714d13fd11e1530416",
-    "url": null
-   },
-   "pom_error": null,
-   "review": "manual-review-required"
-  },
-  {
-   "artifact_name": "play-services-litert-compatibility-17.0.0.aar",
-   "artifact_sha256": "0dc6a61a235d2a359ba8263e4e9dadce13d3489509d2515f9f5fff3c46a5baa6",
-   "coordinate": "com.google.android.gms:play-services-litert-compatibility:17.0.0",
-   "notices": [
-    {
-     "bytes": 3794,
-     "entry": "third_party_licenses.json",
-     "sha256": "f7df617586b382a6fb6ee4e7f8c851484a3284efbff088439b2ec371f08880c5"
-    },
-    {
-     "bytes": 724251,
-     "entry": "third_party_licenses.txt",
-     "sha256": "5df4b80be4e521674bf2d76108afaa41358c008e07e4b50b2cda30b844335630"
-    }
-   ],
-   "pom": {
-    "licenses": [
-     {
-      "name": "Android Software Development Kit License",
-      "url": "https://developer.android.com/studio/terms.html"
-     }
-    ],
-    "parent": null,
-    "scm": null,
-    "sha256": "02f38da2e37b6ef36b8f374288524d5fce2b18852d2df99b27c14d139e719d37",
-    "url": null
-   },
-   "pom_error": null,
-   "review": "manual-review-required"
-  },
-  {
-   "artifact_name": "play-services-litert-17.0.0.aar",
-   "artifact_sha256": "9315579d01d228dd7f489555ff527ba7788f2dc21523067ee40f5f072882ada8",
-   "coordinate": "com.google.android.gms:play-services-litert:17.0.0",
-   "notices": [
-    {
-     "bytes": 20,
-     "entry": "classes.jar!/META-INF/third_party.kotlin.protobuf.src.commonMain.kotlin.com.google.protobuf.kotlin_only_for_use_in_proto_generated_code_its_generator_and_tests.kotlin_module",
-     "sha256": "6360062f9624aaf8d1bed9d142597f67b4244cedb86f1962c31c0e0c70a4da35"
-    },
-    {
-     "bytes": 78,
-     "entry": "classes.jar!/META-INF/third_party.kotlin.protobuf.src.commonMain.kotlin.com.google.protobuf.kotlin_shared_runtime.kotlin_module",
-     "sha256": "e9c67827f0685eb19633dfe4080d7bbc44d02b94a47374360745740fbfe8f3ed"
-    },
-    {
-     "bytes": 4046,
-     "entry": "third_party_licenses.json",
-     "sha256": "1026ef1bc2ee93612702367e750dc163c05b8113271eb1243ccf58bc9c42eeca"
-    },
-    {
-     "bytes": 764086,
-     "entry": "third_party_licenses.txt",
-     "sha256": "7313185b350e50b32049f5e9e63223bc267a90c26abb48c24ff2e431cfeb2ef1"
-    }
-   ],
-   "pom": {
-    "licenses": [
-     {
-      "name": "Android Software Development Kit License",
-      "url": "https://developer.android.com/studio/terms.html"
-     }
-    ],
-    "parent": null,
-    "scm": null,
-    "sha256": "120f1ea72be0c5ac4540b3a7a4932cf56cc4e9aa42986a10b77f115694287282",
-    "url": null
-   },
-   "pom_error": null,
-   "review": "manual-review-required"
-  },
-  {
-   "artifact_name": "play-services-mlkit-face-detection-17.1.0.aar",
-   "artifact_sha256": "cb9f8b51d5ed7f28fb72601590f9021a5c4b9adf799b62b2045fe3868d707d5e",
-   "coordinate": "com.google.android.gms:play-services-mlkit-face-detection:17.1.0",
-   "notices": [
-    {
-     "bytes": 3461,
-     "entry": "third_party_licenses.json",
-     "sha256": "edded192abd860a92203db9118e730341b75bb3aace6e6b986b0f037b83137d2"
-    },
-    {
-     "bytes": 659640,
-     "entry": "third_party_licenses.txt",
-     "sha256": "0d27ce1930ffd0618f9ca8074afb4f93db1a55617b68c4c978c85679a2720c47"
-    }
-   ],
-   "pom": {
-    "licenses": [
-     {
-      "name": "ML Kit Terms of Service",
-      "url": "https://developers.google.com/ml-kit/terms"
-     }
-    ],
-    "parent": null,
-    "scm": null,
-    "sha256": "fec1e0d17284c9ae0c822bdddd0565a90eea6df0f78c77b8602c4d8ec284435c",
     "url": null
    },
    "pom_error": null,
@@ -3997,7 +3858,7 @@
   }
  ],
  "exact_duplicate_count": 1,
- "resolved_input_count": 160,
+ "resolved_input_count": 156,
  "status": "unreviewed",
  "variant": "release"
 }

@@ -137,12 +137,6 @@ android {
     }
     packaging {
         jniLibs {
-            // Runtime wajah hanya untuk ARM; x86 emulator tidak dibundel
-            // agar APK universal tetap ramping; ARM tetap lengkap.
-            excludes += "lib/x86/liblitert*.so"
-            excludes += "lib/x86_64/liblitert*.so"
-            excludes += "lib/x86/libtensorflowlite*.so"
-            excludes += "lib/x86_64/libtensorflowlite*.so"
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -195,14 +189,10 @@ dependencies {
     implementation(libs.coil.gif)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.kotlinx.coroutines.android)
-    // People: deteksi + runtime dari Play services. JANGAN buang transitif
-    // yang dideklarasikan compile oleh artefak ini (Guava/ai-delivery dari
-    // litert-api, litert-compatibility, WorkManager/Room aset Play,
-    // fragment/loader): pemangkasan 25 Des 2026 membuat pemindaian wajah
-    // gagal NPE di perangkat. Ukuran dijaga jalur unduh model, bukan
-    // dengan mematahkan runtime.
-    implementation(libs.play.services.mlkit.face.detection)
-    implementation(libs.play.services.litert)
+    // WorkManager untuk pengelompokan Sumber AI di belakang layar.
+    // Dulu transitif runtime wajah; kini eksplisit sesudah fitur wajah
+    // dihapus 26 Des 2026, versi sama dengan yang sudah teruji.
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.play.services.code.scanner)
     implementation(libs.qrcode.kotlin)

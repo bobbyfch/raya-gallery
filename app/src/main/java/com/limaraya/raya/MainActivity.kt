@@ -792,7 +792,7 @@ private fun RayaApp(
         return
     }
 
-    // Pengelompokan Orang + Sumber AI otomatis di belakang layar.
+    // Pengelompokan Sumber AI otomatis di belakang layar.
     // Ditunda sesudah galeri termuat dan hanya sesudah gerbang kunci
     // lewat, agar tidak berebut jalur startup dan tidak jalan diam-diam
     // saat aplikasi terkunci. Progresnya di bilah notifikasi.

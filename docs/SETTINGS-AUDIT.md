@@ -22,7 +22,7 @@ value. Stored values are unchanged.
 | Tampilan (10) | Bahasa, Ikon aplikasi, Tema, Warna tema, Jenis huruf (Raya/Sistem), Kepala tanggal (Lengkap/Ringkas), Ukuran huruf, Kontras tinggi, Target sentuh besar, Gerak antarmuka (Penuh/Ringan/Mati; reduce-motion sistem tetap menang) |
 | Viewer & gerak (7) | Getaran sentuh, Ketuk dua kali (Zoom/Favorit), Jeda slideshow, Video diputar otomatis, GIF animasi diputar otomatis, Filmstrip, Putar GIF di grid |
 | Privasi & berbagi (4) | Mode bagikan bawaan, Kunci Raya, Kunci otomatis, Blokir screenshot seluruh aplikasi (termasuk screenshot sendiri; Brankas selalu terblokir) |
-| Koleksi & hapus (7) | Pengelompokan otomatis (Orang + Sumber AI on/off; off keeps existing groups), Kelompokkan foto mirip (one toggle: bursts + similar), Kenangan (pintasan di Momen), Saat menghapus (one choice incl. no-ask), Izin kelola media, Simpan riwayat pencarian (off keeps existing history), Hapus riwayat pencarian |
+| Koleksi & hapus (7) | Pengelompokan otomatis (Sumber AI on/off; off keeps existing groups), Kelompokkan foto mirip (one toggle: bursts + similar), Kenangan (pintasan di Momen), Saat menghapus (one choice incl. no-ask), Izin kelola media, Simpan riwayat pencarian (off keeps existing history), Hapus riwayat pencarian |
 | Perangkat & tentang (13) | Widget foto, Cadangan lokal, Pasangkan HP, Tentang Raya Gallery, Tautan kreator dan proyek, Cek pembaruan otomatis (launch only; manual check always works), Notifikasi pembaruan (sekali per versi, senyap), Pengaturan notifikasi (sistem, per kategori), Cek pembaruan, Catatan rilis, Laporan crash, Lisensi aplikasi, Privasi local-first |
 
 Section id `perangkat-cadangan` is kept for source-check stability; the
