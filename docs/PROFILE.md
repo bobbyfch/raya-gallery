@@ -7,7 +7,7 @@
 > melayang. Ketuk orang/label Sumber AI masuk detail hero + grid.
 > Header profil besar di Kamu dihapus; avatar kecil berlencana gerigi di
 > kanan atas Kamu membuka Pengaturan, kartu avatar + nama di paling atas
-> Pengaturan (bukan baris; 43 baris tetap). Bagian di bawah adalah
+> Pengaturan (bukan baris; 41 baris tetap). Bagian di bawah adalah
 > riwayat keputusan sebelumnya.
 
 Bobby bertanya apakah Orang + Sumber AI sekalian masuk menu **+**, lalu

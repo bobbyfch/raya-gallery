@@ -33,7 +33,7 @@ tahap uji coba, bukan rilis final.
 - **Serba enam.** Tepat enam warna tema, ikon aplikasi, dan avatar bawaan:
   Bobby, Sarah, Kirana, Aluna, Naya, dan Keira, dari palet Kala. Latar
   avatar mengikuti warna tema aktif; foto sendiri juga bisa dipakai.
-- **Pengaturan yang masuk akal.** 43 baris dalam lima bagian. Yang benar-benar
+- **Pengaturan yang masuk akal.** 41 baris dalam lima bagian. Yang benar-benar
   berbeda antar-orang jadi pilihan; sisanya default baik yang diputuskan
   desain, bukan dilempar ke pengguna.
 
@@ -42,7 +42,9 @@ tahap uji coba, bukan rilis final.
 ### Momen, album, dan pencarian
 
 - Empat tab tetap: Momen, Album, Kamu, dan Alat.
-- Grid, mozaik editorial, dan aspek asli; cubit untuk mengubah kolom,
+- Grid kotak, mozaik editorial (foto besar berpindah posisi dan ukuran
+  mengikuti aspek foto, diselingi baris tenang), dan rata tepi aspek utuh;
+  cubit untuk mengubah kolom,
   tahan-sapu untuk menandai banyak berkas, geser antar-tab, dan kembali
   ke atas dari satu pintasan.
 - Kepala tanggal lengkap atau ringkas, pengelompokan foto mirip dan
@@ -153,11 +155,11 @@ tahap uji coba, bukan rilis final.
 
 ## Pengaturan, izin, dan notifikasi
 
-Pengaturan berisi 43 baris: Tampilan; Viewer & gerak; Privasi & berbagi;
+Pengaturan berisi 41 baris: Tampilan; Viewer & gerak; Privasi & berbagi;
 Koleksi & hapus; Perangkat & tentang. Di antaranya bahasa Indonesia/
 Inggris, tema terang/gelap/AMOLED/sistem, enam warna dan ikon, jenis
 huruf Limaraya atau sistem, gerak antarmuka, ketuk dua kali, filmstrip,
-GIF di grid, blokir screenshot, Kenangan, riwayat pencarian, serta cek
+GIF di grid, mode grid dan kolom di sheet Tampilan Momen, blokir screenshot, Kenangan, riwayat pencarian, serta cek
 dan notifikasi pembaruan. Cadangan `.rayabak` menutup kebutuhan pindah
 perangkat.
 

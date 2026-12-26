@@ -306,7 +306,12 @@ fun MediaGrid(
                     else planEditorialMosaic(start, end, displayColumns, { flat ->
                         val item = items[flat]
                         mosaicShape(item.width, item.height, item.isScreenshot, item.needsExternalDecoder)
-                    }, { workerContext.ensureActive() })
+                    }, { workerContext.ensureActive() }, aspectAt = { flat ->
+                        val item = items[flat]
+                        if (item.width > 0 && item.height > 0) {
+                            item.width.toFloat() / item.height
+                        } else 1f
+                    })
                     for (block in blocks) {
                         val row = plans.size
                         plans += GridEntry.Mosaic(block, items)

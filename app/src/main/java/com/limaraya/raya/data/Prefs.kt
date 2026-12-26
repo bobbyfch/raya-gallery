@@ -154,9 +154,9 @@ enum class GridLayoutMode {
     Grid, Mosaic, OriginalAspect;
 
     val label: String get() = when (this) {
-        Grid -> "Grid"
+        Grid -> t("Square grid", "Grid kotak")
         Mosaic -> t("Mosaic", "Mozaik")
-        OriginalAspect -> t("Original aspect", "Aspek asli")
+        OriginalAspect -> t("Justified", "Rata tepi")
     }
 }
 
@@ -515,7 +515,7 @@ data class RayaSettings(
  */
 enum class SettingsSection(val keys: Set<String>) {
     Tampilan(setOf(
-        "language", "dateHeader", "gridLayout", "fontScale", "fontMode",
+        "language", "dateHeader", "fontScale", "fontMode",
         "highContrast", "largeTouchTargets", "motion",
     )),
     ViewerGerak(setOf(

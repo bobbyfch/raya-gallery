@@ -105,6 +105,7 @@ import com.limaraya.raya.data.SortMode
 import com.limaraya.raya.data.TimelineGrouping
 import com.limaraya.raya.data.galleryDateGrouping
 import com.limaraya.raya.data.DateHeaderStyle
+import com.limaraya.raya.data.GridLayoutMode
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.MediaGrid
@@ -753,6 +754,10 @@ fun TimelineScreen(
                 onRestoreAutomaticStacks = if (!writingStack && manualState?.suppressed?.isNotEmpty() == true) {
                     { manualState?.let { state -> writeStack(state, state.copy(suppressed = emptySet())) } }
                 } else null,
+                gridLayout = prefs.settings.gridLayout,
+                columns = prefs.columns,
+                onGridLayout = { mode -> vm.updateSettings { it.copy(gridLayout = mode) } },
+                onColumns = vm::setColumns,
                 canJumpDate = interactionsReady && dateSorted && items.isNotEmpty() && selected.isEmpty(),
                 onJumpDate = { sortMenu = false; jumpDate = true },
                 onCollapseStacks = { manuallyExpanded = emptySet() },
@@ -901,6 +906,8 @@ private fun TimelineOptions(
     onHideScreenshots: (Boolean) -> Unit, onHideDownloads: (Boolean) -> Unit,
     hasExpandedStacks: Boolean, onCollapseStacks: () -> Unit,
     onRestoreAutomaticStacks: (() -> Unit)? = null,
+    gridLayout: GridLayoutMode, columns: Int,
+    onGridLayout: (GridLayoutMode) -> Unit, onColumns: (Int) -> Unit,
     canJumpDate: Boolean, onJumpDate: () -> Unit,
     onSort: (SortMode) -> Unit, onGroup: (TimelineGrouping) -> Unit,
     onStack: (Boolean) -> Unit, onDismiss: () -> Unit,
@@ -909,18 +916,24 @@ private fun TimelineOptions(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().align(Alignment.CenterHorizontally)
-                .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(t("Moments view", "Tampilan Momen"), Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = onJumpDate, enabled = canJumpDate,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                RayaIcon(R.drawable.ic_raya_calendar_blank_regular, null, Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(t("Jump to date", "Lompat ke tanggal"))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(t("Moments view", "Tampilan Momen"),
+                    Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+                TextButton(onClick = onJumpDate, enabled = canJumpDate,
+                    modifier = Modifier.heightIn(min = 48.dp)) {
+                    RayaIcon(R.drawable.ic_raya_calendar_blank_regular, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(t("Jump to date", "Lompat ke tanggal"), maxLines = 1)
+                }
             }
+            GridModePicker(gridLayout, onGridLayout)
+            TimelineOptionGroup(t("Columns", "Kolom"), (2..6).toList(), columns, { it.toString() }, onColumns, columnsPerRow = 5)
             TimelineOptionGroup(t("Sort by", "Urutkan"), SortMode.entries, sort, { it.label }, onSort)
             TimelineOptionGroup(t("Group by", "Kelompokkan"), TimelineGrouping.entries, group, { option ->
                 when (option) {
@@ -933,11 +946,11 @@ private fun TimelineOptions(
             Spacer(Modifier.height(4.dp))
             Text(t("Show less in Moments", "Ringkas Momen"), Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleSmall)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(t("Hide screenshots", "Sembunyikan screenshot"), Modifier.weight(1f))
                 Switch(checked = hideScreenshots, onCheckedChange = onHideScreenshots, modifier = Modifier.semantics { contentDescription = t("Hide screenshots", "Sembunyikan screenshot") })
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(t("Hide downloads", "Sembunyikan unduhan"), Modifier.weight(1f))
                 Switch(checked = hideDownloads, onCheckedChange = onHideDownloads, modifier = Modifier.semantics { contentDescription = t("Hide downloads", "Sembunyikan unduhan") })
             }
@@ -986,12 +999,16 @@ private fun <T> TimelineOptionGroup(
     selected: T,
     label: (T) -> String,
     onSelect: (T) -> Unit,
+    columnsPerRow: Int = 2,
 ) {
     Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val singleColumn = maxWidth < 260.dp || LocalDensity.current.fontScale > 1.25f
+        val perRow = when {
+            maxWidth < 260.dp || LocalDensity.current.fontScale > 1.25f -> 1
+            else -> columnsPerRow
+        }
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            options.chunked(if (singleColumn) 1 else 2).forEach { row ->
+            options.chunked(perRow).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { option ->
                         val active = option == selected
@@ -1002,16 +1019,102 @@ private fun <T> TimelineOptionGroup(
                             color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
                             contentColor = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
                         ) {
-                            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(label(option), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                Text(label(option), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 if (active) RayaIcon(R.drawable.ic_raya_check_regular, null, Modifier.size(18.dp))
                             }
                         }
                     }
-                    if (!singleColumn && row.size == 1) Spacer(Modifier.weight(1f))
+                    if (perRow > 1 && row.size < perRow) Spacer(Modifier.weight((perRow - row.size).toFloat()))
                 }
+            }
+        }
+    }
+}
+
+/** Mode grid kontekstual: pratinjau mini bentuk ubinnya, bukan ikon abstrak.
+ * Pinch di grid mengubah kolom yang sama; mode tidak mengubah urutan foto. */
+@Composable
+private fun GridModePicker(selected: GridLayoutMode, onSelect: (GridLayoutMode) -> Unit) {
+    Text(t("Grid", "Grid"), Modifier.semantics { heading() },
+        style = MaterialTheme.typography.titleSmall)
+    Row(Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        GridLayoutMode.entries.forEach { mode ->
+            val active = mode == selected
+            Surface(
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    .selectable(selected = active, role = Role.RadioButton, onClick = { onSelect(mode) }),
+                shape = RoundedCornerShape(12.dp),
+                color = if (active) MaterialTheme.colorScheme.secondaryContainer
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                contentColor = if (active) MaterialTheme.colorScheme.onSecondaryContainer
+                    else MaterialTheme.colorScheme.onSurface,
+            ) {
+                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GridModePreview(mode)
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(mode.label, Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (active) RayaIcon(R.drawable.ic_raya_check_regular, null, Modifier.size(16.dp))
+                    }
+                    Text(
+                        when (mode) {
+                            GridLayoutMode.Grid -> t("Even squares", "Kotak rata")
+                            GridLayoutMode.Mosaic -> t("Big and small", "Besar dan kecil")
+                            GridLayoutMode.OriginalAspect -> t("Full aspect", "Aspek utuh")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GridModePreview(mode: GridLayoutMode) {
+    val colors = MaterialTheme.colorScheme
+    val tiles = listOf(colors.primary, colors.secondary, colors.tertiary)
+    @Composable
+    fun Tile(index: Int, modifier: Modifier) {
+        Box(modifier.clip(RoundedCornerShape(3.dp))
+            .background(tiles[index % tiles.size].copy(alpha = 0.75f)))
+    }
+    when (mode) {
+        GridLayoutMode.Grid -> Column(Modifier.fillMaxWidth().height(54.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            repeat(2) { row ->
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    repeat(3) { col -> Tile(row * 3 + col, Modifier.weight(1f).fillMaxSize()) }
+                }
+            }
+        }
+        GridLayoutMode.Mosaic -> Row(Modifier.fillMaxWidth().height(54.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Tile(0, Modifier.weight(2f).fillMaxSize())
+            Column(Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Tile(1, Modifier.weight(1f).fillMaxWidth())
+                Tile(2, Modifier.weight(1f).fillMaxWidth())
+            }
+            Tile(1, Modifier.weight(1f).fillMaxSize())
+        }
+        GridLayoutMode.OriginalAspect -> Column(Modifier.fillMaxWidth().height(54.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Tile(0, Modifier.weight(2f).fillMaxSize())
+                Tile(1, Modifier.weight(1f).fillMaxSize())
+                Tile(2, Modifier.weight(1f).fillMaxSize())
+            }
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Tile(1, Modifier.weight(1f).fillMaxSize())
+                Tile(2, Modifier.weight(2f).fillMaxSize())
             }
         }
     }

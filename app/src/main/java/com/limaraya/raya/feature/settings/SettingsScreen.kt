@@ -164,7 +164,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Pengaturan Raya: lima bagian, 43 baris. Default baik dipilihkan;
+ * Pengaturan Raya: lima bagian, 41 baris. Default baik dipilihkan;
  * perilaku lain dipin ke keputusan desain (lihat RayaSettings.fromMap),
  * bukan dilempar ke pengguna. Tanpa pencarian pengaturan dan tanpa
  * rekomendasi: daftarnya cukup pendek untuk dibaca utuh.
@@ -189,13 +189,12 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     var settingsOverride by remember { mutableStateOf<RayaSettings?>(null) }
     var themeOverride by remember { mutableStateOf<ThemeMode?>(null) }
     var accentOverride by remember { mutableStateOf<AccentMode?>(null) }
-    var columnsOverride by remember { mutableStateOf<Int?>(null) }
     var shareOverride by remember { mutableStateOf<ShareMode?>(null) }
     val s = settingsOverride ?: prefs.settings
     val context = LocalContext.current
     val effTheme = themeOverride ?: prefs.themeMode
     val effAccent = accentOverride ?: prefs.accentMode
-    val effColumns = columnsOverride ?: prefs.columns
+    val effColumns = prefs.columns
     val effShare = shareOverride ?: prefs.shareMode
     LaunchedEffect(prefs.settings) {
         if (prefs.settings == settingsOverride) settingsOverride = null
@@ -205,9 +204,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     }
     LaunchedEffect(prefs.accentMode) {
         if (prefs.accentMode == accentOverride) accentOverride = null
-    }
-    LaunchedEffect(prefs.columns) {
-        if (prefs.columns == columnsOverride) columnsOverride = null
     }
     LaunchedEffect(prefs.shareMode) {
         if (prefs.shareMode == shareOverride) shareOverride = null
@@ -308,11 +304,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         vm.updatePrefs { it.setAccentMode(mode) }
     }
 
-    fun setColumnsLocal(cols: Int) {
-        columnsOverride = cols
-        vm.setColumns(cols)
-    }
-
     fun setShare(mode: ShareMode) {
         shareOverride = mode
         vm.updatePrefs { it.setShareMode(mode) }
@@ -369,7 +360,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         selected: T,
         onSelect: (T) -> Unit,
     ) = RowDef(id, title) {
-        if (options.size > 3 || id in setOf("kolom-timeline", "layout-grid", "mode-bagikan")) {
+        if (options.size > 3 || id == "mode-bagikan") {
             CompactChoiceRow(title, desc, options, selected, true, onSelect)
         } else {
             SegmentedRow(title, desc, options, selected, onSelect)
@@ -388,7 +379,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         ActionRow(title, desc, buttonLabel, enabled, destructive, rowMinHeight, onClick)
     }
 
-    // Lima bagian, 43 baris (26 Des 2026; +2 notifikasi). Perilaku lain dipin ke
+    // Lima bagian, 41 baris (26 Des 2026; +2 notifikasi). Perilaku lain dipin ke
     // keputusan desain di RayaSettings.fromMap, bukan dilempar ke
     // pengguna sebagai pilihan.
     val sections: List<SectionDef> = listOf(
@@ -396,17 +387,16 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         SectionDef(
             id = "tampilan",
             title = t("Appearance", "Tampilan"),
-            subtitle = t("Theme, color, icon, and grid", "Tema, warna, ikon, dan grid"),
+            subtitle = t("Theme, color, icon, and text", "Tema, warna, ikon, dan teks"),
             icon = R.drawable.ic_wallpaper,
             resetNote = t(
-                "Resets theme, color, layout, and text options.",
-                "Tema, warna, tata letak, dan opsi teks kembali ke bawaan.",
+                "Resets theme, color, and text options. Grid lives in Moments view.",
+                "Tema, warna, dan opsi teks kembali ke bawaan. Grid ada di Tampilan Momen.",
             ),
             onReset = {
                 upd { it.resetSection(SettingsSection.Tampilan) }
                 setTheme(ThemeMode.Sistem)
                 setAccent(AccentMode.Samudra)
-                setColumnsLocal(3)
             },
             rows = listOf(
                 choiceRow(
@@ -446,22 +436,6 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     options = listOf(FontMode.Limaraya, FontMode.System).map { it to it.label },
                     selected = s.fontMode,
                     onSelect = { mode -> upd { it.copy(fontMode = mode) } },
-                ),
-                segmentedRow(
-                    id = "kolom-timeline",
-                    title = t("Moments columns", "Kolom Momen"),
-                    desc = null,
-                    options = (2..6).map { it to it.toString() },
-                    selected = effColumns,
-                    onSelect = { setColumnsLocal(it) },
-                ),
-                segmentedRow(
-                    id = "layout-grid",
-                    title = t("Grid layout", "Layout grid"),
-                    desc = null,
-                    options = GridLayoutMode.entries.map { it to it.label },
-                    selected = s.gridLayout,
-                    onSelect = { v -> upd { it.copy(gridLayout = v) } },
                 ),
                 choiceRow(
                     id = "kepala-tanggal",
@@ -1058,7 +1032,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             ) {
                 if (openSection == null) {
                     // Kartu avatar di atas semua section. Ini kartu profil,
-                    // bukan baris pengaturan: 43 baris tetap 43.
+                    // bukan baris pengaturan: 41 baris tetap 43.
                     item(key = "profile-card") { ProfileSettingsCard(prefs.accentMode, s.haptics, s.hapticIntensity) { setAccent(it) } }
                     items(sections, key = { it.id }) { section ->
                         CategoryCard(section = section) { openSectionId = section.id }
@@ -1075,7 +1049,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                             }
                         }
                         if (openSection.id == "tampilan" &&
-                            group.second.any { it.id == "kolom-timeline" }
+                            group.second.any { it.id == "kepala-tanggal" }
                         ) {
                             item(key = "timeline-grid-preview") {
                                 SettingsGridPreview(
@@ -1284,7 +1258,7 @@ private fun settingGroups(section: SectionDef): List<Pair<String?, List<RowDef>>
     val order = when (section.id) {
         "tampilan" -> listOf(
             group(t("Style", "Gaya"), "bahasa", "ikon-aplikasi", "tema", "aksen", "jenis-huruf"),
-            group(t("Moments grid", "Grid Momen"), "kolom-timeline", "layout-grid", "kepala-tanggal"),
+            group(t("Moments grid", "Grid Momen"), "kepala-tanggal"),
             group(t("Text & accessibility", "Teks & aksesibilitas"), "ukuran-huruf", "kontras-tinggi", "target-sentuh"),
         )
         "viewer-gerak" -> listOf(

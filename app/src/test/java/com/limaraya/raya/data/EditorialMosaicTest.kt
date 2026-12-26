@@ -45,6 +45,70 @@ class EditorialMosaicTest {
         assertTrue(shots.all { b -> b.tiles.all { it.columns == 1 && it.rows == 1 } })
     }
 
+    @Test fun rhythmVariesHeroPositionSizeAndRowHeight() {
+        val aspects = listOf(1.8f, 0.75f, 1f, 1.3f, 0.6f, 1.1f, 0.9f, 1.6f)
+        val blocks = planEditorialMosaic(0, 80, 4,
+            { i -> mosaicShape((aspects[i % aspects.size] * 1000).toInt(), 1000, false) },
+            aspectAt = { i -> aspects[i % aspects.size] })
+        val heroes = blocks.flatMap { it.tiles }.filter { it.columns * it.rows > 1 }
+        assertTrue("heroes exist", heroes.isNotEmpty())
+        assertTrue("hero x varies: ${heroes.map { it.column }.toSet()}",
+            heroes.map { it.column }.toSet().size >= 3)
+        assertTrue("hero spans vary: ${heroes.map { it.columns to it.rows }.toSet()}",
+            heroes.map { it.columns to it.rows }.toSet().size >= 3)
+        assertTrue("quiet and grand rows exist: ${blocks.map { it.rows }.toSet()}",
+            blocks.map { it.rows }.toSet().containsAll(listOf(1, 2, 3)))
+        // No hero stacks directly under the previous block's hero.
+        for ((prev, next) in blocks.zipWithNext()) {
+            val prevHero = prev.tiles.firstOrNull { it.columns * it.rows > 1 }
+            val nextHero = next.tiles.firstOrNull { it.columns * it.rows > 1 }
+            if (prevHero != null && nextHero != null &&
+                prevHero.row + prevHero.rows == prev.rows && nextHero.row == 0
+            ) {
+                assertTrue(
+                    "hero stacked at x=${nextHero.column}",
+                    nextHero.column > prevHero.column + prevHero.columns - 1 ||
+                        prevHero.column > nextHero.column + nextHero.columns - 1,
+                )
+            }
+        }
+    }
+
+    @Test fun differentGroupsOpenOnDifferentPhrases() {
+        val signatures = (0..60 step 3).map { start ->
+            val blocks = planEditorialMosaic(start, start + 30, 4, { MosaicShape.Standard })
+            blocks.take(3).map { block ->
+                val hero = block.tiles.firstOrNull { it.columns * it.rows > 1 }
+                Triple(block.rows, hero?.column, hero?.let { it.columns to it.rows })
+            }
+        }.toSet()
+        assertTrue("group phrases vary: $signatures", signatures.size >= 3)
+    }
+
+    @Test fun heroSpanFollowsPhotoAspect() {
+        val wideFirst = planEditorialMosaic(0, 20, 4,
+            { i -> if (i == 0) MosaicShape.Wide else MosaicShape.Standard },
+            aspectAt = { i -> if (i == 0) 1.8f else 1f })
+        val wideHero = wideFirst.first().tiles.first { it.columns * it.rows > 1 }
+        assertEquals(0, wideHero.offset)
+        assertTrue("wide hero is wider than tall", wideHero.columns > wideHero.rows)
+
+        val tallFirst = planEditorialMosaic(0, 20, 4,
+            { i -> if (i == 0) MosaicShape.Tall else MosaicShape.Standard },
+            aspectAt = { i -> if (i == 0) 0.6f else 1f })
+        val tallHero = tallFirst.first().tiles.first { it.columns * it.rows > 1 }
+        assertEquals(0, tallHero.offset)
+        assertTrue("tall hero is taller than wide", tallHero.rows > tallHero.columns)
+    }
+
+    @Test fun smallGroupsAreNotForcedIntoHeroes() {
+        for (count in 1..4) {
+            val blocks = planEditorialMosaic(0, count, 4, { MosaicShape.Standard })
+            assertTrue(blocks.all { b -> b.tiles.all { it.columns == 1 && it.rows == 1 } })
+            assertEquals(count, blocks.sumOf { it.count })
+        }
+    }
+
     @Test fun originalAspectRowsPreserveOrderAndBoundExtremeImages() {
         val ratios = listOf(0.1f, 0.6f, 1f, 1.5f, 4f, Float.NaN, 0.9f, 2f)
         for (cols in 2..6) {

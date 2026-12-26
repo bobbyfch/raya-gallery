@@ -181,7 +181,7 @@ internal fun ProfileSettingsButton(onClick: () -> Unit) {
 
 /**
  * Kartu avatar paling atas Pengaturan, di atas semua section. Bukan baris
- * pengaturan: hitungan 43 baris tidak berubah karenanya. Ketuk kartu atau
+ * pengaturan: hitungan 41 baris tidak berubah karenanya. Ketuk kartu atau
  * pensil membuka edit nama + avatar yang sama.
  */
 @Composable

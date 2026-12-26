@@ -11,11 +11,15 @@ not an iOS clone. The photo is the hero; chrome defers to it. Good
 defaults are chosen for the user, system settings are respected, and
 frequent/contextual actions live near their feature.
 
-## Five sections, 43 rows
+## Five sections, 41 rows
+
+Grid mode (Square/Mosaic/Justified) and Moments columns (2–6) live in the
+contextual Moments view sheet, not Settings; pinch writes the same column
+value. Stored values are unchanged.
 
 | Section | Rows |
 | --- | --- |
-| Tampilan (12) | Bahasa, Ikon aplikasi, Tema, Warna tema, Jenis huruf (Limaraya/Sistem), Kolom Momen, Layout grid, Kepala tanggal (Lengkap/Ringkas), Ukuran huruf, Kontras tinggi, Target sentuh besar, Gerak antarmuka (Penuh/Ringan/Mati; reduce-motion sistem tetap menang) |
+| Tampilan (10) | Bahasa, Ikon aplikasi, Tema, Warna tema, Jenis huruf (Limaraya/Sistem), Kepala tanggal (Lengkap/Ringkas), Ukuran huruf, Kontras tinggi, Target sentuh besar, Gerak antarmuka (Penuh/Ringan/Mati; reduce-motion sistem tetap menang) |
 | Viewer & gerak (7) | Getaran sentuh, Ketuk dua kali (Zoom/Favorit), Jeda slideshow, Video diputar otomatis, GIF animasi diputar otomatis, Filmstrip, Putar GIF di grid |
 | Privasi & berbagi (4) | Mode bagikan bawaan, Kunci Raya, Kunci otomatis, Blokir screenshot seluruh aplikasi (termasuk screenshot sendiri; Brankas selalu terblokir) |
 | Koleksi & hapus (7) | Pengelompokan otomatis (Orang + Sumber AI on/off; off keeps existing groups), Kelompokkan foto mirip (one toggle: bursts + similar), Kenangan (pintasan di Momen), Saat menghapus (one choice incl. no-ask), Izin kelola media, Simpan riwayat pencarian (off keeps existing history), Hapus riwayat pencarian |

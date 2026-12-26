@@ -24,58 +24,198 @@ internal data class EditorialBlock(
     val count: Int get() = tiles.size
 }
 
-private fun MosaicShape.span(): Pair<Int, Int> = when (this) {
-    MosaicShape.Wide -> 2 to 1
-    MosaicShape.Tall -> 1 to 2
-    MosaicShape.Standard -> 2 to 2
-    MosaicShape.Ordinary -> 1 to 1
+/** Editorial rhythm phrases. A mosaic that always enlarges the first tile of
+ * every two-row block reads as a machine, not a magazine: the hero must move,
+ * change size with the photo's own aspect, and occasionally rest so the eye
+ * gets a quiet row between statements. The phrase cycle is seeded by the
+ * group's start index, so different days open on different phrases while any
+ * given list always plans identically (stable across scroll/recomposition). */
+private enum class MosaicPhrase { Lead, Trail, Quiet, Grand, Offset, Rest, TrailGrand }
+
+private val MOSAIC_CYCLE = listOf(
+    MosaicPhrase.Lead, MosaicPhrase.Trail, MosaicPhrase.Quiet,
+    MosaicPhrase.Grand, MosaicPhrase.Offset, MosaicPhrase.Rest,
+    MosaicPhrase.TrailGrand,
+)
+
+private fun MosaicShape.nominalAspect(): Double = when (this) {
+    MosaicShape.Wide -> 1.7
+    MosaicShape.Tall -> 0.6
+    MosaicShape.Standard -> 1.0
+    MosaicShape.Ordinary -> 1.0
 }
 
+/** Hero spans that respect the photo's aspect instead of forcing every
+ * eligible photo into the same 2x2 crop. */
+private fun heroSpans(shape: MosaicShape, aspect: Double, tracks: Int, rows: Int): List<Pair<Int, Int>> {
+    val spans = ArrayList<Pair<Int, Int>>()
+    fun add(w: Int, h: Int) { if ((w in 2..tracks && h in 1..rows) || (w == 1 && h in 2..rows)) spans += w to h }
+    when (shape) {
+        MosaicShape.Wide -> {
+            add(3, 2)
+            // A 2x1 strip is only a hero for truly panoramic photos;
+            // otherwise 3x2 carries more visual mass with less crop.
+            if (aspect >= 2.1) add(2, 1)
+            if (aspect >= 2.3) add(3, 1)
+            if (tracks >= 8) add(4, 2)
+        }
+        MosaicShape.Tall -> {
+            add(1, 2); add(2, 3)
+            if (aspect >= 0.65) add(2, 2)
+        }
+        MosaicShape.Standard -> {
+            add(2, 2)
+            if (aspect >= 1.18) add(3, 2)
+            if (aspect <= 0.85) add(2, 3)
+            if (tracks >= 8) add(3, 3)
+        }
+        MosaicShape.Ordinary -> Unit
+    }
+    return spans.distinct()
+}
+
+private data class HeroChoice(
+    val offset: Int, val x: Int, val y: Int, val w: Int, val h: Int,
+    val tracks: Int, val rows: Int, val count: Int, val score: Double,
+)
+
 /** Group boundary is never crossed; short tails use normal tiles rather than
- * stretching one lonely screenshot/thumbnail into a full-width hero. */
+ * stretching one lonely screenshot/thumbnail into a full-width hero. Reading
+ * order is never changed: tiles are emitted in chronological offset order and
+ * placed first-fit, so a hero later in the block simply follows the small
+ * tiles that precede it. Planning is O(n) with a bounded look-ahead window. */
 internal fun planEditorialMosaic(
     start: Int, end: Int, preferredColumns: Int,
     shapeAt: (Int) -> MosaicShape,
     check: (() -> Unit)? = null,
+    aspectAt: ((Int) -> Float)? = null,
 ): List<EditorialBlock> {
     if (start >= end) return emptyList()
     val columns = preferredColumns.coerceIn(2, 12)
-    val tracks = columns + 1
+    val total = end - start
+    // Small groups are not forced into a hero composition; a handful of
+    // photos reads better as plain rows. Two-column previews/highlights keep
+    // their compact hero because there the block is the whole composition.
+    val plainOnly = total <= 4 && columns >= 3
+    // Seed from the group start so consecutive days/groups do not all open
+    // with the same phrase. start == 0 stays on Lead for previews.
+    val seed = ((start.toLong() * 2654435761L) ushr 24).toInt()
     val blocks = ArrayList<EditorialBlock>()
     var cursor = start
+    var ordinal = 0
+    var prevQuiet = false
+    var prevHeroX: IntRange? = null
+
+    fun quietRow(): EditorialBlock {
+        val remaining = end - cursor
+        var take = minOf(columns, remaining)
+        // Never strand one or two lonely tiles on the final row.
+        if (remaining - take in 1..2 && remaining > take) take = (remaining + 1) / 2
+        return EditorialBlock(cursor, columns, 1, List(take) { MosaicTile(it, it, 0) })
+    }
+
+    fun findHero(phrase: MosaicPhrase): HeroChoice? {
+        val remaining = end - cursor
+        val tracks = if (phrase == MosaicPhrase.Offset) columns else columns + 1
+        val rows = when (phrase) {
+            MosaicPhrase.Grand, MosaicPhrase.TrailGrand -> 3
+            else -> 2
+        }
+        val preferredArea = when {
+            tracks >= 8 -> 9
+            phrase == MosaicPhrase.Grand || phrase == MosaicPhrase.TrailGrand -> 6
+            else -> 4
+        }
+        var best: HeroChoice? = null
+        val window = minOf(remaining, tracks * 2)
+        for (offset in 0 until window) {
+            val shape = shapeAt(cursor + offset)
+            if (shape == MosaicShape.Ordinary) continue
+            val aspect = aspectAt?.invoke(cursor + offset)
+                ?.takeIf { it.isFinite() && it > 0f }?.toDouble()
+                ?: shape.nominalAspect()
+            for ((w, h) in heroSpans(shape, aspect, tracks, rows)) {
+                val x = offset % tracks
+                val y = offset / tracks
+                if (x + w > tracks || y + h > rows) continue
+                val count = tracks * rows - (w * h - 1)
+                if (count > remaining || offset >= count) continue
+                val targetX = when (phrase) {
+                    MosaicPhrase.Trail, MosaicPhrase.TrailGrand -> tracks - w
+                    MosaicPhrase.Offset -> 1
+                    MosaicPhrase.Grand -> if (ordinal % 2 == 0) 0 else 1
+                    else -> 0
+                }
+                // Do not stack a hero directly under the previous block's
+                // hero in the same columns; that column of big tiles is
+                // exactly the monotonous look being removed.
+                val prev = prevHeroX
+                if (!prevQuiet && y == 0 && prev != null &&
+                    x <= prev.last && prev.first <= x + w - 1
+                ) continue
+                val cropCost = kotlin.math.abs(kotlin.math.ln((w.toDouble() / h) / aspect)) * 2.2
+                var score = cropCost +
+                    kotlin.math.abs(x - targetX) * 0.45 +
+                    offset * 0.12 +
+                    kotlin.math.abs(w * h - preferredArea) * 0.22
+                // A distinctly wide or tall photo earns the hero slot over a
+                // merely square one; that contrast is the editorial point.
+                if (shape != MosaicShape.Standard) score -= 0.3
+                val leftover = remaining - count
+                if (leftover == 0) score -= 0.5
+                if (leftover in 1..2) score += 1.2
+                if (best == null || score < best.score) {
+                    best = HeroChoice(offset, x, y, w, h, tracks, rows, count, score)
+                }
+            }
+        }
+        return best
+    }
+
     while (cursor < end) {
         if (blocks.size % 64 == 0) check?.invoke()
         val remaining = end - cursor
-        // One hero per block at most. Alternate the first two positions so
-        // large cells can lead or follow a small photo; never reorder entries.
-        val candidates = if (blocks.size % 2 == 0) listOf(0, 1) else listOf(1, 0)
-        val hero = candidates.firstOrNull { offset ->
-            if (offset >= remaining) false else {
-                val (w, h) = shapeAt(cursor + offset).span()
-                w * h > 1 && offset + w <= tracks && remaining >= tracks * 2 - (w * h - 1)
-            }
+        var phrase = MOSAIC_CYCLE[Math.floorMod(seed + ordinal, MOSAIC_CYCLE.size)]
+        if (phrase == MosaicPhrase.Quiet || phrase == MosaicPhrase.Rest) {
+            if (prevQuiet) phrase = MosaicPhrase.Lead
+        }
+        val hero = when {
+            plainOnly || remaining <= 4 && columns >= 3 -> null
+            phrase == MosaicPhrase.Quiet || phrase == MosaicPhrase.Rest -> null
+            else -> findHero(phrase)
+                // A tail that cannot fill the phrase's block may still fill a
+                // smaller one exactly; prefer that over a ragged quiet row.
+                ?: findHero(MosaicPhrase.Offset)
+                ?: findHero(MosaicPhrase.Lead)
         }
         if (hero == null) {
-            val take = minOf(columns, remaining)
-            blocks += EditorialBlock(cursor, columns, 1, List(take) { MosaicTile(it, it, 0) })
-            cursor += take
-            continue
+            val block = quietRow()
+            blocks += block
+            cursor += block.count
+            prevQuiet = true
+            prevHeroX = null
+        } else {
+            val used = BooleanArray(hero.tracks * hero.rows)
+            val tiles = ArrayList<MosaicTile>(hero.count)
+            for (offset in 0 until hero.count) {
+                val cell = used.indexOfFirst { !it }
+                val x = cell % hero.tracks
+                val y = cell / hero.tracks
+                val w = if (offset == hero.offset) hero.w else 1
+                val h = if (offset == hero.offset) hero.h else 1
+                for (row in y until y + h) for (col in x until x + w) {
+                    used[row * hero.tracks + col] = true
+                }
+                tiles += MosaicTile(offset, x, y, w, h)
+            }
+            blocks += EditorialBlock(cursor, hero.tracks, hero.rows, tiles)
+            cursor += hero.count
+            prevQuiet = false
+            prevHeroX = if (hero.y + hero.h == hero.rows) {
+                hero.x until hero.x + hero.w
+            } else null
         }
-        val (heroW, heroH) = shapeAt(cursor + hero).span()
-        val count = tracks * 2 - (heroW * heroH - 1)
-        val used = BooleanArray(tracks * 2)
-        val tiles = ArrayList<MosaicTile>(count)
-        for (offset in 0 until count) {
-            val cell = used.indexOfFirst { !it }
-            val x = cell % tracks
-            val y = cell / tracks
-            val w = if (offset == hero) heroW else 1
-            val h = if (offset == hero) heroH else 1
-            for (row in y until y + h) for (col in x until x + w) used[row * tracks + col] = true
-            tiles += MosaicTile(offset, x, y, w, h)
-        }
-        blocks += EditorialBlock(cursor, tracks, 2, tiles)
-        cursor += count
+        ordinal++
     }
     return blocks
 }

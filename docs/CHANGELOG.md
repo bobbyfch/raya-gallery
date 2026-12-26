@@ -2,13 +2,16 @@
 
 ## v0.5.0-rc.2 — Kandidat rilis kedua
 
+- ▦ Tampilan Momen lebih ringkas dan kini rumahnya mode grid: Grid kotak, Mozaik, atau Rata tepi (aspek utuh) dengan pratinjau mini, plus kolom 2–6, di samping urutan, pengelompokan, dan Lompat ke tanggal. Pinch di grid mengubah kolom yang sama. Baris Kolom Momen dan Layout grid di Pengaturan dihapus karena dobel; pengaturan jadi 41 baris. Nilai lama tetap terbaca.
+
+- 🧩 Mozaik editorial tidak lagi sekadar membesarkan foto pertama tiap blok: foto besar berpindah posisi, ukurannya mengikuti aspek foto (lebar, tinggi, atau kotak), diselingi baris tenang, dan tiap hari membuka ritme yang berbeda. Urutan kronologis tetap, grup kecil tidak dipaksa punya foto besar.
 - 👥 Koleksi kini satu section utuh di tab Kamu: Orang, Sumber AI, koleksi manual (termasuk album tertaut), dan album pintar bercampur tanpa sekat. Album pintar cukup badge di kartunya, bukan bagian sendiri.
 - 🫧 Kartu Orang dan Sumber AI setinggi kartu koleksi lain: lingkaran-lingkaran melayang tumpang tindih di kanan (wajah orang teratas / contoh berkas berlabel AI), angka dan meta jujur di kiri, termasuk keadaan belum aktif, memindai, dan dijeda.
 - 🖼️ Ketuk orang atau label Sumber AI kini masuk detail koleksi dengan hero dan grid, sama seperti album. Viewer hanya terbuka dari foto di grid atau sampul. Nama, gabung, dan sembunyikan orang tetap ada di menu detail.
-- 👤 Profil pindah ke Pengaturan: header avatar besar di tab Kamu dihapus, kanan atas Kamu kini avatar kecil berlencana gerigi sebagai pintu Pengaturan. Kartu Persona ada di paling atas Pengaturan. Kartu itu bukan baris pengaturan; jumlah baris tetap 43.
+- 👤 Profil pindah ke Pengaturan: header avatar besar di tab Kamu dihapus, kanan atas Kamu kini avatar kecil berlencana gerigi sebagai pintu Pengaturan. Kartu Persona ada di paling atas Pengaturan. Kartu itu bukan baris pengaturan; jumlah baris tetap 41.
 - 🎭 Persona mengikat avatar, warna tema, ikon aplikasi, dan bunga loading: enam persona member + Kamu (kustom sendiri, tanpa bundel). Welcome jadi dua langkah, memilih persona dulu seperti memilih karakter (semua terbuka, pratinjau tema hidup, bunga mekar sekali, getaran ringan), lalu ledger izin. Default Bobby. Pengguna lama tidak disambut ulang dan tidak diubah diam-diam; keadaan kustom berlabel Kamu.
 
-- ⚙️ Pengaturan jauh lebih sederhana: lima bagian, 43 baris. Default baik dipilihkan; yang benar-benar berbeda antar-orang jadi pilihan (gerak antarmuka, ketuk dua kali, filmstrip, GIF di grid, blokir screenshot, Kenangan, riwayat pencarian, cek pembaruan otomatis), sisanya diputuskan desain, bukan dilempar ke kamu. Pencarian pengaturan, rekomendasi, ekspor/impor pengaturan, dan urutan tab kustom dihapus.
+- ⚙️ Pengaturan jauh lebih sederhana: lima bagian, 41 baris. Default baik dipilihkan; yang benar-benar berbeda antar-orang jadi pilihan (gerak antarmuka, ketuk dua kali, filmstrip, GIF di grid, blokir screenshot, Kenangan, riwayat pencarian, cek pembaruan otomatis), sisanya diputuskan desain, bukan dilempar ke kamu. Pencarian pengaturan, rekomendasi, ekspor/impor pengaturan, dan urutan tab kustom dihapus.
 - 🎨 Warna tema dan ikon aplikasi kini tepat enam: Bobby, Sarah, Kirana, Aluna, Naya, Keira, dari palet Kala. Pilihan lama dimigrasi ke yang terdekat; ikon lama yang terpasang tetap sampai kamu memilih yang baru.
 - 🌸 Avatar bawaan tepat enam: lima member Limaraya + Bobby, atau foto sendiri. Avatar hewan/fantasi lama berubah jadi Bobby. Latar avatar mengikuti warna tema aktif.
 - 🔔 Progres pengelompokan otomatis kini benar-benar muncul di bilah notifikasi: izin diminta saat sheet Orang dibuka dan kanal notifikasi tidak lagi masuk seksi senyap.
