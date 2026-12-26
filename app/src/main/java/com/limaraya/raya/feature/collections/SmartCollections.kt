@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import com.limaraya.raya.ui.components.RayaDropdownMenu
 import com.limaraya.raya.ui.components.RayaDropdownMenuItem
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,8 +46,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -70,7 +67,9 @@ import com.limaraya.raya.data.SelectionActionId
 import com.limaraya.raya.data.selectionMembership
 import com.limaraya.raya.feature.viewer.canComparePhotos
 import com.limaraya.raya.ui.components.favoriteSelectionActions
+import com.limaraya.raya.ui.components.ChromeCircleButton
 import com.limaraya.raya.ui.components.DetailHero
+import com.limaraya.raya.ui.components.DetailOverlayBar
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.SelectionAction
@@ -132,7 +131,9 @@ internal enum class SmartAlbumTemplate(val query: String) {
 }
 
 internal fun displaySmartRule(query: String): String =
-    SmartAlbumTemplate.entries.firstOrNull { query.equals(it.query, ignoreCase = true) }?.title ?: query
+    SmartAlbumTemplate.entries.firstOrNull { query.equals(it.query, ignoreCase = true) }?.title
+        // Aturan kustom: jangan tampilkan token sintaks mentah di tile.
+        ?: t("Automatic rule", "Aturan otomatis")
 
 @Composable
 internal fun rememberSmartInsights(items: List<MediaItem>): Map<String, SmartInsight> {
@@ -345,37 +346,8 @@ internal fun SmartAlbumContents(
     ) {
         RayaFullscreenDialogBars(MaterialTheme.colorScheme.background)
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = back) {
-                        RayaIcon(R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali"))
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(if (selectedKeys.isEmpty()) smart.name else
-                            t("${selectedKeys.size} selected", "${selectedKeys.size} dipilih"), Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(displaySmartRule(smart.query),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (selectedKeys.isEmpty()) Box {
-                        IconButton(onClick = { menu = true }) {
-                            RayaIcon(R.drawable.ic_raya_dots_three_light, t("Collection options", "Opsi koleksi"))
-                        }
-                        SmartAlbumMenu(
-                            menu, { menu = false }, onEdit, onDelete,
-                            onSlideshow = output?.takeIf { it.isNotEmpty() }?.let { items ->
-                                { currentResults()?.takeIf { it === items }?.let(onSlideshow) }
-                            },
-                        )
-                    }
-                }
+            Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                Column(Modifier.fillMaxSize()) {
                 val results = output
                 if (results == null) {
                     GalleryLoading(Modifier.weight(1f).fillMaxWidth(), t("Finding album contents", "Memuat isi album"))
@@ -495,6 +467,26 @@ internal fun SmartAlbumContents(
                             hapticsEnabled = prefs.settings.haptics,
                             hapticIntensity = prefs.settings.hapticIntensity,
                             modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+                }
+                // Satu judul di hero; bar atas hanya kembali + opsi melayang.
+                DetailOverlayBar(
+                    onBack = back,
+                    modifier = Modifier.align(Alignment.TopStart),
+                ) {
+                    if (selectedKeys.isEmpty()) Box {
+                        ChromeCircleButton(
+                            icon = R.drawable.ic_raya_dots_three_light,
+                            contentDescription = t("Collection options", "Opsi koleksi"),
+                            onClick = { menu = true },
+                        )
+                        SmartAlbumMenu(
+                            menu, { menu = false }, onEdit, onDelete,
+                            onSlideshow = output?.takeIf { it.isNotEmpty() }?.let { items ->
+                                { currentResults()?.takeIf { it === items }?.let(onSlideshow) }
+                            },
                         )
                     }
                 }

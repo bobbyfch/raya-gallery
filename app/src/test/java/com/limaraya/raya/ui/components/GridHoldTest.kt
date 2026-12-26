@@ -1,5 +1,6 @@
 package com.limaraya.raya.ui.components
 
+import com.limaraya.raya.data.RangeSelectionSession
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -47,6 +48,51 @@ class GridHoldTest {
         assertEquals(GridHoldResult.Blocked, hold.note(-1, true))
         hold.end()
         assertEquals(GridHoldResult.NoPointer, hold.note(1, true))
+    }
+
+    @Test fun detailHeroRowShiftsLayoutIndicesOutOfEntrySpace() {
+        // No hero (Moments/search): layout index is the entry index.
+        assertEquals(0, gridEntryIndexForLayoutIndex(0, 0))
+        assertEquals(7, gridEntryIndexForLayoutIndex(7, 0))
+        // Detail hero (album/collection/AI/smart): hero is layout 0 and maps
+        // outside entry space; the first photo is layout 1, entry 0. Before
+        // this shift, hit-testing resolved every touch to the next entry,
+        // its key check rejected it, and hold-marking never armed.
+        assertEquals(-1, gridEntryIndexForLayoutIndex(0, 1))
+        assertEquals(0, gridEntryIndexForLayoutIndex(1, 1))
+        assertEquals(7, gridEntryIndexForLayoutIndex(8, 1))
+    }
+
+    @Test fun holdThenSweepMarksRangeAndReversingRestoresBase() {
+        // Fixture: detail grid with hero, 12 photos in entry space.
+        val rows = (0 until 12).map { "photo-$it" }
+        val headerOffset = 1
+        fun flatAtLayout(layoutIndex: Int) =
+            gridEntryIndexForLayoutIndex(layoutIndex, headerOffset)
+        val hold = GridHold()
+        val session = RangeSelectionSession()
+        var selected = setOf("photo-0")
+        // Finger lands on layout row 4 (entry 3), holds until marking arms.
+        hold.begin()
+        val anchor = flatAtLayout(4)
+        assertEquals(GridHoldResult.Armed, hold.note(anchor, true))
+        hold.lastTarget = anchor
+        selected = session.select(rows, selected, anchor, anchor, true, true) { it }
+        assertEquals(setOf("photo-0", "photo-3"), selected)
+        // Sweep down to layout row 8 (entry 7): whole range joins, base kept.
+        var target = flatAtLayout(8)
+        selected = session.select(rows, selected, anchor, target, false, true) { it }
+        hold.lastTarget = target
+        assertEquals(
+            setOf("photo-0", "photo-3", "photo-4", "photo-5", "photo-6", "photo-7"),
+            selected,
+        )
+        // Sweep back up past the anchor: range shrinks, base survives.
+        target = flatAtLayout(3)
+        selected = session.select(rows, selected, anchor, target, false, true) { it }
+        assertEquals(setOf("photo-0", "photo-2", "photo-3"), selected)
+        hold.end()
+        assertNull(hold.anchor)
     }
 
     @Test fun physicalTouchAccountsForLazyGridVisualPaddingAndSpacing() {

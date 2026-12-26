@@ -39,23 +39,29 @@ for prior in nightly ${PREVIOUS:+"$PREVIOUS"}; do
 done
 NOTES=$(awk -v tag="## $TAG " 'index($0,tag)==1 {found=1; next} found && /^## /{exit} found {print}' docs/CHANGELOG.md)
 [[ -n "$NOTES" ]] || { echo "::error::Add user-facing release notes for $TAG."; exit 1; }
+TITLE="Raya Gallery ${BASE#v} RC $NUMBER"
+printf '%s' "$NOTES" > update-notes.txt
+python3 scripts/make-update-manifest.py --channel rc --tag "$TAG" \
+  --title "$TITLE" --notes-file update-notes.txt --apk "$APK"
 # Draft first, verify uploaded digest and exact main, then publish.
 gh release create "$TAG" --target "$BUILD_SHA" --draft --prerelease --latest=false \
-  --title "Raya Gallery ${BASE#v} RC $NUMBER" --notes "$NOTES" "$APK"
+  --title "$TITLE" --notes "$NOTES" "$APK" update.json
 SHA=$(sha256sum "$APK" | cut -d' ' -f1)
 # GitHub release lists and asset digest can lag the successful upload.
 # Retry only absent metadata; a nonempty wrong digest is a hard failure.
 RELEASE_ID=""
 for attempt in {1..12}; do
-  RECORD=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | {id,draft,prerelease,target_commitish,assets:[.assets[] | select(.name == \"$APK\") | {state,digest}]}")
+  RECORD=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | {id,draft,prerelease,target_commitish,assets:[.assets[] | select(.name == \"$APK\" or .name == \"update.json\") | {name,state,digest}]}")
   if [[ -n "$RECORD" ]]; then
     RELEASE_ID=$(jq -er --arg sha "$BUILD_SHA" '. | select(.draft == true and .prerelease == true and .target_commitish == $sha) | .id' <<< "$RECORD") || {
       echo "::error::Unexpected RC draft metadata."; exit 1;
     }
     [[ "$RELEASE_ID" =~ ^[0-9]+$ ]]
-    REMOTE_SHA=$(jq -r '.assets[0].digest // empty' <<< "$RECORD")
+    REMOTE_SHA=$(jq -r --arg apk "$APK" '.assets[] | select(.name == $apk) | .digest // empty' <<< "$RECORD")
     [[ -z "$REMOTE_SHA" || "$REMOTE_SHA" == "sha256:$SHA" ]] || { echo "::error::Uploaded RC digest mismatch."; exit 1; }
-    if [[ "$REMOTE_SHA" == "sha256:$SHA" && "$(jq -r '.assets[0].state' <<< "$RECORD")" == uploaded ]]; then break; fi
+    APK_STATE=$(jq -r --arg apk "$APK" '.assets[] | select(.name == $apk) | .state // empty' <<< "$RECORD")
+    MANIFEST_STATE=$(jq -r '.assets[] | select(.name == "update.json") | .state // empty' <<< "$RECORD")
+    if [[ "$REMOTE_SHA" == "sha256:$SHA" && "$APK_STATE" == uploaded && "$MANIFEST_STATE" == uploaded ]]; then break; fi
   fi
   RELEASE_ID=""
   if (( attempt < 12 )); then sleep 3; fi
@@ -67,4 +73,6 @@ HEAD=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
 [[ "$(gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F draft=false -F prerelease=true -f make_latest=false --jq '.draft')" == false ]]
 PUBLISHED=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha')
 [[ "$PUBLISHED" == "$BUILD_SHA" ]]
+# Baru sesudah RC publik penunjuk tetap diarahkan ke sini.
+bash scripts/publish-rc-pointer.sh update.json
 bash scripts/hide-older-releases.sh rc "$TAG"

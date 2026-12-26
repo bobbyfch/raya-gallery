@@ -1,5 +1,6 @@
 package com.limaraya.raya.feature.collections
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,9 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -35,19 +34,23 @@ import com.limaraya.raya.data.SelectionActionId
 import com.limaraya.raya.data.selectionMembership
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.DetailHero
+import com.limaraya.raya.ui.components.DetailOverlayBar
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.RayaFullscreenDialogBars
-import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.SelectionAction
 import com.limaraya.raya.ui.components.SelectionBarState
 import com.limaraya.raya.ui.components.ShareSheet
 import com.limaraya.raya.ui.components.favoriteSelectionActions
 
+/** Satu chip filter detail: label + hitungan, grid menampilkan [items]. */
+internal data class DetailFilter(val label: String, val items: List<MediaItem>)
+
 /**
  * Detail koleksi otomatis satu sumber AI: bentuknya sama persis dengan
- * detail album/koleksi (hero sampul, judul, meta, lalu grid). Ketuk label
+ * detail album/koleksi (hero sampul, satu judul, meta satu baris, lalu
+ * grid; bar atas hanya kembali melayang, tanpa judul dobel). Ketuk label
  * tidak melompat langsung ke viewer; viewer hanya dari foto di grid/sampul.
  */
 @Composable
@@ -55,9 +58,10 @@ internal fun AutoCollectionDetail(
     vm: RayaViewModel,
     title: String,
     kindLabel: String,
-    description: String,
+    metaSuffix: String,
     items: List<MediaItem>,
     cover: MediaItem?,
+    filters: List<DetailFilter> = emptyList(),
     emptyTitle: String,
     onBack: () -> Unit,
     onOpenViewer: (List<MediaItem>, MediaItem) -> Unit,
@@ -66,8 +70,13 @@ internal fun AutoCollectionDetail(
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     var selected by remember(items) { mutableStateOf(emptySet<String>()) }
     var share by remember { mutableStateOf<List<MediaItem>?>(null) }
-    val dragSession = remember(items) { RangeSelectionSession() }
-    val selectedMedia = remember(items, selected) { items.filter { it.key in selected } }
+    // Filter aksi (Semua/Dihasilkan/Diedit/Tidak pasti): hero dan meta
+    // tetap total gabungan, grid/viewer/seleksi mengikuti filter aktif.
+    var filterIndex by remember(title) { mutableStateOf(0) }
+    val visible = if (filters.size < 2) items
+        else filters.getOrNull(filterIndex.coerceIn(filters.indices))?.items ?: items
+    val dragSession = remember(visible) { RangeSelectionSession() }
+    val selectedMedia = remember(visible, selected) { visible.filter { it.key in selected } }
     val back = { if (selected.isNotEmpty()) selected = emptySet() else onBack() }
     Dialog(
         onDismissRequest = back,
@@ -75,40 +84,26 @@ internal fun AutoCollectionDetail(
     ) {
         RayaFullscreenDialogBars(MaterialTheme.colorScheme.background)
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = back) {
-                        RayaIcon(R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali"))
-                    }
-                    Text(
-                        if (selected.isEmpty()) title
-                        else t("${selected.size} selected", "${selected.size} dipilih"),
-                        Modifier.weight(1f).semantics { heading() },
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    if (selected.isEmpty()) menu()
-                }
+            Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                Column(Modifier.fillMaxSize()) {
                 if (items.isEmpty()) {
                     DetailHero(
                         title = title,
                         kindLabel = kindLabel,
                         items = items,
                         cover = null,
-                        description = description,
+                        metaSuffix = metaSuffix,
                     )
                     Box(Modifier.weight(1f)) {
-                        EmptyState(title = emptyTitle, message = description,
+                        EmptyState(title = emptyTitle,
+                            message = t("Grouped from metadata hints.",
+                                "Dikelompokkan dari petunjuk metadata."),
                             icon = R.drawable.ic_raya_folder_light)
                     }
                 } else {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         MediaGrid(
-                            items = items,
+                            items = visible,
                             sharedOpenEnabled = false,
                             columns = prefs.columns,
                             grouped = false,
@@ -117,29 +112,48 @@ internal fun AutoCollectionDetail(
                             settings = prefs.settings,
                             selected = selected,
                             selectionMode = selected.isNotEmpty(),
-                            onOpen = { item -> onOpenViewer(items, item) },
+                            onOpen = { item -> onOpenViewer(visible, item) },
                             onToggleSelect = {
                                 selected = if (it.key in selected) selected - it.key else selected + it.key
                             },
                             onStartSelection = { selected = selected + it.key },
                             onDragSelect = { anchor, current, start, forceAdd ->
-                                if (anchor in items.indices && current in items.indices) {
-                                    selected = dragSession.select(items, selected, anchor, current, start, forceAdd,
+                                if (anchor in visible.indices && current in visible.indices) {
+                                    selected = dragSession.select(visible, selected, anchor, current, start, forceAdd,
                                         keyOf = MediaItem::key)
                                 }
                             },
                             modifier = Modifier.fillMaxSize(),
                             headerContent = {
+                              Column {
                                 DetailHero(
                                     title = title,
                                     kindLabel = kindLabel,
                                     items = items,
                                     cover = cover ?: items.firstOrNull(),
-                                    description = description,
+                                    metaSuffix = metaSuffix,
                                     onCoverClick = (cover ?: items.firstOrNull())
                                         ?.takeIf { selected.isEmpty() }
                                         ?.let { item -> { onOpenViewer(items, item) } },
                                 )
+                                if (filters.size >= 2) Row(
+                                    Modifier.fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(start = 20.dp, end = 20.dp, bottom = 14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    filters.forEachIndexed { index, filter ->
+                                        FilterChip(
+                                            selected = index == filterIndex.coerceIn(filters.indices),
+                                            onClick = {
+                                                filterIndex = index
+                                                selected = emptySet()
+                                            },
+                                            label = { Text("${filter.label} ${filter.items.size}") },
+                                        )
+                                    }
+                                }
+                              }
                             },
                             contentPadding = PaddingValues(start = 3.dp, end = 3.dp, bottom = 110.dp),
                             emptyContent = {},
@@ -164,7 +178,7 @@ internal fun AutoCollectionDetail(
                                     SelectionAction(
                                         SelectionActionId.PilihSemua, R.drawable.ic_done_all,
                                         t("Select all", "Pilih semua"),
-                                    ) { selected = items.mapTo(HashSet()) { it.key } },
+                                    ) { selected = visible.mapTo(HashSet()) { it.key } },
                                 ),
                             ),
                             hapticsEnabled = prefs.settings.haptics,
@@ -172,6 +186,13 @@ internal fun AutoCollectionDetail(
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     }
+                }
+                }
+                DetailOverlayBar(
+                    onBack = back,
+                    modifier = Modifier.align(Alignment.TopStart),
+                ) {
+                    if (selected.isEmpty()) menu()
                 }
             }
         }

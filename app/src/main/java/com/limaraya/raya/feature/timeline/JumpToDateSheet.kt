@@ -56,6 +56,7 @@ import com.limaraya.raya.ui.components.EditorialMosaicLayout
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.MediaThumb
+import com.limaraya.raya.ui.theme.Bloom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -116,7 +117,7 @@ internal fun JumpToDateSheet(
     val screenHeight = LocalConfiguration.current.screenHeightDp
     val shortWindow = screenHeight < 440
     val maxHeight = (screenHeight * if (shortWindow) 0.88f else 0.78f).dp
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius)) {
         Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp), contentAlignment = Alignment.TopCenter) {
             BoxWithConstraints(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
                 val calendar = useMomentCalendarGrid(maxWidth.value, LocalDensity.current.fontScale, screenHeight.toFloat())

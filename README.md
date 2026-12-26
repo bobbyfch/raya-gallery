@@ -196,8 +196,22 @@ operasi salin/pindah yang lama dengan progres dan tombol Berhenti
 tersedia sekali per versi.
 
 Pembaruan mengikuti kanal build yang terpasang: Nightly menerima Nightly,
-kandidat rilis menerima kandidat rilis. Cek otomatis saat membuka aplikasi
-bisa dimatikan; cek manual selalu tersedia.
+kandidat rilis menerima kandidat rilis lalu Release sesudahnya, Release
+menerima Release. Cek otomatis saat membuka aplikasi bisa dimatikan; cek
+manual selalu tersedia.
+
+Cek pembaruan tidak memakai GitHub API dan tidak membawa token: aplikasi
+mengunduh berkas tetap `update.json` dari aset rilis kanalmu
+(`releases/download/nightly/update.json` untuk Nightly,
+`releases/latest/download/update.json` untuk Release). Untuk kandidat
+rilis, tag tetap `rc` hanya berisi `update.json` penunjuk ke APK di rilis
+RC bernomor terbaru, atau ke Release sesudahnya; APK tidak diduplikat di
+sana dan tidak perlu diunduh manual dari tag `rc`. Manifest memuat tag,
+judul, catatan ringkas, nama dan URL APK, ukuran, SHA-256, waktu unggah,
+dan kanal. Sebelum memasang, Raya memverifikasi URL repo ini, ukuran,
+SHA-256, package, versionCode yang lebih baru, dan sertifikat penandatangan
+yang sama. Rilis lama yang belum punya `update.json` dilaporkan apa adanya
+sebagai info pembaruan belum tersedia; buka GitHub Releases untuk cek manual.
 
 ## Bangun dari sumber
 

@@ -50,6 +50,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.text.style.TextOverflow
 import com.limaraya.raya.data.SmartAlbum
 import com.limaraya.raya.ui.components.CenteredGalleryBar
+import com.limaraya.raya.ui.components.GalleryBarTitle
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
@@ -175,12 +176,12 @@ fun SearchScreen(
     var collectionName by remember { mutableStateOf("") }
     var savedLabel by remember { mutableStateOf(false) }
     val templates = listOf(
-        t("Recently added", "Baru disimpan") to "added:7d",
-        t("Recently changed", "Baru diubah") to "changed:7d",
-        t("Downloads", "Unduhan") to "source:download",
+        t("Recently added", "Baru disimpan") to t("recently added", "baru disimpan"),
+        t("Recently changed", "Baru diubah") to t("recently changed", "baru diubah"),
+        t("Downloads", "Unduhan") to t("downloads", "unduhan"),
         t("Recent screenshots", "Screenshot terbaru") to t("screenshot last 7 days", "screenshot 7 hari terakhir"),
-        t("Large videos", "Video besar") to "video >50mb",
-        t("4K videos", "Video 4K") to "res:4k",
+        t("Large videos", "Video besar") to t("video over 50 MB", "video di atas 50 MB"),
+        t("4K videos", "Video 4K") to t("4K video", "video 4K"),
         "GIF" to "gif",
     )
     val visibleTemplates by produceState<List<Pair<String, String>>>(emptyList(), items, prefs.archived, prefs.hiddenBuckets, prefs.settings.language) {
@@ -320,7 +321,7 @@ fun SearchScreen(
             }
         } + listOf(
             SelectionAction(
-                SelectionActionId.Arsip, R.drawable.ic_archive, t("Archive", "Arsip"),
+                SelectionActionId.Arsip, R.drawable.ic_archive, t("Archive", "Arsipkan"),
             ) {
                 currentResults()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
                     vm.setArchivedFor(it, archived = true)
@@ -406,8 +407,7 @@ fun SearchScreen(
                 )
             },
         ) {
-            Text(t("Search", "Cari"), style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            GalleryBarTitle(t("Search", "Cari"))
         }
         // Apple Photos search field: filled pill, no outline, placeholder
         // carries the scope. Filter panel keeps its outlined fields.
@@ -689,7 +689,7 @@ private fun SearchFilterPanel(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
     ) {
         Column(
             Modifier.fillMaxWidth().heightIn(max = sheetHeight)
@@ -730,10 +730,10 @@ private fun SearchFilterPanel(
                 }
                 SearchFilterGroup(t("Size & quality", "Ukuran & kualitas")) {
                     SearchFacetChip(t("At least 50 MB", "Minimal 50 MB"), SearchFilterChoice.Large.activeIn(draft)) {
-                        onDraftChange(SearchFilterChoice.Large.toggle(draft, ">=50mb"))
+                        onDraftChange(SearchFilterChoice.Large.toggle(draft, t("over 50 MB", "di atas 50 MB")))
                     }
                     SearchFacetChip(t("4K video", "Video 4K"), SearchFilterChoice.FourK.activeIn(draft)) {
-                        onDraftChange(SearchFilterChoice.FourK.toggle(draft, "res:4k"))
+                        onDraftChange(SearchFilterChoice.FourK.toggle(draft, "4K"))
                     }
                 }
                 if (facets == null) {

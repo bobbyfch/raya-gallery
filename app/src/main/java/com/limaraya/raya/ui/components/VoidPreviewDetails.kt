@@ -41,8 +41,6 @@ internal fun VoidPreviewDetails(summary: VoidPreviewSummary, modifier: Modifier 
                         "Copies checked for hidden file details and given new filenames.",
                         "Salinan sudah diperiksa dan diberi nama baru.",
                     ), style = MaterialTheme.typography.bodySmall)
-                } else {
-                    Text(t("The originals stay unchanged.", "Foto asli tetap utuh."), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

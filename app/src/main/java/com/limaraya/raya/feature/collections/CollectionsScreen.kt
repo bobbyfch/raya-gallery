@@ -22,6 +22,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.limaraya.raya.ui.components.CenteredGalleryBar
+import com.limaraya.raya.ui.components.GalleryBarTitle
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
@@ -123,7 +124,10 @@ import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.galleryBottomInset
 import com.limaraya.raya.ui.components.GalleryScrollLayout
 import com.limaraya.raya.ui.components.rememberHeaderScrollState
+import com.limaraya.raya.ui.components.ChromeCircleButton
+import com.limaraya.raya.ui.components.DetailGlassPill
 import com.limaraya.raya.ui.components.DetailHero
+import com.limaraya.raya.ui.components.DetailOverlayBar
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.SelectionBarState
@@ -403,9 +407,7 @@ fun CollectionsScreen(
                             }
                         },
                     ) {
-                        Text(if (rootSelectionMode) t("${rootSelected.size} selected", "${rootSelected.size} dipilih") else t("You", "Kamu"), Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        GalleryBarTitle(if (rootSelectionMode) t("${rootSelected.size} selected", "${rootSelected.size} dipilih") else t("You", "Kamu"))
                     }
                         },
                         body = { chromeInset ->
@@ -599,8 +601,7 @@ fun CollectionsScreen(
                                             val linked = card.collection.folderKeys.isNotEmpty()
                                             RootCollectionTile(
                                                 card.collection.name,
-                                                if (linked && card.collection.kind != CollectionKind.General)
-                                                    "$count · " + t("Linked album", "Album tertaut") else count,
+                                                count,
                                                 card.cover?.takeIf { library.isNotEmpty() },
                                                 rootSelectionMode, entry.key in rootSelected, ::selectRoot, entry.key,
                                                 pinned = card.collection.pinned,
@@ -626,7 +627,6 @@ fun CollectionsScreen(
                                                 cover?.currentFor(revision),
                                                 rootSelectionMode, entry.key in rootSelected, ::selectRoot, entry.key,
                                                 pinned = smartEntry.pinned,
-                                                badge = t("Smart album", "Album pintar"),
                                             ) {
                                                 if (rootSelectionMode) toggleRoot(entry.key) else openSmartId = smartEntry.id
                                             }
@@ -829,19 +829,16 @@ fun CollectionsScreen(
                             dismissButton = { TextButton(onClick = { deleteReview = null }) { Text(t("Cancel", "Batal")) } },
                         )
                     }
-                    val title = when {
-                        currentVisibleSelected.isNotEmpty() -> t("${currentVisibleSelected.size} selected", "${currentVisibleSelected.size} dipilih")
-                        openedFolder != null -> openedFolder.relativePath.substringAfterLast('/')
-                        else -> open.name
-                    }
-                    CollectionHeader(title, onBack = ::goBack, action = {
+                    DetailOverlayBar(onBack = ::goBack, modifier = Modifier.padding(bottom = 2.dp)) {
                         when {
                             currentVisibleSelected.isNotEmpty() -> {
                                 var more by remember { mutableStateOf(false) }
                                 Box {
-                                    IconButton(onClick = { more = true }, enabled = !busy) {
-                                        RayaIcon(R.drawable.ic_raya_dots_three_light, t("Selected media actions", "Aksi foto terpilih"))
-                                    }
+                                    ChromeCircleButton(
+                                        icon = R.drawable.ic_raya_dots_three_light,
+                                        contentDescription = t("Selected media actions", "Aksi foto terpilih"),
+                                        onClick = { more = true }, enabled = !busy,
+                                    )
                                     RayaDropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                                         favoriteSelectionActions(
                                             selectionMembership(currentVisibleSelected, prefs.favorites),
@@ -900,7 +897,7 @@ fun CollectionsScreen(
                                             },
                                         )
                                         RayaDropdownMenuItem(
-                                            text = { Text(t("Archive", "Arsip")) },
+                                            text = { Text(t("Archive", "Arsipkan")) },
                                             leadingIcon = { RayaIcon(R.drawable.ic_archive, null) },
                                             onClick = {
                                                 more = false
@@ -990,12 +987,14 @@ fun CollectionsScreen(
                                     }
                                 }
                             }
-                            openedFolder != null -> TextButton(onClick = { detachAlbum = openedFolder }, enabled = !busy) {
-                                Text(t("Unlink album", "Lepas album"))
-                            }
-                            editing -> TextButton(onClick = { editing = false }, enabled = !busy) {
-                                Text(t("Done", "Selesai"))
-                            }
+                            openedFolder != null -> DetailGlassPill(
+                                t("Unlink album", "Lepas album"),
+                                onClick = { detachAlbum = openedFolder }, enabled = !busy,
+                            )
+                            editing -> DetailGlassPill(
+                                t("Done", "Selesai"),
+                                onClick = { editing = false }, enabled = !busy,
+                            )
                             else -> CollectionActions(
                                 onEdit = { editing = true },
                                 onAddMedia = { beginPick(Picker.Media) },
@@ -1012,7 +1011,7 @@ fun CollectionsScreen(
                                 onDelete = { deleting = true },
                             )
                         }
-                    })
+                    }
                     if (openedFolder == null) {
                         CollectionViewTabs(merged) { merged = it; selected = emptySet() }
                         CollectionRelinkAction(collection = open, library = library, fullLibrary = items,
@@ -1646,15 +1645,23 @@ private fun CollectionActions(
     onResetCover: (() -> Unit)?,
     onDelete: () -> Unit,
 ) {
-    IconButton(onClick = onEdit) {
-        RayaIcon(R.drawable.ic_raya_pencil_simple_light, t("Edit collection", "Edit koleksi"))
-    }
+    ChromeCircleButton(
+        icon = R.drawable.ic_raya_pencil_simple_light,
+        contentDescription = t("Edit collection", "Edit koleksi"),
+        onClick = onEdit,
+    )
     var more by remember { mutableStateOf(false) }
-    FilledTonalIconButton(onClick = onAddMedia) {
-        RayaIcon(R.drawable.raya_smart_add, t("Add to collection", "Tambah ke koleksi"))
-    }
+    ChromeCircleButton(
+        icon = R.drawable.raya_smart_add,
+        contentDescription = t("Add to collection", "Tambah ke koleksi"),
+        onClick = onAddMedia,
+    )
     Box {
-        IconButton(onClick = { more = true }) { RayaIcon(R.drawable.ic_raya_dots_three_light, t("Collection options", "Opsi koleksi")) }
+        ChromeCircleButton(
+            icon = R.drawable.ic_raya_dots_three_light,
+            contentDescription = t("Collection options", "Opsi koleksi"),
+            onClick = { more = true },
+        )
         RayaDropdownMenu(expanded = more, onDismissRequest = { more = false }) {
             RayaDropdownMenuItem(text = { Text(t("Collection details", "Detail koleksi")) },
                 leadingIcon = { RayaIcon(R.drawable.ic_info, null) },

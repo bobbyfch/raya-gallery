@@ -35,6 +35,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.limaraya.raya.ui.theme.Bloom
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.ui.theme.LocalMotionMode
@@ -251,6 +253,20 @@ internal fun CenteredGalleryBar(
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { title() }
         Box(Modifier.width(Bloom.target), contentAlignment = Alignment.Center) { end() }
     }
+}
+
+/** One title voice for every centered gallery bar: tab roots and detail
+ *  routes (Trash, Archive, collection) share size, weight and truncation. */
+@Composable
+internal fun GalleryBarTitle(text: String) {
+    androidx.compose.material3.Text(
+        text,
+        Modifier.semantics { heading() },
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+        maxLines = 1,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+    )
 }
 
 /** Translucent chrome (alpha only, no blur): content tints the bar the

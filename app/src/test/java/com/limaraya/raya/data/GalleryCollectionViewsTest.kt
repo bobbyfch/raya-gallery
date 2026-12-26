@@ -20,6 +20,25 @@ class GalleryCollectionViewsTest {
             aiCollectionGroup(AiProvenance(AiMediaAction.Credentials, "OpenAI", evidence = "C2PA marker")))
     }
 
+    @Test fun aiSourcesMergeActionsPerProvider() {
+        val groups = aiSourceGroups(listOf(
+            AiCollectionGroup(AiCollectionAction.Generated, "OpenAI") to "a",
+            AiCollectionGroup(AiCollectionAction.Uncertain, "OpenAI") to "b",
+            AiCollectionGroup(AiCollectionAction.Generated, "openai") to "c",
+            AiCollectionGroup(AiCollectionAction.Uncertain, null) to "d",
+            AiCollectionGroup(AiCollectionAction.Edited, null) to "e",
+            AiCollectionGroup(AiCollectionAction.Edited, "Adobe") to "f",
+        ))
+        // Satu baris per sumber, total gabungan, terbesar dulu.
+        assertEquals(listOf("OpenAI", null, "Adobe"), groups.map { it.provider })
+        assertEquals(listOf(3, 2, 1), groups.map { it.total })
+        assertEquals(listOf("a", "b", "c"), groups[0].items)
+        assertEquals(2, groups[0].byAction.getValue(AiCollectionAction.Generated).size)
+        assertEquals(1, groups[0].byAction.getValue(AiCollectionAction.Uncertain).size)
+        assertEquals(null, groups[0].byAction[AiCollectionAction.Edited])
+        assertEquals("a", groups[0].cover)
+    }
+
     @Test fun inboxUsesFolderBoundariesAndSingleKind() {
         assertEquals(GalleryInboxKind.Screenshot, galleryInboxKind(true, "Download/", "Download"))
         assertEquals(GalleryInboxKind.Download, galleryInboxKind(false, "Download/web/", "web"))

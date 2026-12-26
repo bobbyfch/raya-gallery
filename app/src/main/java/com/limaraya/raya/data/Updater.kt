@@ -16,12 +16,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import org.json.JSONArray
 
 /**
  * Self-updater Raya. Satu-satunya pemakai izin INTERNET: cek dan
  * unduh APK dari GitHub Releases repo ini. Tanpa analytics/tracking,
  * foto tidak pernah diunggah.
+ *
+ * Cek pembaruan TIDAK memakai GitHub API (kuota tanpa autentikasi
+ * per IP bersama gampang habis): workflow menerbitkan update.json
+ * sebagai aset rilis, aplikasi mengunduh berkas tetap itu saja.
+ * Tanpa token apa pun di aplikasi.
  *
  * Alur (permintaan Bobby): popup versi baru -> tap Update -> minta
  * izin install dulu -> sesudah izin baru unduh -> verifikasi URL,
@@ -85,71 +89,99 @@ private fun compareRanks(a: List<Int>, b: List<Int>): Int {
 
 fun isTrustedApkUrl(url: String): Boolean = trustedApkPattern.matches(url)
 
-fun parseReleaseJson(json: String, channel: UpdateChannel? = null): ReleaseInfo? {
-    val release = try {
+private const val MAX_UPDATE_MANIFEST_CHARS = 64 * 1024
+
+/** Berkas tetap per kanal; tidak ada panggilan GitHub API sama sekali. */
+internal fun updateManifestUrl(channel: UpdateChannel): String = when (channel) {
+    UpdateChannel.Nightly ->
+        "https://github.com/$UPDATER_REPO/releases/download/nightly/update.json"
+    // Tag tetap "rc" hanya memuat update.json penunjuk; APK-nya tetap
+    // di rilis RC bernomor (atau Release sesudahnya) yang ditunjuk.
+    UpdateChannel.ReleaseCandidate ->
+        "https://github.com/$UPDATER_REPO/releases/download/rc/update.json"
+    UpdateChannel.Release ->
+        "https://github.com/$UPDATER_REPO/releases/latest/download/update.json"
+}
+
+private fun JSONObject.strictString(name: String): String? = opt(name) as? String
+
+private fun JSONObject.strictLong(name: String): Long? = when (val value = opt(name)) {
+    is Int -> value.toLong()
+    is Long -> value
+    else -> null
+}
+
+/**
+ * Manifest update.json yang diterbitkan workflow bersama APK:
+ * {tag, title, notes, apkName, apkUrl, apkSize, sha256,
+ *  uploadedAtMs, channel} dengan channel "nightly" | "rc" | "release".
+ * Validasi seketat respons API sebelumnya: tipe persis, URL tepercaya
+ * dan persis di bawah tag-nya, nama/tag cocok kanal, ukuran dalam
+ * batas, digest SHA-256 wajib. Kanal RC juga menerima manifest
+ * Release agar pengguna RC naik ke Stable; kanal lain tidak.
+ */
+fun parseUpdateManifest(
+    json: String,
+    channel: UpdateChannel,
+    nowMs: Long = System.currentTimeMillis(),
+): ReleaseInfo? {
+    if (json.length > MAX_UPDATE_MANIFEST_CHARS) return null
+    val manifest = try {
         JSONObject(json)
     } catch (_: org.json.JSONException) {
         return null
     }
-    if (release.isNull("tag_name")) return null
-    val tag = release.optString("tag_name").takeIf { it.isNotBlank() } ?: return null
-    if (release.optBoolean("draft")) return null
-    val assets = release.optJSONArray("assets") ?: return null
-    val prefix = "https://github.com/$UPDATER_REPO/releases/download/$tag/"
-    for (index in 0 until assets.length()) {
-        val asset = assets.optJSONObject(index) ?: continue
-        val name = asset.optString("name")
-        val matchesChannel = when (channel) {
-            UpdateChannel.Nightly -> tag == "nightly" && nightlyApkPattern.matches(name)
-            UpdateChannel.ReleaseCandidate -> (rcTagPattern.matches(tag) && release.optBoolean("prerelease") ||
-                releaseTagPattern.matches(tag) && !release.optBoolean("prerelease")) &&
-                name == "raya-gallery-${tag.removePrefix("v")}.apk"
-            UpdateChannel.Release -> releaseTagPattern.matches(tag) &&
-                !release.optBoolean("prerelease") && name == "raya-gallery-${tag.removePrefix("v")}.apk"
-            null -> true
-        }
-        if (!matchesChannel) continue
-        val url = asset.optString("browser_download_url")
-        val size = asset.optLong("size", -1)
-        if (!isTrustedApkUrl(url) || url != prefix + name || size !in 1L..MAX_UPDATE_APK_BYTES ||
-            asset.optString("state", "uploaded") != "uploaded"
-        ) continue
-        val digest = Regex("""sha256:([0-9a-fA-F]{64})""")
-            .matchEntire(asset.optString("digest"))?.groupValues?.get(1)?.lowercase()
-        return ReleaseInfo(
-            tag = tag,
-            title = release.optString("name").takeUnless { release.isNull("name") || it.isBlank() } ?: tag,
-            notes = if (release.isNull("body")) "" else release.optString("body").take(1200),
-            apkUrl = url,
-            apkName = name,
-            apkSize = size,
-            digestSha256 = digest,
-            uploadedAtMs = runCatching { java.time.Instant.parse(asset.optString("created_at")).toEpochMilli() }.getOrNull(),
-        )
+    val tag = manifest.strictString("tag")?.takeIf { it.isNotBlank() } ?: return null
+    val apkName = manifest.strictString("apkName") ?: return null
+    val manifestChannel = when (manifest.strictString("channel")) {
+        "nightly" -> UpdateChannel.Nightly
+        "rc" -> UpdateChannel.ReleaseCandidate
+        "release" -> UpdateChannel.Release
+        else -> return null
     }
-    return null
-}
-
-private fun parseCandidateList(json: String): ReleaseInfo? {
-    val releases = runCatching { JSONArray(json) }.getOrNull() ?: return null
-    var newest: ReleaseInfo? = null
-    for (index in 0 until releases.length()) {
-        val entry = releases.optJSONObject(index) ?: continue
-        val info = parseReleaseJson(entry.toString(), UpdateChannel.ReleaseCandidate) ?: continue
-        val rank = versionRank(info.tag) ?: continue
-        val previous = newest?.let { versionRank(it.tag) }
-        if (previous == null || compareRanks(rank, previous) > 0) newest = info
+    val matchesChannel = when (channel) {
+        UpdateChannel.Nightly -> manifestChannel == UpdateChannel.Nightly &&
+            tag == "nightly" && nightlyApkPattern.matches(apkName)
+        UpdateChannel.ReleaseCandidate ->
+            (manifestChannel == UpdateChannel.ReleaseCandidate && rcTagPattern.matches(tag) ||
+                manifestChannel == UpdateChannel.Release && releaseTagPattern.matches(tag)) &&
+                apkName == "raya-gallery-${tag.removePrefix("v")}.apk"
+        UpdateChannel.Release -> manifestChannel == UpdateChannel.Release &&
+            releaseTagPattern.matches(tag) &&
+            apkName == "raya-gallery-${tag.removePrefix("v")}.apk"
     }
-    return newest
+    if (!matchesChannel) return null
+    val apkUrl = manifest.strictString("apkUrl") ?: return null
+    val apkSize = manifest.strictLong("apkSize") ?: return null
+    if (!isTrustedApkUrl(apkUrl) ||
+        apkUrl != "https://github.com/$UPDATER_REPO/releases/download/$tag/$apkName" ||
+        apkSize !in 1L..MAX_UPDATE_APK_BYTES
+    ) return null
+    val digest = manifest.strictString("sha256")
+        ?.takeIf { Regex("[0-9a-fA-F]{64}").matches(it) }?.lowercase() ?: return null
+    val uploadedAtMs = manifest.strictLong("uploadedAtMs")
+        ?.takeIf { it in 1L..(nowMs + 24 * 60 * 60_000L) } ?: return null
+    return ReleaseInfo(
+        tag = tag,
+        title = manifest.strictString("title")?.trim()?.takeIf { it.isNotBlank() }
+            ?.take(200) ?: tag,
+        notes = (manifest.strictString("notes") ?: "").take(1200),
+        apkUrl = apkUrl,
+        apkName = apkName,
+        apkSize = apkSize,
+        digestSha256 = digest,
+        uploadedAtMs = uploadedAtMs,
+    )
 }
 
 sealed interface UpdateCheck {
     data class Available(val release: ReleaseInfo) : UpdateCheck
     data object UpToDate : UpdateCheck
-    data object NoRelease : UpdateCheck
-    data object NoApk : UpdateCheck
+    /** update.json belum diterbitkan untuk kanal ini (404), mis. rilis lama. */
+    data object ManifestUnavailable : UpdateCheck
+    /** update.json ada tetapi isinya tidak lolos validasi. */
+    data object InvalidManifest : UpdateCheck
     data object Unreachable : UpdateCheck
-    data object RateLimited : UpdateCheck
     data class ServerError(val status: Int) : UpdateCheck
 }
 
@@ -162,7 +194,10 @@ internal fun requiredReleaseAfterCheck(
         it.apkName == result.release.apkName && it.apkUrl == result.release.apkUrl &&
             it.digestSha256 == result.release.digestSha256
     }
-    UpdateCheck.UpToDate, UpdateCheck.NoRelease, UpdateCheck.NoApk -> null
+    // Hanya manifest sah yang tidak lebih baru yang membatalkan gerbang.
+    // Manifest hilang/rusak atau jaringan gagal bukan bukti pembaruan
+    // dicabut, jadi syarat lama dipertahankan (kedaluwarsa 24 jam).
+    UpdateCheck.UpToDate -> null
     else -> previous
 }
 
@@ -171,14 +206,15 @@ internal fun resolveUpdate(
     channel: UpdateChannel,
     status: Int,
     body: String = "",
-    rateLimited: Boolean = false,
     installedAtMs: Long? = null,
+    nowMs: Long = System.currentTimeMillis(),
 ): UpdateCheck {
-    if (status == 404) return UpdateCheck.NoRelease
-    if (status == 429 || (status == 403 && rateLimited)) return UpdateCheck.RateLimited
+    // 404 = rilis/kanal lama yang belum punya update.json. Jujur saja:
+    // belum tersedia, buka Releases manual. Tidak kembali ke API.
+    if (status == 404) return UpdateCheck.ManifestUnavailable
     if (status != 200) return UpdateCheck.ServerError(status)
-    val release = (if (channel == UpdateChannel.ReleaseCandidate) parseCandidateList(body) else parseReleaseJson(body, channel))
-        ?: return UpdateCheck.NoApk
+    val release = parseUpdateManifest(body, channel, nowMs)
+        ?: return UpdateCheck.InvalidManifest
     // Cross-channel names cannot encode the shared workflow counter. Avoid suggesting
     // a prerelease uploaded before the installation; the APK verifier is still final.
     val crossChannel = ("-nightly." in installedVersionName) != (release.tag == "nightly")
@@ -313,31 +349,34 @@ object Updater {
     suspend fun checkStatus(context: Context, channel: UpdateChannel): UpdateCheck =
         withContext(Dispatchers.IO) {
             markChecked(context)
-            val path = when (channel) {
-                UpdateChannel.Nightly -> "releases/tags/nightly"
-                UpdateChannel.ReleaseCandidate -> "releases?per_page=100"
-                UpdateChannel.Release -> "releases/latest"
-            }
             val installed = installedVersionName(context)
-            val endpoint = URL("https://api.github.com/repos/$UPDATER_REPO/$path")
             try {
-                val conn = endpoint.openConnection() as HttpURLConnection
+                val conn = URL(updateManifestUrl(channel)).openConnection() as HttpURLConnection
                 try {
                     conn.connectTimeout = 10_000
                     conn.readTimeout = 15_000
-                    conn.setRequestProperty("Accept", "application/vnd.github+json")
+                    conn.instanceFollowRedirects = true
+                    conn.setRequestProperty("Accept", "application/json")
                     conn.setRequestProperty("User-Agent", "RayaGallery-Updater")
-                    conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
                     val status = conn.responseCode
                     val body = if (status == 200) {
-                        conn.inputStream.bufferedReader().use { it.readText() }
+                        // Manifest kecil; baca terbatas agar respons rusak
+                        // tidak menghabiskan memori. Kelebihan ditolak parser.
+                        conn.inputStream.use { input ->
+                            val out = java.io.ByteArrayOutputStream()
+                            val buf = ByteArray(8 * 1024)
+                            while (out.size() <= MAX_UPDATE_MANIFEST_CHARS) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                            }
+                            out.toString(Charsets.UTF_8.name())
+                        }
                     } else {
                         ""
                     }
-                    val rateLimited = conn.getHeaderField("X-RateLimit-Remaining") == "0" ||
-                        conn.getHeaderField("Retry-After") != null
                     val installedAt = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrNull()
-                    resolveUpdate(installed, channel, status, body, rateLimited, installedAt)
+                    resolveUpdate(installed, channel, status, body, installedAt)
                 } finally {
                     conn.disconnect()
                 }

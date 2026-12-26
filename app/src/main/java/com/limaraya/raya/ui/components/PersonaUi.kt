@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -286,7 +287,7 @@ internal fun AvatarModeSegmented(
         AvatarMode.entries.forEach { entry ->
             val selected = entry == mode
             Box(
-                Modifier.clip(MaterialTheme.shapes.extraLarge)
+                Modifier.heightIn(min = 48.dp).rippleClip()
                     .background(
                         if (selected) MaterialTheme.colorScheme.surface
                         else Color.Transparent)
@@ -325,11 +326,7 @@ internal fun ThemeColorPicker(
             val seed = accentSeedArgb(accent, 0L)?.let { Color(it) }
                 ?: MaterialTheme.colorScheme.primary
             Box(
-                Modifier.size(44.dp).clip(CircleShape).background(seed)
-                    .then(
-                        if (isSelected) Modifier.border(
-                            3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                        else Modifier)
+                Modifier.size(48.dp).rippleClip(CircleShape)
                     .clickable(role = Role.RadioButton) { if (!isSelected) onPick(accent) }
                     .semantics {
                         this.selected = isSelected
@@ -339,11 +336,20 @@ internal fun ThemeColorPicker(
                     },
                 contentAlignment = Alignment.Center,
             ) {
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).background(seed)
+                        .then(
+                            if (isSelected) Modifier.border(
+                                3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                            else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
                 if (isSelected) {
                     RayaIcon(
                         R.drawable.ic_raya_check_regular, null, Modifier.size(18.dp),
                         tint = Color.White,
                     )
+                }
                 }
             }
         }

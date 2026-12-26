@@ -50,6 +50,7 @@ import com.limaraya.raya.data.SelectionFolder
 import com.limaraya.raya.data.inspectDeviceAlbumParent
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.validDeviceAlbumName
+import com.limaraya.raya.ui.theme.Bloom
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -111,7 +112,7 @@ internal fun CreateDeviceAlbumSheet(
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden || !creationActive },
     )
-    ModalBottomSheet(onDismissRequest = { if (!creationActive) dismiss() }, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+    ModalBottomSheet(onDismissRequest = { if (!creationActive) dismiss() }, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius)) {
         Column(
             Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),

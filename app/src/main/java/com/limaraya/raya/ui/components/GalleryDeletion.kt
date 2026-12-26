@@ -47,6 +47,7 @@ import com.limaraya.raya.data.DeleteBehavior
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.RayaSettings
 import com.limaraya.raya.data.t
+import com.limaraya.raya.ui.theme.Bloom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -335,7 +336,7 @@ internal fun rememberGalleryDeletion(
                 onDismissRequest = { pending = null },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
             ) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                     Surface(

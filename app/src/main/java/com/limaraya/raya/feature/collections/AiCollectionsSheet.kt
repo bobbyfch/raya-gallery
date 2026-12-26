@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.ui.draw.clip
@@ -40,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,12 +47,13 @@ import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.AiCollectionAction
 import com.limaraya.raya.data.AiCollectionsCache
-import com.limaraya.raya.data.AiCollectionGroup
+import com.limaraya.raya.data.aiSourceGroups
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.PreparedAiSources
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.rippleClip
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,7 +67,8 @@ fun AiCollectionsSheet(
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var prepared by remember(items) { mutableStateOf<PreparedAiSources?>(null) }
-    var selected by remember(items) { mutableStateOf<AiCollectionGroup?>(null) }
+    // Kunci sumber terpilih: provider huruf kecil, "" = tak diketahui.
+    var selected by remember(items) { mutableStateOf<String?>(null) }
     val progress by AutoCollectionsState.progress.collectAsState()
     val aiVersion by AutoCollectionsState.aiVersion.collectAsState()
     // Otomatis di belakang layar: membuka sheet ini cukup, tidak ada
@@ -88,15 +88,15 @@ fun AiCollectionsSheet(
     val cached = prepared?.cached.orEmpty()
     val scanned = cached.values.count { !it.unreadable }
     val unreadableCount = cached.values.count { it.unreadable }
+    // Satu baris per sumber, total gabungan semua aksi; aksi jadi
+    // filter di dalam detail, bukan baris dobel di daftar.
     val groups = remember(prepared, items) {
         val state = prepared ?: return@remember emptyList()
-        state.sources.mapNotNull { source ->
+        aiSourceGroups(state.sources.mapNotNull { source ->
             state.cached[source.revision]?.group?.let { it to source.item }
-        }.groupBy({ it.first }, { it.second }).entries.sortedWith(
-            compareBy({ it.key.action.ordinal }, { it.key.provider == null }, { it.key.provider.orEmpty() }),
-        )
+        })
     }
-    val group = groups.firstOrNull { it.key == selected }
+    val group = groups.firstOrNull { (it.provider?.lowercase() ?: "") == selected }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -110,9 +110,8 @@ fun AiCollectionsSheet(
         ) {
             CollectionSheetHeader(
                 icon = R.drawable.ic_raya_sparkle_light,
-                title = t("AI source collections", "Koleksi Sumber AI"),
-                subtitle = t("Grouped automatically from metadata hints, on this device",
-                    "Dikelompokkan otomatis dari petunjuk metadata, di perangkat ini"),
+                title = t("AI sources", "Sumber AI"),
+                subtitle = t("From metadata hints", "Dari petunjuk metadata"),
                 onClose = onDismiss,
             )
             if (group == null) {
@@ -134,22 +133,8 @@ fun AiCollectionsSheet(
                             headline = t("Which photos came from AI?",
                                 "Foto mana yang berasal dari AI?"),
                             body = t(
-                                "Raya reads metadata and filename hints automatically in the background " +
-                                    "to group generated or AI-edited files. Progress shows in the notification bar.",
-                                "Raya membaca petunjuk metadata dan nama file secara otomatis di belakang layar " +
-                                    "untuk mengelompokkan berkas hasil AI atau yang diedit AI. Progresnya muncul di bilah notifikasi."),
-                        )
-                        CollectionBenefitRow(
-                            R.drawable.ic_raya_shield_check_light,
-                            t("Checked on this device", "Dicek di perangkat ini"),
-                            t("Metadata and filename hints never leave your phone.",
-                                "Petunjuk metadata dan nama file tidak pernah meninggalkan HP kamu."),
-                        )
-                        CollectionBenefitRow(
-                            R.drawable.ic_raya_sparkle_light,
-                            t("A hint, not proof", "Petunjuk, bukan bukti"),
-                            t("Labels can be missing or wrong. They are not proof of origin.",
-                                "Label bisa hilang atau keliru. Label bukan bukti asal berkas."),
+                                "Grouped from metadata hints on this device. Labels can be wrong.",
+                                "Dikelompokkan dari petunjuk metadata di perangkat ini. Label bisa keliru."),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CollectionStatChip(t("$total files ready", "$total file siap dipindai"))
@@ -163,10 +148,8 @@ fun AiCollectionsSheet(
                         CollectionProgressPanel(
                             title = t("Grouping AI sources…", "Mengelompokkan Sumber AI…"),
                             detail = t(
-                                "${p?.processed ?: scanned} of ${p?.total ?: total} files · " +
-                                    "progress also shows in the notification bar",
-                                "${p?.processed ?: scanned} dari ${p?.total ?: total} file · " +
-                                    "progres juga muncul di bilah notifikasi"),
+                                "${p?.processed ?: scanned} of ${p?.total ?: total} files",
+                                "${p?.processed ?: scanned} dari ${p?.total ?: total} file"),
                             fraction = if (p == null || p.total == 0) null
                                 else p.processed.toFloat() / p.total,
                             cancelText = t("Pause", "Jeda"),
@@ -194,31 +177,34 @@ fun AiCollectionsSheet(
                         CollectionEmptyPanel(
                             icon = R.drawable.ic_sparkles_editor,
                             title = t("No AI hints found", "Tidak ada petunjuk AI"),
-                            body = t("No AI metadata was found in the files checked. " +
-                                "That does not prove they were made without AI.",
-                                "Tidak ada metadata AI pada file yang diperiksa. " +
-                                "Itu bukan bukti berkas dibuat tanpa AI."),
+                            body = t("No AI metadata in the files checked.",
+                                "Tidak ada metadata AI pada file yang dicek."),
                         )
                     }
                     if (groups.isNotEmpty()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CollectionStatChip(t("${groups.size} sources", "${groups.size} sumber"))
-                            CollectionStatChip(t("$scanned of $total files checked",
-                                "$scanned dari $total file dicek"))
+                            val files = groups.sumOf { it.total }
+                            CollectionStatChip(t(
+                                "${groups.size} sources · $files files",
+                                "${groups.size} sumber · $files file"))
+                            if (scanned < total) CollectionStatChip(
+                                t("$scanned/$total checked", "$scanned/$total dicek"))
                         }
                         LazyColumn(
                             Modifier.fillMaxWidth().heightIn(max = 400.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(vertical = 2.dp),
                         ) {
-                            items(groups, key = { "${it.key.action}:${it.key.provider.orEmpty()}" }) { entry ->
+                            items(groups, key = { it.provider?.lowercase() ?: "" }) { entry ->
                                 AiGroupCard(
-                                    provider = entry.key.provider,
-                                    action = entry.key.action,
-                                    count = entry.value.size,
-                                    cover = entry.value.firstOrNull(),
-                                    selected = selected == entry.key,
-                                    onClick = { selected = entry.key },
+                                    provider = entry.provider,
+                                    breakdown = entry.byAction.entries.joinToString(" · ") {
+                                        "${it.value.size} ${aiActionLabel(it.key).replaceFirstChar(Char::lowercase)}"
+                                    },
+                                    count = entry.total,
+                                    cover = entry.cover,
+                                    selected = selected == (entry.provider?.lowercase() ?: ""),
+                                    onClick = { selected = entry.provider?.lowercase() ?: "" },
                                 )
                             }
                         }
@@ -248,19 +234,21 @@ fun AiCollectionsSheet(
         }
     }
 
-    // Detail satu sumber AI: koleksi sejati dengan hero, sama seperti
-    // album/koleksi. Ketuk label tidak lagi membuka daftar berkas mentah
-    // atau melompat ke viewer; viewer hanya dari foto di grid/sampul.
+    // Detail satu sumber AI: hero total gabungan, aksi jadi chip filter
+    // di dalam detail. Viewer hanya dari foto di grid/sampul.
     group?.let { entry ->
         AutoCollectionDetail(
             vm = vm,
-            title = entry.key.provider ?: t("Unknown source", "Sumber tak diketahui"),
+            title = entry.provider ?: t("Unknown source", "Sumber tak diketahui"),
             kindLabel = t("AI source", "Sumber AI"),
-            description = aiActionLabel(entry.key.action) + " · " + t(
-                "From metadata hints on this device. A hint, not proof of origin.",
-                "Dari petunjuk metadata di perangkat ini. Petunjuk, bukan bukti asal berkas."),
-            items = entry.value,
-            cover = entry.value.firstOrNull(),
+            metaSuffix = t("from metadata hints", "dari petunjuk metadata"),
+            items = entry.items,
+            cover = entry.cover,
+            filters = if (entry.byAction.size < 2) emptyList() else
+                listOf(DetailFilter(t("All", "Semua"), entry.items)) +
+                    entry.byAction.map { (action, actionItems) ->
+                        DetailFilter(aiActionLabel(action), actionItems)
+                    },
             emptyTitle = t("No visible files", "Tidak ada berkas yang terlihat"),
             onBack = { selected = null },
             onOpenViewer = onOpen,
@@ -271,7 +259,7 @@ fun AiCollectionsSheet(
 @Composable
 private fun AiGroupCard(
     provider: String?,
-    action: AiCollectionAction,
+    breakdown: String,
     count: Int,
     cover: MediaItem?,
     selected: Boolean,
@@ -279,6 +267,7 @@ private fun AiGroupCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth()
+            .rippleClip(RoundedCornerShape(Bloom.panelRadius))
             .clickable(role = Role.Button) { onClick() }
             .semantics { this.selected = selected },
         shape = RoundedCornerShape(Bloom.panelRadius),
@@ -306,15 +295,10 @@ private fun AiGroupCard(
                 Text(provider ?: t("Unknown source", "Sumber tak diketahui"),
                     style = MaterialTheme.typography.titleSmall, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ) {
-                    Text(aiActionLabel(action),
-                        Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                }
+                Text(breakdown,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(count.toString(), style = MaterialTheme.typography.titleMedium)
@@ -326,7 +310,7 @@ private fun AiGroupCard(
 }
 
 private fun aiActionLabel(action: AiCollectionAction): String = when (action) {
-    AiCollectionAction.Generated -> t("Generated", "Dihasilkan AI")
-    AiCollectionAction.Edited -> t("Edited", "Diedit dengan AI")
-    AiCollectionAction.Uncertain -> t("Uncertain", "Belum pasti")
+    AiCollectionAction.Generated -> t("Generated", "Dihasilkan")
+    AiCollectionAction.Edited -> t("Edited", "Diedit")
+    AiCollectionAction.Uncertain -> t("Uncertain", "Tidak pasti")
 }

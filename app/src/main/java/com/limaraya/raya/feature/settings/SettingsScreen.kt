@@ -528,7 +528,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     null, s.gifAutoplay,
                 ) { v -> upd { it.copy(gifAutoplay = v) } },
                 switchRow(
-                    "filmstrip", t("Filmstrip", "Filmstrip"),
+                    "filmstrip", t("Filmstrip", "Strip film"),
                     t("Thumbnail strip beside the photo in the viewer.",
                         "Strip thumbnail di samping foto pada viewer."),
                     s.showFilmstrip,
@@ -851,17 +851,14 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                                         UpdateCheck.UpToDate -> {
                                             status = t("No newer ${channelLabel(channel)} build.", "Belum ada build ${channelLabel(channel)} yang lebih baru.")
                                         }
-                                        UpdateCheck.NoRelease -> {
-                                            status = t("No ${channelLabel(channel)} release yet.", "Belum ada rilis ${channelLabel(channel)}.")
+                                        UpdateCheck.ManifestUnavailable -> {
+                                            status = t("Update info for ${channelLabel(channel)} isn't available yet. Open GitHub Releases to check manually.", "Info pembaruan ${channelLabel(channel)} belum tersedia. Buka GitHub Releases untuk cek manual.")
                                         }
-                                        UpdateCheck.NoApk -> {
-                                            status = t("No installable APK on this release.", "Rilis ini belum punya APK yang bisa dipasang.")
+                                        UpdateCheck.InvalidManifest -> {
+                                            status = t("This release's update info is invalid. Open GitHub Releases instead.", "Info pembaruan rilis ini tidak valid. Buka GitHub Releases saja.")
                                         }
                                         UpdateCheck.Unreachable -> {
                                             status = t("Couldn't reach GitHub. Check your connection.", "GitHub tidak terjangkau. Cek koneksimu.")
-                                        }
-                                        UpdateCheck.RateLimited -> {
-                                            status = t("GitHub's limit was reached. Try again later.", "Batas GitHub tercapai. Coba lagi nanti.")
                                         }
                                         is UpdateCheck.ServerError -> {
                                             status = t("GitHub returned error ${result.status}.", "GitHub mengembalikan error ${result.status}.")

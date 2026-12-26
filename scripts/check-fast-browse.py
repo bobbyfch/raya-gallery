@@ -40,10 +40,10 @@ pairing = (root / "feature/collections/PairingSheet.kt").read_text()
 assert "ic_raya_sparkle_light" not in pairing
 backup_dialog = (root / "feature/collections/EncryptedBackupDialog.kt").read_text()
 assert "showAdvanced" in backup_dialog
-# Koleksi satu section: no smart/manual subheads, smart albums carry a
-# badge, AI sources is a collection tile, profile header is gone from You.
+# Koleksi satu section: no smart/manual subheads, no repeated smart/linked
+# badges (subtitle speaks), AI tile present, profile header gone from You.
 assert 'key = "manual-collections"' not in you and 'key = "automatic-collections"' not in you
-assert 'badge = t("Smart album", "Album pintar")' in you
+assert 'badge = t("Smart album", "Album pintar")' not in you
 assert "PeopleCollectionTile" not in you and "AiCollectionTile(library)" in you
 assert "ProfileHeader()" not in you and "ProfileSettingsButton(onOpenSettings)" in you
 profile = (root / "feature/collections/ProfileAvatar.kt").read_text()

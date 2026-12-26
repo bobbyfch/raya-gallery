@@ -66,6 +66,7 @@ import com.limaraya.raya.ui.components.rememberBrokerConsent
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaPhotoPicker
+import com.limaraya.raya.ui.theme.Bloom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -243,7 +244,7 @@ internal fun BatchRenameDialog(
             onDismissRequest = {},
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
         ) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -292,7 +293,7 @@ internal fun BatchRenameDialog(
         containerColor = colors.surface,
         sheetGesturesEnabled = !busy,
         dragHandle = null,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
     ) {
         Column(
             Modifier.then(if (selectionStage || screenHeight < 480) Modifier.fillMaxHeight() else Modifier.heightIn(max = reviewMaxHeight))

@@ -282,11 +282,6 @@ private fun ProfileEditDialog(
         title = { Text(t("Avatar & local profile", "Avatar & profil lokal")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    t("Avatar and theme color are separate. Changing one never changes the other; match them only if you want.",
-                        "Avatar dan warna tema terpisah. Mengganti satu tidak mengubah yang lain; samakan hanya bila kamu mau."),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
                 AvatarModeSegmented(mode = state.avatarMode, onMode = { mode ->
                     state.avatarMode = mode
                     scope.launch(Dispatchers.IO) { state.store.saveAvatarMode(mode) }
@@ -307,11 +302,9 @@ private fun ProfileEditDialog(
                     }
                 }
                 Text(
-                    t("Pick a built-in avatar or use your own photo. " +
-                        "It stays only on this device.",
-                        "Pilih avatar bawaan atau pakai foto sendiri. " +
-                        "Hanya tersimpan di perangkat ini."),
-                    style = MaterialTheme.typography.bodyMedium,
+                    t("Stays only on this device.", "Hanya tersimpan di perangkat ini."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 BuiltinAvatarPicker(
                     mode = state.avatarMode,

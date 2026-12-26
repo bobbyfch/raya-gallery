@@ -48,6 +48,14 @@ internal class GridHold {
     }
 }
 
+/** Layout indices count the full-span detail hero when one is composed;
+ * entry indices do not. Every layout-index lookup into the entry list must
+ * shift by [headerOffset] first, or the hero row resolves to the wrong
+ * entry (and its key check then rejects every touch, killing hold-marking
+ * in album/collection/AI detail grids). The hero itself maps to -1. */
+internal fun gridEntryIndexForLayoutIndex(layoutIndex: Int, headerOffset: Int): Int =
+    layoutIndex - headerOffset.coerceAtLeast(0)
+
 /** LazyGridItemInfo.offset is relative to the content origin. AndroidX adds
  * visual left/top padding only when placing the item. Translate viewport
  * touch coordinates back into that space before comparing actual bounds. */

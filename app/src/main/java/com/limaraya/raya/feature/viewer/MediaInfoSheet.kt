@@ -121,6 +121,7 @@ import com.limaraya.raya.ui.components.NativeActionRow
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.TraceBadge
+import com.limaraya.raya.ui.theme.Bloom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -262,7 +263,7 @@ internal fun InfoSheet(
         sheetState = sheetState,
         sheetMaxWidth = 560.dp,
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
     ) {
         Column(Modifier.fillMaxWidth().imePadding()) {
           Column(

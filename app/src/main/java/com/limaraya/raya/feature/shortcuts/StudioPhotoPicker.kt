@@ -30,6 +30,7 @@ import com.limaraya.raya.R
 import com.limaraya.raya.data.*
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.theme.Bloom
 
 private enum class StudioTab { Photos, Albums, Collections, Favorites }
 private data class StudioGroup(val id: String, val name: String, val photos: List<MediaItem>)
@@ -76,7 +77,7 @@ internal fun StudioPhotoPicker(photos: List<MediaItem>, collections: List<RayaCo
     fun dragAdd(id: String) {
         if (id in byId) draft = widgetGroupSelection(draft, listOf(id), byId.keys)
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius)) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(.93f).padding(horizontal = 14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (group != null) IconButton(onClick = { opened = null }) { RayaIcon(R.drawable.ic_arrow_back, t("Back", "Kembali")) }

@@ -111,8 +111,14 @@ jobs:
           done
           NOTES=$(awk -v tag="## ${GITHUB_REF_NAME} " 'index($0, tag) == 1 {found=1; next} found && /^## / {exit} found {print}' docs/CHANGELOG.md)
           [ -n "$NOTES" ] || NOTES="Raya Gallery ${GITHUB_REF_NAME}."
+          printf '%s' "$NOTES" > update-notes.txt
+          python3 scripts/make-update-manifest.py --channel release \
+            --tag "$GITHUB_REF_NAME" --title "Raya Gallery ${VERSION}" \
+            --notes-file update-notes.txt --apk "$APK"
           gh release create "$GITHUB_REF_NAME" \
             --title "Raya Gallery ${VERSION}" --latest \
             --notes "$NOTES" \
-            "raya-gallery-${VERSION}.apk"
+            "raya-gallery-${VERSION}.apk" update.json
+          # Pengguna RC naik ke Stable lewat penunjuk rc yang sama.
+          BUILD_SHA="$GITHUB_SHA" bash scripts/publish-rc-pointer.sh update.json
           bash scripts/hide-older-releases.sh stable "$GITHUB_REF_NAME"

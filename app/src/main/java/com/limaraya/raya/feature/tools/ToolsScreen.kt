@@ -87,6 +87,7 @@ import com.limaraya.raya.feature.memories.storyPickerMaximum
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.limaraya.raya.ui.components.CenteredGalleryBar
+import com.limaraya.raya.ui.components.GalleryBarTitle
 import com.limaraya.raya.ui.components.galleryBottomInset
 import com.limaraya.raya.ui.components.GalleryScrollLayout
 import com.limaraya.raya.ui.components.rememberHeaderScrollState
@@ -190,9 +191,7 @@ fun ToolsScreen(
                 }
             },
         ) {
-            Text(t("Tools", "Alat"), Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            GalleryBarTitle(t("Tools", "Alat"))
         }
         },
         body = { chromeInset ->
@@ -464,7 +463,7 @@ fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp)) {
             Row(

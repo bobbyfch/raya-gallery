@@ -43,7 +43,7 @@ data class ParsedQuery(
 )
 
 private val sizeRegex =
-    Regex("""(>=|<=|>|<|lebih besar|lebih kecil|di atas|di bawah)?\s*(\d+(?:[.,]\d+)?)\s*(gb|mb|kb)\b""")
+    Regex("""(>=|<=|>|<|lebih besar|lebih kecil|di atas|di bawah|over|under)?\s*(\d+(?:[.,]\d+)?)\s*(gb|mb|kb)\b""")
 private val yearRegex = Regex("""\b(19|20)\d{2}\b""")
 private val whitespaceRegex = Regex("""\s+""")
 
@@ -56,8 +56,8 @@ internal enum class SearchFilterChoice(vararg aliases: String) {
     Videos("video", "videos", "film"),
     Screenshots("screenshot", "screenshots", "ss", "tangkapan layar"),
     Recent("last 7 days", "7 hari terakhir", "this week", "minggu ini"),
-    Large(">50mb", ">=50mb", "50mb"),
-    FourK("res:4k"),
+    Large(">50mb", ">=50mb", "50mb", "over 50 MB", "di atas 50 MB"),
+    FourK("res:4k", "4k"),
     Png("format:png");
 
     private val tokens = Regex(
@@ -159,6 +159,10 @@ internal fun clearSearchFilters(query: String): String {
     text = Regex(sizeRegex.pattern, RegexOption.IGNORE_CASE).replace(text, " ")
     for (choice in SearchFilterChoice.entries) text = choice.removeFrom(text)
     text = naturalDateFilters.replace(text, " ")
+    text = Regex(
+        """(?<!\S)(?:recently added|baru disimpan|recently changed|baru diubah|downloads|unduhan)(?!\S)""",
+        RegexOption.IGNORE_CASE,
+    ).replace(text, " ")
     return Regex("(?<!\\S)gif(?!\\S)", RegexOption.IGNORE_CASE)
         .replace(text, " ").trim().replace(whitespaceRegex, " ")
 }
@@ -320,8 +324,30 @@ fun parseQuery(raw: String, nowMs: Long = System.currentTimeMillis()): ParsedQue
     val format = Regex("""(?i)\bformat:([a-z0-9]{2,8})\b""")
     val extensions = format.findAll(q).map { it.groupValues[1] }.toSet()
     if (extensions.isNotEmpty()) { result = result.copy(extensions = extensions); q = format.replace(q, " ") }
-    val fourK = Regex("""(?i)\bres:4k\b""")
+    val fourK = Regex("""(?i)\b(?:res:)?4k\b""")
     if (fourK.containsMatchIn(q)) { result = result.copy(only4k = true); q = fourK.replace(q, " ") }
+
+    // Frasa alami yang ditulis chip pencarian cepat: pengguna melihat
+    // kata-kata biasa di kolom pencarian, bukan token sintaks internal.
+    // Token eksplisit (added:7d, source:download) tetap dipahami untuk
+    // aturan tersimpan lama.
+    for ((phrases, added) in listOf(
+        listOf("recently added", "baru disimpan") to true,
+        listOf("recently changed", "baru diubah") to false,
+    )) {
+        val phrase = phrases.firstOrNull { " $it " in q } ?: continue
+        val range = (nowMs - 7 * day) / 1000L..nowMs / 1000L
+        result = if (added) result.copy(addedRangeSec = range)
+            else result.copy(changedRangeSec = range)
+        q = q.replace(" $phrase ", " ")
+    }
+    if (result.source == null) {
+        val download = Regex("""(?<!\S)(?:downloads|unduhan)(?!\S)""")
+        if (download.containsMatchIn(q)) {
+            result = result.copy(source = SearchMediaSource.Download)
+            q = download.replace(q, " ")
+        }
+    }
 
     // Ukuran: >50mb, <10 mb, lebih besar 50mb, di atas 1gb, 50mb (dianggap >)
     sizeRegex.find(q)?.let { m ->
@@ -333,7 +359,7 @@ fun parseQuery(raw: String, nowMs: Long = System.currentTimeMillis()): ParsedQue
             else -> 1_000L
         }
         val bytes = (value * mult).toLong()
-        result = if (op in listOf("<", "<=", "lebih kecil", "di bawah")) {
+        result = if (op in listOf("<", "<=", "lebih kecil", "di bawah", "under")) {
             result.copy(maxSize = bytes)
         } else {
             result.copy(minSize = bytes)

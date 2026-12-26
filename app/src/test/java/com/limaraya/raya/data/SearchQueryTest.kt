@@ -17,6 +17,22 @@ class SearchQueryTest {
         assertEquals(parsed.addedRangeSec, parseQuery(SearchFilterChoice.Photos.toggle("added:7d", "foto"), now).addedRangeSec)
     }
 
+    @Test fun quickSearchChipsWriteNaturalPhrasesNotSyntaxTokens() {
+        // Chip menulis kata biasa ke kolom pencarian; hasilnya sama dengan token lama.
+        assertEquals(parseQuery("added:7d", now).addedRangeSec,
+            parseQuery("baru disimpan", now).addedRangeSec)
+        assertEquals(parseQuery("changed:7d", now).changedRangeSec,
+            parseQuery("recently changed", now).changedRangeSec)
+        assertEquals(SearchMediaSource.Download, parseQuery("unduhan", now).source)
+        assertTrue(parseQuery("video 4K", now).only4k)
+        assertTrue(parseQuery("video di atas 50 MB", now).minSize == 50_000_000L)
+        assertTrue(parseQuery("video over 50 MB", now).minSize == 50_000_000L)
+        assertTrue(parseQuery("baru disimpan", now).terms.isEmpty())
+        assertEquals("", clearSearchFilters("baru disimpan unduhan 4K"))
+        assertTrue(SearchFilterChoice.FourK.activeIn("4K"))
+        assertTrue(SearchFilterChoice.Large.activeIn("di atas 50 MB"))
+    }
+
 
     // 19 Des 2026 12:00 waktu lokal perangkat uji; rentang relatif dihitung
     // dari nilai ini, bukan jam dinding.

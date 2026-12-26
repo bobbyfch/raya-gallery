@@ -75,4 +75,15 @@ class CollageLogicTest {
         assertEquals(photos, swapCollageSlots(photos, -1, 3))
         assertEquals(photos, swapCollageSlots(photos, 1, 1))
     }
+
+    @Test
+    fun editedCopyReplacesItsSlotKeepingCountAndOrder() {
+        val photos = listOf("a", "b", "c")
+        assertEquals(listOf("a", "b-edit", "c"), replaceCollageSlot(photos, "b", "b-edit"))
+        assertEquals(photos, replaceCollageSlot(photos, "b", "b"))
+        // A copy already in another slot swaps; never a duplicate that
+        // would shrink the selection and change the layout.
+        assertEquals(listOf("c", "b", "a"), replaceCollageSlot(photos, "a", "c"))
+        assertEquals(null, replaceCollageSlot(photos, "gone", "b-edit"))
+    }
 }

@@ -50,6 +50,23 @@ class RayaChromeSizingTest {
         assertEquals(62.dp, bottomChromeHeight(false, true, 1f))
         val large = bottomChromeHeight(false, true, 2f * 1.3f)
         assertTrue(large > BottomBarHeight)
-        assertTrue(large <= 98.dp)
+        // Compact label line (42dp cap) sits on top of the 62dp base so
+        // the pill row itself never drops below the 48dp target.
+        assertEquals(104.dp, large)
+    }
+
+    @Test fun dockPillGeometryAt390dp() {
+        // 390dp phone: capsule 366dp, four items, pill = clickable bounds.
+        assertEquals(89.5.dp, DockGeometry.itemWidth(390.dp, 4))
+        assertEquals(81.5.dp, DockGeometry.pillWidth(390.dp, 4))
+        assertEquals(48.dp, DockGeometry.pillHeight(BottomBarHeight))
+        assertEquals(56.dp, DockGeometry.pillHeight(BottomBarHeightLarge))
+        // Gap between pills equals pill-to-capsule-edge distance.
+        val edge = DockGeometry.capsuleHorizontalPadding + DockGeometry.pillInsetHorizontal
+        assertEquals(8.dp, edge)
+        assertEquals(edge, DockGeometry.pillInsetHorizontal * 2)
+        // Compact-label dock: label line added, pill row stays 48dp.
+        val compact = bottomChromeHeight(false, true, 2f)
+        assertEquals(48.dp + 32.dp, DockGeometry.pillHeight(compact))
     }
 }

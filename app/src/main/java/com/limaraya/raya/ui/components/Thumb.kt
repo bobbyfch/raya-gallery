@@ -35,6 +35,7 @@ import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.ui.theme.LocalMotionMode
 import com.limaraya.raya.data.formatDuration
+import com.limaraya.raya.data.t
 import com.limaraya.raya.data.videoQualityBadge
 
 /**
@@ -164,7 +165,7 @@ fun MediaThumb(
             // tile jujur berisi ekstensi, bukan kotak kosong/crash.
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    item.formatExt.ifEmpty { "FILE" },
+                    item.formatExt.ifEmpty { t("File", "Berkas") },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,

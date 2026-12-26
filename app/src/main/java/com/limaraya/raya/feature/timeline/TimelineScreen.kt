@@ -2,6 +2,7 @@ package com.limaraya.raya.feature.timeline
 
 import androidx.compose.ui.text.style.TextOverflow
 import com.limaraya.raya.ui.components.GalleryLoading
+import com.limaraya.raya.ui.components.rippleClip
 import com.limaraya.raya.ui.components.CenteredGalleryBar
 import com.limaraya.raya.ui.components.galleryChrome
 import com.limaraya.raya.data.I18n
@@ -428,7 +429,7 @@ fun TimelineScreen(
             }
         } + listOf(
             SelectionAction(
-                SelectionActionId.Arsip, R.drawable.ic_archive, t("Archive", "Arsip"),
+                SelectionActionId.Arsip, R.drawable.ic_archive, t("Archive", "Arsipkan"),
             ) {
                 currentItems()?.let(vm::selectedItems)?.takeIf { it.isNotEmpty() }?.let {
                     vm.setArchivedFor(it, archived = true)
@@ -918,7 +919,7 @@ private fun TimelineOptions(
     onStack: (Boolean) -> Unit, onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius)) {
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().align(Alignment.CenterHorizontally)
                 .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
@@ -1019,6 +1020,7 @@ private fun <T> TimelineOptionGroup(
                         val active = option == selected
                         Surface(
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                .rippleClip(RoundedCornerShape(12.dp))
                                 .selectable(selected = active, role = Role.RadioButton, onClick = { onSelect(option) }),
                             shape = RoundedCornerShape(12.dp),
                             color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
@@ -1051,6 +1053,7 @@ private fun GridModePicker(selected: GridLayoutMode, onSelect: (GridLayoutMode) 
             val active = mode == selected
             Surface(
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    .rippleClip(RoundedCornerShape(12.dp))
                     .selectable(selected = active, role = Role.RadioButton, onClick = { onSelect(mode) }),
                 shape = RoundedCornerShape(12.dp),
                 color = if (active) MaterialTheme.colorScheme.secondaryContainer

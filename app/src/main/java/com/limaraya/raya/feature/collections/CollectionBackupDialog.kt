@@ -258,8 +258,8 @@ internal fun CollectionBackupDialog(
                     Text(t("Restore preview", "Pratinjau pemulihan"), style = MaterialTheme.typography.titleMedium)
                     Text(t("${plan.added} new collections · ${plan.unchanged} already present",
                         "${plan.added} koleksi baru · ${plan.unchanged} sudah ada"))
-                    if (plan.conflicts > 0) Text(t("${plan.conflicts} ID conflicts kept separate; existing data is not changed.",
-                        "${plan.conflicts} ID bertabrakan dipisahkan; data lama tidak diubah."))
+                    if (plan.conflicts > 0) Text(t("${plan.conflicts} collections kept separate so nothing is overwritten.",
+                        "${plan.conflicts} koleksi dipisahkan agar tidak ada yang tertimpa."))
                     Text(t("${resolved.matched} verified links · ${resolved.missing} missing or ambiguous",
                         "${resolved.matched} tautan terverifikasi · ${resolved.missing} hilang atau ambigu"))
                     Text(t("Only exact matches are restored. Missing files remain listed in the backup.",

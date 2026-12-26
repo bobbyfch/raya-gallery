@@ -79,6 +79,7 @@ import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.NativeIconAction
 import com.limaraya.raya.data.SelectionActionId
 import com.limaraya.raya.ui.components.RouteSelectionBar
+import com.limaraya.raya.ui.components.rippleClip
 import com.limaraya.raya.ui.components.SelectionAction
 import com.limaraya.raya.ui.components.SelectionBarState
 import com.limaraya.raya.ui.components.MediaThumb
@@ -328,6 +329,7 @@ fun CleanupScreen(
                 }
                 Box(
                     Modifier.heightIn(min = 48.dp)
+                        .rippleClip()
                         .background(
                             if (active) MaterialTheme.colorScheme.surface else androidx.compose.ui.graphics.Color.Transparent,
                             RoundedCornerShape(50),

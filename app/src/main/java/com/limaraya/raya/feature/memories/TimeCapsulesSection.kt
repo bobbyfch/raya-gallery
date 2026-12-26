@@ -68,6 +68,7 @@ import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.theme.Bloom
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -181,7 +182,7 @@ internal fun TimeCapsulesSection(
             dragHandle = if (panel == CapsulePanel.List && !compactHeight) ({ androidx.compose.material3.BottomSheetDefaults.DragHandle() }) else null,
             sheetMaxWidth = if (wideLayout) 760.dp else 560.dp,
             containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
         ) {
             Column(
                 Modifier.fillMaxWidth().then(
@@ -247,7 +248,7 @@ internal fun TimeCapsulesSection(
                             }
                             item {
                                 Text(t("Photos stay where they are. A capsule is a reminder, not a locked vault.",
-                                    "Foto tetap di tempatnya. Kapsul adalah pengingat, bukan vault terkunci."),
+                                    "Foto tetap di tempatnya. Kapsul adalah pengingat, bukan brankas terkunci."),
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(bottom = 8.dp))
                             }
@@ -310,9 +311,6 @@ internal fun TimeCapsulesSection(
                                     titleField(); requiredChoices(); messageField()
                                 }
                             }
-                            // This is a local reference reminder, not a vault.
-                            Text(t("Original files remain unchanged.", "Foto dan video asli tetap utuh."),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         }
                         Button(

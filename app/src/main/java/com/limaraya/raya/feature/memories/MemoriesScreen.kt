@@ -62,6 +62,7 @@ import com.limaraya.raya.data.buildMemoryTimeline
 import com.limaraya.raya.data.memoryPlaybackKeys
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.CenteredGalleryBar
+import com.limaraya.raya.ui.components.GalleryBarTitle
 import com.limaraya.raya.ui.components.ChromeCircleButton
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.GalleryLoading
@@ -232,8 +233,7 @@ fun MemoriesScreen(
                 }
             },
         ) {
-            Text(t("Memories", "Kenangan"), style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.semantics { heading() })
+            GalleryBarTitle(t("Memories", "Kenangan"))
         }
         when {
             current == null -> GalleryLoading(Modifier.weight(1f).fillMaxWidth(),

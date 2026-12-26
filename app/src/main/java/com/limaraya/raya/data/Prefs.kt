@@ -214,6 +214,40 @@ fun accentSeedArgb(mode: AccentMode, customArgb: Long): Long? = when (mode) {
 }
 
 /**
+ * Warna aksen notifikasi: seed tema terpilih, jatuh ke Samudra bila
+ * mode tidak punya seed (Material You warisan, sudah dimigrasi saat
+ * dibaca). Murni agar bisa diuji tanpa Android.
+ */
+fun notificationAccentArgb(mode: AccentMode, customArgb: Long): Int =
+    (accentSeedArgb(mode, customArgb)
+        ?: requireNotNull(accentSeedArgb(AccentMode.Samudra, 0L))).toInt()
+
+// Cermin sinkron kecil warna aksen notifikasi, pola yang sama dengan
+// mirrorCacheLimit: builder notifikasi berjalan sinkron (termasuk dari
+// klik UI dan getForegroundInfo worker) dan tidak boleh memblokir
+// menunggu DataStore. Ditulis saat aksen diganti dan disemai ulang
+// tiap prefs terbaca, jadi pengguna lama/restore cadangan ikut benar.
+private const val ACCENT_MIRROR_PREFS = "raya_notifications"
+private const val ACCENT_MIRROR_KEY = "accent_argb"
+
+internal fun mirrorNotificationAccent(context: Context, argb: Int) {
+    val prefs = context.applicationContext
+        .getSharedPreferences(ACCENT_MIRROR_PREFS, Context.MODE_PRIVATE)
+    if (prefs.getInt(ACCENT_MIRROR_KEY, 0) != argb) {
+        prefs.edit().putInt(ACCENT_MIRROR_KEY, argb).apply()
+    }
+}
+
+/** Aksen tema terpilih untuk notifikasi; Samudra sebelum cermin terisi. */
+internal fun storedNotificationAccentArgb(context: Context): Int {
+    val argb = context.applicationContext
+        .getSharedPreferences(ACCENT_MIRROR_PREFS, Context.MODE_PRIVATE)
+        .getInt(ACCENT_MIRROR_KEY, 0)
+    return if (argb != 0) argb
+        else notificationAccentArgb(AccentMode.Samudra, 0L)
+}
+
+/**
  * Semua pengaturan kustomisasi Raya v0.3. Disimpan sebagai satu string
  * key=value di DataStore supaya menambah field tidak butuh migrasi skema,
  * dan ekspor/impor JSON tinggal memetakan field yang sama.
@@ -606,7 +640,14 @@ class PrefsStore(private val context: Context) {
             archived = p[Keys.archived] ?: emptySet(),
             albumSort = AlbumSort.entries.firstOrNull { it.name == p[Keys.albumSort] } ?: AlbumSort.MostItems,
             albumOrder = decodeAlbumOrder(p[Keys.albumOrder]),
-        )
+        ).also { prefs ->
+            // Semai cermin aksen notifikasi dari nilai tersimpan agar
+            // builder sinkron membaca tema terpilih tanpa DataStore.
+            mirrorNotificationAccent(
+                context,
+                notificationAccentArgb(prefs.accentMode, prefs.settings.customAccentArgb),
+            )
+        }
     }
 
     suspend fun migrateFromV01IfNeeded() {
@@ -660,6 +701,9 @@ class PrefsStore(private val context: Context) {
 
     suspend fun setAccentMode(mode: AccentMode) {
         context.dataStore.edit { it[Keys.accent] = mode.name }
+        // Cermin sinkron agar notifikasi berikutnya langsung sewarna;
+        // mode kustom warisan disemai ulang persis saat prefs terbaca.
+        mirrorNotificationAccent(context, notificationAccentArgb(mode, 0L))
     }
 
     suspend fun setColumns(columns: Int) {

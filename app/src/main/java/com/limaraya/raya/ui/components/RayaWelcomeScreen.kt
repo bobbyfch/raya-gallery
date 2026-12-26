@@ -174,8 +174,8 @@ internal fun RayaWelcomeScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    t("Pick an avatar and a color. Change either anytime in Settings.",
-                        "Pilih avatar dan warna. Keduanya bisa diganti kapan pun di Pengaturan."),
+                    t("Change either anytime in Settings.",
+                        "Keduanya bisa diganti kapan pun di Pengaturan."),
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.onSurfaceVariant,
                 )

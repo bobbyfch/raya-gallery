@@ -38,6 +38,7 @@ import com.limaraya.raya.R
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.theme.Bloom
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -91,7 +92,7 @@ internal fun SavedLookVariantsDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
     ) {
         val limit = (LocalConfiguration.current.screenHeightDp * .80f).dp
         LazyColumn(

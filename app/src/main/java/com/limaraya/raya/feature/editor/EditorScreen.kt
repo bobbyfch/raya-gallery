@@ -79,6 +79,7 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.rememberModalBottomSheetState
 import com.limaraya.raya.ui.components.RayaDropdownMenu
+import com.limaraya.raya.ui.components.rippleClip
 import com.limaraya.raya.ui.components.RayaDropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.SliderDefaults
@@ -213,7 +214,14 @@ private sealed interface EditFocus {
  * supaya edit tidak dipakai menghapus asal-usul.
  */
 @Composable
-fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBack: () -> Unit) {
+fun EditorScreen(
+    vm: RayaViewModel,
+    smartEditorSuggestions: Boolean = true,
+    onBack: () -> Unit,
+    // A caller that sent one photo here (collage) can adopt the saved copy.
+    // The original is never modified; every export is a new file.
+    onSavedCopy: (android.net.Uri) -> Unit = {},
+) {
     val context = LocalContext.current
     val item = vm.editorItem
     if (item == null) {
@@ -688,9 +696,9 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                             )
                         }
                         EditFocus.Strength -> {
-                            val code = state.adj.filterId?.let(FilmFilters::displayCode).orEmpty()
+                            val name = FilmFilters.byId(state.adj.filterId)?.let(::presetDisplayName).orEmpty()
                             EditorDial(
-                                label = "$code · ${t("Strength", "Intensitas")}",
+                                label = "$name · ${t("Strength", "Intensitas")}",
                                 cue = null,
                                 value = state.adj.filterIntensity,
                                 range = 0f..1f,
@@ -942,9 +950,12 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                                 enabled = bitmap != null,
                                 onClick = {
                                     showMore = false
-                                    val code = FilmFilters.displayCode(state.adj.filterId).takeUnless { it == "--" }
+                                    val lookName = FilmFilters.byId(state.adj.filterId)
+                                        ?.let(::presetDisplayName)
+                                        ?.replace(Regex("[^A-Za-z0-9]+"), "-")?.trim('-')
+                                        ?.takeIf { it.isNotEmpty() }
                                     if (lutPickerHost?.launchWithDraft("editor-lut", RayaDocumentKind.Octet,
-                                            name = code?.let { "Raya-$it.cube" } ?: "Raya-Color.cube",
+                                            name = lookName?.let { "Raya-$it.cube" } ?: "Raya-Color.cube",
                                             draftPayload = state.adj) != true)
                                         status = t("The file picker is unavailable.", "Pemilih file tidak tersedia.")
                                 },
@@ -1076,6 +1087,7 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                     exported = uri to options.format.mimeType
                     status = t("Copy saved", "Salinan tersimpan")
                     vm.reload()
+                    onSavedCopy(uri)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: OutOfMemoryError) {
@@ -1172,15 +1184,16 @@ private fun EditorDock(tab: EditorTab, iconOnly: Boolean = false, onSelect: (Edi
             val (value, icon, label) = item
             val selected = value == tab
             Box(
-                modifier.heightIn(min = if (iconOnly) 48.dp else 52.dp)
-                    .padding(horizontal = if (fits) 1.dp else 8.dp, vertical = 3.dp)
-                    .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(value) })
-                    .semantics { contentDescription = label },
+                modifier.heightIn(min = 52.dp)
+                    .padding(horizontal = if (fits) 2.dp else 8.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
-                    Modifier.clip(RoundedCornerShape(50))
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .rippleClip()
                         .background(if (selected) EditBlue.copy(alpha = .16f) else Color.Transparent)
+                        .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(value) })
+                        .semantics { contentDescription = label }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -1241,14 +1254,14 @@ private fun EditorToolIcon(
     glyph: @Composable (Color) -> Unit,
 ) {
     Box(
-        Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .semantics { contentDescription = label },
+        Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp),
         contentAlignment = Alignment.Center,
     ) {
         val tint = if (selected || modified) EditBlue else EditMuted
-        val pill = Modifier.heightIn(min = 36.dp).widthIn(min = 38.dp).clip(RoundedCornerShape(50))
+        val pill = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).rippleClip()
             .background(if (selected) EditBlue.copy(alpha = .16f) else Color.Transparent)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = label }
         val caption: @Composable () -> Unit = {
             Text(label, style = MaterialTheme.typography.labelMedium,
                 color = if (selected) EditBlue else EditMuted, maxLines = 1, softWrap = false,
@@ -1287,8 +1300,7 @@ private fun EditorToolIcon(
 private fun ToolPill(label: String, selected: Boolean, modified: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 2.dp, vertical = 6.dp),
+            .padding(horizontal = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -1298,9 +1310,10 @@ private fun ToolPill(label: String, selected: Boolean, modified: Boolean = false
             color = if (selected) EditBlue else EditMuted,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.clip(RoundedCornerShape(50))
+            modifier = Modifier.heightIn(min = 48.dp).rippleClip()
                 .background(if (selected) EditBlue.copy(alpha = .16f) else Color.Transparent)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 14.dp),
         )
     }
 }
@@ -1331,27 +1344,32 @@ private fun EditorPreview(
     val matrixKey = remember(matrix) { matrix.toList() }
     val hasAdvanced = (state.adj.filterId != null) || !state.adj.colorGrade.isIdentity || state.adj.glow > 0f || state.adj.halation > 0f || abs(state.adj.sharpness) > 0.01f
     val previewGeometry = listOf(state.crop, state.aspect, state.rotationQuarters, state.flipped, state.straightenDeg, state.fitRatio, state.horizontalPerspective, state.verticalPerspective)
-    val advanced = androidx.compose.runtime.key(bitmap, previewGeometry) {
-        produceState(AdvancedPreviewResult(), matrixKey, state.adj.filterId, state.adj.filterIntensity, state.adj.colorGrade, state.adj.glow, state.adj.halation, state.adj.sharpness) {
-            if (!hasAdvanced) {
-                value = AdvancedPreviewResult()
-                return@produceState
-            }
-            value = value.copy(pending = true, failed = false)
-            delay(48)
-            value = try {
-                AdvancedPreviewResult(withContext(editorPreviewWorker) {
-                    renderAdvancedPreview(bitmap, sourceCrop, frame, state)
-                })
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: OutOfMemoryError) {
-                AdvancedPreviewResult(failed = true)
-            } catch (_: Exception) {
-                AdvancedPreviewResult(failed = true)
-            }
-        }.value
-    }
+    // No key() reset: produceState keeps its value across producer restarts,
+    // so crop/slider drags keep the previous advanced bitmap on screen
+    // (debounced 48ms) instead of blinking back to the matrix preview.
+    val advanced = produceState(
+        AdvancedPreviewResult(), bitmap, previewGeometry, matrixKey,
+        state.adj.filterId, state.adj.filterIntensity, state.adj.colorGrade,
+        state.adj.glow, state.adj.halation, state.adj.sharpness,
+    ) {
+        if (!hasAdvanced) {
+            value = AdvancedPreviewResult()
+            return@produceState
+        }
+        value = value.copy(pending = true, failed = false)
+        delay(48)
+        value = try {
+            AdvancedPreviewResult(withContext(editorPreviewWorker) {
+                renderAdvancedPreview(bitmap, sourceCrop, frame, state)
+            })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: OutOfMemoryError) {
+            value.copy(pending = false, failed = true)
+        } catch (_: Exception) {
+            value.copy(pending = false, failed = true)
+        }
+    }.value
     val currentCrop by rememberUpdatedState(state.crop)
     val currentRotation by rememberUpdatedState(state.rotationQuarters)
     val currentFlip by rememberUpdatedState(state.flipped)
@@ -1777,8 +1795,8 @@ private enum class FilmControl(
     GrainRoughness("Roughness", "Tekstur"),
     LeakAmount("Amount", "Intensitas"),
     LeakColor("Color", "Warna", -1f..1f),
-    Glow("Glow", "Glow"),
-    Halation("Halation", "Halation"),
+    Glow("Glow", "Pendar"),
+    Halation("Halation", "Halasi"),
     BorderWidth("Width", "Tebal");
 
     fun label() = t(en, id)
@@ -2571,13 +2589,13 @@ private fun FiltersPanel(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item("original") {
-                    FilterThumb(bitmap, lookPreviews, null, adj.filterId == null, "00",
-                        referenceLabel = t("Original", "Asli"), gridTile = true) { onSelect(null, 1f) }
+                    FilterThumb(bitmap, lookPreviews, null, adj.filterId == null, t("Original", "Asli"),
+                        gridTile = true) { onSelect(null, 1f) }
                 }
                 gridItems(prints, key = { it.id }) { filter ->
                     val selected = adj.filterId == filter.id
                     val strength = if (family == PRESET_SUGGESTED) recommendation[filter.id]?.strength ?: 1f else 1f
-                    FilterThumb(bitmap, lookPreviews, filter, selected, FilmFilters.displayCode(filter.id),
+                    FilterThumb(bitmap, lookPreviews, filter, selected, presetDisplayName(filter),
                         if (selected) adj.filterIntensity else strength,
                         referenceLabel = presetReferenceLabel(filter), gridTile = true) { onSelect(filter, strength) }
                 }
@@ -2594,7 +2612,7 @@ private fun FiltersPanel(
                 Modifier.fillMaxWidth().selectableGroup().padding(start = 12.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                FilterThumb(bitmap, lookPreviews, null, adj.filterId == null, "00") { onSelect(null, 1f) }
+                FilterThumb(bitmap, lookPreviews, null, adj.filterId == null, t("Original", "Asli")) { onSelect(null, 1f) }
                 if (prints.isEmpty()) {
                     Text(
                         when (family) {
@@ -2619,7 +2637,7 @@ private fun FiltersPanel(
                         items(prints, key = { it.id }) { filter ->
                             val selected = adj.filterId == filter.id
                             val strength = if (family == PRESET_SUGGESTED) recommendation[filter.id]?.strength ?: 1f else 1f
-                            FilterThumb(bitmap, lookPreviews, filter, selected, FilmFilters.displayCode(filter.id),
+                            FilterThumb(bitmap, lookPreviews, filter, selected, presetDisplayName(filter),
                                 if (selected) adj.filterIntensity else strength) { onSelect(filter, strength) }
                         }
                     }
@@ -2633,7 +2651,7 @@ private fun FiltersPanel(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            listOfNotNull(FilmFilters.displayCode(selected.id), presetReferenceLabel(selected)).joinToString(" · "),
+            listOfNotNull(presetDisplayName(selected), presetReferenceLabel(selected)).joinToString(" · "),
             modifier = Modifier.weight(1f),
             color = EditInk, maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelMedium,
@@ -2745,7 +2763,7 @@ private fun PresetFamilySheet(
         containerColor = EditPanel,
         contentColor = EditInk,
         dragHandle = if (compact) null else ({ BottomSheetDefaults.DragHandle() }),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().heightIn(max = minOf(maxHeight, config.screenHeightDp.dp))) {
@@ -2810,7 +2828,7 @@ private fun PresetFamilySheet(
                     ) {
                         gridItems(results, key = { it.id }) { filter ->
                             val selected = filter.id == currentFilterId
-                            FilterThumb(bitmap, lookPreviews, filter, selected, FilmFilters.displayCode(filter.id),
+                            FilterThumb(bitmap, lookPreviews, filter, selected, presetDisplayName(filter),
                                 strength = if (selected) currentStrength else 1f,
                                 referenceLabel = presetReferenceLabel(filter), gridTile = true) { onFilter(filter) }
                         }
@@ -2865,20 +2883,22 @@ private fun FilterThumb(
     lookPreviews: EditorLookPreviews,
     filter: FilmFilter?,
     selected: Boolean,
-    code: String,
+    name: String,
     strength: Float = 1f,
     referenceLabel: String? = null,
     gridTile: Boolean = false,
     onClick: () -> Unit,
 ) {
     val edge = RoundedCornerShape(if (gridTile) 13.dp else 6.dp)
-    val description = if (filter == null) t("00, original", "00, asli") else {
-        val label = listOfNotNull(code, referenceLabel).joinToString(", ")
+    val description = if (filter == null) name else {
+        val label = listOfNotNull(name, referenceLabel).joinToString(", ")
         if (selected && !gridTile) t("$label, tap again for strength", "$label, ketuk lagi untuk intensitas") else label
     }
     val size = if (gridTile) 128 else 80
     val fontScale = LocalDensity.current.fontScale
-    val tileWidth = maxOf(50f, (code.length.coerceAtLeast(5) * 7f + 12f) * fontScale.coerceAtLeast(1f)).dp
+    // Strip tiles stay one scannable width family; long names ellipsize
+    // instead of stretching the strip, full name is in the description.
+    val tileWidth = maxOf(56f, (name.length.coerceIn(5, 13) * 7f + 12f) * fontScale.coerceAtLeast(1f)).dp
     val frame = androidx.compose.runtime.key(lookPreviews, bitmap, filter?.id, strength, size) {
         val cached = remember { lookPreviews.cachedTile(filter, strength, size) }
         produceState(cached) {
@@ -2915,10 +2935,12 @@ private fun FilterThumb(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(code, modifier = Modifier.clearAndSetSemantics { },
+            Text(name, modifier = Modifier.clearAndSetSemantics { },
                 style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
-                color = if (selected) EditBlue else EditInk, maxLines = 1, softWrap = false)
-            // Reserve the same scalable two-line caption slot even when a tile has only a code.
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                color = if (selected) EditBlue else EditInk, maxLines = 1, softWrap = false,
+                overflow = TextOverflow.Ellipsis)
+            // Reserve the same scalable two-line caption slot even without a reference line.
             if (gridTile) Text(referenceLabel.orEmpty(),
                 modifier = Modifier.clearAndSetSemantics { },
                 style = MaterialTheme.typography.labelSmall,

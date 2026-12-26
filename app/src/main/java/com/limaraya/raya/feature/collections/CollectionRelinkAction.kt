@@ -52,6 +52,7 @@ import com.limaraya.raya.data.RayaCollectionsStore
 import com.limaraya.raya.data.collectionFolderKey
 import com.limaraya.raya.data.missingCollectionFolders
 import com.limaraya.raya.data.t
+import com.limaraya.raya.ui.theme.Bloom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -128,7 +129,7 @@ internal fun CollectionRelinkAction(
         onDismissRequest = { if (!busy) opened = false },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = confirmState),
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
     ) {
         Column(
             Modifier.fillMaxWidth().fillMaxHeight(.8f).imePadding().padding(horizontal = 16.dp),

@@ -64,6 +64,7 @@ import com.limaraya.raya.R
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.theme.LocalMotionMode
+import com.limaraya.raya.ui.theme.Bloom
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
@@ -126,7 +127,7 @@ internal fun SmartReorganizeSheet(
     val thumb = with(LocalDensity.current) { 100.dp.roundToPx() }
     BackHandler(enabled = busy) { }
     ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, sheetState = sheetState,
-        dragHandle = null, sheetGesturesEnabled = !busy, containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+        dragHandle = null, sheetGesturesEnabled = !busy, containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius)) {
         Column(Modifier.fillMaxWidth().fillMaxHeight().imePadding().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

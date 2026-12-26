@@ -5,8 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
@@ -66,8 +65,9 @@ internal fun RayaNavigationRail(
         BoxWithConstraints(Modifier.fillMaxHeight().navigationBarsPadding()) {
             val compact = maxHeight < 360.dp
             Column(
-                Modifier.verticalScroll(rememberScrollState()).selectableGroup().padding(vertical = if (compact) 3.dp else Bloom.step),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else Bloom.fine),
+                Modifier.verticalScroll(rememberScrollState()).selectableGroup().padding(vertical = if (compact) 4.dp else Bloom.step),
+                // Celah antar-pill sama dengan dock (8dp), compact 4dp.
+                verticalArrangement = Arrangement.spacedBy(if (compact) Bloom.fine else Bloom.step),
             ) {
                 normalizeTabOrder(order).forEach { entry -> key(entry) {
                     val active = tab == entry
@@ -86,8 +86,14 @@ internal fun RayaNavigationRail(
                         motionEffectsSpec(motion), label = "railIcon",
                     )
                     val interaction = remember(entry) { MutableInteractionSource() }
+                    // Sekeluarga dock: pill 68×56dp (compact 68×48dp) di
+                    // rail 84dp, tepi 8dp, bounds clickable = pill aktif
+                    // sehingga ripple terpotong pill, bukan persegi rail.
                     Box(
-                        Modifier.fillMaxWidth().heightIn(min = if (compact) Bloom.target else 56.dp)
+                        Modifier.fillMaxWidth().padding(horizontal = Bloom.step)
+                            .heightIn(min = if (compact) Bloom.target else 56.dp)
+                            .rippleClip()
+                            .background(wash)
                             .pressScale(interaction, pressedScale = .96f)
                             .clickable(
                                 enabled = enabled, role = Role.Tab,
@@ -106,22 +112,19 @@ internal fun RayaNavigationRail(
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(
-                            Modifier.padding(horizontal = Bloom.fine, vertical = if (compact) 2.dp else Bloom.step),
+                            Modifier.padding(horizontal = Bloom.fine, vertical = Bloom.fine),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else Bloom.fine),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            Box(
-                                Modifier.size(width = 48.dp, height = if (compact) 26.dp else 32.dp)
-                                    .clip(RoundedCornerShape(50)).background(wash),
-                                contentAlignment = Alignment.Center,
-                            ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 RayaIcon(tabIcon(entry, active), null, Modifier.size(Bloom.icon), iconColor)
                                 if (entry == RayaTab.Tools && toolsBusy) ToolActivityDot(
-                                    Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 5.dp),
+                                    Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-2).dp),
                                 )
                             }
                             if (showLabels) Text(entry.label, style = MaterialTheme.typography.labelSmall, color = labelColor,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                     }
                 } }

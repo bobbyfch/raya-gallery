@@ -125,6 +125,21 @@ internal fun <T> swapCollageSlots(items: List<T>, from: Int, to: Int): List<T> {
     }
 }
 
+/**
+ * Put an edited copy into the slot it came from, keeping count and order.
+ * Null when the slot is no longer selected. If the copy already occupies
+ * another slot, the two slots swap instead of collapsing into a duplicate
+ * that would shrink the collage and change its layout.
+ */
+internal fun replaceCollageSlot(selected: List<String>, slot: String, replacement: String): List<String>? {
+    val from = selected.indexOf(slot)
+    if (from < 0) return null
+    if (slot == replacement) return selected
+    val existing = selected.indexOf(replacement)
+    return if (existing >= 0) swapCollageSlots(selected, from, existing)
+    else selected.toMutableList().apply { this[from] = replacement }
+}
+
 /** Pixel framing shared by collage preview and export. Both dimensions stay bounded. */
 internal data class CollagePhotoFrame(val source: CollagePixelCell, val destination: CollagePixelCell)
 

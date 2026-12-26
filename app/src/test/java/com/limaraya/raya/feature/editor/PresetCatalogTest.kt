@@ -32,6 +32,27 @@ class PresetCatalogTest {
     }
 
     @Test
+    fun displayNamesNeverExposeInternalCodes() {
+        // FL-01 sejenis: kode identitas internal, label pengguna nama stok/look.
+        val portra = checkNotNull(FilmFilters.byId("camera100-fl-01"))
+        assertEquals("Kodak Portra 400", presetDisplayName(portra))
+        assertEquals(null, presetReferenceLabel(portra))
+        val fl06 = checkNotNull(FilmFilters.byId("camera100-fl-06"))
+        assertEquals("Film Lab", presetDisplayName(fl06))
+        val studio = searchPresetCatalog("ST-03") { it }.single()
+        assertEquals("Studio 3", presetDisplayName(studio))
+        // Every visible preset shows a name, never its bare code.
+        for (filter in filtersForShelf(PRESET_ALL, PresetShelf(), emptyList()) +
+            filtersForShelf(PRESET_CITIES, PresetShelf(), emptyList()) +
+            filtersForShelf(PRESET_CINEMA, PresetShelf(), emptyList())) {
+            assertFalse(presetDisplayName(filter) == FilmFilters.displayCode(filter.id))
+            assertFalse(presetReferenceLabel(filter) == presetDisplayName(filter))
+        }
+        // Code search still works for older favorites/drafts.
+        assertEquals(listOf(portra), searchPresetCatalog("FL-01") { it })
+    }
+
+    @Test
     fun studioSeriesAreDirectlyReachableAndWongKarWaiIsSearchable() {
         val shelf = PresetShelf()
         val cities = filtersForShelf(PRESET_CITIES, shelf, emptyList())

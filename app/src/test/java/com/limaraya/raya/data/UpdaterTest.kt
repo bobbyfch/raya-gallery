@@ -17,66 +17,120 @@ class UpdaterTest {
         assertEquals(UpdateChannel.Release, updateChannelForVersion(""))
     }
 
-    private val nightlyJson = """
-        {"tag_name":"nightly","name":"Nightly abc1234","body":"notes",
-         "assets":[{"name":"raya-gallery-nightly-20261220-abc1234.apk",
-         "size":5500000,"digest":"sha256:${"a".repeat(64)}",
-         "browser_download_url":"https://github.com/bobbyfch/raya-gallery/releases/download/nightly/raya-gallery-nightly-20261220-abc1234.apk"}]}
-    """.trimIndent()
+    @Test fun `manifest tetap per kanal tanpa API`() {
+        assertEquals(
+            "https://github.com/bobbyfch/raya-gallery/releases/download/nightly/update.json",
+            updateManifestUrl(UpdateChannel.Nightly))
+        assertEquals(
+            "https://github.com/bobbyfch/raya-gallery/releases/download/rc/update.json",
+            updateManifestUrl(UpdateChannel.ReleaseCandidate))
+        assertEquals(
+            "https://github.com/bobbyfch/raya-gallery/releases/latest/download/update.json",
+            updateManifestUrl(UpdateChannel.Release))
+    }
+
+    private val uploaded = 1_700_000_000_000L
+    private val now = uploaded + 100_000_000L
+
+    private fun manifest(
+        channel: String,
+        tag: String,
+        apkName: String,
+        size: Long = 5_500_000L,
+        sha256: String = "a".repeat(64),
+        uploadedAtMs: Long = uploaded,
+        title: String = "Raya $tag",
+        notes: String = "notes",
+    ) = """{"tag":"$tag","title":"$title","notes":"$notes","apkName":"$apkName",
+        "apkUrl":"https://github.com/bobbyfch/raya-gallery/releases/download/$tag/$apkName",
+        "apkSize":$size,"sha256":"$sha256","uploadedAtMs":$uploadedAtMs,
+        "channel":"$channel"}"""
+
+    private val nightlyJson = manifest(
+        "nightly", "nightly", "raya-gallery-nightly-20261220-abc1234.apk",
+        title = "Nightly abc1234")
+
+    private fun rcJson(number: Int, base: String = "0.5.0") = manifest(
+        "rc", "v$base-rc.$number", "raya-gallery-$base-rc.$number.apk",
+        title = "Raya Gallery $base RC $number")
+
+    private val stableJson = manifest(
+        "release", "v0.5.0", "raya-gallery-0.5.0.apk", title = "Raya Gallery 0.5.0")
 
     @Test
-    fun `parse release nightly`() {
-        val info = parseReleaseJson(nightlyJson)!!
+    fun `parse manifest nightly`() {
+        val info = parseUpdateManifest(nightlyJson, UpdateChannel.Nightly, now)!!
         assertEquals("nightly", info.tag)
-        assertEquals(5500000L, info.apkSize)
+        assertEquals("Nightly abc1234", info.title)
+        assertEquals(5_500_000L, info.apkSize)
         assertEquals("a".repeat(64), info.digestSha256)
+        assertEquals(uploaded, info.uploadedAtMs)
         assertTrue(isTrustedApkUrl(info.apkUrl))
     }
 
     @Test
-    fun `url repo lain ditolak`() {
+    fun `url repo lain dan pola jahat ditolak`() {
         assertFalse(isTrustedApkUrl("https://github.com/evil/raya/releases/download/x.apk"))
         assertFalse(isTrustedApkUrl("http://github.com/bobbyfch/raya-gallery/releases/download/x.apk"))
         assertFalse(isTrustedApkUrl("https://github.com/bobbyfch/raya-gallery/releases/download/nightly/../raya.apk"))
         assertFalse(isTrustedApkUrl("https://github.com/bobbyfch/raya-gallery/releases/download/nightly/a%2fb.apk"))
         assertFalse(isTrustedApkUrl("https://github.com/bobbyfch/raya-gallery/releases/download/nightly/a.apk?extra=.apk"))
-        assertNull(parseReleaseJson(nightlyJson.replace("bobbyfch", "evil")))
+        assertNull(parseUpdateManifest(
+            nightlyJson.replace("bobbyfch", "evil"), UpdateChannel.Nightly, now))
+        // URL harus persis di bawah tag manifest, bukan tag lain.
+        assertNull(parseUpdateManifest(
+            nightlyJson.replace("/download/nightly/", "/download/rc/"),
+            UpdateChannel.Nightly, now))
     }
 
     @Test
-    fun `metadata berasal dari aset APK yang terpilih`() {
-        val extra = """{"name":"helper.apk","size":12,"digest":"sha256:${"b".repeat(64)}",
-            "browser_download_url":"https://github.com/bobbyfch/raya-gallery/releases/download/nightly/helper.apk"}"""
-        val response = nightlyJson.replace("\"assets\":[", "\"assets\":[$extra,")
-        val release = parseReleaseJson(response, UpdateChannel.Nightly)!!
-        assertEquals("Nightly abc1234", release.title)
-        assertEquals(5500000L, release.apkSize)
-        assertEquals("a".repeat(64), release.digestSha256)
-        assertNull(parseReleaseJson(response.replace("\"size\":5500000", "\"size\":0"), UpdateChannel.Nightly))
-        assertNull(parseReleaseJson(response.replace("\"tag_name\"", "\"draft\":true,\"tag_name\"")))
+    fun `manifest rusak atau longgar ditolak`() {
+        fun parse(json: String) = parseUpdateManifest(json, UpdateChannel.Nightly, now)
+        assertNull(parse("bukan json"))
+        assertNull(parse("{}"))
+        assertNull(parse(nightlyJson.replace("\"apkSize\":5500000", "\"apkSize\":0")))
+        assertNull(parse(nightlyJson.replace("\"apkSize\":5500000", "\"apkSize\":\"5500000\"")))
+        assertNull(parse(nightlyJson.replace("\"apkSize\":5500000", "\"apkSize\":5500000.5")))
+        assertNull(parse(nightlyJson.replace("a".repeat(64), "abc")))
+        assertNull(parse(nightlyJson.replace(
+            "\"sha256\":\"${"a".repeat(64)}\"", "\"sha256\":\"sha256:${"a".repeat(64)}\"")))
+        assertNull(parse(nightlyJson.replace(
+            "\"uploadedAtMs\":$uploaded", "\"uploadedAtMs\":0")))
+        assertNull(parse(nightlyJson.replace(
+            "\"uploadedAtMs\":$uploaded", "\"uploadedAtMs\":${now + 25 * 3600_000L}")))
+        assertNull(parse(nightlyJson.replace(
+            "\"channel\":\"nightly\"", "\"channel\":\"beta\"")))
+        assertNull(parse(nightlyJson.replace(
+            "raya-gallery-nightly-20261220-abc1234.apk", "helper.apk")))
+        // Catatan panjang diringkas, bukan ditolak.
+        val longNotes = manifest("nightly", "nightly",
+            "raya-gallery-nightly-20261220-abc1234.apk", notes = "x".repeat(2000))
+        assertEquals(1200, parse(longNotes)!!.notes.length)
     }
 
     @Test
-    fun `status GitHub tidak dikira versi terbaru`() {
-        fun status(code: Int, body: String = "", limited: Boolean = false) =
-            resolveUpdate("0.5.0-nightly.20261220+abc1234", UpdateChannel.Nightly, code, body, limited)
+    fun `status manifest tidak dikira versi terbaru`() {
+        fun status(code: Int, body: String = "") = resolveUpdate(
+            "0.5.0-nightly.20261220+abc1234", UpdateChannel.Nightly, code, body,
+            nowMs = now)
         assertEquals(UpdateCheck.UpToDate, status(200, nightlyJson))
-        assertEquals(UpdateCheck.NoApk, status(200, """{"assets":[]}"""))
-        assertEquals(UpdateCheck.NoRelease, status(404))
-        assertEquals(UpdateCheck.RateLimited, status(429))
-        assertEquals(UpdateCheck.RateLimited, status(403, limited = true))
+        assertEquals(UpdateCheck.InvalidManifest, status(200, """{"assets":[]}"""))
+        // Rilis lama belum punya update.json: belum tersedia, bukan API.
+        assertEquals(UpdateCheck.ManifestUnavailable, status(404))
+        assertEquals(UpdateCheck.ServerError(429), status(429))
         assertEquals(UpdateCheck.ServerError(403), status(403))
         assertEquals(UpdateCheck.ServerError(500), status(500))
-        assertTrue(status(200, nightlyJson.replace("abc1234", "def5678")) is UpdateCheck.Available)
+        assertTrue(status(200, nightlyJson.replace("abc1234", "def5678"))
+            is UpdateCheck.Available)
         assertEquals(
-            UpdateCheck.NoApk,
-            resolveUpdate("0.4.0", UpdateChannel.Release, 200, nightlyJson),
+            UpdateCheck.InvalidManifest,
+            resolveUpdate("0.4.0", UpdateChannel.Release, 200, nightlyJson, nowMs = now),
         )
     }
 
     @Test
     fun `nightly lebih baru berdasarkan tanggal dan sha`() {
-        val info = parseReleaseJson(nightlyJson)!!
+        val info = parseUpdateManifest(nightlyJson, UpdateChannel.Nightly, now)!!
         assertTrue(isUpdateNewer("0.5.0-nightly.20261219+def5678", info))
         assertTrue(isUpdateNewer("0.5.0-nightly.20261220+def5678", info))
         assertFalse(isUpdateNewer("0.5.0-nightly.20261220+abc1234", info))
@@ -95,59 +149,69 @@ class UpdaterTest {
         assertTrue(isUpdateNewer("0.4.0", info))
     }
 
-    private fun rcJson(number: Int, base: String = "0.5.0", draft: Boolean = false): String {
-        val tag = "v$base-rc.$number"
-        val name = "raya-gallery-$base-rc.$number.apk"
-        return """{"tag_name":"$tag","prerelease":true,"draft":$draft,"name":"RC $number","assets":[
-          {"name":"$name","size":5500000,"created_at":"2026-12-22T11:00:00Z",
-          "browser_download_url":"https://github.com/bobbyfch/raya-gallery/releases/download/$tag/$name"}]}"""
-    }
-
-    @Test fun `RC channel chooses newest numbered candidate and ignores drafts and nightly`() {
-        val releases = "[${rcJson(2)},${rcJson(10)},${rcJson(11, draft = true)},$nightlyJson]"
-        val result = resolveUpdate("0.5.0-rc.2", UpdateChannel.ReleaseCandidate, 200, releases)
+    @Test fun `RC menerima RC bernomor dan Stable, kanal lain menolaknya`() {
+        val result = resolveUpdate(
+            "0.5.0-rc.2", UpdateChannel.ReleaseCandidate, 200, rcJson(10), nowMs = now)
         assertEquals("v0.5.0-rc.10", (result as UpdateCheck.Available).release.tag)
-        assertEquals(UpdateCheck.UpToDate, resolveUpdate("0.5.0-rc.10", UpdateChannel.ReleaseCandidate, 200, releases))
-        assertNull(parseReleaseJson(rcJson(1), UpdateChannel.Release))
-        assertNull(parseReleaseJson(rcJson(1), UpdateChannel.Nightly))
-        assertNull(parseReleaseJson(rcJson(1).replace("true", "false"), UpdateChannel.ReleaseCandidate))
+        assertEquals(UpdateCheck.UpToDate, resolveUpdate(
+            "0.5.0-rc.10", UpdateChannel.ReleaseCandidate, 200, rcJson(10), nowMs = now))
+        // Penunjuk rc diarahkan ke Stable sesudah Release terbit.
+        val stable = resolveUpdate(
+            "0.5.0-rc.1", UpdateChannel.ReleaseCandidate, 200, stableJson, nowMs = now)
+        assertEquals("v0.5.0", (stable as UpdateCheck.Available).release.tag)
+        assertNull(parseUpdateManifest(rcJson(1), UpdateChannel.Release, now))
+        assertNull(parseUpdateManifest(rcJson(1), UpdateChannel.Nightly, now))
+        assertNull(parseUpdateManifest(stableJson, UpdateChannel.Nightly, now))
+        assertNull(parseUpdateManifest(nightlyJson, UpdateChannel.ReleaseCandidate, now))
+        // Nama APK harus persis mengikuti tag RC.
+        assertNull(parseUpdateManifest(
+            rcJson(1).replace("raya-gallery-0.5.0-rc.1.apk", "raya-gallery-0.5.0-rc.2.apk"),
+            UpdateChannel.ReleaseCandidate, now))
     }
 
-    @Test fun `RC to stable and installed stable not offered older RC`() {
-        val rc = parseReleaseJson(rcJson(1), UpdateChannel.ReleaseCandidate)!!
+    @Test fun `RC lama tidak ditawarkan ke build lintas kanal yang lebih baru terpasang`() {
+        val rc = parseUpdateManifest(rcJson(1), UpdateChannel.ReleaseCandidate, now)!!
         assertTrue(isUpdateNewer("0.5.0-nightly.20261222+abc1234", rc))
         assertFalse(isUpdateNewer("0.5.0", rc))
-        val stableJson = rcJson(1).replace("-rc.1", "").replace("\"prerelease\":true", "\"prerelease\":false")
-        val result = resolveUpdate("0.5.0-rc.1", UpdateChannel.ReleaseCandidate, 200, "[$stableJson,${rcJson(2)}]")
-        assertEquals("v0.5.0", (result as UpdateCheck.Available).release.tag)
-        assertEquals(UpdateCheck.UpToDate, resolveUpdate("0.5.0-nightly.20261222+abc1234",
-            UpdateChannel.ReleaseCandidate, 200, "[${rcJson(1)}]", installedAtMs = 1797939000000))
+        assertEquals(UpdateCheck.UpToDate, resolveUpdate(
+            "0.5.0-nightly.20261222+abc1234", UpdateChannel.ReleaseCandidate, 200,
+            rcJson(1), installedAtMs = uploaded + 1, nowMs = now))
     }
 
     @Test
     fun `popup sekali per versi per hari`() {
-        val now = 1_000_000_000_000L
-        assertTrue(shouldShowUpdatePopup("v2", "v1", now, now))
-        assertFalse(shouldShowUpdatePopup("v2", "v2", now - 1000, now))
-        assertTrue(shouldShowUpdatePopup("v2", "v2", now - 25 * 3600_000L, now))
-        assertFalse(shouldAutoCheck(now - 1000, now))
-        assertTrue(shouldAutoCheck(now - 25 * 3600_000L, now))
-    }
-    @Test fun requiredRetryReplacesHiddenCandidateAndClearsAuthoritativeAbsence() {
-        val old = parseReleaseJson(nightlyJson)!!
-        val next = parseReleaseJson(nightlyJson.replace("abc1234", "def5678"))!!
-        assertEquals(next, requiredReleaseAfterCheck(old, UpdateCheck.Available(next), true))
-        assertNull(requiredReleaseAfterCheck(old, UpdateCheck.Available(next), false))
-        assertNull(requiredReleaseAfterCheck(old, UpdateCheck.NoRelease, false))
-        assertNull(requiredReleaseAfterCheck(old, UpdateCheck.NoApk, false))
-        assertNull(requiredReleaseAfterCheck(old, UpdateCheck.UpToDate, false))
-        assertEquals(old, requiredReleaseAfterCheck(old, UpdateCheck.Unreachable, false))
-        assertEquals(old, requiredReleaseAfterCheck(old, UpdateCheck.RateLimited, false))
-    }
-    @Test fun rejectsOversizeRemoteUpdateAcrossChannels() {
-        assertNull(parseReleaseJson(nightlyJson.replace("5500000", "67108865"), UpdateChannel.Nightly))
-        assertNull(parseReleaseJson(rcJson(2).replace("5500000", "67108865"), UpdateChannel.ReleaseCandidate))
-        assertTrue(parseReleaseJson(nightlyJson.replace("5500000", "67108864"), UpdateChannel.Nightly) != null)
+        val moment = 1_000_000_000_000L
+        assertTrue(shouldShowUpdatePopup("v2", "v1", moment, moment))
+        assertFalse(shouldShowUpdatePopup("v2", "v2", moment - 1000, moment))
+        assertTrue(shouldShowUpdatePopup("v2", "v2", moment - 25 * 3600_000L, moment))
+        assertFalse(shouldAutoCheck(moment - 1000, moment))
+        assertTrue(shouldAutoCheck(moment - 25 * 3600_000L, moment))
     }
 
+    @Test fun requiredRetryReplacesHiddenCandidateAndKeepsGateOnMissingManifest() {
+        val old = parseUpdateManifest(nightlyJson, UpdateChannel.Nightly, now)!!
+        val next = parseUpdateManifest(
+            nightlyJson.replace("abc1234", "def5678"), UpdateChannel.Nightly, now)!!
+        assertEquals(next, requiredReleaseAfterCheck(old, UpdateCheck.Available(next), true))
+        assertNull(requiredReleaseAfterCheck(old, UpdateCheck.Available(next), false))
+        assertNull(requiredReleaseAfterCheck(old, UpdateCheck.UpToDate, false))
+        // Manifest hilang/rusak bukan bukti pembaruan dicabut.
+        assertEquals(old, requiredReleaseAfterCheck(
+            old, UpdateCheck.ManifestUnavailable, false))
+        assertEquals(old, requiredReleaseAfterCheck(
+            old, UpdateCheck.InvalidManifest, false))
+        assertEquals(old, requiredReleaseAfterCheck(old, UpdateCheck.Unreachable, false))
+        assertEquals(old, requiredReleaseAfterCheck(
+            old, UpdateCheck.ServerError(500), false))
+    }
+
+    @Test fun rejectsOversizeRemoteUpdateAcrossChannels() {
+        assertNull(parseUpdateManifest(
+            nightlyJson.replace("5500000", "67108865"), UpdateChannel.Nightly, now))
+        assertNull(parseUpdateManifest(
+            rcJson(2).replace("5500000", "67108865"),
+            UpdateChannel.ReleaseCandidate, now))
+        assertTrue(parseUpdateManifest(
+            nightlyJson.replace("5500000", "67108864"), UpdateChannel.Nightly, now) != null)
+    }
 }

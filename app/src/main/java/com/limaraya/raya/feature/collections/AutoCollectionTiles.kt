@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.limaraya.raya.R
 import com.limaraya.raya.data.AiCollectionsCache
+import com.limaraya.raya.data.aiSourceGroups
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.FlowerMotif
@@ -63,13 +64,15 @@ internal fun AiCollectionTile(library: List<MediaItem>, onClick: () -> Unit) {
             val labelled = prepared.sources.mapNotNull { source ->
                 prepared.cached[source.revision]?.group?.let { it to source.item }
             }
-            val byGroup = labelled.groupBy({ it.first }, { it.second })
+            // Sumber = provider gabungan semua aksi, sama seperti sheet:
+            // OpenAI dihasilkan + tidak pasti tetap satu sumber.
+            val sources = aiSourceGroups(labelled)
             AiPreview(
-                sources = byGroup.size,
+                sources = sources.size,
                 files = labelled.size,
                 checked = prepared.cached.values.count { !it.unreadable },
                 total = prepared.sources.size,
-                circles = byGroup.values.take(3).map { AutoCircle(it.firstOrNull()) },
+                circles = sources.take(3).map { AutoCircle(it.cover) },
             )
         }
     }

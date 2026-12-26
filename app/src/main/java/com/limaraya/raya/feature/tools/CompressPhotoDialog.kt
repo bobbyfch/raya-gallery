@@ -76,6 +76,7 @@ import com.limaraya.raya.data.canVerifySmallerCopy
 import com.limaraya.raya.data.suggestedCompression
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.theme.Bloom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -167,7 +168,7 @@ fun CompressPhotoDialog(
         sheetGesturesEnabled = !running,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !running),
         dragHandle = null,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
     ) {
         Column(
             Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp),
@@ -192,8 +193,8 @@ fun CompressPhotoDialog(
                             item?.uri == uri && item?.isVideo == true -> t("Choose a photo, not a video.", "Pilih foto, bukan video.")
                             reading -> t("Reading photo…", "Membaca foto…")
                             uri != null -> t("Photo unavailable. Check access or choose another.", "Foto tidak tersedia. Cek akses atau pilih yang lain.")
-                            else -> t("Make a smaller or converted copy. The original stays unchanged.",
-                                "Buat salinan lebih kecil atau ubah format. Foto asli tetap aman.")
+                            else -> t("Make a smaller or converted copy.",
+                                "Buat salinan lebih kecil atau ubah format.")
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -319,13 +320,6 @@ fun CompressPhotoDialog(
                         t("Check available storage.", "Cek ruang penyimpanan."),
                     )
                     null -> Unit
-                }
-                if (before != null && saved == null && !running && result == null) {
-                    Text(
-                        t("Original stays unchanged.", "Foto asli tetap aman."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
             when {

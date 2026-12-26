@@ -33,6 +33,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import com.limaraya.raya.R
 import com.limaraya.raya.data.*
+import com.limaraya.raya.ui.theme.Bloom
 
 private enum class PickerTab { All, Photos, Videos, Screenshots, Albums }
 
@@ -77,7 +78,7 @@ private fun PickerLoading(title: String, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
     ) {
         Column(Modifier.fillMaxWidth().height(180.dp).padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -205,7 +206,7 @@ internal fun RayaPhotoPicker(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
     ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(.92f).padding(horizontal = 12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -301,18 +302,26 @@ internal fun RayaPhotoPicker(
                 val gestureEpoch = matching?.gestureEpoch ?: projection?.gestureEpoch
                 val emptyEpoch = remember { Any() }
                 val gridEpoch = gestureEpoch ?: emptyEpoch
-                val edgeDrag = remember(gridEpoch) { GridEdgeDragSample() }
-                var edgeDragDirection by remember(gridEpoch) { mutableIntStateOf(0) }
+                val currentGridEpoch by rememberUpdatedState(gridEpoch)
+                val edgeDrag = remember { GridEdgeDragSample() }
+                var edgeDragDirection by remember { mutableIntStateOf(0) }
                 val latestHitIndex by rememberUpdatedState(hitIndex)
                 val latestDisplayedIds by rememberUpdatedState(displayedIds)
                 val latestAvailable by rememberUpdatedState(byIdentity.keys)
-                LaunchedEffect(gridState, gridEpoch, edgeDragDirection) {
-                    if (edgeDrag.latest?.epoch !== gridEpoch) return@LaunchedEffect
+                LaunchedEffect(gridState, edgeDragDirection) {
+                    if (edgeDragDirection == 0) return@LaunchedEffect
                     var previous = withFrameNanos { it }
                     while (true) {
                         val frame = withFrameNanos { it }
                         val drag = edgeDrag.latest ?: break
-                        if (hold.contact !== drag.contact || hold.anchor != drag.anchor || drag.epoch !== gridEpoch) break
+                        if (hold.contact !== drag.contact || hold.anchor != drag.anchor) break
+                        if (drag.epoch !== currentGridEpoch) {
+                            // Wait for the detector's next sample under the
+                            // new epoch; do not kill the sweep mid-contact.
+                            delay(16)
+                            previous = withFrameNanos { it }
+                            continue
+                        }
                         val elapsed = ((frame - previous) / 1_000_000_000f).coerceIn(0f, .05f)
                         previous = frame
                         if (gridState.scrollBy(drag.velocityPxPerSecond * elapsed) == 0f) {
@@ -321,7 +330,7 @@ internal fun RayaPhotoPicker(
                             continue
                         }
                         val live = edgeDrag.latest ?: break
-                        if (hold.contact !== drag.contact || live.contact !== drag.contact || hold.anchor != drag.anchor || live.anchor != drag.anchor || live.epoch !== gridEpoch) break
+                        if (hold.contact !== drag.contact || live.contact !== drag.contact || hold.anchor != drag.anchor || live.anchor != drag.anchor || live.epoch !== currentGridEpoch) continue
                         val target = latestHitIndex(live.position) ?: continue
                         if (hold.lastTarget != target) {
                             hold.lastTarget = target

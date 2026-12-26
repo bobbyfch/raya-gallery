@@ -74,6 +74,7 @@ import com.limaraya.raya.data.selectionFolders
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.RayaNotifications
 import com.limaraya.raya.data.transferSelectionRoutes
+import com.limaraya.raya.ui.theme.Bloom
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -372,7 +373,7 @@ internal fun OrganizeFoldersSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = { if (!busy) closeDialog() }, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+    ModalBottomSheet(onDismissRequest = { if (!busy) closeDialog() }, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius)) {
         Column(
             Modifier.fillMaxHeight(0.88f).fillMaxWidth().padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

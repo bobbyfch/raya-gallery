@@ -72,6 +72,7 @@ import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.PickerMediaType
 import com.limaraya.raya.data.pickerInputCurrent
 import com.limaraya.raya.data.pickerLocalReference
+import com.limaraya.raya.ui.theme.Bloom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -184,7 +185,7 @@ internal fun CompressVideoDialog(
         sheetGesturesEnabled = !running,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !running),
         dragHandle = null,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {

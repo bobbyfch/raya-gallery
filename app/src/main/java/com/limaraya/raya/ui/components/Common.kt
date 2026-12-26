@@ -8,6 +8,9 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -26,6 +29,19 @@ import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.ui.theme.LocalMotionMode
 import kotlin.math.cos
 import kotlin.math.sin
+
+/** Bentuk pill bersama: radius mengikuti sisi terpendek komponen. */
+internal val PillShape: Shape = RoundedCornerShape(percent = 50)
+
+/**
+ * Potong ripple/pressed ke bentuk komponen. Wajib dipasang SEBELUM
+ * clickable/selectable/toggleable: clip sesudahnya (atau clip internal
+ * Surface di dalam modifier luar) tidak memotong indication, sehingga
+ * efek klik tampil kotak di komponen kapsul/pill/segmented/chip.
+ * Bounds clickable harus sama dengan bounds visual pill-nya; padding
+ * pemisah antar-pill ditaruh di luar modifier ini.
+ */
+internal fun Modifier.rippleClip(shape: Shape = PillShape): Modifier = clip(shape)
 
 /** Local vector drawables (Iconoir and purpose-specific marks, no runtime icon library). */
 @Composable

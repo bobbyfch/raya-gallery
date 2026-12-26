@@ -49,7 +49,7 @@ internal fun ChromeCircleButton(
     val hairline = borderColor ?: palette.onSurface.copy(alpha = 0.10f)
     IconButton(
         onClick = onClick,
-        modifier = modifier.size(ChromeCircle.target),
+        modifier = modifier.size(ChromeCircle.target).rippleClip(CircleShape),
         enabled = enabled,
     ) {
         Box(

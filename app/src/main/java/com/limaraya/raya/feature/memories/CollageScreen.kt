@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
 import android.provider.MediaStore
+import android.util.LruCache
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import com.limaraya.raya.ui.components.RayaDocumentKind
 import com.limaraya.raya.ui.components.RayaPickerResultEffect
@@ -34,9 +35,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -76,7 +79,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -92,6 +97,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -125,6 +131,8 @@ import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.collageLayouts
 import com.limaraya.raya.data.collagePixelCells
 import com.limaraya.raya.data.swapCollageSlots
+import com.limaraya.raya.data.replaceCollageSlot
+import com.limaraya.raya.data.FilmFilter
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.PhotoCompression
 import com.limaraya.raya.data.formatSize
@@ -133,11 +141,15 @@ import com.limaraya.raya.feature.editor.editorPhotoSize
 import com.limaraya.raya.feature.editor.editorExportLimit
 import com.limaraya.raya.feature.editor.decodeEditorPhoto
 import com.limaraya.raya.feature.editor.renderLookTile
+import com.limaraya.raya.feature.editor.EditorLookPreviews
+import com.limaraya.raya.feature.editor.presetReferenceLabel
+import com.limaraya.raya.feature.editor.presetDisplayName
 import com.limaraya.raya.feature.tools.openSavedMedia
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.RayaPhotoPicker
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.rippleClip
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -145,6 +157,7 @@ import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -160,7 +173,6 @@ private val collageBackgrounds = listOf(
 
 private const val MAX_PHOTOS = 9
 private enum class CollageTab { Layout, Style, Photo }
-private data class CollageOrder(val keys: ArrayList<String>, val active: Int)
 private data class CollageReceipt(val uri: Uri, val size: Long?)
 private data class CollageImport(val uri: Uri, val attempt: Int, val bitmap: Bitmap?)
 private class CollagePatternAccessException : Exception()
@@ -175,20 +187,32 @@ fun CollageScreen(
     onSaved: () -> Unit,
     archivedItems: List<MediaItem> = emptyList(),
     initialPhotos: List<MediaItem> = emptyList(),
+    // Full photo editor for one slot. It saves a copy, never edits the
+    // original; the caller reports that copy back through the three
+    // parameters below so the slot adopts it on return.
+    onEditPhoto: (MediaItem) -> Unit = {},
+    editedSlotIdentity: String? = null,
+    editedCopyUri: Uri? = null,
+    editedItems: List<MediaItem> = emptyList(),
+    onEditedCopyApplied: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var includeArchive by rememberSaveable { mutableStateOf(false) }
     val availableArchive = remember(archivedItems) { archivedItems.filterNot { it.isVideo || it.trashed } }
-    val photos = remember(items, initialPhotos, availableArchive, includeArchive) {
-        (items.asSequence() + initialPhotos.asSequence() + if (includeArchive) availableArchive.asSequence() else emptySequence())
+    val photos = remember(items, initialPhotos, availableArchive, includeArchive, editedItems) {
+        (items.asSequence() + initialPhotos.asSequence() + editedItems.asSequence() +
+            if (includeArchive) availableArchive.asSequence() else emptySequence())
             .filterNot { it.isVideo || it.trashed }.distinctBy { it.photoPickerIdentity() }.toList()
     }
     val photosByKey = remember(photos) { photos.associateBy { it.photoPickerIdentity() } }
     var selectedKeys by rememberSaveable { mutableStateOf(ArrayList(initialPhotos.take(MAX_PHOTOS).map { it.photoPickerIdentity() })) }
     var fitKeys by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var slotLooks by rememberSaveable { mutableStateOf(hashMapOf<String, String>()) }
-    var previousOrder by remember { mutableStateOf<CollageOrder?>(null) }
+    // Saveable so opening the photo editor (entry above this one) and
+    // coming back keeps order, undo, layout and every choice intact.
+    var previousKeys by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var previousActive by rememberSaveable { mutableIntStateOf(0) }
     val selected = remember(selectedKeys, photosByKey) { pickerSelection(selectedKeys, photosByKey.keys, MAX_PHOTOS).mapNotNull(photosByKey::get) }
     var ratio by rememberSaveable { mutableStateOf(CollageRatio.Square) }
     var layoutId by rememberSaveable(selected.size) { mutableStateOf<String?>(null) }
@@ -201,8 +225,9 @@ fun CollageScreen(
     var pattern by rememberSaveable { mutableStateOf<CollagePattern?>(null) }
     var patternScale by rememberSaveable { mutableFloatStateOf(COLLAGE_PATTERN_DEFAULT_SCALE) }
     var repeat by rememberSaveable { mutableStateOf(CollageRepeat.Grid) }
-    // SAF grant stays session-local. Neither the URI nor photo content enters reusable layouts.
-    var customUri by remember { mutableStateOf<Uri?>(null) }
+    // SAF grant stays session-local. Neither the URI nor photo content enters
+    // reusable layouts; saved state only keeps it across the editor round-trip.
+    var customUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     val showPatterns = pattern != null || customUri != null
     var importAttempt by remember { mutableIntStateOf(0) }
     val importResult by produceState<CollageImport?>(null, customUri, importAttempt) {
@@ -261,7 +286,7 @@ fun CollageScreen(
         val valid = pickerSelection(selectedKeys, photosByKey.keys, MAX_PHOTOS)
         if (valid != selectedKeys) {
             exportJob?.cancel()
-            previousOrder = null
+            previousKeys = arrayListOf()
             val keys = valid.mapNotNull(photosByKey::get).mapTo(hashSetOf()) { it.key }
             fitKeys = ArrayList(fitKeys.filter { it in keys })
             slotLooks = HashMap(slotLooks.filterKeys { it in keys })
@@ -274,12 +299,67 @@ fun CollageScreen(
         savedRecipe = withContext(Dispatchers.IO) { recipeStore.load(selected.size) }
         recipeReady = true
     }
+    // Returning from the editor: the saved copy takes its slot. Order,
+    // layout and count stay; the slot look is dropped because the copy
+    // already carries the editor's rendering, fit choice carries over.
+    var appliedCopyUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    LaunchedEffect(editedSlotIdentity, editedCopyUri, photos, selectedKeys) {
+        val slot = editedSlotIdentity ?: return@LaunchedEffect
+        val copyUri = editedCopyUri ?: return@LaunchedEffect
+        if (copyUri == appliedCopyUri) return@LaunchedEffect
+        val copy = photos.firstOrNull { it.uri == copyUri } ?: return@LaunchedEffect
+        val replaced = replaceCollageSlot(selectedKeys, slot, copy.photoPickerIdentity())
+        appliedCopyUri = copyUri
+        if (replaced == null) {
+            onEditedCopyApplied()
+            return@LaunchedEffect
+        }
+        if (replaced != selectedKeys) {
+            val oldKey = slot.substringBefore('\u001f')
+            if (oldKey in fitKeys) fitKeys = ArrayList((fitKeys - oldKey + copy.key).distinct())
+            slotLooks = HashMap(slotLooks - oldKey)
+            previousKeys = arrayListOf()
+            selectedKeys = ArrayList(replaced)
+            status = null
+        }
+        onEditedCopyApplied()
+    }
+    // One small decode of the active photo feeds every filter thumbnail,
+    // through the editor's own preview cache. Kept across tab switches;
+    // only the latest photo is retained.
+    var lookCache by remember { mutableStateOf<Pair<String, EditorLookPreviews>?>(null) }
+    val activeItem = selected.getOrNull(activePhoto)
+    LaunchedEffect(tab, activeItem?.photoPickerIdentity()) {
+        val item = activeItem ?: return@LaunchedEffect
+        if (tab != CollageTab.Photo || lookCache?.first == item.photoPickerIdentity()) return@LaunchedEffect
+        val previews = try {
+            withContext(collagePreviewWorkers) {
+                EditorLookPreviews(decodeEditorPhoto(context, item.uri, COLLAGE_LOOK_SOURCE_EDGE))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: OutOfMemoryError) {
+            EditorLookPreviews(null)
+        } catch (_: Exception) {
+            EditorLookPreviews(null)
+        }
+        lookCache = item.photoPickerIdentity() to previews
+    }
+    val lookPreviews = lookCache?.takeIf { it.first == activeItem?.photoPickerIdentity() }?.second
     BackHandler(enabled = saving) {}
     if (scopeReview) return
 
+    fun editPhoto(index: Int) {
+        if (saving) return
+        val item = selected.getOrNull(index) ?: return
+        activePhoto = index
+        onEditPhoto(item)
+    }
+
     fun swap(from: Int, to: Int) {
         if (saving || from !in selected.indices || to !in selected.indices || from == to) return
-        previousOrder = CollageOrder(ArrayList(selectedKeys), activePhoto)
+        previousKeys = ArrayList(selectedKeys)
+        previousActive = activePhoto
         selectedKeys = ArrayList(swapCollageSlots(selected.map { it.photoPickerIdentity() }, from, to))
         activePhoto = to
         status = null
@@ -374,7 +454,7 @@ fun CollageScreen(
                     if (includeArchive) {
                         val seeded = initialPhotos.mapTo(hashSetOf()) { it.photoPickerIdentity() }
                         val archivedKeys = availableArchive.map { it.photoPickerIdentity() }.filterNot { it in seeded }.toSet()
-                        previousOrder = null
+                        previousKeys = arrayListOf()
                         selectedKeys = ArrayList(selectedKeys.filterNot { it in archivedKeys })
                     }
                     includeArchive = !includeArchive
@@ -444,6 +524,7 @@ fun CollageScreen(
                                 selected, layout, ratio, gap, outerGap, backdrop, activePhoto, saving, previewWidth, fitKeys, slotLooks,
                                 onSelect = { activePhoto = it },
                                 onSwap = ::swap,
+                                onEdit = ::editPhoto,
                             )
                         }
                     }
@@ -516,23 +597,44 @@ fun CollageScreen(
                                 CollageTab.Photo -> {
                                     val key = selected.getOrNull(activePhoto)?.key
                                     if (key != null) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
                                             FilterChip(key !in fitKeys, { fitKeys = ArrayList(fitKeys - key) },
                                                 label = { Text(t("Fill", "Isi")) }, enabled = !saving)
                                             FilterChip(key in fitKeys, { fitKeys = ArrayList((fitKeys + key).distinct()) },
                                                 label = { Text(t("Fit", "Muat utuh")) }, enabled = !saving)
+                                            Spacer(Modifier.weight(1f))
+                                            TextButton(onClick = { editPhoto(activePhoto) }, enabled = !saving) {
+                                                RayaIcon(R.drawable.ic_raya_pencil_simple_light, null, Modifier.size(17.dp))
+                                                Spacer(Modifier.width(5.dp))
+                                                Text(t("Edit photo", "Edit foto"))
+                                            }
                                         }
-                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            item {
-                                                FilterChip(key !in slotLooks, { slotLooks = HashMap(slotLooks - key) },
-                                                    label = { Text("00", Modifier.semantics { contentDescription = t("Original", "Asli") }) }, enabled = !saving)
+                                        // Same language as the editor: the selected
+                                        // photo itself, rendered with each look.
+                                        LazyRow(
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                            modifier = Modifier.selectableGroup(),
+                                        ) {
+                                            item(key = "original") {
+                                                CollageLookThumb(lookPreviews, null, key !in slotLooks, t("Original", "Asli"), !saving) {
+                                                    slotLooks = HashMap(slotLooks - key)
+                                                }
                                             }
                                             // Use the active Camera Lab catalog, retaining a selected historical ID.
                                             val lookIds = (FilmFilters.activeAnalogIds + listOfNotNull(slotLooks[key])).distinct()
                                             lookIds.forEach { id ->
                                                 item(key = id) {
-                                                    FilterChip(slotLooks[key] == id, { slotLooks = HashMap(slotLooks + (key to id)) },
-                                                        label = { Text(FilmFilters.displayCode(id)) }, enabled = !saving)
+                                                    val filter = FilmFilters.byId(id)
+                                                    CollageLookThumb(
+                                                        lookPreviews, filter,
+                                                        slotLooks[key] == id,
+                                                        filter?.let(::presetDisplayName) ?: FilmFilters.displayCode(id),
+                                                        !saving,
+                                                    ) { slotLooks = HashMap(slotLooks + (key to id)) }
                                                 }
                                             }
                                         }
@@ -549,14 +651,12 @@ fun CollageScreen(
                                     Text(t("Later", "Mundurkan"))
                                 }
                             }
-                            if (tab == CollageTab.Photo && previousOrder != null) {
+                            if (tab == CollageTab.Photo && previousKeys.isNotEmpty()) {
                                 TextButton(onClick = {
-                                    previousOrder?.let {
-                                        selectedKeys = ArrayList(pickerSelection(it.keys, photosByKey.keys, MAX_PHOTOS))
-                                        activePhoto = it.active
-                                        previousOrder = null
-                                        status = null
-                                    }
+                                    selectedKeys = ArrayList(pickerSelection(previousKeys, photosByKey.keys, MAX_PHOTOS))
+                                    activePhoto = previousActive
+                                    previousKeys = arrayListOf()
+                                    status = null
                                 }, enabled = !saving) { Text(t("Undo reorder", "Urungkan urutan")) }
                             }
                             status?.let {
@@ -640,7 +740,7 @@ fun CollageScreen(
                 } else {
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         preview(Modifier.weight(1f).fillMaxWidth())
-                        val controlsHeight = layoutPolicy.controlsHeight(if (tab == CollageTab.Photo) 285f else 268f)
+                        val controlsHeight = layoutPolicy.controlsHeight(if (tab == CollageTab.Photo) 340f else 268f)
                         controls(Modifier.fillMaxWidth().height(controlsHeight.dp))
                     }
                 }
@@ -659,7 +759,7 @@ fun CollageScreen(
             selectedKeys = ArrayList(chosen.map { it.photoPickerIdentity() })
             fitKeys = ArrayList(fitKeys.filter { it in keys })
             slotLooks = HashMap(slotLooks.filterKeys { it in keys })
-            previousOrder = null
+            previousKeys = arrayListOf()
             showingPhotos = false
             status = null
         },
@@ -854,7 +954,7 @@ private fun CollageStyleSwatch(
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(10.dp)
     Column(
-        Modifier.width(74.dp).heightIn(min = 64.dp)
+        Modifier.width(74.dp).heightIn(min = 64.dp).rippleClip(shape)
             .selectable(chosen, enabled = enabled, role = Role.RadioButton, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -874,6 +974,75 @@ private fun CollageStyleSwatch(
         }
         Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private const val COLLAGE_LOOK_SOURCE_EDGE = 256
+private const val COLLAGE_LOOK_TILE_EDGE = 80
+
+/**
+ * The editor's filter tile, in collage colors: square preview of the
+ * selected photo with the look rendered, name underneath, primary border
+ * and check when chosen. Tiles come from EditorLookPreviews' bounded LRU
+ * cache over one small decode, never a full decode per chip.
+ */
+@Composable
+private fun CollageLookThumb(
+    previews: EditorLookPreviews?,
+    filter: FilmFilter?,
+    selected: Boolean,
+    name: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(6.dp)
+    val description = if (filter == null) name else
+        listOfNotNull(name, presetReferenceLabel(filter)).joinToString(", ")
+    val fontScale = LocalDensity.current.fontScale
+    // Same width family as the editor strip; long names ellipsize.
+    val tileWidth = maxOf(56f, (name.length.coerceIn(5, 13) * 7f + 12f) * fontScale.coerceAtLeast(1f)).dp
+    val frame = key(previews, filter?.id) {
+        val cached = remember { previews?.cachedTile(filter, 1f, COLLAGE_LOOK_TILE_EDGE) }
+        produceState(cached) {
+            if (previews != null && cached == null) value = try {
+                previews.tile(filter, 1f, COLLAGE_LOOK_TILE_EDGE)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }.value
+    }
+    val previewImage = remember(frame) { frame?.asImageBitmap() }
+    Column(
+        Modifier.width(tileWidth).clip(shape)
+            .background(colors.surfaceContainer)
+            .then(if (selected) Modifier.border(1.dp, colors.primary, shape) else Modifier)
+            .alpha(if (enabled) 1f else 0.45f)
+            .semantics { contentDescription = description }
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(colors.surfaceContainerHigh)) {
+            previewImage?.let { Image(it, null, Modifier.fillMaxSize()) }
+            if (selected) Box(
+                Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp)
+                    .background(colors.primary, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                RayaIcon(R.drawable.ic_check, null, Modifier.size(11.dp), tint = colors.onPrimary)
+            }
+        }
+        Text(
+            name,
+            Modifier.clearAndSetSemantics { }.padding(horizontal = 5.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            color = if (selected) colors.primary else colors.onSurface,
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -914,10 +1083,13 @@ private fun CollagePreview(
     photos: List<MediaItem>, layout: CollageLayout, ratio: CollageRatio,
     gap: Float, outerGap: Float?, backdrop: CollageBackdrop, active: Int, saving: Boolean, maxWidth: Dp,
     fitKeys: List<String>, slotLooks: Map<String, String>,
-    onSelect: (Int) -> Unit, onSwap: (Int, Int) -> Unit,
+    onSelect: (Int) -> Unit, onSwap: (Int, Int) -> Unit, onEdit: (Int) -> Unit,
 ) {
     var dragFrom by remember(layout.id) { mutableIntStateOf(-1) }
     var dragTarget by remember(layout.id) { mutableIntStateOf(-1) }
+    // Read inside graphicsLayer (draw phase): following the finger never
+    // recomposes cells, re-decodes bitmaps or re-applies filters.
+    val dragOffset = remember(layout.id) { mutableStateOf(Offset.Zero) }
     val latestSwap by rememberUpdatedState(onSwap)
     CollageSlots(
         layout = layout,
@@ -937,17 +1109,20 @@ private fun CollagePreview(
                 try {
                     detectDragGesturesAfterLongPress(
                         onDragStart = { point ->
+                            dragOffset.value = Offset.Zero
                             dragSize = size
                             regions = collagePixelCells(layout, dragSize.width.coerceAtLeast(1), dragSize.height.coerceAtLeast(1), gap, outerGap)
                             dragFrom = hit(point)
                             dragTarget = dragFrom
                         },
-                        onDrag = { change, _ ->
+                        onDrag = { change, dragAmount ->
                             if (dragSize != size) {
                                 dragFrom = -1
                                 dragTarget = -1
+                                dragOffset.value = Offset.Zero
                             } else if (dragFrom >= 0) {
                                 change.consume()
+                                dragOffset.value += dragAmount
                                 dragTarget = hit(change.position)
                             }
                         },
@@ -956,12 +1131,18 @@ private fun CollagePreview(
                                 latestSwap(dragFrom, dragTarget)
                             dragFrom = -1
                             dragTarget = -1
+                            dragOffset.value = Offset.Zero
                         },
-                        onDragCancel = { dragFrom = -1; dragTarget = -1 },
+                        onDragCancel = {
+                            dragFrom = -1
+                            dragTarget = -1
+                            dragOffset.value = Offset.Zero
+                        },
                     )
                 } finally {
                     dragFrom = -1
                     dragTarget = -1
+                    dragOffset.value = Offset.Zero
                 }
             },
     ) {
@@ -969,10 +1150,21 @@ private fun CollagePreview(
             val isActive = index == active || index == dragTarget
             Box(
                 Modifier
+                    .zIndex(if (index == dragFrom) 1f else 0f)
+                    .then(
+                        if (index == dragFrom) Modifier.graphicsLayer {
+                            translationX = dragOffset.value.x
+                            translationY = dragOffset.value.y
+                            scaleX = 1.03f
+                            scaleY = 1.03f
+                            shadowElevation = 12f
+                        } else Modifier
+                    )
                     .selectable(isActive, enabled = !saving, role = Role.Button) { onSelect(index) }
                     .semantics {
                         contentDescription = t("Photo", "Foto") + " ${index + 1}: ${item.name}"
                         customActions = if (saving) emptyList() else buildList {
+                            add(CustomAccessibilityAction(t("Edit photo", "Edit foto")) { onEdit(index); true })
                             if (index > 0) add(CustomAccessibilityAction(t("Move earlier", "Majukan")) { onSwap(index, index - 1); true })
                             if (index < photos.lastIndex) add(CustomAccessibilityAction(t("Move later", "Mundurkan")) { onSwap(index, index + 1); true })
                         }
@@ -983,6 +1175,21 @@ private fun CollagePreview(
                 )
                 if (isActive) Box(Modifier.fillMaxSize().border(2.dp, MaterialTheme.colorScheme.primary))
                 NumberBadge(index + 1, Modifier.align(Alignment.BottomEnd).padding(5.dp))
+                if (index == active && !saving) Box(
+                    Modifier.align(Alignment.TopEnd).size(48.dp).rippleClip(CircleShape)
+                        .clickable(role = Role.Button) { onEdit(index) }
+                        .semantics { contentDescription = t("Edit photo", "Edit foto") + " ${index + 1}" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier.size(36.dp)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.92f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        RayaIcon(R.drawable.ic_raya_pencil_simple_light, null, Modifier.size(17.dp),
+                            tint = MaterialTheme.colorScheme.onPrimary)
+                    }
+                }
             }
         }
     }
@@ -992,7 +1199,36 @@ private const val COLLAGE_PREVIEW_EDGE = 512
 private val collagePreviewWorkers = Dispatchers.IO.limitedParallelism(2)
 
 internal data class RenderedCollageCell(val bitmap: Bitmap, val destination: CollagePixelCell)
-private data class CollagePreviewResult(val cell: RenderedCollageCell? = null, val failed: Boolean = false)
+
+/**
+ * Filtered cell bitmaps, bounded. Dragging, spacing sliders and slot swaps
+ * reuse these instead of decoding and re-filtering per frame; a resize
+ * keeps showing the previous bitmap (scaled by layout) until the exact
+ * size renders once the size settles. Nothing here is recycled while a
+ * cell may still draw it; eviction only drops the reference.
+ */
+private object CollageCellCache {
+    private const val BUDGET_BYTES = 24 * 1024 * 1024
+    private val cache = object : LruCache<String, Bitmap>(BUDGET_BYTES) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
+    }
+
+    private fun prefix(item: MediaItem, fit: Boolean, lookId: String?): String =
+        "${item.photoPickerIdentity()}|${if (fit) 1 else 0}|${lookId.orEmpty()}|"
+
+    fun get(item: MediaItem, fit: Boolean, lookId: String?, width: Int, height: Int): Bitmap? =
+        cache.get(prefix(item, fit, lookId) + "${width}x$height")
+
+    /** Any size of the same photo/fit/look, as a no-blink placeholder. */
+    fun fallback(item: MediaItem, fit: Boolean, lookId: String?): Bitmap? {
+        val wanted = prefix(item, fit, lookId)
+        return cache.snapshot().entries.lastOrNull { it.key.startsWith(wanted) }?.value
+    }
+
+    fun put(item: MediaItem, fit: Boolean, lookId: String?, width: Int, height: Int, bitmap: Bitmap) {
+        cache.put(prefix(item, fit, lookId) + "${width}x$height", bitmap)
+    }
+}
 
 @Composable
 private fun CollageCellPreview(item: MediaItem, fit: Boolean, lookId: String?) {
@@ -1003,37 +1239,60 @@ private fun CollageCellPreview(item: MediaItem, fit: Boolean, lookId: String?) {
             editorPhotoSize(bounds.width, bounds.height, COLLAGE_PREVIEW_EDGE)
         } else null
     }
-    // Don't flash the previous photo/look while the replacement is loading.
-    val preview = key(item.key, item.generationModified, item.dateModifiedSec, frameSize, fit, lookId) {
-        produceState(CollagePreviewResult()) {
-            val size = frameSize ?: return@produceState
-            value = try {
-                CollagePreviewResult(withContext(collagePreviewWorkers) {
-                    renderCollageCell(context, item.uri, size.width, size.height, fit, lookId)
-                })
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: OutOfMemoryError) {
-                CollagePreviewResult(failed = true)
-            } catch (_: Exception) {
-                CollagePreviewResult(failed = true)
-            }
-        }.value
+    // Keyed by photo only: fit/look changes keep the old bitmap on screen
+    // until its replacement renders, never a white/transparent blink.
+    var shown by remember(item.photoPickerIdentity()) {
+        mutableStateOf(CollageCellCache.fallback(item, fit, lookId))
     }
+    var failed by remember(item.photoPickerIdentity()) { mutableStateOf(false) }
+    var renderedFor by remember(item.photoPickerIdentity()) { mutableStateOf<String?>(null) }
+    LaunchedEffect(item.photoPickerIdentity(), fit, lookId, frameSize) {
+        val size = frameSize ?: return@LaunchedEffect
+        CollageCellCache.get(item, fit, lookId, size.width, size.height)?.let {
+            shown = it
+            failed = false
+            renderedFor = "$fit|${lookId.orEmpty()}"
+            return@LaunchedEffect
+        }
+        // Spacing/drag resizes arrive per frame; layout scales the bitmap
+        // already shown, and the exact render runs once the size settles.
+        // A fit/look change renders at once, still over the old bitmap.
+        if (shown != null && renderedFor == "$fit|${lookId.orEmpty()}") delay(140)
+        try {
+            val rendered = withContext(collagePreviewWorkers) {
+                renderCollageCell(context, item.uri, size.width, size.height, fit, lookId)
+            }
+            CollageCellCache.put(item, fit, lookId, size.width, size.height, rendered.bitmap)
+            shown = rendered.bitmap
+            failed = false
+            renderedFor = "$fit|${lookId.orEmpty()}"
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: OutOfMemoryError) {
+            if (shown == null) failed = true
+        } catch (_: Exception) {
+            if (shown == null) failed = true
+        }
+    }
+    val imageBitmap = remember(shown) { shown?.asImageBitmap() }
     Box(
-        Modifier.fillMaxSize().onSizeChanged { bounds = it }.clipToBounds(),
+        Modifier.fillMaxSize().onSizeChanged { bounds = it }.clipToBounds()
+            .then(
+                if (shown == null) Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+                else Modifier
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        val rendered = preview.cell
         when {
-            rendered != null -> Image(
-                bitmap = rendered.bitmap.asImageBitmap(),
+            imageBitmap != null -> Image(
+                bitmap = imageBitmap,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
-                // The renderer already cropped or fit the exact source frame.
+                // The renderer already cropped or fit the exact source frame;
+                // during a resize this only scales the cached bitmap.
                 contentScale = ContentScale.Fit,
             )
-            preview.failed -> Text(t("Preview unavailable", "Pratinjau tidak tersedia"),
+            failed -> Text(t("Preview unavailable", "Pratinjau tidak tersedia"),
                 maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.background(MaterialTheme.colorScheme.surface).padding(3.dp))

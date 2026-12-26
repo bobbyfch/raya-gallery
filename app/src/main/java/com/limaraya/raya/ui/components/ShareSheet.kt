@@ -65,6 +65,7 @@ import com.limaraya.raya.data.VoidPreviewSession
 import com.limaraya.raya.data.VoidPreviewSummary
 import com.limaraya.raya.data.prepareVoidPreview
 import com.limaraya.raya.data.previewShareTargets
+import com.limaraya.raya.ui.theme.Bloom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
@@ -85,7 +86,7 @@ fun TraceBadge(trace: Trace, modifier: Modifier = Modifier) {
         RayaIcon(
             when {
                 trace.label.startsWith("AI") || trace.label.contains("C2PA") ->
-                    R.drawable.ic_auto_awesome
+                    R.drawable.ic_raya_ai_source
                 trace.label.contains("GPS") -> R.drawable.ic_location_on
                 else -> R.drawable.ic_shield
             },
@@ -279,7 +280,7 @@ private fun ShareSheetContent(
         },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
     ) {
         Column(
             Modifier

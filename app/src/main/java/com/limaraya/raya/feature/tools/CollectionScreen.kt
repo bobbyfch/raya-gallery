@@ -41,6 +41,7 @@ import com.limaraya.raya.feature.viewer.canComparePhotos
 import com.limaraya.raya.ui.components.favoriteSelectionActions
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.CenteredGalleryBar
+import com.limaraya.raya.ui.components.GalleryBarTitle
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.RouteSelectionBar
@@ -129,8 +130,7 @@ fun CollectionScreen(
                 }
             },
         ) {
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            GalleryBarTitle(title)
         }
         if (items.isNotEmpty()) {
             Text(
@@ -200,7 +200,7 @@ fun CollectionScreen(
                         } + listOf(
                             SelectionAction(
                                 SelectionActionId.Arsip, R.drawable.ic_archive,
-                                if (archiveRoute) t("Unarchive", "Keluarkan dari arsip") else t("Archive", "Arsip"),
+                                if (archiveRoute) t("Unarchive", "Keluarkan dari arsip") else t("Archive", "Arsipkan"),
                             ) {
                                 currentSelection().takeIf { it.isNotEmpty() }?.let {
                                     vm.setArchivedFor(it, archived = !archiveRoute)

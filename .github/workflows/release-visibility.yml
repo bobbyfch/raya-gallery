@@ -1,7 +1,8 @@
 name: Release visibility maintenance
 
-# Recovery for an interrupted post-publication cleanup. Never builds or
-# publishes a release, deletes an artifact, or moves its existing tag.
+# Recovery for an interrupted post-publication cleanup, including
+# re-pointing the fixed rc update.json at the keeper. Never builds,
+# deletes an artifact, or moves an existing numbered tag.
 on:
   workflow_dispatch:
     inputs:
@@ -36,3 +37,12 @@ jobs:
           TAG_SHA=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$KEEP" --jq '.object.sha')
           [[ "$TAG_SHA" == "$(jq -r '.target_commitish' <<< "$RELEASE")" ]]
           bash scripts/hide-older-releases.sh rc "$KEEP"
+          # Perbaiki penunjuk rc bila publikasi RC terputus sebelum
+          # penunjuk diarahkan. RC lama tanpa update.json dilewati.
+          mkdir -p rc-manifest
+          if gh release download "$KEEP" --pattern update.json --dir rc-manifest 2>/dev/null; then
+            jq -e --arg tag "$KEEP" '.tag == $tag and .channel == "rc"' rc-manifest/update.json
+            BUILD_SHA="$TAG_SHA" bash scripts/publish-rc-pointer.sh rc-manifest/update.json
+          else
+            echo "::notice::$KEEP has no update.json; rc pointer unchanged."
+          fi

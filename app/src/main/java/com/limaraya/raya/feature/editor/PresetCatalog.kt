@@ -7,6 +7,7 @@ import com.limaraya.raya.data.RayaCameraCatalog
 import com.limaraya.raya.data.ImportedLuts
 import com.limaraya.raya.data.StudioCinemaLooks
 import com.limaraya.raya.data.StudioPresetSeries
+import com.limaraya.raya.data.t
 
 internal const val PRESET_ALL = "all"
 internal const val PRESET_SUGGESTED = "for-photo"
@@ -74,17 +75,48 @@ private val stockReferences = mapOf(
     "FL-05" to "Fujifilm Superia X-Tra 800",
 )
 
+/**
+ * Nama preset yang dilihat pengguna. Kode internal (FL-01, ST-03, LU-01)
+ * tetap identitas stabil untuk pencarian/favorit/draf, tapi tidak pernah
+ * jadi label: stok film memakai nama stoknya, sisanya nama look-nya.
+ */
+internal fun presetDisplayName(filter: FilmFilter): String {
+    val code = FilmFilters.displayCode(filter.id)
+    stockReferences[code]?.let { return it }
+    if (code == "FL-06") return "Film Lab"
+    if (ImportedLuts.byId(filter.id) != null) {
+        val ordinal = filter.name.substringAfter('-', "").toIntOrNull()
+        return if (ordinal != null) t("My LUT $ordinal", "LUT Saya $ordinal")
+        else t("My LUT", "LUT Saya")
+    }
+    if (filter.name == code) {
+        // Look tanpa nama publik (mis. ST-03): keluarga + nomor urutnya.
+        val ordinal = code.substringAfter('-', "").toIntOrNull()
+        return if (ordinal != null) "${canonicalPresetFamily(filter.family)} $ordinal"
+        else canonicalPresetFamily(filter.family)
+    }
+    return filter.name
+}
+
 /** User-facing source label, not a decorative preset name. */
 internal fun presetReferenceLabel(filter: FilmFilter): String? {
-    if (ImportedLuts.byId(filter.id) != null) return "3D LUT"
-    StudioCinemaLooks.info(filter.id)?.let { return it.label }
-    val code = FilmFilters.displayCode(filter.id)
-    if (code == "FL-06") return null
-    stockReferences[code]?.let { return it }
-    if (RayaCameraCatalog.shelf(filter.id) == CameraShelf.Studio) return null
-    if (filter.id.startsWith("camera100-ry-")) return "Raya"
-    if (RayaCameraCatalog.shelf(filter.id) != null) return filter.name
-    return canonicalPresetFamily(filter.family)
+    val candidate = when {
+        ImportedLuts.byId(filter.id) != null -> "3D LUT"
+        else -> StudioCinemaLooks.info(filter.id)?.notes?.takeIf { it.isNotBlank() }
+            ?: run {
+                val code = FilmFilters.displayCode(filter.id)
+                when {
+                    code == "FL-06" -> null
+                    stockReferences.containsKey(code) -> stockReferences[code]
+                    RayaCameraCatalog.shelf(filter.id) == CameraShelf.Studio -> null
+                    filter.id.startsWith("camera100-ry-") -> "Raya"
+                    RayaCameraCatalog.shelf(filter.id) != null -> filter.name
+                    else -> canonicalPresetFamily(filter.family)
+                }
+            }
+    }
+    // Baris kedua tidak mengulang nama utama.
+    return candidate?.takeIf { it != presetDisplayName(filter) }
 }
 
 // These are display shelves only. Source families and preset codes keep their stable identity.

@@ -70,7 +70,7 @@ internal fun StoryCreationHub(
                         R.drawable.ic_raya_play_regular, t("Slideshow", "Slideshow"),
                     ) { onOpenSlideshow(items) }
                     if (sourceReady && canCreateMemoryVideo(items)) NativeActionRow(
-                        R.drawable.ic_movie, t("Video Maker · Story & Reels", "Video Maker · Story & Reels"),
+                        R.drawable.ic_movie, t("Video Maker · Story & Reels", "Pembuat Video · Story & Reels"),
                     ) { output = StoryOutput.Maker }
                     if (sourceReady && canCreateMemoryPostcard(items)) NativeActionRow(
                         R.drawable.ic_dashboard, t("Photo postcard", "Kartu foto"),

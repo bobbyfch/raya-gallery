@@ -8,6 +8,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -25,6 +27,53 @@ import com.limaraya.raya.R
  * Yang sengaja TIDAK dinotifikasi: edit/ekspor selesai, hapus, cadangan,
  * pairing, sampah, kenangan harian. Alasannya di docs/SETTINGS-AUDIT.md.
  */
+/**
+ * Ikon bunga Limaraya untuk semua notifikasi Raya (vonis Bobby:
+ * ikon notif harusnya bunga, bukan sparkle generik).
+ *
+ * Small icon: siluet bunga lima kelopak resmi
+ * ([R.drawable.ic_raya_notification], geometri PETAL yang sama dengan
+ * ikon launcher) putih transparan 24dp, bunga 20dp di dalamnya agar
+ * terbaca di bilah status; sistem mewarnai ulang dari alfa-nya.
+ * Large icon: bunga yang sama sebagai bitmap sewarna aksen tema
+ * terpilih, dan setColor mengikuti aksen yang sama. Aksen dibaca
+ * dari cermin sinkron prefs ([storedNotificationAccentArgb]) agar
+ * builder sinkron tidak memblokir menunggu DataStore.
+ */
+internal fun NotificationCompat.Builder.setRayaFlowerIcons(
+    context: Context,
+): NotificationCompat.Builder {
+    val accent = storedNotificationAccentArgb(context)
+    setSmallIcon(R.drawable.ic_raya_notification)
+    setColor(accent)
+    flowerLargeIcon(context, accent)?.let { setLargeIcon(it) }
+    return this
+}
+
+// Satu bitmap per warna aksen: notifikasi progres dibangun berulang
+// (operasi berkas tiap >=500 ms, pengelompokan tiap 16 berkas) dan
+// tidak boleh mengalokasi bitmap baru tiap pembaruan.
+@Volatile private var cachedFlowerLargeIcon: Pair<Int, Bitmap>? = null
+
+private fun flowerLargeIcon(context: Context, accent: Int): Bitmap? {
+    cachedFlowerLargeIcon?.let { (color, bitmap) ->
+        if (color == accent) return bitmap
+    }
+    val drawable = ContextCompat.getDrawable(context, R.drawable.ic_raya_notification)
+        ?.mutate() ?: return null
+    // 64dp sesuai slot large icon; bunga di-inset 10% agar tidak
+    // menempel tepi saat OEM memaskernya lingkaran/squircle.
+    val size = (64 * context.resources.displayMetrics.density).toInt()
+        .coerceIn(96, 256)
+    val inset = size / 10
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    drawable.setTint(accent)
+    drawable.setBounds(inset, inset, size - inset, size - inset)
+    drawable.draw(Canvas(bitmap))
+    cachedFlowerLargeIcon = accent to bitmap
+    return bitmap
+}
+
 internal object RayaNotifications {
     const val UPDATE_CHANNEL_ID = "raya-updates"
     const val FILE_CHANNEL_ID = "raya-file-operations"
@@ -95,7 +144,7 @@ internal object RayaNotifications {
         if (prefs.getString(KEY_NOTIFIED_UPDATE, null) == versionKey) return false
         ensureUpdateChannel(context)
         val notification = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_raya_sparkle_light)
+            .setRayaFlowerIcons(context)
             .setContentTitle(t("Raya update available", "Pembaruan Raya tersedia"))
             .setContentText(release.title.ifBlank { release.tag })
             .setContentIntent(openIntent(context, 7303))
@@ -148,7 +197,7 @@ internal object RayaNotifications {
             val title = if (move) t("Moving files", "Memindahkan berkas")
                 else t("Copying files", "Menyalin berkas")
             val builder = NotificationCompat.Builder(context, FILE_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_raya_sparkle_light)
+                .setRayaFlowerIcons(context)
                 .setContentTitle(title)
                 .setContentText(t(
                     "$processed of $total files",
@@ -190,7 +239,7 @@ internal object RayaNotifications {
             if (stopped) parts += t(
                 "stopped before finishing", "berhenti sebelum selesai")
             val notification = NotificationCompat.Builder(context, FILE_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_raya_sparkle_light)
+                .setRayaFlowerIcons(context)
                 .setContentTitle(title)
                 .setContentText(parts.joinToString(" · "))
                 .setContentIntent(openIntent(context, 7304))
@@ -206,7 +255,7 @@ internal object RayaNotifications {
             stopCallbacks.remove(token)
             if (!shown || !granted(context)) return
             val notification = NotificationCompat.Builder(context, FILE_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_raya_sparkle_light)
+                .setRayaFlowerIcons(context)
                 .setContentTitle(t("File operation stopped", "Operasi berkas berhenti"))
                 .setContentText(t(
                     "$processed of $total checked before it stopped. Details are in Raya.",

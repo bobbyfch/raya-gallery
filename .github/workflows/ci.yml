@@ -51,6 +51,7 @@ jobs:
           python3 scripts/visual-gallery-editor-audit.py --self-test
           python3 scripts/test-nightly-publish.py
           python3 scripts/test-rc-publish.py
+          python3 scripts/test-update-manifest.py
           python3 scripts/test-rc-qa.py
           python3 scripts/test-apk-license.py
           python3 scripts/check-asset-notices.py

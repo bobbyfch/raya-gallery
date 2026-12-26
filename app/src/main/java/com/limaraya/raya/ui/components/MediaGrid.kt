@@ -506,8 +506,11 @@ fun MediaGrid(
             if (scrolling) return@collectLatest
             delay(180)
             val limit = displayColumns.coerceAtMost(4)
-            val window = if (reversed) maxOf(0, first - limit) until first
-                else (last + 1) until minOf(entries.size, last + 1 + limit)
+            // Layout indices include the detail hero row; entry indices do not.
+            val firstEntry = gridEntryIndexForLayoutIndex(first, headerOffset)
+            val lastEntry = gridEntryIndexForLayoutIndex(last, headerOffset)
+            val window = if (reversed) maxOf(0, firstEntry - limit) until maxOf(0, firstEntry)
+                else (lastEntry + 1) until minOf(entries.size, lastEntry + 1 + limit)
             val loader = SingletonImageLoader.get(context)
             val queue = window.asSequence().flatMap { index ->
                 when (val entry = entries.getOrNull(index)) {
@@ -547,7 +550,7 @@ fun MediaGrid(
         }.distinctUntilChanged().collectLatest { visible ->
             if (visible == null || !readyGeneration.matchesPresentation(currentReadyGeneration)) return@collectLatest
             val requests = visible.asSequence().flatMap { index ->
-                when (val entry = entries.getOrNull(index)) {
+                when (val entry = entries.getOrNull(gridEntryIndexForLayoutIndex(index, headerOffset))) {
                     is GridEntry.Cell -> sequenceOf(entry.item)
                     is GridEntry.Mosaic -> entry.block.tiles.asSequence().map { entry.cell(it).item }
                     else -> emptySequence()
@@ -611,7 +614,9 @@ fun MediaGrid(
             )
         }?.let { info ->
             // The layout can still report the previous frame's indices after rows update.
-            val entry = entries.getOrNull(info.index)?.takeIf { it.entryKey() == info.key }
+            // Layout indices include the detail hero row; entry indices do not.
+            val entry = entries.getOrNull(gridEntryIndexForLayoutIndex(info.index, headerOffset))
+                ?.takeIf { it.entryKey() == info.key }
             when (entry) {
                 is GridEntry.Cell -> entry
                 is GridEntry.Mosaic -> {
@@ -629,20 +634,29 @@ fun MediaGrid(
     // Position and velocity may change at 120Hz. Only start/end/direction
     // participate in composition; the frame loop reads the latest sample.
     val gestureEpoch = remember(libraryEpoch, activeRoute, interactionEnabled) { Any() }
-    val edgeDrag = remember(gestureEpoch) { GridEdgeDragSample() }
-    var edgeDragDirection by remember(gestureEpoch) { mutableIntStateOf(0) }
+    val currentGestureEpoch by rememberUpdatedState(gestureEpoch)
+    val edgeDrag = remember { GridEdgeDragSample() }
+    var edgeDragDirection by remember { mutableIntStateOf(0) }
     val currentHitCell by rememberUpdatedState(hitCell)
     val currentDragSelect by rememberUpdatedState(onDragSelect)
-    LaunchedEffect(gridState, readyGeneration, gestureEpoch, edgeDragDirection) {
-        if (readyGeneration == null || edgeDrag.latest?.epoch !== gestureEpoch) return@LaunchedEffect
+    LaunchedEffect(gridState, readyGeneration, edgeDragDirection) {
+        if (readyGeneration == null || edgeDragDirection == 0) return@LaunchedEffect
         var previousFrame = withFrameNanos { it }
         while (true) {
             val frame = withFrameNanos { it }
             val elapsed = ((frame - previousFrame) / 1_000_000_000f).coerceIn(0f, .05f)
             previousFrame = frame
             val drag = edgeDrag.latest ?: break
-            if (!readyGeneration.matchesPresentation(currentReadyGeneration) || drag.epoch !== gestureEpoch ||
-                hold.contact !== drag.contact || hold.anchor != drag.anchor) break
+            if (hold.contact !== drag.contact || hold.anchor != drag.anchor) break
+            if (!readyGeneration.matchesPresentation(currentReadyGeneration) ||
+                drag.epoch !== currentGestureEpoch) {
+                // Presentation refreshed mid-sweep: wait for the detector's
+                // next sample under the new epoch instead of killing the
+                // autoscroll (and with it the marking range) for this contact.
+                delay(16)
+                previousFrame = withFrameNanos { it }
+                continue
+            }
             // Integrate elapsed time rather than pixels per frame (120Hz would
             // otherwise select twice as fast as 60Hz). Back off at content bounds.
             if (gridState.scrollBy(drag.velocityPxPerSecond * elapsed) == 0f) {
@@ -653,9 +667,10 @@ fun MediaGrid(
             // scrollBy suspends; a lift/cancel during it must not select one
             // more photo, nor should the next contact inherit this range.
             val liveDrag = edgeDrag.latest ?: break
-            if (!readyGeneration.matchesPresentation(currentReadyGeneration) || liveDrag.epoch !== gestureEpoch ||
+            if (!readyGeneration.matchesPresentation(currentReadyGeneration) ||
+                liveDrag.epoch !== currentGestureEpoch ||
                 hold.anchor != drag.anchor || liveDrag.anchor != drag.anchor ||
-                hold.contact !== drag.contact || liveDrag.contact !== drag.contact) break
+                hold.contact !== drag.contact || liveDrag.contact !== drag.contact) continue
             val target = currentHitCell(liveDrag.position)?.flatIndex ?: continue
             if (target != hold.lastTarget) {
                 hold.lastTarget = target
@@ -827,6 +842,7 @@ fun MediaGrid(
             FastScrollHandle(
                 gridState = gridState,
                 entries = entries,
+                headerOffset = headerOffset,
                 onDraggingChanged = { scrubbing = it },
                 onScrub = { targetIndex ->
                     if (readyGeneration.matchesPresentation(currentReadyGeneration)) {
@@ -1092,7 +1108,14 @@ internal fun rememberGridGestureModifier(
     val currentFlatIndexAt by rememberUpdatedState(flatIndexAt)
     val currentOnDragEdge by rememberUpdatedState(onDragEdge)
     val currentOnMarkHold by rememberUpdatedState(onMarkHold)
-    return Modifier.pointerInput(hold, gestureEpoch, enabled) {
+    val currentGestureEpoch by rememberUpdatedState(gestureEpoch)
+    // The epoch only tags edge-autoscroll samples; it must not key the
+    // detector. A library/scope refresh mid-contact would otherwise restart
+    // pointerInput, end the hold in finally, and silently kill an in-flight
+    // marking sweep (the new detector ignores the already-pressed finger).
+    // Stale ranges stay impossible: hit-testing and drag-select callbacks
+    // revalidate the current presentation on every event.
+    return Modifier.pointerInput(hold, enabled) {
         if (!enabled) return@pointerInput
         try {
             awaitPointerEventScope {
@@ -1249,7 +1272,7 @@ internal fun rememberGridGestureModifier(
                         Offset(change.position.x, change.position.y.coerceIn(guard, maxOf(guard, size.height - guard))),
                         velocity,
                         forceAdd,
-                        gestureEpoch,
+                        currentGestureEpoch,
                         activeHold.contact ?: continue,
                     ))
                 }
@@ -1265,6 +1288,7 @@ internal fun rememberGridGestureModifier(
 private fun FastScrollHandle(
     gridState: LazyGridState,
     entries: List<GridEntry>,
+    headerOffset: Int = 0,
     onScrub: (entryIndex: Int) -> Unit,
     onDraggingChanged: (Boolean) -> Unit = {},
     onMonthChange: () -> Unit = {},
@@ -1293,12 +1317,15 @@ private fun FastScrollHandle(
             keepVisible = false
         }
     }
-    val scrollFraction by remember(gridState, entries.size) {
+    val scrollFraction by remember(gridState, entries.size, headerOffset) {
         derivedStateOf {
-            val maxFirst = (gridState.layoutInfo.totalItemsCount -
+            // Entry space, not layout space: the detail hero row is not an entry.
+            val firstEntry = gridEntryIndexForLayoutIndex(gridState.firstVisibleItemIndex, headerOffset)
+                .coerceAtLeast(0)
+            val maxFirst = (entries.size -
                 gridState.layoutInfo.visibleItemsInfo.count { it.index >= gridState.firstVisibleItemIndex })
                 .coerceAtLeast(1)
-            (gridState.firstVisibleItemIndex.toFloat() / maxFirst).coerceIn(0f, 1f)
+            (firstEntry.toFloat() / maxFirst).coerceIn(0f, 1f)
         }
     }
     val fraction = if (dragging) dragFraction else scrollFraction

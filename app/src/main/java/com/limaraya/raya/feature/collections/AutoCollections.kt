@@ -39,6 +39,7 @@ import com.limaraya.raya.data.exactCandidates
 import com.limaraya.raya.data.exactFileHash
 import com.limaraya.raya.data.readAiCollectionLabel
 import com.limaraya.raya.data.readSmartInsight
+import com.limaraya.raya.data.setRayaFlowerIcons
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.autoCollectionsShouldRun
 import com.limaraya.raya.data.visibleLibrary
@@ -170,7 +171,7 @@ internal object AutoCollections {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_raya_sparkle_light)
+            .setRayaFlowerIcons(context)
             .setContentTitle(t("Automatic grouping paused", "Pengelompokan otomatis dijeda"))
             .setContentText(t(
                 "Automatic organizing will not run until you resume.",
@@ -362,7 +363,7 @@ class AutoCollectionsWorker(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_raya_sparkle_light)
+            .setRayaFlowerIcons(context)
             .setContentTitle(title)
             .setContentText(detail)
             .setContentIntent(openIntent)
@@ -400,7 +401,7 @@ class AutoCollectionsWorker(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_raya_sparkle_light)
+            .setRayaFlowerIcons(context)
             .setContentTitle(t("Collections are up to date", "Koleksi sudah mutakhir"))
             .setContentText(t(
                 "Collections were organized on this device.",

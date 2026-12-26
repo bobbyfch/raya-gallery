@@ -9,6 +9,7 @@ import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.PresentationSnapshot
 import com.limaraya.raya.ui.theme.Bloom
 import com.limaraya.raya.ui.components.CenteredGalleryBar
+import com.limaraya.raya.ui.components.GalleryBarTitle
 import com.limaraya.raya.ui.components.ChromeCircleButton
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -39,7 +40,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import com.limaraya.raya.data.GalleryPreviewPolicy
@@ -73,7 +73,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -108,7 +107,9 @@ import com.limaraya.raya.data.searchMediaSource
 import com.limaraya.raya.data.sortedAlbumIds
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.ui.components.EmptyState
+import com.limaraya.raya.ui.components.DetailGlassPill
 import com.limaraya.raya.ui.components.DetailHero
+import com.limaraya.raya.ui.components.DetailOverlayBar
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.hapticType
 import com.limaraya.raya.ui.components.rememberGridGestureModifier
@@ -343,9 +344,7 @@ fun AlbumsScreen(
                             }
                         },
                     ) {
-                        Text(t("Albums", "Album"), Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        GalleryBarTitle(t("Albums", "Album"))
                     }
                 }
             },
@@ -866,7 +865,7 @@ fun AlbumDetailScreen(
                         } + listOf(
                             SelectionAction(
                                 SelectionActionId.Arsip, R.drawable.ic_archive,
-                                t("Archive", "Arsip"),
+                                t("Archive", "Arsipkan"),
                             ) {
                                 selectedNow().takeIf { it.isNotEmpty() }?.let {
                                     vm.setArchivedFor(it, archived = true)
@@ -936,51 +935,22 @@ fun AlbumDetailScreen(
         }
         // Overlay melayang selalu terlihat di atas hero/grid; judul dan
         // jumlah hanya di hero. Alpha saja, tanpa keadaan scroll baru.
-        Row(
-            Modifier.align(Alignment.TopStart).fillMaxWidth()
-                .padding(start = 8.dp, end = 12.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        DetailOverlayBar(
+            onBack = {
+                if (selecting || selected.isNotEmpty()) {
+                    selecting = false; vm.clearSelection()
+                } else onBack()
+            },
+            modifier = Modifier.align(Alignment.TopStart),
         ) {
-            ChromeCircleButton(
-                icon = R.drawable.ic_raya_arrow_left_regular,
-                contentDescription = t("Back", "Kembali"),
+            if (items.isNotEmpty()) DetailGlassPill(
+                if (selecting || selected.isNotEmpty()) t("Cancel", "Batal") else t("Select", "Pilih"),
                 onClick = {
                     if (selecting || selected.isNotEmpty()) {
                         selecting = false; vm.clearSelection()
-                    } else onBack()
+                    } else selecting = true
                 },
             )
-            Spacer(Modifier.weight(1f))
-            if (items.isNotEmpty()) Box(
-                Modifier.heightIn(min = 48.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                val palette = MaterialTheme.colorScheme
-                Surface(
-                    onClick = {
-                        if (selecting || selected.isNotEmpty()) {
-                            selecting = false; vm.clearSelection()
-                        } else selecting = true
-                    },
-                    shape = RoundedCornerShape(50),
-                    color = palette.surface.copy(
-                        alpha = if (palette.surface.luminance() < 0.5f)
-                            Bloom.chromeAlphaDark else Bloom.chromeAlpha,
-                    ),
-                    border = androidx.compose.foundation.BorderStroke(
-                        0.5.dp, palette.onSurface.copy(alpha = 0.10f),
-                    ),
-                    shadowElevation = 6.dp,
-                ) {
-                    Text(
-                        if (selecting || selected.isNotEmpty()) t("Cancel", "Batal") else t("Select", "Pilih"),
-                        Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
             if (!selecting && selected.isEmpty() && items.isNotEmpty()) {
                 Box {
                     ChromeCircleButton(
@@ -1140,8 +1110,7 @@ fun TrashScreen(
                 }
             },
         ) {
-            Text(t("Trash", "Sampah"), Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            GalleryBarTitle(t("Trash", "Sampah"))
         }
         if (trashed.isNotEmpty()) Text(
             t("Android sets how long items stay here.", "Android menentukan berapa lama item disimpan."),

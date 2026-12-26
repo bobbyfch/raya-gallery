@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.data.t
+import com.limaraya.raya.ui.theme.Bloom
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -54,7 +55,7 @@ internal fun EditorExportSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         sheetMaxWidth = 480.dp,
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val compact = maxHeight < 400.dp
@@ -66,11 +67,7 @@ internal fun EditorExportSheet(
                         .padding(horizontal = 20.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(t("Save a copy", "Simpan salinan"), style = MaterialTheme.typography.titleLarge)
-                        Text(t("The original stays unchanged.", "Foto asli tetap utuh."),
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    Text(t("Save a copy", "Simpan salinan"), style = MaterialTheme.typography.titleLarge)
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Text(t("Format", "Format"), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -116,7 +113,7 @@ internal fun EditorExportSheet(
                     onClick = { onExport(EditorExportOptions(format, edge, quality, keepDate)) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)
                         .heightIn(min = 48.dp),
-                ) { Text(t("Save copy", "Simpan salinan")) }
+                ) { Text(t("Save", "Simpan")) }
             }
         }
     }

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Run the actual Nightly publication shell block against a fake GitHub CLI."""
+import hashlib
+import json
 import os
 import pathlib
 import subprocess
@@ -60,6 +62,9 @@ class PublishGate(unittest.TestCase):
                 path.chmod(0o755)
             (root / "docs").mkdir()
             (root / "docs" / "CHANGELOG.md").write_text("## Nightly\nNew\n")
+            (root / "scripts").mkdir()
+            (root / "scripts" / "make-update-manifest.py").write_bytes(
+                (ROOT / "scripts/make-update-manifest.py").read_bytes())
             (root / CANDIDATE).write_bytes(b"new")
             (root / "counter").write_text("0")
             env = dict(os.environ, PATH=str(command) + ":" + os.environ["PATH"],
@@ -69,34 +74,53 @@ class PublishGate(unittest.TestCase):
             result = subprocess.run(["bash", "-e", "-o", "pipefail", "-c", SHELL],
                                     cwd=root, env=env, capture_output=True, text=True)
             calls = (root / "calls").read_text()
-            return result, calls
+            manifest_path = root / "update.json"
+            manifest = (json.loads(manifest_path.read_text())
+                        if manifest_path.exists() else None)
+            return result, calls, manifest
 
     def test_success_uploads_before_tag_and_prunes_old(self):
-        result, calls = self.run_scenario("success")
+        result, calls, manifest = self.run_scenario("success")
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertLess(calls.index("release upload"), calls.index("api --method PATCH"))
         self.assertLess(calls.index("release edit"), calls.index("release delete-asset nightly old.apk"))
         self.assertNotIn("release delete-asset nightly " + CANDIDATE, calls)
+        # Manifest naik sesudah promosi, sebelum APK lama dibuang.
+        self.assertLess(calls.index("release edit"),
+                        calls.index("release upload nightly update.json --clobber"))
+        self.assertLess(calls.index("release upload nightly update.json --clobber"),
+                        calls.index("release delete-asset nightly old.apk"))
+        self.assertEqual("nightly", manifest["channel"])
+        self.assertEqual("nightly", manifest["tag"])
+        self.assertEqual(CANDIDATE, manifest["apkName"])
+        self.assertEqual(3, manifest["apkSize"])
+        self.assertEqual(hashlib.sha256(b"new").hexdigest(), manifest["sha256"])
+        self.assertEqual(
+            "https://github.com/test/repo/releases/download/nightly/" + CANDIDATE,
+            manifest["apkUrl"])
 
     def test_pre_promotion_failure_prunes_candidate_only(self):
         for scenario in ("digest", "drift", "tag"):
             with self.subTest(scenario=scenario):
-                result, calls = self.run_scenario(scenario)
+                result, calls, _ = self.run_scenario(scenario)
                 self.assertNotEqual(result.returncode, 0, result.stdout)
                 self.assertIn("release delete-asset nightly " + CANDIDATE, calls)
                 self.assertNotIn("release delete-asset nightly old.apk", calls)
+                self.assertNotIn("update.json", calls)
 
     def test_signing_or_version_failure_never_uploads(self):
         for scenario in ("signer", "version"):
             with self.subTest(scenario=scenario):
-                result, calls = self.run_scenario(scenario)
+                result, calls, _ = self.run_scenario(scenario)
                 self.assertNotEqual(result.returncode, 0, result.stdout)
                 self.assertNotIn("release upload", calls)
+                self.assertNotIn("update.json", calls)
                 self.assertNotIn("release delete-asset", calls)
 
 
 class EligibilityGate(unittest.TestCase):
-    def check(self, *, ci=1, published="previous", head="abcdef0", rc=""):
+    def check(self, *, ci=1, published="previous", head="abcdef0", rc="",
+              assets="update.json\nraya-gallery-nightly-20261222-abcdef0.apk"):
         block = WORKFLOW.read_text().split("- name: Verify eligible main commit", 1)[1].split("run: |\n", 1)[1].split("\n      - ", 1)[0]
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
@@ -105,6 +129,7 @@ class EligibilityGate(unittest.TestCase):
 set -eu
 case "$*" in
  *git/ref/heads/main*) echo "$HEAD_SHA";;
+ *releases/tags/nightly*) printf '%s\n' "$ASSETS";;
  *git/ref/tags/nightly*) echo "$PUBLISHED";;
  *workflows/ci.yml/runs*) echo "$CI_COUNT";;
  *) exit 1;;
@@ -114,6 +139,7 @@ esac
             output=root/"output"
             env=dict(os.environ, PATH=str(root)+":"+os.environ["PATH"], GITHUB_OUTPUT=str(output),
                      BUILD_SHA="abcdef0", HEAD_SHA=head, PUBLISHED=published, CI_COUNT=str(ci),
+                     ASSETS=assets,
                      RC_NUMBER=rc, GITHUB_REPOSITORY="test/repo", GITHUB_EVENT_NAME="workflow_run")
             result=subprocess.run(["bash","-e","-o","pipefail","-c",textwrap.dedent(block)],env=env,capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr+result.stdout)
@@ -123,6 +149,13 @@ esac
         self.assertEqual(self.check(ci=0), "eligible=false")
         self.assertEqual(self.check(head="newer"), "eligible=false")
         self.assertEqual(self.check(published="abcdef0"), "eligible=false")
+        # Tag maju tanpa manifest = publikasi terputus, wajib diperbaiki.
+        self.assertEqual(self.check(published="abcdef0", assets="old.apk"),
+                         "eligible=true")
+        self.assertEqual(self.check(
+            published="abcdef0",
+            assets="update.json\nraya-gallery-nightly-20261222-1234567.apk"),
+            "eligible=true")
         self.assertEqual(self.check(), "eligible=true")
         self.assertEqual(self.check(rc="3"), "eligible=true")
         # Numbered RCs keep their separate executed visual QA gate.

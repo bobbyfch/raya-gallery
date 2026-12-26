@@ -45,7 +45,9 @@ import com.limaraya.raya.AppLockScreen
 import com.limaraya.raya.R
 import com.limaraya.raya.data.*
 import com.limaraya.raya.ui.components.MediaThumb
+import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.rippleClip
 import com.limaraya.raya.ui.theme.RayaTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -264,7 +266,8 @@ private fun StudioScreen(
                 itemsIndexed(records, key = { _, record -> record.id }) { index, record ->
                     val position = index + 1
                     Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.clickable(enabled = !batchBusy, role = Role.Button) { editor = record.id }) {
+                        modifier = Modifier.rippleClip(MaterialTheme.shapes.medium)
+                            .clickable(enabled = !batchBusy, role = Role.Button) { editor = record.id }) {
                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             val preview by produceState<Bitmap?>(null, record, revision) {
                                 val image = withContext(Dispatchers.IO) { PhotoWidgetStudioStore.preview(app, record.id) }

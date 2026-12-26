@@ -112,14 +112,40 @@ import androidx.compose.foundation.selection.selectableGroup
 val BottomBarHeight: Dp = 62.dp
 val BottomBarHeightLarge: Dp = 70.dp
 
+/**
+ * Geometri dock terkunci, satu sumber untuk kapsul, pill aktif, dan
+ * target sentuh. Di 390dp: kapsul 366dp, item 89,5dp, pill aktif
+ * 81,5×48dp, celah antar-pill 8dp dan jarak pill ke tepi kapsul 8dp.
+ * Tinggi total tetap 62dp; yang berubah hanya pembagian padding
+ * (dulu target efektif 46dp dan ripple terpotong radius 10dp = kotak).
+ */
+internal object DockGeometry {
+    val outerHorizontal = 12.dp
+    val outerVertical = 4.dp
+    val capsuleHorizontalPadding = 4.dp
+    val capsuleVerticalPadding = 3.dp
+    val pillInsetHorizontal = 4.dp
+
+    fun itemWidth(containerWidth: Dp, count: Int): Dp =
+        (containerWidth - outerHorizontal * 2 - capsuleHorizontalPadding * 2) / count
+
+    fun pillWidth(containerWidth: Dp, count: Int): Dp =
+        itemWidth(containerWidth, count) - pillInsetHorizontal * 2
+
+    /** Tinggi pill/target di dalam tinggi chrome total. */
+    fun pillHeight(chromeHeight: Dp): Dp =
+        chromeHeight - outerVertical * 2 - capsuleVerticalPadding * 2
+}
+
 internal fun bottomChromeHeight(largeTargets: Boolean, labels: Boolean, fontScale: Float): Dp {
     val base = if (largeTargets) BottomBarHeightLarge else BottomBarHeight
     // FontScale combines system accessibility and the independent app preference.
     // On extreme compact docks reserve a full active label line without
-    // shrinking the four independently tappable icon targets below 48dp.
+    // shrinking the four independently tappable icon targets below 48dp:
+    // pill row keeps the base height, the label line is added on top.
     if (!labels || fontScale <= 1.3f) return base
     val scaled = base + ((fontScale - 1.3f) * 28f).coerceAtMost(36f).dp
-    return if (fontScale >= 1.6f) maxOf(scaled, 56.dp + compactDockLabelHeight(fontScale)) else scaled
+    return if (fontScale >= 1.6f) maxOf(scaled, base + compactDockLabelHeight(fontScale)) else scaled
 }
 
 internal fun compactDockLabels(itemWidthDp: Float, fontScale: Float): Boolean =
@@ -278,6 +304,26 @@ private fun NavRow(
         val fontScale = effectiveChromeFontScale()
         val compactLabels = showLabels && compactDockLabels(itemWidth.value, fontScale)
         val labelLine = if (compactLabels) compactDockLabelHeight(fontScale) else 0.dp
+        // Indikator aktif: satu pill yang bergeser mulus mengikuti tab
+        // terpilih/pratinjau scrub, bukan wash yang memudar per item.
+        // Bounds-nya persis bounds clickable tiap item, jadi ripple
+        // terpotong bentuk pill yang sama.
+        val shownIndex = tabs.indexOf(shownTab).coerceAtLeast(0)
+        val pillPosition by animateFloatAsState(
+            dragPosition ?: shownIndex.toFloat(), motionSpec(motion), label = "navPill",
+        )
+        val physicalPill = if (rtl) (tabs.size - 1) - pillPosition else pillPosition
+        val pillWash by animateColorAsState(
+            if (highContrast) Color.Transparent else MaterialTheme.colorScheme.primaryContainer,
+            motionEffectsSpec(motion), label = "navPillWash",
+        )
+        Box(
+            Modifier.offset(x = itemWidth * physicalPill + DockGeometry.pillInsetHorizontal)
+                .width(itemWidth - DockGeometry.pillInsetHorizontal * 2)
+                .height(maxHeight - labelLine)
+                .clip(PillShape)
+                .background(pillWash),
+        )
         Row(
             Modifier.fillMaxSize().padding(bottom = labelLine).selectableGroup().pointerInput(tabs, rtl) {
                 awaitEachGesture {
@@ -343,10 +389,17 @@ private fun NavRow(
                     } else MaterialTheme.colorScheme.onSurfaceVariant,
                     motionEffectsSpec(motion), label = "navTint",
                 )
-                Column(
+                // Padding pemisah di luar clip: bounds clickable = pill
+                // aktif (81,5×48dp di 390dp), ripple tidak pernah kotak
+                // dan tidak menyentuh tepi kapsul dock.
+                Box(
                     Modifier.weight(1f).fillMaxHeight()
-                        .clip(RoundedCornerShape(Bloom.toolRadius))
-                        .pressScale(interaction, pressedScale = .94f)
+                        .padding(horizontal = DockGeometry.pillInsetHorizontal),
+                ) {
+                Column(
+                    Modifier.fillMaxSize()
+                        .rippleClip()
+                        .pressScale(interaction, pressedScale = .96f)
                         .clickable(interactionSource = interaction, indication = ripple(), role = Role.Tab) {
                             if (hapticsEnabled && !selectedTab) {
                                 haptics.performHapticFeedback(hapticType(hapticIntensity, longPress = false))
@@ -360,25 +413,16 @@ private fun NavRow(
                             if (!showLabels || compactLabels) contentDescription = option.label
                         },
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                 ) {
-                    val activeWash by animateColorAsState(
-                        if (highlighted && !highContrast) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                        motionEffectsSpec(motion), label = "navActiveWash",
-                    )
-                    Box(
-                        Modifier.size(width = 48.dp, height = 28.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(activeWash),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    Box(contentAlignment = Alignment.Center) {
                         RayaIcon(
                             tabIcon(option, highlighted), contentDescription = null,
                             modifier = Modifier.size(Bloom.icon).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
                             tint = tint,
                         )
                         if (option == RayaTab.Tools && toolsBusy) ToolActivityDot(
-                            Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 5.dp),
+                            Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-2).dp),
                         )
                     }
                     if (showLabels && !compactLabels) Text(
@@ -393,6 +437,7 @@ private fun NavRow(
                         textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
                 }
             } }
         }
@@ -558,7 +603,7 @@ private fun SelectionActionsSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Text(
@@ -653,7 +698,7 @@ private fun BarIconButton(
         Modifier
             .width(width)
             .fillMaxHeight()
-            .clip(RoundedCornerShape(50))
+            .rippleClip()
             .pressScale(interaction, pressedScale = 0.90f)
             .clickable(
                 interactionSource = interaction,
@@ -754,16 +799,22 @@ private fun DockedActionBar(
         else if (palette.surface.luminance() < 0.5f) Bloom.chromeAlphaDark else Bloom.chromeAlpha
     Box(
         modifier.fillMaxWidth().navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(
+                horizontal = DockGeometry.outerHorizontal,
+                vertical = DockGeometry.outerVertical,
+            ),
     ) {
         Box(
-            Modifier.fillMaxWidth().height(height - 12.dp)
+            Modifier.fillMaxWidth().height(height - DockGeometry.outerVertical * 2)
                 .shadow(12.dp, RoundedCornerShape(Bloom.capsuleRadius), clip = false)
                 .clip(RoundedCornerShape(Bloom.capsuleRadius))
                 .background(palette.surface.copy(alpha = chromeAlpha))
                 .border(0.5.dp, palette.onSurface.copy(alpha = if (highContrast) 0.28f else 0.10f),
                     RoundedCornerShape(Bloom.capsuleRadius))
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+                .padding(
+                    horizontal = DockGeometry.capsuleHorizontalPadding,
+                    vertical = DockGeometry.capsuleVerticalPadding,
+                ),
         ) {
             content()
         }

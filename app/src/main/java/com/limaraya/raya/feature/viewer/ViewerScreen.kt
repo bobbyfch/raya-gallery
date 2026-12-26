@@ -1862,7 +1862,7 @@ private fun PhotoPage(
                 modifier = Modifier.padding(32.dp),
             ) {
                 Text(
-                    item.rawFormat ?: item.formatExt.ifEmpty { "FILE" },
+                    item.rawFormat ?: item.formatExt.ifEmpty { t("File", "Berkas") },
                     color = chromeInk,
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
