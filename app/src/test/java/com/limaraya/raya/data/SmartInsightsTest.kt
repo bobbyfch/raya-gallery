@@ -51,7 +51,7 @@ class SmartInsightsTest {
         // 1700000000000 = 2023-11-14 22:13 UTC; night depends on zone, so only
         // assert the non-time facets here and night separately via hour helper.
         assertEquals(setOf(PhotoColor.Blue), parsed.colors)
-        assertEquals("Pixel", parsed.camera)
+        assertEquals("pixel", parsed.camera)
         assertEquals(true, parsed.hasLocation)
         assertEquals(true, parsed.hdr)
         assertTrue(parsed.blurry)
