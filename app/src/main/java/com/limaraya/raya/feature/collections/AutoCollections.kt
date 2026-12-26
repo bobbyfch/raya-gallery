@@ -71,6 +71,8 @@ internal object AutoCollectionsState {
     val progress = MutableStateFlow<AutoScanProgress?>(null)
     /** Jeda persisten: pemicu pasif tidak menghidupkan lagi sampai dilanjutkan. */
     val paused = MutableStateFlow(false)
+    /** Naik tiap checkpoint Sumber AI agar kartu/sheet membaca cache segar. */
+    val aiVersion = MutableStateFlow(0)
 }
 
 internal object AutoCollections {
