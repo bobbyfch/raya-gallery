@@ -279,6 +279,7 @@ private fun ShareSheetContent(
         },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         Column(
             Modifier
@@ -298,8 +299,13 @@ private fun ShareSheetContent(
                 Spacer(Modifier.size(10.dp))
                 Text(
                     if (items.size == 1) t("Share", "Bagikan") else t("Share ${items.size} items", "Bagikan ${items.size} item"),
-                    modifier = Modifier.semantics { heading() },
+                    modifier = Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall,
+                )
+                ChromeCircleButton(
+                    icon = R.drawable.ic_raya_x_regular,
+                    contentDescription = t("Close", "Tutup"),
+                    onClick = { if (!busy || mode == ShareMode.AmanPlus) onDismiss() },
                 )
             }
             Spacer(Modifier.height(14.dp))

@@ -86,8 +86,10 @@ internal fun applyAvatar(context: Context, avatar: RayaPersona) {
 /**
  * Terapkan warna tema: aksen + ikon aplikasi mengikuti warna yang sama
  * (bunga loading mengikuti aksen). Tidak menyentuh avatar/mode.
- * [applyIcon] false untuk pratinjau welcome agar alias ikon tidak
- * diganti-ganti selama pengguna masih memilih.
+ * [applyIcon] false untuk pratinjau welcome agar pilihan ikon tidak
+ * diganti-ganti selama pengguna masih memilih. Ikon sendiri diantrekan
+ * dan baru diterapkan saat aplikasi ditinggalkan: mengganti alias yang
+ * sedang menjalankan task mengeluarkan aplikasi di HyperOS.
  */
 internal fun applyThemeColor(
     context: Context,
@@ -99,7 +101,7 @@ internal fun applyThemeColor(
     if (!applyIcon) return true
     val icon = RayaLauncherIcon.curatedEntries
         .firstOrNull { it.suggestedAccent == accent } ?: return false
-    return icon.set(context, LauncherIconAppearance.Light)
+    return icon.enqueue(context, LauncherIconAppearance.Light)
 }
 
 /** Aksi jelas satu ketuk: samakan warna tema dengan pasangan avatar. */
@@ -332,8 +334,8 @@ internal fun ThemeColorPicker(
                     .semantics {
                         this.selected = isSelected
                         contentDescription = t(
-                            "Theme color ${accent.label}, ${accent.meaning}",
-                            "Warna tema ${accent.label}, ${accent.meaning}")
+                            "Theme color ${accent.label}",
+                            "Warna tema ${accent.label}")
                     },
                 contentAlignment = Alignment.Center,
             ) {

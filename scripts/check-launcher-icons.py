@@ -156,7 +156,20 @@ class LauncherIconsTest(unittest.TestCase):
         self.assertIn('RayaLauncherIcon.curatedEntries',section)
         self.assertIn('if (!failed && selection.icon == icon) icon.accentFor',section)
         self.assertIn('?.let(onAccent)',section)
-        self.assertIn('icon.set(context, LauncherIconAppearance.Light)',section)
+        # Alias tidak pernah diterapkan selagi UI di depan (HyperOS
+        # mengeluarkan aplikasi): picker mengantre, MainActivity.onStop
+        # satu-satunya yang menerapkan.
+        self.assertIn('icon.enqueue(context, LauncherIconAppearance.Light)',section)
+        self.assertNotIn('.set(context',section)
+        main=(ROOT/'app/src/main/java/com/limaraya/raya/MainActivity.kt').read_text()
+        self.assertEqual(main.count('RayaLauncherIcon.applyPending(this)'),1)
+        self.assertIn('override fun onStop()',main)
+        for source in (ROOT/'app/src/main/java').rglob('*.kt'):
+            if source.name=='RayaLauncherIcon.kt':
+                continue
+            text=source.read_text()
+            self.assertNotIn('setComponentEnabledSetting',text,str(source))
+            self.assertNotIn('.set(context, LauncherIconAppearance',text,str(source))
         self.assertIn('RayaLauncherArtwork(icon, Modifier.size(52.dp), LauncherIconAppearance.Light)',section)
         self.assertEqual(section.count('LauncherIconCarousel(choices'), 1)
         self.assertNotIn('SingleChoiceSegmentedButtonRow',section)

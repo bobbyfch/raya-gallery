@@ -2,6 +2,7 @@ package com.limaraya.raya.feature.albums
 
 import android.app.PendingIntent
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -371,7 +372,7 @@ internal fun OrganizeFoldersSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = { if (!busy) closeDialog() }, sheetState = sheet) {
+    ModalBottomSheet(onDismissRequest = { if (!busy) closeDialog() }, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
         Column(
             Modifier.fillMaxHeight(0.88f).fillMaxWidth().padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

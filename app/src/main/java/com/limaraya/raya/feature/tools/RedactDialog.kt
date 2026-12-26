@@ -723,7 +723,7 @@ private fun RedactDock(
             }
             Box {
                 IconButton(onClick = { more = true }, enabled = enabled && selectedRegion != null) {
-                    RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Adjust area", "Atur area"))
+                    RayaIcon(R.drawable.ic_raya_dots_three_light, t("Adjust area", "Atur area"))
                 }
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                     listOf(t("Left", "Kiri") to RedactPoint(-.025f, 0f), t("Right", "Kanan") to RedactPoint(.025f, 0f),

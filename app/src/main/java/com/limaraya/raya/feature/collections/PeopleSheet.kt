@@ -178,6 +178,8 @@ fun PeopleSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
@@ -208,7 +210,7 @@ fun PeopleSheet(
                 ) {
                     Text(
                         if (diagnosticCopied) t("Diagnostic copied", "Diagnostik tersalin")
-                        else t("Copy diagnostic for Sarah", "Salin diagnostik untuk Sarah"))
+                        else t("Copy diagnostic", "Salin diagnostik"))
                 }
             }
             val s = state
@@ -455,7 +457,7 @@ fun PeopleSheet(
                 Box {
                     IconButton(onClick = { detailMenu = true }, enabled = !scanning) {
                         RayaIcon(
-                            R.drawable.ic_raya_dots_three_vertical_light,
+                            R.drawable.ic_raya_dots_three_light,
                             t("Person options", "Opsi orang"))
                     }
                     RayaDropdownMenu(expanded = detailMenu, onDismissRequest = { detailMenu = false }) {
@@ -640,7 +642,7 @@ private fun PersonCard(
                     modifier = Modifier.size(Bloom.target),
                 ) {
                     RayaIcon(
-                        R.drawable.ic_raya_dots_three_vertical_light,
+                        R.drawable.ic_raya_dots_three_light,
                         t("Actions for $name", "Aksi untuk $name"), Modifier.size(20.dp))
                 }
                 RayaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

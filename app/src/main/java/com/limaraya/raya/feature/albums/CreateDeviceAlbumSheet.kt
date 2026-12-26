@@ -9,6 +9,7 @@ import com.limaraya.raya.ui.components.RayaDocumentKind
 import com.limaraya.raya.ui.components.RayaPickerResultEffect
 import com.limaraya.raya.ui.components.activity
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -110,7 +111,7 @@ internal fun CreateDeviceAlbumSheet(
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden || !creationActive },
     )
-    ModalBottomSheet(onDismissRequest = { if (!creationActive) dismiss() }, sheetState = sheetState) {
+    ModalBottomSheet(onDismissRequest = { if (!creationActive) dismiss() }, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
         Column(
             Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),

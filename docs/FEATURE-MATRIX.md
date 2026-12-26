@@ -26,7 +26,7 @@ Gallery lain terbelah tiga kubu, masing-masing mengorbankan sesuatu:
 **Jalan tengah Raya:** rasa Google Photos (motion, gesture, search yang pintar),
 privasi Fossify (pemrosesan lokal, tanpa akun), kelengkapan ReFra/Aves
 (editor, vault, metadata), dengan cap APK universal 25 MB (APK Nightly terukur 18,3 MB (dex ±9,1 MB, model wajah terbundel ±4,0 MB, native lib, lisensi runtime ±0,95 MB); batas 25 MB), dengan
-identitas visual Limaraya (bunga lima kelopak dan aksen biru). Bar navigasi memakai permukaan berlapis ringan tanpa sampling foto.
+identitas visual Raya (bunga lima kelopak dan aksen biru). Bar navigasi memakai permukaan berlapis ringan tanpa sampling foto.
 AI dan sync adalah **paket opsional terpisah**, bukan beban APK inti.
 
 Prinsip penapis setiap fitur:
@@ -50,7 +50,7 @@ Adaptasi orisinal saja — tidak menyalin kode/aset siapa pun.
 
 Pola platform yang diadopsi: Google Photos (selection mode
 menggantikan chrome bawah, detail sheet geser naik, motion
-shared-element) dan navigasi berlabel dengan indikator aktif yang bergeser. Benang merah Raya: 4 menu jelas, selection
+shared-element) dan navigasi berlabel dengan indikator aktif yang bergeser. Garis besar Raya: 4 menu jelas, selection
 morph satu bar, detail berkelompok, editor non-destruktif, motion
 spring halus. Ditolak tetap: cloud/server dan akun; jaringan dipakai updater GitHub.
 
@@ -71,7 +71,7 @@ v0.4.0 hanya ditag sesudah tes perangkat.
   navigasi solid mengikuti tema,
   pill indikator spring, selection morph satu wadah di semua
   permukaan seleksi, motion tekan/chip/kartu/pengaturan menghormati
-  reduce-motion. Font Limaraya Ruang 1.0: Manrope display, DM Sans
+  reduce-motion. Font Raya: Manrope display, DM Sans
   body/UI, Fraunces italic aksen kecil — OFL 1.1, subset latin
   ±350 KB total, lisensi di `docs/licenses/` + aset app. Glitch back
   viewer diperbaiki di akar (target kembali sesudah swipe, poster
@@ -164,7 +164,7 @@ Status: ✅ sudah ada v0.1.0 · 🟢 ambil (inti) · 🟡 paket opsional/nanti �
 ### 6. Editor foto
 - 🟢 Crop bebas + rasio, rotate, flip, straighten/perspektif
 - 🟢 Adjust: exposure, kontras, highlight/shadow, saturasi, warmth, tint, sharpness, vignette
-- 🟢 Filter preset secukupnya (kurasi Limaraya, bukan 100 filter sampah)
+- 🟢 Filter preset secukupnya (kurasi Raya, bukan 100 filter sampah)
 - 🟢 Markup: coret, teks, stiker bunga, mosaic/blur area, blur wajah sekali tap
 - 🟢 Resize & kompres, konversi format (JPG/PNG/WebP/HEIC→JPG)
 - 🟢 Simpan sebagai salinan / timpa, riwayat undo selama sesi
@@ -184,7 +184,7 @@ Status: ✅ sudah ada v0.1.0 · 🟢 ambil (inti) · 🟡 paket opsional/nanti �
 - 🟢 Vault terenkripsi AES-256 + biometrik/PIN, import/export vault portable (ReFra)
 - 🟢 Kunci app biometrik, blokir screenshot di vault, auto-lock
 - 🟢 Share aman: strip EXIF/lokasi + resize dalam satu tap sebelum kirim
-- 🟢 Hapus metadata permanen dari file (Aves/Fossify) — sinergi Sirna
+- 🟢 Hapus metadata permanen dari file (Aves/Fossify)
 - 🟢 Album tersembunyi terpisah dari vault (ringan, tanpa enkripsi)
 - 🔴 Akun, login, sinkronisasi wajib
 
@@ -206,7 +206,7 @@ Status: ✅ sudah ada v0.1.0 · 🟢 ambil (inti) · 🟡 paket opsional/nanti �
 - 🟢 App shortcuts: Kamera, Favorit, Vault, Cari
 - 🟢 Adaptive: tablet/foldable dua panel, landscape viewer benar
 - 🟢 Aksesibilitas: TalkBack, target sentuh ≥48dp, reduced motion dihormati
-- 🟢 Tema: light/dark/AMOLED, enam warna tema Kala (Bobby + lima member), corak ASEAN halus
+- 🟢 Tema: light/dark/AMOLED, enam warna tema (Nila, Lembayung, Kencana, Arunika, Tirta, Rimba), corak ASEAN halus
 - 🟡 Backup/sync opsional: WebDAV/SMB/Immich/Nextcloud (ReFra) — flavor/paket
   terpisah agar izin internet tidak masuk APK inti
 - 🟡 Enkripsi backup ujung-ke-ujung (Ente) bila sync dibangun
@@ -219,23 +219,23 @@ perangkat, tanpa akun, tanpa jaringan di APK inti, tanpa tracker. Fitur
 pintar/cloud tidak boleh menggerus arah ini; bila dibangun, bentuknya paket
 atau flavor opsional yang terpisah jelas.
 
-### Share Aman — satu pintu ala Sirna
+### Share Aman — satu pintu
 
 Tombol Share membuka sheet Raya dulu, bukan langsung chooser sistem.
 Satu tempat untuk membersihkan jejak sebelum file keluar dari HP,
-menggabungkan kemampuan Sirna (sirna.limaraya.com) ke dalam gallery:
+menggabungkan pembersihan jejak ke dalam gallery:
 
 - **Deteksi sebelum kirim** (lokal, instan): lokasi GPS, EXIF perangkat &
   serial, XMP/IPTC, label AI & C2PA/Content Credentials, watermark AI yang
   dikenal (mis. sparkle Gemini), nama file yang membocorkan info.
-  Yang terdeteksi ditandai merah, seperti bahasa visual Sirna.
+  Yang terdeteksi ditandai merah.
 - **Tiga mode sekali tap:**
   1. *Asli* — file apa adanya.
   2. *Aman* (default) — strip GPS, EXIF/XMP/IPTC, label AI/C2PA; nama file
      dinetralkan; orientasi & kualitas gambar dipertahankan.
   3. *Aman+* — semua di Aman, plus resize/kompres preset dan konversi
      format bila perlu (mis. HEIC→JPG untuk penerima).
-- **Verifikasi jujur ala Sirna:** sesudah dibersihkan, salinan dipindai ulang.
+- **Verifikasi jujur:** sesudah dibersihkan, salinan dipindai ulang.
   Status hanya "Sudah bersih" bila pindaian ulang benar-benar bersih;
   bila masih ada sisa, tampil "Label tersisa"; bila gagal verifikasi,
   tampil apa adanya. Tidak ada klaim bersih palsu.
@@ -243,7 +243,7 @@ menggabungkan kemampuan Sirna (sirna.limaraya.com) ke dalam gallery:
   pembersihan; file asli di library tetap utuh. Berlaku juga untuk
   multi-select/batch share.
 - **Watermark terlihat:** penghapusan watermark AI tertentu (reverse alpha
-  blending lokal seperti Sirna) sebagai opsi di sheet yang sama, dengan
+  blending lokal) sebagai opsi di sheet yang sama, dengan
   batas jujur — tidak mengklaim bisa menghapus semua watermark.
 - **Privacy dashboard:** ringkasan library — berapa foto ber-GPS, berapa
   berlabel AI/C2PA, album mana paling banyak jejaknya — plus antrean

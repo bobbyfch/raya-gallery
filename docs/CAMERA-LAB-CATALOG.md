@@ -68,7 +68,7 @@
 | Kode | Acuan | Ciri |
 |---|---|---|
 | `SN-IN` | Fujifilm Instax Print | Warna cetak instant, bingkai opsional |
-| `SN-SX` | Polaroid SX-70 Color Print | Cetak instant di cahaya terang, bloom tipis |
+| `SN-SX` | Polaroid SX-70 Color Print | Cetak instant di cahaya terang, pendaran tipis |
 
 ### Lab · 4
 
@@ -187,7 +187,7 @@
 | `ST-TT` | Toko Tengah Malam | Fluorescent kehijauan, merah tetap terpisah |
 | `ST-DB` | Dua Warna Lampu | Bayangan biru, sorot amber |
 | `ST-IC` | Ink Contact | Mono grafis, hitam padat |
-| `ST-SK` | Cahaya Balik Kaca | Bloom tipis pada sorot |
+| `ST-SK` | Cahaya Balik Kaca | Pendaran tipis pada sorot |
 
 
 ## Rak Gaya

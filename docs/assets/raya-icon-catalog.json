@@ -19,7 +19,7 @@
   "variants": [
     {
       "category": "Monochrome",
-      "label": "Bobby",
+      "label": "Nila",
       "id": "Blue",
       "resource": "ic_launcher",
       "backgroundResource": "ic_launcher_background",
@@ -379,7 +379,7 @@
     },
     {
       "category": "Monochrome",
-      "label": "Artistic Blue",
+      "label": "Sky",
       "id": "MonoBlue",
       "resource": "ic_launcher_mono_blue",
       "backgroundResource": "ic_launcher_mono_blue_background",
@@ -1729,7 +1729,7 @@
     },
     {
       "category": "Monochrome",
-      "label": "Sarah",
+      "label": "Lembayung",
       "id": "Sarah",
       "resource": "ic_launcher_sarah",
       "backgroundResource": "ic_launcher_sarah_background",
@@ -1793,7 +1793,7 @@
     },
     {
       "category": "Monochrome",
-      "label": "Kirana",
+      "label": "Kencana",
       "id": "Kirana",
       "resource": "ic_launcher_kirana",
       "backgroundResource": "ic_launcher_kirana_background",
@@ -1857,7 +1857,7 @@
     },
     {
       "category": "Monochrome",
-      "label": "Aluna",
+      "label": "Arunika",
       "id": "Aluna",
       "resource": "ic_launcher_aluna",
       "backgroundResource": "ic_launcher_aluna_background",
@@ -1921,7 +1921,7 @@
     },
     {
       "category": "Monochrome",
-      "label": "Naya",
+      "label": "Tirta",
       "id": "Naya",
       "resource": "ic_launcher_naya",
       "backgroundResource": "ic_launcher_naya_background",
@@ -1985,7 +1985,7 @@
     },
     {
       "category": "Monochrome",
-      "label": "Keira",
+      "label": "Rimba",
       "id": "Keira",
       "resource": "ic_launcher_keira",
       "backgroundResource": "ic_launcher_keira_background",

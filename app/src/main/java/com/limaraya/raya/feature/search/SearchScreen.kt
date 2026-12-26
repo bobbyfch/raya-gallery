@@ -50,6 +50,8 @@ import com.limaraya.raya.ui.components.CenteredGalleryBar
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -442,7 +444,15 @@ fun SearchScreen(
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             visibleTemplates.forEach { (label, expression) ->
                                 key(expression) {
-                                    AssistChip(onClick = { changeQuery(expression); keyboard?.hide() }, label = { Text(label) })
+                                    AssistChip(
+                                        onClick = { changeQuery(expression); keyboard?.hide() },
+                                        label = { Text(label) },
+                                        shape = RoundedCornerShape(50),
+                                        border = null,
+                                        colors = AssistChipDefaults.assistChipColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        ),
+                                    )
                                 }
                             }
                         }
@@ -460,19 +470,30 @@ fun SearchScreen(
                                 onClick = vm::clearSearchHistory,
                             )
                         }
-                        prefs.searchHistory.forEach { past ->
-                            key(past) {
-                                Row(
-                                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                        .clickable(role = Role.Button, onClick = { changeQuery(past); keyboard?.hide() })
-                                        .padding(horizontal = 2.dp, vertical = 7.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    RayaIcon(R.drawable.ic_history, null, Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(past, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis)
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
+                                prefs.searchHistory.forEachIndexed { index, past ->
+                                    key(past) {
+                                        if (index > 0) HorizontalDivider(
+                                            Modifier.padding(start = 46.dp),
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .56f),
+                                        )
+                                        Row(
+                                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                                .clickable(role = Role.Button, onClick = { changeQuery(past); keyboard?.hide() })
+                                                .padding(horizontal = 16.dp, vertical = 7.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            RayaIcon(R.drawable.ic_history, null, Modifier.size(18.dp),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(past, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -620,6 +641,7 @@ private fun SearchFilterPanel(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         Column(
             Modifier.fillMaxWidth().heightIn(max = sheetHeight)

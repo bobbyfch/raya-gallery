@@ -843,7 +843,7 @@ fun CollectionsScreen(
                                 var more by remember { mutableStateOf(false) }
                                 Box {
                                     IconButton(onClick = { more = true }, enabled = !busy) {
-                                        RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Selected media actions", "Aksi foto terpilih"))
+                                        RayaIcon(R.drawable.ic_raya_dots_three_light, t("Selected media actions", "Aksi foto terpilih"))
                                     }
                                     RayaDropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                                         favoriteSelectionActions(
@@ -1661,7 +1661,7 @@ private fun CollectionActions(
         RayaIcon(R.drawable.raya_smart_add, t("Add to collection", "Tambah ke koleksi"))
     }
     Box {
-        IconButton(onClick = { more = true }) { RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Collection options", "Opsi koleksi")) }
+        IconButton(onClick = { more = true }) { RayaIcon(R.drawable.ic_raya_dots_three_light, t("Collection options", "Opsi koleksi")) }
         RayaDropdownMenu(expanded = more, onDismissRequest = { more = false }) {
             RayaDropdownMenuItem(text = { Text(t("Collection details", "Detail koleksi")) },
                 leadingIcon = { RayaIcon(R.drawable.ic_info, null) },

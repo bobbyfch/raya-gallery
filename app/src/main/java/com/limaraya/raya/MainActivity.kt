@@ -121,6 +121,7 @@ import com.limaraya.raya.data.incomingMedia
 import com.limaraya.raya.data.hasIncomingReadGrant
 import com.limaraya.raya.data.resolve
 import com.limaraya.raya.data.saveIncomingCopies
+import com.limaraya.raya.ui.components.RayaLauncherIcon
 import com.limaraya.raya.ui.components.RayaWelcomeScreen
 import com.limaraya.raya.ui.components.applyAvatar
 import com.limaraya.raya.ui.components.applyThemeColor
@@ -298,6 +299,16 @@ class MainActivity : ComponentActivity() {
         pendingQuickTab = shortcutTab(intent)
     }
 
+    override fun onStop() {
+        super.onStop()
+        // Ikon pilihan diterapkan hanya sesudah aplikasi ditinggalkan:
+        // menonaktifkan alias yang menjalankan task mengeluarkan aplikasi
+        // di HyperOS. Ganti konfigurasi bukan meninggalkan aplikasi.
+        if (!isChangingConfigurations) {
+            runCatching { RayaLauncherIcon.applyPending(this) }
+        }
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         // Video yang sedang diputar lanjut sebagai PiP saat keluar app.
@@ -364,7 +375,9 @@ private fun RayaApp(
     var access by remember { mutableStateOf(mediaAccess(context)) }
     var previousAccess by remember { mutableStateOf<MediaAccess?>(null) }
     var refreshTick by remember { mutableStateOf(0) }
-    var askedOnce by rememberSaveable { mutableStateOf(false) }
+    var askedOnce by rememberSaveable {
+        mutableStateOf(OnboardingStore.flag(context, OnboardingStore.KEY_ASKED_MEDIA))
+    }
     var welcomePersona by remember {
         mutableStateOf(
             RayaPersona.fromSlug(ProfileStore(context.applicationContext).loadPersonaSlug())
@@ -374,8 +387,11 @@ private fun RayaApp(
         mutableStateOf(ProfileStore(context.applicationContext).loadAvatarMode())
     }
     // Warna welcome mengikuti saran avatar sampai pengguna memilih
-    // warna sendiri; sesudah itu terkunci pilihan pengguna.
-    var welcomeColorChosen by rememberSaveable { mutableStateOf(false) }
+    // warna sendiri; sesudah itu terkunci pilihan pengguna, termasuk
+    // sesudah proses mati di tengah welcome.
+    var welcomeColorChosen by rememberSaveable {
+        mutableStateOf(OnboardingStore.flag(context, OnboardingStore.KEY_COLOR_CHOSEN))
+    }
     var onboardingStage by remember {
         mutableStateOf(
             when {
@@ -1117,19 +1133,23 @@ private fun RayaApp(
             },
             onThemeColorPick = { accent ->
                 welcomeColorChosen = true
+                OnboardingStore.setFlag(context, OnboardingStore.KEY_COLOR_CHOSEN, true)
                 applyThemeColor(context, accent, setAccent = { mode ->
                     vm.updatePrefs { it.setAccentMode(mode) }
                 }, applyIcon = false)
             },
             onPersonaConfirm = {
                 applyAvatar(context, welcomePersona)
-                // Ikon mengikuti warna tema terpilih, diterapkan sekali.
+                // Ikon mengikuti warna tema terpilih; diantrekan dan baru
+                // diterapkan saat aplikasi ditinggalkan, jadi langkah izin
+                // tidak pernah mengeluarkan aplikasi.
                 applyThemeColor(context, prefs.accentMode, setAccent = { mode ->
                     vm.updatePrefs { it.setAccentMode(mode) }
                 }, applyIcon = true)
             },
             onRequestMedia = {
                 askedOnce = true
+                OnboardingStore.setFlag(context, OnboardingStore.KEY_ASKED_MEDIA, true)
                 permissionLauncher.launch(requiredPermissions())
             },
             onRequestLocation = {

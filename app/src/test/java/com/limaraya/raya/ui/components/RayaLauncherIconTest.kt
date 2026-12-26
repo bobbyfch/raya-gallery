@@ -49,4 +49,43 @@ class RayaLauncherIconTest {
         assertEquals(AccentMode.Samudra, RayaLauncherIcon.Blue.accentFor(30))
         assertEquals(AccentMode.Samudra, AccentMode.fromStored("Langit"))
     }
+
+    @Test fun pendingIconRoundTripsAndRejectsGarbage() {
+        val pending = LauncherIconSelection(
+            RayaLauncherIcon.Keira, LauncherIconAppearance.Light)
+        assertEquals(pending, decodePendingIcon(pending.encodePending()))
+        assertEquals(
+            LauncherIconSelection(RayaLauncherIcon.Blue),
+            decodePendingIcon("Blue|Auto"))
+        assertNull(decodePendingIcon(null))
+        assertNull(decodePendingIcon(""))
+        assertNull(decodePendingIcon("Keira"))
+        assertNull(decodePendingIcon("TidakAda|Light"))
+        assertNull(decodePendingIcon("Keira|Ungu"))
+        assertNull(decodePendingIcon("Keira|Light|Ekstra"))
+    }
+
+    @Test fun displayedSelectionPrefersPendingOverEnabled() {
+        val enabled = LauncherIconSelection(
+            RayaLauncherIcon.Blue, LauncherIconAppearance.Light)
+        val pending = LauncherIconSelection(
+            RayaLauncherIcon.Sarah, LauncherIconAppearance.Light)
+        assertEquals(pending, displayedIconSelection(pending, enabled))
+        assertEquals(enabled, displayedIconSelection(null, enabled))
+    }
+
+    @Test fun applyOutcomeKeepsQueueOnFailureAndNewerChoice() {
+        val applied = LauncherIconSelection(
+            RayaLauncherIcon.Sarah, LauncherIconAppearance.Light)
+        val newer = LauncherIconSelection(
+            RayaLauncherIcon.Naya, LauncherIconAppearance.Light)
+        // Sukses mengosongkan slot yang sama.
+        assertNull(pendingIconAfterApply(applied, applied, success = true))
+        // Gagal mempertahankan antrean untuk percobaan berikutnya.
+        assertEquals(applied, pendingIconAfterApply(applied, applied, success = false))
+        // Pilihan lebih baru tidak ikut terhapus oleh hasil yang lama.
+        assertEquals(newer, pendingIconAfterApply(newer, applied, success = true))
+        assertEquals(newer, pendingIconAfterApply(newer, applied, success = false))
+        assertNull(pendingIconAfterApply(null, applied, success = true))
+    }
 }

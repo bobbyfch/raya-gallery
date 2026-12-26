@@ -274,7 +274,7 @@ class EditorLogicTest {
     @Test
     fun filterCatalogIsWellFormed() {
         val expectedFamilies = setOf(
-            "Fujiyama", "Leika", "Kodok", "Limaraya",
+            "Fujiyama", "Leika", "Kodok", "Studio",
             "Agpa", "Ilpord", "Sinestill", "Polaris",
         )
         assertTrue(
@@ -413,7 +413,7 @@ class EditorLogicTest {
 
     @Test
     fun legacyFilterIdsRemainDiscoverable() {
-        val legacyFamilies = listOf("Fujiyama", "Leika", "Kodok", "Limaraya", "Agpa", "Ilpord", "Sinestill", "Polaris")
+        val legacyFamilies = listOf("Fujiyama", "Leika", "Kodok", "Studio", "Agpa", "Ilpord", "Sinestill", "Polaris")
         assertEquals(legacyFamilies, FilmFilters.families.filter(FilmFilters::isLegacyFamily))
         val legacyIds = listOf(
             "fujiyama-vivid", "fujiyama-soft", "fujiyama-chrome", "fujiyama-mono",

@@ -525,7 +525,7 @@ private fun StudioStyles(selected: PhotoWidgetStyle, onStyle: (PhotoWidgetStyle)
             FilterChip(selected = selected == style, onClick = { onStyle(style) }, label = {
                 Text(when (style) {
                     PhotoWidgetStyle.Rounded -> t("Classic", "Klasik")
-                    PhotoWidgetStyle.Bloom -> t("Bloom", "Kelopak")
+                    PhotoWidgetStyle.Bloom -> t("Flower", "Bunga")
                     PhotoWidgetStyle.Circle -> t("Circle", "Lingkaran")
                     PhotoWidgetStyle.Print -> t("Print", "Cetak")
                     PhotoWidgetStyle.Star -> t("Star", "Bintang")

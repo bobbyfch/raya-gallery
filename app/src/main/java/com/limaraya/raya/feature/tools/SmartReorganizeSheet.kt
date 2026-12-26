@@ -126,7 +126,7 @@ internal fun SmartReorganizeSheet(
     val thumb = with(LocalDensity.current) { 100.dp.roundToPx() }
     BackHandler(enabled = busy) { }
     ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, sheetState = sheetState,
-        dragHandle = null, sheetGesturesEnabled = !busy) {
+        dragHandle = null, sheetGesturesEnabled = !busy, containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
         Column(Modifier.fillMaxWidth().fillMaxHeight().imePadding().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

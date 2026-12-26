@@ -380,7 +380,7 @@ private fun BuiltinAvatarPicker(mode: AvatarMode, selectedSlug: String?, onPick:
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       listOf(
-        t("Limaraya", "Limaraya") to ProfileStore.BUILTIN_AVATARS,
+        t("Built-in", "Bawaan") to ProfileStore.BUILTIN_AVATARS,
       ).forEach { (groupLabel, slugs) ->
         Text(groupLabel, style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,

@@ -1,6 +1,7 @@
 package com.limaraya.raya.ui.components
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.fadeIn
@@ -45,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.limaraya.raya.data.AccentMode
 import com.limaraya.raya.data.AvatarMode
 import com.limaraya.raya.data.MotionMode
+import com.limaraya.raya.data.OnboardingStore
 import com.limaraya.raya.data.RayaPersona
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.theme.LocalMotionMode
@@ -91,7 +94,12 @@ internal fun RayaWelcomeScreen(
     onStart: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    var askedLocation by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    // Opsional yang sudah dilewati tetap tercatat sesudah proses mati,
+    // bukan hanya rotasi: tidak ditanya ulang sebagai belum pernah.
+    var askedLocation by rememberSaveable {
+        mutableStateOf(OnboardingStore.flag(context, OnboardingStore.KEY_ASKED_LOCATION))
+    }
     val motionMode = LocalMotionMode.current
     val enterMotion = motionMode == MotionMode.Penuh
     var entered by rememberSaveable { mutableStateOf(!enterMotion) }
@@ -106,8 +114,12 @@ internal fun RayaWelcomeScreen(
         animationSpec = tween(420, easing = FastOutSlowInEasing),
         label = "welcomeEnterShift",
     )
-    var askedNotification by rememberSaveable { mutableStateOf(false) }
+    var askedNotification by rememberSaveable {
+        mutableStateOf(OnboardingStore.flag(context, OnboardingStore.KEY_ASKED_NOTIFICATION))
+    }
     var step by rememberSaveable(revokedGate) { mutableIntStateOf(if (revokedGate) 2 else 1) }
+    // Back sistem di langkah izin kembali ke avatar, bukan keluar aplikasi.
+    BackHandler(enabled = step == 2 && !revokedGate) { step = 1 }
     Column(
         Modifier
             .graphicsLayer {
@@ -162,8 +174,8 @@ internal fun RayaWelcomeScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    t("Avatar and theme color are separate picks. Color follows your avatar until you choose your own; change either anytime in Settings.",
-                        "Avatar dan warna tema pilihan terpisah. Warna mengikuti avatarmu sampai kamu memilih sendiri; keduanya bisa diganti kapan pun di Pengaturan."),
+                    t("Pick an avatar and a color. Change either anytime in Settings.",
+                        "Pilih avatar dan warna. Keduanya bisa diganti kapan pun di Pengaturan."),
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.onSurfaceVariant,
                 )
@@ -177,8 +189,6 @@ internal fun RayaWelcomeScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(persona.label, style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(persona.metaphor, style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant)
                 }
                 AvatarModeSegmented(mode = avatarMode, onMode = onAvatarMode)
                 PersonaPicker(
@@ -198,11 +208,6 @@ internal fun RayaWelcomeScreen(
                         fontWeight = FontWeight.SemiBold,
                     )
                     ThemeColorPicker(selected = themeColor, onPick = onThemeColorPick)
-                    Text(
-                        themeColor.meaning,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant,
-                    )
                 }
             }
           } else {
@@ -268,7 +273,11 @@ internal fun RayaWelcomeScreen(
                     actionLabel = if (locationGranted) null
                         else t("Allow", "Izinkan"),
                     actionEnabled = mediaGranted,
-                    onAction = { askedLocation = true; onRequestLocation() },
+                    onAction = {
+                        askedLocation = true
+                        OnboardingStore.setFlag(context, OnboardingStore.KEY_ASKED_LOCATION, true)
+                        onRequestLocation()
+                    },
                 )
                 if (Build.VERSION.SDK_INT >= 33) {
                     PermissionLedgerRow(
@@ -285,7 +294,12 @@ internal fun RayaWelcomeScreen(
                         actionLabel = if (notificationGranted) null
                             else t("Allow", "Izinkan"),
                         actionEnabled = mediaGranted,
-                        onAction = { askedNotification = true; onRequestNotification() },
+                        onAction = {
+                            askedNotification = true
+                            OnboardingStore.setFlag(
+                                context, OnboardingStore.KEY_ASKED_NOTIFICATION, true)
+                            onRequestNotification()
+                        },
                     )
                 }
             }

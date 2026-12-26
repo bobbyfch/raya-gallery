@@ -1,13 +1,13 @@
 # Koleksi orang dari wajah — riset dan keputusan (25 Des 2026)
 
-Pertanyaan Bobby: koleksi otomatis by pengenalan wajah, harus download model
+Pertanyaan awal: koleksi otomatis dari pengenalan wajah, harus unduh model
 atau ada yang tetap enteng?
 
 ## Jawaban singkat
 
 Bisa enteng. Keputusan awal unduhan model sekali sesudah opt-in **diganti
-25 Des 2026** sesudah Bobby menetapkan batas APK 25 MB (kisaran 15 MB masih
-oke) dan pemindaian pertama di POCO F6 gagal: model embedding kini
+25 Des 2026** sesudah batas APK ditetapkan 25 MB (kisaran 15 MB masih
+oke) dan pemindaian pertama di perangkat uji POCO F6 gagal: model embedding kini
 **dibundel di assets**, kelas kegagalan unduhan/jaringan/SHA di perangkat
 hilang. Opt-in privasi sebelum pemindaian pertama tetap wajib.
 
@@ -80,11 +80,11 @@ dikenali lagi lewat centroid tersimpan agar nama stabil.
   menembus batas 25 MB; karena itu hanya model embedding yang dibundel.
 - Akurasi pengelompokan di foto nyata POCO F6 belum teruji perangkat;
   ambang 0,55 adalah titik awal dari praktik MobileFaceNet, bukan hasil
-  pengukuran library Bobby.
+  pengukuran library di perangkat uji.
 
 ## Ukuran APK
 
-Keputusan Bobby 25 Des 2026: batas APK 25 MB, kisaran 15 MB masih oke,
+Keputusan 25 Des 2026: batas APK 25 MB, kisaran 15 MB masih oke,
 sekecil mungkin yang masuk akal untuk fiturnya. Pemangkasan transitif
 runtime wajah dibatalkan karena mematahkan pemindaian di perangkat;
 yang dipertahankan hanya exclude native x86/x86_64 LiteRT (emulator).
@@ -92,7 +92,7 @@ Gate ukuran di CI: peringatan di atas 22 MB, gagal di atas 25 MB.
 
 ## Akar NPE 26 Des 2026 + pengelompokan otomatis
 
-Diagnostik POCO Bobby (build 9fccacf, tahap berlabel ModelHash, NPE
+Diagnostik perangkat uji POCO (build 9fccacf, tahap berlabel ModelHash, NPE
 `getClass()` on null, 0 dari 0 foto) ternyata bukan hash dan bukan modul
 belum terpasang: hash lolos, lalu `FaceDetection.getClient()` meledak.
 ML Kit menemukan component registrar-nya (FaceRegistrar,

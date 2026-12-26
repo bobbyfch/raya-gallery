@@ -1,6 +1,7 @@
 package com.limaraya.raya.feature.shortcuts
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -75,7 +76,7 @@ internal fun StudioPhotoPicker(photos: List<MediaItem>, collections: List<RayaCo
     fun dragAdd(id: String) {
         if (id in byId) draft = widgetGroupSelection(draft, listOf(id), byId.keys)
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(.93f).padding(horizontal = 14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (group != null) IconButton(onClick = { opened = null }) { RayaIcon(R.drawable.ic_arrow_back, t("Back", "Kembali")) }

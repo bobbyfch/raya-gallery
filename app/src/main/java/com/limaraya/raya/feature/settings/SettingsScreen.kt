@@ -303,9 +303,10 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         accentOverride = mode
         vm.updatePrefs { it.setAccentMode(mode) }
         // Ikon aplikasi mengikuti warna tema terpilih; avatar tidak berubah.
+        // Diantrekan, diterapkan saat aplikasi ditinggalkan.
         RayaLauncherIcon.curatedEntries
             .firstOrNull { it.suggestedAccent == mode }
-            ?.set(context, LauncherIconAppearance.Light)
+            ?.enqueue(context, LauncherIconAppearance.Light)
     }
 
     fun setShare(mode: ShareMode) {
@@ -1717,8 +1718,8 @@ private fun AccentRow(
                         .padding(vertical = 6.dp)
                         .semantics {
                             contentDescription = t(
-                                "Theme color ${mode.label}, ${mode.meaning}",
-                                "Warna tema ${mode.label}, ${mode.meaning}",
+                                "Theme color ${mode.label}",
+                                "Warna tema ${mode.label}",
                             )
                         },
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1771,13 +1772,6 @@ private fun AccentRow(
                         } else {
                             FontWeight.Normal
                         },
-                    )
-                    Text(
-                        mode.meaning,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 3,
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -1880,13 +1874,22 @@ private fun LauncherIconSetting(onAccent: (AccentMode) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(t("App icon", "Ikon aplikasi"), style = MaterialTheme.typography.titleSmall)
         LauncherIconCarousel(choices, active, fixedLight) { icon ->
-            failed = !icon.set(context, LauncherIconAppearance.Light)
+            // Diantrekan saja: alias diterapkan saat aplikasi ditinggalkan,
+            // pilihan terpilih langsung tampil dari antrean.
+            failed = !icon.enqueue(context, LauncherIconAppearance.Light)
             selection = RayaLauncherIcon.currentSelection(context)
             if (!failed && selection.icon == icon) icon.accentFor(android.os.Build.VERSION.SDK_INT)?.let(onAccent)
         }
         // Legacy Auto/Dark aliases still work until the user picks a color.
         if (active !in choices || !fixedLight) {
             Text(t("Select an icon to apply it.", "Pilih ikon untuk memakainya."),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val pendingDiffers = remember(context, selection) {
+            RayaLauncherIcon.enabledSelection(context) != selection
+        }
+        if (pendingDiffers) {
+            Text(t("Applies after you leave Raya.", "Berlaku setelah kamu keluar dari Raya."),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (failed) Text(t("Could not change icon. Try again.", "Ikon gagal diganti. Coba lagi."),

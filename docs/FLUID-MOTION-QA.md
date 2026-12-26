@@ -1,6 +1,6 @@
 # Raya Fluid Motion — release acceptance
 
-Scope follows the latest source, Kala identity, Android 11+, and the 8 MiB lightweight target and 12 MB release cap. No network rendering, analytics, cloud media, giant animation engines, or media ownership migration. Full motion favors deliberate interaction feedback, not automatic gallery movement; Reduced uses shorter state feedback, Off snaps automatic state changes. Direct manipulation continues following the user's finger.
+Scope follows the latest source, Raya identity, Android 11+, and the 8 MiB lightweight target and 12 MB release cap. No network rendering, analytics, cloud media, giant animation engines, or media ownership migration. Full motion favors deliberate interaction feedback, not automatic gallery movement; Reduced uses shorter state feedback, Off snaps automatic state changes. Direct manipulation continues following the user's finger.
 
 ## Fast Browse changes
 

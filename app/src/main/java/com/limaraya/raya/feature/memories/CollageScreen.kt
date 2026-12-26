@@ -152,7 +152,7 @@ import kotlinx.coroutines.withContext
 private val collageBackgrounds = listOf(
     Triple("White", "Putih", Color.White),
     Triple("Black", "Hitam", Color.Black),
-    Triple("Artistic Blue", "Biru Artistik", Color(0xFF2948B8)),
+    Triple("Sky", "Langit", Color(0xFF2948B8)),
     Triple("Burgundy", "Burgundi", Color(0xFF7A2E3F)),
     Triple("Olive", "Zaitun", Color(0xFF6B7248)),
     Triple("Cream", "Krem", Color(0xFFF3EAD8)),

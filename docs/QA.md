@@ -215,9 +215,9 @@ Run 51375492453 on the exact app source passed release-equivalent APK, unit test
 - Clean JPEG/PNG/WebP stills that include encoder color information and private metadata. The original stays unchanged; the independent structural verifier must pass on the new copy, with save readback. Review clear errors for unsupported media, revoked access, memory, storage and malformed outputs.
 - The new Kotlin fixtures cover header offset, widget geometry and callback validation, and encoded metadata containers. Device/launcher and real visual validation are opt-in; do not claim physical POCO coverage from a CI pass.
 
-### Bloom stationery and thumbnail labels
+### Flower stationery and thumbnail labels
 
-- Compare collage preview and export for Bloom colorways, washi and lace, custom image patterns, independent outer margin/gap, and 2–4-photo photostrip; reopen a saved v1 recipe and a new v2 recipe.
+- Compare collage preview and export for Flower colorways, washi and lace, custom image patterns, independent outer margin/gap, and 2–4-photo photostrip; reopen a saved v1 recipe and a new v2 recipe.
 - Repeat postcard and zine in all six paper palettes at different ratios and photo counts. Inspect the same text, layout and photo crop in preview and output.
 - App-sourced directory icons appear only for an exact Android/media package namespace and an installed, visible application. Test ordinary or mixed folders, hidden and uninstalled apps and disabled settings.
 - Check duration and quality in all grid sizes, including narrow cells with enlarged text, rotated video, unknown dimensions and the 4K search filter.

@@ -9,8 +9,8 @@ tanpa akun, tanpa iklan, tanpa unggahan ke cloud. Raya menggabungkan galeri,
 editor foto bergaya film, kenangan, koleksi, dan alat privasi dalam satu
 aplikasi local-first.
 
-[![Android 11+](https://img.shields.io/badge/Android-11%2B-2948B8?style=flat&logo=android&logoColor=white)](https://github.com/bobbyfch/raya-gallery/releases)
-[![Lisensi Apache 2.0](https://img.shields.io/badge/Lisensi-Apache_2.0-2948B8)](LICENSE)
+[![Android 11+](https://img.shields.io/badge/Android-11%2B-555555?style=flat&logo=android&logoColor=white)](https://github.com/bobbyfch/raya-gallery/releases)
+[![Lisensi Apache 2.0](https://img.shields.io/badge/Lisensi-Apache_2.0-555555)](LICENSE)
 [![Status build](https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml/badge.svg)](https://github.com/bobbyfch/raya-gallery/actions/workflows/ci.yml)
 
 ## Unduh
@@ -28,13 +28,14 @@ tahap uji coba, bukan rilis final.
 
 - **Local-first.** Tidak ada akun dan tidak ada server Raya. Pengelompokan
   orang dan deteksi sumber AI berjalan di perangkat.
-- **Foto adalah hero.** Material 3 standar, token warna Kala, chrome
+- **Foto adalah hero.** Material 3 standar, token warna Raya, chrome
   translusen dan dock kapsul melayang yang mengalah pada foto, mengikuti
   bahasa pola galeri modern tanpa menyalin aset platform lain. Loading
-  memakai bunga Limaraya warna tema aktif.
-- **Serba enam.** Tepat enam warna tema, ikon aplikasi, dan avatar bawaan:
-  Bobby, Sarah, Kirana, Aluna, Naya, dan Keira, dari palet Kala. Latar
-  avatar mengikuti warna tema aktif; foto sendiri juga bisa dipakai.
+  memakai bunga Raya warna tema aktif.
+- **Serba enam.** Tepat enam warna tema dan ikon aplikasi — Nila,
+  Lembayung, Kencana, Arunika, Tirta, dan Rimba — serta enam avatar
+  bawaan yang dipilih terpisah. Latar avatar mengikuti warna tema aktif;
+  foto sendiri juga bisa dipakai.
 - **Pengaturan yang masuk akal.** 41 baris dalam lima bagian. Yang benar-benar
   berbeda antar-orang jadi pilihan; sisanya default baik yang diputuskan
   desain, bukan dilempar ke pengguna.
@@ -57,11 +58,13 @@ tahap uji coba, bukan rilis final.
   pindahkan isi, kelola folder sesuai izin Android.
 - Detail album, koleksi, album pintar, orang, dan sumber AI punya hero
   sampul foto nyata selebar layar, judul, jumlah berkas, dan rentang
-  tanggal, ikut scroll bersama grid. Ketuk sampul membuka fotonya;
-  ketuk orang atau label sumber AI masuk detailnya dulu, bukan langsung
-  ke viewer.
-- Pencarian dengan filter media, favorit, lokasi, dan riwayat yang bisa
-  dimatikan atau dihapus. Album pintar memakai aturan otomatis dan tag.
+  tanggal, ikut scroll bersama grid. Detail album ber-overlay melayang
+  (kembali, Pilih untuk masuk seleksi, menu) di atas hero. Ketuk sampul
+  membuka fotonya; ketuk orang atau label sumber AI masuk detailnya dulu,
+  bukan langsung ke viewer.
+- Pencarian dengan chip cepat pill, filter media, favorit, lokasi, dan
+  riwayat dalam kartu grup yang bisa dimatikan atau dihapus. Album pintar
+  memakai aturan otomatis dan tag.
 
 ### Kamu: koleksi, orang, dan sumber AI
 
@@ -69,11 +72,12 @@ tahap uji coba, bukan rilis final.
   Avatar ada di paling atas Pengaturan; di tab Kamu avatar kecil
   berlencana gerigi adalah pintu Pengaturan. Kartu Avatar bukan baris
   pengaturan, jumlah baris tetap 41.
-- Avatar dan warna tema pilihan terpisah. Enam karakter (Bobby, Sarah,
-  Kirana, Aluna, Naya, Keira) + Kamu untuk foto sendiri, masing-masing
-  mode Orang atau Pet dengan gaya figurine chibi yang sama. Warna tema
-  enam warna Kala dipilih sendiri; ikon aplikasi dan bunga loading
-  mengikuti warna tema. Di welcome warna mengikuti saran avatar sampai
+- Avatar dan warna tema pilihan terpisah. Enam avatar bawaan + Kamu
+  untuk foto sendiri, masing-masing mode Orang atau Pet dengan gaya
+  figurine chibi yang sama. Enam warna tema (Nila, Lembayung, Kencana,
+  Arunika, Tirta, Rimba) dipilih sendiri; ikon aplikasi dan bunga loading
+  mengikuti warna tema. Ganti ikon diantrekan dan diterapkan saat Raya
+  ditinggalkan, supaya aplikasi tidak terlempar keluar. Di welcome warna mengikuti saran avatar sampai
   kamu memilih warna sendiri; di Pengaturan ada aksi "Samakan warna
   dengan avatar" bila mau koheren. Mengganti avatar tidak mengubah
   warna, mengganti warna tidak mengubah avatar.
@@ -96,7 +100,9 @@ tahap uji coba, bukan rilis final.
 
 ### Kenangan dan karya
 
-- Kenangan, kalender visual, kapsul waktu, rangkuman, dan jurnal.
+- Kenangan berkartu mosaik dengan judul, tanggal, dan jumlah di atas
+  gradasi foto plus tombol putar melayang; kalender visual, kapsul waktu,
+  rangkuman, dan jurnal.
 - Slideshow, kolase, photostrip, kartu foto, zine, paket kenangan ZIP,
   dan Story/Reels 15, 30, atau 60 detik dari satu pilihan media.
 - Widget foto dengan beberapa bentuk, pilihan banyak foto atau album,
@@ -163,7 +169,7 @@ tahap uji coba, bukan rilis final.
 Pengaturan berisi 41 baris: Tampilan; Viewer & gerak; Privasi & berbagi;
 Koleksi & hapus; Perangkat & tentang. Di antaranya bahasa Indonesia/
 Inggris, tema terang/gelap/AMOLED/sistem, enam warna dan ikon, jenis
-huruf Limaraya atau sistem, gerak antarmuka, ketuk dua kali, filmstrip,
+huruf Raya atau sistem, gerak antarmuka, ketuk dua kali, filmstrip,
 GIF di grid, mode grid dan kolom di sheet Tampilan Momen, blokir screenshot, Kenangan, riwayat pencarian, serta cek
 dan notifikasi pembaruan. Cadangan `.rayabak` menutup kebutuhan pindah
 perangkat.

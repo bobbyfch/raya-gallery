@@ -180,7 +180,7 @@ internal fun WallpaperSuggestionSheet(items: List<MediaItem>, favorites: Set<Str
     val colors = MaterialTheme.colorScheme
     val ready = chosen != null && preview != null && !busy
     ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), dragHandle = null) {
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), dragHandle = null, containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(.94f).padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(t("Wallpaper suggestions", "Saran wallpaper"), Modifier.weight(1f).semantics { heading() },

@@ -4,7 +4,7 @@ Audit 25 Desember 2026, disapu ulang 26 Desember 2026. `minSdk 30` (Android 11),
 (Android 17), `compileSdk 37.2`. Matriks ini bukti level kode, lint,
 dan CI; tidak ada emulator/perangkat multi-versi di lingkungan build,
 jadi perilaku fisik tiap versi tetap belum teruji kecuali POCO F6
-milik Bobby. Sumber perilaku: dokumentasi Android Developers
+perangkat uji. Sumber perilaku: dokumentasi Android Developers
 (tautan di bawah).
 
 ## Matriks per versi
@@ -96,8 +96,8 @@ Perilaku fisik Android 11, 12/12L, 13, 14, 15, 16, dan 17 (izin,
 consent, picker fallback, splash, widget launcher, biometrik,
 edge-to-edge, predictive back) belum dijalankan di perangkat atau
 emulator versi tersebut. Klaim dukungan di atas adalah kesesuaian
-kode + lint + CI, bukan device-tested. Vonis POCO F6/HyperOS Bobby
-tetap ground truth untuk perangkatnya.
+kode + lint + CI, bukan device-tested. Hasil uji POCO F6/HyperOS
+tetap acuan untuk perangkat uji itu.
 
 ## Sumber
 

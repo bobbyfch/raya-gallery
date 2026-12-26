@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.media3.common.C
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.TrackSelectionOverride
@@ -131,6 +132,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -222,6 +227,8 @@ import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.reconcileViewerSnapshot
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.ChromeCircleButton
+import com.limaraya.raya.ui.theme.Bloom
 import com.limaraya.raya.ui.components.ShareSheet
 import com.limaraya.raya.ui.components.rememberGalleryDeletion
 import com.limaraya.raya.data.DeleteBehavior
@@ -240,6 +247,29 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+
+/**
+ * Viewer chrome geometry. Totals deliberately equal the pre-capsule bars
+ * (top 6+48+8, bottom filmstrip 52 + divider 1 + labelled row 51, or 52
+ * without filmstrip) so topChromePx/bottomChromePx — and therefore the
+ * photo fit rectangle — do not move.
+ */
+internal object ViewerChromeGeometry {
+    val topPadding = 6.dp
+    val bottomPadding = 8.dp
+    val filmstripThumbWidth = 36.dp
+    val filmstripThumbHeight = 44.dp
+    val filmstripGap = 3.dp
+    val capsuleHeight = 48.dp
+    val capsuleGap = 4.dp
+    val capsuleBottomWithFilmstrip = 8.dp
+    val capsuleBottomWithoutFilmstrip = 4.dp
+    val topTotal = topPadding + Bloom.target + bottomPadding
+    val bottomTotalWithFilmstrip =
+        filmstripThumbHeight + capsuleGap + capsuleHeight + capsuleBottomWithFilmstrip
+    val bottomTotalWithoutFilmstrip = capsuleHeight + capsuleBottomWithoutFilmstrip
+}
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -358,7 +388,27 @@ fun ViewerScreen(
         else -> Color.White
     }
     val chromeInk = if (blackStage || current.isVideo) Color.White else MaterialTheme.colorScheme.onSurface
-    val chromeEdge = if (blackStage) Color.White.copy(alpha = 0.16f) else MaterialTheme.colorScheme.outlineVariant
+    // Floating chrome over the stage: forced dark stage/video gets a dark
+    // translucent container with white ink; otherwise the surface recipe
+    // (alpha picked by surface luminance, as in the docked capsule).
+    val palette = MaterialTheme.colorScheme
+    val darkChrome = blackStage || current.isVideo
+    val chromeContainer = if (darkChrome) Color.Black.copy(alpha = Bloom.chromeAlphaDark)
+        else palette.surface.copy(
+            alpha = if (palette.surface.luminance() < 0.5f) Bloom.chromeAlphaDark else Bloom.chromeAlpha,
+        )
+    val chromeHairline = if (darkChrome) Color.White.copy(alpha = 0.10f)
+        else palette.onSurface.copy(alpha = 0.10f)
+    // Hero entry: chrome is composed (and measured for the photo inset)
+    // from the first frame, but its alpha waits out the morph start.
+    val heroChromeAlpha = remember { Animatable(if (motion == MotionMode.Penuh) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (motion == MotionMode.Penuh) {
+            delay(GalleryMotion.heroChromeDelayMillis.toLong())
+            heroChromeAlpha.animateTo(1f, GalleryMotion.chrome(motion))
+        }
+    }
+    val heroChromeFade = Modifier.graphicsLayer { alpha = heroChromeAlpha.value }
     val appearanceLightBars = !darkTheme && !blackStage && !current.isVideo
     var topChromePx by remember { mutableIntStateOf(0) }
     var bottomChromePx by remember { mutableIntStateOf(0) }
@@ -757,112 +807,107 @@ fun ViewerScreen(
             MotionPhotoPlayer(current.uri, onStop = { playMotion = false })
         }
 
-        // Chrome atas
+        // Chrome atas: no bar background. Floating circles at the edges,
+        // date centred; the file name no longer lives in chrome (Info has it).
         AnimatedVisibility(
             visible = chromeVisible,
             enter = fadeIn(GalleryMotion.chrome(motion)) + if (motion == MotionMode.Penuh)
                 slideInVertically(GalleryMotion.chrome(motion)) { -it / 3 } else androidx.compose.animation.EnterTransition.None,
             exit = fadeOut(GalleryMotion.chrome(motion)) + if (motion == MotionMode.Penuh)
                 slideOutVertically(GalleryMotion.chrome(motion)) { -it / 3 } else androidx.compose.animation.ExitTransition.None,
-            modifier = Modifier.align(Alignment.TopStart),
+            modifier = Modifier.align(Alignment.TopStart).then(heroChromeFade),
         ) {
-            Row(
+            Box(
                 Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (current.isVideo) Modifier.background(
-                            Brush.verticalGradient(listOf(Color(0xE4000000), Color(0x00000000))),
-                        ) else Modifier.background(stageColor.copy(alpha = 0.86f)),
-                    )
                     .onSizeChanged { if (!current.isVideo) topChromePx = it.height }
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .padding(start = 4.dp, end = 4.dp,
-                        top = if (shortLandscape) 0.dp else 6.dp,
-                        bottom = if (shortLandscape) 0.dp else 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                        top = if (shortLandscape) 0.dp else ViewerChromeGeometry.topPadding,
+                        bottom = if (shortLandscape) 0.dp else ViewerChromeGeometry.bottomPadding),
             ) {
-                IconButton(onClick = {
-                    if (videoCinema) {
-                        cinemaOverride = false
-                        chromeVisible = true
-                    } else onBack()
-                }) {
-                    RayaIcon(
-                        R.drawable.ic_raya_arrow_left_regular,
-                        contentDescription = t("Back", "Kembali"),
-                        tint = chromeInk,
-                    )
-                }
-                Column(Modifier.weight(1f)) {
-                    val hasDate = current.sortTimeMs > 0L
-                    val headline = if (hasDate && !current.isVideo) {
-                        if (compactHeader) {
-                            val locale = com.limaraya.raya.data.I18n.locale
-                            remember(current.sortTimeMs, locale) {
-                                java.text.SimpleDateFormat("d MMM yyyy", locale)
-                                    .format(java.util.Date(current.sortTimeMs))
-                            }
-                        } else fullDateLabel(current.sortTimeMs)
-                    } else current.name
-                    Text(
-                        headline,
-                        modifier = Modifier.semantics { heading() },
-                        color = chromeInk,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (hasDate && !current.isVideo && !shortLandscape) Text(
-                        current.name,
-                        maxLines = 1,
-                        overflow = TextOverflow.MiddleEllipsis,
-                        color = chromeInk.copy(alpha = .75f),
-                        style = MaterialTheme.typography.labelSmall,
-                    ) else if (current.isVideo && current.durationMs > 0L) {
-                        Text(
-                            formatDuration(current.durationMs),
-                            color = chromeInk.copy(alpha = .80f),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                if (motionAvailable) {
-                    IconButton(onClick = { playMotion = !playMotion }) {
-                        RayaIcon(
-                            if (playMotion) R.drawable.ic_raya_pause_regular else R.drawable.ic_raya_play_regular,
-                            if (playMotion) t("Stop motion photo", "Hentikan foto gerak") else t("Play motion photo", "Putar foto gerak"),
-                            tint = chromeInk,
-                        )
-                    }
-                }
-                if (current.id >= 0 && !current.trashed) {
-                    val favorite = current.key in prefs.favorites
-                    IconButton(onClick = {
-                        if (prefs.settings.haptics) {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                val hasDate = current.sortTimeMs > 0L
+                if (hasDate || (current.isVideo && current.durationMs > 0L)) {
+                    Column(
+                        Modifier.align(Alignment.Center).fillMaxWidth()
+                            .padding(horizontal = 104.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (hasDate) {
+                            val headline = if (compactHeader) {
+                                val locale = com.limaraya.raya.data.I18n.locale
+                                remember(current.sortTimeMs, locale) {
+                                    java.text.SimpleDateFormat("d MMM yyyy", locale)
+                                        .format(java.util.Date(current.sortTimeMs))
+                                }
+                            } else fullDateLabel(current.sortTimeMs)
+                            Text(
+                                headline,
+                                modifier = Modifier.semantics { heading() },
+                                color = chromeInk,
+                                // Over a bright video frame the plain date needs
+                                // its own contrast; the circles already carry theirs.
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    shadow = if (darkChrome) Shadow(
+                                        Color.Black.copy(alpha = 0.45f), Offset(0f, 1f), 4f,
+                                    ) else null,
+                                ),
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        vm.toggleFavorite(current)
-                    }) {
-                        RayaIcon(
-                            if (favorite) R.drawable.ic_raya_heart_fill else R.drawable.ic_raya_heart_light,
-                            contentDescription = if (favorite) {
-                                t("Remove from favorites", "Lepas favorit")
-                            } else {
-                                t("Add to favorites", "Tambah ke favorit")
-                            },
-                            tint = if (favorite) if (appearanceLightBars) Color(0xFFA92555) else Color(0xFFFF91B9) else chromeInk,
-                        )
+                        if (current.isVideo && current.durationMs > 0L) {
+                            Text(
+                                formatDuration(current.durationMs),
+                                color = chromeInk.copy(alpha = .80f),
+                                style = MaterialTheme.typography.labelSmall,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
-                Box {
-                    IconButton(onClick = { showMenu = true }) {
-                        RayaIcon(
-                            R.drawable.ic_raya_dots_three_vertical_light,
-                            contentDescription = t("More options", "Opsi lain"),
-                            tint = chromeInk,
-                        )
-                    }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    ChromeCircleButton(
+                        icon = R.drawable.ic_raya_arrow_left_regular,
+                        contentDescription = t("Back", "Kembali"),
+                        onClick = {
+                            if (videoCinema) {
+                                cinemaOverride = false
+                                chromeVisible = true
+                            } else onBack()
+                        },
+                        tint = chromeInk,
+                        containerColor = chromeContainer,
+                        borderColor = chromeHairline,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (motionAvailable) {
+                            ChromeCircleButton(
+                                icon = if (playMotion) R.drawable.ic_raya_pause_regular
+                                    else R.drawable.ic_raya_play_regular,
+                                contentDescription = if (playMotion) t("Stop motion photo", "Hentikan foto gerak")
+                                    else t("Play motion photo", "Putar foto gerak"),
+                                onClick = { playMotion = !playMotion },
+                                tint = chromeInk,
+                                containerColor = chromeContainer,
+                                borderColor = chromeHairline,
+                            )
+                        }
+                        Box {
+                            ChromeCircleButton(
+                                icon = R.drawable.ic_raya_dots_three_light,
+                                contentDescription = t("More options", "Opsi lain"),
+                                onClick = { showMenu = true },
+                                tint = chromeInk,
+                                containerColor = chromeContainer,
+                                borderColor = chromeHairline,
+                            )
                     RayaDropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
@@ -994,6 +1039,8 @@ fun ViewerScreen(
                             },
                         )
                     }
+                        }
+                    }
                 }
             }
         }
@@ -1008,47 +1055,67 @@ fun ViewerScreen(
         if (current.isVideo && chromeVisible && prefs.settings.showFilmstrip && !videoCinema && !overlayOpen) {
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .background(Color(0xF012151C))
+                    .then(heroChromeFade)
+                    .background(chromeContainer)
                     .onSizeChanged { videoStripPx = it.height }
-                    .navigationBarsPadding(),
+                    .navigationBarsPadding()
+                    // 44dp thumbs + 4+4 keeps the old 52dp strip height, so
+                    // the video browse inset does not move either.
+                    .padding(vertical = 4.dp),
             ) {
                 Filmstrip(items, pagerState.currentPage, browseStripState,
                     animate = motion == MotionMode.Penuh, onSelect = selectPage)
             }
         }
-        // A single action definition serves bottom and side chrome. Compact
-        // landscape intentionally uses icon-only 48dp targets with labels
-        // in semantics; portrait retains visible text.
-        val photoActions: @Composable (Modifier, Boolean) -> Unit = { actionModifier, labels ->
+        // A single action definition serves bottom capsule and side rail.
+        // Icon-only everywhere; labels stay in semantics.
+        val photoActions: @Composable (Modifier) -> Unit = { actionModifier ->
             if (current.trashed) {
                 ViewerAction(R.drawable.ic_raya_arrow_counter_clockwise_regular, t("Restore", "Pulihkan"),
-                    actionModifier, showLabel = labels) {
+                    actionModifier) {
                     launchRestore()
                 }
                 ViewerAction(R.drawable.ic_raya_info_regular, t("Info", "Info"),
-                    actionModifier, showLabel = labels) { showInfo = true }
+                    actionModifier) { showInfo = true }
                 ViewerAction(R.drawable.ic_delete_forever, t("Delete", "Hapus"), actionModifier,
                     actionLabel = t("Delete forever", "Hapus permanen"),
-                    tint = MaterialTheme.colorScheme.error, showLabel = labels) {
+                    tint = MaterialTheme.colorScheme.error) {
                     deleteItem(listOf(current))
                 }
             } else {
                 ViewerAction(R.drawable.ic_raya_share_network_regular, t("Share", "Bagikan"),
-                    actionModifier, showLabel = labels) { showShare = true }
+                    actionModifier) { showShare = true }
+                if (current.id >= 0) {
+                    val favorite = current.key in prefs.favorites
+                    ViewerAction(
+                        if (favorite) R.drawable.ic_raya_heart_fill else R.drawable.ic_raya_heart_light,
+                        if (favorite) t("Remove from favorites", "Lepas favorit")
+                        else t("Add to favorites", "Tambah ke favorit"),
+                        actionModifier,
+                        tint = if (favorite) {
+                            if (appearanceLightBars) Color(0xFFA92555) else Color(0xFFFF91B9)
+                        } else chromeInk,
+                        isSelected = favorite,
+                    ) {
+                        if (prefs.settings.haptics) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        vm.toggleFavorite(current)
+                    }
+                }
+                ViewerAction(R.drawable.ic_raya_info_regular, t("Info", "Info"),
+                    actionModifier) { showInfo = true }
                 ViewerAction(R.drawable.ic_raya_sliders_horizontal_regular, t("Edit", "Edit"),
-                    actionModifier, showLabel = labels) {
+                    actionModifier) {
                     vm.openEditor(current)
                     onOpenEditor()
                 }
-                ViewerAction(R.drawable.ic_raya_info_regular, t("Info", "Info"),
-                    actionModifier, showLabel = labels) { showInfo = true }
                 if (current.id >= 0) ViewerAction(
                     if (deletePermanently) R.drawable.ic_delete_forever else R.drawable.ic_raya_trash_regular,
                     if (deletePermanently) t("Delete", "Hapus") else t("Trash", "Sampah"),
                     actionModifier,
                     actionLabel = if (deletePermanently) t("Delete permanently", "Hapus permanen")
                         else t("Move to Trash", "Pindahkan ke Sampah"),
-                    showLabel = labels,
                 ) { deleteItem(listOf(current)) }
             }
         }
@@ -1057,10 +1124,11 @@ fun ViewerScreen(
                 visible = chromeVisible,
                 enter = fadeIn(GalleryMotion.chrome(motion)), exit = fadeOut(GalleryMotion.chrome(motion)),
                 modifier = Modifier.align(Alignment.CenterEnd).padding(top = fittedTop)
-                    .navigationBarsPadding().width(sideRailWidth).fillMaxHeight(),
+                    .navigationBarsPadding().width(sideRailWidth).fillMaxHeight()
+                    .then(heroChromeFade),
             ) {
                 Row(
-                    Modifier.fillMaxSize().background(stageColor),
+                    Modifier.fillMaxSize().background(chromeContainer),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (prefs.settings.showFilmstrip) Filmstrip(
@@ -1074,7 +1142,7 @@ fun ViewerScreen(
                             Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
-                        ) { photoActions(Modifier.fillMaxWidth(), false) }
+                        ) { photoActions(Modifier.fillMaxWidth()) }
                     }
                 }
             }
@@ -1085,28 +1153,46 @@ fun ViewerScreen(
                     slideInVertically(GalleryMotion.chrome(motion)) { it / 3 } else androidx.compose.animation.EnterTransition.None,
                 exit = fadeOut(GalleryMotion.chrome(motion)) + if (motion == MotionMode.Penuh)
                     slideOutVertically(GalleryMotion.chrome(motion)) { it / 3 } else androidx.compose.animation.ExitTransition.None,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier.align(Alignment.BottomCenter).then(heroChromeFade),
             ) {
+                // Filmstrip floats outside the bar; the actions live in a
+                // floating capsule. Stack height equals the old bar (see
+                // ViewerChromeGeometry), so bottomChromePx is unchanged.
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .background(stageColor.copy(alpha = 0.86f))
                         .onSizeChanged { bottomChromePx = it.height }
-                        .navigationBarsPadding(),
+                        .navigationBarsPadding()
+                        .padding(
+                            bottom = if (prefs.settings.showFilmstrip)
+                                ViewerChromeGeometry.capsuleBottomWithFilmstrip
+                            else ViewerChromeGeometry.capsuleBottomWithoutFilmstrip,
+                        ),
                 ) {
-                    if (prefs.settings.showFilmstrip) Filmstrip(
-                        items, pagerState.currentPage, browseStripState,
-                        animate = motion == MotionMode.Penuh, onSelect = selectPage,
-                    )
-                    HorizontalDivider(color = chromeEdge)
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        androidx.compose.material3.LocalContentColor provides chromeInk,
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) { photoActions(Modifier.weight(1f), true) }
+                    if (prefs.settings.showFilmstrip) {
+                        Filmstrip(
+                            items, pagerState.currentPage, browseStripState,
+                            animate = motion == MotionMode.Penuh, onSelect = selectPage,
+                        )
+                        Spacer(Modifier.height(ViewerChromeGeometry.capsuleGap))
+                    }
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            androidx.compose.material3.LocalContentColor provides chromeInk,
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .height(ViewerChromeGeometry.capsuleHeight)
+                                    .shadow(12.dp, RoundedCornerShape(Bloom.capsuleRadius), clip = false)
+                                    .clip(RoundedCornerShape(Bloom.capsuleRadius))
+                                    .background(chromeContainer)
+                                    .border(0.5.dp, chromeHairline,
+                                        RoundedCornerShape(Bloom.capsuleRadius))
+                                    .padding(horizontal = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) { photoActions(Modifier.weight(1f)) }
+                        }
                     }
                 }
             }
@@ -1209,16 +1295,21 @@ private fun ViewerAction(
     modifier: Modifier,
     actionLabel: String = label,
     tint: Color = androidx.compose.material3.LocalContentColor.current,
-    showLabel: Boolean = true,
+    isSelected: Boolean? = null,
     onClick: () -> Unit,
 ) {
     val interaction = remember(label) {
         androidx.compose.foundation.interaction.MutableInteractionSource()
     }
-    Column(
+    // Icon-only capsule/rail action: 48dp target, label in semantics only.
+    Box(
         modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(Bloom.capsuleRadius))
             .pressScale(interaction, pressedScale = 0.90f)
+            .then(
+                if (isSelected == null) Modifier
+                else Modifier.semantics { selected = isSelected },
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = androidx.compose.material3.ripple(),
@@ -1226,14 +1317,10 @@ private fun ViewerAction(
                 onClickLabel = actionLabel,
                 onClick = onClick,
             )
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .heightIn(min = Bloom.target),
+        contentAlignment = Alignment.Center,
     ) {
-        RayaIcon(icon, contentDescription = if (showLabel) null else label, modifier = Modifier.size(24.dp), tint = tint)
-        if (showLabel) Text(label, style = MaterialTheme.typography.labelSmall, color = tint,
-            maxLines = if (LocalDensity.current.fontScale >= 1.5f) 2 else 1,
-            overflow = TextOverflow.Ellipsis)
+        RayaIcon(icon, contentDescription = label, modifier = Modifier.size(24.dp), tint = tint)
     }
 }
 
@@ -1261,15 +1348,19 @@ private fun Filmstrip(
             val isCurrent = index == currentPage
             Box(
                 Modifier
-                    .size(width = 48.dp, height = 52.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .size(
+                        width = ViewerChromeGeometry.filmstripThumbWidth,
+                        height = ViewerChromeGeometry.filmstripThumbHeight,
+                    )
+                    .graphicsLayer { alpha = if (isCurrent) 1f else 0.55f }
+                    .then(
+                        if (isCurrent) Modifier.shadow(4.dp, RoundedCornerShape(4.dp), clip = false)
+                        else Modifier,
+                    )
+                    .clip(RoundedCornerShape(4.dp))
                     .then(
                         if (isCurrent) {
-                            Modifier.border(
-                                2.dp,
-                                MaterialTheme.colorScheme.primary,
-                                RoundedCornerShape(6.dp),
-                            )
+                            Modifier.border(2.dp, Color.White, RoundedCornerShape(4.dp))
                         } else {
                             Modifier
                         },
@@ -1280,7 +1371,7 @@ private fun Filmstrip(
                     item = item,
                     modifier = Modifier.fillMaxSize(),
                     contentDescription = item.name,
-                    cornerRadius = 6,
+                    cornerRadius = 4,
                     compactDuration = true,
                     animateGif = false,
                 )
@@ -1290,13 +1381,13 @@ private fun Filmstrip(
     if (vertical) LazyColumn(
         state = listState,
         modifier = Modifier.width(62.dp).fillMaxHeight().selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(ViewerChromeGeometry.filmstripGap),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 13.dp, vertical = 4.dp),
         content = thumbnails,
     ) else LazyRow(
         state = listState,
         modifier = Modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(ViewerChromeGeometry.filmstripGap),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
         content = thumbnails,
     )

@@ -74,13 +74,24 @@ internal fun RayaDropdownMenu(
             },
         scrollState = scroll,
         offset = offset,
-        shape = RoundedCornerShape(18.dp),
-        containerColor = palette.surface,
+        shape = RoundedCornerShape(Bloom.panelRadius),
+        containerColor = palette.surface.copy(alpha = 0.94f),
         tonalElevation = 0.dp,
         shadowElevation = 8.dp,
-        border = BorderStroke(1.dp, palette.outline.copy(alpha = 0.22f)),
+        border = BorderStroke(0.5.dp, palette.onSurface.copy(alpha = 0.10f)),
         content = content,
     )
+}
+
+/** Action icons sit in the trailing slot; a leading+trailing pair (e.g. a
+ * category icon plus its checkmark) keeps both slots as authored. */
+internal enum class RayaMenuIconSlot { None, Trailing, Both }
+
+internal fun rayaMenuIconSlot(hasLeading: Boolean, hasTrailing: Boolean): RayaMenuIconSlot = when {
+    hasLeading && hasTrailing -> RayaMenuIconSlot.Both
+    hasLeading -> RayaMenuIconSlot.Trailing
+    hasTrailing -> RayaMenuIconSlot.Trailing
+    else -> RayaMenuIconSlot.None
 }
 
 @Composable
@@ -93,12 +104,13 @@ internal fun RayaDropdownMenuItem(
     enabled: Boolean = true,
     isSelected: Boolean? = null,
 ) {
+    val slot = rayaMenuIconSlot(leadingIcon != null, trailingIcon != null)
     DropdownMenuItem(
         text = text,
         onClick = onClick,
         modifier = if (isSelected == null) modifier else modifier.semantics { selected = isSelected },
-        leadingIcon = leadingIcon,
-        trailingIcon = trailingIcon,
+        leadingIcon = if (slot == RayaMenuIconSlot.Both) leadingIcon else null,
+        trailingIcon = if (slot == RayaMenuIconSlot.Both) trailingIcon else trailingIcon ?: leadingIcon,
         enabled = enabled,
         contentPadding = PaddingValues(horizontal = Bloom.compactGutter),
     )

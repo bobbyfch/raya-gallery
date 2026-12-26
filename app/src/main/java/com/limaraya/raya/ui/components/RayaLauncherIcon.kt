@@ -57,6 +57,41 @@ internal data class LauncherIconSelection(
         }
 }
 
+/**
+ * Antrean ikon tertunda: mengganti alias yang sedang menjalankan task
+ * mengeluarkan aplikasi di HyperOS (vonis POCO F6) walau DONT_KILL_APP,
+ * jadi pilihan ikon tidak pernah diterapkan selagi UI di depan. Pilihan
+ * disimpan persisten dan baru diterapkan saat aplikasi ditinggalkan
+ * (MainActivity.onStop). Satu slot: pilihan terakhir menang.
+ */
+internal fun LauncherIconSelection.encodePending(): String = "${icon.name}|${appearance.name}"
+
+internal fun decodePendingIcon(raw: String?): LauncherIconSelection? {
+    val parts = raw?.split('|') ?: return null
+    if (parts.size != 2) return null
+    val icon = RayaLauncherIcon.entries.firstOrNull { it.name == parts[0] } ?: return null
+    val appearance = LauncherIconAppearance.entries.firstOrNull { it.name == parts[1] }
+        ?: return null
+    return LauncherIconSelection(icon, appearance)
+}
+
+/** Yang ditampilkan UI: antrean menang atas alias yang masih terpasang. */
+internal fun displayedIconSelection(
+    pending: LauncherIconSelection?,
+    enabled: LauncherIconSelection,
+): LauncherIconSelection = pending ?: enabled
+
+/**
+ * Sisa antrean sesudah percobaan terapkan: sukses mengosongkan slot yang
+ * sama, gagal mempertahankannya untuk dicoba lagi saat aplikasi
+ * ditinggalkan berikutnya, dan pilihan lebih baru tidak ikut terhapus.
+ */
+internal fun pendingIconAfterApply(
+    pending: LauncherIconSelection?,
+    applied: LauncherIconSelection,
+    success: Boolean,
+): LauncherIconSelection? = if (success && pending == applied) null else pending
+
 internal enum class RayaLauncherIcon(
     val componentSuffix: String,
     val foreground: Int,
@@ -71,7 +106,7 @@ internal enum class RayaLauncherIcon(
     private val darkBackground: Int = background,
 ) {
     // BEGIN GENERATED ICONS
-    Blue("Blue", R.drawable.ic_launcher_foreground, R.drawable.ic_launcher_background, LauncherIconCategory.Monochrome, "Bobby", AccentMode.Samudra, 0, R.drawable.ic_launcher_fixed_light_foreground, R.drawable.ic_launcher_fixed_light_background, R.drawable.ic_launcher_fixed_dark_foreground, R.drawable.ic_launcher_fixed_dark_background),
+    Blue("Blue", R.drawable.ic_launcher_foreground, R.drawable.ic_launcher_background, LauncherIconCategory.Monochrome, "Nila", AccentMode.Samudra, 0, R.drawable.ic_launcher_fixed_light_foreground, R.drawable.ic_launcher_fixed_light_background, R.drawable.ic_launcher_fixed_dark_foreground, R.drawable.ic_launcher_fixed_dark_background),
     ChromaticLavender("ChromaticLavender", R.drawable.ic_launcher_chromatic_lavender_foreground, R.drawable.ic_launcher_chromatic_lavender_background, LauncherIconCategory.Chromatic, "Lavender", null, 999),
     ChromaticSakura("ChromaticSakura", R.drawable.ic_launcher_chromatic_sakura_foreground, R.drawable.ic_launcher_chromatic_sakura_background, LauncherIconCategory.Chromatic, "Sakura", null, 999),
     ChromaticOcean("ChromaticOcean", R.drawable.ic_launcher_chromatic_ocean_foreground, R.drawable.ic_launcher_chromatic_ocean_background, LauncherIconCategory.Chromatic, "Ocean", null, 999),
@@ -80,7 +115,7 @@ internal enum class RayaLauncherIcon(
     ChromaticInk("ChromaticInk", R.drawable.ic_launcher_chromatic_ink_foreground, R.drawable.ic_launcher_chromatic_ink_background, LauncherIconCategory.Chromatic, "Ink", null, 999),
     ChromaticSky("ChromaticSky", R.drawable.ic_launcher_chromatic_sky_foreground, R.drawable.ic_launcher_chromatic_sky_background, LauncherIconCategory.Chromatic, "Sky", null, 999),
     ChromaticIvory("ChromaticIvory", R.drawable.ic_launcher_chromatic_ivory_foreground, R.drawable.ic_launcher_chromatic_ivory_background, LauncherIconCategory.Chromatic, "Ivory", null, 999),
-    MonoBlue("MonoBlue", R.drawable.ic_launcher_mono_blue_foreground, R.drawable.ic_launcher_mono_blue_background, LauncherIconCategory.Monochrome, "Artistic Blue", null, 999, R.drawable.ic_launcher_mono_blue_fixed_light_foreground, R.drawable.ic_launcher_mono_blue_fixed_light_background, R.drawable.ic_launcher_mono_blue_fixed_dark_foreground, R.drawable.ic_launcher_mono_blue_fixed_dark_background),
+    MonoBlue("MonoBlue", R.drawable.ic_launcher_mono_blue_foreground, R.drawable.ic_launcher_mono_blue_background, LauncherIconCategory.Monochrome, "Sky", null, 999, R.drawable.ic_launcher_mono_blue_fixed_light_foreground, R.drawable.ic_launcher_mono_blue_fixed_light_background, R.drawable.ic_launcher_mono_blue_fixed_dark_foreground, R.drawable.ic_launcher_mono_blue_fixed_dark_background),
     Spectrum("Spectrum", R.drawable.ic_launcher_spectrum_foreground, R.drawable.ic_launcher_spectrum_background, LauncherIconCategory.Monochrome, "Lavender", null, 999, R.drawable.ic_launcher_spectrum_fixed_light_foreground, R.drawable.ic_launcher_spectrum_fixed_light_background, R.drawable.ic_launcher_spectrum_fixed_dark_foreground, R.drawable.ic_launcher_spectrum_fixed_dark_background),
     Nebula("Nebula", R.drawable.ic_launcher_nebula_foreground, R.drawable.ic_launcher_nebula_background, LauncherIconCategory.Monochrome, "Sakura", null, 999, R.drawable.ic_launcher_nebula_fixed_light_foreground, R.drawable.ic_launcher_nebula_fixed_light_background, R.drawable.ic_launcher_nebula_fixed_dark_foreground, R.drawable.ic_launcher_nebula_fixed_dark_background),
     Aurora("Aurora", R.drawable.ic_launcher_aurora_foreground, R.drawable.ic_launcher_aurora_background, LauncherIconCategory.Monochrome, "Ocean", null, 999, R.drawable.ic_launcher_aurora_fixed_light_foreground, R.drawable.ic_launcher_aurora_fixed_light_background, R.drawable.ic_launcher_aurora_fixed_dark_foreground, R.drawable.ic_launcher_aurora_fixed_dark_background),
@@ -107,11 +142,11 @@ internal enum class RayaLauncherIcon(
     Color07("Color07", R.drawable.ic_launcher_color07_foreground, R.drawable.ic_launcher_color07_background, LauncherIconCategory.Colorful, "07", null, 999, R.drawable.ic_launcher_color07_fixed_light_foreground, R.drawable.ic_launcher_color07_fixed_light_background, R.drawable.ic_launcher_color07_fixed_dark_foreground, R.drawable.ic_launcher_color07_fixed_dark_background),
     Color08("Color08", R.drawable.ic_launcher_color08_foreground, R.drawable.ic_launcher_porcelain_background, LauncherIconCategory.Colorful, "08", null, 999),
     WhiteColor09("WhiteColor09", R.drawable.ic_launcher_white_color09_foreground, R.drawable.ic_launcher_white_color09_background, LauncherIconCategory.Colorful, "09", null, 999, R.drawable.ic_launcher_white_color09_fixed_light_foreground, R.drawable.ic_launcher_white_color09_fixed_light_background, R.drawable.ic_launcher_white_color09_fixed_dark_foreground, R.drawable.ic_launcher_white_color09_fixed_dark_background),
-    Sarah("Sarah", R.drawable.ic_launcher_sarah_foreground, R.drawable.ic_launcher_sarah_background, LauncherIconCategory.Monochrome, "Sarah", AccentMode.BenangMerah, 1, R.drawable.ic_launcher_sarah_fixed_light_foreground, R.drawable.ic_launcher_sarah_fixed_light_background, R.drawable.ic_launcher_sarah_fixed_dark_foreground, R.drawable.ic_launcher_sarah_fixed_dark_background),
-    Kirana("Kirana", R.drawable.ic_launcher_kirana_foreground, R.drawable.ic_launcher_kirana_background, LauncherIconCategory.Monochrome, "Kirana", AccentMode.Matahari, 2, R.drawable.ic_launcher_kirana_fixed_light_foreground, R.drawable.ic_launcher_kirana_fixed_light_background, R.drawable.ic_launcher_kirana_fixed_dark_foreground, R.drawable.ic_launcher_kirana_fixed_dark_background),
-    Aluna("Aluna", R.drawable.ic_launcher_aluna_foreground, R.drawable.ic_launcher_aluna_background, LauncherIconCategory.Monochrome, "Aluna", AccentMode.CahayaPersik, 3, R.drawable.ic_launcher_aluna_fixed_light_foreground, R.drawable.ic_launcher_aluna_fixed_light_background, R.drawable.ic_launcher_aluna_fixed_dark_foreground, R.drawable.ic_launcher_aluna_fixed_dark_background),
-    Naya("Naya", R.drawable.ic_launcher_naya_foreground, R.drawable.ic_launcher_naya_background, LauncherIconCategory.Monochrome, "Naya", AccentMode.Glasier, 4, R.drawable.ic_launcher_naya_fixed_light_foreground, R.drawable.ic_launcher_naya_fixed_light_background, R.drawable.ic_launcher_naya_fixed_dark_foreground, R.drawable.ic_launcher_naya_fixed_dark_background),
-    Keira("Keira", R.drawable.ic_launcher_keira_foreground, R.drawable.ic_launcher_keira_background, LauncherIconCategory.Monochrome, "Keira", AccentMode.RuangHijau, 5, R.drawable.ic_launcher_keira_fixed_light_foreground, R.drawable.ic_launcher_keira_fixed_light_background, R.drawable.ic_launcher_keira_fixed_dark_foreground, R.drawable.ic_launcher_keira_fixed_dark_background);
+    Sarah("Sarah", R.drawable.ic_launcher_sarah_foreground, R.drawable.ic_launcher_sarah_background, LauncherIconCategory.Monochrome, "Lembayung", AccentMode.BenangMerah, 1, R.drawable.ic_launcher_sarah_fixed_light_foreground, R.drawable.ic_launcher_sarah_fixed_light_background, R.drawable.ic_launcher_sarah_fixed_dark_foreground, R.drawable.ic_launcher_sarah_fixed_dark_background),
+    Kirana("Kirana", R.drawable.ic_launcher_kirana_foreground, R.drawable.ic_launcher_kirana_background, LauncherIconCategory.Monochrome, "Kencana", AccentMode.Matahari, 2, R.drawable.ic_launcher_kirana_fixed_light_foreground, R.drawable.ic_launcher_kirana_fixed_light_background, R.drawable.ic_launcher_kirana_fixed_dark_foreground, R.drawable.ic_launcher_kirana_fixed_dark_background),
+    Aluna("Aluna", R.drawable.ic_launcher_aluna_foreground, R.drawable.ic_launcher_aluna_background, LauncherIconCategory.Monochrome, "Arunika", AccentMode.CahayaPersik, 3, R.drawable.ic_launcher_aluna_fixed_light_foreground, R.drawable.ic_launcher_aluna_fixed_light_background, R.drawable.ic_launcher_aluna_fixed_dark_foreground, R.drawable.ic_launcher_aluna_fixed_dark_background),
+    Naya("Naya", R.drawable.ic_launcher_naya_foreground, R.drawable.ic_launcher_naya_background, LauncherIconCategory.Monochrome, "Tirta", AccentMode.Glasier, 4, R.drawable.ic_launcher_naya_fixed_light_foreground, R.drawable.ic_launcher_naya_fixed_light_background, R.drawable.ic_launcher_naya_fixed_dark_foreground, R.drawable.ic_launcher_naya_fixed_dark_background),
+    Keira("Keira", R.drawable.ic_launcher_keira_foreground, R.drawable.ic_launcher_keira_background, LauncherIconCategory.Monochrome, "Rimba", AccentMode.RuangHijau, 5, R.drawable.ic_launcher_keira_fixed_light_foreground, R.drawable.ic_launcher_keira_fixed_light_background, R.drawable.ic_launcher_keira_fixed_dark_foreground, R.drawable.ic_launcher_keira_fixed_dark_background);
     // END GENERATED ICONS
 
     val label: String
@@ -136,12 +171,27 @@ internal enum class RayaLauncherIcon(
         LauncherIconAppearance.Dark -> darkBackground
     }
 
-    fun set(context: Context, appearance: LauncherIconAppearance = LauncherIconAppearance.Auto): Boolean {
+    /**
+     * Antrekan pilihan ikon; alias baru diterapkan saat aplikasi
+     * ditinggalkan. Satu-satunya jalur dari UI foreground.
+     */
+    fun enqueue(context: Context, appearance: LauncherIconAppearance = LauncherIconAppearance.Auto): Boolean {
+        if (appearance != LauncherIconAppearance.Auto && this !in curatedEntries && this !in legacyAppearanceEntries) return false
+        return runCatching {
+            pendingPrefs(context).edit()
+                .putString(KEY_PENDING_ICON, LauncherIconSelection(this, appearance).encodePending())
+                .commit()
+        }.getOrDefault(false)
+    }
+
+    // Hanya dari applyPending (aplikasi sudah ditinggalkan): menonaktifkan
+    // alias yang menjalankan task di foreground mengeluarkan aplikasi.
+    private fun set(context: Context, appearance: LauncherIconAppearance = LauncherIconAppearance.Auto): Boolean {
         if (appearance != LauncherIconAppearance.Auto && this !in curatedEntries && this !in legacyAppearanceEntries) return false
         val selected = LauncherIconSelection(this, appearance)
         val pm = context.packageManager
         val flags = PackageManager.DONT_KILL_APP
-        val previous = currentSelection(context)
+        val previous = enabledSelection(context)
         return try {
             val changes = selections.filter { it.enabled(context) != (it == selected) }
             if (Build.VERSION.SDK_INT >= 33 && changes.isNotEmpty()) {
@@ -207,20 +257,58 @@ internal enum class RayaLauncherIcon(
                     LauncherIconSelection(icon, LauncherIconAppearance.Dark))
             }
 
-        fun currentSelection(context: Context) = runCatching {
+        private const val PENDING_PREFS = "raya_launcher_icon"
+        private const val KEY_PENDING_ICON = "pending_icon"
+
+        private fun pendingPrefs(context: Context) = context.applicationContext
+            .getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
+
+        /** Pilihan yang menunggu aplikasi ditinggalkan, bila ada. */
+        fun pendingSelection(context: Context): LauncherIconSelection? = runCatching {
+            decodePendingIcon(pendingPrefs(context).getString(KEY_PENDING_ICON, null))
+        }.getOrNull()
+
+        /** Alias yang benar-benar terpasang di launcher saat ini. */
+        fun enabledSelection(context: Context) = runCatching {
             selections.firstOrNull { it.enabled(context) } ?: LauncherIconSelection(Blue)
         }.getOrDefault(LauncherIconSelection(Blue))
 
+        /** Pilihan untuk UI: antrean tertunda menang atas yang terpasang. */
+        fun currentSelection(context: Context) =
+            displayedIconSelection(pendingSelection(context), enabledSelection(context))
+
         fun current(context: Context) = currentSelection(context).icon
+
+        /**
+         * Terapkan antrean; panggil hanya saat aplikasi ditinggalkan
+         * (MainActivity.onStop, bukan ganti konfigurasi). Gagal tidak
+         * menghilangkan ikon lama (logika set) dan antrean dipertahankan
+         * untuk percobaan berikutnya.
+         */
+        fun applyPending(context: Context): Boolean {
+            val pending = pendingSelection(context) ?: return true
+            val success = pending.icon.set(context, pending.appearance)
+            val remaining = pendingIconAfterApply(pendingSelection(context), pending, success)
+            runCatching {
+                val edit = pendingPrefs(context).edit()
+                if (remaining == null) edit.remove(KEY_PENDING_ICON)
+                else edit.putString(KEY_PENDING_ICON, remaining.encodePending())
+                edit.commit()
+            }
+            return success
+        }
 
         /**
          * Picker icons are never white-field (Bobby, 25 Dec 2026). A device
          * still on the retired white alias moves to the blue default; the
          * alias itself stays registered so the launcher never loses Raya.
+         * Lewat antrean juga, dan tidak menimpa pilihan pengguna yang
+         * sedang menunggu.
          */
         fun migrateRetiredWhiteIcon(context: Context) {
-            if (currentSelection(context).icon == MonoBlue) {
-                Blue.set(context, LauncherIconAppearance.Light)
+            if (pendingSelection(context) == null &&
+                enabledSelection(context).icon == MonoBlue) {
+                Blue.enqueue(context, LauncherIconAppearance.Light)
             }
         }
     }

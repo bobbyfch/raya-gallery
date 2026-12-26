@@ -829,7 +829,7 @@ fun VaultScreen(
                         Box {
                             IconButton(enabled = busy == null, onClick = { menuOpen = true }) {
                                 RayaIcon(
-                                    R.drawable.ic_more_vert,
+                                    R.drawable.ic_raya_dots_three_light,
                                     t("Vault menu", "Menu vault"),
                                 )
                             }
@@ -1831,7 +1831,7 @@ private fun VaultEmptyState(onAdd: () -> Unit) {
         verticalArrangement = Arrangement.Center,
     ) {
         RayaIcon(
-            R.drawable.ic_raya_lock_key_light, null, Modifier.size(38.dp),
+            R.drawable.ic_raya_lock_key_light, null, Modifier.size(40.dp),
             MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(12.dp))
@@ -2526,7 +2526,7 @@ private fun VaultViewer(
                 }
                 Box {
                     IconButton(enabled = !busy, onClick = { moreActions = true }) {
-                        RayaIcon(R.drawable.ic_more_vert, t("More actions", "Aksi lain"), tint = Color.White)
+                        RayaIcon(R.drawable.ic_raya_dots_three_light, t("More actions", "Aksi lain"), tint = Color.White)
                     }
                     RayaDropdownMenu(expanded = moreActions, onDismissRequest = { moreActions = false }) {
                         RayaDropdownMenuItem(

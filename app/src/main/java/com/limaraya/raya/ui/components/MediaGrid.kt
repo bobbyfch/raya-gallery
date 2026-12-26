@@ -21,6 +21,9 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.runtime.compositionLocalOf
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.text.font.FontWeight
+import com.limaraya.raya.ui.theme.Bloom
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.graphics.Color
@@ -1314,6 +1317,17 @@ private fun FastScrollHandle(
         lastLabel = label
     }
     val motion = LocalMotionMode.current
+    // Local thumb emphasis while scrubbing; hit target stays 48dp wide.
+    val thumbWidthDp by animateFloatAsState(
+        targetValue = if (dragging) 8f else 5f,
+        animationSpec = motionEffectsSpec(motion),
+        label = "fastScrollThumbWidth",
+    )
+    val thumbAlpha by animateFloatAsState(
+        targetValue = if (dragging) 0.8f else 0.55f,
+        animationSpec = motionEffectsSpec(motion),
+        label = "fastScrollThumbAlpha",
+    )
     AnimatedVisibility(
         visible = (dragging || scrolling || keepVisible) && entries.size > 1,
         enter = fadeIn(motionEffectsSpec(motion)),
@@ -1330,16 +1344,24 @@ private fun FastScrollHandle(
                     Modifier
                         .align(Alignment.TopEnd)
                         .offset {
-                            IntOffset((-48).dp.roundToPx(), (fraction * trackPx).roundToInt())
+                            // Centre the capsule on the 56dp thumb.
+                            IntOffset((-48).dp.roundToPx(), (fraction * trackPx).roundToInt() + 11.dp.roundToPx())
                         }
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        .clip(RoundedCornerShape(Bloom.capsuleRadius))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
+                        .border(
+                            0.5.dp,
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                            RoundedCornerShape(Bloom.capsuleRadius),
+                        )
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
                 ) {
                     Text(
                         label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
@@ -1382,13 +1404,11 @@ private fun FastScrollHandle(
                 Box(
                     Modifier
                         .padding(end = 4.dp)
-                        .width(5.dp)
+                        .width(thumbWidthDp.dp)
                         .height(thumbHeight)
-                        .clip(RoundedCornerShape(3.dp))
+                        .clip(RoundedCornerShape(4.dp))
                         .background(
-                            MaterialTheme.colorScheme.onSurface.copy(
-                                alpha = if (dragging) 0.55f else 0.28f,
-                            ),
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = thumbAlpha),
                         ),
                 )
             }

@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.MediaStore
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -126,6 +127,8 @@ internal fun CollectionRelinkAction(
     ModalBottomSheet(
         onDismissRequest = { if (!busy) opened = false },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = confirmState),
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         Column(
             Modifier.fillMaxWidth().fillMaxHeight(.8f).imePadding().padding(horizontal = 16.dp),

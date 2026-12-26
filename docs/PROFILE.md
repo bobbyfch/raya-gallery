@@ -1,6 +1,6 @@
 # Tab Kamu / profil lokal — keputusan IA (25 Des 2026)
 
-> **Diperbarui 26 Des 2026 (screenshot Bobby):** Koleksi jadi satu section
+> **Diperbarui 26 Des 2026 (tinjauan layar):** Koleksi jadi satu section
 > utuh — Orang, Sumber AI, koleksi manual/album tertaut, album pintar
 > bercampur tanpa subjudul sekat; album pintar cukup badge di kartu.
 > Kartu Orang/Sumber AI setinggi kartu koleksi lain dengan lingkaran
@@ -10,9 +10,9 @@
 > Pengaturan (bukan baris; 41 baris tetap). Bagian di bawah adalah
 > riwayat keputusan sebelumnya.
 
-Bobby bertanya apakah Orang + Sumber AI sekalian masuk menu **+**, lalu
-meminta redesain total halaman profil (avatar lokal, backup, pairing QR),
-techstack terbaru, dan ATM (amati–tiru–modifikasi) layout app matang.
+Pertanyaan awalnya: apakah Orang + Sumber AI sekalian masuk menu **+**?
+Halaman profil kemudian didesain ulang (avatar lokal, backup, pairing QR)
+dengan techstack terbaru dan ATM (amati–tiru–modifikasi) layout app matang.
 
 ## Keputusan penempatan Orang + Sumber AI
 
@@ -25,7 +25,7 @@ berlabel teks + penjelasan satu baris. Pola ini meniru Google Photos
 (People/Places sebagai koleksi yang dibuka) dimodifikasi ke privasi
 lokal Raya.
 
-## Penyederhanaan 25 Des 2026 malam (screenshot Bobby)
+## Penyederhanaan 25 Des 2026 malam (tinjauan layar)
 
 - Nama tidak lagi tabrakan: **Temukan** (Orang/Sumber AI) vs **Album
   pintar** (smart album) vs **Koleksi saya** (manual); dulu dua-duanya
@@ -36,17 +36,18 @@ lokal Raya.
 - **Pintasan** (dulu Akses cepat) ubin ringkas 48dp; kartu aksi satu
   baris ikon+teks; ikon Pasangkan HP beda dari Sumber AI (perangkat,
   bukan sparkle); statistik profil satu baris.
-- Avatar bawaan tepat enam (26 Des 2026): lima member Limaraya + Bobby,
-  pemilih grid 3 kolom sama lebar satu grup. Hewan/fantasi tidak lagi
-  ditawarkan; slug lama tersimpan dimigrasi ke Bobby. Default Sarah,
+- Avatar bawaan tepat enam (26 Des 2026), pemilih grid 3 kolom sama
+  lebar satu grup berlabel Bawaan. Hewan/fantasi tidak lagi ditawarkan;
+  slug lama tersimpan dimigrasi ke salah satu avatar bawaan. Default
+  avatar bawaan pertama,
   foto sendiri tetap bisa dan menggantikan bawaan, hapus foto kembali
   ke bawaan. Slug stabil, tersimpan lokal (`ProfileStore`), tidak diunggah.
 
-## Struktur tab Kamu (rombak 25 Des 2026 malam, screenshot Bobby)
+## Struktur tab Kamu (rombak 25 Des 2026 malam, tinjauan layar)
 
-Bobby: "Berantakan babe, dan bikin tambah bingung, untuk pair dan
-cadangkan kenapa [ga] taruh setting? You lebih fokus collection aja" +
-"Berpikir seperti steve jobs": fokus = berani bilang tidak. Tab Kamu
+Tinjauan layar menilai tab Kamu berantakan dan membingungkan: pair dan
+cadangkan lebih tepat di Pengaturan, tab Kamu fokus ke koleksi saja.
+Prinsipnya fokus = berani bilang tidak. Tab Kamu
 satu pekerjaan: **koleksi**. Yang tidak melayani itu keluar.
 
 1. **Avatar + nama saja** — tanpa kartu, tanpa statistik, tanpa
@@ -89,7 +90,7 @@ Keputusan stack (ukuran/lisensi dari dokumentasi resmi 25 Des 2026):
 - QR scan: ML Kit Barcode bundled +2,4 MB vs unbundled +200 KB (model
   unduhan pertama) vs Google Code Scanner tanpa izin kamera (modul Play
   services, UI Google). Dipilih jalur paling kecil yang jalan di POCO
-  Bobby dengan kegagalan jujur bila modul belum siap.
+  uji dengan kegagalan jujur bila modul belum siap.
 - QR generate: qrcode-kotlin ±115 KB MIT / Nayuki MIT satu berkas /
   ZXing core ±589 KB maintenance mode.
 - Transport: Nearby Connections (enkripsi + authentication digits, wajib

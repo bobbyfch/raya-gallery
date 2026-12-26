@@ -9,6 +9,7 @@ import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.PresentationSnapshot
 import com.limaraya.raya.ui.theme.Bloom
 import com.limaraya.raya.ui.components.CenteredGalleryBar
+import com.limaraya.raya.ui.components.ChromeCircleButton
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import com.limaraya.raya.ui.components.GalleryScrollLayout
@@ -38,6 +39,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import com.limaraya.raya.data.GalleryPreviewPolicy
@@ -71,6 +73,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -440,7 +443,7 @@ fun AlbumsScreen(
                                                 removalTarget = AlbumRemovalTarget(folder, emptyList())
                                             }
                                         }) {
-                                            RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Folder actions", "Aksi folder"))
+                                            RayaIcon(R.drawable.ic_raya_dots_three_light, t("Folder actions", "Aksi folder"))
                                         }
                                     }
                                     Text(folder.label, style = MaterialTheme.typography.titleSmall,
@@ -733,7 +736,11 @@ fun AlbumDetailScreen(
 ) {
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
-    BackHandler(enabled = selected.isNotEmpty()) { vm.clearSelection() }
+    // Mode Pilih lokal: seleksi boleh kosong, ketuk foto menandai.
+    var selecting by rememberSaveable(bucketId) { mutableStateOf(false) }
+    BackHandler(enabled = selecting || selected.isNotEmpty()) {
+        selecting = false; vm.clearSelection()
+    }
     // Album cards come from an asynchronous grouping flow. A fresh detail
     // projection is stamped against the actual source list so removed media
     // and queued destructive callbacks cannot cross a source refresh.
@@ -779,64 +786,8 @@ fun AlbumDetailScreen(
         vm.reload()
     })
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 16.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = { if (selected.isNotEmpty()) vm.clearSelection() else onBack() }) {
-                RayaIcon(R.drawable.ic_raya_arrow_left_regular, contentDescription = t("Back", "Kembali"))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    items.firstOrNull()?.bucketName ?: t("Album", "Album"),
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    if (!ready) t("Loading photos…", "Memuat foto…")
-                    else if (items.size == 1) t("1 item", "1 berkas") else t("${items.size} items", "${items.size} item"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (selected.isEmpty() && items.isNotEmpty()) {
-                Box {
-                    IconButton(onClick = { showAlbumActions = true }) {
-                        RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Album actions", "Aksi album"))
-                    }
-                    RayaDropdownMenu(expanded = showAlbumActions, onDismissRequest = { showAlbumActions = false }) {
-                        RayaDropdownMenuItem(
-                            text = { Text(t("Play slideshow", "Putar tayangan")) },
-                            leadingIcon = { RayaIcon(R.drawable.ic_slideshow, null) },
-                            onClick = { showAlbumActions = false; liveItems()?.takeIf { it.isNotEmpty() }?.let(onSlideshow) },
-                        )
-                        RayaDropdownMenuItem(
-                            text = { Text(t("Manage album", "Kelola album")) },
-                            leadingIcon = { RayaIcon(R.drawable.ic_raya_trash_regular, null) },
-                            onClick = {
-                                showAlbumActions = false
-                                val live = liveItems()
-                                val current = vm.albumSnapshot.value?.albums?.firstOrNull { it.bucketId == bucketId }
-                                val target = current?.takeIf { live != null && it.items === live }?.let(::physicalAlbumRemovalTarget)
-                                if (target != null) removalTarget = target else removalError = true
-                            },
-                        )
-                        if (canCollage) {
-                            RayaDropdownMenuItem(
-                                text = { Text(t("Make collage", "Buat kolase")) },
-                                leadingIcon = { RayaIcon(R.drawable.ic_dashboard, null) },
-                                onClick = { showAlbumActions = false; liveItems()?.filterNot(MediaItem::isVideo)?.takeIf { it.size >= 2 }?.let(onCollage) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        Box(Modifier.weight(1f)) {
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
             PullToRefreshBox(
                 isRefreshing = refreshing,
                 onRefresh = vm::refresh,
@@ -850,7 +801,7 @@ fun AlbumDetailScreen(
                 favorites = prefs.favorites,
                     settings = prefs.settings,
                 selected = selected,
-                selectionMode = selected.isNotEmpty(),
+                selectionMode = selecting || selected.isNotEmpty(),
                 interactionScope = presentation,
                 interactionEnabled = ready,
                 onOpen = { item -> liveItems()?.let { onOpenViewer(it, item) } },
@@ -870,7 +821,7 @@ fun AlbumDetailScreen(
                         kindLabel = t("Album", "Album"),
                         items = items,
                         cover = cover,
-                        onCoverClick = cover?.takeIf { selected.isEmpty() }?.let { item ->
+                        onCoverClick = cover?.takeIf { !selecting && selected.isEmpty() }?.let { item ->
                             { liveItems()?.let { onOpenViewer(it, item) } }
                         },
                     )
@@ -897,7 +848,7 @@ fun AlbumDetailScreen(
                     SelectionBarState(
                         count = selectedItems.size,
                         currentItems = ::selectedNow,
-                        onClose = vm::clearSelection,
+                        onClose = { selecting = false; vm.clearSelection() },
                         actions = listOf(
                             SelectionAction(
                                 SelectionActionId.Bagikan, R.drawable.ic_raya_share_network_regular,
@@ -982,6 +933,88 @@ fun AlbumDetailScreen(
                 hapticIntensity = prefs.settings.hapticIntensity,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
+        }
+        // Overlay melayang selalu terlihat di atas hero/grid; judul dan
+        // jumlah hanya di hero. Alpha saja, tanpa keadaan scroll baru.
+        Row(
+            Modifier.align(Alignment.TopStart).fillMaxWidth()
+                .padding(start = 8.dp, end = 12.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ChromeCircleButton(
+                icon = R.drawable.ic_raya_arrow_left_regular,
+                contentDescription = t("Back", "Kembali"),
+                onClick = {
+                    if (selecting || selected.isNotEmpty()) {
+                        selecting = false; vm.clearSelection()
+                    } else onBack()
+                },
+            )
+            Spacer(Modifier.weight(1f))
+            if (items.isNotEmpty()) Box(
+                Modifier.heightIn(min = 48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                val palette = MaterialTheme.colorScheme
+                Surface(
+                    onClick = {
+                        if (selecting || selected.isNotEmpty()) {
+                            selecting = false; vm.clearSelection()
+                        } else selecting = true
+                    },
+                    shape = RoundedCornerShape(50),
+                    color = palette.surface.copy(
+                        alpha = if (palette.surface.luminance() < 0.5f)
+                            Bloom.chromeAlphaDark else Bloom.chromeAlpha,
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(
+                        0.5.dp, palette.onSurface.copy(alpha = 0.10f),
+                    ),
+                    shadowElevation = 6.dp,
+                ) {
+                    Text(
+                        if (selecting || selected.isNotEmpty()) t("Cancel", "Batal") else t("Select", "Pilih"),
+                        Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            if (!selecting && selected.isEmpty() && items.isNotEmpty()) {
+                Box {
+                    ChromeCircleButton(
+                        icon = R.drawable.ic_raya_dots_three_light,
+                        contentDescription = t("Album actions", "Aksi album"),
+                        onClick = { showAlbumActions = true },
+                    )
+                    RayaDropdownMenu(expanded = showAlbumActions, onDismissRequest = { showAlbumActions = false }) {
+                        RayaDropdownMenuItem(
+                            text = { Text(t("Play slideshow", "Putar tayangan")) },
+                            leadingIcon = { RayaIcon(R.drawable.ic_slideshow, null) },
+                            onClick = { showAlbumActions = false; liveItems()?.takeIf { it.isNotEmpty() }?.let(onSlideshow) },
+                        )
+                        RayaDropdownMenuItem(
+                            text = { Text(t("Manage album", "Kelola album")) },
+                            leadingIcon = { RayaIcon(R.drawable.ic_raya_trash_regular, null) },
+                            onClick = {
+                                showAlbumActions = false
+                                val live = liveItems()
+                                val current = vm.albumSnapshot.value?.albums?.firstOrNull { it.bucketId == bucketId }
+                                val target = current?.takeIf { live != null && it.items === live }?.let(::physicalAlbumRemovalTarget)
+                                if (target != null) removalTarget = target else removalError = true
+                            },
+                        )
+                        if (canCollage) {
+                            RayaDropdownMenuItem(
+                                text = { Text(t("Make collage", "Buat kolase")) },
+                                leadingIcon = { RayaIcon(R.drawable.ic_dashboard, null) },
+                                onClick = { showAlbumActions = false; liveItems()?.filterNot(MediaItem::isVideo)?.takeIf { it.size >= 2 }?.let(onCollage) },
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
     fileEditItems?.let { batch ->
@@ -1082,15 +1115,19 @@ fun TrashScreen(
         CenteredGalleryBar(
             highContrast = prefs.settings.highContrast,
             start = {
-                IconButton(onClick = onBack) {
-                    RayaIcon(R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali"))
-                }
+                ChromeCircleButton(
+                    icon = R.drawable.ic_raya_arrow_left_regular,
+                    contentDescription = t("Back", "Kembali"),
+                    onClick = onBack,
+                )
             },
             end = {
                 if (trashed.isNotEmpty() && chosen.isEmpty()) Box {
-                    IconButton(onClick = { showActions = true }) {
-                        RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Trash options", "Opsi Sampah"))
-                    }
+                    ChromeCircleButton(
+                        icon = R.drawable.ic_raya_dots_three_light,
+                        contentDescription = t("Trash options", "Opsi Sampah"),
+                        onClick = { showActions = true },
+                    )
                     RayaDropdownMenu(expanded = showActions, onDismissRequest = { showActions = false }) {
                         RayaDropdownMenuItem(
                             text = { Text(t("Empty Trash", "Kosongkan Sampah"), color = MaterialTheme.colorScheme.error) },

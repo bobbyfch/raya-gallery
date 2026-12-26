@@ -2,9 +2,12 @@
 
 ## v0.5.0-rc.2 — Kandidat rilis kedua
 
-- 🍎 Bahasa visual diselaraskan ke pola galeri Apple Photos tanpa menyalin asetnya: chrome translusen di atas konten, dock bawah kapsul melayang, filter Momen dan mode avatar segmented pill, kolom pencarian pill terisi, tanda seleksi lingkaran di pojok kanan bawah foto, radius kartu satu keluarga. Identitas Raya tetap: bunga, warna Kala, avatar figurine, tab dan istilah Indonesia; Android tetap Android.
+- 🍎 Bahasa visual diselaraskan ke pola galeri Apple Photos tanpa menyalin asetnya: chrome translusen di atas konten, dock bawah kapsul melayang, filter Momen dan mode avatar segmented pill, kolom pencarian pill terisi, tanda seleksi lingkaran di pojok kanan bawah foto, radius kartu satu keluarga. Identitas Raya tetap: bunga, enam warna tema, avatar figurine, tab dan istilah Indonesia; Android tetap Android.
 
-- 🌸 Avatar kini figurine chibi satu gaya untuk semua: enam karakter mode Orang dan pasangan Pet-nya (kucing Sarah, kelinci Kirana, anjing Aluna, hamster Naya, panda merah Keira, kucing berkacamata Bobby), bust se-dada dengan framing konsisten di lingkaran. Lingkaran Kamu bunga Limaraya lima kelopak versi figurine 3D sekeluarga avatar.
+- 🍎 Pola interaksi menyusul bahasa visualnya: chip pencarian cepat pill terisi dan riwayat dalam kartu grup, keadaan kosong satu gaya di semua permukaan, tab editor pill (bukan garis bawah) dengan tombol Ekspor terisi, kartu Kenangan mosaik bergradasi dengan judul di atas foto dan tombol putar melayang, sheet info berkepala tanggal besar dengan EXIF tiga kolom, detail album ber-overlay melayang (kembali, Pilih, menu) dengan judul hanya di hero, seleksi massal ber-X lingkaran dan sheet aksi kartu grup dengan Batal terpisah, sheet utama satu permukaan dan radius, konfirmasi hapus permanen jadi action sheet, dan semua menu overflow kini titik tiga horizontal.
+- 🎨 Mengganti ikon aplikasi kini diantrekan dan baru diterapkan saat kamu meninggalkan Raya, jadi aplikasi tidak lagi terlempar keluar di tengah pemakaian; pilihan terakhir yang menang dan tampilan Pengaturan langsung menunjukkan pilihanmu. Enam warna tema bernama Nila, Lembayung, Kencana, Arunika, Tirta, dan Rimba.
+
+- 🌸 Avatar kini figurine chibi satu gaya untuk semua: enam karakter mode Orang dan pasangan Pet-nya, bust se-dada dengan framing konsisten di lingkaran. Lingkaran Kamu bunga Raya lima kelopak versi figurine 3D sekeluarga avatar.
 - 🎨 Avatar dan warna tema dipisah: mengganti avatar tidak mengubah warna/ikon, mengganti warna tidak mengubah avatar. Di welcome warna mengikuti saran avatar sampai kamu memilih warna sendiri; di Pengaturan ada "Samakan warna dengan avatar". Ikon dan bunga loading mengikuti warna tema.
 
 - ▦ Tampilan Momen lebih ringkas dan kini rumahnya mode grid: Grid kotak, Mozaik, atau Rata tepi (aspek utuh) dengan pratinjau mini, plus kolom 2–6, di samping urutan, pengelompokan, dan Lompat ke tanggal. Pinch di grid mengubah kolom yang sama. Baris Kolom Momen dan Layout grid di Pengaturan dihapus karena dobel; pengaturan jadi 41 baris. Nilai lama tetap terbaca.
@@ -14,24 +17,24 @@
 - 🫧 Kartu Orang dan Sumber AI setinggi kartu koleksi lain: lingkaran-lingkaran melayang tumpang tindih di kanan (wajah orang teratas / contoh berkas berlabel AI), angka dan meta jujur di kiri, termasuk keadaan belum aktif, memindai, dan dijeda.
 - 🖼️ Ketuk orang atau label Sumber AI kini masuk detail koleksi dengan hero dan grid, sama seperti album. Viewer hanya terbuka dari foto di grid atau sampul. Nama, gabung, dan sembunyikan orang tetap ada di menu detail.
 - 👤 Profil pindah ke Pengaturan: header avatar besar di tab Kamu dihapus, kanan atas Kamu kini avatar kecil berlencana gerigi sebagai pintu Pengaturan. Kartu Avatar ada di paling atas Pengaturan. Kartu itu bukan baris pengaturan; jumlah baris tetap 41.
-- 🎭 Welcome jadi dua langkah: avatar + warna tema dulu seperti memilih karakter (semua terbuka, mode Orang/Pet, pratinjau hidup, bunga mekar sekali, getaran ringan), lalu ledger izin. Default avatar Bobby + warna biru. Pengguna lama tidak disambut ulang dan avatar/warnanya dipertahankan apa adanya.
+- 🎭 Welcome jadi dua langkah: avatar + warna tema dulu seperti memilih karakter (semua terbuka, mode Orang/Pet, pratinjau hidup, bunga mekar sekali, getaran ringan), lalu ledger izin. Default avatar bawaan + warna Nila. Pengguna lama tidak disambut ulang dan avatar/warnanya dipertahankan apa adanya.
 
 - ⚙️ Pengaturan jauh lebih sederhana: lima bagian, 41 baris. Default baik dipilihkan; yang benar-benar berbeda antar-orang jadi pilihan (gerak antarmuka, ketuk dua kali, filmstrip, GIF di grid, blokir screenshot, Kenangan, riwayat pencarian, cek pembaruan otomatis), sisanya diputuskan desain, bukan dilempar ke kamu. Pencarian pengaturan, rekomendasi, ekspor/impor pengaturan, dan urutan tab kustom dihapus.
-- 🎨 Warna tema dan ikon aplikasi kini tepat enam: Bobby, Sarah, Kirana, Aluna, Naya, Keira, dari palet Kala. Pilihan lama dimigrasi ke yang terdekat; ikon lama yang terpasang tetap sampai kamu memilih yang baru.
-- 🌸 Avatar bawaan tepat enam: lima member Limaraya + Bobby, atau foto sendiri. Avatar hewan/fantasi lama berubah jadi Bobby. Latar avatar mengikuti warna tema aktif.
+- 🎨 Warna tema dan ikon aplikasi kini tepat enam: Nila, Lembayung, Kencana, Arunika, Tirta, Rimba. Pilihan lama dimigrasi ke yang terdekat; ikon lama yang terpasang tetap sampai kamu memilih yang baru.
+- 🌸 Avatar bawaan tepat enam, atau foto sendiri. Avatar hewan/fantasi lama berubah jadi salah satu avatar bawaan. Latar avatar mengikuti warna tema aktif.
 - 🔔 Progres pengelompokan otomatis kini benar-benar muncul di bilah notifikasi: izin diminta saat sheet Orang dibuka dan kanal notifikasi tidak lagi masuk seksi senyap.
 - ⏸️ Pengelompokan otomatis bisa dijeda beneran: jeda tersimpan dan tidak hidup lagi oleh pemicu berikutnya sampai kamu menekan Lanjutkan (di notifikasi atau sheet). Ada juga saklar Pengelompokan otomatis di Pengaturan → Koleksi & hapus; mematikannya tidak menghapus grup yang sudah ada.
 - 🌼 Layar sambutan baru untuk pemasangan pertama: dua langkah, avatar + warna lalu daftar izin yang diterangkan satu-satu. Foto & video wajib (tanpa itu Raya tidak lanjut, boleh hanya pilihan), lokasi foto dan notifikasi opsional dan bisa dilewati. Pengguna lama tidak disambut ulang.
 - 🔔 Notifikasi kini per kategori dan bisa diatur di pengaturan sistem: pengelompokan otomatis, pembaruan tersedia (sekali per versi, senyap, ada saklarnya), dan operasi berkas lama. Salin/pindah yang lama menampilkan progres + tombol Berhenti di bilah notifikasi; operasi kecil dan cepat tidak memunculkan apa-apa.
-- 🌸 Loading kini bunga Limaraya warna tema aktif yang bernapas pelan di dalam cincin tipis, bukan spinner generik. Mode gerak Ringan/Mati dan reduce-motion sistem tetap dihormati; skeleton grid memakai campuran warna tema.
+- 🌸 Loading kini bunga Raya warna tema aktif yang bernapas pelan di dalam cincin tipis, bukan spinner generik. Mode gerak Ringan/Mati dan reduce-motion sistem tetap dihormati; skeleton grid memakai campuran warna tema.
 - 🖼️ Detail album dan koleksi kini punya hero: sampul foto nyata selebar layar, judul, jumlah, dan rentang tanggal di bawahnya, ikut scroll bersama grid. Ketuk sampul membuka fotonya; album/koleksi kosong memakai bunga tema.
-- 🧭 Arah desain: Material 3 standar + token Kala + prinsip Apple (clarity, deference, depth seperlunya), bukan Material Expressive, bukan klon iOS. Foto adalah hero.
+- 🧭 Arah desain: Material 3 standar + token warna Raya + prinsip Apple (clarity, deference, depth seperlunya), bukan Material Expressive, bukan klon iOS. Foto adalah hero.
 
 - 👥 Orang + Sumber AI kini dikelompokkan otomatis di belakang layar: aktifkan Orang sekali, sesudah itu foto baru terkelompok sendiri, sheet boleh ditutup dan progresnya muncul di bilah notifikasi dengan tombol jeda.
 - 🛠️ Pemindaian wajah yang berhenti dengan galat null diperbaiki di akarnya: registrar ML Kit yang ditemukan lewat nama kelas di manifest kini dipertahankan dari pemangkasan build rilis.
 - 👥 Pemindaian Orang menunggu modul Play services benar-benar terpasang sebelum mulai; satu foto rusak tidak lagi menghentikan seluruh pemindaian, dan kegagalan kini bisa disalin diagnostiknya untuk diperiksa.
 - 🧭 Tab Kamu fokus koleksi saja: cadangan lokal + pasangkan HP pindah ke Pengaturan → Perangkat & tentang; kepala profil tinggal avatar + nama.
-- 🌸 Tab Kamu lebih sederhana: avatar bawaan ilustrasi lima member Limaraya (Sarah, Kirana, Aluna, Naya, Keira) atau foto sendiri, bagian Temukan untuk Orang + Sumber AI, Album pintar dan Koleksi saya tidak lagi sama-sama bernama Otomatis, menu titik tiga yang tersembunyi dihapus.
+- 🌸 Tab Kamu lebih sederhana: enam avatar bawaan ilustrasi atau foto sendiri, bagian Temukan untuk Orang + Sumber AI, Album pintar dan Koleksi saya tidak lagi sama-sama bernama Otomatis, menu titik tiga yang tersembunyi dihapus.
 
 - 📱 Pasangkan HP: transfer foto antar-HP lewat QR dan jaringan lokal terenkripsi, penerima menyetujui daftar berkas, masuk ke album Raya Masuk.
 - 💾 Cadangan lokal terenkripsi kata sandi (.rayabak): koleksi, album pintar, profil, opsional nama/data wajah; tanpa berkas foto, tanpa cloud, impor dengan pratinjau.
@@ -120,7 +123,7 @@ Android 11 ke atas. Dukungan beberapa format, HDR, dan ikon bergantung pada HP. 
 - 📚 **Album:** pindah atau hapus isi dengan konfirmasi, hapus folder kosong bila izin Android memungkinkan; ikon aplikasi pada direktori yang terverifikasi.
 - 🎬 **Video:** penanda HD, FHD, 4K, dan 8K sesuai resolusi.
 - 🌸 **Widget Studio:** tujuh bentuk, pilih banyak foto atau album, slideshow, kolase, dan pintasan alat. Atur dari launcher yang mendukung.
-- 🎀 **Kolase:** pola Bloom dengan lima palet, washi, renda, kertas, photostrip, dan pola dari gambar sendiri.
+- 🎀 **Kolase:** pola Bunga dengan lima palet, washi, renda, kertas, photostrip, dan pola dari gambar sendiri.
 - 💌 **Kartu kenangan & zine:** enam warna kertas, tiga tata letak, pratinjau sebelum simpan.
 - 🛡️ **Sensor foto:** hitam, blur, mozaik, kuas, pemilihan banyak foto, dan simpan salinan tanpa mengubah asli. Untuk rahasia gunakan sensor hitam.
 - 🛡️ **Bersihkan metadata:** salinan JPEG, PNG dan WebP diperiksa sebelum disimpan; alasan kegagalan lebih jelas.

@@ -26,6 +26,9 @@ internal object GalleryMotion {
     const val mediaMillis = 200
     const val routeMillis = 180
     const val chromeMillis = 140
+    // Viewer chrome fades in just after the hero morph starts, so the
+    // photo lands first and the controls settle over it.
+    const val heroChromeDelayMillis = 70
     const val reducedMillis = 90
     const val settleGuardMillis = mediaMillis + 50
     const val returnMorphRetireMillis = mediaMillis + 150

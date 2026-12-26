@@ -9,6 +9,9 @@ import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -70,6 +73,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
@@ -112,6 +116,7 @@ import com.limaraya.raya.data.rankRelatedMoments
 import com.limaraya.raya.data.relatedMomentFact
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.AiBrandMark
+import com.limaraya.raya.ui.components.ChromeCircleButton
 import com.limaraya.raya.ui.components.NativeActionRow
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
@@ -256,6 +261,8 @@ internal fun InfoSheet(
         onDismissRequest = { leave(onDismiss) },
         sheetState = sheetState,
         sheetMaxWidth = 560.dp,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         Column(Modifier.fillMaxWidth().imePadding()) {
           Column(
@@ -266,22 +273,23 @@ internal fun InfoSheet(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!reviewingWidgetScope && !largeText) MediaThumb(
-                    item, Modifier.size(68.dp), contentDescription = null, cornerRadius = 12,
+                    item, Modifier.size(68.dp), contentDescription = null, cornerRadius = 16,
                     showDurationBadge = false, animateGif = false,
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        item.name,
-                        modifier = Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 2,
-                        overflow = TextOverflow.MiddleEllipsis,
-                    )
                     if (item.sortTimeMs > 0L) Text(
-                        if (item.dateTakenMs > 0L) t("Captured", "Diambil") + " · " + fullDateLabel(item.dateTakenMs)
-                            else t("Added", "Ditambahkan") + " · " + fullDateLabel(item.sortTimeMs),
+                        fullDateLabel(if (item.dateTakenMs > 0L) item.dateTakenMs else item.sortTimeMs),
+                        modifier = Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        (if (item.dateTakenMs > 0L) t("Captured", "Diambil") else t("Added", "Ditambahkan")) +
+                            " · " + item.name,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.MiddleEllipsis,
                     )
                     if (item.id >= 0 && !item.trashed) {
                         val contextLabel = listOfNotNull(
@@ -324,9 +332,12 @@ internal fun InfoSheet(
                     )
                 }
                 if (!item.trashed) Box {
-                    IconButton(onClick = { actionsOpen = true }, enabled = !saving) {
-                        RayaIcon(R.drawable.ic_more_vert, t("File options", "Opsi file"))
-                    }
+                    ChromeCircleButton(
+                        icon = R.drawable.ic_raya_dots_three_light,
+                        contentDescription = t("File options", "Opsi file"),
+                        onClick = { actionsOpen = true },
+                        enabled = !saving,
+                    )
                     RayaDropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
                         FileMenuItem(R.drawable.ic_native_copy, t("Copy file name", "Salin nama berkas")) {
                             actionsOpen = false
@@ -369,6 +380,12 @@ internal fun InfoSheet(
                         }
                     }
                 }
+                ChromeCircleButton(
+                    icon = R.drawable.ic_raya_x_regular,
+                    contentDescription = t("Close", "Tutup"),
+                    onClick = { leave(onDismiss) },
+                    enabled = !saving,
+                )
             }
 
             val showMomentAction = onShowInTimeline != null && item.isRelatedMomentVisible(prefs.hiddenBuckets, prefs.archived)
@@ -433,7 +450,7 @@ internal fun InfoSheet(
             } else {
                 val provenance = exif.aiProvenance
                 if (provenance != null) {
-                    Surface(shape = MaterialTheme.shapes.medium,
+                    Surface(shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     Row(
                         Modifier.fillMaxWidth().padding(12.dp),
@@ -651,12 +668,33 @@ internal fun InfoSheet(
                         t("Extra brightness information found", "Info kecerahan ekstra terbaca"),
                     )
                     exif?.let { metadata ->
-                        metadata.camera?.let { InfoField(t("Camera", "Kamera"), it) }
-                        metadata.lens?.let { InfoField(t("Lens", "Lensa"), it) }
-                        val exposure = listOfNotNull(metadata.aperture, metadata.shutter, metadata.iso).joinToString(" · ")
-                        if (exposure.isNotBlank()) InfoField(t("Exposure", "Eksposur"), exposure)
-                        metadata.focal?.let { InfoField(t("Focal length", "Panjang fokus"), it) }
-                        metadata.takenAt?.let { InfoField(t("Original timestamp", "Waktu asli"), it) }
+                        val cells = listOfNotNull(
+                            metadata.camera?.let { t("Camera", "Kamera") to it },
+                            metadata.lens?.let { t("Lens", "Lensa") to it },
+                            metadata.aperture?.let { t("Aperture", "Bukaan") to it },
+                            metadata.shutter?.let { t("Shutter", "Rana") to it },
+                            metadata.iso?.let { "ISO" to it },
+                            metadata.focal?.let { t("Focal length", "Panjang fokus") to it },
+                            metadata.takenAt?.let { t("Original timestamp", "Waktu asli") to it },
+                        )
+                        if (cells.isNotEmpty()) Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            BoxWithConstraints(Modifier.fillMaxWidth().padding(16.dp)) {
+                                val cellWidth = (maxWidth - 16.dp) / 3
+                                FlowRow(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    maxItemsInEachRow = 3,
+                                ) {
+                                    cells.forEach { (label, value) ->
+                                        Box(Modifier.width(cellWidth)) { InfoField(label, value) }
+                                    }
+                                }
+                            }
+                        }
                         metadata.location?.let { location ->
                             InfoField(t("Coordinates", "Koordinat"), location)
                             NativeActionRow(R.drawable.ic_location_on, t("Open map", "Buka peta")) {
@@ -842,12 +880,15 @@ private fun InfoDisclosure(
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     val state = if (expanded) t("Expanded", "Terbuka") else t("Collapsed", "Tertutup")
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
     Column {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(
             Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = toggle)
                 .semantics { stateDescription = state }.heightIn(min = 48.dp)
-                .padding(horizontal = 2.dp, vertical = 6.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -863,10 +904,11 @@ private fun InfoDisclosure(
                 null, Modifier.size(20.dp))
         }
         if (expanded) Column(
-            Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 5.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 5.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             content = content,
         )
+    }
     }
 }
 

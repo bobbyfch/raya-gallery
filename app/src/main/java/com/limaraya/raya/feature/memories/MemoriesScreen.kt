@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import com.limaraya.raya.ui.components.RayaAlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +38,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -60,6 +62,7 @@ import com.limaraya.raya.data.buildMemoryTimeline
 import com.limaraya.raya.data.memoryPlaybackKeys
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.CenteredGalleryBar
+import com.limaraya.raya.ui.components.ChromeCircleButton
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.LocalMediaScopeReview
@@ -188,15 +191,19 @@ fun MemoriesScreen(
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         CenteredGalleryBar(
             start = {
-                IconButton(onClick = onBack) {
-                    RayaIcon(R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali"))
-                }
+                ChromeCircleButton(
+                    icon = R.drawable.ic_raya_arrow_left_regular,
+                    contentDescription = t("Back", "Kembali"),
+                    onClick = onBack,
+                )
             },
             end = {
                 Box {
-                    IconButton(onClick = { menu = true }) {
-                        RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Memories options", "Opsi kenangan"))
-                    }
+                    ChromeCircleButton(
+                        icon = R.drawable.ic_raya_dots_three_light,
+                        contentDescription = t("Memories options", "Opsi kenangan"),
+                        onClick = { menu = true },
+                    )
                     RayaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         if (current?.playback?.isNotEmpty() == true) RayaDropdownMenuItem(
                             text = { Text(t("Play all memories", "Putar semua kenangan")) },
@@ -407,23 +414,63 @@ private fun MemoryCard(
         if (members.size <= 3) members
         else listOf(members.first(), members[members.lastIndex / 2], members.last())
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    var menu by remember(spec.visibilityKey) { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))) {
+        when (previews.size) {
+            1 -> MemoryPreview(previews[0], Modifier.fillMaxWidth().aspectRatio(1.6f), onOpen)
+            2 -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                previews.forEach { item -> MemoryPreview(item, Modifier.weight(1f).aspectRatio(1f), onOpen) }
+            }
+            else -> Row(Modifier.fillMaxWidth().aspectRatio(1.65f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                MemoryPreview(previews[0], Modifier.weight(2f).fillMaxSize(), onOpen)
+                Column(Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MemoryPreview(previews[1], Modifier.weight(1f).fillMaxWidth(), onOpen)
+                    MemoryPreview(previews[2], Modifier.weight(1f).fillMaxWidth(), onOpen)
+                }
+            }
+        }
+        // Overlay teks di atas gradasi bawah; tinggi mengikuti isi agar
+        // fontScale besar membungkus, bukan kepotong.
+        Row(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .72f))))
+                .padding(start = 16.dp, end = 8.dp, top = 40.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.weight(1f).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold, color = Color.White,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.semantics { heading() })
                 Text(spec.dateLabel(), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            IconButton(onClick = onPlay, modifier = Modifier.size(48.dp)) {
-                RayaIcon(R.drawable.ic_play_arrow, t("Play $title", "Putar $title"))
-            }
-            var menu by remember(spec.visibilityKey) { mutableStateOf(false) }
-            Box {
-                IconButton(onClick = { menu = true }, modifier = Modifier.size(48.dp)) {
-                    RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, t("Memory options", "Opsi kenangan"))
+                    color = Color.White.copy(alpha = .85f))
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(spec.countLabel(), style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = .85f))
+                    if (group.items.size > previews.size) Text(
+                        t("View all", "Lihat semua"),
+                        Modifier.clickable(role = Role.Button) { onOpen(group.items.first()) }
+                            .padding(horizontal = 4.dp, vertical = 10.dp),
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
+            }
+            ChromeCircleButton(
+                icon = R.drawable.ic_play_arrow,
+                contentDescription = t("Play $title", "Putar $title"),
+                onClick = onPlay,
+            )
+        }
+        Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+            ChromeCircleButton(
+                icon = R.drawable.ic_raya_dots_three_light,
+                contentDescription = t("Memory options", "Opsi kenangan"),
+                onClick = { menu = true },
+            )
                 RayaDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     onSave?.let { save -> RayaDropdownMenuItem(
                         text = { Text(t("Save as collection", "Simpan sebagai koleksi")) },
@@ -471,32 +518,6 @@ private fun MemoryCard(
                         onClick = { menu = false; onHide() },
                     )
                 }
-            }
-        }
-        when (previews.size) {
-            1 -> MemoryPreview(previews[0], Modifier.fillMaxWidth().aspectRatio(1.6f), onOpen)
-            2 -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                previews.forEach { item -> MemoryPreview(item, Modifier.weight(1f).aspectRatio(1f), onOpen) }
-            }
-            else -> Row(Modifier.fillMaxWidth().aspectRatio(1.65f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                MemoryPreview(previews[0], Modifier.weight(2f).fillMaxSize(), onOpen)
-                Column(Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MemoryPreview(previews[1], Modifier.weight(1f).fillMaxWidth(), onOpen)
-                    MemoryPreview(previews[2], Modifier.weight(1f).fillMaxWidth(), onOpen)
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(spec.countLabel(), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (group.items.size > previews.size) Text(
-                t("View all", "Lihat semua"),
-                Modifier.clickable(role = Role.Button) { onOpen(group.items.first()) }
-                    .padding(horizontal = 8.dp, vertical = 14.dp),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.labelLarge,
-            )
         }
     }
 }
@@ -504,7 +525,7 @@ private fun MemoryCard(
 @Composable
 private fun MemoryPreview(item: MediaItem, modifier: Modifier, onOpen: (MediaItem) -> Unit) {
     Box(modifier.clickable(role = Role.Button) { onOpen(item) }) {
-        MediaThumb(item, Modifier.fillMaxSize(), cornerRadius = 10, animateGif = false)
+        MediaThumb(item, Modifier.fillMaxSize(), cornerRadius = 0, animateGif = false)
     }
 }
 

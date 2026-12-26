@@ -1,7 +1,7 @@
 # Self-updater
 
-Added 2026-12-19 at Bobby's explicit request. This supersedes the
-old "no internet permission" positioning.
+Added 2026-12-19. This supersedes the old "no internet permission"
+positioning.
 
 - Permissions: `INTERNET` (check/download from GitHub Releases of
   `bobbyfch/raya-gallery` only) and `REQUEST_INSTALL_PACKAGES`.

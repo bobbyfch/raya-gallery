@@ -44,12 +44,12 @@ enum class AccentMode {
     val label: String
         get() = when (this) {
             MaterialYou -> "Material You"
-            Samudra -> "Bobby"
-            BenangMerah -> "Sarah"
-            Matahari -> "Kirana"
-            CahayaPersik -> "Aluna"
-            Glasier -> "Naya"
-            RuangHijau -> "Keira"
+            Samudra -> "Nila"
+            BenangMerah -> "Lembayung"
+            Matahari -> "Kencana"
+            CahayaPersik -> "Arunika"
+            Glasier -> "Tirta"
+            RuangHijau -> "Rimba"
             Langit -> t("Sky", "Langit")
             Kunyit -> t("Gold", "Emas")
             MerahMuda -> t("Pink", "Merah muda")
@@ -62,12 +62,6 @@ enum class AccentMode {
     /** Arti nama untuk subjudul; kosong untuk Material You/Kustom. */
     val meaning: String
         get() = when (this) {
-            Samudra -> t("Artistic Blue, dawn over blue", "Artistic Blue, fajar di atas biru")
-            BenangMerah -> t("Red thread, Sarah's burgundy", "Benang Merah, burgundy Sarah")
-            Matahari -> t("Sun, Kirana's light", "Matahari, cahaya Kirana")
-            CahayaPersik -> t("Peach light, Aluna's glow", "Cahaya Persik, cahaya lembut Aluna")
-            Glasier -> t("Glacier teal for Naya", "Glasier, teal untuk Naya")
-            RuangHijau -> t("Green room, Keira's olive", "Ruang Hijau, olive Keira")
             Langit -> t("clear sky blue", "biru langit cerah")
             Rimba -> t("jungle green", "hijau rimba")
             Senja -> t("dusk orange", "oranye senja")
@@ -92,7 +86,7 @@ enum class AccentMode {
         /**
          * Nama tersimpan lama dimigrasi ke warna member terdekat
          * (26 Des 2026: tepat enam warna tema). Material You, kustom,
-         * monokrom, dan biru-biru lain jatuh ke Bobby/Artistic Blue.
+         * monokrom, dan biru-biru lain jatuh ke warna Langit.
          */
         fun fromStored(name: String?): AccentMode? = when (name) {
             "Samudra", "Limaraya", "MaterialYou", "Kustom", "Monokrom",
@@ -112,7 +106,7 @@ enum class FontMode {
 
     val label: String
         get() = when (this) {
-            Limaraya -> "Limaraya"
+            Limaraya -> "Raya"
             DmSans -> "DM Sans"
             System -> t("System", "Sistem")
         }

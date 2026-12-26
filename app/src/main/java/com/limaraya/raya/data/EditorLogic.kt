@@ -309,11 +309,11 @@ object FilmFilters {
             fade = 0.03f,
         ),
 
-        // --- Look suasana Limaraya ---
+        // --- Look suasana Studio ---
         FilmFilter(
             id = "senja",
             name = "Senja",
-            family = "Limaraya",
+            family = "Studio",
             descriptionEn = "Golden-hour glow: warm light, long shadows, rich sky.",
             descriptionId = "Pendaran golden hour: cahaya hangat, bayangan panjang, langit kaya warna.",
             matrix = chain(
@@ -331,7 +331,7 @@ object FilmFilters {
         FilmFilter(
             id = "hujan",
             name = "Hujan",
-            family = "Limaraya",
+            family = "Studio",
             descriptionEn = "Cold, rainy blue with muted colour and soft light.",
             descriptionId = "Biru dingin sehabis hujan, warna diredam dan cahaya melembut.",
             matrix = chain(
@@ -349,7 +349,7 @@ object FilmFilters {
         FilmFilter(
             id = "arsip",
             name = "Arsip",
-            family = "Limaraya",
+            family = "Studio",
             descriptionEn = "Faded vintage archive print with a sepia lean and heavy grain.",
             descriptionId = "Cetakan arsip vintage yang pudar, condong sepia, grain terasa.",
             matrix = chain(
@@ -453,13 +453,13 @@ object FilmFilters {
             f("po-4", "PO-4 Duochrome", "Polaris", 0.55f, 1.06f, 0.90f, 1.0f, 1.22f, 0f, 4f, 12f, grain = 0.18f, vig = 0.28f, fade = 0.12f, en = "Blue duochrome instant.", idn = "Instan duochrome biru."),
             mono("po-5", "PO-5 Mono Instant", "Polaris", 1.0f, 7f, 0.16f, 0.26f, 0.20f, en = "Instant mono, soft blacks.", idn = "Mono instan, hitam lembut."),
             f("po-6", "PO-6 Expired", "Polaris", 0.78f, 0.86f, 1.08f, 1.03f, 0.90f, 12f, 8f, -4f, grain = 0.24f, vig = 0.32f, fade = 0.40f, en = "Expired instant, milky fade.", idn = "Instan kedaluwarsa, pudar susu."),
-            // Limaraya lanjutan
-            f("lm-1", "LM-1 Samudra", "Limaraya", 1.12f, 1.06f, 0.94f, 1.02f, 1.12f, -4f, 2f, 8f, grain = 0.12f, vig = 0.20f, fade = 0.06f, en = "Ocean blue, clean air.", idn = "Biru samudra, udara bersih."),
-            f("lm-2", "LM-2 Rimba", "Limaraya", 1.16f, 1.04f, 0.96f, 1.10f, 0.92f, -3f, 5f, -5f, grain = 0.16f, vig = 0.24f, fade = 0.08f, en = "Jungle greens after rain.", idn = "Hijau rimba sehabis hujan."),
-            f("lm-3", "LM-3 Anggrek", "Limaraya", 1.08f, 1.0f, 1.08f, 0.96f, 1.10f, 5f, -3f, 7f, grain = 0.14f, vig = 0.22f, fade = 0.10f, en = "Orchid violet glow.", idn = "Pendaran ungu anggrek."),
-            f("lm-4", "LM-4 Kunyit", "Limaraya", 1.18f, 1.03f, 1.14f, 1.06f, 0.80f, 9f, 4f, -9f, grain = 0.18f, vig = 0.20f, fade = 0.10f, en = "Turmeric gold warmth.", idn = "Hangat emas kunyit."),
-            f("lm-5", "LM-5 Toska", "Limaraya", 1.04f, 1.08f, 0.92f, 1.06f, 1.06f, -5f, 4f, 4f, grain = 0.14f, vig = 0.26f, fade = 0.06f, en = "Teal dusk, calm streets.", idn = "Senja toska, jalan tenang."),
-            f("lm-6", "LM-6 Arang", "Limaraya", 0.42f, 1.16f, 1.0f, 1.0f, 1.02f, -2f, 0f, 3f, grain = 0.30f, vig = 0.34f, fade = 0.05f, en = "Charcoal near-mono.", idn = "Nyaris mono arang."),
+            // Studio lanjutan
+            f("lm-1", "LM-1 Nila", "Studio", 1.12f, 1.06f, 0.94f, 1.02f, 1.12f, -4f, 2f, 8f, grain = 0.12f, vig = 0.20f, fade = 0.06f, en = "Indigo blue, clean air.", idn = "Biru nila, udara bersih."),
+            f("lm-2", "LM-2 Rimba", "Studio", 1.16f, 1.04f, 0.96f, 1.10f, 0.92f, -3f, 5f, -5f, grain = 0.16f, vig = 0.24f, fade = 0.08f, en = "Jungle greens after rain.", idn = "Hijau rimba sehabis hujan."),
+            f("lm-3", "LM-3 Anggrek", "Studio", 1.08f, 1.0f, 1.08f, 0.96f, 1.10f, 5f, -3f, 7f, grain = 0.14f, vig = 0.22f, fade = 0.10f, en = "Orchid violet glow.", idn = "Pendaran ungu anggrek."),
+            f("lm-4", "LM-4 Kunyit", "Studio", 1.18f, 1.03f, 1.14f, 1.06f, 0.80f, 9f, 4f, -9f, grain = 0.18f, vig = 0.20f, fade = 0.10f, en = "Turmeric gold warmth.", idn = "Hangat emas kunyit."),
+            f("lm-5", "LM-5 Toska", "Studio", 1.04f, 1.08f, 0.92f, 1.06f, 1.06f, -5f, 4f, 4f, grain = 0.14f, vig = 0.26f, fade = 0.06f, en = "Teal dusk, calm streets.", idn = "Senja toska, jalan tenang."),
+            f("lm-6", "LM-6 Arang", "Studio", 0.42f, 1.16f, 1.0f, 1.0f, 1.02f, -2f, 0f, 3f, grain = 0.30f, vig = 0.34f, fade = 0.05f, en = "Charcoal near-mono.", idn = "Nyaris mono arang."),
         )
     }
 
@@ -497,11 +497,11 @@ object FilmFilters {
     private val byIdMap: Map<String, FilmFilter> = archived.associateBy { it.id }
 
     private val codePrefixes = mapOf(
-        "Limaraya Editions" to "LR", "Everyday" to "EV", "Portrait" to "PT",
+        "Studio Editions" to "LR", "Everyday" to "EV", "Portrait" to "PT",
         "Editorial" to "ED", "Print & Negative" to "PN", "Documentary" to "DC",
         "Available Light" to "AL", "Slide" to "SL", "Night" to "NT",
         "Monochrome" to "BW", "Fujiyama" to "FJ", "Leika" to "LK",
-        "Kodok" to "KD", "Limaraya" to "LM", "Agpa" to "AG",
+        "Kodok" to "KD", "Studio" to "LM", "Agpa" to "AG",
         "Ilpord" to "IL", "Sinestill" to "SS", "Polaris" to "PO",
         "iPhone-inspired" to "IP", "Fuji-inspired" to "FC", "Kodak-inspired" to "KN",
         "Pocket CCD" to "CC", "Instant & Flash" to "IF", ROLL35_FAMILY to "35", "Leica reference" to "LC", "Ricoh GR reference" to "GR",

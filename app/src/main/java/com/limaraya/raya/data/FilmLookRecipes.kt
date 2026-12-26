@@ -13,7 +13,7 @@ internal object FilmLookRecipes {
     )
 
     val families: Map<String, List<FilmFilter>> = linkedMapOf(
-        "Limaraya Editions" to limarayaEditions(),
+        "Studio Editions" to studioEditions(),
         "Everyday" to everyday(),
         "Portrait" to portrait(),
         "Editorial" to editorial(),
@@ -155,7 +155,7 @@ internal object FilmLookRecipes {
             95, 5, 266, -5, -30, 32, 9, -14, 14, -12, 18, 18, 6),
     ) }
 
-    private fun limarayaEditions() = looks("Limaraya Editions") { listOf(
+    private fun studioEditions() = looks("Studio Editions") { listOf(
         look("utara-es", "Utara Es", "Ice-blue windows", "Biru es di kaca",
             86, 3, 253, -16, 1, 2, -8, -2, 0, 4, 15, 5, 4),
         look("pintu-laut", "Pintu Laut", "Prussian blues", "Biru Prusia",
@@ -184,7 +184,7 @@ internal object FilmLookRecipes {
             97, -1, 254, -8, -8, 22, 17, 10, -7, -9, 11, 9, 5),
         look("jalur-nila", "Jalur Nila", "Ink indigo and violet", "Tinta nila dan ungu",
             108, -8, 265, -20, -13, 7, -11, -1, 2, 20, 14, 10, 8),
-        look("sela-hujan", "Sela Hujan", "Cool stone and clay", "Batu dingin dan tanah liat",
+        look("sela-hujan", "Gerimis", "Cool stone and clay", "Batu dingin dan tanah liat",
             70, 7, 240, -18, 5, 24, 5, 7, -13, -1, 10, 5, 6),
         look("ubin-timur", "Ubin Timur", "Clear turquoise tile", "Toska ubin bening",
             117, 6, 250, -17, 9, 28, -2, -12, 4, 3, 11, 8, 5),

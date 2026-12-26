@@ -92,7 +92,7 @@ private val familyAliases = mapOf(
     "Fujiyama" to "Fujifilm", "Fuji-inspired" to "Fujifilm",
     "Kodok" to "Kodak", "Kodak-inspired" to "Kodak",
     "iPhone-inspired" to "iPhone", "Leika" to "Leica", "Leica reference" to "Leica",
-    "Ricoh GR reference" to "Ricoh GR", "Limaraya Editions" to "Studio",
+    "Ricoh GR reference" to "Ricoh GR", "Studio Editions" to "Studio",
     "Canon-inspired" to "Canon", "Nikon-inspired" to "Nikon", "Sony-inspired" to "Sony",
     "Panasonic-inspired" to "Lumix", "OM-inspired" to "Olympus",
     "Pentax-inspired" to "Pentax", "Sigma-inspired" to "Sigma",

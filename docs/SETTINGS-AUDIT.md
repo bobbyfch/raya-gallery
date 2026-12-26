@@ -5,7 +5,7 @@ stored settings, real call sites, UI, serialization and reset paths.
 Runtime/visual checks are separate; this is not a claim that every setting
 passed on a physical device.
 
-Design direction: Material 3 standard + Kala tokens + Apple principles
+Design direction: Material 3 standard + Raya color tokens + Apple principles
 (clarity, deference, depth only where needed), not Material Expressive,
 not an iOS clone. The photo is the hero; chrome defers to it. Good
 defaults are chosen for the user, system settings are respected, and
@@ -19,7 +19,7 @@ value. Stored values are unchanged.
 
 | Section | Rows |
 | --- | --- |
-| Tampilan (10) | Bahasa, Ikon aplikasi, Tema, Warna tema, Jenis huruf (Limaraya/Sistem), Kepala tanggal (Lengkap/Ringkas), Ukuran huruf, Kontras tinggi, Target sentuh besar, Gerak antarmuka (Penuh/Ringan/Mati; reduce-motion sistem tetap menang) |
+| Tampilan (10) | Bahasa, Ikon aplikasi, Tema, Warna tema, Jenis huruf (Raya/Sistem), Kepala tanggal (Lengkap/Ringkas), Ukuran huruf, Kontras tinggi, Target sentuh besar, Gerak antarmuka (Penuh/Ringan/Mati; reduce-motion sistem tetap menang) |
 | Viewer & gerak (7) | Getaran sentuh, Ketuk dua kali (Zoom/Favorit), Jeda slideshow, Video diputar otomatis, GIF animasi diputar otomatis, Filmstrip, Putar GIF di grid |
 | Privasi & berbagi (4) | Mode bagikan bawaan, Kunci Raya, Kunci otomatis, Blokir screenshot seluruh aplikasi (termasuk screenshot sendiri; Brankas selalu terblokir) |
 | Koleksi & hapus (7) | Pengelompokan otomatis (Orang + Sumber AI on/off; off keeps existing groups), Kelompokkan foto mirip (one toggle: bursts + similar), Kenangan (pintasan di Momen), Saat menghapus (one choice incl. no-ask), Izin kelola media, Simpan riwayat pencarian (off keeps existing history), Hapus riwayat pencarian |
@@ -33,7 +33,7 @@ settings export/import JSON (redundant with `.rayabak` backup), tab
 reorder (long-press scrub navigation remains), custom accent picker,
 Material You, DM Sans font choice, and roughly sixty toggles/sliders.
 
-## Returned choices (26 Dec 2026, after Bobby: too sparse)
+## Returned choices (26 Dec 2026)
 
 Eight rows came back because behavior genuinely differs between people
 and the code already honored the fields: interface motion, double-tap
@@ -70,18 +70,16 @@ Moments.
 
 ## Six colors, six icons, six avatars
 
-Theme colors and launcher icons are exactly six, named for Bobby and the
-five members, seeds from kala.limaraya.com/warna: Bobby Artistic Blue
-#2948B8, Sarah Benang Merah #8B263E, Kirana Matahari #E9BD42, Aluna
-Cahaya Persik #914F69, Naya Glasier #397579, Keira Ruang Hijau #536B56.
-Kirana's seed stays exact; `accentScheme` contrast-adjusts the scheme
-to 4.5:1 and the picker swatch shows the seed with a luminance-aware
-checkmark. Old accents migrate to the nearest member color (Material
-You/custom/monochrome/blues to Bobby). Legacy launcher aliases stay
-registered with fixed Light/Dark variants; a legacy installed icon
-stays until its owner picks a member icon. Built-in avatars are the five
-members + Bobby; a stored animal/fantasy slug migrates to Bobby. Upload
-own photo remains.
+Theme colors and launcher icons are exactly six: Nila, Lembayung,
+Kencana, Arunika, Tirta, and Rimba.
+Kencana stays exact; `accentScheme` contrast-adjusts the scheme
+to 4.5:1 and the picker swatch shows the theme color with a
+luminance-aware checkmark. Old accents migrate to the nearest theme
+color (Material You/custom/monochrome/blues to Nila). Legacy launcher
+aliases stay registered with fixed Light/Dark variants; a legacy
+installed icon stays until its owner picks a new icon. Built-in avatars
+are six; a stored animal/fantasy slug migrates to a built-in
+avatar. Upload own photo remains.
 
 ## Updates
 

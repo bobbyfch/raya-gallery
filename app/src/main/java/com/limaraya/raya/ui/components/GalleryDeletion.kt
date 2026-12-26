@@ -5,6 +5,21 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -293,6 +308,7 @@ private fun rememberDeletionRunner(
 }
 
 /** Shared single/batch deletion UX, independent of the viewer or grid that requested it. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun rememberGalleryDeletion(
     owner: String,
@@ -312,15 +328,82 @@ internal fun rememberGalleryDeletion(
         }
     }
     pending?.let { (items, permanent) ->
-        RayaAlertDialog(
+        if (permanent) {
+            // Hapus permanen: action sheet kartu grup + Batal terpisah.
+            // Pindah ke Sampah tetap alert biasa di bawah.
+            ModalBottomSheet(
+                onDismissRequest = { pending = null },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(
+                                t("Delete permanently?", "Hapus permanen?"),
+                                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)
+                                    .semantics { heading() },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                            )
+                            Text(
+                                t(
+                                    "${items.size} items will be deleted and cannot be restored.",
+                                    "${items.size} item akan dihapus dan tidak bisa dipulihkan.",
+                                ),
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .56f),
+                            )
+                            Text(
+                                t("Delete permanently", "Hapus permanen"),
+                                Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                                    .clickable(role = Role.Button) {
+                                        pending = null; run(items, permanent, false)
+                                    }
+                                    .padding(vertical = 16.dp),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.error,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Surface(
+                        onClick = { pending = null },
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            t("Cancel", "Batal"),
+                            Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                                .padding(vertical = 16.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+        } else RayaAlertDialog(
             onDismissRequest = { pending = null },
-            title = { Text(if (permanent) t("Delete permanently?", "Hapus permanen?") else t("Move to Trash?", "Pindahkan ke Sampah?")) },
+            title = { Text(t("Move to Trash?", "Pindahkan ke Sampah?")) },
             text = {
                 Text(
-                    if (permanent) t(
-                        "${items.size} items will be deleted and cannot be restored.",
-                        "${items.size} item akan dihapus dan tidak bisa dipulihkan.",
-                    ) else t(
+                    t(
                         "${items.size} items can be restored from Android Trash.",
                         "${items.size} item bisa dipulihkan dari Sampah Android.",
                     ),
@@ -328,7 +411,7 @@ internal fun rememberGalleryDeletion(
             },
             confirmButton = {
                 TextButton(onClick = { pending = null; run(items, permanent, false) }) {
-                    Text(if (permanent) t("Delete permanently", "Hapus permanen") else t("Move to Trash", "Pindahkan ke Sampah"))
+                    Text(t("Move to Trash", "Pindahkan ke Sampah"))
                 }
             },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(t("Cancel", "Batal")) } },

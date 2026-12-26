@@ -66,6 +66,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -163,6 +164,8 @@ import com.limaraya.raya.data.colorMatrixFor
 import com.limaraya.raya.data.detectAiSource
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.ChromeCircleButton
+import com.limaraya.raya.ui.theme.Bloom
 import com.limaraya.raya.ui.components.RayaAlertDialog
 import com.limaraya.raya.ui.components.RayaEditorExitDialog
 import com.limaraya.raya.feature.tools.openSavedMedia
@@ -187,6 +190,10 @@ private val EditBorder = Color(0xFF333333)
 private val EditInk = Color(0xFFF5F5F5)
 private val EditMuted = Color(0xFFB2B2B2)
 private val EditBlue = Color(0xFFBACBFF)
+// Editor canvas is always dark, so its floating circles use the panel
+// colour at chrome alpha with a white hairline instead of the theme surface.
+private val EditChromeContainer = EditPanel.copy(alpha = Bloom.chromeAlphaDark)
+private val EditChromeHairline = Color.White.copy(alpha = 0.10f)
 private val LocalEditorHaptics = staticCompositionLocalOf { false }
 
 private sealed interface EditFocus {
@@ -798,9 +805,14 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        IconButton(onClick = { endFocus(keep = false) }) {
-                            RayaIcon(R.drawable.ic_raya_x_regular, t("Cancel adjustment", "Batal setelan"), tint = EditInk)
-                        }
+                        ChromeCircleButton(
+                            icon = R.drawable.ic_raya_x_regular,
+                            contentDescription = t("Cancel adjustment", "Batal setelan"),
+                            onClick = { endFocus(keep = false) },
+                            tint = EditInk,
+                            containerColor = EditChromeContainer,
+                            borderColor = EditChromeHairline,
+                        )
                         TextButton(
                             onClick = { endFocus(keep = true) },
                             modifier = Modifier.heightIn(min = 48.dp),
@@ -822,19 +834,29 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                     Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(enabled = !saving && !closing, onClick = { requestBack() }) {
-                        RayaIcon(R.drawable.ic_raya_x_regular, contentDescription = t("Close editor", "Tutup editor"), tint = EditInk)
-                    }
-                    if (focus == null) IconButton(
-                        enabled = bitmap != null && !saving && !closing,
+                    ChromeCircleButton(
+                        icon = R.drawable.ic_raya_x_regular,
+                        contentDescription = t("Close editor", "Tutup editor"),
+                        onClick = { requestBack() },
+                        enabled = !saving && !closing,
+                        tint = EditInk,
+                        containerColor = EditChromeContainer,
+                        borderColor = EditChromeHairline,
+                    )
+                    if (focus == null) ChromeCircleButton(
+                        icon = R.drawable.ic_raya_sparkle_regular,
+                        contentDescription = t("Auto Enhance", "Sempurnakan otomatis"),
                         onClick = ::startAutoEnhance,
-                    ) {
-                        RayaIcon(R.drawable.ic_raya_sparkle_regular, t("Auto Enhance", "Sempurnakan otomatis"),
-                            tint = if (bitmap != null && !saving && !closing) EditBlue else EditMuted.copy(alpha = .45f))
-                    }
-                    if (bitmap != null) IconButton(
+                        enabled = bitmap != null && !saving && !closing,
+                        tint = if (bitmap != null && !saving && !closing) EditBlue else EditMuted.copy(alpha = .45f),
+                        containerColor = EditChromeContainer,
+                        borderColor = EditChromeHairline,
+                    )
+                    if (bitmap != null) ChromeCircleButton(
                         onClick = { comparing = !comparing },
                         modifier = Modifier.semantics { selected = comparing },
+                        containerColor = EditChromeContainer,
+                        borderColor = EditChromeHairline,
                     ) {
                         Box(Modifier.fillMaxSize().semantics {
                             contentDescription = if (comparing) t("Show edited photo", "Lihat hasil edit")
@@ -845,23 +867,35 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                     }
                     Spacer(Modifier.weight(1f))
                     if (layout.inlineHistory && focus == null) {
-                        IconButton(enabled = history.isNotEmpty() && !saving, onClick = ::undo) {
-                            RayaIcon(
-                                R.drawable.ic_raya_arrow_u_up_left_regular, t("Undo", "Urungkan"),
-                                tint = if (history.isNotEmpty() && !saving) EditInk else EditMuted.copy(alpha = 0.45f),
-                            )
-                        }
-                        IconButton(enabled = redoStack.isNotEmpty() && !saving, onClick = ::redo) {
-                            RayaIcon(
-                                R.drawable.ic_raya_arrow_u_up_right_regular, t("Redo", "Ulangi"),
-                                tint = if (redoStack.isNotEmpty() && !saving) EditInk else EditMuted.copy(alpha = 0.45f),
-                            )
-                        }
+                        ChromeCircleButton(
+                            icon = R.drawable.ic_raya_arrow_u_up_left_regular,
+                            contentDescription = t("Undo", "Urungkan"),
+                            onClick = ::undo,
+                            enabled = history.isNotEmpty() && !saving,
+                            tint = if (history.isNotEmpty() && !saving) EditInk else EditMuted.copy(alpha = 0.45f),
+                            containerColor = EditChromeContainer,
+                            borderColor = EditChromeHairline,
+                        )
+                        ChromeCircleButton(
+                            icon = R.drawable.ic_raya_arrow_u_up_right_regular,
+                            contentDescription = t("Redo", "Ulangi"),
+                            onClick = ::redo,
+                            enabled = redoStack.isNotEmpty() && !saving,
+                            tint = if (redoStack.isNotEmpty() && !saving) EditInk else EditMuted.copy(alpha = 0.45f),
+                            containerColor = EditChromeContainer,
+                            borderColor = EditChromeHairline,
+                        )
                     }
                     if (focus == null) Box {
-                        IconButton(enabled = !saving, onClick = { showMore = true }) {
-                            RayaIcon(R.drawable.ic_raya_dots_three_vertical_light, contentDescription = t("More", "Lainnya"), tint = EditInk)
-                        }
+                        ChromeCircleButton(
+                            icon = R.drawable.ic_raya_dots_three_light,
+                            contentDescription = t("More", "Lainnya"),
+                            onClick = { showMore = true },
+                            enabled = !saving,
+                            tint = EditInk,
+                            containerColor = EditChromeContainer,
+                            borderColor = EditChromeHairline,
+                        )
                         RayaDropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
                             if (!layout.inlineHistory) {
                                 RayaDropdownMenuItem(
@@ -958,33 +992,36 @@ fun EditorScreen(vm: RayaViewModel, smartEditorSuggestions: Boolean = true, onBa
                     }
                     val canSave = bitmap != null && !saving && !closing && focus == null
                     val exportLabel = if (saving) t("Saving…", "Menyimpan…") else t("Export", "Ekspor")
-                    if (layout.iconOnlyExport) IconButton(
-                        enabled = canSave,
+                    if (layout.iconOnlyExport) ChromeCircleButton(
                         onClick = { showExport = true },
+                        enabled = canSave,
                         modifier = Modifier.semantics { contentDescription = exportLabel },
+                        containerColor = EditChromeContainer,
+                        borderColor = EditChromeHairline,
                     ) {
                         if (saving) CircularProgressIndicator(Modifier.size(14.dp), color = EditBlue, strokeWidth = 2.dp)
                         else RayaIcon(R.drawable.ic_raya_copy_light, null, Modifier.size(22.dp),
                             if (canSave) EditBlue else EditMuted.copy(alpha = .45f))
-                    } else FilledTonalButton(
+                    } else Button(
                         enabled = canSave,
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = EditPanel,
-                            contentColor = EditBlue,
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EditBlue,
+                            contentColor = EditCanvas,
                             disabledContainerColor = EditPanel,
                             disabledContentColor = EditMuted.copy(alpha = 0.45f),
                         ),
                         onClick = { showExport = true },
                     ) {
                         if (saving) {
-                            CircularProgressIndicator(Modifier.size(14.dp), color = EditBlue, strokeWidth = 2.dp)
+                            CircularProgressIndicator(Modifier.size(14.dp), color = EditCanvas, strokeWidth = 2.dp)
                         } else {
                             RayaIcon(
                                 R.drawable.ic_raya_copy_light,
                                 null,
                                 modifier = Modifier.size(16.dp),
-                                tint = if (canSave) EditBlue else EditMuted.copy(alpha = 0.45f),
+                                tint = if (canSave) EditCanvas else EditMuted.copy(alpha = 0.45f),
                             )
                         }
                         Spacer(Modifier.width(6.dp))
@@ -1130,27 +1167,32 @@ private fun EditorDock(tab: EditorTab, iconOnly: Boolean = false, onSelect: (Edi
     )
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val fontScale = LocalDensity.current.fontScale
-        val fits = if (iconOnly) maxWidth >= 248.dp else maxWidth >= (304 * fontScale.coerceAtLeast(1f)).dp
+        val fits = if (iconOnly) maxWidth >= 248.dp else maxWidth >= (330 * fontScale.coerceAtLeast(1f)).dp
         val tile: @Composable (Triple<EditorTab, Int, String>, Modifier) -> Unit = { item, modifier ->
             val (value, icon, label) = item
             val selected = value == tab
-            Column(
+            Box(
                 modifier.heightIn(min = if (iconOnly) 48.dp else 52.dp)
                     .padding(horizontal = if (fits) 1.dp else 8.dp, vertical = 3.dp)
                     .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(value) })
                     .semantics { contentDescription = label },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+                contentAlignment = Alignment.Center,
             ) {
-                RayaIcon(icon, null, Modifier.size(22.dp), if (selected) EditBlue else EditMuted)
-                if (!iconOnly) Text(
-                    label, style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) EditBlue else EditMuted,
-                    modifier = Modifier.clearAndSetSemantics {},
-                    maxLines = 1, softWrap = false,
-                )
-                Box(Modifier.padding(top = 4.dp).height(2.dp).width(16.dp)
-                    .background(if (selected) EditBlue else Color.Transparent))
+                Column(
+                    Modifier.clip(RoundedCornerShape(50))
+                        .background(if (selected) EditBlue.copy(alpha = .16f) else Color.Transparent)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    RayaIcon(icon, null, Modifier.size(22.dp), if (selected) EditBlue else EditMuted)
+                    if (!iconOnly) Text(
+                        label, style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) EditBlue else EditMuted,
+                        modifier = Modifier.clearAndSetSemantics {},
+                        maxLines = 1, softWrap = false,
+                    )
+                }
             }
         }
         if (fits) {
@@ -1205,7 +1247,7 @@ private fun EditorToolIcon(
         contentAlignment = Alignment.Center,
     ) {
         val tint = if (selected || modified) EditBlue else EditMuted
-        val pill = Modifier.heightIn(min = 36.dp).widthIn(min = 38.dp).clip(RoundedCornerShape(10.dp))
+        val pill = Modifier.heightIn(min = 36.dp).widthIn(min = 38.dp).clip(RoundedCornerShape(50))
             .background(if (selected) EditBlue.copy(alpha = .16f) else Color.Transparent)
         val caption: @Composable () -> Unit = {
             Text(label, style = MaterialTheme.typography.labelMedium,
@@ -1242,13 +1284,12 @@ private fun EditorToolIcon(
 }
 
 @Composable
-private fun ToolUnderline(label: String, selected: Boolean, modified: Boolean = false, onClick: () -> Unit) {
-    Column(
+private fun ToolPill(label: String, selected: Boolean, modified: Boolean = false, onClick: () -> Unit) {
+    Box(
         Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+            .padding(horizontal = 2.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             if (modified) "$label •" else label,
@@ -1257,9 +1298,10 @@ private fun ToolUnderline(label: String, selected: Boolean, modified: Boolean = 
             color = if (selected) EditBlue else EditMuted,
             maxLines = 1,
             softWrap = false,
+            modifier = Modifier.clip(RoundedCornerShape(50))
+                .background(if (selected) EditBlue.copy(alpha = .16f) else Color.Transparent)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
         )
-        Spacer(Modifier.height(4.dp))
-        Box(Modifier.width(14.dp).height(2.dp).background(if (selected) EditBlue else Color.Transparent))
     }
 }
 
@@ -1816,7 +1858,7 @@ private fun FilmPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items(controls, key = { it.name }) { control ->
-                ToolUnderline(control.label(), selected = control == selected) { controlName = control.name }
+                ToolPill(control.label(), selected = control == selected) { controlName = control.name }
             }
             if (group == FilmGroup.Leak) item("side") {
                 IconButton(onClick = { onCommit(state.copy(lightLeakSide = if (state.lightLeakSide > 0f) -1f else 1f)) }) {
@@ -2121,7 +2163,7 @@ private fun GradePanel(
                     EditorToolIcon(label, index == target, showLabel = true, stackLabel = true, onClick = { targetIndex = index }) { tint ->
                         AdjustmentGlyph(icon, tint)
                     }
-                } else ToolUnderline(label, selected = index == target) { targetIndex = index }
+                } else ToolPill(label, selected = index == target) { targetIndex = index }
             }
         }
         // On compact windows, combine channel and parameter selection on one
@@ -2306,7 +2348,7 @@ private fun PointCurvePanel(
     }
     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp)) {
         items(points, key = { it.input }) { node ->
-            ToolUnderline("${node.input}:${node.output}", selected = node == point) { selected = node.input }
+            ToolPill("${node.input}:${node.output}", selected = node == point) { selected = node.input }
         }
         item("add") {
             TextButton(enabled = points.size < 18, onClick = {
@@ -2481,7 +2523,7 @@ private fun FiltersPanel(
         LazyRow(Modifier.weight(1f).selectableGroup(), state = shelfStrip,
             verticalAlignment = Alignment.CenterVertically) {
             items(visibleShelves, key = { it }) { shelfId ->
-                ToolUnderline(if (shelfId == PRESET_ALL) t("All", "Semua") else presetFamilyLabel(shelfId),
+                ToolPill(if (shelfId == PRESET_ALL) t("All", "Semua") else presetFamilyLabel(shelfId),
                     selected = family == shelfId) { savedFamily = shelfId }
             }
         }
@@ -2703,6 +2745,7 @@ private fun PresetFamilySheet(
         containerColor = EditPanel,
         contentColor = EditInk,
         dragHandle = if (compact) null else ({ BottomSheetDefaults.DragHandle() }),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().heightIn(max = minOf(maxHeight, config.screenHeightDp.dp))) {
@@ -2916,7 +2959,7 @@ private fun CropPanel(
                 EditorCropAspect.Original -> t("Original", "Asli")
                 else -> aspect.label
             }
-            ToolUnderline(label, selected = state.aspect == aspect) {
+            ToolPill(label, selected = state.aspect == aspect) {
                 if (aspect != state.aspect) {
                     onCommit(
                         state.copy(

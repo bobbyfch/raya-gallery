@@ -39,7 +39,7 @@ class Variant:
 # canonical #2948B8 / #111B42 and periwinkle steps. All other recipes are
 # decorative launcher choices, not new semantic Kala/UI tokens.
 FAMILIES = (
-    ("Artistic Blue", "Blue", "", "MonoBlue", "mono_blue", ("2948B8", "111B42"), ("BAC7F4", "8195E7"), ("8195E7", "2948B8")),
+    ("Sky", "Blue", "", "MonoBlue", "mono_blue", ("2948B8", "111B42"), ("BAC7F4", "8195E7"), ("8195E7", "2948B8")),
     ("Lavender", "ChromaticLavender", "chromatic_lavender", "Spectrum", "spectrum", ("7B5CFF", "3A2BA7"), ("E3D9FF", "AB9AEE"), ("C9B7F8", "6741C9")),
     ("Sakura", "ChromaticSakura", "chromatic_sakura", "Nebula", "nebula", ("FF8FB3", "D94F8C"), ("FFE6F0", "FFB8D3"), ("FFC9DF", "D84989")),
     ("Ocean", "ChromaticOcean", "chromatic_ocean", "Aurora", "aurora", ("2EC4B6", "0F6B7F"), ("B9FBF5", "6FDDD9"), ("95F0E9", "069C9C")),
@@ -133,15 +133,15 @@ MEMBER_ICONS = (
 # selected them; never force-disable an enabled legacy alias, and a legacy
 # installed icon stays until its owner picks a member icon.
 CURATED = {
-    "Blue": ("Bobby", "Samudra"),
-    "Sarah": ("Sarah", "BenangMerah"),
-    "Kirana": ("Kirana", "Matahari"),
-    "Aluna": ("Aluna", "CahayaPersik"),
-    "Naya": ("Naya", "Glasier"),
-    "Keira": ("Keira", "RuangHijau"),
+    "Blue": ("Nila", "Samudra"),
+    "Sarah": ("Lembayung", "BenangMerah"),
+    "Kirana": ("Kencana", "Matahari"),
+    "Aluna": ("Arunika", "CahayaPersik"),
+    "Naya": ("Tirta", "Glasier"),
+    "Keira": ("Rimba", "RuangHijau"),
 }
 LEGACY_CURATED = {
-    "Blue": ("Artistic Blue", "Samudra"),
+    "Blue": ("Nila", "Samudra"),
     "Spectrum": ("Anggrek", "Anggrek"),
     "Nebula": ("Sakura", "MerahMuda"),
     "Aurora": ("Toska", "Toska"),
@@ -343,7 +343,7 @@ def preview_svg():
         caption = ("Color " if accent=="MaterialYou" else "")+label
         tiles.append(f'<text x="{x+145}" y="{y+185}" text-anchor="middle" fill="#111318" font-family="sans-serif" font-weight="600" font-size="17">{escape(caption)}{" • default" if v==DEFAULT else ""}</text>')
     height = 100 + ((len(CURATED)+3)//4)*230
-    return f'<svg xmlns="http://www.w3.org/2000/svg" width="1380" height="{height}" viewBox="0 0 1380 {height}"><defs>'+"".join(defs)+f'</defs><rect width="1380" height="{height}" fill="#F4F6FA"/><text x="30" y="43" fill="#111318" font-family="sans-serif" font-size="27" font-weight="600">Raya Bloom</text><text x="30" y="72" fill="#626B7D" font-family="sans-serif" font-size="16">{len(CURATED)} colors · one choice per pair · follows device appearance</text>'+"".join(tiles)+'</svg>\n'
+    return f'<svg xmlns="http://www.w3.org/2000/svg" width="1380" height="{height}" viewBox="0 0 1380 {height}"><defs>'+"".join(defs)+f'</defs><rect width="1380" height="{height}" fill="#F4F6FA"/><text x="30" y="43" fill="#111318" font-family="sans-serif" font-size="27" font-weight="600">Raya Bunga</text><text x="30" y="72" fill="#626B7D" font-family="sans-serif" font-size="16">{len(CURATED)} colors · one choice per pair · follows device appearance</text>'+"".join(tiles)+'</svg>\n'
 
 if __name__ == "__main__":
     p=ArgumentParser();p.add_argument("--check",action="store_true");p.add_argument("--preview",type=Path)

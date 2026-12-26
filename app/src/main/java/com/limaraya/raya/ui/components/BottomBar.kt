@@ -55,6 +55,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -475,6 +477,7 @@ fun SelectionBarContent(
                 label = t("Close selection", "Tutup seleksi"),
                 showLabel = false,
                 width = Bloom.target,
+                circleBackground = true,
             ) {
                 if (active) { tick(); state.onClose() }
             }
@@ -520,7 +523,7 @@ fun SelectionBarContent(
             if (overflowIds.isNotEmpty()) {
                 var menuOpen by remember(active) { mutableStateOf(false) }
                 BarIconButton(
-                    icon = R.drawable.ic_raya_dots_three_vertical_light,
+                    icon = R.drawable.ic_raya_dots_three_light,
                     label = moreLabel,
                     showLabel = showActionLabels,
                     width = 52.dp,
@@ -555,6 +558,7 @@ private fun SelectionActionsSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Text(
@@ -562,36 +566,39 @@ private fun SelectionActionsSheet(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp).semantics { heading() },
             )
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                val columns = if (maxWidth >= 300.dp && effectiveChromeFontScale() <= 1.25f) 2 else 1
+            // Satu kolom kartu grup; Batal terpisah di bawah, selalu terlihat.
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+            ) {
                 Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
                     // If an exceptionally narrow window has no primary slot,
                     // keep ordinary Delete at the top; permanent deletion
                     // remains a separate, confirmed action.
-                    actions.sortedBy {
+                    val ordered = actions.sortedBy {
                         when {
                             it.id == SelectionActionId.Hapus -> 0
                             it.destructive -> 2
                             else -> 1
                         }
-                    }.chunked(columns).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { action ->
-                                val ink = if (action.destructive) MaterialTheme.colorScheme.error
-                                    else MaterialTheme.colorScheme.onSurface
-                                Row(
-                                    Modifier.weight(1f).heightIn(min = 56.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable(role = Role.Button) { onAction(action) }
-                                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    RayaIcon(action.icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = ink)
-                                    Text(action.label, style = MaterialTheme.typography.bodyMedium, color = ink)
-                                }
-                            }
-                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                    ordered.forEachIndexed { index, action ->
+                        val ink = if (action.destructive) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurface
+                        if (index > 0) HorizontalDivider(
+                            Modifier.padding(start = 48.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .56f),
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                                .clickable(role = Role.Button) { onAction(action) }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            RayaIcon(action.icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = ink)
+                            Text(action.label, style = MaterialTheme.typography.bodyLarge, color = ink)
                         }
                     }
                 }
@@ -609,7 +616,23 @@ private fun SelectionActionsSheet(
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
+            Surface(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    t("Cancel", "Batal"),
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        .padding(vertical = 16.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
@@ -622,6 +645,7 @@ private fun BarIconButton(
     width: Dp,
     visibleLabel: String = label,
     tint: Color = MaterialTheme.colorScheme.onSurface,
+    circleBackground: Boolean = false,
     onClick: () -> Unit,
 ) {
     val interaction = remember(label) { MutableInteractionSource() }
@@ -642,7 +666,15 @@ private fun BarIconButton(
         verticalArrangement =
             androidx.compose.foundation.layout.Arrangement.Center,
     ) {
-        RayaIcon(
+        if (circleBackground) {
+            Box(
+                Modifier.size(32.dp).clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                RayaIcon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = tint)
+            }
+        } else RayaIcon(
             icon,
             contentDescription = null,
             modifier = Modifier.size(22.dp),

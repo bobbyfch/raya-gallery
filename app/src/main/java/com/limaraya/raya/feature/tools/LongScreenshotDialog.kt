@@ -162,7 +162,7 @@ internal fun LongScreenshotDialog(items: List<MediaItem>, onDismiss:()->Unit,onS
     ModalBottomSheet(onDismissRequest={if(!busy)onDismiss()},sheetState=sheet,
         containerColor=colors.surface,sheetGesturesEnabled=!busy,
         dragHandle=null, // dedicated accessible close control, no extra bar consuming short-window height
-        properties=ModalBottomSheetProperties(shouldDismissOnBackPress=!busy)) {
+        properties=ModalBottomSheetProperties(shouldDismissOnBackPress=!busy), shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
         Column(Modifier.fillMaxHeight().widthIn(max=740.dp).fillMaxWidth().align(Alignment.CenterHorizontally)
             .padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {

@@ -2,11 +2,11 @@ package com.limaraya.raya.data
 
 /** Stable built-in IDs; custom photo URIs are never stored in a recipe. */
 internal enum class CollagePattern(val id: String, val english: String, val indonesian: String) {
-    BloomBlue("bloom-blue", "Bloom · Blue", "Bloom · Biru Artistik"),
-    BloomColor("bloom-color", "Bloom · Color", "Bloom · Warna-warni"),
-    BloomLilac("bloom-lilac", "Bloom · Lilac", "Bloom · Lila"),
-    BloomPink("bloom-pink", "Bloom · Pink", "Bloom · Merah muda"),
-    BloomGreen("bloom-green", "Bloom · Green", "Bloom · Hijau"),
+    BloomBlue("bloom-blue", "Flower · Nila", "Bunga · Nila"),
+    BloomColor("bloom-color", "Flower · Color", "Bunga · Warna"),
+    BloomLilac("bloom-lilac", "Flower · Lilac", "Bunga · Lila"),
+    BloomPink("bloom-pink", "Flower · Pink", "Bunga · Merah"),
+    BloomGreen("bloom-green", "Flower · Green", "Bunga · Hijau"),
     Washi("washi", "Washi", "Washi"),
     Scallop("scallop", "Scallop", "Renda"),
     Gingham("gingham", "Gingham", "Kotak-kotak"),

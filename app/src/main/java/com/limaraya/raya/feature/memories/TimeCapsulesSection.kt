@@ -180,6 +180,8 @@ internal fun TimeCapsulesSection(
             // have explicit close/back controls and need the vertical space.
             dragHandle = if (panel == CapsulePanel.List && !compactHeight) ({ androidx.compose.material3.BottomSheetDefaults.DragHandle() }) else null,
             sheetMaxWidth = if (wideLayout) 760.dp else 560.dp,
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         ) {
             Column(
                 Modifier.fillMaxWidth().then(

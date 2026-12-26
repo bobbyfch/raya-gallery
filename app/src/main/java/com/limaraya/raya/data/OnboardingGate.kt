@@ -44,17 +44,34 @@ internal object OnboardingStore {
     private const val PREFS = "raya_onboarding"
     private const val KEY_STAGE = "stage"
 
+    // Keadaan welcome yang harus selamat dari proses mati, bukan hanya
+    // rotasi: izin opsional yang sudah dilewati tidak ditanya ulang,
+    // tombol pengaturan sesudah penolakan media tetap muncul, dan warna
+    // yang dipilih manual tidak ditimpa saran avatar berikutnya.
+    const val KEY_ASKED_MEDIA = "asked_media"
+    const val KEY_ASKED_LOCATION = "asked_location"
+    const val KEY_ASKED_NOTIFICATION = "asked_notification"
+    const val KEY_COLOR_CHOSEN = "color_chosen"
+
+    private fun prefs(context: Context) = context.applicationContext
+        .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
     fun stage(context: Context): OnboardingStage {
-        val raw = context.applicationContext
-            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_STAGE, null)
+        val raw = prefs(context).getString(KEY_STAGE, null)
         return OnboardingStage.entries.firstOrNull { it.name == raw }
             ?: OnboardingStage.NotStarted
     }
 
     fun setStage(context: Context, stage: OnboardingStage) {
-        context.applicationContext
-            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_STAGE, stage.name).apply()
+        // commit: tahap Started harus sudah di disk sebelum proses bisa
+        // mati di tengah welcome, bukan menunggu flush apply.
+        prefs(context).edit().putString(KEY_STAGE, stage.name).commit()
+    }
+
+    fun flag(context: Context, key: String): Boolean =
+        prefs(context).getBoolean(key, false)
+
+    fun setFlag(context: Context, key: String, value: Boolean) {
+        prefs(context).edit().putBoolean(key, value).commit()
     }
 }
