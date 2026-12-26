@@ -66,7 +66,8 @@ internal fun RayaNavigationRail(
     val haptics = LocalHapticFeedback.current
     Surface(modifier.width(GALLERY_RAIL_WIDTH_DP.dp).fillMaxHeight(), color = colors.surface.copy(alpha = if (highContrast) 1f else if (colors.surface.luminance() < 0.5f) Bloom.chromeAlphaDark else Bloom.chromeAlpha)) {
         BoxWithConstraints(Modifier.fillMaxHeight().navigationBarsPadding()) {
-            val compact = maxHeight < 360.dp
+            val railHeight = maxHeight
+            val compact = railHeight < 360.dp
             // Four destinations top-aligned leave 140dp+ of void under
             // the rail in landscape (550dp on a tablet). Center the
             // group when it fits (M3 rail anatomy); the min-height
@@ -74,7 +75,7 @@ internal fun RayaNavigationRail(
             // large text makes the group taller than the window.
             Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState())) {
             Column(
-                Modifier.fillMaxWidth().heightIn(min = maxHeight).selectableGroup()
+                Modifier.fillMaxWidth().heightIn(min = railHeight).selectableGroup()
                     .padding(vertical = if (compact) 4.dp else Bloom.step),
                 // Celah antar-pill sama dengan dock (8dp), compact 4dp.
                 verticalArrangement = Arrangement.spacedBy(
