@@ -402,5 +402,6 @@ fun evalSmartAlbum(
     query: String,
     items: List<MediaItem>,
     meta: Map<String, ItemMeta>,
+    insights: Map<String, SmartInsight> = emptyMap(),
 ): List<MediaItem> = if (query.isBlank()) items.sortedByDescending { it.sortTimeMs }
-    else searchMedia(items, query, meta = meta)
+    else searchMedia(items, query, meta = meta, insights = insights)

@@ -3,7 +3,10 @@ package com.limaraya.raya.feature.collections
 import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.data.t
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
@@ -77,7 +81,11 @@ import com.limaraya.raya.ui.components.frameworkCanManageMedia
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.ItemMeta
 import com.limaraya.raya.data.SmartAlbum
+import com.limaraya.raya.data.PhotoColor
+import com.limaraya.raya.data.SmartInsight
+import com.limaraya.raya.data.SmartInsightsCache
 import com.limaraya.raya.data.evalSmartAlbum
+import com.limaraya.raya.data.toggleSearchFacet
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
@@ -86,7 +94,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 internal enum class SmartAlbumTemplate(val query: String) {
-    RecentVideos("video minggu ini"), Screenshots("screenshot"), LargeFiles(">50mb"), RecentlyAdded("added:7d"), RecentlyChanged("changed:7d"), Downloads("source:download");
+    RecentVideos("video minggu ini"), Screenshots("screenshot"), LargeFiles(">50mb"), RecentlyAdded("added:7d"), RecentlyChanged("changed:7d"), Downloads("source:download"),
+    NightPhotos("foto time:night"), WithLocation("location:yes"), Portrait("orientation:portrait"),
+    Panorama("ratio:pano"), Hdr("hdr:yes"), LongVideos("duration:long"),
+    Blurry("quality:blurry"), BluePhotos("color:blue"), RawPhotos("format:dng");
 
     val title: String
         get() = when (this) {
@@ -96,6 +107,15 @@ internal enum class SmartAlbumTemplate(val query: String) {
             RecentlyAdded -> t("Recently added", "Baru disimpan")
             RecentlyChanged -> t("Recently changed", "Baru diubah")
             Downloads -> t("Downloads", "Unduhan")
+            NightPhotos -> t("Night photos", "Foto malam")
+            WithLocation -> t("With location", "Ada lokasi")
+            Portrait -> t("Portrait", "Potret")
+            Panorama -> t("Panorama", "Panorama")
+            Hdr -> t("HDR", "HDR")
+            LongVideos -> t("Long videos", "Video panjang")
+            Blurry -> t("Possibly blurry", "Mungkin buram")
+            BluePhotos -> t("Mostly blue", "Dominan biru")
+            RawPhotos -> t("RAW", "RAW")
         }
 
     val icon: Int
@@ -106,11 +126,23 @@ internal enum class SmartAlbumTemplate(val query: String) {
             RecentlyAdded -> R.drawable.ic_photo_album
             RecentlyChanged -> R.drawable.ic_native_edit
             Downloads -> R.drawable.ic_raya_folder_light
+            NightPhotos, WithLocation, Portrait, Panorama, Hdr, LongVideos, Blurry, BluePhotos, RawPhotos ->
+                R.drawable.raya_smart_album
         }
 }
 
 internal fun displaySmartRule(query: String): String =
     SmartAlbumTemplate.entries.firstOrNull { query.equals(it.query, ignoreCase = true) }?.title ?: query
+
+@Composable
+internal fun rememberSmartInsights(items: List<MediaItem>): Map<String, SmartInsight> {
+    val context = LocalContext.current
+    val version by AutoCollectionsState.smartVersion.collectAsStateWithLifecycle()
+    val insights by produceState<Map<String, SmartInsight>>(emptyMap(), items, version) {
+        value = SmartInsightsCache.snapshot(context, items.filterNot { it.trashed })
+    }
+    return insights
+}
 
 @Composable
 private fun SmartAlbumMenu(
@@ -153,11 +185,12 @@ internal fun SmartAlbumEditor(
     var name by rememberSaveable { mutableStateOf(draft.name) }
     var query by rememberSaveable { mutableStateOf(draft.query) }
     val rule = query.trim()
-    val count by produceState<Int?>(null, rule, allItems, itemMeta) {
+    val insights = rememberSmartInsights(allItems)
+    val count by produceState<Int?>(null, rule, allItems, itemMeta, insights) {
         value = null
         if (rule.isNotBlank()) {
             delay(250)
-            value = withContext(Dispatchers.Default) { evalSmartAlbum(rule, allItems, itemMeta).size }
+            value = withContext(Dispatchers.Default) { evalSmartAlbum(rule, allItems, itemMeta, insights).size }
         }
     }
     AlertDialog(
@@ -175,6 +208,47 @@ internal fun SmartAlbumEditor(
                     placeholder = { Text(t("e.g. screenshot or >50mb", "Mis. screenshot atau >50mb")) },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SmartAlbumTemplate.entries.forEach { template ->
+                        FilterChip(
+                            shape = RoundedCornerShape(50),
+                            selected = rule.equals(template.query, ignoreCase = true),
+                            onClick = {
+                                query = if (rule.equals(template.query, ignoreCase = true)) ""
+                                    else if (rule.isBlank()) template.query
+                                    else "$rule ${template.query}"
+                                if (name.isBlank()) name = template.title
+                            },
+                            label = { Text(template.title) },
+                        )
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PhotoColor.entries.forEach { color ->
+                        FilterChip(
+                            shape = RoundedCornerShape(50),
+                            selected = "color:${color.token}" in rule.lowercase(),
+                            onClick = { query = toggleSearchFacet(query, "color", color.token) },
+                            label = { Text(color.label) },
+                            leadingIcon = {
+                                Box(
+                                    Modifier.size(16.dp)
+                                        .background(
+                                            com.limaraya.raya.feature.search.photoColorSwatch(color),
+                                            RoundedCornerShape(50),
+                                        )
+                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50)),
+                                )
+                            },
+                        )
+                    }
+                }
                 Text(
                     count?.let { t("$it matching items", "$it item cocok") }
                         ?: if (rule.isNotBlank()) t("Checking…", "Memeriksa…")
@@ -209,9 +283,10 @@ internal fun SmartAlbumContents(
     onCompare: ((List<MediaItem>) -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
-    val revision = remember(smart.query, allItems, itemMeta) { Any() }
+    val insights = rememberSmartInsights(allItems)
+    val revision = remember(smart.query, allItems, itemMeta, insights) { Any() }
     val latest by produceState<Pair<Any, List<MediaItem>>?>(null, revision) {
-        value = withContext(Dispatchers.Default) { revision to evalSmartAlbum(smart.query, allItems, itemMeta) }
+        value = withContext(Dispatchers.Default) { revision to evalSmartAlbum(smart.query, allItems, itemMeta, insights) }
     }
     val output = latest?.takeIf { it.first === revision }?.second
     val prefs by vm.prefs.collectAsStateWithLifecycle()

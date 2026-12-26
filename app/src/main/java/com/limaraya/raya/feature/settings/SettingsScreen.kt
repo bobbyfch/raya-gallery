@@ -623,8 +623,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 switchRow(
                     "pengelompokan-otomatis",
                     t("Automatic grouping", "Pengelompokan otomatis"),
-                    t("AI sources are grouped on this device. Turning it off keeps existing groups.",
-                        "Sumber AI dikelompokkan di perangkat ini. Mematikannya tidak menghapus grup yang sudah ada."),
+                    t("AI sources, colors, duplicates and photo details are indexed on this device. Turning it off keeps existing results.",
+                        "Sumber AI, warna, duplikat, dan detail foto diindeks di perangkat ini. Mematikannya tidak menghapus hasil yang sudah ada."),
                     s.autoCollectionsEnabled,
                 ) { v ->
                     upd { it.copy(autoCollectionsEnabled = v) }

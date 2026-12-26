@@ -30,6 +30,15 @@ data class ParsedQuery(
     val addedRangeSec: LongRange? = null,
     val changedRangeSec: LongRange? = null,
     val exactMatch: Boolean = false,
+    val colors: Set<PhotoColor> = emptySet(),
+    val camera: String? = null,
+    val hasLocation: Boolean? = null,
+    val orientation: String? = null,
+    val ratio: String? = null,
+    val night: Boolean? = null,
+    val hdr: Boolean? = null,
+    val longVideo: Boolean = false,
+    val blurry: Boolean = false,
     val valid: Boolean = true,
 )
 
@@ -114,7 +123,7 @@ internal fun searchMediaSource(item: MediaItem): SearchMediaSource {
     }
 }
 
-private val facetRegex = Regex("""(?<!\S)(tag|person|place|estimate|rating|source|date|after|before|added|changed|match):("[^"]*"|[^\s]+)""",
+private val facetRegex = Regex("""(?<!\S)(tag|person|place|estimate|rating|source|date|after|before|added|changed|match|color|camera|location|orientation|ratio|time|hdr|duration|quality):("[^"]*"|[^\s]+)""",
     RegexOption.IGNORE_CASE)
 
 private val naturalDateFilters = Regex(
@@ -160,8 +169,8 @@ internal fun hasSearchFilters(query: String): Boolean =
 /** Quote values with spaces; selecting the same exact token removes it. */
 internal fun toggleSearchFacet(query: String, key: String, value: String): String {
     if (value.isBlank() || value.any { it == '"' || it.isISOControl() }) return query
-    if (key !in setOf("tag", "person", "place", "estimate", "format", "source", "date")) return query
-    val marker = Regex("""(?<!\S)(tag|person|place|estimate|rating|source|date|after|before|added|changed|match|format|res):("[^"]*"|[^\s]+)""", RegexOption.IGNORE_CASE)
+    if (key !in setOf("tag", "person", "place", "estimate", "format", "source", "date", "color", "camera", "location", "orientation", "ratio", "time", "hdr", "duration", "quality")) return query
+    val marker = Regex("""(?<!\S)(tag|person|place|estimate|rating|source|date|after|before|added|changed|match|format|res|color|camera|location|orientation|ratio|time|hdr|duration|quality):("[^"]*"|[^\s]+)""", RegexOption.IGNORE_CASE)
     var already = false
     val result = marker.replace(query) { match ->
         val field = match.groupValues[1].lowercase()
@@ -250,6 +259,43 @@ fun parseQuery(raw: String, nowMs: Long = System.currentTimeMillis()): ParsedQue
                 }
             }
             "match" -> if (value == "exact") result = result.copy(exactMatch = true) else result = result.copy(valid = false)
+            "color" -> {
+                val color = PhotoColor.fromToken(value)
+                if (color == null) result = result.copy(valid = false)
+                else result = result.copy(colors = result.colors + color)
+            }
+            "camera" -> if (value.length <= 80 && value.none(Char::isISOControl)) {
+                result = result.copy(camera = value)
+            } else result = result.copy(valid = false)
+            "location" -> when (value) {
+                "yes", "ada" -> result = result.copy(hasLocation = true)
+                "no", "tidak" -> result = result.copy(hasLocation = false)
+                else -> result = result.copy(valid = false)
+            }
+            "orientation" -> if (value in setOf("portrait", "landscape", "square", "potret", "mendatar", "kotak")) {
+                result = result.copy(orientation = when (value) {
+                    "potret" -> "portrait"; "mendatar" -> "landscape"; "kotak" -> "square"; else -> value
+                })
+            } else result = result.copy(valid = false)
+            "ratio" -> if (value in setOf("wide", "portrait", "square", "pano", "tall")) {
+                result = result.copy(ratio = value)
+            } else result = result.copy(valid = false)
+            "time" -> when (value) {
+                "night", "malam" -> result = result.copy(night = true)
+                "day", "siang" -> result = result.copy(night = false)
+                else -> result = result.copy(valid = false)
+            }
+            "hdr" -> when (value) {
+                "yes", "ada" -> result = result.copy(hdr = true)
+                "no", "tidak" -> result = result.copy(hdr = false)
+                else -> result = result.copy(valid = false)
+            }
+            "duration" -> if (value == "long" || value == "panjang") {
+                result = result.copy(longVideo = true)
+            } else result = result.copy(valid = false)
+            "quality" -> if (value == "blurry" || value == "buram") {
+                result = result.copy(blurry = true)
+            } else result = result.copy(valid = false)
             else -> {
                 val range = calendarRange(value)
                 if (range == null) result = result.copy(valid = false)
@@ -434,7 +480,10 @@ internal fun annotationSearchFields(meta: ItemMeta): List<String> = buildList {
     if (meta.placeLabel.isNotBlank()) add(meta.placeLabel.lowercase())
 }
 
-internal fun matchesSearchFilters(item: MediaItem, parsed: ParsedQuery, meta: ItemMeta? = null): Boolean =
+internal fun matchesSearchFilters(
+    item: MediaItem, parsed: ParsedQuery, meta: ItemMeta? = null,
+    insight: SmartInsight? = null,
+): Boolean =
     parsed.valid && matchesAnnotationFilters(parsed, meta?.forMedia(item)) &&
         (parsed.source == null || searchMediaSource(item) == parsed.source) &&
         parsed.requiredTags.all { required -> meta?.tags?.any { it.equals(required, true) } == true } &&
@@ -450,11 +499,47 @@ internal fun matchesSearchFilters(item: MediaItem, parsed: ParsedQuery, meta: It
         (parsed.addedRangeSec == null || item.dateAddedSec > 0L && item.dateAddedSec in parsed.addedRangeSec) &&
         (parsed.changedRangeSec == null || item.dateModifiedSec > 0L && item.dateModifiedSec in parsed.changedRangeSec) &&
         (parsed.minSize == null || item.sizeBytes >= parsed.minSize) &&
-        (parsed.maxSize == null || item.sizeBytes <= parsed.maxSize)
+        (parsed.maxSize == null || item.sizeBytes <= parsed.maxSize) &&
+        matchesSmartFilters(item, parsed, insight)
+
+internal fun matchesSmartFilters(item: MediaItem, parsed: ParsedQuery, insight: SmartInsight?): Boolean {
+    if (parsed.colors.isNotEmpty() && insight?.colors?.containsAll(parsed.colors) != true) return false
+    parsed.camera?.let { wanted ->
+        val camera = insight?.camera
+        val ok = when (wanted) {
+            "any", "ada" -> camera != null
+            "none", "tidak" -> insight != null && camera == null
+            else -> camera?.contains(wanted, ignoreCase = true) == true
+        }
+        if (!ok) return false
+    }
+    if (parsed.hasLocation != null && insight?.hasLocation != parsed.hasLocation) return false
+    parsed.orientation?.let { wanted ->
+        val actual = when {
+            item.width <= 0 || item.height <= 0 -> null
+            item.width == item.height -> "square"
+            item.height > item.width -> "portrait"
+            else -> "landscape"
+        }
+        if (actual != wanted) return false
+    }
+    if (parsed.ratio != null && aspectKind(item.width, item.height) != parsed.ratio) return false
+    parsed.night?.let { wanted ->
+        if (item.sortTimeMs <= 0) return false
+        val hour = java.util.Calendar.getInstance().apply { timeInMillis = item.sortTimeMs }
+            .get(java.util.Calendar.HOUR_OF_DAY)
+        if (isNightHour(hour) != wanted) return false
+    }
+    if (parsed.hdr != null && insight?.hdr != parsed.hdr) return false
+    if (parsed.longVideo && !(item.isVideo && item.durationMs >= 5 * 60_000L)) return false
+    if (parsed.blurry && (item.isVideo || item.isScreenshot || insight?.possiblyBlurry != true)) return false
+    return true
+}
 
 fun searchMedia(
     items: List<MediaItem>, raw: String, fuzzy: Boolean = true, checkCancelled: () -> Unit = {},
     meta: Map<String, ItemMeta> = emptyMap(),
+    insights: Map<String, SmartInsight> = emptyMap(),
 ): List<MediaItem> {
     if (raw.isBlank()) return emptyList()
     val parsed = parseQuery(raw)
@@ -465,7 +550,7 @@ fun searchMedia(
         var previous = Long.MAX_VALUE
         for ((index, item) in items.withIndex()) {
             if (index % 256 == 0) checkCancelled()
-            if (!matchesSearchFilters(item, parsed, meta[item.key])) continue
+            if (!matchesSearchFilters(item, parsed, meta[item.key], insights[item.key])) continue
             if (item.sortTimeMs > previous) descending = false
             previous = item.sortTimeMs
             filtered.add(item)
@@ -480,7 +565,7 @@ fun searchMedia(
     itemLoop@ for ((index, item) in items.withIndex()) {
         if (index % 256 == 0) checkCancelled()
         val metadata = meta[item.key]?.forMedia(item)
-        if (!matchesSearchFilters(item, parsed, metadata)) continue
+        if (!matchesSearchFilters(item, parsed, metadata, insights[item.key])) continue
         val nameLower = item.name.lowercase()
         val bucketLower = item.bucketName.lowercase()
         // Don't allocate normalized tag/caption lists unless a query actually needs them.

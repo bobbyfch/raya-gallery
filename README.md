@@ -91,9 +91,23 @@ tahap uji coba, bukan rilis final.
 - **Sumber AI:** media berlabel AI dari metadata dan petunjuk nama berkas
   dikelompokkan otomatis. Label adalah indikasi metadata, bukan bukti
   keaslian.
-- Pengelompokan Sumber AI berjalan otomatis di belakang layar, bisa
-  dijeda secara persisten, dan bisa dimatikan dari pengaturan tanpa
-  menghapus grup yang sudah ada.
+- Pengelompokan otomatis berjalan di belakang layar, bisa dijeda secara
+  persisten, dan bisa dimatikan dari pengaturan tanpa menghapus hasil
+  yang sudah ada. Satu antrean yang sama mengindeks Sumber AI, warna
+  dominan, duplikat, foto mirip, kemungkinan buram, dan detail EXIF
+  (kamera, ada/tidak lokasi, HDR) dari thumbnail kecil dan header berkas.
+  Koordinat lokasi tidak disimpan; album tersembunyi, arsip, sampah, dan
+  brankas dikecualikan.
+- **Bersih-bersih:** duplikat persis, foto mirip, mungkin buram,
+  screenshot, dan berkas besar ditinjau berkelompok dengan pilihan yang
+  disimpan dan perkiraan ruang salinan ekstra. Tidak ada hapus otomatis;
+  penghapusan selalu konfirmasi lalu pindah ke Sampah. Hasil bisa disimpan
+  sebagai koleksi.
+- **Cari warna & album pintar:** chip warna dominan di pencarian, plus
+  aturan yang bisa digabung seperti `color:blue`, `camera:Pixel`,
+  `location:yes`, `time:night`, `orientation:portrait`, `ratio:pano`,
+  `hdr:yes`, `duration:long`, dan `quality:blurry`. Aturan yang sama bisa
+  disimpan sebagai album pintar.
 
 ### Kenangan dan karya
 

@@ -13,7 +13,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,6 +90,11 @@ import java.time.YearMonth
 import com.limaraya.raya.data.searchMedia
 import com.limaraya.raya.data.SearchFilterChoice
 import com.limaraya.raya.data.matchesSearchFilters
+import com.limaraya.raya.data.PhotoColor
+import com.limaraya.raya.data.SmartInsight
+import com.limaraya.raya.data.SmartInsightsCache
+import com.limaraya.raya.feature.collections.AutoCollections
+import com.limaraya.raya.feature.collections.AutoCollectionsState
 import com.limaraya.raya.data.parseQuery
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.NativeIconAction
@@ -123,7 +131,17 @@ private data class SearchSource(
 
 private data class FacetOptions(
     val sources: List<SearchMediaSource>, val formats: List<String>, val tags: List<String>, val months: List<String>,
+    val cameras: List<String> = emptyList(),
 )
+
+internal fun photoColorSwatch(color: PhotoColor): Color = when (color) {
+    PhotoColor.Red -> Color(0xFFC62828); PhotoColor.Orange -> Color(0xFFEF7D1A)
+    PhotoColor.Yellow -> Color(0xFFF2C230); PhotoColor.Green -> Color(0xFF3E9B4F)
+    PhotoColor.Teal -> Color(0xFF159A9C); PhotoColor.Blue -> Color(0xFF3565C8)
+    PhotoColor.Purple -> Color(0xFF7B4FA6); PhotoColor.Pink -> Color(0xFFE56AA1)
+    PhotoColor.Brown -> Color(0xFF7A4A2B); PhotoColor.Gray -> Color(0xFF8A8F98)
+    PhotoColor.Black -> Color(0xFF17181C); PhotoColor.White -> Color(0xFFF7F7F7)
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -144,6 +162,10 @@ fun SearchScreen(
     val prefs by vm.prefs.collectAsState()
     val selected by vm.selected.collectAsState()
     val itemMeta by vm.itemMeta.collectAsState()
+    val smartVersion by AutoCollectionsState.smartVersion.collectAsState()
+    val insights by produceState<Map<String, SmartInsight>>(emptyMap(), items, smartVersion) {
+        value = SmartInsightsCache.snapshot(context, items.filterNot { it.trashed })
+    }
     var query by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf("")
     }
@@ -189,9 +211,9 @@ fun SearchScreen(
     val requestItems = items
     val requestMeta = itemMeta
     val requestRevision = queryRevision
-    val generation = remember(requestItems, requestMeta, requestQuery, requestRevision, visibility, fuzzy) { Any() }
+    val generation = remember(requestItems, requestMeta, requestQuery, requestRevision, visibility, fuzzy, insights) { Any() }
     val latestGeneration by rememberUpdatedState(generation)
-    val facetRevision = remember(requestItems, requestMeta, visibility) { Any() }
+    val facetRevision = remember(requestItems, requestMeta, visibility, insights) { Any() }
     val preparedFacets by produceState<PresentationSnapshot<FacetOptions>?>(null, facetRevision, showFilters) {
         // The menu is the only consumer. Don't scan 100k rows just to open Search.
         // A completed result stays valid until the source/privacy revision changes.
@@ -218,8 +240,10 @@ fun SearchScreen(
                     months.add(YearMonth.from(Instant.ofEpochMilli(item.sortTimeMs).atZone(zone)).toString())
                 }
             }
+            val cameras = insights.values.mapNotNull { it.camera }.distinct()
+                .sortedWith(String.CASE_INSENSITIVE_ORDER).take(20)
             PresentationSnapshot(facetRevision, FacetOptions(sources.sortedBy { it.ordinal }, formats.sorted().take(12),
-                tags.distinctBy { it.lowercase() }.sortedWith(String.CASE_INSENSITIVE_ORDER).take(20), months.sortedDescending()))
+                tags.distinctBy { it.lowercase() }.sortedWith(String.CASE_INSENSITIVE_ORDER).take(20), months.sortedDescending(), cameras))
         }
     }
     val facets = preparedFacets?.currentFor(facetRevision)
@@ -254,7 +278,7 @@ fun SearchScreen(
                 !item.trashed && item.key !in visibility.archived &&
                     (!visibility.hideHidden || item.bucketId !in visibility.hiddenBuckets)
             }
-            searchMedia(pool, requestQuery, fuzzy = fuzzy, checkCancelled = { worker.ensureActive() }, meta = requestMeta)
+            searchMedia(pool, requestQuery, fuzzy = fuzzy, checkCancelled = { worker.ensureActive() }, meta = requestMeta, insights = insights)
         }
         snapshot = SourcePresentationSnapshot(source, generation, matches)
     }
@@ -353,6 +377,7 @@ fun SearchScreen(
         onSelectionChange = onSelectionChange,
     )
 
+    LaunchedEffect(Unit) { AutoCollections.enqueueThrottled(context) }
     val keyboard = LocalSoftwareKeyboardController.current
     if (showFilters) SearchFilterPanel(
         draft = filterDraft,
@@ -425,6 +450,29 @@ fun SearchScreen(
             ),
         )
         Spacer(Modifier.size(10.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val parsedColors = remember(query) { parseQuery(query).colors }
+            PhotoColor.entries.forEach { color ->
+                FilterChip(
+                    shape = RoundedCornerShape(50),
+                    selected = color in parsedColors,
+                    onClick = { changeQuery(toggleSearchFacet(query, "color", color.token)); keyboard?.hide() },
+                    label = { Text(color.label) },
+                    leadingIcon = {
+                        Box(
+                            Modifier.size(16.dp)
+                                .background(photoColorSwatch(color), RoundedCornerShape(50))
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50)),
+                        )
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.size(6.dp))
 
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             when {
@@ -693,6 +741,49 @@ private fun SearchFilterPanel(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
+                    SearchFilterGroup(t("Dominant color", "Warna dominan")) {
+                        PhotoColor.entries.forEach { color ->
+                            SearchFacetChip(color.label, color in parsed.colors) {
+                                onDraftChange(toggleSearchFacet(draft, "color", color.token))
+                            }
+                        }
+                    }
+                    if (facets.cameras.isNotEmpty()) SearchFilterGroup(t("Camera", "Kamera")) {
+                        facets.cameras.forEach { camera ->
+                            SearchFacetChip(camera, parsed.camera.equals(camera, true)) {
+                                onDraftChange(toggleSearchFacet(draft, "camera", camera))
+                            }
+                        }
+                    }
+                    SearchFilterGroup(t("Photo details", "Detail foto")) {
+                        SearchFacetChip(t("Has location", "Ada lokasi"), parsed.hasLocation == true) {
+                            onDraftChange(toggleSearchFacet(draft, "location", "yes"))
+                        }
+                        SearchFacetChip(t("No location", "Tanpa lokasi"), parsed.hasLocation == false) {
+                            onDraftChange(toggleSearchFacet(draft, "location", "no"))
+                        }
+                        SearchFacetChip(t("Night", "Malam"), parsed.night == true) {
+                            onDraftChange(toggleSearchFacet(draft, "time", "night"))
+                        }
+                        SearchFacetChip(t("Portrait", "Potret"), parsed.orientation == "portrait") {
+                            onDraftChange(toggleSearchFacet(draft, "orientation", "portrait"))
+                        }
+                        SearchFacetChip(t("Landscape", "Mendatar"), parsed.orientation == "landscape") {
+                            onDraftChange(toggleSearchFacet(draft, "orientation", "landscape"))
+                        }
+                        SearchFacetChip(t("Panorama", "Panorama"), parsed.ratio == "pano") {
+                            onDraftChange(toggleSearchFacet(draft, "ratio", "pano"))
+                        }
+                        SearchFacetChip(t("HDR", "HDR"), parsed.hdr == true) {
+                            onDraftChange(toggleSearchFacet(draft, "hdr", "yes"))
+                        }
+                        SearchFacetChip(t("Possibly blurry", "Mungkin buram"), parsed.blurry) {
+                            onDraftChange(toggleSearchFacet(draft, "quality", "blurry"))
+                        }
+                        SearchFacetChip(t("Long videos", "Video panjang"), parsed.longVideo) {
+                            onDraftChange(toggleSearchFacet(draft, "duration", "long"))
+                        }
+                    }
                     if (facets.sources.isNotEmpty()) SearchFilterGroup(t("Folder source", "Asal folder")) {
                         facets.sources.forEach { origin ->
                             val title = when (origin) {

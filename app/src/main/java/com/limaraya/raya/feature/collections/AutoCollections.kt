@@ -33,7 +33,12 @@ import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.MediaRepository
 import com.limaraya.raya.data.ObservedAiLabel
 import com.limaraya.raya.data.PrefsStore
+import com.limaraya.raya.data.SmartInsight
+import com.limaraya.raya.data.SmartInsightsCache
+import com.limaraya.raya.data.exactCandidates
+import com.limaraya.raya.data.exactFileHash
 import com.limaraya.raya.data.readAiCollectionLabel
+import com.limaraya.raya.data.readSmartInsight
 import com.limaraya.raya.data.t
 import com.limaraya.raya.data.autoCollectionsShouldRun
 import com.limaraya.raya.data.visibleLibrary
@@ -58,7 +63,7 @@ import kotlinx.coroutines.withContext
  * membaca metadata lokal tanpa opt-in wajah. Worker tetap foreground
  * agar progres + jeda terlihat di bilah notifikasi, sheet boleh ditutup.
  */
-internal enum class AutoScanPhase { Ai }
+internal enum class AutoScanPhase { Ai, Smart }
 
 internal data class AutoScanProgress(
     val phase: AutoScanPhase,
@@ -73,6 +78,8 @@ internal object AutoCollectionsState {
     val paused = MutableStateFlow(false)
     /** Naik tiap checkpoint Sumber AI agar kartu/sheet membaca cache segar. */
     val aiVersion = MutableStateFlow(0)
+    /** Naik tiap checkpoint indeks smart (warna/buram/duplikat/EXIF). */
+    val smartVersion = MutableStateFlow(0)
 }
 
 internal object AutoCollections {
@@ -143,8 +150,8 @@ internal object AutoCollections {
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply {
                     description = t(
-                        "Progress while Raya groups AI sources on this device",
-                        "Progres saat Raya mengelompokkan Sumber AI di perangkat ini")
+                        "Progress while Raya organizes collections on this device",
+                        "Progres saat Raya merapikan koleksi di perangkat ini")
                     setShowBadge(false)
                     setSound(null, null)
                     enableVibration(false)
@@ -166,8 +173,8 @@ internal object AutoCollections {
             .setSmallIcon(R.drawable.ic_raya_sparkle_light)
             .setContentTitle(t("Automatic grouping paused", "Pengelompokan otomatis dijeda"))
             .setContentText(t(
-                "AI sources will not be grouped until you resume.",
-                "Sumber AI tidak dikelompokkan sampai kamu melanjutkan."))
+                "Automatic organizing will not run until you resume.",
+                "Perapian otomatis tidak jalan sampai kamu melanjutkan."))
             .setContentIntent(openIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -310,7 +317,9 @@ class AutoCollectionsWorker(
             // Lingkup yang sama persis dengan UI: brankas bukan entri
             // MediaStore, arsip + album tersembunyi + sampah dikeluarkan.
             val visible = library.items.visibleLibrary(prefs.hiddenBuckets, prefs.archived)
-            val didWork = scanAi(context, visible)
+            var didWork = false
+            if (only == null || only == AutoScanPhase.Ai) didWork = scanAi(context, visible) || didWork
+            if (only == null || only == AutoScanPhase.Smart) didWork = scanSmart(context, visible) || didWork
             if (didWork) notifyDone(context)
             Result.success()
         } catch (e: CancellationException) {
@@ -337,7 +346,9 @@ class AutoCollectionsWorker(
     private fun foregroundInfo(progress: AutoScanProgress): ForegroundInfo {
         val context = applicationContext
         ensureChannel(context)
-        val title = t("Grouping AI sources…", "Mengelompokkan Sumber AI…")
+        val title = if (progress.phase == AutoScanPhase.Smart) {
+            t("Indexing colors & cleanup…", "Mengindeks warna & bersih-bersih…")
+        } else t("Grouping AI sources…", "Mengelompokkan Sumber AI…")
         val detail = if (progress.total > 0) {
             t("${progress.processed} of ${progress.total} · on this device",
                 "${progress.processed} dari ${progress.total} · di perangkat ini")
@@ -392,8 +403,8 @@ class AutoCollectionsWorker(
             .setSmallIcon(R.drawable.ic_raya_sparkle_light)
             .setContentTitle(t("Collections are up to date", "Koleksi sudah mutakhir"))
             .setContentText(t(
-                "AI sources were grouped on this device.",
-                "Sumber AI sudah dikelompokkan di perangkat ini."))
+                "Collections were organized on this device.",
+                "Koleksi sudah dirapikan di perangkat ini."))
             .setContentIntent(openIntent)
             .setAutoCancel(true)
             .setSilent(true)
@@ -447,6 +458,48 @@ class AutoCollectionsWorker(
             checkpoint()
         }
         AutoCollectionsState.aiVersion.value++
+        return true
+    }
+
+    // ---- Indeks smart: warna, buram, mirip, duplikat, EXIF --------------
+
+    private suspend fun scanSmart(context: Context, visible: List<MediaItem>): Boolean {
+        val prepared = SmartInsightsCache.prepare(context, visible)
+        val candidates = exactCandidates(visible)
+        val pending = prepared.sources.filter { source ->
+            val row = prepared.cached[source.revision]
+            row == null || (source.item.key in candidates && row.exactHash == null && !row.unreadable)
+        }
+        if (pending.isEmpty()) return false
+        val total = prepared.sources.size
+        var processed = total - pending.size
+        publish(AutoScanProgress(AutoScanPhase.Smart, processed, total))
+        val updates = mutableMapOf<String, SmartInsight>()
+        suspend fun checkpoint() {
+            if (updates.isEmpty()) return
+            val batch = updates.toMap(); updates.clear()
+            withContext(NonCancellable) { SmartInsightsCache.save(context, batch) }
+            AutoCollectionsState.smartVersion.value++
+        }
+        var sinceCheckpoint = 0
+        try {
+            for (source in pending) {
+                currentCoroutineContext().ensureActive()
+                val existing = prepared.cached[source.revision]
+                var row = existing ?: readSmartInsight(context, source.item)
+                    ?: SmartInsight(unreadable = true)
+                if (source.item.key in candidates && row.exactHash == null && !row.unreadable) {
+                    exactFileHash(context, source.item)?.let { row = row.copy(exactHash = it) }
+                }
+                if (source.cacheable) updates[source.revision] = row
+                processed++; sinceCheckpoint++
+                if (processed % 16 == 0 || processed == total) {
+                    publish(AutoScanProgress(AutoScanPhase.Smart, processed, total))
+                }
+                if (sinceCheckpoint >= 128) { checkpoint(); sinceCheckpoint = 0 }
+            }
+        } finally { checkpoint() }
+        AutoCollectionsState.smartVersion.value++
         return true
     }
 

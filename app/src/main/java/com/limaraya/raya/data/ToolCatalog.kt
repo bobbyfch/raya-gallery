@@ -47,7 +47,7 @@ enum class ToolEntry(val group: ToolGroup) {
             Collage -> t("Combine photos", "Susun beberapa foto")
             Compress -> t("Resize or convert photos and videos", "Ubah ukuran atau format media")
             PasteTone -> t("Apply copied edits to photos", "Terapkan edit yang disalin ke foto")
-            Cleanup -> t("Duplicates, similar & large files", "Duplikat, foto mirip & file besar")
+            Cleanup -> t("Duplicates, similar, blurry & large files", "Duplikat, mirip, buram & file besar")
             OrganizeFolders -> t("Group or move files", "Kelompokkan atau pindahkan file")
             PrivacyScan -> t("Check GPS and AI labels", "Cek GPS dan label AI")
             BatchRename -> t("Preview and rename files", "Pratinjau dan ganti nama file")

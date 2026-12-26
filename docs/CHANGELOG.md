@@ -2,6 +2,8 @@
 
 ## v0.5.0-rc.2 — Kandidat rilis kedua
 
+- ✨ Fitur smart tanpa model besar: satu indeks otomatis di perangkat untuk warna dominan, duplikat persis, foto mirip, kemungkinan buram, dan detail EXIF. Bersih-bersih meninjau berkelompok tanpa hapus otomatis dan hasilnya bisa jadi koleksi; pencarian punya chip warna; album pintar bisa memakai aturan warna/kamera/lokasi/malam/orientasi/rasio/HDR/video panjang/buram yang digabung bebas. Jeda persisten dan saklar Pengelompokan otomatis berlaku untuk semuanya.
+
 - 🧹 Pengelompokan wajah (Orang) dihapus seluruhnya: tidak bisa dimulai dengan andal di perangkat nyata, jadi kartu, sheet, model, dan runtime-nya dibuang, data wajah lama dibersihkan, dan cadangan lama tetap bisa diimpor. Sumber AI tetap otomatis. Hero detail album/koleksi kini lebih ramping dengan judul dan meta yang bernapas.
 
 - 🍎 Bahasa visual diselaraskan ke pola galeri Apple Photos tanpa menyalin asetnya: chrome translusen di atas konten, dock bawah kapsul melayang, filter Momen dan mode avatar segmented pill, kolom pencarian pill terisi, tanda seleksi lingkaran di pojok kanan bawah foto, radius kartu satu keluarga. Identitas Raya tetap: bunga, enam warna tema, avatar figurine, tab dan istilah Indonesia; Android tetap Android.

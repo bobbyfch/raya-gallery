@@ -191,14 +191,14 @@ fun CollectionsScreen(
     val smart = smartAlbums.firstOrNull { it.id == openSmartId }
     val deletingSmart = smartAlbums.firstOrNull { it.id == deleteSmartId }
     data class SmartResult(val revision: Any, val items: List<MediaItem>)
-    val reviewRevision = remember(deletingSmart, visibleLibraryItems, itemMeta) { Any() }
+    val smartInsights = rememberSmartInsights(visibleLibraryItems)
+    val reviewRevision = remember(deletingSmart, visibleLibraryItems, itemMeta, smartInsights) { Any() }
     val smartReview by produceState<SmartResult?>(null, reviewRevision) {
         value = deletingSmart?.let { entry ->
-            withContext(Dispatchers.Default) { SmartResult(reviewRevision, evalSmartAlbum(entry.query, visibleLibraryItems, itemMeta)) }
+            withContext(Dispatchers.Default) { SmartResult(reviewRevision, evalSmartAlbum(entry.query, visibleLibraryItems, itemMeta, smartInsights)) }
         }
     }
     val reviewItems = smartReview?.takeIf { it.revision === reviewRevision }?.items
-    val smartCoverSamples = remember(visibleLibraryItems) { visibleLibraryItems.take(256) }
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -615,10 +615,10 @@ fun CollectionsScreen(
                                                 else { selected = emptySet(); openId = card.collection.id }
                                             }
                                         } else if (smartEntry != null) {
-                                            val revision = remember(smartEntry, smartCoverSamples, itemMeta, libraryRevision) { Any() }
+                                            val revision = remember(smartEntry, visibleLibraryItems, itemMeta, libraryRevision, smartInsights) { Any() }
                                             val cover by produceState<PresentationSnapshot<MediaItem?>?>(null, revision) {
                                                 value = withContext(Dispatchers.Default) {
-                                                    PresentationSnapshot(revision, evalSmartAlbum(smartEntry.query, smartCoverSamples, itemMeta).firstOrNull())
+                                                    PresentationSnapshot(revision, evalSmartAlbum(smartEntry.query, visibleLibraryItems, itemMeta, smartInsights).firstOrNull())
                                                 }
                                             }
                                             RootCollectionTile(
