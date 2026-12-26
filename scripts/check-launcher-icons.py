@@ -158,12 +158,18 @@ class LauncherIconsTest(unittest.TestCase):
         self.assertIn('?.let(onAccent)',section)
         # Alias tidak pernah diterapkan selagi UI di depan (HyperOS
         # mengeluarkan aplikasi): picker mengantre, MainActivity.onStop
-        # satu-satunya yang menerapkan.
+        # menjadwalkan penerapan bertahap sesudah benar-benar di latar
+        # dan onStart membatalkannya bila pengguna kembali cepat.
+        # Menerapkan seketika di onStop mematikan alias root task yang
+        # masih hidup dan ketukan ikon berikutnya gagal sekali.
         self.assertIn('icon.enqueue(context, LauncherIconAppearance.Light)',section)
         self.assertNotIn('.set(context',section)
         main=(ROOT/'app/src/main/java/com/limaraya/raya/MainActivity.kt').read_text()
-        self.assertEqual(main.count('RayaLauncherIcon.applyPending(this)'),1)
+        self.assertEqual(main.count('RayaLauncherIcon.scheduleApplyPending(this, isChangingConfigurations)'),1)
+        self.assertEqual(main.count('RayaLauncherIcon.cancelScheduledApply()'),1)
+        self.assertNotIn('RayaLauncherIcon.applyPending(this)',main)
         self.assertIn('override fun onStop()',main)
+        self.assertIn('override fun onStart()',main)
         for source in (ROOT/'app/src/main/java').rglob('*.kt'):
             if source.name=='RayaLauncherIcon.kt':
                 continue

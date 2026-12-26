@@ -9,17 +9,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -339,11 +335,7 @@ internal fun rememberGalleryDeletion(
                 shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
             ) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    RayaActionGroup(header = {
                         Column(Modifier.fillMaxWidth()) {
                             Text(
                                 t("Delete permanently?", "Hapus permanen?"),
@@ -363,39 +355,18 @@ internal fun rememberGalleryDeletion(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
                             )
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .56f),
-                            )
-                            Text(
-                                t("Delete permanently", "Hapus permanen"),
-                                Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                                    .clickable(role = Role.Button) {
-                                        pending = null; run(items, permanent, false)
-                                    }
-                                    .padding(vertical = 16.dp),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.error,
-                                textAlign = TextAlign.Center,
-                            )
                         }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Surface(
-                        onClick = { pending = null },
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            t("Cancel", "Batal"),
-                            Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                                .padding(vertical = 16.dp),
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
+                    }) {
+                        RayaActionRow(
+                            title = t("Delete permanently", "Hapus permanen"),
+                            danger = true,
+                            centered = true,
+                            showDivider = true,
+                            onClick = { pending = null; run(items, permanent, false) },
                         )
                     }
+                    Spacer(Modifier.height(12.dp))
+                    RayaActionCancel(t("Cancel", "Batal"), onClick = { pending = null })
                     Spacer(Modifier.height(16.dp))
                 }
             }

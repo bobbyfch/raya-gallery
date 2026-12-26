@@ -52,6 +52,8 @@ import com.limaraya.raya.data.RayaCollectionsStore
 import com.limaraya.raya.data.collectionFolderKey
 import com.limaraya.raya.data.missingCollectionFolders
 import com.limaraya.raya.data.t
+import com.limaraya.raya.ui.components.rayaDisplayPath
+import com.limaraya.raya.ui.components.rayaStorageLabel
 import com.limaraya.raya.ui.theme.Bloom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -144,15 +146,16 @@ internal fun CollectionRelinkAction(
                             modifier = Modifier.selectable(selected = false, role = Role.RadioButton) {
                                 source = folder; target = null; query = ""; error = false
                             },
-                            headlineContent = { Text(folder.relativePath, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = { Text("${folder.volume} · ${status.hint()}") },
+                            headlineContent = { Text(rayaDisplayPath(folder.relativePath), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                            supportingContent = { Text("${rayaStorageLabel(folder.volume)} · ${status.hint()}") },
                             trailingContent = { RadioButton(false, onClick = null) },
                         )
                     }
                 }
             } else {
                 val reason = availability.missing.getValue(pendingSource)
-                Text("${pendingSource.relativePath} · ${pendingSource.volume}", style = MaterialTheme.typography.titleSmall)
+                Text("${rayaDisplayPath(pendingSource.relativePath)} · ${rayaStorageLabel(pendingSource.volume)}",
+                    style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(reason.hint(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (availability.missing.size > 1) androidx.compose.material3.TextButton(onClick = {
                     source = null; target = null; query = ""; error = false
@@ -173,15 +176,15 @@ internal fun CollectionRelinkAction(
                             modifier = Modifier.selectable(selected, enabled = !busy, role = Role.RadioButton) {
                                 target = folder; error = false
                             },
-                            headlineContent = { Text(folder.relativePath, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = { Text(folder.volume) },
+                            headlineContent = { Text(rayaDisplayPath(folder.relativePath), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                            supportingContent = { Text(rayaStorageLabel(folder.volume)) },
                             trailingContent = { RadioButton(selected, onClick = null) },
                         )
                     }
                 }
                 if (pendingTarget != null) Text(
-                    t("Follow ${pendingTarget.relativePath} instead. Files stay where they are.",
-                        "Koleksi akan mengikuti ${pendingTarget.relativePath}. Lokasi file tidak berubah."),
+                    t("Follow ${rayaDisplayPath(pendingTarget.relativePath)} instead. Files stay where they are.",
+                        "Koleksi akan mengikuti ${rayaDisplayPath(pendingTarget.relativePath)}. Lokasi file tidak berubah."),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 if (error) Text(t("Link was not changed. Refresh and try again.", "Tautan belum berubah. Muat ulang lalu coba lagi."),

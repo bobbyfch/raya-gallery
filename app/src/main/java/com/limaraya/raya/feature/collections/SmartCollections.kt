@@ -70,6 +70,7 @@ import com.limaraya.raya.ui.components.favoriteSelectionActions
 import com.limaraya.raya.ui.components.ChromeCircleButton
 import com.limaraya.raya.ui.components.DetailHero
 import com.limaraya.raya.ui.components.DetailOverlayBar
+import com.limaraya.raya.ui.components.rememberDetailHeroState
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.SelectionAction
@@ -295,6 +296,7 @@ internal fun SmartAlbumContents(
     val capturedSource = source
     val currentOutput by rememberUpdatedState(output)
     var selected by remember(smart.id) { mutableStateOf(emptySet<String>()) }
+    val heroState = rememberDetailHeroState(smart.id)
     val dragSession = remember(revision) { RangeSelectionSession() }
     var share by remember(revision) { mutableStateOf<List<MediaItem>?>(null) }
     var deleteReview by remember(revision) { mutableStateOf<List<MediaItem>?>(null) }
@@ -402,11 +404,13 @@ internal fun SmartAlbumContents(
                                     items = results,
                                     cover = cover,
                                     description = displaySmartRule(smart.query),
-                                    onCoverClick = cover?.takeIf { selectedKeys.isEmpty() }?.let { item ->
-                                        { currentResults()?.let { onOpen(it, item) } }
-                                    },
+                                    state = heroState,
+                                    onItemClick = if (selectedKeys.isEmpty()) {
+                                        { item -> currentResults()?.let { onOpen(it, item) } }
+                                    } else null,
                                 )
                             },
+                            onHeaderScrollPx = heroState::onScroll,
                             contentPadding = PaddingValues(start = 3.dp, end = 3.dp, bottom = 110.dp),
                             emptyContent = {},
                         )
@@ -471,10 +475,11 @@ internal fun SmartAlbumContents(
                     }
                 }
                 }
-                // Satu judul di hero; bar atas hanya kembali + opsi melayang.
+                // Judul besar di hero menyusut jadi pil kaca di bar ini.
                 DetailOverlayBar(
                     onBack = back,
                     modifier = Modifier.align(Alignment.TopStart),
+                    heroState = heroState,
                 ) {
                     if (selectedKeys.isEmpty()) Box {
                         ChromeCircleButton(

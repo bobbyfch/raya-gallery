@@ -81,4 +81,58 @@ class GalleryCollectionViewsTest {
         assertEquals(1, delta.evicted.size)
         assertEquals(history, undoInboxReview(delta.updated, delta))
     }
+
+    @Test fun aiIndexCountsAndGroupsInOnePass() {
+        val builder = AiIndexBuilder<String>()
+        builder.add(ObservedAiLabel(AiCollectionGroup(AiCollectionAction.Generated, " OpenAI ")), "a")
+        builder.add(ObservedAiLabel(AiCollectionGroup(AiCollectionAction.Uncertain, "openai")), "b")
+        builder.add(ObservedAiLabel(AiCollectionGroup(AiCollectionAction.Generated, "OpenAI")), "c")
+        builder.add(ObservedAiLabel(null), "d")
+        builder.add(ObservedAiLabel(null, unreadable = true), "e")
+        builder.add(null, "f")
+        builder.add(ObservedAiLabel(AiCollectionGroup(AiCollectionAction.Edited, "  ")), "g")
+        val index = builder.build()
+        assertEquals(7, index.total)
+        assertEquals(5, index.scanned)
+        assertEquals(1, index.unreadable)
+        assertEquals(4, index.labelled)
+        // Varian kapital/spasi satu grup, nama tampil varian terbanyak,
+        // kunci stabil huruf kecil; provider kosong grup tak diketahui.
+        assertEquals(listOf("OpenAI", null), index.groups.map { it.provider })
+        assertEquals(listOf("openai", ""), index.groups.map { it.key })
+        assertEquals(listOf("a", "b", "c"), index.groups[0].items)
+        assertEquals(listOf("a", "c"),
+            index.groups[0].byAction.getValue(AiCollectionAction.Generated))
+        assertEquals(listOf("g"), index.groups[1].items)
+    }
+
+    @Test fun aiIndexScalesToHundredThousandItems() {
+        // Kebenaran di skala 100k (timing diukur benchmark, bukan assert
+        // yang flaky): hitungan, urutan grup, dan daftar per aksi utuh.
+        val providers = listOf("OpenAI", "openai", "Google", "Adobe", null)
+        val builder = AiIndexBuilder<Int>()
+        repeat(100_000) { i ->
+            val label = when (i % 10) {
+                0 -> null
+                1 -> ObservedAiLabel(null, unreadable = true)
+                2 -> ObservedAiLabel(null)
+                else -> ObservedAiLabel(AiCollectionGroup(
+                    AiCollectionAction.entries[i % 3], providers[i % providers.size]))
+            }
+            builder.add(label, i)
+        }
+        val index = builder.build()
+        assertEquals(100_000, index.total)
+        assertEquals(80_000, index.scanned)
+        assertEquals(10_000, index.unreadable)
+        assertEquals(70_000, index.labelled)
+        assertEquals(index.labelled, index.groups.sumOf { it.total })
+        assertEquals(index.groups.map { it.total }.sortedDescending(),
+            index.groups.map { it.total })
+        index.groups.forEach { group ->
+            assertEquals(group.total, group.byAction.values.sumOf { it.size })
+            assertEquals(group.items.toSet(),
+                group.byAction.values.flatten().toSet())
+        }
+    }
 }

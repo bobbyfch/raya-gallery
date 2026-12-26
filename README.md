@@ -33,8 +33,8 @@ tahap uji coba, bukan rilis final.
   bahasa pola galeri modern tanpa menyalin aset platform lain. Loading
   memakai bunga Raya warna tema aktif.
 - **Serba enam.** Tepat enam warna tema dan ikon aplikasi — Nila,
-  Lembayung, Kencana, Arunika, Tirta, dan Rimba — serta enam avatar
-  bawaan yang dipilih terpisah. Latar avatar mengikuti warna tema aktif;
+  Lembayung, Kencana, Arunika, Tirta, dan Rimba — serta avatar lima
+  member yang dipilih terpisah. Latar avatar mengikuti warna tema aktif;
   foto sendiri juga bisa dipakai.
 - **Pengaturan yang masuk akal.** 41 baris dalam lima bagian. Yang benar-benar
   berbeda antar-orang jadi pilihan; sisanya default baik yang diputuskan
@@ -55,13 +55,18 @@ tahap uji coba, bukan rilis final.
 - Badge durasi video, favorit, dan sumber AI. Hierarkinya diputuskan
   desain, bukan pengaturan.
 - Album perangkat: buat, sematkan, sembunyikan, urutkan, salin atau
-  pindahkan isi, kelola folder sesuai izin Android.
-- Detail album, koleksi, album pintar, dan sumber AI punya hero sampul
-  foto nyata, judul besar dengan ruang napas, jumlah berkas, dan rentang
-  tanggal, ikut scroll bersama grid. Detail album ber-overlay melayang
-  (kembali, Pilih untuk masuk seleksi, menu) di atas hero. Ketuk sampul
-  membuka fotonya; ketuk label sumber AI masuk detailnya dulu, bukan
-  langsung ke viewer.
+  pindahkan isi, kelola folder sesuai izin Android. Album folder,
+  koleksi manual, dan album tertaut bisa memakai sampul pilihan dari
+  isinya sendiri; bila foto sampul hilang atau bukan anggota lagi,
+  sampul kembali otomatis. Album pintar dan Sumber AI selalu sampul
+  otomatis perwakilan isi.
+- Detail album, koleksi, album pintar, dan sumber AI punya hero mozaik
+  potongan momen: sampul pilihan jadi potongan utama besar ditemani
+  potongan isi lain beda ukuran, parallax tipis saat scroll, lalu judul
+  besar menyusut jadi pil kaca di bar atas. Judul dan meta tetap di
+  permukaan tema beraksen halus dari sampul. Ketuk potongan membuka foto
+  itu; ketuk label sumber AI masuk detailnya dulu, bukan langsung ke
+  viewer.
 - Pencarian dengan chip cepat pill, filter media, favorit, lokasi, dan
   riwayat dalam kartu grup yang bisa dimatikan atau dihapus. Album pintar
   memakai aturan otomatis dan tag.
@@ -72,9 +77,9 @@ tahap uji coba, bukan rilis final.
   Avatar ada di paling atas Pengaturan; di tab Kamu avatar kecil
   berlencana gerigi adalah pintu Pengaturan. Kartu Avatar bukan baris
   pengaturan, jumlah baris tetap 41.
-- Avatar dan warna tema pilihan terpisah. Enam avatar bawaan + Kamu
-  untuk foto sendiri, masing-masing mode Orang atau Pet dengan gaya
-  figurine chibi yang sama. Enam warna tema (Nila, Lembayung, Kencana,
+- Avatar dan warna tema pilihan terpisah. Lima member Limaraya + Kamu
+  untuk foto sendiri; tiap member punya mode Orang, Pet, dan Tumbuhan
+  (tanaman pot setema) dengan gaya figurine chibi yang sama. Enam warna tema (Nila, Lembayung, Kencana,
   Arunika, Tirta, Rimba) dipilih sendiri; ikon aplikasi dan bunga loading
   mengikuti warna tema. Ganti ikon diantrekan dan diterapkan saat Raya
   ditinggalkan, supaya aplikasi tidak terlempar keluar. Di welcome warna mengikuti saran avatar sampai

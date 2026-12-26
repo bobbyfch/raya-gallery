@@ -205,7 +205,9 @@ internal suspend fun exportCollectionPackage(
                     rows += CollectionPackageEntry(name, size, sha256, item.isVideo,
                         captions[item.key].takeIf { includeStory })
                     if (!item.isVideo && fallbackCover == null) fallbackCover = name
-                    if (!item.isVideo && collectionMediaRef(item).key == collection.preferredCoverKey) chosenCover = name
+                    if (!item.isVideo && collection.coverChoice?.matches(item.coverIdentity()) == true) {
+                        chosenCover = name
+                    }
                 }
             } finally {
                 temporary?.delete()

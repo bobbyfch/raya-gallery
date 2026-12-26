@@ -6,6 +6,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -83,5 +84,41 @@ class GalleryToolStateTest {
                 SelectionTransferStatus.WriteFailed, SelectionTransferStatus.VerificationFailed),
             retryable,
         )
+    }
+
+    @Test fun aiCacheV3IsCompactAndStillReadsV2() {
+        // 1.000 baris provider sama: format v3 ~34 byte/baris (revisi
+        // mentah + kamus provider), jauh di bawah ~72 byte/baris v2.
+        val rows = (0 until 1_000).associate { i ->
+            "%064x".format(i) to ObservedAiLabel(
+                AiCollectionGroup(AiCollectionAction.Generated, "OpenAI"))
+        }
+        val buffer = ByteArrayOutputStream()
+        DataOutputStream(buffer).use { AiCollectionsCache.write(it, rows) }
+        assertTrue("v3 ${buffer.size()} byte", buffer.size() < 36_000)
+        val restored = DataInputStream(ByteArrayInputStream(buffer.toByteArray()))
+            .use(AiCollectionsCache::read)
+        assertEquals(rows, restored)
+        // Provider dibagikan satu String, bukan salinan per baris.
+        val providers = restored.values.map { it.group?.provider }
+        assertSame(providers[0], providers[999])
+
+        // Berkas v2 lama tetap terbaca: upgrade tidak memindai ulang.
+        val legacy = ByteArrayOutputStream()
+        DataOutputStream(legacy).use { output ->
+            output.writeInt(2)
+            output.writeUTF(AI_LABEL_DB_VERSION)
+            output.writeInt(2)
+            output.writeUTF("a".repeat(64))
+            output.writeInt(AiCollectionAction.Edited.ordinal)
+            output.writeUTF("Google")
+            output.writeUTF("b".repeat(64))
+            output.writeInt(-2)
+        }
+        val migrated = DataInputStream(ByteArrayInputStream(legacy.toByteArray()))
+            .use(AiCollectionsCache::read)
+        assertEquals(ObservedAiLabel(AiCollectionGroup(AiCollectionAction.Edited, "Google")),
+            migrated["a".repeat(64)])
+        assertEquals(ObservedAiLabel(null, unreadable = true), migrated["b".repeat(64)])
     }
 }

@@ -22,7 +22,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,6 +42,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.data.t
 import com.limaraya.raya.R
+import com.limaraya.raya.ui.components.RayaActionGroup
+import com.limaraya.raya.ui.components.RayaActionRow
 import com.limaraya.raya.ui.components.RayaIcon
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -160,8 +161,8 @@ private fun LicenseIndex(onNavigate: (RayaAboutPage) -> Unit, modifier: Modifier
 
 @Composable
 private fun DocumentDestination(page: RayaAboutPage, onNavigate: (RayaAboutPage) -> Unit) {
-    OutlinedButton(onClick = { onNavigate(page) }, modifier = Modifier.fillMaxWidth()) {
-        Text(page.title)
+    RayaActionGroup {
+        RayaActionRow(title = page.title, chevron = true, onClick = { onNavigate(page) })
     }
 }
 

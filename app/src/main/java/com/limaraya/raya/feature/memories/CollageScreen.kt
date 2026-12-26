@@ -40,7 +40,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.zIndex
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -79,7 +82,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
@@ -142,6 +144,12 @@ import com.limaraya.raya.feature.editor.editorExportLimit
 import com.limaraya.raya.feature.editor.decodeEditorPhoto
 import com.limaraya.raya.feature.editor.renderLookTile
 import com.limaraya.raya.feature.editor.EditorLookPreviews
+import com.limaraya.raya.feature.editor.LookTile
+import com.limaraya.raya.feature.editor.LookTileColors
+import com.limaraya.raya.feature.editor.LookTileSpec
+import com.limaraya.raya.feature.editor.isCollageCellEditUri
+import com.limaraya.raya.feature.editor.lookTileStripWidth
+import com.limaraya.raya.feature.editor.partitionCollageCellKeys
 import com.limaraya.raya.feature.editor.presetReferenceLabel
 import com.limaraya.raya.feature.editor.presetDisplayName
 import com.limaraya.raya.feature.tools.openSavedMedia
@@ -187,14 +195,16 @@ fun CollageScreen(
     onSaved: () -> Unit,
     archivedItems: List<MediaItem> = emptyList(),
     initialPhotos: List<MediaItem> = emptyList(),
-    // Full photo editor for one slot. It saves a copy, never edits the
-    // original; the caller reports that copy back through the three
-    // parameters below so the slot adopts it on return.
+    // Editor foto penuh untuk satu sel, mode CollageCell: mesin sama
+    // seperti editor mandiri, tapi Selesai menerapkan hasil internal
+    // ke sel ini dan kembali ke kolase utuh. Tanpa Export per foto dan
+    // tanpa salinan di album; ekspor tetap kolase finalnya. Caller
+    // melaporkan item internal hasil edit lewat parameter di bawah.
     onEditPhoto: (MediaItem) -> Unit = {},
     editedSlotIdentity: String? = null,
-    editedCopyUri: Uri? = null,
+    editedItem: MediaItem? = null,
     editedItems: List<MediaItem> = emptyList(),
-    onEditedCopyApplied: () -> Unit = {},
+    onEditedItemApplied: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -299,19 +309,19 @@ fun CollageScreen(
         savedRecipe = withContext(Dispatchers.IO) { recipeStore.load(selected.size) }
         recipeReady = true
     }
-    // Returning from the editor: the saved copy takes its slot. Order,
-    // layout and count stay; the slot look is dropped because the copy
-    // already carries the editor's rendering, fit choice carries over.
-    var appliedCopyUri by rememberSaveable { mutableStateOf<Uri?>(null) }
-    LaunchedEffect(editedSlotIdentity, editedCopyUri, photos, selectedKeys) {
+    // Kembali dari editor mode sel: hasil internal mengambil selnya.
+    // Urutan, tata letak dan jumlah tetap; look sel dilepas karena
+    // hasil edit sudah membawa render editor, pilihan muat utuh ikut.
+    var appliedItemKey by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(editedSlotIdentity, editedItem, photos, selectedKeys) {
         val slot = editedSlotIdentity ?: return@LaunchedEffect
-        val copyUri = editedCopyUri ?: return@LaunchedEffect
-        if (copyUri == appliedCopyUri) return@LaunchedEffect
-        val copy = photos.firstOrNull { it.uri == copyUri } ?: return@LaunchedEffect
+        val copy = editedItem ?: return@LaunchedEffect
+        if (copy.key == appliedItemKey) return@LaunchedEffect
+        if (photos.none { it.key == copy.key }) return@LaunchedEffect
         val replaced = replaceCollageSlot(selectedKeys, slot, copy.photoPickerIdentity())
-        appliedCopyUri = copyUri
+        appliedItemKey = copy.key
         if (replaced == null) {
-            onEditedCopyApplied()
+            onEditedItemApplied()
             return@LaunchedEffect
         }
         if (replaced != selectedKeys) {
@@ -322,7 +332,7 @@ fun CollageScreen(
             selectedKeys = ArrayList(replaced)
             status = null
         }
-        onEditedCopyApplied()
+        onEditedItemApplied()
     }
     // One small decode of the active photo feeds every filter thumbnail,
     // through the editor's own preview cache. Kept across tab switches;
@@ -367,7 +377,7 @@ fun CollageScreen(
 
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 6.dp),
+            Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, enabled = !saving) {
@@ -390,6 +400,7 @@ fun CollageScreen(
                 RayaIcon(R.drawable.ic_raya_images_light, t("Change photos", "Ubah foto"))
             }
             Button(
+                modifier = Modifier.heightIn(min = 48.dp),
                 enabled = layout != null && !saving && !pendingImport,
                 onClick = {
                     val template = layout ?: return@Button
@@ -413,7 +424,7 @@ fun CollageScreen(
                                     if (exportedPatternUri != null && !canReadPattern(context, exportedPatternUri))
                                         throw CollagePatternAccessException()
                                     !latestReview && export.map { it.photoPickerIdentity() } == latestSelected.map { it.photoPickerIdentity() } &&
-                                        pickerSourcesCurrent(context, export)
+                                        collageSourcesCurrent(context, export)
                                 }
                             }
                             receipt = CollageReceipt(uri, PhotoCompression.describe(context, uri).size)
@@ -535,7 +546,7 @@ fun CollageScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Column(
                             Modifier.fillMaxWidth().weight(1f).clipToBounds().verticalScroll(rememberScrollState())
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             when (tab) {
@@ -599,7 +610,7 @@ fun CollageScreen(
                                     if (key != null) {
                                         Row(
                                             Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             FilterChip(key !in fitKeys, { fitKeys = ArrayList(fitKeys - key) },
@@ -607,33 +618,66 @@ fun CollageScreen(
                                             FilterChip(key in fitKeys, { fitKeys = ArrayList((fitKeys + key).distinct()) },
                                                 label = { Text(t("Fit", "Muat utuh")) }, enabled = !saving)
                                             Spacer(Modifier.weight(1f))
-                                            TextButton(onClick = { editPhoto(activePhoto) }, enabled = !saving) {
-                                                RayaIcon(R.drawable.ic_raya_pencil_simple_light, null, Modifier.size(17.dp))
-                                                Spacer(Modifier.width(5.dp))
+                                            TextButton(
+                                                onClick = { editPhoto(activePhoto) }, enabled = !saving,
+                                                modifier = Modifier.heightIn(min = 48.dp),
+                                            ) {
+                                                RayaIcon(R.drawable.ic_raya_pencil_simple_light, null, Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
                                                 Text(t("Edit photo", "Edit foto"))
                                             }
                                         }
-                                        // Same language as the editor: the selected
-                                        // photo itself, rendered with each look.
+                                        // Tile yang sama persis dengan strip preset
+                                        // editor (LookTile): ukuran seragam, label
+                                        // dua baris, ring terpilih sama, snap scroll.
+                                        // Isinya foto terpilih yang dirender tiap look.
+                                        val tileColors = MaterialTheme.colorScheme.let { colors ->
+                                            LookTileColors(
+                                                container = colors.surfaceContainer,
+                                                preview = colors.surfaceContainerHigh,
+                                                label = colors.onSurface,
+                                                selectedLabel = colors.primary,
+                                                reference = colors.onSurfaceVariant,
+                                                ring = colors.primary,
+                                                hairline = colors.outlineVariant,
+                                                checkContainer = colors.primary,
+                                                checkTint = colors.onPrimary,
+                                            )
+                                        }
+                                        val tileWidth = lookTileStripWidth(LocalDensity.current.fontScale)
+                                        val lookStrip = rememberLazyListState()
                                         LazyRow(
-                                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                            state = lookStrip,
+                                            flingBehavior = rememberSnapFlingBehavior(lookStrip),
+                                            horizontalArrangement = Arrangement.spacedBy(LookTileSpec.gapDp.dp),
                                             modifier = Modifier.selectableGroup(),
                                         ) {
                                             item(key = "original") {
-                                                CollageLookThumb(lookPreviews, null, key !in slotLooks, t("Original", "Asli"), !saving) {
-                                                    slotLooks = HashMap(slotLooks - key)
-                                                }
+                                                val name = t("Original", "Asli")
+                                                LookTile(
+                                                    previews = lookPreviews, filter = null, name = name,
+                                                    selected = key !in slotLooks, colors = tileColors,
+                                                    modifier = Modifier.width(tileWidth),
+                                                    tileEdge = COLLAGE_LOOK_TILE_EDGE,
+                                                    enabled = !saving, description = name,
+                                                ) { slotLooks = HashMap(slotLooks - key) }
                                             }
                                             // Use the active Camera Lab catalog, retaining a selected historical ID.
                                             val lookIds = (FilmFilters.activeAnalogIds + listOfNotNull(slotLooks[key])).distinct()
                                             lookIds.forEach { id ->
                                                 item(key = id) {
                                                     val filter = FilmFilters.byId(id)
-                                                    CollageLookThumb(
-                                                        lookPreviews, filter,
-                                                        slotLooks[key] == id,
-                                                        filter?.let(::presetDisplayName) ?: FilmFilters.displayCode(id),
-                                                        !saving,
+                                                    val name = filter?.let(::presetDisplayName)
+                                                        ?: FilmFilters.displayCode(id)
+                                                    LookTile(
+                                                        previews = lookPreviews, filter = filter, name = name,
+                                                        selected = slotLooks[key] == id, colors = tileColors,
+                                                        modifier = Modifier.width(tileWidth),
+                                                        tileEdge = COLLAGE_LOOK_TILE_EDGE,
+                                                        enabled = !saving,
+                                                        description = if (filter == null) name else
+                                                            listOfNotNull(name, presetReferenceLabel(filter))
+                                                                .joinToString(", "),
                                                     ) { slotLooks = HashMap(slotLooks + (key to id)) }
                                                 }
                                             }
@@ -738,7 +782,7 @@ fun CollageScreen(
                         controls(Modifier.width(layoutPolicy.inspectorWidth.dp).fillMaxHeight())
                     }
                 } else {
-                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         preview(Modifier.weight(1f).fillMaxWidth())
                         val controlsHeight = layoutPolicy.controlsHeight(if (tab == CollageTab.Photo) 340f else 268f)
                         controls(Modifier.fillMaxWidth().height(controlsHeight.dp))
@@ -748,7 +792,14 @@ fun CollageScreen(
         }
     }
     if (showingPhotos) RayaPhotoPicker(
-        photos = photos,
+        // Berkas internal sel hasil edit bukan foto perpustakaan: hanya
+        // tampil di pemilih selama sel itu masih bagian kolase ini,
+        // supaya pilihan yang ada tidak hilang saat mengubah foto.
+        photos = remember(photos, selectedKeys) {
+            photos.filter {
+                !isCollageCellEditUri(it.key) || it.photoPickerIdentity() in selectedKeys
+            }
+        },
         existing = selected.map { it.photoPickerIdentity() },
         title = t("Choose photos", "Pilih foto"),
         minimum = 2,
@@ -769,7 +820,9 @@ fun CollageScreen(
 @Composable
 private fun CollageModeBar(tab: CollageTab, saving: Boolean, onSelect: (CollageTab) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 6.dp)) {
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Max).selectableGroup().padding(horizontal = 8.dp),
+    ) {
         listOf(
             Triple(CollageTab.Layout, R.drawable.ic_raya_grid_four_light, t("Layout", "Tata letak")),
             Triple(CollageTab.Style, R.drawable.ic_raya_sliders_horizontal_regular, t("Style", "Gaya")),
@@ -778,9 +831,9 @@ private fun CollageModeBar(tab: CollageTab, saving: Boolean, onSelect: (CollageT
             val active = value == tab
             val ink = if (active) colors.primary else colors.onSurfaceVariant
             Column(
-                Modifier.weight(1f).heightIn(min = 52.dp)
+                Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp)
                     .selectable(active, enabled = !saving, role = Role.Tab, onClick = { onSelect(value) })
-                    .padding(top = 6.dp),
+                    .padding(top = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -804,7 +857,7 @@ private fun CollageLayoutsPanel(
     onRatio: (CollageRatio) -> Unit,
     onLayout: (CollageLayout) -> Unit,
 ) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (onBooth != null) FilterChip(
             ratio == CollageRatio.Booth, { onBooth() },
             label = { Text(t("Photo booth", "Bilik foto")) }, enabled = !saving,
@@ -813,9 +866,12 @@ private fun CollageLayoutsPanel(
             FilterChip(option == ratio, { onRatio(option) }, label = { Text("${option.x}:${option.y}") }, enabled = !saving)
         }
     }
+    val layoutStrip = rememberLazyListState()
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        state = layoutStrip,
+        flingBehavior = rememberSnapFlingBehavior(layoutStrip),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(templates.size, key = { templates[it].id }) { position ->
             val candidate = templates[position]
@@ -890,7 +946,13 @@ private fun CollageStylesPanel(
         FilterChip(showPatterns, { onMode(true) }, label = { Text(t("Pattern", "Pola")) }, enabled = !saving)
     }
     if (!showPatterns) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.selectableGroup()) {
+        val colorStrip = rememberLazyListState()
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.selectableGroup(),
+            state = colorStrip,
+            flingBehavior = rememberSnapFlingBehavior(colorStrip),
+        ) {
             items(collageBackgrounds.size, key = { collageBackgroundIds[it] }) { index ->
                 val (en, id, color) = collageBackgrounds[index]
                 CollageStyleSwatch(t(en, id), CollageBackdrop(color.toArgb()),
@@ -899,7 +961,13 @@ private fun CollageStylesPanel(
             }
         }
     } else {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.selectableGroup()) {
+        val patternStrip = rememberLazyListState()
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.selectableGroup(),
+            state = patternStrip,
+            flingBehavior = rememberSnapFlingBehavior(patternStrip),
+        ) {
             item("import-pattern") {
                 CollageStyleSwatch(
                     t("Image", "Gambar"), CollageBackdrop(colors.surfaceContainer.toArgb(), customTile),
@@ -966,85 +1034,21 @@ private fun CollageStyleSwatch(
         ) {
             if (importAction) RayaIcon(R.drawable.ic_raya_images_light, null, Modifier.size(21.dp), tint = colors.onSurfaceVariant)
             if (chosen) Box(
-                Modifier.align(Alignment.BottomEnd).padding(3.dp).size(18.dp).background(colors.primary, CircleShape),
+                Modifier.align(Alignment.BottomEnd).padding(4.dp).size(18.dp).background(colors.primary, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 RayaIcon(R.drawable.ic_check, null, Modifier.size(11.dp), tint = colors.onPrimary)
             }
         }
+        // Slot label dua baris tetap: swatch sebaris sama tinggi
+        // berapa pun panjang namanya.
         Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center,
-            maxLines = 2, overflow = TextOverflow.Ellipsis)
+            minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
 private const val COLLAGE_LOOK_SOURCE_EDGE = 256
 private const val COLLAGE_LOOK_TILE_EDGE = 80
-
-/**
- * The editor's filter tile, in collage colors: square preview of the
- * selected photo with the look rendered, name underneath, primary border
- * and check when chosen. Tiles come from EditorLookPreviews' bounded LRU
- * cache over one small decode, never a full decode per chip.
- */
-@Composable
-private fun CollageLookThumb(
-    previews: EditorLookPreviews?,
-    filter: FilmFilter?,
-    selected: Boolean,
-    name: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(6.dp)
-    val description = if (filter == null) name else
-        listOfNotNull(name, presetReferenceLabel(filter)).joinToString(", ")
-    val fontScale = LocalDensity.current.fontScale
-    // Same width family as the editor strip; long names ellipsize.
-    val tileWidth = maxOf(56f, (name.length.coerceIn(5, 13) * 7f + 12f) * fontScale.coerceAtLeast(1f)).dp
-    val frame = key(previews, filter?.id) {
-        val cached = remember { previews?.cachedTile(filter, 1f, COLLAGE_LOOK_TILE_EDGE) }
-        produceState(cached) {
-            if (previews != null && cached == null) value = try {
-                previews.tile(filter, 1f, COLLAGE_LOOK_TILE_EDGE)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-        }.value
-    }
-    val previewImage = remember(frame) { frame?.asImageBitmap() }
-    Column(
-        Modifier.width(tileWidth).clip(shape)
-            .background(colors.surfaceContainer)
-            .then(if (selected) Modifier.border(1.dp, colors.primary, shape) else Modifier)
-            .alpha(if (enabled) 1f else 0.45f)
-            .semantics { contentDescription = description }
-            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(colors.surfaceContainerHigh)) {
-            previewImage?.let { Image(it, null, Modifier.fillMaxSize()) }
-            if (selected) Box(
-                Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp)
-                    .background(colors.primary, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                RayaIcon(R.drawable.ic_check, null, Modifier.size(11.dp), tint = colors.onPrimary)
-            }
-        }
-        Text(
-            name,
-            Modifier.clearAndSetSemantics { }.padding(horizontal = 5.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            color = if (selected) colors.primary else colors.onSurface,
-            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
 
 @Composable
 private fun NumberBadge(number: Int, modifier: Modifier = Modifier) {
@@ -1295,7 +1299,7 @@ private fun CollageCellPreview(item: MediaItem, fit: Boolean, lookId: String?) {
             failed -> Text(t("Preview unavailable", "Pratinjau tidak tersedia"),
                 maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.background(MaterialTheme.colorScheme.surface).padding(3.dp))
+                modifier = Modifier.background(MaterialTheme.colorScheme.surface).padding(4.dp))
             else -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         }
     }
@@ -1318,6 +1322,24 @@ internal suspend fun renderCollageCell(
     } finally {
         source.recycle()
     }
+}
+
+/**
+ * Sumber ekspor kolase masih sah: foto perpustakaan diperiksa ke
+ * MediaStore seperti biasa, sel hasil edit internal cukup diperiksa
+ * berkas cache privatnya masih ada. Sel internal tidak pernah
+ * menuntut baris MediaStore, karena memang tidak dibuatkan salinan.
+ */
+internal suspend fun collageSourcesCurrent(context: Context, photos: List<MediaItem>): Boolean {
+    val (cellKeys, _) = partitionCollageCellKeys(photos.map { it.key })
+    val cells = photos.filter { it.key in cellKeys }
+    val library = photos.filterNot { it.key in cellKeys }
+    if (cells.any { item ->
+            val path = item.uri.path ?: return@any true
+            !java.io.File(path).let { it.isFile && it.length() > 0 }
+        }
+    ) return false
+    return library.isEmpty() || pickerSourcesCurrent(context, library)
 }
 
 /** Preview and JPEG share exact center-crop/fit geometry and the nonlinear look renderer. */

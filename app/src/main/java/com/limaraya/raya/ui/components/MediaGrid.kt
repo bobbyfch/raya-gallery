@@ -158,6 +158,9 @@ internal val LocalGalleryReturnReady = compositionLocalOf { true }
 internal val LocalGalleryReturnIndex = compositionLocalOf<Int?> { null }
 internal val LocalGalleryPreviewReturnKey = compositionLocalOf<String?> { null }
 
+/** Header sudah lewat sepenuhnya; cukup besar untuk fraksi kolaps 1. */
+private const val HEADER_PAST_SCROLL_PX = 100_000f
+
 private interface IndexedGridRows {
     fun rowForFlat(index: Int): Int
 }
@@ -223,6 +226,13 @@ fun MediaGrid(
     onLeadingDepthChanged: ((Float) -> Unit)? = null,
     /** Header full-span (hero detail) yang ikut scroll bersama grid. */
     headerContent: (@Composable () -> Unit)? = null,
+    /**
+     * Jarak header sudah tergeser ke atas (px) untuk parallax/kolaps hero.
+     * Ditulis sebagai satu float per perubahan layout; pembaca wajib
+     * membacanya di graphicsLayer agar tidak ada rekomposisi per frame.
+     * Header sudah lewat sepenuhnya dilaporkan sebagai nilai besar.
+     */
+    onHeaderScrollPx: ((Float) -> Unit)? = null,
     emptyContent: @Composable () -> Unit,
 ) {
     val returnReady = LocalGalleryReturnReady.current
@@ -234,6 +244,8 @@ fun MediaGrid(
         LaunchedEffect(returnKey, interactionEnabled, returnReady) {
             if (returnKey != null && interactionEnabled && returnReady) onReturnConsumed()
         }
+        // Hero kosong tidak scroll: reset kolaps agar bar judul tidak basi.
+        LaunchedEffect(onHeaderScrollPx) { onHeaderScrollPx?.invoke(0f) }
         if (headerContent != null) {
             Column(Modifier.fillMaxSize()) {
                 headerContent()
@@ -378,6 +390,25 @@ fun MediaGrid(
     if (onLeadingDepthChanged != null) LaunchedEffect(gridState) {
         snapshotFlow { leadingGridDepthPx(gridState.layoutInfo) }
             .collectLatest { currentOnLeadingDepthChanged?.invoke(it) }
+    }
+    val currentOnHeaderScrollPx by rememberUpdatedState(onHeaderScrollPx)
+    if (onHeaderScrollPx != null && headerContent != null) {
+        val headerTopPadPx = with(density) {
+            contentPadding.calculateTopPadding().toPx()
+        }
+        LaunchedEffect(gridState, headerTopPadPx) {
+            snapshotFlow {
+                val info = gridState.layoutInfo
+                val header = info.visibleItemsInfo.firstOrNull { it.index == 0 }
+                when {
+                    header != null -> (headerTopPadPx - header.offset.y).coerceAtLeast(0f)
+                    info.visibleItemsInfo.isNotEmpty() -> HEADER_PAST_SCROLL_PX
+                    else -> 0f
+                }
+            }.distinctUntilChanged().collectLatest {
+                currentOnHeaderScrollPx?.invoke(it)
+            }
+        }
     }
     val currentOnScrollingChanged by rememberUpdatedState(onScrollingChanged)
     if (onScrollingChanged != null) LaunchedEffect(gridState) {

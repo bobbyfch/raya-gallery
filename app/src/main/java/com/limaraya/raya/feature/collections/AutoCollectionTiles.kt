@@ -17,9 +17,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,14 +36,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.limaraya.raya.R
 import com.limaraya.raya.data.AiCollectionsCache
-import com.limaraya.raya.data.aiSourceGroups
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.FlowerMotif
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * Kartu koleksi otomatis Sumber AI sekeluarga persis dengan kartu koleksi
@@ -58,23 +57,21 @@ internal fun AiCollectionTile(library: List<MediaItem>, onClick: () -> Unit) {
     val paused by AutoCollectionsState.paused.collectAsState()
     val aiVersion by AutoCollectionsState.aiVersion.collectAsState()
     val revision = remember(library, aiVersion) { Any() }
-    val preview by produceState<AiPreview?>(null, revision) {
-        val prepared = AiCollectionsCache.prepare(context, library)
-        value = withContext(Dispatchers.Default) {
-            val labelled = prepared.sources.mapNotNull { source ->
-                prepared.cached[source.revision]?.group?.let { it to source.item }
-            }
-            // Sumber = provider gabungan semua aksi, sama seperti sheet:
-            // OpenAI dihasilkan + tidak pasti tetap satu sumber.
-            val sources = aiSourceGroups(labelled)
-            AiPreview(
-                sources = sources.size,
-                files = labelled.size,
-                checked = prepared.cached.values.count { !it.unreadable },
-                total = prepared.sources.size,
-                circles = sources.take(3).map { AutoCircle(it.cover) },
-            )
-        }
+    // Preview lama dipertahankan selama indeks baru dibangun: kartu tidak
+    // berkedip ke "Memuat…" tiap checkpoint pemindaian.
+    var preview by remember(library) { mutableStateOf<AiPreview?>(null) }
+    LaunchedEffect(revision) {
+        // Indeks yang sama dengan sheet, ter-cache per revisi label:
+        // kartu tidak lagi prepare()+grup ulang tiap checkpoint, dan
+        // membuka sheet sesudahnya tinggal memakai hasil ini.
+        val index = AiCollectionsCache.index(context, library)
+        preview = AiPreview(
+            sources = index.groups.size,
+            files = index.labelled,
+            checked = index.scanned,
+            total = index.total,
+            circles = index.groups.take(3).map { AutoCircle(it.cover) },
+        )
     }
     val scanning = progress?.phase == AutoScanPhase.Ai
     val p = preview

@@ -1,8 +1,8 @@
 package com.limaraya.raya.data
 
 /**
- * Identitas avatar Raya: enam karakter (Bobby + lima Limaraya) plus
- * [You] untuk foto/nama kustom sendiri. Avatar adalah identitas visual
+ * Identitas avatar Raya: lima member Limaraya plus [You] untuk
+ * foto/nama kustom sendiri. Avatar adalah identitas visual
  * saja — memilih avatar tidak mengubah warna tema, ikon, atau loading.
  *
  * Warna tema adalah pilihan terpisah (enam warna Kala). Tiap avatar
@@ -22,7 +22,6 @@ internal enum class RayaPersona(
     /** Warna pasangan yang disarankan; null untuk You. */
     val suggestedAccent: AccentMode?,
 ) {
-    Bobby("bobby", "Bobby", AccentMode.Samudra),
     Sarah("sarah", "Sarah", AccentMode.BenangMerah),
     Kirana("kirana", "Kirana", AccentMode.Matahari),
     Aluna("aluna", "Aluna", AccentMode.CahayaPersik),
@@ -41,19 +40,24 @@ internal enum class RayaPersona(
         }
 
     companion object {
-        val members: List<RayaPersona> = listOf(Bobby, Sarah, Kirana, Aluna, Naya, Keira)
+        val members: List<RayaPersona> = listOf(Sarah, Kirana, Aluna, Naya, Keira)
         val choices: List<RayaPersona> = members + You
-        fun fromSlug(slug: String?): RayaPersona? = entries.firstOrNull { it.slug == slug }
+        // Slug avatar keenam lama ("bobby", dihapus 26 Des 2026)
+        // dimigrasi ke Sarah, default bawaan; mode avatar dan warna
+        // tema pengguna tidak ikut berubah.
+        fun fromSlug(slug: String?): RayaPersona? =
+            if (slug == "bobby") Sarah else entries.firstOrNull { it.slug == slug }
     }
 }
 
-/** Mode presentasi avatar: orang atau pet pasangannya, gaya sama. */
+/** Mode presentasi avatar: orang, pet, atau tumbuhan pasangannya, gaya sama. */
 internal enum class AvatarMode(val slug: String) {
-    Orang("orang"), Pet("pet");
+    Orang("orang"), Pet("pet"), Tumbuhan("tumbuhan");
 
     val label: String get() = when (this) {
         Orang -> t("Person", "Orang")
         Pet -> "Pet"
+        Tumbuhan -> t("Plant", "Tumbuhan")
     }
 
     companion object {
@@ -63,7 +67,7 @@ internal enum class AvatarMode(val slug: String) {
 
 /** Identitas avatar dari slug bawaan yang tampil; foto sendiri -> You. */
 internal fun deriveAvatarIdentity(avatarSlug: String?): RayaPersona =
-    RayaPersona.members.firstOrNull { it.slug == avatarSlug } ?: RayaPersona.You
+    RayaPersona.fromSlug(avatarSlug)?.takeIf { it != RayaPersona.You } ?: RayaPersona.You
 
 /**
  * Saran warna welcome: selama pengguna belum memilih warna sendiri,

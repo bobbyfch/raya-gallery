@@ -46,10 +46,9 @@ import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
 import com.limaraya.raya.data.AiCollectionAction
+import com.limaraya.raya.data.AiIndex
 import com.limaraya.raya.data.AiCollectionsCache
-import com.limaraya.raya.data.aiSourceGroups
 import com.limaraya.raya.data.MediaItem
-import com.limaraya.raya.data.PreparedAiSources
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.MediaThumb
 import com.limaraya.raya.ui.components.RayaIcon
@@ -66,7 +65,10 @@ fun AiCollectionsSheet(
 ) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    var prepared by remember(items) { mutableStateOf<PreparedAiSources?>(null) }
+    // Indeks ter-cache per revisi label di AiCollectionsCache: membuka
+    // sheet sesudah kartu tampil O(1), grup/hitungan tidak dihitung ulang
+    // di main thread tiap recomposition/checkpoint.
+    var index by remember(items) { mutableStateOf<AiIndex<MediaItem>?>(null) }
     // Kunci sumber terpilih: provider huruf kecil, "" = tak diketahui.
     var selected by remember(items) { mutableStateOf<String?>(null) }
     val progress by AutoCollectionsState.progress.collectAsState()
@@ -79,24 +81,18 @@ fun AiCollectionsSheet(
         AutoCollections.schedulePeriodic(context)
     }
     LaunchedEffect(items, aiVersion) {
-        prepared = AiCollectionsCache.prepare(context, items)
+        index = AiCollectionsCache.index(context, items)
     }
     val active = progress?.phase == AutoScanPhase.Ai
     val paused by AutoCollectionsState.paused.collectAsState()
     LaunchedEffect(Unit) { AutoCollections.isPaused(context) }
-    val total = prepared?.sources?.size ?: 0
-    val cached = prepared?.cached.orEmpty()
-    val scanned = cached.values.count { !it.unreadable }
-    val unreadableCount = cached.values.count { it.unreadable }
+    val total = index?.total ?: 0
+    val scanned = index?.scanned ?: 0
+    val unreadableCount = index?.unreadable ?: 0
     // Satu baris per sumber, total gabungan semua aksi; aksi jadi
     // filter di dalam detail, bukan baris dobel di daftar.
-    val groups = remember(prepared, items) {
-        val state = prepared ?: return@remember emptyList()
-        aiSourceGroups(state.sources.mapNotNull { source ->
-            state.cached[source.revision]?.group?.let { it to source.item }
-        })
-    }
-    val group = groups.firstOrNull { (it.provider?.lowercase() ?: "") == selected }
+    val groups = index?.groups.orEmpty()
+    val group = groups.firstOrNull { it.key == selected }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -115,7 +111,7 @@ fun AiCollectionsSheet(
                 onClose = onDismiss,
             )
             if (group == null) {
-                if (prepared == null) {
+                if (index == null) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(t("Preparing…", "Menyiapkan…"),
                         style = MaterialTheme.typography.bodyMedium,
@@ -183,7 +179,7 @@ fun AiCollectionsSheet(
                     }
                     if (groups.isNotEmpty()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val files = groups.sumOf { it.total }
+                            val files = index?.labelled ?: 0
                             CollectionStatChip(t(
                                 "${groups.size} sources · $files files",
                                 "${groups.size} sumber · $files file"))
@@ -195,7 +191,7 @@ fun AiCollectionsSheet(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(vertical = 2.dp),
                         ) {
-                            items(groups, key = { it.provider?.lowercase() ?: "" }) { entry ->
+                            items(groups, key = { it.key }) { entry ->
                                 AiGroupCard(
                                     provider = entry.provider,
                                     breakdown = entry.byAction.entries.joinToString(" · ") {
@@ -203,15 +199,15 @@ fun AiCollectionsSheet(
                                     },
                                     count = entry.total,
                                     cover = entry.cover,
-                                    selected = selected == (entry.provider?.lowercase() ?: ""),
-                                    onClick = { selected = entry.provider?.lowercase() ?: "" },
+                                    selected = selected == entry.key,
+                                    onClick = { selected = entry.key },
                                 )
                             }
                         }
                     }
                 }
             }
-            if (!active && group == null && prepared != null &&
+            if (!active && group == null && index != null &&
                 unreadableCount > 0 && scanned + unreadableCount >= total) {
                 CollectionPrimaryAction(
                     text = t("Retry unreadable files", "Coba ulang file yang gagal dibaca"),
@@ -222,7 +218,7 @@ fun AiCollectionsSheet(
                         AutoCollections.resume(context, AutoScanPhase.Ai)
                     }
                 }
-            } else if (!active && group == null && prepared != null &&
+            } else if (!active && group == null && index != null &&
                 scanned + unreadableCount < total) {
                 // Hanya muncul sesudah dijeda: lanjutkan sekarang, atau
                 // biarkan pemicu otomatis berikutnya yang melanjutkannya.

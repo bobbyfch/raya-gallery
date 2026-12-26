@@ -289,7 +289,7 @@ internal fun rememberRayaColorScheme(
     val amoled = themeMode == ThemeMode.Amoled
     return remember(dark, amoled, accentMode, customArgb, highContrast) {
         // Tepat enam warna tema Kala; Material You tidak ditawarkan dan
-        // nilai lama dimigrasi ke Bobby di AccentMode.fromStored.
+        // nilai lama dimigrasi ke Nila di AccentMode.fromStored.
         val colors = rayaPresetColors(accentMode, customArgb, dark, amoled)
         if (highContrast) colors.copy(
             onBackground = if (dark) Color.White else Color.Black,

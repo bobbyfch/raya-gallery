@@ -25,7 +25,6 @@ import com.limaraya.raya.data.ImportedLutLimit
 import com.limaraya.raya.data.editorInputColorMatrix
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -52,6 +51,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -195,6 +195,30 @@ private val EditBlue = Color(0xFFBACBFF)
 // colour at chrome alpha with a white hairline instead of the theme surface.
 private val EditChromeContainer = EditPanel.copy(alpha = Bloom.chromeAlphaDark)
 private val EditChromeHairline = Color.White.copy(alpha = 0.10f)
+
+// Tile look editor memakai komponen bersama LookTile; hanya warnanya
+// yang khas editor gelap. Kolase memakai warna tema di komponen sama.
+private val EditorLookTileColors = LookTileColors(
+    container = EditCanvas,
+    preview = EditPanel,
+    label = EditInk,
+    selectedLabel = EditBlue,
+    reference = EditMuted,
+    ring = EditBlue,
+    hairline = EditBorder,
+    checkContainer = EditBlue,
+    checkTint = EditCanvas,
+)
+
+private fun editorLookDescription(
+    filter: FilmFilter?, name: String, selected: Boolean, strip: Boolean,
+): String {
+    if (filter == null) return name
+    val label = listOfNotNull(name, presetReferenceLabel(filter)).joinToString(", ")
+    return if (selected && strip) t("$label, tap again for strength", "$label, ketuk lagi untuk intensitas")
+    else label
+}
+
 private val LocalEditorHaptics = staticCompositionLocalOf { false }
 
 private sealed interface EditFocus {
@@ -203,25 +227,31 @@ private sealed interface EditFocus {
 }
 
 /**
- * Editor foto dasar non-destruktif: hasil selalu salinan baru di
- * Pictures/Raya, original tidak disentuh. Preview memakai bitmap
- * downsample; ekspor decode dimensi penuh (dibatasi 6000px sisi
- * terpanjang demi memori) lalu crop/rotate/flip/straighten, matriks
- * warna, vignette, grain, dan sharpen konvolusi diterapkan di bitmap.
+ * Editor foto dasar non-destruktif, satu mesin untuk dua workflow
+ * (lihat [EditorMode]). Mandiri: hasil selalu salinan baru di
+ * Pictures/Raya lewat Export, original tidak disentuh. Mode sel
+ * kolase: tanpa Export, Selesai menerapkan hasil ke sel kolase lewat
+ * cache privat aplikasi dan kembali ke kolase utuh; ekspor yang
+ * terlihat tetap kolase finalnya. Preview memakai bitmap downsample;
+ * render hasil decode dimensi penuh (dibatasi 6000px sisi terpanjang
+ * demi memori) lalu crop/rotate/flip/straighten, matriks warna,
+ * vignette, grain, dan sharpen konvolusi diterapkan di bitmap.
  *
- * Metadata salinan jujur: GPS/EXIF kamera tidak diwarisi; bila sumber
- * terdeteksi AI, provenance-nya ditulis di deskripsi EXIF salinan
- * supaya edit tidak dipakai menghapus asal-usul.
+ * Metadata salinan mandiri jujur: GPS/EXIF kamera tidak diwarisi;
+ * bila sumber terdeteksi AI, provenance-nya ditulis di deskripsi EXIF
+ * salinan supaya edit tidak dipakai menghapus asal-usul.
  */
 @Composable
-fun EditorScreen(
+internal fun EditorScreen(
     vm: RayaViewModel,
     smartEditorSuggestions: Boolean = true,
+    mode: EditorMode = EditorMode.Standalone,
     onBack: () -> Unit,
-    // A caller that sent one photo here (collage) can adopt the saved copy.
-    // The original is never modified; every export is a new file.
-    onSavedCopy: (android.net.Uri) -> Unit = {},
+    // Mode sel kolase saja: item internal hasil edit untuk sel asal.
+    // Tidak pernah dipanggil di mode mandiri.
+    onAppliedToCell: (MediaItem) -> Unit = {},
 ) {
+    val chrome = editorChromePolicy(mode)
     val context = LocalContext.current
     val item = vm.editorItem
     if (item == null) {
@@ -387,6 +417,44 @@ fun EditorScreen(
     }
     com.limaraya.raya.ui.components.ActiveRouteBackHandler { requestBack() }
     fun preview(next: EditorState) { comparing = false; state = next }
+
+    /**
+     * Selesai di mode sel kolase: render dengan mesin yang sama persis
+     * seperti Export mandiri, tapi hasilnya berkas internal cache
+     * privat untuk sel asal, bukan salinan MediaStore. Sesudah
+     * diterapkan langsung kembali; kolase di bawah utuh.
+     */
+    fun applyToCell() {
+        if (mode != EditorMode.CollageCell || saving || closing || focus != null) return
+        if (!collageApplyNeedsRender(dirty)) {
+            exitEditor()
+            return
+        }
+        saving = true
+        status = null
+        exported = null
+        val snapshot = state
+        scope.launch {
+            try {
+                val cellItem = withContext(Dispatchers.IO) {
+                    renderCollageCellEdit(context, item, snapshot) { ensureActive() }
+                }
+                savedState = snapshot
+                onAppliedToCell(cellItem)
+                exitEditor()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: OutOfMemoryError) {
+                status = t("Not enough memory to apply. Try a smaller crop.",
+                    "Memori tidak cukup untuk menerapkan. Coba crop lebih kecil.")
+            } catch (_: Exception) {
+                status = t("Couldn't apply to the collage cell. Your edit is still here.",
+                    "Gagal menerapkan ke sel kolase. Editanmu masih ada.")
+            } finally {
+                saving = false
+            }
+        }
+    }
 
     fun useImportedFilter(filter: FilmFilter) {
         shelf = shelfStore.select(filter.id)
@@ -637,9 +705,21 @@ fun EditorScreen(
                         }
                     }
                 }
+                if (mode == EditorMode.CollageCell) Text(
+                    t("Editing one collage photo. Done applies it to its cell.",
+                        "Mengedit satu foto kolase. Selesai menerapkan ke selnya."),
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelSmall, color = EditMuted,
+                )
                 (status ?: when {
+                    draftReadFailed && mode == EditorMode.CollageCell ->
+                        t("Couldn't open your previous draft. It's untouched; Done still applies this edit to the cell.",
+                            "Draf lama tidak bisa dibuka, tapi tetap utuh. Selesai tetap menerapkan edit ini ke sel.")
                     draftReadFailed -> t("Couldn't open your previous draft. It's untouched; save a copy of this edit.",
                         "Draf lama tidak bisa dibuka, tapi tetap utuh. Simpan salinan edit ini.")
+                    autoDraftFailed && mode == EditorMode.CollageCell ->
+                        t("Draft recovery could not be saved. Tap Done to apply this edit to the collage cell.",
+                            "Draf pemulihan gagal disimpan. Ketuk Selesai untuk menerapkan edit ini ke sel kolase.")
                     autoDraftFailed -> t("Draft recovery could not be saved. Export a copy to preserve your work.",
                         "Draf pemulihan gagal disimpan. Ekspor salinan untuk menyimpan hasil edit.")
                     else -> null
@@ -839,12 +919,15 @@ fun EditorScreen(
                 Modifier.fillMaxWidth().background(EditCanvas).padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                    Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ChromeCircleButton(
-                        icon = R.drawable.ic_raya_x_regular,
-                        contentDescription = t("Close editor", "Tutup editor"),
+                        icon = if (chrome.backReturnsToCollage) R.drawable.ic_arrow_back
+                        else R.drawable.ic_raya_x_regular,
+                        contentDescription = if (chrome.backReturnsToCollage)
+                            t("Back to collage", "Kembali ke kolase")
+                        else t("Close editor", "Tutup editor"),
                         onClick = { requestBack() },
                         enabled = !saving && !closing,
                         tint = EditInk,
@@ -944,7 +1027,9 @@ fun EditorScreen(
                                         status = t("The file picker is unavailable.", "Pemilih file tidak tersedia.")
                                 },
                             )
-                            RayaDropdownMenuItem(
+                            // Menu ekspor berkas hanya di mode mandiri;
+                            // mode sel kolase tidak mengekspor apa pun.
+                            if (chrome.showExportMenuItems) RayaDropdownMenuItem(
                                 text = { Text(t("Export color as LUT", "Ekspor warna sebagai LUT")) },
                                 leadingIcon = { RayaIcon(R.drawable.ic_raya_sliders_horizontal_regular, null) },
                                 enabled = bitmap != null,
@@ -1002,16 +1087,32 @@ fun EditorScreen(
                         }
                     }
                     val canSave = bitmap != null && !saving && !closing && focus == null
-                    val exportLabel = if (saving) t("Saving…", "Menyimpan…") else t("Export", "Ekspor")
+                    // Aksi utama mengikuti mode: Export salinan di mode
+                    // mandiri, Selesai menerapkan ke sel di mode kolase.
+                    val primaryLabel = when {
+                        saving && mode == EditorMode.CollageCell -> t("Applying…", "Menerapkan…")
+                        saving -> t("Saving…", "Menyimpan…")
+                        mode == EditorMode.CollageCell -> t("Done", "Selesai")
+                        else -> t("Export", "Ekspor")
+                    }
+                    val primaryDescription = if (mode == EditorMode.CollageCell)
+                        t("Done, apply to collage cell", "Selesai, terapkan ke sel kolase")
+                    else primaryLabel
+                    val primaryIcon = if (mode == EditorMode.CollageCell)
+                        R.drawable.ic_raya_check_regular else R.drawable.ic_raya_copy_light
+                    val onPrimary: () -> Unit = {
+                        if (chrome.primaryAction == EditorPrimaryAction.ApplyToCell) applyToCell()
+                        else showExport = true
+                    }
                     if (layout.iconOnlyExport) ChromeCircleButton(
-                        onClick = { showExport = true },
+                        onClick = onPrimary,
                         enabled = canSave,
-                        modifier = Modifier.semantics { contentDescription = exportLabel },
+                        modifier = Modifier.semantics { contentDescription = primaryDescription },
                         containerColor = EditChromeContainer,
                         borderColor = EditChromeHairline,
                     ) {
                         if (saving) CircularProgressIndicator(Modifier.size(14.dp), color = EditBlue, strokeWidth = 2.dp)
-                        else RayaIcon(R.drawable.ic_raya_copy_light, null, Modifier.size(22.dp),
+                        else RayaIcon(primaryIcon, null, Modifier.size(22.dp),
                             if (canSave) EditBlue else EditMuted.copy(alpha = .45f))
                     } else Button(
                         enabled = canSave,
@@ -1023,13 +1124,15 @@ fun EditorScreen(
                             disabledContainerColor = EditPanel,
                             disabledContentColor = EditMuted.copy(alpha = 0.45f),
                         ),
-                        onClick = { showExport = true },
+                        onClick = onPrimary,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                            .semantics { contentDescription = primaryDescription },
                     ) {
                         if (saving) {
                             CircularProgressIndicator(Modifier.size(14.dp), color = EditCanvas, strokeWidth = 2.dp)
                         } else {
                             RayaIcon(
-                                R.drawable.ic_raya_copy_light,
+                                primaryIcon,
                                 null,
                                 modifier = Modifier.size(16.dp),
                                 tint = if (canSave) EditCanvas else EditMuted.copy(alpha = 0.45f),
@@ -1037,7 +1140,7 @@ fun EditorScreen(
                         }
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            exportLabel,
+                            primaryLabel,
                             maxLines = 1,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -1070,7 +1173,7 @@ fun EditorScreen(
         }
     }
     }
-    if (showExport && bitmap != null) EditorExportSheet(
+    if (chrome.showExport && showExport && bitmap != null) EditorExportSheet(
         onDismiss = { showExport = false },
         onExport = { options ->
             showExport = false
@@ -1087,7 +1190,6 @@ fun EditorScreen(
                     exported = uri to options.format.mimeType
                     status = t("Copy saved", "Salinan tersimpan")
                     vm.reload()
-                    onSavedCopy(uri)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: OutOfMemoryError) {
@@ -2537,7 +2639,7 @@ private fun FiltersPanel(
             shelfStrip.scrollToItem(index)
         }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         LazyRow(Modifier.weight(1f).selectableGroup(), state = shelfStrip,
             verticalAlignment = Alignment.CenterVertically) {
             items(visibleShelves, key = { it }) { shelfId ->
@@ -2556,7 +2658,6 @@ private fun FiltersPanel(
     if (familyMenu) {
         PresetFamilySheet(
             family = family,
-            bitmap = bitmap,
             lookPreviews = lookPreviews,
             currentFilterId = adj.filterId,
             currentStrength = adj.filterIntensity,
@@ -2581,23 +2682,36 @@ private fun FiltersPanel(
                 targetPreset = null
             }
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(92.dp),
+                columns = GridCells.Adaptive(
+                    (92f * LocalDensity.current.fontScale.coerceIn(1f, 1.4f)).dp),
                 state = grid,
                 modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 6.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item("original") {
-                    FilterThumb(bitmap, lookPreviews, null, adj.filterId == null, t("Original", "Asli"),
-                        gridTile = true) { onSelect(null, 1f) }
+                    val name = t("Original", "Asli")
+                    LookTile(
+                        previews = lookPreviews, filter = null, name = name,
+                        selected = adj.filterId == null, colors = EditorLookTileColors,
+                        modifier = Modifier.fillMaxWidth(), tileEdge = 128,
+                        showReference = true,
+                        description = editorLookDescription(null, name, adj.filterId == null, strip = false),
+                    ) { onSelect(null, 1f) }
                 }
                 gridItems(prints, key = { it.id }) { filter ->
                     val selected = adj.filterId == filter.id
                     val strength = if (family == PRESET_SUGGESTED) recommendation[filter.id]?.strength ?: 1f else 1f
-                    FilterThumb(bitmap, lookPreviews, filter, selected, presetDisplayName(filter),
-                        if (selected) adj.filterIntensity else strength,
-                        referenceLabel = presetReferenceLabel(filter), gridTile = true) { onSelect(filter, strength) }
+                    val name = presetDisplayName(filter)
+                    LookTile(
+                        previews = lookPreviews, filter = filter, name = name,
+                        selected = selected, colors = EditorLookTileColors,
+                        modifier = Modifier.fillMaxWidth(), tileEdge = 128,
+                        strength = if (selected) adj.filterIntensity else strength,
+                        referenceLabel = presetReferenceLabel(filter), showReference = true,
+                        description = editorLookDescription(filter, name, selected, strip = false),
+                    ) { onSelect(filter, strength) }
                 }
             }
         } else {
@@ -2605,41 +2719,59 @@ private fun FiltersPanel(
             LaunchedEffect(targetPreset, prints) {
                 val target = targetPreset ?: return@LaunchedEffect
                 val index = prints.indexOfFirst { it.id == target }
-                if (index >= 0) strip.scrollToItem(index)
+                // Tile Asli adalah item pertama strip yang sama.
+                if (index >= 0) strip.scrollToItem(index + 1)
                 targetPreset = null
             }
-            Row(
-                Modifier.fillMaxWidth().selectableGroup().padding(start = 12.dp, bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            // Satu strip snap untuk semua tile termasuk Asli: lebar dan
+            // tinggi persis sama, tidak ada tile pertama yang lebih kecil
+            // atau terpisah dari aliran scroll.
+            val tileWidth = lookTileStripWidth(LocalDensity.current.fontScale)
+            LazyRow(
+                Modifier.fillMaxWidth().selectableGroup().padding(bottom = 4.dp),
+                state = strip,
+                flingBehavior = rememberSnapFlingBehavior(strip),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(LookTileSpec.gapDp.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterThumb(bitmap, lookPreviews, null, adj.filterId == null, t("Original", "Asli")) { onSelect(null, 1f) }
+                item(key = "original") {
+                    val name = t("Original", "Asli")
+                    LookTile(
+                        previews = lookPreviews, filter = null, name = name,
+                        selected = adj.filterId == null, colors = EditorLookTileColors,
+                        modifier = Modifier.width(tileWidth),
+                        description = editorLookDescription(null, name, adj.filterId == null, strip = true),
+                    ) { onSelect(null, 1f) }
+                }
                 if (prints.isEmpty()) {
-                    Text(
-                        when (family) {
-                            PRESET_FAVORITES -> t("No favorite filters", "Belum ada filter favorit")
-                            PRESET_RECENT -> t("No filters used yet", "Belum ada filter dipakai")
-                            PRESET_IMPORTED -> t("No imported LUTs", "Belum ada LUT impor")
-                            PRESET_SUGGESTED -> if (suggested == null) t("Reading photo…", "Membaca foto…")
-                                else t("The original works best.", "Foto asli lebih cocok.")
-                            else -> t("No filters", "Tidak ada filter")
-                        },
-                        Modifier.align(Alignment.CenterVertically).padding(horizontal = 8.dp),
-                        color = EditMuted,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
+                    item(key = "empty") {
+                        Text(
+                            when (family) {
+                                PRESET_FAVORITES -> t("No favorite filters", "Belum ada filter favorit")
+                                PRESET_RECENT -> t("No filters used yet", "Belum ada filter dipakai")
+                                PRESET_IMPORTED -> t("No imported LUTs", "Belum ada LUT impor")
+                                PRESET_SUGGESTED -> if (suggested == null) t("Reading photo…", "Membaca foto…")
+                                    else t("The original works best.", "Foto asli lebih cocok.")
+                                else -> t("No filters", "Tidak ada filter")
+                            },
+                            Modifier.width(180.dp).padding(horizontal = 8.dp),
+                            color = EditMuted,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
                 } else {
-                    LazyRow(
-                        Modifier.weight(1f),
-                        state = strip,
-                        contentPadding = PaddingValues(end = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        items(prints, key = { it.id }) { filter ->
-                            val selected = adj.filterId == filter.id
-                            val strength = if (family == PRESET_SUGGESTED) recommendation[filter.id]?.strength ?: 1f else 1f
-                            FilterThumb(bitmap, lookPreviews, filter, selected, presetDisplayName(filter),
-                                if (selected) adj.filterIntensity else strength) { onSelect(filter, strength) }
-                        }
+                    items(prints, key = { it.id }) { filter ->
+                        val selected = adj.filterId == filter.id
+                        val strength = if (family == PRESET_SUGGESTED) recommendation[filter.id]?.strength ?: 1f else 1f
+                        val name = presetDisplayName(filter)
+                        LookTile(
+                            previews = lookPreviews, filter = filter, name = name,
+                            selected = selected, colors = EditorLookTileColors,
+                            modifier = Modifier.width(tileWidth),
+                            strength = if (selected) adj.filterIntensity else strength,
+                            description = editorLookDescription(filter, name, selected, strip = true),
+                        ) { onSelect(filter, strength) }
                     }
                 }
             }
@@ -2647,7 +2779,7 @@ private fun FiltersPanel(
     }
     val selected = FilmFilters.byId(adj.filterId)
     if (selected != null) Row(
-        Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -2670,7 +2802,7 @@ private fun FiltersPanel(
                 contentDescription = t("Filter strength", "Intensitas filter")
             },
             colors = ButtonDefaults.textButtonColors(contentColor = EditBlue),
-            contentPadding = PaddingValues(horizontal = 6.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp),
         ) { Text("${(adj.filterIntensity * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium) }
     }
 }
@@ -2679,7 +2811,6 @@ private fun FiltersPanel(
 @Composable
 private fun PresetFamilySheet(
     family: String,
-    bitmap: Bitmap?,
     lookPreviews: EditorLookPreviews,
     currentFilterId: String?,
     currentStrength: Float,
@@ -2795,7 +2926,7 @@ private fun PresetFamilySheet(
                     modifier = Modifier.fillMaxWidth().selectableGroup(),
                     state = categoryStrip,
                     contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(groups, key = { it }) { group ->
                         FilterChip(
@@ -2822,15 +2953,21 @@ private fun PresetFamilySheet(
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive((88f * fontScale.coerceIn(1f, 1.8f)).dp),
                         modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = listHeight),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         gridItems(results, key = { it.id }) { filter ->
                             val selected = filter.id == currentFilterId
-                            FilterThumb(bitmap, lookPreviews, filter, selected, presetDisplayName(filter),
+                            val name = presetDisplayName(filter)
+                            LookTile(
+                                previews = lookPreviews, filter = filter, name = name,
+                                selected = selected, colors = EditorLookTileColors,
+                                modifier = Modifier.fillMaxWidth(), tileEdge = 128,
                                 strength = if (selected) currentStrength else 1f,
-                                referenceLabel = presetReferenceLabel(filter), gridTile = true) { onFilter(filter) }
+                                referenceLabel = presetReferenceLabel(filter), showReference = true,
+                                description = editorLookDescription(filter, name, selected, strip = false),
+                            ) { onFilter(filter) }
                         }
                     }
                 }
@@ -2875,80 +3012,6 @@ private fun presetFamilyLabel(group: String): String = when (group) {
     "Sigma-inspired" -> t("Sigma-inspired", "Terinspirasi Sigma")
     "App Camera" -> t("App Camera", "Kamera Aplikasi")
     else -> group
-}
-
-@Composable
-private fun FilterThumb(
-    bitmap: Bitmap?,
-    lookPreviews: EditorLookPreviews,
-    filter: FilmFilter?,
-    selected: Boolean,
-    name: String,
-    strength: Float = 1f,
-    referenceLabel: String? = null,
-    gridTile: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val edge = RoundedCornerShape(if (gridTile) 13.dp else 6.dp)
-    val description = if (filter == null) name else {
-        val label = listOfNotNull(name, referenceLabel).joinToString(", ")
-        if (selected && !gridTile) t("$label, tap again for strength", "$label, ketuk lagi untuk intensitas") else label
-    }
-    val size = if (gridTile) 128 else 80
-    val fontScale = LocalDensity.current.fontScale
-    // Strip tiles stay one scannable width family; long names ellipsize
-    // instead of stretching the strip, full name is in the description.
-    val tileWidth = maxOf(56f, (name.length.coerceIn(5, 13) * 7f + 12f) * fontScale.coerceAtLeast(1f)).dp
-    val frame = androidx.compose.runtime.key(lookPreviews, bitmap, filter?.id, strength, size) {
-        val cached = remember { lookPreviews.cachedTile(filter, strength, size) }
-        produceState(cached) {
-            if (bitmap != null && cached == null) value = try {
-                lookPreviews.tile(filter, strength, size)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-        }.value
-    }
-    val previewImage = remember(frame) { frame?.asImageBitmap() }
-    Column(
-        modifier = (if (gridTile) Modifier.fillMaxWidth() else Modifier.width(tileWidth)).clip(edge)
-            .background(EditCanvas)
-            .then(if (selected) Modifier.border(1.dp, EditBlue, edge) else Modifier)
-            .semantics { contentDescription = description }
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(EditPanel)) {
-            previewImage?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize()) }
-            if (selected && gridTile) Box(
-                Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp)
-                    .background(EditCanvas.copy(alpha = .86f), RoundedCornerShape(100)),
-                contentAlignment = Alignment.Center,
-            ) {
-                RayaIcon(R.drawable.ic_raya_check_regular, null, Modifier.size(14.dp), EditBlue)
-            }
-        }
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = if (gridTile) 6.dp else 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(name, modifier = Modifier.clearAndSetSemantics { },
-                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                color = if (selected) EditBlue else EditInk, maxLines = 1, softWrap = false,
-                overflow = TextOverflow.Ellipsis)
-            // Reserve the same scalable two-line caption slot even without a reference line.
-            if (gridTile) Text(referenceLabel.orEmpty(),
-                modifier = Modifier.clearAndSetSemantics { },
-                style = MaterialTheme.typography.labelSmall,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                color = EditMuted, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
 }
 
 @Composable
@@ -3090,9 +3153,17 @@ private sealed interface EditorPhotoLoad {
     data class Failed(val issue: PhotoLoadIssue?) : EditorPhotoLoad
 }
 
-private fun saveEdited(
+private class RenderedEdit(val bitmap: Bitmap, val cropped: Boolean, val padded: Boolean)
+
+/**
+ * Mesin render editor yang sama untuk Export mandiri dan Selesai sel
+ * kolase: decode, crop/rotate/flip/straighten/perspektif, matriks
+ * warna, lalu tone finish. Pemanggil memiliki bitmap hasil dan wajib
+ * me-recycle-nya; bitmap sumber selalu dibersihkan di sini.
+ */
+private fun renderEditedBitmap(
     context: Context, item: MediaItem, state: EditorState, options: EditorExportOptions, checkCancelled: () -> Unit,
-): Uri {
+): RenderedEdit {
     checkCancelled()
     val heapLimit = editorExportLimit(Runtime.getRuntime().maxMemory())
     val source = decodeEditorPhoto(context, item.uri, heapLimit)
@@ -3131,7 +3202,47 @@ private fun saveEdited(
             source.recycle()
         }
         applyToneFinish(out, canvas, state.adj, checkCancelled = checkCancelled)
+        checkCancelled()
+        return RenderedEdit(out, cropped, frame.padded)
+    } catch (e: Throwable) {
+        out.recycle()
+        throw e
+    }
+}
 
+/**
+ * Selesai mode sel kolase: render yang sama, tujuan akhir cache
+ * privat aplikasi. Tanpa MediaStore, tanpa Pictures/Raya, tanpa
+ * catatan versi foto, jadi album tidak berubah sama sekali.
+ */
+private fun renderCollageCellEdit(
+    context: Context, item: MediaItem, state: EditorState, checkCancelled: () -> Unit,
+): MediaItem {
+    val rendered = renderEditedBitmap(
+        context, item, state,
+        EditorExportOptions(EditorExportFormat.Jpeg, maxEdge = 0, quality = 96, keepCameraDate = false),
+        checkCancelled,
+    )
+    try {
+        checkCancelled()
+        val now = System.currentTimeMillis()
+        val file = writeCollageCellEdit(
+            context.cacheDir, now, java.util.UUID.randomUUID().toString().take(8),
+        ) { stream -> rendered.bitmap.compress(Bitmap.CompressFormat.JPEG, 96, stream) }
+        return collageCellMediaItem(file, item.name, rendered.bitmap.width, rendered.bitmap.height, now)
+    } finally {
+        rendered.bitmap.recycle()
+    }
+}
+
+/** Export mode mandiri: salinan baru yang terlihat di Pictures/Raya. */
+private fun saveEdited(
+    context: Context, item: MediaItem, state: EditorState, options: EditorExportOptions, checkCancelled: () -> Unit,
+): Uri {
+    val rendered = renderEditedBitmap(context, item, state, options, checkCancelled)
+    val out = rendered.bitmap
+    val cropped = rendered.cropped
+    try {
         checkCancelled()
         val format = options.format
         val encoder = when (format) {
@@ -3219,18 +3330,17 @@ private fun saveEdited(
             runCatching { resolver.delete(uri, null, null) }
             throw e
         }
-        val otherEdit = state.adj != EditAdjustments() || state.rotationQuarters != 0 || state.flipped || state.straightenDeg != 0f || state.perspective || frame.padded
+        val otherEdit = state.adj != EditAdjustments() || state.rotationQuarters != 0 || state.flipped || state.straightenDeg != 0f || state.perspective || rendered.padded
         val operation = when {
             cropped && otherEdit -> PhotoVersionOperation.CropAndEdit
             cropped -> PhotoVersionOperation.Crop
             else -> PhotoVersionOperation.Edit
         }
-        val ratio = state.aspect.takeIf { (cropped || frame.padded) && it.width > 0 && it.height > 0 &&
+        val ratio = state.aspect.takeIf { (cropped || rendered.padded) && it.width > 0 && it.height > 0 &&
             out.width.toLong() * it.height == out.height.toLong() * it.width }?.label
         PhotoVersions.record(context, item.uri, uri, operation, format.label.uppercase(java.util.Locale.ROOT), ratio)
         return uri
     } finally {
-        if (!source.isRecycled) source.recycle()
         out.recycle()
     }
 }

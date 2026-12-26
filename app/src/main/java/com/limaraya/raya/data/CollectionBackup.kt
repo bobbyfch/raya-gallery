@@ -68,7 +68,8 @@ private fun CollectionBackup.valid(): Boolean {
             normalizedCollectionDescription(collection.description) != collection.description ||
             collection.folderKeys.any { !it.validBackupFolder() } ||
             collection.mediaKeys.any { !it.validReference() } || collection.excludedKeys.any { !it.validReference() } ||
-            collection.preferredCoverKey?.validReference() == false
+            collection.preferredCoverKey?.validReference() == false ||
+            collection.coverChoice?.valid() == false
         ) return false
         references += collection.mediaKeys.size.toLong() + collection.excludedKeys.size + collection.folderKeys.size + 1
         if (references > MAX_REFERENCES) return false
@@ -298,14 +299,28 @@ internal fun restoreCollectionReferences(
         }
         val files = restoreKeys(original.mediaKeys)
         val excluded = restoreKeys(original.excludedKeys)
-        val cover = original.preferredCoverKey?.let {
-            uniqueMapping[it]?.also { matched++ } ?: run { missing++; null }
-        }
         val folders = if (restoreFolders && original.excludedKeys.all(uniqueMapping::containsKey))
             original.folderKeys.intersect(availableFolders) else emptySet()
         restoredFolderCount += folders.size
         skippedFolderCount += original.folderKeys.size - folders.size
-        original.copy(folderKeys = folders, mediaKeys = files, excludedKeys = excluded, preferredCoverKey = cover)
+        // Sampul dibawa hanya bila fotonya terverifikasi hash DAN masih
+        // anggota sesudah restore (langsung, atau lewat folder tertaut
+        // yang ikut dipulihkan). Id/uri/revision perangkat asal tidak
+        // berlaku di perangkat tujuan, jadi pilihan turun ke ref-only
+        // dan divalidasi keanggotaan saat render; memilih ulang
+        // meng-upgrade-nya ke identitas penuh.
+        val cover = original.coverChoice?.let { choice ->
+            val mapped = uniqueMapping[choice.refKey]
+            if (mapped == null) { missing++; null }
+            else {
+                matched++
+                val stillMember = mapped !in excluded &&
+                    (mapped in files || (choice.folder != null && choice.folder in folders) ||
+                        (choice.folder == null && folders.isNotEmpty()))
+                if (stillMember) CoverChoice.legacy(mapped, choice.folder) else null
+            }
+        }
+        original.copy(folderKeys = folders, mediaKeys = files, excludedKeys = excluded, coverChoice = cover)
     }
     return CollectionRestore(collections, matched, missing, restoredFolderCount, skippedFolderCount)
 }

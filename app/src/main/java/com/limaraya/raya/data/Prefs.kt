@@ -33,7 +33,7 @@ enum class ThemeMode {
  * tampil sebagai subjudul di Pengaturan.
  */
 enum class AccentMode {
-    // Enam warna tema resmi (Bobby + lima member, palet Kala) yang
+    // Enam warna tema resmi (biru induk + lima member, palet Kala) yang
     // ditawarkan di UI. Nilai lain di bawahnya adalah warisan build
     // lama: tetap dikenal agar cadangan lama terbaca, lalu dimigrasi
     // ke warna member terdekat oleh fromStored, tidak pernah ditawarkan.

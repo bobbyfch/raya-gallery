@@ -15,7 +15,7 @@ class CollectionBackupTest {
     private val original = RayaCollection(
         "source", "Trip", folderKeys = setOf(folder), mediaKeys = setOf("old-1"),
         excludedKeys = setOf("old-2"), description = "Family", kind = CollectionKind.Journey,
-        preferredCoverKey = "old-1",
+        coverChoice = CoverChoice.legacy("old-1", folder),
     )
     private val backup = CollectionBackup(listOf(original), listOf(hint))
 
@@ -57,6 +57,30 @@ class CollectionBackupTest {
         assertEquals(1, restoreCollectionReferences(backup, mapped, setOf(folder), true).folderLinks)
         assertEquals(0, restoreCollectionReferences(backup, mapOf("old-1" to "new-1"), setOf(folder), true).folderLinks)
         assertEquals(0, restoreCollectionReferences(backup, mapped, emptySet(), true).folderLinks)
+    }
+
+    @Test fun coverCarriedOnlyWhenStillMemberAfterRestore() {
+        // Sampul hanya lewat folder tertaut, bukan pilihan langsung.
+        val linkedOnly = backup.copy(
+            collections = listOf(original.copy(mediaKeys = emptySet(), excludedKeys = emptySet())),
+        )
+        val mapped = mapOf("old-1" to "new-1")
+        // Folder tidak dipulihkan: bukan anggota lagi, sampul reset.
+        assertNull(
+            restoreCollectionReferences(linkedOnly, mapped, setOf(folder), false)
+                .collections.single().preferredCoverKey,
+        )
+        // Folder ikut dipulihkan: sampul dibawa, divalidasi render.
+        assertEquals(
+            "new-1",
+            restoreCollectionReferences(linkedOnly, mapped, setOf(folder), true)
+                .collections.single().preferredCoverKey,
+        )
+        // Foto sampul tidak terverifikasi hash: tidak dibawa.
+        assertNull(
+            restoreCollectionReferences(linkedOnly, emptyMap(), setOf(folder), true)
+                .collections.single().preferredCoverKey,
+        )
     }
 
     @Test fun aliasesAndMissingReferencesNeverBecomeRawStoredIds() {

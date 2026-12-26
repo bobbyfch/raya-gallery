@@ -72,6 +72,8 @@ import com.limaraya.raya.data.organizerMedia
 import com.limaraya.raya.data.planFolderOrganization
 import com.limaraya.raya.data.selectionFolders
 import com.limaraya.raya.data.t
+import com.limaraya.raya.ui.components.rayaDisplayPath
+import com.limaraya.raya.ui.components.rayaStorageLabel
 import com.limaraya.raya.data.RayaNotifications
 import com.limaraya.raya.data.transferSelectionRoutes
 import com.limaraya.raya.ui.theme.Bloom
@@ -530,7 +532,9 @@ internal fun OrganizeFoldersSheet(
                         if (retryReview) items(routes.take(36), key = { "${it.item.volumeName}:${it.item.key}" }) {
                             Column(Modifier.fillMaxWidth()) {
                                 Text(it.item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${it.destination.path} · ${it.destination.volume}", style = MaterialTheme.typography.bodySmall)
+                                Text("${rayaDisplayPath(it.destination.path)} · ${rayaStorageLabel(it.destination.volume)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         if (retryReview && readyCount > 36) item { Text(t("+${readyCount - 36} more", "+${readyCount - 36} lainnya")) }
@@ -543,7 +547,8 @@ internal fun OrganizeFoldersSheet(
                         if (preview != null) items(preview.entries.take(36), key = { "${it.source.volume}:${it.source.key}" }) {
                             Column(Modifier.fillMaxWidth()) {
                                 Text(it.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                val detail = it.issue?.label() ?: "${it.destination.path} · ${it.destination.volume}"
+                                val detail = it.issue?.label()
+                                    ?: "${rayaDisplayPath(it.destination.path)} · ${rayaStorageLabel(it.destination.volume)}"
                                 Text(detail, style = MaterialTheme.typography.bodySmall)
                             }
                         }

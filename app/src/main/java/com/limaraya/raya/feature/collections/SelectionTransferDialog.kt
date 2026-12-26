@@ -34,6 +34,8 @@ import com.limaraya.raya.data.CollectionLibraryIndex
 import com.limaraya.raya.data.selectionFolderPath
 import com.limaraya.raya.feature.albums.CreateDeviceAlbumSheet
 import com.limaraya.raya.ui.components.MediaThumb
+import com.limaraya.raya.ui.components.rayaDisplayPath
+import com.limaraya.raya.ui.components.rayaStorageLabel
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -521,7 +523,13 @@ fun SelectionTransferDialog(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(activeFolder.label, style = MaterialTheme.typography.titleMedium)
-                    Text(if (activeFolder.path in sharedPaths) "${activeFolder.volume} · ${activeFolder.path}" else activeFolder.path)
+                    Text(
+                        if (activeFolder.path in sharedPaths)
+                            "${rayaStorageLabel(activeFolder.volume)} · ${rayaDisplayPath(activeFolder.path)}"
+                        else rayaDisplayPath(activeFolder.path),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Text(if (move) t("Changes the original file location. Android may ask you to approve each batch.",
                         "Lokasi file asli berubah. Android mungkin meminta persetujuan untuk tiap batch.")
                         else t("Creates new copies. Originals stay where they are.", "Membuat salinan baru. Lokasi file asli tidak berubah."))

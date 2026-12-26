@@ -7,7 +7,11 @@ import android.provider.DocumentsContract
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import com.limaraya.raya.ui.components.RayaDocumentKind
 import com.limaraya.raya.ui.components.RayaPickerResultEffect
+import com.limaraya.raya.R
+import com.limaraya.raya.ui.components.RayaActionGroup
+import com.limaraya.raya.ui.components.RayaActionRow
 import com.limaraya.raya.ui.components.activity
+import com.limaraya.raya.ui.components.rayaDisplayPath
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
@@ -21,7 +25,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -149,30 +152,33 @@ internal fun CreateDeviceAlbumSheet(
                     if (location != null) {
                         val volume = if (location.volume == "external_primary") t("Device", "Perangkat")
                             else t("SD card", "Kartu SD") + " · " + location.volume
-                        "$volume / ${location.path.trimEnd('/')}"
+                        "$volume · ${rayaDisplayPath(location.path)}"
                     } else if (selectedTree != null && error == null) {
                         t("Checking folder…", "Memeriksa folder…")
                     } else t("Choose Pictures or DCIM on your device.", "Pilih Pictures atau DCIM di perangkat."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedButton(
-                    enabled = !creationActive,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        val initial = parent?.let {
-                            DocumentsContract.buildDocumentUriUsingTree(it.tree, it.documentId)
-                        } ?: DocumentsContract.buildDocumentUri(DEVICE_ALBUM_AUTHORITY, "primary:Pictures")
-                        val launched = treePickerHost?.launch(
-                            "device-album-parent", RayaDocumentKind.Tree,
-                            initialUri = initial, localOnly = true,
-                            treeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                                or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,
-                        ) == true
-                        if (!launched) error = t("The system folder picker is unavailable.", "Pemilih folder sistem tidak tersedia.")
-                    },
-                ) {
-                    Text(if (parent == null) t("Choose folder", "Pilih folder") else t("Change folder", "Ganti folder"))
+                RayaActionGroup {
+                    RayaActionRow(
+                        title = if (parent == null) t("Choose folder", "Pilih folder")
+                            else t("Change folder", "Ganti folder"),
+                        iconRes = R.drawable.ic_raya_folder_light,
+                        chevron = true,
+                        enabled = !creationActive,
+                        onClick = {
+                            val initial = parent?.let {
+                                DocumentsContract.buildDocumentUriUsingTree(it.tree, it.documentId)
+                            } ?: DocumentsContract.buildDocumentUri(DEVICE_ALBUM_AUTHORITY, "primary:Pictures")
+                            val launched = treePickerHost?.launch(
+                                "device-album-parent", RayaDocumentKind.Tree,
+                                initialUri = initial, localOnly = true,
+                                treeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                    or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,
+                            ) == true
+                            if (!launched) error = t("The system folder picker is unavailable.", "Pemilih folder sistem tidak tersedia.")
+                        },
+                    )
                 }
                 error?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

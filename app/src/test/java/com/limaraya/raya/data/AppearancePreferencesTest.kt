@@ -27,7 +27,7 @@ class AppearancePreferencesTest {
         assertEquals(FontMode.Limaraya, RayaSettings.fromMap(mapOf("fontMode" to "Unavailable")).fontMode)
     }
 
-    @Test fun legacyMonochromeAndCharcoalMigrateToBobby() {
+    @Test fun legacyMonochromeAndCharcoalMigrateToNila() {
         assertEquals(AccentMode.Samudra, AccentMode.fromStored("Monokrom"))
         assertEquals(AccentMode.Samudra, AccentMode.fromStored("Arang"))
         assertEquals(false, isDarkTheme(ThemeMode.Terang, true))

@@ -2,6 +2,10 @@
 
 Edit a photo in the gallery and tap **Save copy**. Raya leaves the source untouched. The preview stays local and uses a bounded decode; the exported copy uses a separate, larger decode and the same crop, orientation and filter settings.
 
+## Two workflows, one editor
+
+How you enter decides the workflow; the editing engine (Preset, Light, Color, Effects, Crop) is identical. From the viewer the editor is standalone and **Export** saves a new copy to Pictures/Raya. From a collage cell the same editor opens in collage mode: the top bar returns to the collage and **Done** applies the edit to that cell, with no per-photo Export and no copy in the album. The edited cell lives in the app's private cache until the collage itself is saved; the visible export is always the final collage.
+
 ## Auto Enhance
 
 Tap the sparkle in the editor toolbar. Raya reads a small on-device preview and recommends only tone or white balance changes that can still be adjusted by hand. It protects the mood of low-light photos and does not neutralize the color of a chosen preset. Set the amount, compare with the original, then apply or cancel. Apply creates one undo step; export still creates a separate copy.

@@ -30,34 +30,107 @@ internal data class AiSourceGroup<T>(
     val provider: String?,
     val items: List<T>,
     val byAction: Map<AiCollectionAction, List<T>>,
+    /** Kunci stabil provider (huruf kecil, "" = tak diketahui), dihitung sekali. */
+    val key: String = provider?.trim()?.lowercase(Locale.ROOT).orEmpty(),
 ) {
     val total: Int get() = items.size
     val cover: T? get() = AiCollectionAction.entries.firstNotNullOfOrNull { byAction[it]?.firstOrNull() }
         ?: items.firstOrNull()
 }
 
-internal fun <T> aiSourceGroups(labelled: List<Pair<AiCollectionGroup, T>>): List<AiSourceGroup<T>> {
-    // Provider beda kapital/spasi adalah sumber yang sama; nama tampil
-    // varian terbanyak. Provider kosong/null satu baris tak diketahui.
-    val byProvider = labelled.groupBy { (group, _) ->
-        group.provider?.trim()?.takeIf { it.isNotEmpty() }?.lowercase(Locale.ROOT)
+/**
+ * Hasil indeks Sumber AI satu jalan: grup per provider plus semua hitungan
+ * yang dibutuhkan kartu/sheet, tanpa pass count/sum terpisah per render.
+ */
+internal data class AiIndex<T>(
+    val groups: List<AiSourceGroup<T>>,
+    val total: Int,
+    val scanned: Int,
+    val unreadable: Int,
+    val labelled: Int,
+)
+
+/**
+ * Builder satu pass O(n): tiap item disentuh sekali untuk grup, daftar per
+ * aksi (chip filter tinggal menunjuk daftar jadi, O(1)), nama tampil, dan
+ * hitungan. Versi lama mem-pass daftar yang sama belasan kali (groupBy,
+ * groupingBy nama, map items, filter+map per aksi, count x2, sumOf) di
+ * main thread tiap sheet dibuka / tiap checkpoint pemindaian.
+ */
+internal class AiIndexBuilder<T> {
+    private class Bucket<T>(val key: String) {
+        val items = ArrayList<T>()
+        val byAction = arrayOfNulls<ArrayList<T>>(AiCollectionAction.entries.size)
+        // Urutan jumpa dipertahankan: seri nama tampil dimenangkan varian
+        // pertama, sama seperti groupingBy+eachCount+maxByOrNull lama.
+        val nameCounts = LinkedHashMap<String, Int>()
     }
-    return byProvider.values.map { entries ->
-        val provider = entries.mapNotNull { it.first.provider?.trim()?.takeIf { name -> name.isNotEmpty() } }
-            .groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
-        AiSourceGroup(
-            provider = provider,
-            items = entries.map { it.second },
-            byAction = AiCollectionAction.entries.mapNotNull { action ->
-                entries.filter { it.first.action == action }.map { it.second }
-                    .takeIf { it.isNotEmpty() }?.let { action to it }
-            }.toMap(),
+
+    private val buckets = HashMap<String, Bucket<T>>()
+    private var total = 0
+    private var scanned = 0
+    private var unreadable = 0
+    private var labelled = 0
+
+    fun add(label: ObservedAiLabel?, item: T) {
+        total++
+        if (label == null) return
+        if (label.unreadable) {
+            unreadable++
+            return
+        }
+        scanned++
+        val group = label.group ?: return
+        labelled++
+        // Provider beda kapital/spasi adalah sumber yang sama; provider
+        // kosong/null satu baris tak diketahui. Jalur cepat tanpa alokasi
+        // untuk nama yang sudah rapi (kasus umum dari cache).
+        val raw = group.provider
+        var trimmed: String? = null
+        var key = ""
+        if (raw != null) {
+            var start = 0
+            var end = raw.length
+            while (start < end && raw[start].isWhitespace()) start++
+            while (end > start && raw[end - 1].isWhitespace()) end--
+            if (end > start) {
+                trimmed = if (start == 0 && end == raw.length) raw else raw.substring(start, end)
+                key = if (trimmed.any { it.isUpperCase() }) trimmed.lowercase(Locale.ROOT) else trimmed
+            }
+        }
+        val bucket = buckets.getOrPut(key) { Bucket(key) }
+        bucket.items.add(item)
+        val actionItems = bucket.byAction[group.action.ordinal]
+            ?: ArrayList<T>().also { bucket.byAction[group.action.ordinal] = it }
+        actionItems.add(item)
+        if (trimmed != null) bucket.nameCounts[trimmed] = (bucket.nameCounts[trimmed] ?: 0) + 1
+    }
+
+    fun build(): AiIndex<T> {
+        val groups = buckets.values.map { bucket ->
+            AiSourceGroup(
+                provider = bucket.nameCounts.maxByOrNull { it.value }?.key,
+                items = bucket.items,
+                byAction = buildMap {
+                    AiCollectionAction.entries.forEach { action ->
+                        bucket.byAction[action.ordinal]?.let { put(action, it) }
+                    }
+                },
+                key = bucket.key,
+            )
+        }.sortedWith(
+            compareByDescending<AiSourceGroup<T>> { it.total }
+                .thenBy { it.provider == null }
+                .thenBy { it.key },
         )
-    }.sortedWith(
-        compareByDescending<AiSourceGroup<T>> { it.total }
-            .thenBy { it.provider == null }
-            .thenBy { it.provider?.lowercase(Locale.ROOT).orEmpty() },
-    )
+        return AiIndex(groups, total, scanned, unreadable, labelled)
+    }
+}
+
+internal fun <T> aiSourceGroups(labelled: List<Pair<AiCollectionGroup, T>>): List<AiSourceGroup<T>> {
+    val builder = AiIndexBuilder<T>()
+    labelled.forEach { (group, item) -> builder.add(ObservedAiLabel(group), item) }
+    return builder.build().groups
 }
 
 internal enum class GalleryInboxKind { Screenshot, Download, Received }

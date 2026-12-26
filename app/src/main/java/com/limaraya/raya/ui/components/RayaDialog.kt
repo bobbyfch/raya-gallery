@@ -1,7 +1,9 @@
 package com.limaraya.raya.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -10,16 +12,20 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
@@ -27,15 +33,21 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.limaraya.raya.R
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.theme.Bloom
 
@@ -135,7 +147,7 @@ internal fun RayaDialog(
                             .rayaScrollCue(scroll, colors.onSurfaceVariant.copy(alpha = .62f))
                             .verticalScroll(scroll)
                     ) { titleAndMessage() }
-                    Column(verticalArrangement = Arrangement.spacedBy(Bloom.fine)) { actions() }
+                    Column(verticalArrangement = Arrangement.spacedBy(Bloom.step)) { actions() }
                 }
             } else {
                 // At 200% font or in short windows, several action rows might
@@ -147,7 +159,7 @@ internal fun RayaDialog(
                     verticalArrangement = Arrangement.spacedBy(Bloom.compactGutter),
                 ) {
                     titleAndMessage()
-                    Column(verticalArrangement = Arrangement.spacedBy(Bloom.fine)) { actions() }
+                    Column(verticalArrangement = Arrangement.spacedBy(Bloom.step)) { actions() }
                 }
             }
         }
@@ -155,8 +167,20 @@ internal fun RayaDialog(
 }
 
 @Composable
-internal fun RayaDialogPrimary(label: String, onClick: () -> Unit, enabled: Boolean = true) {
-    Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = Bloom.target)) {
+internal fun RayaDialogPrimary(
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    danger: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    Button(
+        onClick = onClick, enabled = enabled,
+        modifier = Modifier.fillMaxWidth().heightIn(min = Bloom.target),
+        colors = if (danger) ButtonDefaults.buttonColors(
+            containerColor = colors.error, contentColor = colors.onError,
+        ) else ButtonDefaults.buttonColors(),
+    ) {
         Text(label)
     }
 }
@@ -172,6 +196,142 @@ internal fun RayaDialogSecondary(
         modifier = Modifier.fillMaxWidth().heightIn(min = Bloom.target)) {
         val colors = MaterialTheme.colorScheme
         Text(label, color = if (!enabled) Color.Unspecified else if (danger) colors.error else colors.onSurfaceVariant)
+    }
+}
+
+/**
+ * Human breadcrumb for a MediaStore relative path, never the raw string:
+ * "DCIM/Camera/" -> "DCIM › Camera", deep paths keep only the last two
+ * folders ("… › Media › WhatsApp Images"). Absolute storage prefixes are
+ * dropped. Display only; identity/search keep using the raw path.
+ */
+internal fun rayaDisplayPath(path: String): String {
+    var parts = path.trim().trim('/').split('/').filter { it.isNotBlank() && it != "." }
+    if (parts.size >= 3 && parts[0] == "storage" && parts[1] == "emulated") parts = parts.drop(3)
+    else if (parts.firstOrNull() == "sdcard") parts = parts.drop(1)
+    return when {
+        parts.isEmpty() -> ""
+        parts.size <= 3 -> parts.joinToString(" › ")
+        else -> "… › " + parts.takeLast(2).joinToString(" › ")
+    }
+}
+
+/** Volume names are storage jargon ("primary"); only real card ids pass through. */
+internal fun rayaStorageLabel(volume: String): String = when (volume.lowercase()) {
+    "primary", "external_primary", "external", "internal" ->
+        t("Internal storage", "Penyimpanan internal")
+    else -> volume
+}
+
+/**
+ * Apple action-sheet language, shared: one grouped card of compact rows
+ * (icon + title, subtitle only when it earns its line), hairline dividers
+ * inset to the text, and a separate full-width Batal card below. Replaces
+ * stacked full-width outlined pills in dialogs/sheets.
+ */
+@Composable
+internal fun RayaActionGroup(
+    modifier: Modifier = Modifier,
+    header: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(Bloom.cardRadius),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            header?.invoke()
+            content()
+        }
+    }
+}
+
+@Composable
+internal fun RayaActionRow(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    @DrawableRes iconRes: Int? = null,
+    subtitle: String? = null,
+    danger: Boolean = false,
+    enabled: Boolean = true,
+    showDivider: Boolean = false,
+    chevron: Boolean = false,
+    centered: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    val ink = when {
+        !enabled -> colors.onSurface.copy(alpha = .38f)
+        danger -> colors.error
+        else -> colors.onSurface
+    }
+    if (showDivider) HorizontalDivider(
+        Modifier.padding(start = when {
+            centered -> 0.dp
+            iconRes != null -> 50.dp
+            else -> Bloom.gutter
+        }),
+        color = colors.outlineVariant.copy(alpha = .56f),
+    )
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = Bloom.gutter, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Bloom.compactGutter),
+    ) {
+        if (iconRes != null) RayaIcon(iconRes, null, Modifier.size(Bloom.icon), tint = ink)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (centered) FontWeight.SemiBold else FontWeight.Normal,
+                color = ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+                modifier = if (centered) Modifier.fillMaxWidth() else Modifier,
+            )
+            if (subtitle != null) Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (enabled) colors.onSurfaceVariant else ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (chevron) RayaIcon(
+            R.drawable.ic_native_chevron_right, null,
+            Modifier.size(Bloom.smallIcon), tint = colors.onSurfaceVariant,
+        )
+    }
+}
+
+/** The separate Batal card: always full width, semibold, never a floating text button. */
+@Composable
+internal fun RayaActionCancel(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(Bloom.cardRadius),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Text(
+            label,
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = Bloom.gutter),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = if (enabled) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f),
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

@@ -41,7 +41,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import com.limaraya.raya.data.GalleryPreviewPolicy
 import com.limaraya.raya.ui.components.rememberGalleryPowerSave
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -61,12 +63,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api as Material3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -80,6 +86,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -99,6 +107,15 @@ import com.limaraya.raya.ui.components.RayaAlertDialog
 import com.limaraya.raya.data.DeleteBehavior
 import com.limaraya.raya.data.selectionFolders
 import com.limaraya.raya.data.SelectionFolder
+import com.limaraya.raya.data.AlbumCoverStore
+import com.limaraya.raya.data.CoverChoice
+import com.limaraya.raya.data.albumCoverOwners
+import com.limaraya.raya.data.bucketCoverOwner
+import com.limaraya.raya.data.collectionFolderKey
+import com.limaraya.raya.data.coverIdentity
+import com.limaraya.raya.data.folderCoverOwner
+import com.limaraya.raya.data.folderCoverResets
+import com.limaraya.raya.data.resolveAlbumCover
 import com.limaraya.raya.data.DeviceAlbumsStore
 import com.limaraya.raya.data.AlbumSort
 import com.limaraya.raya.data.AlbumOrderEntry
@@ -110,6 +127,7 @@ import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.DetailGlassPill
 import com.limaraya.raya.ui.components.DetailHero
 import com.limaraya.raya.ui.components.DetailOverlayBar
+import com.limaraya.raya.ui.components.rememberDetailHeroState
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.hapticType
 import com.limaraya.raya.ui.components.rememberGridGestureModifier
@@ -167,6 +185,38 @@ fun AlbumsScreen(
         }?.albums?.firstOrNull { it.bucketId == id }
     }
     val context = LocalContext.current
+    val coverStore = remember(context.applicationContext) { AlbumCoverStore(context.applicationContext) }
+    val albumCovers by coverStore.covers.collectAsStateWithLifecycle(initialValue = emptyMap())
+    val trashedItems by vm.trashed.collectAsStateWithLifecycle()
+    val libraryComplete by vm.libraryComplete.collectAsStateWithLifecycle()
+    val coverScope = rememberCoroutineScope()
+    var coverPickAlbumId by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Reset tersimpan hanya atas bukti definitif (arsip/sampah/pindah/
+    // id dipakai ulang). Absen saja tidak menghapus: SD belum terpasang
+    // dan izin terbatas tidak bisa dibedakan dari terhapus/brankas,
+    // render sudah jatuh ke sampul bawaan selama absen.
+    LaunchedEffect(allItems, trashedItems, albumCovers, prefs.archived, libraryComplete) {
+        if (albumCovers.isEmpty() || !libraryComplete) return@LaunchedEffect
+        val resets = withContext(Dispatchers.Default) {
+            folderCoverResets(
+                albumCovers,
+                allItems.map { it.coverIdentity(it.key in prefs.archived) },
+                trashedItems.map { it.coverIdentity() },
+                prefs.archived,
+            )
+        }
+        if (resets.isNotEmpty()) coverStore.clearCovers(resets)
+    }
+    fun pickCover(album: Album) {
+        if (liveAlbum(album.bucketId)?.items?.isNotEmpty() == true) {
+            coverPickAlbumId = album.bucketId
+        }
+    }
+    fun resetCover(album: Album) {
+        val live = liveAlbum(album.bucketId) ?: return
+        val owners = albumCoverOwners(live).filter { it in albumCovers }.toSet()
+        if (owners.isNotEmpty()) coverScope.launch { coverStore.clearCovers(owners) }
+    }
     val deviceStore = remember(context.applicationContext) { DeviceAlbumsStore(context.applicationContext) }
     val createdFolders by deviceStore.folders.collectAsStateWithLifecycle(initialValue = emptyList())
     val foldersRevision = remember(allItems, createdFolders) { Any() }
@@ -401,7 +451,7 @@ fun AlbumsScreen(
                             }
                             items(visiblePinned, key = { it.bucketId }) { album ->
                                 val section = reorderSections[false to true].orEmpty()
-                                AlbumCell(album, coverPolicy, prefs.settings.badgeAlbumApp, compactBadges, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent,
+                                AlbumCell(album, coverPolicy, prefs.settings.badgeAlbumApp, compactBadges, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent, albumCovers, prefs.archived, ::pickCover, ::resetCover,
                                     if (orderedMode) AlbumReorder(
                                         section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                                     ) else null)
@@ -412,7 +462,7 @@ fun AlbumsScreen(
                                 AlbumSectionTitle(t("Common albums", "Album utama"))
                             }
                             items(essentials, key = { it.bucketId }) { album ->
-                                AlbumCell(album, coverPolicy, prefs.settings.badgeAlbumApp, compactBadges, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent, null)
+                                AlbumCell(album, coverPolicy, prefs.settings.badgeAlbumApp, compactBadges, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent, albumCovers, prefs.archived, ::pickCover, ::resetCover, null)
                             }
                         }
                         if ((visiblePinned.isNotEmpty() || essentials.isNotEmpty()) && (otherAlbums.isNotEmpty() || emptyCreatedFolders.isNotEmpty())) {
@@ -422,7 +472,7 @@ fun AlbumsScreen(
                         }
                         items(otherAlbums, key = { it.bucketId }) { album ->
                             val section = reorderSections[false to false].orEmpty()
-                            AlbumCell(album, coverPolicy, prefs.settings.badgeAlbumApp, compactBadges, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent,
+                            AlbumCell(album, coverPolicy, prefs.settings.badgeAlbumApp, compactBadges, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent, albumCovers, prefs.archived, ::pickCover, ::resetCover,
                                 if (orderedMode) AlbumReorder(
                                     section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                                 ) else null)
@@ -458,7 +508,7 @@ fun AlbumsScreen(
                             }
                             items(hidden, key = { "hidden-${it.bucketId}" }) { album ->
                                 val section = reorderSections[true to album.pinned].orEmpty()
-                                AlbumCell(album, coverPolicy, prefs.settings.badgeAlbumApp, compactBadges, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent,
+                                AlbumCell(album, coverPolicy, prefs.settings.badgeAlbumApp, compactBadges, openCurrent, onTogglePin, onToggleHide, vaultCurrent, ::manageCurrent, albumCovers, prefs.archived, ::pickCover, ::resetCover,
                                     if (orderedMode) AlbumReorder(
                                         section, dropTarget == album.bucketId, ::onDragBegin, ::onDragging, ::endDrag, ::move
                                     ) else null)
@@ -469,6 +519,31 @@ fun AlbumsScreen(
             }
             },
         )
+    }
+    coverPickAlbumId?.let { albumId ->
+        val album = liveAlbum(albumId)
+        if (album == null) {
+            LaunchedEffect(albumId) { coverPickAlbumId = null }
+        } else {
+            AlbumCoverPickerSheet(
+                title = album.name,
+                items = album.items.filter { !it.trashed && it.key !in prefs.archived },
+                currentKey = resolveAlbumCover(album, albumCovers, prefs.archived)?.key,
+                hasChoice = albumCoverOwners(album).any { it in albumCovers },
+                onDismiss = { coverPickAlbumId = null },
+                onPick = { item ->
+                    val live = liveAlbum(albumId)
+                    val member = live?.items?.firstOrNull { it.key == item.key }
+                    if (live != null && member != null && member.key !in vm.prefs.value.archived) {
+                        val owner = collectionFolderKey(member)?.let(::folderCoverOwner)
+                            ?: bucketCoverOwner(live.bucketId)
+                        coverScope.launch { coverStore.setCover(owner, member, live.items) }
+                    }
+                    coverPickAlbumId = null
+                },
+                onAutomatic = { resetCover(album); coverPickAlbumId = null },
+            )
+        }
     }
     if (creatingDeviceAlbum) CreateDeviceAlbumSheet(
         onDismiss = { creatingDeviceAlbum = false },
@@ -562,6 +637,10 @@ private fun AlbumCell(
     onToggleHide: (Long) -> Unit,
     onAddAlbumToVault: ((Album) -> Unit)?,
     onManageAlbum: (Album) -> Unit,
+    covers: Map<String, CoverChoice>,
+    archivedKeys: Set<String>,
+    onPickCover: (Album) -> Unit,
+    onResetCover: (Album) -> Unit,
     reorder: AlbumReorder?,
 ) {
     val id = album.bucketId
@@ -586,6 +665,13 @@ private fun AlbumCell(
         else t("Hide from Moments", "Sembunyikan dari Momen")
     val vaultLabel = t("Add album to Vault", "Simpan album ke Brankas")
     val manageLabel = t("Manage album", "Kelola album")
+    val pickCoverLabel = t("Choose cover…", "Pilih sampul…")
+    val automaticCoverLabel = t("Automatic cover", "Sampul otomatis")
+    val hasCoverChoice = remember(album, covers) { albumCoverOwners(album).any { it in covers } }
+    // Kartu daftar dan hero detail memakai resolusi yang sama.
+    val resolvedCover = remember(album, covers, archivedKeys) {
+        resolveAlbumCover(album, covers, archivedKeys)
+    }
     val earlierLabel = t("Move earlier", "Pindah lebih awal")
     val laterLabel = t("Move later", "Pindah lebih akhir")
     val shape = RoundedCornerShape(ALBUM_COVER_CORNER_DP.dp)
@@ -599,6 +685,12 @@ private fun AlbumCell(
                     add(CustomAccessibilityAction(togglePinLabel) { onTogglePin(id); true })
                     add(CustomAccessibilityAction(toggleHideLabel) { onToggleHide(id); true })
                     add(CustomAccessibilityAction(manageLabel) { onManageAlbum(album); true })
+                    if (album.items.isNotEmpty()) {
+                        add(CustomAccessibilityAction(pickCoverLabel) { onPickCover(album); true })
+                    }
+                    if (hasCoverChoice) {
+                        add(CustomAccessibilityAction(automaticCoverLabel) { onResetCover(album); true })
+                    }
                     if (onAddAlbumToVault != null && album.items.isNotEmpty()) {
                         add(CustomAccessibilityAction(vaultLabel) { onAddAlbumToVault(album); true })
                     }
@@ -623,7 +715,7 @@ private fun AlbumCell(
             Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer),
             contentAlignment = Alignment.Center,
         ) {
-            val cover = album.cover
+            val cover = resolvedCover
             if (cover == null) {
                 RayaIcon(R.drawable.ic_raya_folder_light, null, Modifier.size(25.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
@@ -696,6 +788,16 @@ private fun AlbumCell(
                         leadingIcon = { RayaIcon(R.drawable.ic_raya_trash_regular, null) },
                         onClick = { menu = false; onManageAlbum(album) },
                     )
+                    if (album.items.isNotEmpty()) RayaDropdownMenuItem(
+                        text = { Text(pickCoverLabel) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
+                        onClick = { menu = false; onPickCover(album) },
+                    )
+                    if (hasCoverChoice) RayaDropdownMenuItem(
+                        text = { Text(automaticCoverLabel) },
+                        leadingIcon = { RayaIcon(R.drawable.ic_raya_image_regular, null) },
+                        onClick = { menu = false; onResetCover(album) },
+                    )
                     if (onAddAlbumToVault != null && album.items.isNotEmpty()) {
                         RayaDropdownMenuItem(
                             text = { Text(vaultLabel) },
@@ -737,6 +839,7 @@ fun AlbumDetailScreen(
     val selected by vm.selected.collectAsStateWithLifecycle()
     // Mode Pilih lokal: seleksi boleh kosong, ketuk foto menandai.
     var selecting by rememberSaveable(bucketId) { mutableStateOf(false) }
+    val heroState = rememberDetailHeroState(bucketId)
     BackHandler(enabled = selecting || selected.isNotEmpty()) {
         selecting = false; vm.clearSelection()
     }
@@ -760,6 +863,37 @@ fun AlbumDetailScreen(
     val canCollage = remember(items) { items.asSequence().filterNot(MediaItem::isVideo).take(2).count() == 2 }
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     var showAlbumActions by remember { mutableStateOf(false) }
+    var pickingCover by rememberSaveable(bucketId) { mutableStateOf(false) }
+    val coverContext = LocalContext.current
+    val coverStore = remember(coverContext.applicationContext) {
+        AlbumCoverStore(coverContext.applicationContext)
+    }
+    val albumCovers by coverStore.covers.collectAsStateWithLifecycle(initialValue = emptyMap())
+    val coverScope = rememberCoroutineScope()
+    // Resolusi sampul di-cache: hero tidak memindai isi album tiap frame.
+    val detailAlbum = remember(bucketId, items) {
+        Album(bucketId, items.firstOrNull()?.bucketName.orEmpty(), items)
+    }
+    val heroCover = remember(detailAlbum, albumCovers, prefs.archived) {
+        resolveAlbumCover(detailAlbum, albumCovers, prefs.archived)
+    }
+    val hasCoverChoice = remember(detailAlbum, albumCovers) {
+        albumCoverOwners(detailAlbum).any { it in albumCovers }
+    }
+    fun setCoverFrom(item: MediaItem) {
+        val live = liveItems() ?: return
+        val member = live.firstOrNull { it.key == item.key } ?: return
+        if (member.key in vm.prefs.value.archived) return
+        val owner = collectionFolderKey(member)?.let(::folderCoverOwner)
+            ?: bucketCoverOwner(bucketId)
+        coverScope.launch { coverStore.setCover(owner, member, live) }
+    }
+    fun resetCover() {
+        val live = liveItems() ?: return
+        val owners = albumCoverOwners(Album(bucketId, "", live))
+            .filter { it in albumCovers }.toSet()
+        if (owners.isNotEmpty()) coverScope.launch { coverStore.clearCovers(owners) }
+    }
     var removalTarget by remember { mutableStateOf<AlbumRemovalTarget?>(null) }
     var removalError by remember { mutableStateOf(false) }
     val removalContext = LocalContext.current
@@ -814,17 +948,20 @@ fun AlbumDetailScreen(
                 returnKey = vm.pendingReturnKey,
                 onReturnConsumed = { vm.pendingReturnKey = null },
                 headerContent = {
-                    val cover = items.firstOrNull()
+                    // Hero dan kartu daftar: resolusi sampul yang sama.
+                    val cover = heroCover
                     DetailHero(
-                        title = cover?.bucketName ?: t("Album", "Album"),
+                        title = items.firstOrNull()?.bucketName ?: t("Album", "Album"),
                         kindLabel = t("Album", "Album"),
                         items = items,
                         cover = cover,
-                        onCoverClick = cover?.takeIf { !selecting && selected.isEmpty() }?.let { item ->
-                            { liveItems()?.let { onOpenViewer(it, item) } }
-                        },
+                        state = heroState,
+                        onItemClick = if (!selecting && selected.isEmpty()) {
+                            { item -> liveItems()?.let { onOpenViewer(it, item) } }
+                        } else null,
                     )
                 },
+                onHeaderScrollPx = heroState::onScroll,
                 contentPadding = PaddingValues(
                     start = 2.dp, end = 2.dp, top = 2.dp,
                     bottom = if (selected.isNotEmpty()) 104.dp else 24.dp,
@@ -919,6 +1056,17 @@ fun AlbumDetailScreen(
                                         selectedNow().takeIf { it.any { item -> !item.isVideo && !item.isGif } }?.let(callback)
                                     }
                                 },
+                                selectedItems.singleOrNull()
+                                    ?.takeIf { it.key !in prefs.archived }?.let { single ->
+                                        SelectionAction(SelectionActionId.Sampul, R.drawable.ic_photo_album,
+                                            t("Use as album cover", "Jadikan sampul album")) {
+                                            selectedNow().singleOrNull()?.let { chosen ->
+                                                setCoverFrom(chosen)
+                                                selecting = false
+                                                vm.clearSelection()
+                                            }
+                                        }
+                                    },
                                 onCompare?.takeIf { canComparePhotos(selectedItems) }?.let { callback ->
                                     SelectionAction(SelectionActionId.Bandingkan, R.drawable.ic_photo_album,
                                         t("Compare photos", "Bandingkan foto")) {
@@ -933,8 +1081,8 @@ fun AlbumDetailScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
-        // Overlay melayang selalu terlihat di atas hero/grid; judul dan
-        // jumlah hanya di hero. Alpha saja, tanpa keadaan scroll baru.
+        // Overlay melayang selalu terlihat di atas hero/grid; judul besar
+        // di hero menyusut jadi pil kaca di bar ini saat hero lewat.
         DetailOverlayBar(
             onBack = {
                 if (selecting || selected.isNotEmpty()) {
@@ -942,6 +1090,7 @@ fun AlbumDetailScreen(
                 } else onBack()
             },
             modifier = Modifier.align(Alignment.TopStart),
+            heroState = heroState,
         ) {
             if (items.isNotEmpty()) DetailGlassPill(
                 if (selecting || selected.isNotEmpty()) t("Cancel", "Batal") else t("Select", "Pilih"),
@@ -965,6 +1114,18 @@ fun AlbumDetailScreen(
                             onClick = { showAlbumActions = false; liveItems()?.takeIf { it.isNotEmpty() }?.let(onSlideshow) },
                         )
                         RayaDropdownMenuItem(
+                            text = { Text(t("Choose cover…", "Pilih sampul…")) },
+                            leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
+                            onClick = { showAlbumActions = false; if (liveItems()?.isNotEmpty() == true) pickingCover = true },
+                        )
+                        if (hasCoverChoice) {
+                            RayaDropdownMenuItem(
+                                text = { Text(t("Automatic cover", "Sampul otomatis")) },
+                                leadingIcon = { RayaIcon(R.drawable.ic_raya_image_regular, null) },
+                                onClick = { showAlbumActions = false; resetCover() },
+                            )
+                        }
+                        RayaDropdownMenuItem(
                             text = { Text(t("Manage album", "Kelola album")) },
                             leadingIcon = { RayaIcon(R.drawable.ic_raya_trash_regular, null) },
                             onClick = {
@@ -985,6 +1146,22 @@ fun AlbumDetailScreen(
                     }
                 }
             }
+        }
+    }
+    if (pickingCover) {
+        val live = liveItems()
+        if (live.isNullOrEmpty()) {
+            LaunchedEffect(pickingCover) { pickingCover = false }
+        } else {
+            AlbumCoverPickerSheet(
+                title = live.first().bucketName.ifBlank { t("Album", "Album") },
+                items = live.filter { !it.trashed && it.key !in prefs.archived },
+                currentKey = heroCover?.key,
+                hasChoice = hasCoverChoice,
+                onDismiss = { pickingCover = false },
+                onPick = { item -> setCoverFrom(item); pickingCover = false },
+                onAutomatic = { resetCover(); pickingCover = false },
+            )
         }
     }
     fileEditItems?.let { batch ->
@@ -1012,6 +1189,131 @@ fun AlbumDetailScreen(
             onChanged = { vm.reload() }, onHide = hideAction)
     }
     if (removalError) AlbumRemovalUnavailable { removalError = false }
+}
+
+
+/**
+ * Pilih sampul dari isi album/koleksi sendiri. Ketuk langsung memasang
+ * dan menutup; sampul aktif ditandai cek. Hanya anggota tampil yang
+ * ditawarkan (arsip/sampah sudah disaring pemanggil), jadi pilihan
+ * tidak pernah lahir dalam keadaan harus direset.
+ */
+@OptIn(Material3Api::class, ExperimentalFoundationApi::class)
+@Composable
+internal fun AlbumCoverPickerSheet(
+    title: String,
+    items: List<MediaItem>,
+    currentKey: String?,
+    hasChoice: Boolean,
+    onDismiss: () -> Unit,
+    onPick: (MediaItem) -> Unit,
+    onAutomatic: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().widthIn(max = 780.dp)
+                .padding(horizontal = Bloom.gutter, vertical = Bloom.step),
+            verticalArrangement = Arrangement.spacedBy(Bloom.step),
+        ) {
+            Text(
+                t("Choose cover", "Pilih sampul"),
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (hasChoice) {
+                TextButton(onClick = onAutomatic, modifier = Modifier.heightIn(min = Bloom.target)) {
+                    RayaIcon(R.drawable.ic_raya_image_regular, null, Modifier.size(18.dp))
+                    Text(
+                        t("Automatic cover", "Sampul otomatis"),
+                        Modifier.padding(start = 6.dp),
+                    )
+                }
+            }
+            if (items.isEmpty()) {
+                Text(
+                    t("No visible photos or videos to use as cover.",
+                        "Tidak ada foto atau video tampil untuk dijadikan sampul."),
+                    Modifier.padding(vertical = Bloom.step),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(96.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
+                    contentPadding = PaddingValues(bottom = Bloom.step),
+                    horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+                    verticalArrangement = Arrangement.spacedBy(Bloom.step),
+                ) {
+                    items(items, key = MediaItem::key) { item ->
+                        val current = item.key == currentKey
+                        Column(
+                            Modifier.clip(MaterialTheme.shapes.medium)
+                                .combinedClickable(
+                                    role = Role.Button,
+                                    onClickLabel = t("Use as cover", "Jadikan sampul"),
+                                    onClick = { onPick(item) },
+                                )
+                                .semantics(mergeDescendants = true) {
+                                    selected = current
+                                    contentDescription = item.name
+                                },
+                        ) {
+                            Box(
+                                Modifier.fillMaxWidth().aspectRatio(1f)
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .background(MaterialTheme.colorScheme.surfaceContainer),
+                            ) {
+                                MediaThumb(
+                                    item = item,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentDescription = null,
+                                    cornerRadius = 0,
+                                    showDurationBadge = false,
+                                    animateGif = false,
+                                )
+                                if (current) {
+                                    Surface(
+                                        Modifier.align(Alignment.TopEnd).padding(5.dp),
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    ) {
+                                        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                                            RayaIcon(
+                                                R.drawable.ic_raya_check_regular,
+                                                t("Current cover", "Sampul saat ini"),
+                                                Modifier.size(15.dp),
+                                                tint = MaterialTheme.colorScheme.onPrimary,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Text(
+                                item.name,
+                                Modifier.fillMaxWidth().heightIn(min = 30.dp)
+                                    .padding(start = 2.dp, end = 2.dp, top = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

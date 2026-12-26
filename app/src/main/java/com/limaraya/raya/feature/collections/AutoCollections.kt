@@ -450,13 +450,19 @@ class AutoCollectionsWorker(
                 if (processed % 16 == 0 || processed == total) {
                     publish(AutoScanProgress(AutoScanPhase.Ai, processed, total))
                 }
-                if (sinceCheckpoint >= 256) {
+                // Checkpoint lebih jarang: tiap checkpoint memicu bangun
+                // ulang indeks kartu/sheet, jadi 256 membuat pustaka 100k
+                // membayar ratusan pass O(n) untuk satu pemindaian.
+                if (sinceCheckpoint >= 1_024) {
                     checkpoint()
                     sinceCheckpoint = 0
                 }
             }
         } finally {
             checkpoint()
+            // save() menulis berkas berkala; akhir pemindaian wajib flush
+            // agar label terakhir tidak hilang saat proses mati.
+            withContext(NonCancellable) { AiCollectionsCache.flush(context) }
         }
         AutoCollectionsState.aiVersion.value++
         return true

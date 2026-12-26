@@ -63,7 +63,7 @@ internal enum class PermissionChip { Required, Optional, Granted, Skipped }
 
 /**
  * Sambutan dua langkah. Langkah 1 avatar + warna tema: dua keputusan
- * ringan satu layar, mode Orang/Pet, warna mengikuti saran avatar
+ * ringan satu layar, mode Orang/Pet/Tumbuhan, warna mengikuti saran avatar
  * sampai pengguna memilih warna sendiri.
  * Langkah 2 ledger izin: media wajib dan memblokir; lokasi foto dan
  * notifikasi opsional, diterangkan, diminta sendiri-sendiri sesudah media

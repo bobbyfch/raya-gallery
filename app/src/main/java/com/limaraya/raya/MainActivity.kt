@@ -165,6 +165,7 @@ import com.limaraya.raya.feature.collections.CollectionsScreen
 import com.limaraya.raya.feature.collections.BatchTagDialog
 import com.limaraya.raya.feature.collections.BatchFileEditDialog
 import com.limaraya.raya.feature.collections.SelectionTransferDialog
+import com.limaraya.raya.feature.editor.EditorMode
 import com.limaraya.raya.feature.editor.EditorScreen
 import com.limaraya.raya.feature.memories.CollageScreen
 import com.limaraya.raya.feature.memories.StoryCreationHub
@@ -300,13 +301,24 @@ class MainActivity : ComponentActivity() {
         pendingQuickTab = shortcutTab(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Kembali ke depan membatalkan penerapan ikon yang belum jalan:
+        // alias lama tetap hidup, antrean dicoba lagi saat keluar
+        // berikutnya.
+        RayaLauncherIcon.cancelScheduledApply()
+    }
+
     override fun onStop() {
         super.onStop()
-        // Ikon pilihan diterapkan hanya sesudah aplikasi ditinggalkan:
-        // menonaktifkan alias yang menjalankan task mengeluarkan aplikasi
-        // di HyperOS. Ganti konfigurasi bukan meninggalkan aplikasi.
-        if (!isChangingConfigurations) {
-            runCatching { RayaLauncherIcon.applyPending(this) }
+        // Ikon pilihan dijadwalkan bertahap sesudah aplikasi benar-benar
+        // di latar, bukan diterapkan seketika di sini: menonaktifkan
+        // alias yang menjalankan task mengeluarkan aplikasi di HyperOS,
+        // dan mematikan alias root task yang masih hidup membuat
+        // ketukan ikon berikutnya gagal sekali. Ganti konfigurasi bukan
+        // meninggalkan aplikasi.
+        runCatching {
+            RayaLauncherIcon.scheduleApplyPending(this, isChangingConfigurations)
         }
     }
 
@@ -382,7 +394,7 @@ private fun RayaApp(
     var welcomePersona by remember {
         mutableStateOf(
             RayaPersona.fromSlug(ProfileStore(context.applicationContext).loadPersonaSlug())
-                ?: RayaPersona.Bobby)
+                ?: RayaPersona.Sarah)
     }
     var welcomeAvatarMode by remember {
         mutableStateOf(ProfileStore(context.applicationContext).loadAvatarMode())
@@ -423,11 +435,12 @@ private fun RayaApp(
     var savedViewerKeys by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var savedViewerKey by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingVaultAlbum by remember { mutableStateOf<VaultAlbumImport?>(null) }
-    // Collage slot sent to the photo editor and the copy it saved. The
-    // collage entry stays under the editor, so back returns to it intact;
-    // the copy then replaces its slot. Session-local, like collageItems.
+    // Sel kolase yang dikirim ke editor mode CollageCell dan item
+    // internal hasil editnya. Entri kolase tetap di bawah editor, jadi
+    // kembali mendarat di kolase utuh lalu hasil mengganti selnya.
+    // Hasil edit tidak pernah masuk MediaStore/album. Session-local.
     var collageEditSlot by remember { mutableStateOf<String?>(null) }
-    var collageEditedCopyUri by remember { mutableStateOf<Uri?>(null) }
+    var collageEditedItem by remember { mutableStateOf<MediaItem?>(null) }
     var collageEditedItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var editorFromCollage by remember { mutableStateOf(false) }
     var reviewingMediaScope by remember { mutableStateOf(access != MediaAccess.Full) }
@@ -1116,7 +1129,7 @@ private fun RayaApp(
             notificationGranted = RayaNotifications.granted(context),
             askedMediaOnce = askedOnce,
             revokedGate = gate == WelcomeGate.ShowPermissionGate,
-            // Avatar default Bobby + warna biru pasangan; keduanya
+            // Avatar default Sarah + warna tema tersimpan; keduanya
             // bebas diganti terpisah, warna mengikuti saran avatar
             // sampai pengguna memilih warna sendiri.
             persona = welcomePersona,
@@ -1193,7 +1206,7 @@ private fun RayaApp(
 
     fun openCollage(list: List<MediaItem>) {
         collageEditSlot = null
-        collageEditedCopyUri = null
+        collageEditedItem = null
         collageEditedItems = emptyList()
         vm.setCollageItems(list)
         backStack.pushRoute(Route.Collage)
@@ -1213,7 +1226,7 @@ private fun RayaApp(
         if (leaving == Route.Vault) pendingVaultAlbum = null
         if (leaving == Route.Editor) {
             editorFromCollage = false
-            if (collageEditedCopyUri == null) collageEditSlot = null
+            if (collageEditedItem == null) collageEditSlot = null
         }
         if (leaving == Route.Viewer) {
             // Grid asal scroll ke item yang terakhir dibuka di viewer
@@ -1242,11 +1255,6 @@ private fun RayaApp(
     }
 
     val allItems by vm.items.collectAsState()
-    LaunchedEffect(allItems, collageEditedCopyUri) {
-        val uri = collageEditedCopyUri ?: return@LaunchedEffect
-        val copy = allItems.firstOrNull { it.uri == uri } ?: return@LaunchedEffect
-        if (collageEditedItems.none { it.uri == uri }) collageEditedItems = collageEditedItems + copy
-    }
     val restrictedScope = prefs.hiddenBuckets.isNotEmpty() || prefs.archived.isNotEmpty()
     // The repository's active list excludes Trash. Most users have no hidden
     // or archived items; reuse that authoritative snapshot immediately, with
@@ -2176,9 +2184,19 @@ private fun RayaApp(
                         EditorScreen(
                             vm = vm,
                             smartEditorSuggestions = prefs.settings.smartEditorSuggestions,
+                            // Cara masuk menentukan workflow: dari sel
+                            // kolase berarti mode CollageCell (Selesai
+                            // menerapkan ke sel, tanpa Export); selain
+                            // itu editor mandiri dengan Export.
+                            mode = if (editorFromCollage && Route.Collage in backStack)
+                                EditorMode.CollageCell else EditorMode.Standalone,
                             onBack = { pop() },
-                            onSavedCopy = { uri ->
-                                if (editorFromCollage && Route.Collage in backStack) collageEditedCopyUri = uri
+                            onAppliedToCell = { item ->
+                                if (editorFromCollage && Route.Collage in backStack) {
+                                    collageEditedItem = item
+                                    if (collageEditedItems.none { it.key == item.key })
+                                        collageEditedItems = collageEditedItems + item
+                                }
                             },
                         )
                     }
@@ -2287,17 +2305,17 @@ private fun RayaApp(
                             onSaved = { vm.reload() },
                             onEditPhoto = { item ->
                                 collageEditSlot = item.photoPickerIdentity()
-                                collageEditedCopyUri = null
+                                collageEditedItem = null
                                 editorFromCollage = true
                                 vm.openEditor(item)
                                 backStack.pushRoute(Route.Editor)
                             },
                             editedSlotIdentity = collageEditSlot,
-                            editedCopyUri = collageEditedCopyUri,
+                            editedItem = collageEditedItem,
                             editedItems = collageEditedItems,
-                            onEditedCopyApplied = {
+                            onEditedItemApplied = {
                                 collageEditSlot = null
-                                collageEditedCopyUri = null
+                                collageEditedItem = null
                             },
                         )
                     }

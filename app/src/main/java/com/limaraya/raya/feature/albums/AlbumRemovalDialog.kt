@@ -4,13 +4,8 @@ import android.app.Activity
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -18,8 +13,12 @@ import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
 import com.limaraya.raya.data.*
 import com.limaraya.raya.ui.components.LocalMediaScopeReview
-import com.limaraya.raya.ui.components.RayaAlertDialog
-import com.limaraya.raya.ui.components.RayaIcon
+import com.limaraya.raya.ui.components.RayaActionCancel
+import com.limaraya.raya.ui.components.RayaActionGroup
+import com.limaraya.raya.ui.components.RayaActionRow
+import com.limaraya.raya.ui.components.RayaDialog
+import com.limaraya.raya.ui.components.RayaDialogPrimary
+import com.limaraya.raya.ui.components.rayaDisplayPath
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import com.limaraya.raya.ui.components.RayaDocumentKind
 import com.limaraya.raya.ui.components.RayaPickerResultEffect
@@ -351,120 +350,199 @@ internal fun AlbumRemovalDialog(
         step == AlbumRemovalStep.Result -> t("Album", "Album")
         else -> target.folder.label
     }
-    RayaAlertDialog(
+    // Action-sheet language: grouped compact rows + a separate Batal card,
+    // never stacked pills with a lone floating Close.
+    RayaDialog(
+        title = title,
         onDismissRequest = { if (!busy && !selectingTree) closeDialog() },
-        title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        text = {
-            if (busy) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (deletingFolder) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    Text(t("Checking empty folder…", "Memeriksa folder kosong…"))
-                } else {
-                    LinearProgressIndicator(progress = { progress.toFloat() / target.items.size.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
-                    Text(t("$progress of ${target.items.size} checked", "$progress dari ${target.items.size} diperiksa"))
-                    Text(t("The folder will not be removed automatically.", "Folder tidak dihapus otomatis."), style = MaterialTheme.typography.bodySmall)
-                    if (moveGate.awaitingTap || trashGate.awaitingTap) {
-                        Text(t(
+        message = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                when {
+                    busy && deletingFolder -> {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text(t("Checking empty folder…", "Memeriksa folder kosong…"))
+                    }
+                    busy -> {
+                        LinearProgressIndicator(
+                            progress = { progress.toFloat() / target.items.size.coerceAtLeast(1) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(t("$progress of ${target.items.size} checked",
+                            "$progress dari ${target.items.size} diperiksa"))
+                        Text(
+                            t("The folder will not be removed automatically.",
+                                "Folder tidak dihapus otomatis."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (moveGate.awaitingTap || trashGate.awaitingTap) Text(t(
                             "Partly done. Continue with the next batch? Android will ask again.",
                             "Sebagian selesai. Lanjutkan batch berikutnya? Android akan meminta izin lagi.",
                         ))
-                        Button(onClick = { moveGate.continueTapped(); trashGate.continueTapped() }) {
-                            Text(t("Continue", "Lanjutkan"))
-                        }
                     }
-                }
-            } else if (step == AlbumRemovalStep.Destinations) {
-                LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item { TextButton(onClick = { creating = true }) { Text(t("Create destination album", "Buat album tujuan")) } }
-                    items(destinations, key = { "${it.volume}:${it.path}" }) { folder ->
-                        TextButton(onClick = { destination = folder; step = AlbumRemovalStep.ConfirmMove },
-                            modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth()) {
-                                Text(folder.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(folder.path, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    step == AlbumRemovalStep.Options -> {
+                        Text(
+                            t("${target.items.size} media", "${target.items.size} media") +
+                                " · " + rayaDisplayPath(target.folder.path),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!full) Text(
+                            t("Full photo and video access is required to move or delete an entire album.",
+                                "Perlu akses penuh foto dan video untuk memindah atau menghapus isi album."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    step == AlbumRemovalStep.Destinations -> {
+                        RayaActionGroup {
+                            RayaActionRow(
+                                title = t("Create destination album", "Buat album tujuan"),
+                                iconRes = R.drawable.ic_raya_folder_simple_plus_light,
+                                onClick = { creating = true },
+                            )
+                            destinations.forEach { folder ->
+                                RayaActionRow(
+                                    title = folder.label,
+                                    subtitle = rayaDisplayPath(folder.path),
+                                    iconRes = R.drawable.ic_raya_folder_light,
+                                    showDivider = true,
+                                    onClick = { destination = folder; step = AlbumRemovalStep.ConfirmMove },
+                                )
                             }
                         }
+                        if (destinations.isEmpty()) Text(
+                            t("No other album on this storage.", "Tidak ada album lain di penyimpanan ini."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    if (destinations.isEmpty()) item { Text(t("No other album on this storage.", "Tidak ada album lain di penyimpanan ini.")) }
-                }
-            } else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when (step) {
-                    AlbumRemovalStep.Options -> {
-                        Text(target.folder.path, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(t("${target.items.size} media", "${target.items.size} media"))
-                        if (!full) Text(t("Full photo and video access is required to move or delete an entire album.",
-                            "Perlu akses penuh foto dan video untuk memindah atau menghapus isi album."))
-                        if (target.items.isNotEmpty()) {
-                            AlbumRemovalOption(R.drawable.ic_native_move, t("Move contents", "Pindahkan isi"),
-                                t("Move to another album; optionally remove the empty folder.", "Pindahkan ke album lain, lalu cek folder kosong."), full) {
-                                step = AlbumRemovalStep.Destinations
-                            }
-                            AlbumRemovalOption(R.drawable.ic_raya_trash_regular, t("Move contents to Trash", "Pindahkan isi ke Sampah"),
-                                t("Keep the folder for restore. Android asks for approval.", "Folder tetap ada untuk pemulihan. Android meminta izin."), full) {
-                                step = AlbumRemovalStep.ConfirmTrash
-                            }
-                        } else AlbumRemovalOption(R.drawable.ic_raya_trash_regular, t("Remove empty folder", "Hapus folder kosong"),
-                            t("Only if no file or subfolder remains.", "Hanya jika tidak ada file atau subfolder."),
-                            full && removableAlbumFolder(target.identity)) { step = AlbumRemovalStep.ConfirmEmpty }
-                        onHide?.let { hide -> AlbumRemovalOption(R.drawable.ic_visibility_off, t("Hide from Moments", "Sembunyikan dari Momen"),
-                            t("Keep the files and album.", "File dan album tetap ada."), true) { hide(); closeDialog() } }
-                    }
-                    AlbumRemovalStep.ConfirmMove -> {
+                    step == AlbumRemovalStep.ConfirmMove -> {
                         Text(t("Move ${target.items.size} files to ${destination?.label.orEmpty()}?",
                             "Pindahkan ${target.items.size} file ke ${destination?.label.orEmpty()}?"))
-                        Text(destination?.path.orEmpty(), style = MaterialTheme.typography.bodySmall)
-                        Text(t("Files stay on this storage. Name conflicts are skipped.",
-                            "File tetap di penyimpanan ini. Nama yang sama dilewati."), style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            rayaDisplayPath(destination?.path.orEmpty()),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            t("Files stay on this storage. Name conflicts are skipped.",
+                                "File tetap di penyimpanan ini. Nama yang sama dilewati."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    AlbumRemovalStep.ConfirmTrash -> {
+                    step == AlbumRemovalStep.ConfirmTrash -> {
                         Text(t("Move exactly ${target.items.size} photos and videos to Android Trash?",
                             "Pindahkan ${target.items.size} foto dan video ke Sampah Android?"))
-                        Text(t("You can restore them before Android removes them. Other files and the folder stay.",
-                            "Foto dapat dipulihkan sebelum Android menghapusnya. File lain dan folder tetap ada."), style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            t("You can restore them before Android removes them. Other files and the folder stay.",
+                                "Foto dapat dipulihkan sebelum Android menghapusnya. File lain dan folder tetap ada."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    AlbumRemovalStep.ConfirmEmpty -> {
-                        Text(target.folder.path)
+                    step == AlbumRemovalStep.ConfirmEmpty -> {
+                        Text(
+                            rayaDisplayPath(target.folder.path),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
                         Text(t("Choose this exact folder in Android. Raya removes only a verified empty directory.",
                             "Pilih folder ini di Android. Raya hanya menghapus folder yang dipastikan benar-benar kosong."))
                     }
-                    AlbumRemovalStep.Result -> Text(result.orEmpty())
-                    AlbumRemovalStep.Destinations -> Unit
+                    step == AlbumRemovalStep.Result -> Text(result.orEmpty())
                 }
             }
         },
-        confirmButton = {
+        actions = {
             when {
                 busy && deletingFolder -> Unit
-                busy -> TextButton(onClick = {
-                    stop.set(true); moveGate.stopTapped(); trashGate.stopTapped()
-                }) { Text(t("Stop", "Berhenti")) }
-                step == AlbumRemovalStep.ConfirmMove -> Button(onClick = ::move, enabled = full) { Text(t("Move files", "Pindahkan file")) }
-                step == AlbumRemovalStep.ConfirmTrash -> Button(onClick = ::trash, enabled = full) { Text(t("Move to Trash", "Ke Sampah")) }
-                step == AlbumRemovalStep.ConfirmEmpty -> Button(onClick = ::chooseExactFolder, enabled = full && !selectingTree) { Text(t("Choose folder", "Pilih folder")) }
-                step == AlbumRemovalStep.Result && offerCleanup -> Button(onClick = { step = AlbumRemovalStep.ConfirmEmpty }, enabled = full) {
-                    Text(t("Check empty folder", "Periksa folder kosong"))
+                busy -> {
+                    if (moveGate.awaitingTap || trashGate.awaitingTap) RayaDialogPrimary(
+                        t("Continue", "Lanjutkan"),
+                        onClick = { moveGate.continueTapped(); trashGate.continueTapped() },
+                    )
+                    RayaActionCancel(t("Stop", "Berhenti"), onClick = {
+                        stop.set(true); moveGate.stopTapped(); trashGate.stopTapped()
+                    })
                 }
-                else -> TextButton(onClick = ::closeDialog) { Text(t("Close", "Tutup")) }
+                step == AlbumRemovalStep.Options -> {
+                    RayaActionGroup {
+                        var divider = false
+                        if (target.items.isNotEmpty()) {
+                            RayaActionRow(
+                                title = t("Move contents", "Pindahkan isi"),
+                                subtitle = t("To another album", "Ke album lain"),
+                                iconRes = R.drawable.ic_native_move,
+                                enabled = full,
+                                chevron = true,
+                                onClick = { step = AlbumRemovalStep.Destinations },
+                            )
+                            divider = true
+                            RayaActionRow(
+                                title = t("Move contents to Trash", "Pindahkan isi ke Sampah"),
+                                subtitle = t("Folder stays for restore", "Folder tetap ada untuk pemulihan"),
+                                iconRes = R.drawable.ic_raya_trash_regular,
+                                danger = true,
+                                enabled = full,
+                                showDivider = divider,
+                                onClick = { step = AlbumRemovalStep.ConfirmTrash },
+                            )
+                        } else {
+                            RayaActionRow(
+                                title = t("Remove empty folder", "Hapus folder kosong"),
+                                subtitle = t("Only if truly empty", "Hanya jika benar-benar kosong"),
+                                iconRes = R.drawable.ic_raya_trash_regular,
+                                danger = true,
+                                enabled = full && removableAlbumFolder(target.identity),
+                                onClick = { step = AlbumRemovalStep.ConfirmEmpty },
+                            )
+                            divider = true
+                        }
+                        onHide?.let { hide ->
+                            RayaActionRow(
+                                title = t("Hide from Moments", "Sembunyikan dari Momen"),
+                                subtitle = t("Files and album stay", "File dan album tetap ada"),
+                                iconRes = R.drawable.ic_visibility_off,
+                                showDivider = divider,
+                                onClick = { hide(); closeDialog() },
+                            )
+                        }
+                    }
+                    RayaActionCancel(t("Cancel", "Batal"), onClick = ::closeDialog)
+                }
+                step == AlbumRemovalStep.Destinations ->
+                    RayaActionCancel(t("Back", "Kembali"), onClick = { step = AlbumRemovalStep.Options })
+                step == AlbumRemovalStep.ConfirmMove -> {
+                    RayaDialogPrimary(t("Move files", "Pindahkan file"), onClick = ::move, enabled = full)
+                    RayaActionCancel(t("Back", "Kembali"), onClick = { step = AlbumRemovalStep.Options })
+                }
+                step == AlbumRemovalStep.ConfirmTrash -> {
+                    RayaDialogPrimary(
+                        t("Move to Trash", "Ke Sampah"), onClick = ::trash,
+                        enabled = full, danger = true,
+                    )
+                    RayaActionCancel(t("Back", "Kembali"), onClick = { step = AlbumRemovalStep.Options })
+                }
+                step == AlbumRemovalStep.ConfirmEmpty -> {
+                    RayaDialogPrimary(
+                        t("Choose folder", "Pilih folder"), onClick = ::chooseExactFolder,
+                        enabled = full && !selectingTree,
+                    )
+                    RayaActionCancel(t("Back", "Kembali"), onClick = { step = AlbumRemovalStep.Options })
+                }
+                step == AlbumRemovalStep.Result -> {
+                    if (offerCleanup) RayaDialogPrimary(
+                        t("Check empty folder", "Periksa folder kosong"),
+                        onClick = { step = AlbumRemovalStep.ConfirmEmpty }, enabled = full,
+                    )
+                    RayaActionCancel(t("Done", "Selesai"), onClick = ::closeDialog)
+                }
             }
         },
-        dismissButton = if (!busy && !selectingTree && step != AlbumRemovalStep.Options) ({
-            TextButton(onClick = {
-                if (step == AlbumRemovalStep.Result) closeDialog() else step = AlbumRemovalStep.Options
-            }) { Text(if (step == AlbumRemovalStep.Result) t("Done", "Selesai") else t("Back", "Kembali")) }
-        }) else null,
     )
-}
-
-@Composable
-private fun AlbumRemovalOption(icon: Int, label: String, note: String, enabled: Boolean, action: () -> Unit) {
-    OutlinedButton(onClick = action, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            RayaIcon(icon, null, Modifier.size(22.dp))
-            Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.titleSmall)
-                Text(note, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
 }

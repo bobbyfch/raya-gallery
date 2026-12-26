@@ -23,22 +23,24 @@ internal class ProfileStore(context: Context) {
 
     companion object {
         /**
-         * Avatar bawaan tepat enam: lima member + Bobby (26 Des 2026).
-         * Slug = nama berkas drawable, stabil. Hewan/fantasi lama tidak
-         * ditawarkan lagi; slug tersimpannya dimigrasi ke Bobby agar
-         * pengguna tidak diam-diam berubah jadi member lain.
+         * Avatar bawaan tepat lima member Limaraya, tiga mode
+         * Orang/Pet/Tumbuhan (26 Des 2026). Slug = nama berkas
+         * drawable, stabil. Slug avatar keenam lama ("bobby") dan
+         * hewan/fantasi lama tidak ditawarkan lagi; tersimpannya
+         * dimigrasi ke Sarah (default bawaan) dengan mode yang sama,
+         * warna tema pengguna tidak disentuh.
          */
         val BUILTIN_AVATARS = listOf(
-            "sarah", "kirana", "aluna", "naya", "keira", "bobby")
+            "sarah", "kirana", "aluna", "naya", "keira")
         private val LEGACY_AVATARS = setOf(
             "cat_orange", "cat_grey", "dog", "panda", "rabbit", "owl",
             "dragon", "leaf_spirit", "blob", "kitsune", "unicorn", "axolotl")
         const val DEFAULT_BUILTIN = "sarah"
 
-        /** Slug tersimpan -> slug yang ditawarkan; legacy hewan/fantasi -> Bobby. */
+        /** Slug tersimpan -> slug yang ditawarkan; slug lama -> Sarah. */
         fun normalizeBuiltinSlug(slug: String?): String? = when {
             slug in BUILTIN_AVATARS -> slug
-            slug in LEGACY_AVATARS -> "bobby"
+            slug == "bobby" || slug in LEGACY_AVATARS -> DEFAULT_BUILTIN
             else -> null
         }
     }
@@ -61,8 +63,8 @@ internal class ProfileStore(context: Context) {
     }.getOrNull()
 
     fun saveBuiltinAvatar(slug: String) {
-        if (slug !in BUILTIN_AVATARS) return
-        runCatching { builtinFile.writeText(slug, Charsets.UTF_8) }
+        val normalized = normalizeBuiltinSlug(slug) ?: return
+        runCatching { builtinFile.writeText(normalized, Charsets.UTF_8) }
     }
 
     fun clearBuiltinAvatar() { builtinFile.delete() }
@@ -80,7 +82,7 @@ internal class ProfileStore(context: Context) {
         runCatching { personaFile.writeText(slug, Charsets.UTF_8) }
     }
 
-    /** Mode avatar Orang/Pet; pengguna lama default Orang, tidak berubah. */
+    /** Mode avatar Orang/Pet/Tumbuhan; pengguna lama default Orang. */
     fun loadAvatarMode(): AvatarMode = runCatching {
         AvatarMode.fromSlug(avatarModeFile.readText(Charsets.UTF_8).trim())
     }.getOrDefault(AvatarMode.Orang)

@@ -57,7 +57,6 @@ internal val builtinAvatarDrawables = mapOf(
     "aluna" to R.drawable.avatar_aluna,
     "naya" to R.drawable.avatar_naya,
     "keira" to R.drawable.avatar_keira,
-    "bobby" to R.drawable.avatar_bobby,
 )
 
 /** Avatar bawaan mode Pet: pasangan hewan tiap karakter, gaya sama. */
@@ -67,12 +66,23 @@ internal val builtinPetAvatarDrawables = mapOf(
     "aluna" to R.drawable.avatar_aluna_pet,
     "naya" to R.drawable.avatar_naya_pet,
     "keira" to R.drawable.avatar_keira_pet,
-    "bobby" to R.drawable.avatar_bobby_pet,
+)
+
+/** Avatar bawaan mode Tumbuhan: tanaman pot setema tiap member. */
+internal val builtinPlantAvatarDrawables = mapOf(
+    "sarah" to R.drawable.avatar_sarah_plant,
+    "kirana" to R.drawable.avatar_kirana_plant,
+    "aluna" to R.drawable.avatar_aluna_plant,
+    "naya" to R.drawable.avatar_naya_plant,
+    "keira" to R.drawable.avatar_keira_plant,
 )
 
 internal fun builtinAvatarDrawable(slug: String, mode: AvatarMode): Int =
-    (if (mode == AvatarMode.Pet) builtinPetAvatarDrawables else builtinAvatarDrawables)
-        .getValue(slug)
+    when (mode) {
+        AvatarMode.Orang -> builtinAvatarDrawables
+        AvatarMode.Pet -> builtinPetAvatarDrawables
+        AvatarMode.Tumbuhan -> builtinPlantAvatarDrawables
+    }.getValue(slug)
 
 /**
  * Terapkan avatar saja: identitas visual, tidak menyentuh warna tema,
@@ -161,8 +171,8 @@ internal fun personaRingColor(persona: RayaPersona): Color {
 }
 
 /**
- * Pemilih avatar: enam karakter + Kamu/You, lingkaran berlatar warna
- * pasangan masing-masing, mode Orang/Pet. Dipakai welcome dan dialog
+ * Pemilih avatar: lima member + Kamu/You, lingkaran berlatar warna
+ * pasangan masing-masing, mode Orang/Pet/Tumbuhan. Dipakai welcome dan dialog
  * Avatar di Pengaturan agar tidak ada dua pemilih yang berbeda rasa.
  */
 @Composable
@@ -179,8 +189,9 @@ internal fun PersonaPicker(
     // ringan sekali. Ringan tanpa bloom; Mati/reduce-motion statis.
     val motion = LocalMotionMode.current
     val haptics = LocalHapticFeedback.current
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        RayaPersona.choices.chunked(4).forEach { row ->
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Enam pilihan (lima member + Kamu): 3+3 penuh, tanpa yatim.
+        RayaPersona.choices.chunked(3).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { persona ->
                     val isSelected = persona == selected
@@ -201,7 +212,7 @@ internal fun PersonaPicker(
                                 contentDescription = t(
                                     "Avatar ${persona.label}", "Avatar ${persona.label}")
                             }
-                            .padding(vertical = 6.dp),
+                            .padding(vertical = 8.dp),
                     ) {
                         Box(contentAlignment = Alignment.BottomEnd) {
                             Box(contentAlignment = Alignment.Center) {
@@ -263,15 +274,15 @@ internal fun PersonaPicker(
                         )
                     }
                 }
-                // Baris kedua 3 pilihan: sisa ruang kosong agar lingkaran
+                // Baris tak penuh: sisa ruang kosong agar lingkaran
                 // tetap seukuran baris pertama.
-                repeat(4 - row.size) { Box(Modifier.weight(1f)) }
+                repeat(3 - row.size) { Box(Modifier.weight(1f)) }
             }
         }
     }
 }
 
-/** Segmented kecil mode avatar Orang/Pet. */
+/** Segmented mode avatar Orang/Pet/Tumbuhan: tiga pilihan sama lebar. */
 @Composable
 internal fun AvatarModeSegmented(
     mode: AvatarMode,
@@ -279,7 +290,7 @@ internal fun AvatarModeSegmented(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier.clip(MaterialTheme.shapes.extraLarge)
+        modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -287,7 +298,7 @@ internal fun AvatarModeSegmented(
         AvatarMode.entries.forEach { entry ->
             val selected = entry == mode
             Box(
-                Modifier.heightIn(min = 48.dp).rippleClip()
+                Modifier.weight(1f).heightIn(min = 48.dp).rippleClip()
                     .background(
                         if (selected) MaterialTheme.colorScheme.surface
                         else Color.Transparent)
@@ -297,11 +308,11 @@ internal fun AvatarModeSegmented(
                         contentDescription = t(
                             "Avatar mode ${entry.label}", "Mode avatar ${entry.label}")
                     }
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    entry.label,
+                    entry.label, maxLines = 1,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (selected) MaterialTheme.colorScheme.onSurface
@@ -319,9 +330,10 @@ internal fun ThemeColorPicker(
     onPick: (AccentMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        RayaPersona.members.forEach { member ->
-            val accent = member.suggestedAccent ?: return@forEach
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Enam warna tema tetap ditawarkan walau avatar kini lima:
+        // Nila (biru induk) tidak punya avatar pasangan, tetap pilihan.
+        AccentMode.offered.forEach { accent ->
             val isSelected = accent == selected
             val seed = accentSeedArgb(accent, 0L)?.let { Color(it) }
                 ?: MaterialTheme.colorScheme.primary

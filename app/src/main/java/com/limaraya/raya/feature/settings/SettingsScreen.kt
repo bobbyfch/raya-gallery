@@ -1677,7 +1677,7 @@ private fun ActionRow(
 }
 
 // ---------------------------------------------------------------------------
-// Warna tema: tepat enam warna Kala (Bobby + lima member)
+// Warna tema: tepat enam warna Kala (biru induk + lima member)
 // ---------------------------------------------------------------------------
 
 @Composable

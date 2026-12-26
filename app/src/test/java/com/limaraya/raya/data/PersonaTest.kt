@@ -9,16 +9,19 @@ class PersonaTest {
     fun avatarIdentityIsSeparateFromColor() {
         // Identitas dari slug avatar saja; warna tidak ikut dinilai.
         assertEquals(RayaPersona.Sarah, deriveAvatarIdentity("sarah"))
-        assertEquals(RayaPersona.Bobby, deriveAvatarIdentity("bobby"))
+        // Slug avatar keenam lama bermigrasi ke Sarah, bukan You:
+        // You adalah identitas foto sendiri, bukan fallback karakter.
+        assertEquals(RayaPersona.Sarah, deriveAvatarIdentity("bobby"))
+        assertEquals(RayaPersona.Sarah, RayaPersona.fromSlug("bobby"))
         assertEquals(RayaPersona.You, deriveAvatarIdentity(null))
-        assertEquals(7, RayaPersona.choices.size)
+        assertEquals(5, RayaPersona.members.size)
+        assertEquals(6, RayaPersona.choices.size)
         assertNull(RayaPersona.You.suggestedAccent)
     }
 
     @Test
     fun suggestedColorPairsWithAvatar() {
         assertEquals(AccentMode.BenangMerah, RayaPersona.Sarah.suggestedAccent)
-        assertEquals(AccentMode.Samudra, RayaPersona.Bobby.suggestedAccent)
         assertEquals(AccentMode.Glasier, RayaPersona.Naya.suggestedAccent)
     }
 
@@ -50,7 +53,28 @@ class PersonaTest {
         assertEquals(AvatarMode.Orang, AvatarMode.fromSlug(null))
         assertEquals(AvatarMode.Orang, AvatarMode.fromSlug("asing"))
         assertEquals(AvatarMode.Pet, AvatarMode.fromSlug("pet"))
+        assertEquals(AvatarMode.Tumbuhan, AvatarMode.fromSlug("tumbuhan"))
         assertEquals("orang", AvatarMode.Orang.slug)
+        assertEquals(3, AvatarMode.entries.size)
+        // Migrasi avatar tidak menyentuh mode: pengguna lama mode Pet
+        // tetap Pet, hanya karakternya yang pindah ke Sarah.
+        assertEquals(AvatarMode.Pet, AvatarMode.fromSlug("pet"))
+    }
+
+    @Test
+    fun migratedUserKeepsThemeColor() {
+        // Pengguna avatar lama + warna Nila pilihan sendiri: sesudah
+        // migrasi ke Sarah warnanya tetap Nila, tidak diselaraskan
+        // diam-diam ke warna pasangan Sarah.
+        val migrated = deriveAvatarIdentity("bobby")
+        assertEquals(RayaPersona.Sarah, migrated)
+        assertEquals(
+            AccentMode.Samudra,
+            welcomeSuggestedAccent(migrated, AccentMode.Samudra, true),
+        )
+        // Enam warna tema tetap ditawarkan, termasuk Nila.
+        assertEquals(6, AccentMode.offered.size)
+        assertEquals(AccentMode.Samudra, AccentMode.offered.first())
     }
 
     @Test

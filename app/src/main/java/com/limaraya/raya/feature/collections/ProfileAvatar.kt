@@ -365,12 +365,12 @@ private fun ProfileEditDialog(
 
 @Composable
 private fun BuiltinAvatarPicker(mode: AvatarMode, selectedSlug: String?, onPick: (String) -> Unit) {
-    // Grid 3 kolom berbobot sama persis, satu grup enam avatar
-    // (lima member + Bobby): selalu penuh 3+3, tidak ada yatim.
+    // Grid 3 kolom berbobot sama persis, satu grup lima member:
+    // baris kedua 2 + satu ruang kosong agar lingkaran seukuran.
     Column(
         Modifier.fillMaxWidth().heightIn(max = 420.dp)
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       listOf(
         t("Built-in", "Bawaan") to ProfileStore.BUILTIN_AVATARS,
@@ -432,6 +432,7 @@ private fun BuiltinAvatarPicker(mode: AvatarMode, selectedSlug: String?, onPick:
                         )
                     }
                 }
+                repeat(3 - row.size) { Box(Modifier.weight(1f)) }
             }
         }
       }
@@ -440,7 +441,7 @@ private fun BuiltinAvatarPicker(mode: AvatarMode, selectedSlug: String?, onPick:
 
 private fun builtinAvatarName(slug: String): String = when (slug) {
     "sarah" -> "Sarah"; "kirana" -> "Kirana"; "aluna" -> "Aluna"
-    "naya" -> "Naya"; "keira" -> "Keira"; "bobby" -> "Bobby"
+    "naya" -> "Naya"; "keira" -> "Keira"
     else -> slug
 }
 

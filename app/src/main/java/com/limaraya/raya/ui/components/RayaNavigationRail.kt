@@ -87,11 +87,12 @@ internal fun RayaNavigationRail(
                     )
                     val interaction = remember(entry) { MutableInteractionSource() }
                     // Sekeluarga dock: pill 68×56dp (compact 68×48dp) di
-                    // rail 84dp, tepi 8dp, bounds clickable = pill aktif
-                    // sehingga ripple terpotong pill, bukan persegi rail.
+                    // rail 84dp, tepi 8dp, radius kapsul penuh, ikon 24dp
+                    // + label 10sp sama dengan dock, bounds clickable =
+                    // pill aktif sehingga ripple terpotong pill.
                     Box(
-                        Modifier.fillMaxWidth().padding(horizontal = Bloom.step)
-                            .heightIn(min = if (compact) Bloom.target else 56.dp)
+                        Modifier.fillMaxWidth().padding(horizontal = DockGeometry.railHorizontalPadding)
+                            .heightIn(min = if (compact) DockGeometry.railCompactPillHeight else DockGeometry.railPillHeight)
                             .rippleClip()
                             .background(wash)
                             .pressScale(interaction, pressedScale = .96f)
@@ -114,15 +115,15 @@ internal fun RayaNavigationRail(
                         Column(
                             Modifier.padding(horizontal = Bloom.fine, vertical = Bloom.fine),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(DockGeometry.iconLabelGap),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                RayaIcon(tabIcon(entry, active), null, Modifier.size(Bloom.icon), iconColor)
+                                RayaIcon(tabIcon(entry, active), null, Modifier.size(DockGeometry.icon), iconColor)
                                 if (entry == RayaTab.Tools && toolsBusy) ToolActivityDot(
                                     Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-2).dp),
                                 )
                             }
-                            if (showLabels) Text(entry.label, style = MaterialTheme.typography.labelSmall, color = labelColor,
+                            if (showLabels) Text(entry.label, style = dockLabelStyle(), color = labelColor,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }

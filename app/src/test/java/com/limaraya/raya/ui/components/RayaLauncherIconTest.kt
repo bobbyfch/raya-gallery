@@ -2,7 +2,9 @@ package com.limaraya.raya.ui.components
 
 import com.limaraya.raya.data.AccentMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RayaLauncherIconTest {
@@ -87,5 +89,55 @@ class RayaLauncherIconTest {
         assertEquals(newer, pendingIconAfterApply(newer, applied, success = true))
         assertEquals(newer, pendingIconAfterApply(newer, applied, success = false))
         assertNull(pendingIconAfterApply(null, applied, success = true))
+    }
+
+    @Test fun applyStepsEnableTargetBeforeDisablingOldAlias() {
+        // Kasus gagal-sekali: alias lama Blue hidup, tujuan SarahLight
+        // belum. Tujuan wajib aktif lebih dulu; tidak ada titik tanpa
+        // entri launcher.
+        val old = LauncherIconSelection(RayaLauncherIcon.Blue)
+        val selected = LauncherIconSelection(
+            RayaLauncherIcon.Sarah, LauncherIconAppearance.Light)
+        assertEquals(
+            listOf(
+                LauncherIconApplyStep(selected, enable = true),
+                LauncherIconApplyStep(old, enable = false),
+            ),
+            launcherIconApplySteps(listOf(old), selected),
+        )
+    }
+
+    @Test fun applyStepsNeverDisableSelectedAndClearEveryOtherAlias() {
+        val selected = LauncherIconSelection(
+            RayaLauncherIcon.Naya, LauncherIconAppearance.Light)
+        val others = listOf(
+            LauncherIconSelection(RayaLauncherIcon.Blue),
+            LauncherIconSelection(RayaLauncherIcon.Sarah, LauncherIconAppearance.Light),
+        )
+        // Tujuan belum hidup di antara dua alias lama (mis. fase satu
+        // percobaan sebelumnya terputus): aktifkan dulu, matikan semua
+        // yang lain, tujuan tidak pernah dimatikan.
+        val steps = launcherIconApplySteps(others, selected)
+        assertEquals(LauncherIconApplyStep(selected, enable = true), steps.first())
+        assertEquals(others.toSet(), steps.drop(1).map { it.selection }.toSet())
+        assertTrue(steps.drop(1).none { it.enable })
+        assertFalse(steps.any { it.selection == selected && !it.enable })
+        // Tujuan sudah hidup bersama alias lama: tinggal mematikan lama.
+        val cleanup = launcherIconApplySteps(others + selected, selected)
+        assertEquals(others.toSet(), cleanup.map { it.selection }.toSet())
+        assertTrue(cleanup.none { it.enable })
+    }
+
+    @Test fun applyStepsEmptyWhenSelectedIsSoleEnabledAlias() {
+        val selected = LauncherIconSelection(
+            RayaLauncherIcon.Keira, LauncherIconAppearance.Light)
+        assertEquals(emptyList<LauncherIconApplyStep>(),
+            launcherIconApplySteps(listOf(selected), selected))
+    }
+
+    @Test fun iconApplyScheduledOnlyWhenReallyLeaving() {
+        // Ganti konfigurasi bukan meninggalkan aplikasi.
+        assertFalse(shouldScheduleIconApply(changingConfigurations = true))
+        assertTrue(shouldScheduleIconApply(changingConfigurations = false))
     }
 }

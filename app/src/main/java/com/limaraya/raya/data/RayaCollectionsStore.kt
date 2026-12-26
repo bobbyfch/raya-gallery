@@ -84,7 +84,15 @@ internal class RayaCollectionsStore(context: Context) {
     }
 
     suspend fun setCover(id: String, item: MediaItem?): Boolean =
-        updateCollections(setOf(id)) { setCollectionCover(it, item?.let(::collectionMediaRef)) }
+        updateCollections(setOf(id)) {
+            if (item == null) setCollectionCoverChoice(it, null)
+            else item.coverChoice()?.let { choice -> setCollectionCoverChoice(it, choice) } ?: it
+        }
+
+    /** Reset sampul yang terbukti definitif; satu transaksi. */
+    suspend fun clearCovers(ids: Set<String>): Boolean =
+        if (ids.isEmpty()) false
+        else updateCollections(ids) { it.copy(coverChoice = null) }
 
     /** Exact preview snapshot required: do not import against a changed collection list. */
     suspend fun importBackup(
@@ -140,7 +148,7 @@ internal class RayaCollectionsStore(context: Context) {
     }
 
     suspend fun removeFolders(id: String, folders: Set<CollectionFolderKey>): Boolean =
-        updateCollections(setOf(id)) { it.copy(folderKeys = it.folderKeys - folders) }
+        updateCollections(setOf(id)) { removeCollectionFolders(it, folders) }
 
     suspend fun relinkFolder(id: String, from: CollectionFolderKey, to: CollectionFolderKey): Boolean =
         updateCollections(setOf(id)) { replaceCollectionFolder(it, from, to) }
@@ -183,7 +191,10 @@ internal fun encodeCollections(collections: List<RayaCollection>): String =
                     put("name", collection.name)
                     if (collection.description.isNotEmpty()) put("description", collection.description)
                     if (collection.kind != CollectionKind.General) put("kind", collection.kind.name)
+                    // "cover" lama tetap ditulis agar versi lama/cadangan
+                    // lama membaca refKey yang sama; coverChoice aditif.
                     collection.preferredCoverKey?.let { put("cover", it) }
+                    collection.coverChoice?.let { put("coverChoice", it.toJson()) }
                     if (collection.pinned) put("pinned", true)
                     put("files", JSONArray(collection.mediaKeys.toList()))
                     put("excluded", JSONArray(collection.excludedKeys.toList()))
@@ -232,8 +243,12 @@ internal fun decodeCollections(raw: String?): List<RayaCollection>? {
                 val kind = if (row.has("kind")) {
                     CollectionKind.entries.firstOrNull { it.name == row.getString("kind") } ?: return null
                 } else CollectionKind.General
-                val cover = if (row.has("cover")) row.getString("cover").takeIf { it.isNotBlank() }
+                val coverKey = if (row.has("cover")) row.getString("cover").takeIf { it.isNotBlank() }
                     ?: return null else null
+                val cover = if (row.has("coverChoice")) {
+                    coverChoiceFromJson(row.getJSONObject("coverChoice"))
+                        ?.takeIf { coverKey == null || it.refKey == coverKey } ?: return null
+                } else coverKey?.let { CoverChoice.legacy(it) }
                 add(RayaCollection(id, name, keys, files, excluded, description, kind, cover, row.optBoolean("pinned", false)))
             }
         }

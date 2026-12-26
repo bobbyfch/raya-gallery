@@ -3,7 +3,8 @@ package com.limaraya.raya.ui.components
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,8 +62,9 @@ internal data class LauncherIconSelection(
  * Antrean ikon tertunda: mengganti alias yang sedang menjalankan task
  * mengeluarkan aplikasi di HyperOS (vonis POCO F6) walau DONT_KILL_APP,
  * jadi pilihan ikon tidak pernah diterapkan selagi UI di depan. Pilihan
- * disimpan persisten dan baru diterapkan saat aplikasi ditinggalkan
- * (MainActivity.onStop). Satu slot: pilihan terakhir menang.
+ * disimpan persisten dan baru diterapkan bertahap sesudah aplikasi
+ * benar-benar di latar (dijadwalkan MainActivity.onStop, batal bila
+ * pengguna kembali). Satu slot: pilihan terakhir menang.
  */
 internal fun LauncherIconSelection.encodePending(): String = "${icon.name}|${appearance.name}"
 
@@ -91,6 +93,38 @@ internal fun pendingIconAfterApply(
     applied: LauncherIconSelection,
     success: Boolean,
 ): LauncherIconSelection? = if (success && pending == applied) null else pending
+
+/** Satu langkah penerapan alias: aktifkan tujuan atau matikan alias lama. */
+internal data class LauncherIconApplyStep(
+    val selection: LauncherIconSelection,
+    val enable: Boolean,
+)
+
+/**
+ * Urutan penerapan yang aman: alias tujuan selalu diaktifkan lebih dulu,
+ * alias lama baru dimatikan sesudahnya, dan tujuan tidak pernah ikut
+ * dimatikan. Tidak ada titik di mana launcher kehilangan satu-satunya
+ * entri Raya, termasuk bila langkah di tengah gagal. Batch lama
+ * (setComponentEnabledSettings SDK 33+) mengurutkan perubahan mengikuti
+ * daftar selections sehingga alias lama bisa mati sebelum tujuan hidup;
+ * itulah yang membuat ketukan ikon sesudah keluar aplikasi gagal sekali.
+ */
+internal fun launcherIconApplySteps(
+    enabled: Collection<LauncherIconSelection>,
+    selected: LauncherIconSelection,
+): List<LauncherIconApplyStep> = buildList {
+    if (selected !in enabled) add(LauncherIconApplyStep(selected, enable = true))
+    enabled.filterNot { it == selected }
+        .forEach { add(LauncherIconApplyStep(it, enable = false)) }
+}
+
+/**
+ * Penerapan hanya dijadwalkan saat aplikasi sungguh ditinggalkan.
+ * Ganti konfigurasi bukan meninggalkan aplikasi: UI segera kembali,
+ * jadi alias tidak boleh disentuh.
+ */
+internal fun shouldScheduleIconApply(changingConfigurations: Boolean): Boolean =
+    !changingConfigurations
 
 internal enum class RayaLauncherIcon(
     val componentSuffix: String,
@@ -184,55 +218,63 @@ internal enum class RayaLauncherIcon(
         }.getOrDefault(false)
     }
 
-    // Hanya dari applyPending (aplikasi sudah ditinggalkan): menonaktifkan
-    // alias yang menjalankan task di foreground mengeluarkan aplikasi.
+    /**
+     * Fase satu penerapan tertunda: aktifkan alias tujuan saja, alias
+     * lama tetap hidup. Launcher sempat mendaftarkan entri baru sebelum
+     * entri lama dimatikan di fase berikutnya, dan pengguna yang kembali
+     * di antara dua fase tetap bisa masuk lewat ikon mana pun.
+     */
+    private fun enableOnly(context: Context, appearance: LauncherIconAppearance): Boolean {
+        if (appearance != LauncherIconAppearance.Auto && this !in curatedEntries && this !in legacyAppearanceEntries) return false
+        val selected = LauncherIconSelection(this, appearance)
+        if (selected.enabled(context)) return true
+        return try {
+            context.packageManager.setComponentEnabledSetting(
+                selected.component(context),
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+            selected.enabled(context)
+        } catch (_: IllegalArgumentException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    // Hanya dari applyPending (aplikasi sudah benar-benar di latar):
+    // menonaktifkan alias yang menjalankan task di foreground
+    // mengeluarkan aplikasi. Sekuensial di semua versi Android, bukan
+    // batch: tujuan diaktifkan dan terbukti aktif dulu, alias lama baru
+    // dimatikan. Kegagalan di langkah mana pun menyisakan minimal alias
+    // tujuan (atau lama, bila pengaktifan gagal) tetap hidup, jadi
+    // launcher tidak pernah kehilangan entri Raya dan tidak perlu
+    // pemulihan yang justru mematikan alias lain.
     private fun set(context: Context, appearance: LauncherIconAppearance = LauncherIconAppearance.Auto): Boolean {
         if (appearance != LauncherIconAppearance.Auto && this !in curatedEntries && this !in legacyAppearanceEntries) return false
         val selected = LauncherIconSelection(this, appearance)
         val pm = context.packageManager
         val flags = PackageManager.DONT_KILL_APP
-        val previous = enabledSelection(context)
         return try {
-            val changes = selections.filter { it.enabled(context) != (it == selected) }
-            if (Build.VERSION.SDK_INT >= 33 && changes.isNotEmpty()) {
-                pm.setComponentEnabledSettings(changes.map { entry ->
-                    PackageManager.ComponentEnabledSetting(
-                        entry.component(context),
-                        if (entry == selected) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                        else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                        flags,
-                    )
-                })
-            } else if (Build.VERSION.SDK_INT < 33 && changes.isNotEmpty()) {
-                // Enable first: a failed switch must not remove the only launcher entry.
-                pm.setComponentEnabledSetting(selected.component(context), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, flags)
-                changes.filterNot { it == selected }.forEach {
-                    pm.setComponentEnabledSetting(it.component(context), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, flags)
-                }
+            val enabled = selections.filter { it.enabled(context) }
+            for (step in launcherIconApplySteps(enabled, selected)) {
+                // Jangan pernah mematikan alias lama sebelum tujuan
+                // terbukti aktif di PackageManager.
+                if (!step.enable && !selected.enabled(context)) return false
+                pm.setComponentEnabledSetting(
+                    step.selection.component(context),
+                    if (step.enable) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    flags,
+                )
             }
             val success = selections.singleOrNull { it.enabled(context) } == selected
             if (success) runCatching { com.limaraya.raya.feature.shortcuts.RayaQuickLinks.publish(context) }
-            if (!success) restoreLegacySelection(context, previous)
             success
         } catch (_: IllegalArgumentException) {
-            restoreLegacySelection(context, previous)
             false
         } catch (_: SecurityException) {
-            restoreLegacySelection(context, previous)
             false
-        }
-    }
-
-    private fun restoreLegacySelection(context: Context, previous: LauncherIconSelection) {
-        if (Build.VERSION.SDK_INT >= 33) return
-        val pm = context.packageManager
-        val flags = PackageManager.DONT_KILL_APP
-        val recovered = runCatching {
-            pm.setComponentEnabledSetting(previous.component(context), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, flags)
-        }.isSuccess
-        if (!recovered) return
-        selections.filterNot { it == previous }.forEach {
-            runCatching { pm.setComponentEnabledSetting(it.component(context), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, flags) }
         }
     }
 
@@ -279,11 +321,61 @@ internal enum class RayaLauncherIcon(
 
         fun current(context: Context) = currentSelection(context).icon
 
+        // Jeda sebelum fase satu dan di antara dua fase. Cukup lama
+        // agar transisi keluar selesai dan launcher memproses alias
+        // baru, cukup singkat agar ikon berganti sebelum pengguna
+        // biasanya kembali. Kembali lebih cepat membatalkan jadwal
+        // (cancelScheduledApply dari onStart) dan antrean tetap utuh
+        // untuk percobaan berikutnya.
+        private const val ENABLE_PHASE_DELAY_MS = 2_500L
+        private const val DISABLE_PHASE_DELAY_MS = 2_500L
+
+        private val applyHandler = Handler(Looper.getMainLooper())
+        private var scheduledApply: Runnable? = null
+
         /**
-         * Terapkan antrean; panggil hanya saat aplikasi ditinggalkan
-         * (MainActivity.onStop, bukan ganti konfigurasi). Gagal tidak
-         * menghilangkan ikon lama (logika set) dan antrean dipertahankan
-         * untuk percobaan berikutnya.
+         * Jadwalkan penerapan antrean sesudah aplikasi ditinggalkan
+         * (MainActivity.onStop). Tidak langsung menerapkan: task dan
+         * proses masih hidup sesaat sesudah onStop, dan mematikan alias
+         * root task saat itu membuat ketukan ikon berikutnya gagal
+         * sekali di HyperOS. Fase satu hanya mengaktifkan tujuan, fase
+         * dua mematikan alias lama; keduanya batal bila pengguna
+         * kembali sebelum waktunya. Proses mati di tengah jadwal tidak
+         * menghilangkan antrean persisten.
+         */
+        fun scheduleApplyPending(context: Context, changingConfigurations: Boolean) {
+            if (!shouldScheduleIconApply(changingConfigurations)) return
+            if (pendingSelection(context) == null) return
+            cancelScheduledApply()
+            val appContext = context.applicationContext
+            val enablePhase = Runnable {
+                scheduledApply = null
+                val pending = pendingSelection(appContext) ?: return@Runnable
+                if (!pending.icon.enableOnly(appContext, pending.appearance)) {
+                    return@Runnable
+                }
+                val disablePhase = Runnable {
+                    scheduledApply = null
+                    applyPending(appContext)
+                }
+                scheduledApply = disablePhase
+                applyHandler.postDelayed(disablePhase, DISABLE_PHASE_DELAY_MS)
+            }
+            scheduledApply = enablePhase
+            applyHandler.postDelayed(enablePhase, ENABLE_PHASE_DELAY_MS)
+        }
+
+        /** Pengguna kembali ke depan: batalkan fase yang belum jalan. */
+        fun cancelScheduledApply() {
+            scheduledApply?.let { applyHandler.removeCallbacks(it) }
+            scheduledApply = null
+        }
+
+        /**
+         * Terapkan antrean tuntas (tujuan aktif dulu, alias lama mati
+         * sesudahnya); hanya fase akhir jadwal latar di atas. Gagal
+         * tidak menghilangkan ikon yang hidup (logika set) dan antrean
+         * dipertahankan untuk percobaan berikutnya.
          */
         fun applyPending(context: Context): Boolean {
             val pending = pendingSelection(context) ?: return true

@@ -25,12 +25,15 @@ import org.json.JSONObject
 internal const val BACKUP_PBKDF2_ITERATIONS = 600_000
 private const val BACKUP_MAGIC = "RAYABKP1"
 internal const val MAX_ENCRYPTED_BACKUP_BYTES = 16 * 1024 * 1024
+internal const val MAX_FOLDER_COVERS_JSON = 1024 * 1024
 
 internal data class BackupPayload(
     val createdAtMs: Long,
     val profileName: String,
     val collectionsBackupJson: String,
     val smartAlbums: List<SmartAlbum>,
+    /** encodeAlbumCovers; kosong pada cadangan lama. */
+    val folderCoversJson: String = "",
 )
 
 private fun deriveKey(password: CharArray, salt: ByteArray, iterations: Int): SecretKeySpec {
@@ -102,6 +105,10 @@ private fun encodePayload(payload: BackupPayload): String = JSONObject().apply {
     put("createdAtMs", payload.createdAtMs)
     put("profileName", payload.profileName)
     put("collectionsBackup", payload.collectionsBackupJson)
+    if (payload.folderCoversJson.isNotEmpty()) {
+        require(payload.folderCoversJson.length <= MAX_FOLDER_COVERS_JSON)
+        put("folderCovers", payload.folderCoversJson)
+    }
     put("smartAlbums", JSONArray().apply {
         payload.smartAlbums.forEach { album ->
             put(JSONObject().apply {
@@ -133,5 +140,7 @@ private fun decodePayload(text: String): BackupPayload {
         profileName = root.optString("profileName").take(60),
         collectionsBackupJson = root.optString("collectionsBackup"),
         smartAlbums = smart,
+        folderCoversJson = root.optString("folderCovers")
+            .takeIf { it.length <= MAX_FOLDER_COVERS_JSON }.orEmpty(),
     )
 }

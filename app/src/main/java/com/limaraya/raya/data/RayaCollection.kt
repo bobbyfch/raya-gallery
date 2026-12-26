@@ -16,10 +16,13 @@ internal data class RayaCollection(
     val excludedKeys: Set<String> = emptySet(),
     val description: String = "",
     val kind: CollectionKind = CollectionKind.General,
-    /** Same reference key as mediaKeys; resolved only against the visible collection. */
-    val preferredCoverKey: String? = null,
+    /** Sampul pilihan manual; null = sampul bawaan otomatis. */
+    val coverChoice: CoverChoice? = null,
     val pinned: Boolean = false,
-)
+) {
+    /** Kunci referensi sampul, turunan coverChoice agar tidak drift. */
+    val preferredCoverKey: String? get() = coverChoice?.refKey
+}
 
 /** Contains references only. No source items are copied, rewritten or moved. */
 internal data class CollectionMediaRef(
@@ -60,9 +63,50 @@ internal fun normalizedCollectionDescription(description: String): String? =
 
 /** Reject a stale or excluded cover at selection time. A missing reference may return later
  * (for example an unmounted SD card); display resolves to a visible fallback meanwhile. */
+internal fun setCollectionCoverChoice(collection: RayaCollection, choice: CoverChoice?): RayaCollection {
+    if (choice == null) return collection.copy(coverChoice = null)
+    if (!choice.valid()) return collection
+    val ref = CollectionMediaRef(choice.refKey, choice.folder)
+    return if (collection.includes(ref)) collection.copy(coverChoice = choice) else collection
+}
+
 internal fun setCollectionCover(collection: RayaCollection, ref: CollectionMediaRef?): RayaCollection =
-    if (ref == null || collection.includes(ref)) collection.copy(preferredCoverKey = ref?.key)
-    else collection
+    if (ref?.trashed == true) collection
+    else setCollectionCoverChoice(collection, ref?.let { CoverChoice.legacy(it.key, it.folder) })
+
+/** Sampul terbukti bukan anggota lagi tanpa perlu fotonya tampil. */
+internal fun collectionCoverStructurallyGone(collection: RayaCollection): Boolean {
+    val choice = collection.coverChoice ?: return false
+    if (!choice.valid() || choice.refKey in collection.excludedKeys) return true
+    if (choice.refKey in collection.mediaKeys) return false
+    val folder = choice.folder ?: return false
+    return folder !in collection.folderKeys
+}
+
+/** Koleksi yang sampulnya terbukti harus direset ke sampul bawaan. */
+internal fun collectionCoverResets(
+    collections: List<RayaCollection>,
+    visible: List<CoverIdentity>,
+    trashed: List<CoverIdentity>,
+    archivedKeys: Set<String>,
+): Set<String> {
+    val byRef = visible.associateBy(CoverIdentity::refKey)
+    val byUri = visible.associateBy(CoverIdentity::uri)
+    val trashByUri = trashed.associateBy(CoverIdentity::uri)
+    return collections.mapNotNull { collection ->
+        val choice = collection.coverChoice ?: return@mapNotNull null
+        if (collectionCoverStructurallyGone(collection)) return@mapNotNull collection.id
+        val uri = choice.effectiveUri()
+        val candidate = byRef[choice.refKey] ?: byUri[uri]
+        val inTrash = trashByUri[uri]?.let(choice::matches) == true
+        val memberNow = candidate?.let {
+            collection.includes(CollectionMediaRef(it.refKey, it.folder, it.trashed))
+        }
+        collection.id.takeIf {
+            coverShouldReset(choice, candidate, memberNow, archivedKeys, inTrash)
+        }
+    }.toSet()
+}
 
 internal fun insertCollectionItems(collection: RayaCollection, items: Iterable<CollectionMediaRef>): RayaCollection {
     val keys = items.filterNot { it.trashed }.mapTo(HashSet()) { it.key }
@@ -73,10 +117,11 @@ internal fun excludeCollectionItems(collection: RayaCollection, items: Iterable<
     val refs = items.toList()
     val keys = refs.mapTo(HashSet()) { it.key }
     val inherited = refs.filter { it.folder.linkedIn(collection) }.mapTo(HashSet()) { it.key }
-    return collection.copy(
+    val next = collection.copy(
         mediaKeys = collection.mediaKeys - keys,
         excludedKeys = collection.excludedKeys + inherited,
     )
+    return if (collectionCoverStructurallyGone(next)) next.copy(coverChoice = null) else next
 }
 
 internal fun moveCollectionItems(
@@ -125,13 +170,14 @@ internal fun replaceCollectionFolder(
     if (from == to || from !in collection.folderKeys) return collection
     val canonical = collectionFolderKey(to.volume, to.relativePath) ?: return collection
     if (canonical == from) return collection
-    return collection.copy(folderKeys = collection.folderKeys - from + canonical)
+    val next = collection.copy(folderKeys = collection.folderKeys - from + canonical)
+    return if (collectionCoverStructurallyGone(next)) next.copy(coverChoice = null) else next
 }
 
 private fun CollectionFolderKey?.linkedIn(collection: RayaCollection): Boolean =
     this != null && this in collection.folderKeys
 
-private fun RayaCollection.includes(ref: CollectionMediaRef): Boolean =
+internal fun RayaCollection.includes(ref: CollectionMediaRef): Boolean =
     !ref.trashed && ref.key !in excludedKeys && (ref.key in mediaKeys || ref.folder.linkedIn(this))
 
 internal fun <T> resolveCollection(
@@ -198,12 +244,35 @@ internal class CollectionLibraryIndex(items: Iterable<MediaItem>) {
     }.asIterable())
 
     fun count(collection: RayaCollection): Int = refs.count(collection)
-    fun cover(collection: RayaCollection): MediaItem? = refs.coverKey(collection)?.let(itemsByKey::get)
+    fun cover(collection: RayaCollection): MediaItem? {
+        // Pilihan penuh wajib cocok id+uri+revision, bukan hanya refKey:
+        // id yang dipakai ulang foto lain tidak boleh jadi sampul.
+        val choice = collection.coverChoice
+        if (choice != null && choice.valid()) {
+            val candidate = itemsByKey[choice.refKey]
+            if (candidate != null && !candidate.trashed && choice.matches(candidate.coverIdentity()) &&
+                collection.includes(collectionMediaRef(candidate))
+            ) return candidate
+            return refs.coverKey(collection.copy(coverChoice = null))?.let(itemsByKey::get)
+        }
+        return refs.coverKey(collection)?.let(itemsByKey::get)
+    }
 }
 
 /** A direct pick and an album link are independent references. */
-internal fun removeDirectCollectionItems(collection: RayaCollection, items: Iterable<CollectionMediaRef>): RayaCollection =
-    collection.copy(mediaKeys = collection.mediaKeys - items.map { it.key }.toSet())
+internal fun removeDirectCollectionItems(collection: RayaCollection, items: Iterable<CollectionMediaRef>): RayaCollection {
+    val next = collection.copy(mediaKeys = collection.mediaKeys - items.map { it.key }.toSet())
+    return if (collectionCoverStructurallyGone(next)) next.copy(coverChoice = null) else next
+}
+
+/** Lepas tautan folder; sampul dari folder itu ikut reset ke bawaan. */
+internal fun removeCollectionFolders(
+    collection: RayaCollection,
+    folders: Set<CollectionFolderKey>,
+): RayaCollection {
+    val next = collection.copy(folderKeys = collection.folderKeys - folders)
+    return if (collectionCoverStructurallyGone(next)) next.copy(coverChoice = null) else next
+}
 
 internal fun addCollectionReferences(
     collection: RayaCollection,

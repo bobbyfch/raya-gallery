@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.limaraya.raya.data.AlbumCoverStore
 import com.limaraya.raya.data.BackupPayload
 import com.limaraya.raya.data.MAX_ENCRYPTED_BACKUP_BYTES
 import com.limaraya.raya.data.MediaItem
@@ -28,12 +29,16 @@ import com.limaraya.raya.data.RayaCollection
 import com.limaraya.raya.data.RayaCollectionsStore
 import com.limaraya.raya.data.SmartAlbum
 import com.limaraya.raya.data.buildCollectionBackup
+import com.limaraya.raya.data.coverIdentity
+import com.limaraya.raya.data.decodeAlbumCovers
+import com.limaraya.raya.data.encodeAlbumCovers
 import com.limaraya.raya.data.decodeCollectionBackup
 import com.limaraya.raya.data.decryptBackup
 import com.limaraya.raya.data.encodeCollectionBackup
 import com.limaraya.raya.data.encryptBackup
 import com.limaraya.raya.data.reconcileCollectionBackup
 import com.limaraya.raya.data.t
+import com.limaraya.raya.data.validatedRestoredFolderCovers
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
 import com.limaraya.raya.ui.components.RayaDialog
 import com.limaraya.raya.ui.components.RayaDialogPrimary
@@ -161,6 +166,8 @@ internal fun EncryptedBackupDialog(
                         collectionsBackupJson = String(
                             encodeCollectionBackup(manifest), Charsets.UTF_8),
                         smartAlbums = smartAlbums,
+                        folderCoversJson = encodeAlbumCovers(
+                            AlbumCoverStore(context.applicationContext).covers.first()),
                     )
                 }
                 val bytes = withContext(Dispatchers.Default) { encryptBackup(payload, pw) }
@@ -229,6 +236,12 @@ internal fun EncryptedBackupDialog(
                     val existing = organize.smartAlbums.first().mapTo(HashSet()) { it.id }
                     payload.smartAlbums.filter { it.id !in existing }
                         .forEach { organize.saveSmartAlbum(it) }
+                    val incomingCovers = decodeAlbumCovers(payload.folderCoversJson)
+                    if (!incomingCovers.isNullOrEmpty()) {
+                        AlbumCoverStore(context.applicationContext).restoreCovers(
+                            validatedRestoredFolderCovers(
+                                incomingCovers, library.map { it.coverIdentity() }))
+                    }
                 }
                 preview = null
                 pendingImportBytes = null

@@ -35,6 +35,7 @@ import com.limaraya.raya.data.selectionMembership
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.DetailHero
 import com.limaraya.raya.ui.components.DetailOverlayBar
+import com.limaraya.raya.ui.components.rememberDetailHeroState
 import com.limaraya.raya.ui.components.EmptyState
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.RayaFullscreenDialogBars
@@ -75,6 +76,7 @@ internal fun AutoCollectionDetail(
     var filterIndex by remember(title) { mutableStateOf(0) }
     val visible = if (filters.size < 2) items
         else filters.getOrNull(filterIndex.coerceIn(filters.indices))?.items ?: items
+    val heroState = rememberDetailHeroState(title)
     val dragSession = remember(visible) { RangeSelectionSession() }
     val selectedMedia = remember(visible, selected) { visible.filter { it.key in selected } }
     val back = { if (selected.isNotEmpty()) selected = emptySet() else onBack() }
@@ -132,9 +134,10 @@ internal fun AutoCollectionDetail(
                                     items = items,
                                     cover = cover ?: items.firstOrNull(),
                                     metaSuffix = metaSuffix,
-                                    onCoverClick = (cover ?: items.firstOrNull())
-                                        ?.takeIf { selected.isEmpty() }
-                                        ?.let { item -> { onOpenViewer(items, item) } },
+                                    state = heroState,
+                                    onItemClick = if (selected.isEmpty()) {
+                                        { item -> onOpenViewer(items, item) }
+                                    } else null,
                                 )
                                 if (filters.size >= 2) Row(
                                     Modifier.fillMaxWidth()
@@ -155,6 +158,7 @@ internal fun AutoCollectionDetail(
                                 }
                               }
                             },
+                            onHeaderScrollPx = heroState::onScroll,
                             contentPadding = PaddingValues(start = 3.dp, end = 3.dp, bottom = 110.dp),
                             emptyContent = {},
                         )
@@ -191,6 +195,7 @@ internal fun AutoCollectionDetail(
                 DetailOverlayBar(
                     onBack = back,
                     modifier = Modifier.align(Alignment.TopStart),
+                    heroState = heroState,
                 ) {
                     if (selected.isEmpty()) menu()
                 }

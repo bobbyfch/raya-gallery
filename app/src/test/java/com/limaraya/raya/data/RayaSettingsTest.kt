@@ -350,7 +350,7 @@ class RayaSettingsTest {
         assertEquals(0xFF914F69, accentSeedArgb(AccentMode.CahayaPersik, 0L))
         assertEquals(0xFF397579, accentSeedArgb(AccentMode.Glasier, 0L))
         assertEquals(0xFF536B56, accentSeedArgb(AccentMode.RuangHijau, 0L))
-        // Aksen lama ke warna member terdekat; Material You/kustom ke Bobby.
+        // Aksen lama ke warna member terdekat; Material You/kustom ke Nila.
         assertEquals(AccentMode.Samudra, AccentMode.fromStored("MaterialYou"))
         assertEquals(AccentMode.Samudra, AccentMode.fromStored("Kustom"))
         assertEquals(AccentMode.Samudra, AccentMode.fromStored("Limaraya"))

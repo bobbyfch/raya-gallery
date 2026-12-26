@@ -111,7 +111,15 @@ import com.limaraya.raya.feature.memories.canCreateStory
 import com.limaraya.raya.data.canCurate
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.RayaCollection
+import com.limaraya.raya.data.AlbumCoverStore
+import com.limaraya.raya.data.CoverChoice
 import com.limaraya.raya.data.RayaCollectionsStore
+import com.limaraya.raya.data.collectionCoverResets
+import com.limaraya.raya.data.coverIdentity
+import com.limaraya.raya.data.folderCoverOwner
+import com.limaraya.raya.data.resolveFolderCover
+import com.limaraya.raya.data.resolveMediaCover
+import com.limaraya.raya.feature.albums.AlbumCoverPickerSheet
 import com.limaraya.raya.data.collectionFolderKey
 import com.limaraya.raya.data.normalizedCollectionName
 import com.limaraya.raya.data.CollectionSelection
@@ -128,6 +136,7 @@ import com.limaraya.raya.ui.components.ChromeCircleButton
 import com.limaraya.raya.ui.components.DetailGlassPill
 import com.limaraya.raya.ui.components.DetailHero
 import com.limaraya.raya.ui.components.DetailOverlayBar
+import com.limaraya.raya.ui.components.rememberDetailHeroState
 import com.limaraya.raya.ui.components.MediaGrid
 import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.SelectionBarState
@@ -214,8 +223,13 @@ fun CollectionsScreen(
     var folderVolume by rememberSaveable(openId) { mutableStateOf<String?>(null) }
     var folderPath by rememberSaveable(openId) { mutableStateOf<String?>(null) }
     var editing by rememberSaveable(openId) { mutableStateOf(false) }
+    var pickingCover by rememberSaveable(openId) { mutableStateOf(false) }
+    val albumCoverStore = remember(context) { AlbumCoverStore(context.applicationContext) }
+    val albumCovers by albumCoverStore.covers.collectAsStateWithLifecycle(initialValue = emptyMap())
+    val trashedItems by vm.trashed.collectAsStateWithLifecycle()
     var detachAlbum by remember(openId) { mutableStateOf<CollectionFolderKey?>(null) }
     val openedFolder = folderVolume?.let { volume -> folderPath?.let { CollectionFolderKey(volume, it) } }
+    val heroState = rememberDetailHeroState(openId to openedFolder)
     val picking = picker != null
     val pickerScroll = rememberSaveableStateHolder()
     DisposableEffect(picking) {
@@ -322,15 +336,30 @@ fun CollectionsScreen(
         }
     }
     val cards = preparedCards?.currentFor(cardRevision)
-    val contentRevision = remember(open, libraryRevision, libraryReady) { Any() }
+    val contentRevision = remember(open, libraryRevision, libraryReady, albumCovers) { Any() }
     val contents = produceState<Pair<Any, CollectionContents>?>(null, contentRevision) {
         value = if (open == null || !libraryReady) null else withContext(Dispatchers.Default) {
             val workspace = collectionWorkspace(open, library, ::collectionMediaRef)
-            val albums = albumTiles(library, open.folderKeys)
+            val albums = albumTiles(library, open.folderKeys, albumCovers)
             contentRevision to CollectionContents(workspace, albums)
         }
     }.value?.takeIf { it.first === contentRevision }?.second
     val members = contents?.workspace?.all.orEmpty()
+    // Reset sampul manual hanya atas bukti definitif; absen (SD/izin/
+    // brankas/terhapus) cukup jatuh ke sampul bawaan saat render.
+    LaunchedEffect(collections, library, libraryReady, libraryLoading, prefs.archived, trashedItems) {
+        if (!libraryReady || libraryLoading) return@LaunchedEffect
+        if (collections.none { it.coverChoice != null }) return@LaunchedEffect
+        val resets = withContext(Dispatchers.Default) {
+            collectionCoverResets(
+                collections,
+                library.map { it.coverIdentity() },
+                trashedItems.map { it.coverIdentity() },
+                prefs.archived,
+            )
+        }
+        if (resets.isNotEmpty()) store.clearCovers(resets)
+    }
     fun feedback(message: String) { scope.launch { snack.showSnackbar(message) } }
     fun persist(action: suspend () -> Boolean, onFailure: (() -> Unit)? = null, onSuccess: () -> Unit) {
         if (busy) return
@@ -829,7 +858,11 @@ fun CollectionsScreen(
                             dismissButton = { TextButton(onClick = { deleteReview = null }) { Text(t("Cancel", "Batal")) } },
                         )
                     }
-                    DetailOverlayBar(onBack = ::goBack, modifier = Modifier.padding(bottom = 2.dp)) {
+                    DetailOverlayBar(
+                        onBack = ::goBack,
+                        modifier = Modifier.padding(bottom = 2.dp),
+                        heroState = heroState,
+                    ) {
                         when {
                             currentVisibleSelected.isNotEmpty() -> {
                                 var more by remember { mutableStateOf(false) }
@@ -860,15 +893,38 @@ fun CollectionsScreen(
                                                 currentSelection().takeIf { it.isNotEmpty() }?.let { deleteReview = it }
                                             },
                                         )
-                                        if (selectedMedia.size == 1 &&
-                                            collectionMediaRef(selectedMedia.single()).key != open.preferredCoverKey) {
-                                            RayaDropdownMenuItem(
-                                                text = { Text(t("Use as collection cover", "Jadikan sampul koleksi")) },
+                                        if (selectedMedia.size == 1) {
+                                            // Di dalam album tertaut, sampul yang
+                                            // diganti adalah sampul folder itu
+                                            // (skema album folder), bukan koleksi.
+                                            val folder = openedFolder
+                                            val alreadyCover = if (folder != null) {
+                                                albumCovers[folderCoverOwner(folder)]?.refKey ==
+                                                    collectionMediaRef(selectedMedia.single()).key
+                                            } else {
+                                                collectionMediaRef(selectedMedia.single()).key ==
+                                                    open.preferredCoverKey
+                                            }
+                                            if (!alreadyCover) RayaDropdownMenuItem(
+                                                text = { Text(
+                                                    if (folder != null) t("Use as album cover", "Jadikan sampul album")
+                                                    else t("Use as collection cover", "Jadikan sampul koleksi"),
+                                                ) },
                                                 leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
                                                 onClick = {
                                                     more = false
                                                     currentSelection().singleOrNull()?.let { photo ->
-                                                        persist({ store.setCover(open.id, photo) }) { selected = emptySet() }
+                                                        if (folder != null) {
+                                                            persist({
+                                                                albumCoverStore.setCover(
+                                                                    folderCoverOwner(folder), photo, gridItems,
+                                                                )
+                                                            }) { selected = emptySet() }
+                                                        } else {
+                                                            persist({ store.setCover(open.id, photo) }) {
+                                                                selected = emptySet()
+                                                            }
+                                                        }
                                                     }
                                                 },
                                             )
@@ -987,10 +1043,41 @@ fun CollectionsScreen(
                                     }
                                 }
                             }
-                            openedFolder != null -> DetailGlassPill(
-                                t("Unlink album", "Lepas album"),
-                                onClick = { detachAlbum = openedFolder }, enabled = !busy,
-                            )
+                            openedFolder != null -> {
+                                DetailGlassPill(
+                                    t("Unlink album", "Lepas album"),
+                                    onClick = { detachAlbum = openedFolder }, enabled = !busy,
+                                )
+                                var folderMenu by remember(openedFolder) { mutableStateOf(false) }
+                                Box {
+                                    ChromeCircleButton(
+                                        icon = R.drawable.ic_raya_dots_three_light,
+                                        contentDescription = t("Album options", "Opsi album"),
+                                        onClick = { folderMenu = true }, enabled = !busy,
+                                    )
+                                    RayaDropdownMenu(
+                                        expanded = folderMenu,
+                                        onDismissRequest = { folderMenu = false },
+                                    ) {
+                                        RayaDropdownMenuItem(
+                                            text = { Text(t("Choose cover…", "Pilih sampul…")) },
+                                            leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
+                                            onClick = { folderMenu = false; pickingCover = true },
+                                        )
+                                        if (folderCoverOwner(openedFolder) in albumCovers) {
+                                            RayaDropdownMenuItem(
+                                                text = { Text(t("Automatic cover", "Sampul otomatis")) },
+                                                leadingIcon = { RayaIcon(R.drawable.ic_raya_image_regular, null) },
+                                                onClick = {
+                                                    folderMenu = false
+                                                    val owner = folderCoverOwner(openedFolder)
+                                                    persist({ albumCoverStore.clearCover(owner) }) {}
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             editing -> DetailGlassPill(
                                 t("Done", "Selesai"),
                                 onClick = { editing = false }, enabled = !busy,
@@ -1005,7 +1092,10 @@ fun CollectionsScreen(
                                 onCreate = if (onCreateStory != null && canCreateStory(members)) {
                                     { if (liveLibraryMatches()) onCreateStory(members) }
                                 } else null,
-                                onResetCover = if (open.preferredCoverKey != null) {
+                                onPickCover = if (members.isNotEmpty()) {
+                                    { pickingCover = true }
+                                } else null,
+                                onResetCover = if (open.coverChoice != null) {
                                     { persist({ store.setCover(open.id, null) }) {} }
                                 } else null,
                                 onDelete = { deleting = true },
@@ -1017,7 +1107,7 @@ fun CollectionsScreen(
                         CollectionRelinkAction(collection = open, library = library, fullLibrary = items,
                             loading = libraryLoading || !libraryReady, modifier = Modifier.padding(horizontal = 16.dp))
                         if (!merged && workspace != null) {
-                            LinkedAlbumShelf(workspace.byAlbum, editing, onUnlink = { detachAlbum = it }) { folder ->
+                            LinkedAlbumShelf(workspace.byAlbum, albumCovers, editing, onUnlink = { detachAlbum = it }) { folder ->
                                 selected = emptySet()
                                 folderVolume = folder.volume
                                 folderPath = folder.relativePath
@@ -1032,6 +1122,14 @@ fun CollectionsScreen(
                             style = MaterialTheme.typography.bodySmall)
                     }
                     val dragSession = remember(merged, openedFolder, contentRevision) { RangeSelectionSession() }
+                    // Hero di-cache: tidak memindai anggota tiap frame scroll.
+                    val heroCover = remember(open.coverChoice, openedFolder, gridItems, members, albumCovers) {
+                        if (openedFolder != null) {
+                            resolveFolderCover(openedFolder, gridItems, albumCovers)
+                        } else {
+                            resolveMediaCover(open.coverChoice, members)
+                        }
+                    }
                     if (contents == null) GalleryLoading(Modifier.weight(1f).fillMaxWidth(),
                         t("Loading photos", "Memuat foto")) else key(merged, openedFolder) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -1058,8 +1156,9 @@ fun CollectionsScreen(
                         modifier = Modifier.fillMaxSize(),
                         headerContent = {
                             val heroItems = if (openedFolder != null) gridItems else members
-                            val cover = heroItems.firstOrNull { it.key == open.preferredCoverKey }
-                                ?: heroItems.firstOrNull()
+                            // Hero = kartu daftar: koleksi manual memakai
+                            // pilihannya, folder tertaut sampul foldernya.
+                            val cover = heroCover
                             DetailHero(
                                 title = if (openedFolder != null)
                                     openedFolder.relativePath.substringAfterLast('/') else open.name,
@@ -1069,13 +1168,15 @@ fun CollectionsScreen(
                                 items = heroItems,
                                 cover = cover,
                                 description = if (openedFolder == null) open.description else "",
-                                onCoverClick = cover?.takeIf {
-                                    currentVisibleSelected.isEmpty() && !editing
-                                }?.let { item ->
-                                    { if (liveLibraryMatches()) onOpenViewer(heroItems, item) }
-                                },
+                                state = heroState,
+                                onItemClick = if (currentVisibleSelected.isEmpty() && !editing) {
+                                    { item ->
+                                        if (liveLibraryMatches()) onOpenViewer(heroItems, item)
+                                    }
+                                } else null,
                             )
                         },
+                        onHeaderScrollPx = heroState::onScroll,
                         contentPadding = PaddingValues(start = 3.dp, end = 3.dp, bottom = 110.dp),
                         returnKey = vm.pendingReturnKey,
                         onReturnConsumed = { vm.pendingReturnKey = null },
@@ -1132,6 +1233,49 @@ fun CollectionsScreen(
             }
         }
         SnackbarHost(snack, modifier = Modifier.align(Alignment.BottomCenter))
+    }
+    if (pickingCover && open != null) {
+        val folder = openedFolder
+        val pickerItems = if (folder != null) {
+            contents?.workspace?.byAlbum?.get(folder).orEmpty()
+        } else members
+        if (pickerItems.isEmpty() || !liveLibraryMatches()) {
+            LaunchedEffect(pickingCover, pickerItems.isEmpty()) { pickingCover = false }
+        } else {
+            AlbumCoverPickerSheet(
+                title = folder?.relativePath?.substringAfterLast('/') ?: open.name,
+                items = pickerItems,
+                currentKey = if (folder != null) {
+                    resolveFolderCover(folder, pickerItems, albumCovers)?.key
+                } else {
+                    resolveMediaCover(open.coverChoice, pickerItems)?.key
+                },
+                hasChoice = if (folder != null) {
+                    folderCoverOwner(folder) in albumCovers
+                } else open.coverChoice != null,
+                onDismiss = { pickingCover = false },
+                onPick = { item ->
+                    pickingCover = false
+                    if (liveLibraryMatches()) {
+                        if (folder != null) {
+                            persist({
+                                albumCoverStore.setCover(folderCoverOwner(folder), item, pickerItems)
+                            }) {}
+                        } else {
+                            persist({ store.setCover(open.id, item) }) {}
+                        }
+                    }
+                },
+                onAutomatic = {
+                    pickingCover = false
+                    if (folder != null) {
+                        persist({ albumCoverStore.clearCover(folderCoverOwner(folder)) }) {}
+                    } else {
+                        persist({ store.setCover(open.id, null) }) {}
+                    }
+                },
+            )
+        }
     }
     // Sharing collection members is read-only and closes when their library
     // revision changes, rather than retaining a newly hidden/removed item.
@@ -1642,6 +1786,7 @@ private fun CollectionActions(
     onDetails: () -> Unit,
     onPresent: (() -> Unit)?,
     onCreate: (() -> Unit)?,
+    onPickCover: (() -> Unit)?,
     onResetCover: (() -> Unit)?,
     onDelete: () -> Unit,
 ) {
@@ -1676,9 +1821,14 @@ private fun CollectionActions(
                 leadingIcon = { RayaIcon(R.drawable.ic_dashboard, null) },
                 onClick = { more = false; create() },
             ) }
+            onPickCover?.let { pick -> RayaDropdownMenuItem(
+                text = { Text(t("Choose cover…", "Pilih sampul…")) },
+                leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
+                onClick = { more = false; pick() },
+            ) }
             if (onResetCover != null) RayaDropdownMenuItem(
                 text = { Text(t("Automatic cover", "Sampul otomatis")) },
-                leadingIcon = { RayaIcon(R.drawable.ic_photo_album, null) },
+                leadingIcon = { RayaIcon(R.drawable.ic_raya_image_regular, null) },
                 onClick = { more = false; onResetCover() },
             )
             RayaDropdownMenuItem(text = { Text(t("Delete collection", "Hapus koleksi"), color = MaterialTheme.colorScheme.error) },
@@ -1722,6 +1872,7 @@ private fun CollectionSection(title: String, count: Int) {
 @Composable
 private fun LinkedAlbumShelf(
     albums: Map<CollectionFolderKey, List<MediaItem>>,
+    covers: Map<String, CoverChoice>,
     editing: Boolean,
     onUnlink: (CollectionFolderKey) -> Unit,
     onOpen: (CollectionFolderKey) -> Unit,
@@ -1746,7 +1897,9 @@ private fun LinkedAlbumShelf(
                     (duplicateNames[name.lowercase()] ?: 0) > 1 -> "${folder.relativePath} · ${folder.volume}"
                     media.size == 1 -> t("1 item", "1 berkas")
                     else -> t("${media.size} items", "${media.size} item")
-                }, media.firstOrNull(), onUnlink = { onUnlink(folder) }) {
+                }, remember(folder, media, covers) {
+                    resolveFolderCover(folder, media, covers)
+                }, onUnlink = { onUnlink(folder) }) {
                     if (editing) onUnlink(folder) else onOpen(folder)
                 }
                 if (editing) Surface(
@@ -1772,17 +1925,26 @@ private fun CollectionPickerTabs(current: Picker, busy: Boolean, onPick: (Picker
     }
 }
 
-private fun albumTiles(library: List<MediaItem>, followed: Set<CollectionFolderKey>): List<CollectionAlbumTile> {
+private fun albumTiles(
+    library: List<MediaItem>,
+    followed: Set<CollectionFolderKey>,
+    albumCovers: Map<String, CoverChoice> = emptyMap(),
+): List<CollectionAlbumTile> {
     val counts = HashMap<CollectionFolderKey, Int>()
     val covers = HashMap<CollectionFolderKey, MediaItem>()
+    val chosen = HashMap<CollectionFolderKey, MediaItem>()
     followed.forEach { counts[it] = 0 }
     library.forEach { item ->
         collectionFolderKey(item)?.let { key ->
             counts[key] = (counts[key] ?: 0) + 1
             covers.putIfAbsent(key, item)
+            val choice = albumCovers[folderCoverOwner(key)]
+            if (choice != null && key !in chosen && choice.matches(item.coverIdentity())) {
+                chosen[key] = item
+            }
         }
     }
-    return counts.map { (key, count) -> CollectionAlbumTile(key, count, covers[key]) }
+    return counts.map { (key, count) -> CollectionAlbumTile(key, count, chosen[key] ?: covers[key]) }
         .sortedWith(compareBy<CollectionAlbumTile>({ it.key !in followed }, { it.name.lowercase() }, { it.key.volume }, { it.key.relativePath }))
 }
 

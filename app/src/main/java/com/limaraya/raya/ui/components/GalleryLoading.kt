@@ -100,7 +100,7 @@ private fun SkeletonGrid(columns: Int, animate: Boolean) {
 
 /**
  * Loading hero Raya: bunga Limaraya warna primary tema aktif (enam warna
- * member/Bobby otomatis) di dalam cincin progres tipis.
+ * tema otomatis) di dalam cincin progres tipis.
  * Penuh: bernapas (skala 0,92-1,0) + rotasi pelan kontinu.
  * Ringan: bunga statis + cincin indeterminate standar.
  * Mati/reduce-motion: statis penuh, label tetap tampil.
