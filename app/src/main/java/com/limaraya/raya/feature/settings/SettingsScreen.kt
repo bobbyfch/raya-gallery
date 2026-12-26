@@ -14,6 +14,7 @@ import com.limaraya.raya.data.GalleryLockMethod
 import com.limaraya.raya.data.authenticateGalleryDevice
 import com.limaraya.raya.data.hasDeviceScreenLock
 import com.limaraya.raya.data.t
+import com.limaraya.raya.feature.collections.AutoCollections
 
 import android.os.Build
 import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
@@ -116,7 +117,9 @@ import com.limaraya.raya.data.FontMode
 import com.limaraya.raya.data.DateHeaderStyle
 import com.limaraya.raya.data.GridLayoutMode
 import com.limaraya.raya.data.I18n
+import com.limaraya.raya.data.DoubleTapAction
 import com.limaraya.raya.data.LanguageMode
+import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.RayaSettings
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.limaraya.raya.data.DeleteBehavior
@@ -160,7 +163,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Pengaturan Raya: lima bagian, 32 baris. Default baik dipilihkan;
+ * Pengaturan Raya: lima bagian, 41 baris. Default baik dipilihkan;
  * perilaku lain dipin ke keputusan desain (lihat RayaSettings.fromMap),
  * bukan dilempar ke pengguna. Tanpa pencarian pengaturan dan tanpa
  * rekomendasi: daftarnya cukup pendek untuk dibaca utuh.
@@ -384,7 +387,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
         ActionRow(title, desc, buttonLabel, enabled, destructive, rowMinHeight, onClick)
     }
 
-    // Lima bagian, 32 baris (26 Des 2026). Perilaku lain dipin ke
+    // Lima bagian, 41 baris (26 Des 2026). Perilaku lain dipin ke
     // keputusan desain di RayaSettings.fromMap, bukan dilempar ke
     // pengguna sebagai pilihan.
     val sections: List<SectionDef> = listOf(
@@ -487,6 +490,16 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     "target-sentuh", t("Large touch targets", "Target sentuh besar"),
                     null, s.largeTouchTargets,
                 ) { v -> upd { it.copy(largeTouchTargets = v) } },
+                choiceRow(
+                    id = "gerak-antarmuka",
+                    title = t("Interface motion", "Gerak antarmuka"),
+                    desc = t(
+                        "System reduced motion always wins over this.",
+                        "Gerak dikurangi dari sistem selalu menang atas pilihan ini."),
+                    options = MotionMode.entries.map { it to it.label },
+                    selected = s.motion,
+                    onSelect = { v -> upd { it.copy(motion = v) } },
+                ),
             ),
         ),
         // ---------------------------------------------------- Viewer & gerak
@@ -505,6 +518,16 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     "haptic", t("Touch haptics", "Getaran sentuh"),
                     null, s.haptics,
                 ) { v -> upd { it.copy(haptics = v) } },
+                choiceRow(
+                    id = "ketuk-dua-kali",
+                    title = t("Double tap", "Ketuk dua kali"),
+                    desc = t(
+                        "What double-tapping a photo in the viewer does.",
+                        "Yang dilakukan ketuk dua kali pada foto di viewer."),
+                    options = DoubleTapAction.entries.map { it to it.label },
+                    selected = s.doubleTapAction,
+                    onSelect = { v -> upd { it.copy(doubleTapAction = v) } },
+                ),
                 sliderRow(
                     id = "jeda-slideshow",
                     title = t("Slideshow interval", "Jeda slideshow"),
@@ -524,6 +547,18 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     "gif-autoplay", t("Animated GIF autoplay", "GIF animasi diputar otomatis"),
                     null, s.gifAutoplay,
                 ) { v -> upd { it.copy(gifAutoplay = v) } },
+                switchRow(
+                    "filmstrip", t("Filmstrip", "Filmstrip"),
+                    t("Thumbnail strip beside the photo in the viewer.",
+                        "Strip thumbnail di samping foto pada viewer."),
+                    s.showFilmstrip,
+                ) { v -> upd { it.copy(showFilmstrip = v) } },
+                switchRow(
+                    "gif-grid", t("Play GIFs in the grid", "Putar GIF di grid"),
+                    t("Animated thumbnails move in the grid; uses more battery.",
+                        "Thumbnail animasi bergerak di grid; memakai lebih banyak baterai."),
+                    s.gifGridAutoplay,
+                ) { v -> upd { it.copy(gifGridAutoplay = v) } },
             ),
         ),
         // ------------------------------------------------- Privasi & berbagi
@@ -532,7 +567,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             title = t("Privacy & sharing", "Privasi & berbagi"),
             subtitle = t("Safe Share and app lock", "Share Aman dan kunci app"),
             icon = R.drawable.ic_shield,
-            resetNote = t("Sharing returns to Safe mode. Raya lock stays unchanged.", "Berbagi kembali ke mode Aman. Kunci Raya tidak berubah."),
+            resetNote = t("Sharing returns to Safe mode and app-wide screenshot blocking turns off. Raya lock stays unchanged.", "Berbagi kembali ke mode Aman dan blokir screenshot seluruh aplikasi mati. Kunci Raya tidak berubah."),
             onReset = {
                 upd { it.resetSection(SettingsSection.Privasi) }
                 setShare(ShareMode.Aman)
@@ -581,6 +616,13 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     enabled = s.appLock,
                     onSelect = { v -> upd { it.copy(autoLockMinutes = v) } },
                 ),
+                switchRow(
+                    "blokir-screenshot",
+                    t("Block screenshots app-wide", "Blokir screenshot seluruh aplikasi"),
+                    t("Also blocks your own screenshots. The Vault is always blocked.",
+                        "Screenshot kamu sendiri juga terblokir. Brankas selalu terblokir."),
+                    s.blockScreenshotApp,
+                ) { v -> upd { it.copy(blockScreenshotApp = v) } },
             ),
         ),
         // --------------------------------------------------- Koleksi & hapus
@@ -593,14 +635,37 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 "Grouping turns off and deleting returns to Android Trash with confirmation. Search history is not deleted.",
                 "Pengelompokan mati dan hapus kembali ke Sampah Android dengan konfirmasi. Riwayat pencarian tidak ikut dihapus.",
             ),
-            onReset = { upd { it.resetSection(SettingsSection.Koleksi) } },
+            onReset = {
+                upd { it.resetSection(SettingsSection.Koleksi) }
+                AutoCollections.resume(context, initialDelaySeconds = 2)
+            },
             rows = listOf(
+                switchRow(
+                    "pengelompokan-otomatis",
+                    t("Automatic grouping", "Pengelompokan otomatis"),
+                    t("People and AI sources are grouped on this device. Turning it off keeps existing groups.",
+                        "Orang dan Sumber AI dikelompokkan di perangkat ini. Mematikannya tidak menghapus grup yang sudah ada."),
+                    s.autoCollectionsEnabled,
+                ) { v ->
+                    upd { it.copy(autoCollectionsEnabled = v) }
+                    if (v) AutoCollections.resume(context, initialDelaySeconds = 2)
+                    else {
+                        AutoCollections.cancel(context)
+                        AutoCollections.dismissPausedNotification(context)
+                    }
+                },
                 switchRow(
                     "stack-mirip", t("Group similar photos", "Kelompokkan foto mirip"),
                     t("Bursts and similar shots stack together. No photos are deleted.",
                         "Foto beruntun dan mirip ditumpuk jadi satu. Tidak menghapus foto."),
                     s.stackBursts,
                 ) { v -> upd { it.copy(stackBursts = v, stackSimilarPhotos = v) } },
+                switchRow(
+                    "kenangan", t("Memories", "Kenangan"),
+                    t("Memories shortcut at the top of Moments.",
+                        "Pintasan Kenangan di atas Momen."),
+                    s.showMemoryShortcut,
+                ) { v -> upd { it.copy(showMemoryShortcut = v) } },
                 choiceRow(
                     id = "mode-sampah",
                     title = t("When deleting", "Saat menghapus"),
@@ -669,6 +734,13 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                     onClick = { openManageMediaSettings(context) },
                 ),
+                switchRow(
+                    "simpan-riwayat",
+                    t("Save search history", "Simpan riwayat pencarian"),
+                    t("Turning it off keeps existing history; clear it below.",
+                        "Mematikannya tidak menghapus riwayat lama; hapus di bawah."),
+                    s.saveSearchHistory,
+                ) { v -> upd { it.copy(saveSearchHistory = v) } },
                 actionRow(
                     id = "hapus-riwayat",
                     title = t("Clear search history", "Hapus riwayat pencarian"),
@@ -694,8 +766,10 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             title = t("Device & about", "Perangkat & tentang"),
             subtitle = t("Backup, pairing, updates, and version", "Cadangan, pairing, pembaruan, dan versi"),
             icon = R.drawable.ic_raya_device_mobile_light,
-            resetNote = null,
-            onReset = null,
+            resetNote = t(
+                "Automatic update checks turn back on.",
+                "Cek pembaruan otomatis hidup kembali."),
+            onReset = { upd { it.resetSection(SettingsSection.Perangkat) } },
             rows = listOf(
                 RowDef("photo-widget", t("Photo widget", "Widget foto")) {
                     ActionRow(
@@ -745,6 +819,13 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 RowDef("kredit-raya", t("Creator and project links", "Tautan kreator dan proyek")) {
                     RayaAboutLinks(Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
                 },
+                switchRow(
+                    "cek-update-otomatis",
+                    t("Check for updates automatically", "Cek pembaruan otomatis"),
+                    t("Checks on launch. Manual check below always works.",
+                        "Mengecek saat aplikasi dibuka. Cek manual di bawah selalu jalan."),
+                    s.updateAutoCheck,
+                ) { v -> upd { it.copy(updateAutoCheck = v) } },
                 RowDef("cek-update", t("Check for updates", "Cek pembaruan")) {
                     ActionRow(
                         t("Check for updates", "Cek pembaruan"),

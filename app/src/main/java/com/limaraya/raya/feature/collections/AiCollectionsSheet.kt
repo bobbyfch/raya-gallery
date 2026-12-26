@@ -82,6 +82,8 @@ fun AiCollectionsSheet(
         prepared = AiCollectionsCache.prepare(context, items)
     }
     val active = progress?.phase == AutoScanPhase.Ai
+    val paused by AutoCollectionsState.paused.collectAsState()
+    LaunchedEffect(Unit) { AutoCollections.isPaused(context) }
     val total = prepared?.sources?.size ?: 0
     val cached = prepared?.cached.orEmpty()
     val scanned = cached.values.count { !it.unreadable }
@@ -166,7 +168,19 @@ fun AiCollectionsSheet(
                             fraction = if (p == null || p.total == 0) null
                                 else p.processed.toFloat() / p.total,
                             cancelText = t("Pause", "Jeda"),
-                        ) { AutoCollections.cancel(context) }
+                        ) { AutoCollections.pause(context) }
+                    }
+                    if (paused && !active) {
+                        CollectionHeroPanel(
+                            headline = t("Automatic grouping paused", "Pengelompokan otomatis dijeda"),
+                            body = t(
+                                "New files will not be grouped until you resume.",
+                                "Berkas baru tidak dikelompokkan sampai kamu melanjutkan."),
+                        )
+                        CollectionPrimaryAction(
+                            text = t("Resume", "Lanjutkan"),
+                            icon = R.drawable.ic_raya_sparkle_light,
+                        ) { AutoCollections.resume(context, AutoScanPhase.Ai) }
                     }
                     if (unreadableCount > 0) {
                         Text(t("$unreadableCount files could not be read.",
@@ -259,7 +273,7 @@ fun AiCollectionsSheet(
                 ) {
                     scope.launch {
                         AiCollectionsCache.forgetUnreadable(context)
-                        AutoCollections.enqueue(context, AutoScanPhase.Ai)
+                        AutoCollections.resume(context, AutoScanPhase.Ai)
                     }
                 }
             } else if (!active && group == null && prepared != null &&
@@ -269,7 +283,7 @@ fun AiCollectionsSheet(
                 CollectionPrimaryAction(
                     text = t("Resume now", "Lanjut sekarang"),
                     icon = R.drawable.ic_raya_sparkle_light,
-                ) { AutoCollections.enqueue(context, AutoScanPhase.Ai) }
+                ) { AutoCollections.resume(context, AutoScanPhase.Ai) }
             }
         }
     }

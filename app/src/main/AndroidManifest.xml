@@ -110,6 +110,10 @@
             android:exported="false"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
+        <!-- Aksi Jeda/Lanjutkan notifikasi pengelompokan otomatis. -->
+        <receiver
+            android:name=".feature.collections.AutoCollectionsActionReceiver"
+            android:exported="false" />
         <!-- Photo picker backport: perangkat tanpa Google System Updates
              tetap dapat pemilih foto, bukan jatuh ke pemilih dokumen. -->
         <service

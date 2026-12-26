@@ -30,6 +30,15 @@ class RayaSettingsTest {
             appLock = true,
             galleryLockMethod = GalleryLockMethod.RayaPin,
             autoLockMinutes = -1,
+            autoCollectionsEnabled = false,
+            motion = MotionMode.Ringan,
+            doubleTapAction = DoubleTapAction.Favorit,
+            showFilmstrip = false,
+            gifGridAutoplay = true,
+            blockScreenshotApp = true,
+            showMemoryShortcut = false,
+            saveSearchHistory = false,
+            updateAutoCheck = false,
         )
         assertEquals(original, RayaSettings.deserialize(original.serialize()))
         assertEquals(original, RayaSettings.fromMap(original.toMap()))
@@ -110,19 +119,19 @@ class RayaSettingsTest {
         assertTrue(s.showMotif)
         assertEquals(FontMode.Limaraya, s.fontMode)
         assertEquals(d.customAccentArgb, s.customAccentArgb)
-        assertEquals(MotionMode.Penuh, s.motion)
+        assertEquals(MotionMode.Mati, s.motion)
         assertEquals(2, s.hapticIntensity)
         assertTrue(s.swipeBetweenTabs)
         assertEquals(1f, s.swipeDownSensitivity)
-        assertEquals(DoubleTapAction.Zoom, s.doubleTapAction)
+        assertEquals(DoubleTapAction.Favorit, s.doubleTapAction)
         assertEquals(SlideshowStyle.GentlePan, s.slideshowStyle)
-        assertTrue(s.showFilmstrip)
+        assertFalse(s.showFilmstrip)
         assertFalse(s.infoPanelDefault)
         assertEquals(6f, s.maxZoom)
         assertTrue(s.resumeVideos)
-        assertFalse(s.gifGridAutoplay)
+        assertTrue(s.gifGridAutoplay)
         assertEquals(d.updateChannel, s.updateChannel)
-        assertTrue(s.updateAutoCheck)
+        assertFalse(s.updateAutoCheck)
         assertFalse(s.loopVideo)
         assertFalse(s.muteVideoStart)
         assertTrue(s.autoPip)
@@ -140,14 +149,14 @@ class RayaSettingsTest {
         assertTrue(s.photoHdr)
         assertTrue(s.smartEditorSuggestions)
         assertTrue(s.blockScreenshotVault)
-        assertFalse(s.blockScreenshotApp)
+        assertTrue(s.blockScreenshotApp)
         assertTrue(s.hideHiddenFromSearch)
         assertTrue(s.showSmartAlbums)
-        assertTrue(s.showMemoryShortcut)
+        assertFalse(s.showMemoryShortcut)
         assertTrue(s.trashShowDaysLeft)
         assertTrue(s.confirmPermanentDelete)
         assertTrue(s.groupByMonthPinchOut)
-        assertTrue(s.saveSearchHistory)
+        assertFalse(s.saveSearchHistory)
         assertTrue(s.fuzzySearch)
         assertEquals(256, s.thumbCacheLimitMb)
         assertEquals(GalleryPerformanceMode.Automatic, s.galleryPerformance)
@@ -367,5 +376,15 @@ class RayaSettingsTest {
         assertEquals(ShareMode.Aman, RayaPrefs().shareMode)
         assertEquals(3, RayaPrefs().columns)
         assertEquals(ShareFormat.Jpeg, RayaSettings().amanPlusFormat)
+    }
+
+    @Test
+    fun `gerbang pengelompokan otomatis menghormati saklar dan jeda`() {
+        assertTrue(autoCollectionsShouldRun(enabled = true, paused = false))
+        assertFalse(autoCollectionsShouldRun(enabled = true, paused = true))
+        assertFalse(autoCollectionsShouldRun(enabled = false, paused = false))
+        assertFalse(autoCollectionsShouldRun(enabled = false, paused = true))
+        // Cadangan lama tanpa kunci saklar: bawaan hidup.
+        assertTrue(RayaSettings.fromMap(emptyMap()).autoCollectionsEnabled)
     }
 }

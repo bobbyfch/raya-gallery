@@ -114,4 +114,8 @@ satu antrean unik. File gagal baca/foto rusak diingat per revisi agar
 otomatisnya berhenti, foto yang diedit dipindai ulang lewat token
 revisi, data foto terhapus dibersihkan hanya saat akses media penuh,
 dan hapus data wajah menaikkan generasi agar checkpoint worker lama
-tidak membangkitkannya.
+tidak membangkitkannya. Jeda bersifat persisten (tersimpan, pemicu pasif
+tidak menghidupkan lagi; aksi Jeda/Lanjutkan notifikasi lewat
+`AutoCollectionsActionReceiver` tidak diekspor) dan ada saklar
+`autoCollectionsEnabled` di Pengaturan → Koleksi & hapus; worker
+menghormati keduanya lewat gerbang `autoCollectionsShouldRun`.

@@ -291,6 +291,8 @@ data class RayaSettings(
     val blockScreenshotApp: Boolean = false,
     val hideHiddenFromSearch: Boolean = true,
     val showSmartAlbums: Boolean = true,
+    /** Saklar fitur pengelompokan otomatis Orang + Sumber AI. */
+    val autoCollectionsEnabled: Boolean = true,
     val showMemoryShortcut: Boolean = true,
     val trashShowDaysLeft: Boolean = true,
     val confirmPermanentDelete: Boolean = true, // Legacy backup key; destructive actions always ask.
@@ -377,6 +379,7 @@ data class RayaSettings(
         "blockScreenshotApp" to blockScreenshotApp.toString(),
         "hideHiddenFromSearch" to hideHiddenFromSearch.toString(),
         "showSmartAlbums" to showSmartAlbums.toString(),
+        "autoCollectionsEnabled" to autoCollectionsEnabled.toString(),
         "showMemoryShortcut" to showMemoryShortcut.toString(),
         "trashShowDaysLeft" to trashShowDaysLeft.toString(),
         "confirmPermanentDelete" to confirmPermanentDelete.toString(),
@@ -433,24 +436,24 @@ data class RayaSettings(
                 customAccentArgb = d.customAccentArgb,
                 highContrast = b("highContrast", d.highContrast),
                 largeTouchTargets = b("largeTouchTargets", d.largeTouchTargets),
-                motion = d.motion,
+                motion = e("motion", d.motion, MotionMode.entries.toTypedArray()),
                 haptics = b("haptics", d.haptics),
                 hapticIntensity = d.hapticIntensity,
                 swipeBetweenTabs = d.swipeBetweenTabs,
                 swipeDownSensitivity = d.swipeDownSensitivity,
-                doubleTapAction = d.doubleTapAction,
+                doubleTapAction = e("doubleTapAction", d.doubleTapAction, DoubleTapAction.entries.toTypedArray()),
                 slideshowSeconds = i("slideshowSeconds", d.slideshowSeconds).coerceIn(2, 15),
                 slideshowStyle = d.slideshowStyle,
-                showFilmstrip = d.showFilmstrip,
+                showFilmstrip = b("showFilmstrip", d.showFilmstrip),
                 infoPanelDefault = d.infoPanelDefault,
                 maxZoom = d.maxZoom,
                 // The old key was a no-op with a true default. Opt-in again to prevent surprise playback.
                 autoplayVideo = b("autoplayVideoEnabledV2", d.autoplayVideo),
                 resumeVideos = d.resumeVideos,
                 gifAutoplay = b("gifAutoplay", d.gifAutoplay),
-                gifGridAutoplay = d.gifGridAutoplay,
+                gifGridAutoplay = b("gifGridAutoplay", d.gifGridAutoplay),
                 updateChannel = d.updateChannel,
-                updateAutoCheck = d.updateAutoCheck,
+                updateAutoCheck = b("updateAutoCheck", d.updateAutoCheck),
                 loopVideo = d.loopVideo,
                 muteVideoStart = d.muteVideoStart,
                 autoPip = d.autoPip,
@@ -473,16 +476,17 @@ data class RayaSettings(
                 smartEditorSuggestions = d.smartEditorSuggestions,
                 autoLockMinutes = i("autoLockMinutes", d.autoLockMinutes).coerceIn(-1, 60),
                 blockScreenshotVault = d.blockScreenshotVault,
-                blockScreenshotApp = d.blockScreenshotApp,
+                blockScreenshotApp = b("blockScreenshotApp", d.blockScreenshotApp),
                 hideHiddenFromSearch = d.hideHiddenFromSearch,
                 showSmartAlbums = d.showSmartAlbums,
-                showMemoryShortcut = d.showMemoryShortcut,
+                autoCollectionsEnabled = b("autoCollectionsEnabled", d.autoCollectionsEnabled),
+                showMemoryShortcut = b("showMemoryShortcut", d.showMemoryShortcut),
                 trashShowDaysLeft = d.trashShowDaysLeft,
                 confirmPermanentDelete = d.confirmPermanentDelete,
                 confirmMoveToTrash = !deletion.skipTrashPrompt(b("confirmMoveToTrash", d.confirmMoveToTrash)),
                 deleteBehavior = deletion,
                 groupByMonthPinchOut = d.groupByMonthPinchOut,
-                saveSearchHistory = d.saveSearchHistory,
+                saveSearchHistory = b("saveSearchHistory", d.saveSearchHistory),
                 fuzzySearch = d.fuzzySearch,
                 galleryPerformance = d.galleryPerformance,
                 thumbCacheLimitMb = d.thumbCacheLimitMb,
@@ -508,16 +512,19 @@ data class RayaSettings(
 enum class SettingsSection(val keys: Set<String>) {
     Tampilan(setOf(
         "language", "dateHeader", "gridLayout", "fontScale", "fontMode",
-        "highContrast", "largeTouchTargets",
+        "highContrast", "largeTouchTargets", "motion",
     )),
     ViewerGerak(setOf(
         "haptics", "slideshowSeconds", "autoplayVideoEnabledV2", "gifAutoplay",
+        "doubleTapAction", "showFilmstrip", "gifGridAutoplay",
     )),
-    Privasi(emptySet()),
+    // Blokir screenshot seluruh app boleh direset; kunci app tidak pernah.
+    Privasi(setOf("blockScreenshotApp")),
     Koleksi(setOf(
         "stackBursts", "stackSimilarPhotos", "confirmMoveToTrash", "deleteBehavior",
+        "autoCollectionsEnabled", "showMemoryShortcut", "saveSearchHistory",
     )),
-    Perangkat(emptySet());
+    Perangkat(setOf("updateAutoCheck"));
 
     val label: String
         get() = when (this) {
@@ -744,3 +751,7 @@ class PrefsStore(private val context: Context) {
         context.dataStore.edit { it.remove(Keys.history) }
     }
 }
+
+/** Gerbang murni worker pengelompokan otomatis: saklar fitur + jeda persisten. */
+fun autoCollectionsShouldRun(enabled: Boolean, paused: Boolean): Boolean =
+    enabled && !paused

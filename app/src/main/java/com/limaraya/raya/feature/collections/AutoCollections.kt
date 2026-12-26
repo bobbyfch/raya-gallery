@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -67,7 +68,10 @@ import com.limaraya.raya.data.peopleScannedToken
 import com.limaraya.raya.data.readAiCollectionLabel
 import com.limaraya.raya.data.resolveMediaAccess
 import com.limaraya.raya.data.t
+import com.limaraya.raya.data.autoCollectionsShouldRun
 import com.limaraya.raya.data.visibleLibrary
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -118,6 +122,8 @@ internal data class AutoScanProgress(
 
 internal object AutoCollectionsState {
     val progress = MutableStateFlow<AutoScanProgress?>(null)
+    /** Jeda persisten: pemicu pasif tidak menghidupkan lagi sampai dilanjutkan. */
+    val paused = MutableStateFlow(false)
     /** Naik tiap checkpoint Orang tersimpan; sheet memuat ulang dari sini. */
     val peopleVersion = MutableStateFlow(0)
     val aiVersion = MutableStateFlow(0)
@@ -136,6 +142,113 @@ internal object AutoCollections {
     private const val PERIODIC_WORK = "raya-auto-collections-periodic"
     internal const val KEY_FORCE_PEOPLE = "force_people"
     internal const val KEY_ONLY = "only"
+    internal const val ACTION_PAUSE = "com.limaraya.raya.AUTO_COLLECTIONS_PAUSE"
+    internal const val ACTION_RESUME = "com.limaraya.raya.AUTO_COLLECTIONS_RESUME"
+    internal const val CHANNEL_ID = "raya-auto-collections-v2"
+    internal const val NOTIFICATION_ID = 7101
+    internal const val DONE_NOTIFICATION_ID = 7102
+    internal const val PAUSED_NOTIFICATION_ID = 7103
+    private const val PAUSED_PREFS = "raya-auto-collections"
+    private const val KEY_PAUSED = "paused"
+
+    fun isPaused(context: Context): Boolean {
+        val paused = context.applicationContext
+            .getSharedPreferences(PAUSED_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_PAUSED, false)
+        AutoCollectionsState.paused.value = paused
+        return paused
+    }
+
+    private fun setPaused(context: Context, paused: Boolean) {
+        context.applicationContext
+            .getSharedPreferences(PAUSED_PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_PAUSED, paused).apply()
+        AutoCollectionsState.paused.value = paused
+    }
+
+    /** Jeda persisten: berhenti sekarang dan tidak hidup lagi oleh pemicu pasif. */
+    fun pause(context: Context) {
+        setPaused(context, true)
+        cancel(context)
+        AutoCollectionsState.progress.value = null
+    }
+
+    /**
+     * Lanjutkan atas tindakan eksplisit pengguna: jeda dibersihkan lalu
+     * pemindaian diantrekan. [initialDelaySeconds] dipakai dari Pengaturan
+     * agar nilai saklar yang baru disimpan sempat terbaca worker.
+     */
+    fun resume(context: Context, only: AutoScanPhase? = null, initialDelaySeconds: Long = 0) {
+        setPaused(context, false)
+        dismissPausedNotification(context)
+        enqueueInternal(context, only, initialDelaySeconds)
+        schedulePeriodic(context)
+    }
+
+    fun dismissPausedNotification(context: Context) {
+        runCatching {
+            context.getSystemService(NotificationManager::class.java)
+                ?.cancel(PAUSED_NOTIFICATION_ID)
+        }
+    }
+
+    internal fun ensureChannel(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        // Kanal lama IMPORTANCE_LOW masuk seksi senyap dan tidak terlihat
+        // di bilah/layar kunci sebagian OEM; kepentingan kanal tidak bisa
+        // dinaikkan sesudah dibuat, jadi kanal baru + hapus yang lama.
+        runCatching { manager.deleteNotificationChannel("raya-auto-collections") }
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    t("Automatic collections", "Koleksi otomatis"),
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    description = t(
+                        "Progress while Raya groups people and AI sources on this device",
+                        "Progres saat Raya mengelompokkan Orang dan Sumber AI di perangkat ini")
+                    setShowBadge(false)
+                    setSound(null, null)
+                    enableVibration(false)
+                })
+        }
+    }
+
+    /** Notifikasi Dijeda dengan aksi Lanjutkan; bahasa mengikuti pilihan pengguna. */
+    internal fun notifyPaused(context: Context) {
+        if (!notificationGranted(context)) return
+        ensureChannel(context)
+        val openIntent = PendingIntent.getActivity(
+            context, 2,
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_raya_sparkle_light)
+            .setContentTitle(t("Automatic grouping paused", "Pengelompokan otomatis dijeda"))
+            .setContentText(t(
+                "People and AI sources will not be grouped until you resume.",
+                "Orang dan Sumber AI tidak dikelompokkan sampai kamu melanjutkan."))
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .addAction(0, t("Resume", "Lanjutkan"), actionPendingIntent(context, ACTION_RESUME, 7105))
+            .build()
+        runCatching {
+            context.getSystemService(NotificationManager::class.java)
+                ?.notify(PAUSED_NOTIFICATION_ID, notification)
+        }
+    }
+
+    internal fun actionPendingIntent(context: Context, action: String, requestCode: Int): PendingIntent =
+        PendingIntent.getBroadcast(
+            context, requestCode,
+            Intent(context, AutoCollectionsActionReceiver::class.java).setAction(action),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
     @Volatile private var lastThrottledEnqueueMs: Long = 0
 
@@ -145,6 +258,7 @@ internal object AutoCollections {
      * berulang di belakang layar. Pemicu eksplisit pengguna tidak dibatasi.
      */
     fun enqueueThrottled(context: Context) {
+        if (isPaused(context)) return
         val now = System.currentTimeMillis()
         if (now - lastThrottledEnqueueMs < 15 * 60_000) return
         lastThrottledEnqueueMs = now
@@ -154,8 +268,14 @@ internal object AutoCollections {
 
     /** Picu pemindaian otomatis sekarang; yang sudah jalan tidak didobel. */
     fun enqueue(context: Context, only: AutoScanPhase? = null) {
+        if (isPaused(context)) return
+        enqueueInternal(context, only, 0)
+    }
+
+    private fun enqueueInternal(context: Context, only: AutoScanPhase?, initialDelaySeconds: Long) {
         val request = OneTimeWorkRequestBuilder<AutoCollectionsWorker>()
             .setInputData(workDataOf(KEY_ONLY to only?.name))
+            .setInitialDelay(initialDelaySeconds, TimeUnit.SECONDS)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
             .build()
         WorkManager.getInstance(context.applicationContext)
@@ -164,6 +284,8 @@ internal object AutoCollections {
 
     /** Pindai ulang Orang dari nol atas permintaan eksplisit pengguna. */
     fun enqueueForcePeople(context: Context) {
+        setPaused(context, false)
+        dismissPausedNotification(context)
         val request = OneTimeWorkRequestBuilder<AutoCollectionsWorker>()
             .setInputData(workDataOf(
                 KEY_FORCE_PEOPLE to true,
@@ -185,6 +307,7 @@ internal object AutoCollections {
      * saat aplikasi/tab dibuka tetap jalan tanpa syarat baterai.
      */
     fun schedulePeriodic(context: Context) {
+        if (isPaused(context)) return
         val request = PeriodicWorkRequestBuilder<AutoCollectionsWorker>(12, TimeUnit.HOURS)
             .setConstraints(
                 Constraints.Builder().setRequiresBatteryNotLow(true).build())
@@ -213,6 +336,31 @@ internal object AutoCollections {
     }
 }
 
+/** Aksi Jeda/Lanjutkan dari notifikasi; eksplisit, tidak diekspor. */
+class AutoCollectionsActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val appContext = context.applicationContext
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                // Bahasa notifikasi mengikuti pilihan pengguna walau proses segar.
+                runCatching {
+                    I18n.mode = PrefsStore(appContext).prefs.first().settings.language
+                }
+                when (intent.action) {
+                    AutoCollections.ACTION_PAUSE -> {
+                        AutoCollections.pause(appContext)
+                        AutoCollections.notifyPaused(appContext)
+                    }
+                    AutoCollections.ACTION_RESUME -> AutoCollections.resume(appContext)
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
+
 class AutoCollectionsWorker(
     appContext: Context,
     params: WorkerParameters,
@@ -232,6 +380,10 @@ class AutoCollectionsWorker(
             // MainActivity menyinkronkan bahasa; notifikasi harus
             // mengikuti bahasa pilihan pengguna, bukan bawaan Inggris.
             I18n.mode = prefs.settings.language
+            if (!autoCollectionsShouldRun(
+                    prefs.settings.autoCollectionsEnabled, AutoCollections.isPaused(context))) {
+                return Result.success()
+            }
             val library = MediaRepository.loadLibrary(context)
             if (library.loadFailed) return Result.retry()
             // Lingkup yang sama persis dengan UI: brankas bukan entri
@@ -309,7 +461,7 @@ class AutoCollectionsWorker(
             )
             .addAction(
                 0, t("Pause", "Jeda"),
-                WorkManager.getInstance(context).createCancelPendingIntent(id),
+                AutoCollections.actionPendingIntent(context, AutoCollections.ACTION_PAUSE, 7104),
             )
             .build()
         return if (Build.VERSION.SDK_INT >= 34) {
@@ -347,28 +499,7 @@ class AutoCollectionsWorker(
         }
     }
 
-    private fun ensureChannel(context: Context) {
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        // Kanal lama IMPORTANCE_LOW masuk seksi senyap dan tidak terlihat
-        // di bilah/layar kunci sebagian OEM; kepentingan kanal tidak bisa
-        // dinaikkan sesudah dibuat, jadi kanal baru + hapus yang lama.
-        runCatching { manager.deleteNotificationChannel("raya-auto-collections") }
-        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    t("Automatic collections", "Koleksi otomatis"),
-                    NotificationManager.IMPORTANCE_DEFAULT,
-                ).apply {
-                    description = t(
-                        "Progress while Raya groups people and AI sources on this device",
-                        "Progres saat Raya mengelompokkan Orang dan Sumber AI di perangkat ini")
-                    setShowBadge(false)
-                    setSound(null, null)
-                    enableVibration(false)
-                })
-        }
-    }
+    private fun ensureChannel(context: Context) = AutoCollections.ensureChannel(context)
 
     // ---- Sumber AI -------------------------------------------------------
 
@@ -695,9 +826,9 @@ class AutoCollectionsWorker(
             PackageManager.PERMISSION_GRANTED
 
     private companion object {
-        const val CHANNEL_ID = "raya-auto-collections-v2"
-        const val NOTIFICATION_ID = 7101
-        const val DONE_NOTIFICATION_ID = 7102
+        const val CHANNEL_ID = AutoCollections.CHANNEL_ID
+        const val NOTIFICATION_ID = AutoCollections.NOTIFICATION_ID
+        const val DONE_NOTIFICATION_ID = AutoCollections.DONE_NOTIFICATION_ID
     }
 }
 

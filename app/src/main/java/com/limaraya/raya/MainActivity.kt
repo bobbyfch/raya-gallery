@@ -586,9 +586,18 @@ private fun RayaApp(
         if (next == null) Updater.clearRequired(context)
         updateInfo = next
     }
-    LaunchedEffect(launchChannel) {
+    // Nilai saklar saat launch saja: menyalakannya di Pengaturan tidak
+    // memicu cek mendadak di tengah sesi.
+    val launchAutoCheck = remember(lockSettings != null) {
+        lockSettings?.updateAutoCheck
+    }
+    LaunchedEffect(launchChannel, launchAutoCheck) {
         val channel = launchChannel ?: return@LaunchedEffect
         updateInfo = Updater.requiredRelease(context, channel)
+        // Saklar Pengaturan: mati = tidak ada cek jaringan otomatis saat
+        // launch; cek manual di Pengaturan tetap jalan. Rilis wajib yang
+        // sudah tersimpan di atas tetap menggerbang.
+        if (launchAutoCheck == false) return@LaunchedEffect
         // Cold-launch check only, except for an explicit retry on the update
         // dialog. The network check waits until first content has had the
         // IO and main threads to itself; a stored required release above

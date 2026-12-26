@@ -110,6 +110,8 @@ fun PeopleSheet(
     val error by AutoCollectionsState.peopleError.collectAsState()
     val diagnostic by AutoCollectionsState.peopleDiagnostic.collectAsState()
     val scanning = progress?.phase == AutoScanPhase.People
+    val paused by AutoCollectionsState.paused.collectAsState()
+    LaunchedEffect(Unit) { AutoCollections.isPaused(appContext) }
 
     // Muat ulang tiap checkpoint worker tersimpan, jadi grup muncul
     // bertahap tanpa menunggu seluruh pemindaian selesai.
@@ -297,7 +299,7 @@ fun PeopleSheet(
                             fraction = if (p == null || p.total == 0) null
                                 else p.processed.toFloat() / p.total,
                             cancelText = t("Pause", "Jeda"),
-                        ) { AutoCollections.cancel(appContext) }
+                        ) { AutoCollections.pause(appContext) }
                         if (!AutoCollections.notificationGranted(appContext)) {
                             TextButton(
                                 onClick = {
@@ -313,6 +315,18 @@ fun PeopleSheet(
                             }
                         }
                     } else {
+                        if (paused) {
+                            CollectionHeroPanel(
+                                headline = t("Automatic grouping paused", "Pengelompokan otomatis dijeda"),
+                                body = t(
+                                    "New photos will not be grouped until you resume.",
+                                    "Foto baru tidak dikelompokkan sampai kamu melanjutkan."),
+                            )
+                            CollectionPrimaryAction(
+                                text = t("Resume", "Lanjutkan"),
+                                icon = R.drawable.ic_raya_user_circle_light,
+                            ) { AutoCollections.resume(appContext, AutoScanPhase.People) }
+                        }
                         if (!AutoCollections.notificationGranted(appContext)) {
                             TextButton(
                                 onClick = {
@@ -345,7 +359,7 @@ fun PeopleSheet(
                                     if (scannedCount >= photos.size && photos.isNotEmpty()) {
                                         AutoCollections.enqueueForcePeople(appContext)
                                     } else {
-                                        AutoCollections.enqueue(appContext, AutoScanPhase.People)
+                                        AutoCollections.resume(appContext, AutoScanPhase.People)
                                     }
                                 }
                             }
