@@ -1020,9 +1020,9 @@ private fun GridCell(
         if (selectionMode) {
             Box(
                 Modifier
-                    .align(Alignment.TopStart)
+                    .align(Alignment.BottomEnd)
                     .padding(6.dp)
-                    .size(23.dp)
+                    .size(24.dp)
                     .clip(CircleShape)
                     .background(
                         if (isSelected) {

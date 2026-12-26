@@ -772,7 +772,7 @@ fun ViewerScreen(
                     .then(
                         if (current.isVideo) Modifier.background(
                             Brush.verticalGradient(listOf(Color(0xE4000000), Color(0x00000000))),
-                        ) else Modifier.background(stageColor),
+                        ) else Modifier.background(stageColor.copy(alpha = 0.86f)),
                     )
                     .onSizeChanged { if (!current.isVideo) topChromePx = it.height }
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -1090,7 +1090,7 @@ fun ViewerScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .background(stageColor)
+                        .background(stageColor.copy(alpha = 0.86f))
                         .onSizeChanged { bottomChromePx = it.height }
                         .navigationBarsPadding(),
                 ) {

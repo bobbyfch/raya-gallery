@@ -2,6 +2,8 @@
 
 ## v0.5.0-rc.2 — Kandidat rilis kedua
 
+- 🍎 Bahasa visual diselaraskan ke pola galeri Apple Photos tanpa menyalin asetnya: chrome translusen di atas konten, dock bawah kapsul melayang, filter Momen dan mode avatar segmented pill, kolom pencarian pill terisi, tanda seleksi lingkaran di pojok kanan bawah foto, radius kartu satu keluarga. Identitas Raya tetap: bunga, warna Kala, avatar figurine, tab dan istilah Indonesia; Android tetap Android.
+
 - 🌸 Avatar kini figurine chibi satu gaya untuk semua: enam karakter mode Orang dan pasangan Pet-nya (kucing Sarah, kelinci Kirana, anjing Aluna, hamster Naya, panda merah Keira, kucing berkacamata Bobby), bust se-dada dengan framing konsisten di lingkaran. Lingkaran Kamu bunga Limaraya lima kelopak versi figurine 3D sekeluarga avatar.
 - 🎨 Avatar dan warna tema dipisah: mengganti avatar tidak mengubah warna/ikon, mengganti warna tidak mengubah avatar. Di welcome warna mengikuti saran avatar sampai kamu memilih warna sendiri; di Pengaturan ada "Samakan warna dengan avatar". Ikon dan bunga loading mengikuti warna tema.
 

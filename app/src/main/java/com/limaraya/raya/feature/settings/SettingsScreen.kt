@@ -989,7 +989,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 10.dp),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(Bloom.cardRadius),
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                     Row(

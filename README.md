@@ -28,8 +28,10 @@ tahap uji coba, bukan rilis final.
 
 - **Local-first.** Tidak ada akun dan tidak ada server Raya. Pengelompokan
   orang dan deteksi sumber AI berjalan di perangkat.
-- **Foto adalah hero.** Material 3 standar, token warna Kala, dan chrome
-  yang mengalah pada foto. Loading memakai bunga Limaraya warna tema aktif.
+- **Foto adalah hero.** Material 3 standar, token warna Kala, chrome
+  translusen dan dock kapsul melayang yang mengalah pada foto, mengikuti
+  bahasa pola galeri modern tanpa menyalin aset platform lain. Loading
+  memakai bunga Limaraya warna tema aktif.
 - **Serba enam.** Tepat enam warna tema, ikon aplikasi, dan avatar bawaan:
   Bobby, Sarah, Kirana, Aluna, Naya, dan Keira, dari palet Kala. Latar
   avatar mengikuti warna tema aktif; foto sendiri juga bisa dipakai.

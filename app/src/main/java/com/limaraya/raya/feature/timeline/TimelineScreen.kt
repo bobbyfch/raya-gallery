@@ -613,6 +613,8 @@ fun TimelineScreen(
                             val active = filter == option
                             Box(
                                 Modifier.widthIn(min = Bloom.target).heightIn(min = Bloom.target)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (active) MaterialTheme.colorScheme.surface else androidx.compose.ui.graphics.Color.Transparent)
                                     .selectable(selected = active, role = Role.Tab, onClick = {
                                         if (!active) {
                                             vm.clearSelection()
@@ -622,23 +624,26 @@ fun TimelineScreen(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(option.label, style = MaterialTheme.typography.labelLarge,
-                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1)
-                                if (active) Box(Modifier.align(Alignment.BottomCenter).width(18.dp)
-                                    .height(2.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary))
                             }
                         }
                     }
                     if (LocalDensity.current.fontScale * prefs.settings.fontScale > 1.3f) {
                         // Large type needs whole labels, not a partly visible string at the edge.
                         FlowRow(
-                            Modifier.fillMaxWidth().selectableGroup().padding(horizontal = Bloom.compactGutter),
+                            Modifier.fillMaxWidth().padding(horizontal = Bloom.compactGutter, vertical = Bloom.fine)
+                                .clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                .selectableGroup().padding(Bloom.fine),
                             horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
                         ) { filterItems() }
                     } else {
                         Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
-                                .padding(horizontal = Bloom.compactGutter),
+                            Modifier.fillMaxWidth().padding(horizontal = Bloom.compactGutter, vertical = Bloom.fine)
+                                .clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                .horizontalScroll(rememberScrollState()).selectableGroup()
+                                .padding(Bloom.fine),
                             horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
                         ) { filterItems() }
                     }

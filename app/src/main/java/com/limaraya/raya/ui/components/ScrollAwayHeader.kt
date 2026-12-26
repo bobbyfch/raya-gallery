@@ -34,6 +34,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.luminance
 import com.limaraya.raya.ui.theme.Bloom
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.ui.theme.LocalMotionMode
@@ -213,7 +214,8 @@ internal fun GalleryScrollLayout(
                 onDrawBehind {
                     val offset = state.placementOffsetPx(headerHeightPx, forceVisible)
                     val visible = (size.height - offset).coerceAtLeast(0f)
-                    drawRect(surface, size = Size(size.width, visible))
+                    val chromeAlpha = if (highContrast) 1f else if (surface.luminance() < 0.5f) Bloom.chromeAlphaDark else Bloom.chromeAlpha
+                    drawRect(surface.copy(alpha = chromeAlpha), size = Size(size.width, visible))
                     if (highContrast && visible >= 1f) {
                         drawRect(ink.copy(alpha = .28f), topLeft = Offset(0f, visible - 1f),
                             size = Size(size.width, 1f))
@@ -251,13 +253,15 @@ internal fun CenteredGalleryBar(
     }
 }
 
-/** Opaque chrome, independent of media content and Android GPU capabilities. */
+/** Translucent chrome (alpha only, no blur): content tints the bar the
+ *  Apple Photos way while scroll cost stays one rect. High contrast opaque. */
 @Composable
 internal fun Modifier.galleryChrome(top: Boolean, highContrast: Boolean): Modifier {
     val palette = MaterialTheme.colorScheme
     return drawWithCache {
         onDrawBehind {
-            drawRect(palette.surface)
+            val chromeAlpha = if (highContrast) 1f else if (palette.surface.luminance() < 0.5f) Bloom.chromeAlphaDark else Bloom.chromeAlpha
+            drawRect(palette.surface.copy(alpha = chromeAlpha))
             if (size.height >= 1f && (!top || highContrast)) {
                 drawRect(
                     palette.onSurface.copy(alpha = if (highContrast) .28f else .08f),

@@ -8,7 +8,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,6 +16,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -173,7 +175,7 @@ fun tabIcon(tab: RayaTab, selected: Boolean = false): Int = when (tab) {
 }
 
 /**
- * One opaque dock for navigation and selection, including the system gesture inset.
+ * One floating capsule dock for navigation and selection, including the system gesture inset.
  */
 @Composable
 fun RayaBottomBar(
@@ -274,17 +276,6 @@ private fun NavRow(
         val fontScale = effectiveChromeFontScale()
         val compactLabels = showLabels && compactDockLabels(itemWidth.value, fontScale)
         val labelLine = if (compactLabels) compactDockLabelHeight(fontScale) else 0.dp
-        val indicatorOffset by animateDpAsState(
-            itemWidth * (dragPosition ?: tabs.indexOf(shownTab).coerceAtLeast(0).toFloat()),
-            if (dragPosition != null) snap() else motionSpec(motion), label = "tabIndicator",
-        )
-        Box(
-            Modifier.offset(x = indicatorOffset).width(itemWidth).height(3.dp),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Box(Modifier.width(24.dp).height(2.dp).clip(RoundedCornerShape(50))
-                .background(if (highContrast) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary))
-        }
         Row(
             Modifier.fillMaxSize().padding(bottom = labelLine).selectableGroup().pointerInput(tabs, rtl) {
                 awaitEachGesture {
@@ -723,12 +714,25 @@ private fun DockedActionBar(
     highContrast: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    // Floating capsule dock (Apple Photos tab-bar language): translucent,
+    // hairline edge, content scrolls beneath. Same reserved height as
+    // before, so grid insets and scrub geometry do not move.
+    val palette = MaterialTheme.colorScheme
+    val chromeAlpha = if (highContrast) 1f
+        else if (palette.surface.luminance() < 0.5f) Bloom.chromeAlphaDark else Bloom.chromeAlpha
     Box(
-        modifier.fillMaxWidth()
-            .galleryChrome(top = false, highContrast = highContrast)
-            .navigationBarsPadding(),
+        modifier.fillMaxWidth().navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(height).padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Box(
+            Modifier.fillMaxWidth().height(height - 12.dp)
+                .shadow(12.dp, RoundedCornerShape(Bloom.capsuleRadius), clip = false)
+                .clip(RoundedCornerShape(Bloom.capsuleRadius))
+                .background(palette.surface.copy(alpha = chromeAlpha))
+                .border(0.5.dp, palette.onSurface.copy(alpha = if (highContrast) 0.28f else 0.10f),
+                    RoundedCornerShape(Bloom.capsuleRadius))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        ) {
             content()
         }
     }

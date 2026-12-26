@@ -16,6 +16,12 @@ internal object Bloom {
     val toolRadius = 10.dp
     val panelRadius = 16.dp
     val sheetRadius = 24.dp
+    // Apple Photos language, Raya tokens: translucent chrome over content,
+    // pill controls, one card radius family. Alpha only, never blur in grid.
+    const val chromeAlpha = 0.86f
+    const val chromeAlphaDark = 0.82f
+    val cardRadius = 16.dp
+    val capsuleRadius = 28.dp
     // Gallery chrome uses Kala's production palette; media stages retain neutral,
     // hue-free backgrounds to avoid changing the perception of photographs.
     val artisticBlue = Color(0xFF2948B8)

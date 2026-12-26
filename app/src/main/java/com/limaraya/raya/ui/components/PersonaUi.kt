@@ -286,7 +286,7 @@ internal fun AvatarModeSegmented(
             Box(
                 Modifier.clip(MaterialTheme.shapes.extraLarge)
                     .background(
-                        if (selected) MaterialTheme.colorScheme.primary
+                        if (selected) MaterialTheme.colorScheme.surface
                         else Color.Transparent)
                     .clickable(role = Role.RadioButton) { if (!selected) onMode(entry) }
                     .semantics {
@@ -301,7 +301,7 @@ internal fun AvatarModeSegmented(
                     entry.label,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimary
+                    color = if (selected) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

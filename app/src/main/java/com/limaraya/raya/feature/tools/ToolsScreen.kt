@@ -562,7 +562,7 @@ fun PrivacyDashboardDialog(items: List<MediaItem>, onDismiss: () -> Unit) {
 @Composable
 private fun PrivacyMetric(label: String, count: Int, modifier: Modifier = Modifier) {
     Column(
-        modifier.clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        modifier.clip(RoundedCornerShape(Bloom.cardRadius)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {

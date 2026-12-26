@@ -2,6 +2,7 @@ package com.limaraya.raya.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,7 +62,7 @@ internal fun RayaNavigationRail(
     val colors = MaterialTheme.colorScheme
     val motion = LocalMotionMode.current
     val haptics = LocalHapticFeedback.current
-    Surface(modifier.width(GALLERY_RAIL_WIDTH_DP.dp).fillMaxHeight(), color = colors.surface) {
+    Surface(modifier.width(GALLERY_RAIL_WIDTH_DP.dp).fillMaxHeight(), color = colors.surface.copy(alpha = if (highContrast) 1f else if (colors.surface.luminance() < 0.5f) Bloom.chromeAlphaDark else Bloom.chromeAlpha)) {
         BoxWithConstraints(Modifier.fillMaxHeight().navigationBarsPadding()) {
             val compact = maxHeight < 360.dp
             Column(
@@ -104,7 +105,6 @@ internal fun RayaNavigationRail(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (active) Box(Modifier.align(Alignment.CenterStart).size(width = 2.dp, height = 20.dp).background(labelColor))
                         Column(
                             Modifier.padding(horizontal = Bloom.fine, vertical = if (compact) 2.dp else Bloom.step),
                             horizontalAlignment = Alignment.CenterHorizontally,

@@ -40,6 +40,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.platform.LocalConfiguration
 import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.text.style.TextOverflow
 import com.limaraya.raya.data.SmartAlbum
@@ -379,7 +382,9 @@ fun SearchScreen(
             Text(t("Search", "Cari"), style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        OutlinedTextField(
+        // Apple Photos search field: filled pill, no outline, placeholder
+        // carries the scope. Filter panel keeps its outlined fields.
+        TextField(
             value = query,
             onValueChange = ::changeQuery,
             modifier = Modifier
@@ -387,8 +392,7 @@ fun SearchScreen(
                 .widthIn(max = 720.dp)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            label = { Text(t("Search your library", "Cari di galeri"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            placeholder = { Text(t("Photos, albums, or tags", "Foto, album, atau tag"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            placeholder = { Text(t("Search photos, albums, or tags", "Cari foto, album, atau tag"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
                 RayaIcon(R.drawable.ic_search, contentDescription = null)
             },
@@ -400,11 +404,13 @@ fun SearchScreen(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(Bloom.sheetRadius),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            shape = RoundedCornerShape(50),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
             ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(
