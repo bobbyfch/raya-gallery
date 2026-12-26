@@ -271,7 +271,10 @@ private fun BuiltinAvatarPicker(selectedSlug: String?, onPick: (String) -> Unit)
                             Image(
                                 painter = painterResource(builtinAvatarDrawables.getValue(slug)),
                                 contentDescription = null,
+                                // Latar avatar transparan: warna lingkaran
+                                // mengikuti warna tema aktif.
                                 modifier = Modifier.size(64.dp).clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer)
                                     .then(
                                         if (selected) Modifier.border(
                                             3.dp, MaterialTheme.colorScheme.primary, CircleShape)

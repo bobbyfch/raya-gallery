@@ -349,17 +349,23 @@ class AutoCollectionsWorker(
 
     private fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        // Kanal lama IMPORTANCE_LOW masuk seksi senyap dan tidak terlihat
+        // di bilah/layar kunci sebagian OEM; kepentingan kanal tidak bisa
+        // dinaikkan sesudah dibuat, jadi kanal baru + hapus yang lama.
+        runCatching { manager.deleteNotificationChannel("raya-auto-collections") }
         if (manager.getNotificationChannel(CHANNEL_ID) == null) {
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_ID,
                     t("Automatic collections", "Koleksi otomatis"),
-                    NotificationManager.IMPORTANCE_LOW,
+                    NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply {
                     description = t(
                         "Progress while Raya groups people and AI sources on this device",
                         "Progres saat Raya mengelompokkan Orang dan Sumber AI di perangkat ini")
                     setShowBadge(false)
+                    setSound(null, null)
+                    enableVibration(false)
                 })
         }
     }
@@ -689,7 +695,7 @@ class AutoCollectionsWorker(
             PackageManager.PERMISSION_GRANTED
 
     private companion object {
-        const val CHANNEL_ID = "raya-auto-collections"
+        const val CHANNEL_ID = "raya-auto-collections-v2"
         const val NOTIFICATION_ID = 7101
         const val DONE_NOTIFICATION_ID = 7102
     }

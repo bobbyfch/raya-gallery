@@ -4,7 +4,8 @@
 
 - ⚙️ Pengaturan jauh lebih sederhana: lima bagian, 32 baris. Default baik dipilihkan, perilaku lain diputuskan desain, bukan dilempar ke kamu. Pencarian pengaturan, rekomendasi, ekspor/impor pengaturan, dan urutan tab kustom dihapus.
 - 🎨 Warna tema dan ikon aplikasi kini tepat enam: Bobby, Sarah, Kirana, Aluna, Naya, Keira, dari palet Kala. Pilihan lama dimigrasi ke yang terdekat; ikon lama yang terpasang tetap sampai kamu memilih yang baru.
-- 🌸 Avatar bawaan tepat enam: lima member Limaraya + Bobby, atau foto sendiri. Avatar hewan/fantasi lama berubah jadi Bobby.
+- 🌸 Avatar bawaan tepat enam: lima member Limaraya + Bobby, atau foto sendiri. Avatar hewan/fantasi lama berubah jadi Bobby. Latar avatar mengikuti warna tema aktif.
+- 🔔 Progres pengelompokan otomatis kini benar-benar muncul di bilah notifikasi: izin diminta saat sheet Orang dibuka dan kanal notifikasi tidak lagi masuk seksi senyap.
 - 🧭 Arah desain: Material 3 standar + token Kala + prinsip Apple (clarity, deference, depth seperlunya), bukan Material Expressive, bukan klon iOS. Foto adalah hero.
 
 - 👥 Orang + Sumber AI kini dikelompokkan otomatis di belakang layar: aktifkan Orang sekali, sesudah itu foto baru terkelompok sendiri, sheet boleh ditutup dan progresnya muncul di bilah notifikasi dengan tombol jeda.

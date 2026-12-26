@@ -120,6 +120,13 @@ fun PeopleSheet(
     // sendiri yang memutuskan ada pekerjaan atau tidak.
     LaunchedEffect(state?.optedIn) {
         if (state?.optedIn == true) {
+            // Pengguna yang opt-in sebelum izin notifikasi ada tidak
+            // pernah diminta; minta di konteks sheet ini, sekali buka.
+            if (!AutoCollections.notificationGranted(appContext)) {
+                (context as? Activity)?.let {
+                    AutoCollections.requestNotificationPermission(it)
+                }
+            }
             AutoCollections.enqueue(appContext, AutoScanPhase.People)
             AutoCollections.schedulePeriodic(appContext)
         }
@@ -306,6 +313,20 @@ fun PeopleSheet(
                             }
                         }
                     } else {
+                        if (!AutoCollections.notificationGranted(appContext)) {
+                            TextButton(
+                                onClick = {
+                                    (context as? Activity)?.let {
+                                        AutoCollections.requestNotificationPermission(it)
+                                    }
+                                },
+                                modifier = Modifier.heightIn(min = Bloom.target),
+                            ) {
+                                Text(t(
+                                    "Show progress in the notification bar",
+                                    "Tampilkan progres di bilah notifikasi"))
+                            }
+                        }
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
