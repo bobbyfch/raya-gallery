@@ -81,7 +81,9 @@ tahap uji coba, bukan rilis final.
   pengaturan, jumlah baris tetap 41.
 - Avatar dan warna tema pilihan terpisah. Lima member Limaraya + Kamu
   untuk foto sendiri; tiap member punya mode Orang, Pet, dan Tumbuhan
-  (tanaman pot setema) dengan gaya figurine chibi yang sama. Enam warna tema (Nila, Lembayung, Kencana,
+  (karakter tanaman pot asli berwajah lucu, bukan manusia berdaun)
+  dengan gaya figurine chibi yang sama. Dialog Avatar dan welcome satu
+  halaman tanpa tab: seksi Orang, Pet, Tumbuhan, lalu Punyamu sendiri. Enam warna tema (Nila, Lembayung, Kencana,
   Arunika, Tirta, Rimba) dipilih sendiri; ikon aplikasi dan bunga loading
   mengikuti warna tema. Ganti ikon diantrekan dan diterapkan saat Raya
   ditinggalkan, supaya aplikasi tidak terlempar keluar. Di welcome warna mengikuti saran avatar sampai

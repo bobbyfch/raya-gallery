@@ -534,12 +534,13 @@ fun TimelineScreen(
                         val largeType = LocalDensity.current.fontScale * prefs.settings.fontScale
                         val availableWidth = maxWidth.value
                         val stacked = availableWidth < 132f + 102f * largeType
-                        val compact = availableWidth < 420f || largeType > 1.3f
                         val title: @Composable () -> Unit = {
+                            // One title voice at every width (20sp, same
+                            // as GalleryBarTitle); 22sp read giant next
+                            // to a 390dp-tall landscape window.
                             Text(t("Moments", "Momen"), Modifier.semantics { heading() },
-                                style = if (compact) MaterialTheme.typography.titleLarge
-                                else MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.SemiBold)
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
                         val count: @Composable () -> Unit = {
                             momentCount?.let { countText ->
@@ -557,13 +558,18 @@ fun TimelineScreen(
                                     }
                                 }
                                 if (availableWidth >= 600f && largeType <= 1.3f) {
-                                    // M3 search app bar pattern on medium+: a
-                                    // 48dp pill, capped so the title keeps room.
+                                    // Search pill in dock-pill language:
+                                    // 44dp tall, radius half height, width
+                                    // capped at 360dp so it never stretches
+                                    // across a tablet toolbar.
                                     Row(
                                         Modifier
-                                            .width(minOf(420f, availableWidth * 0.45f).dp)
-                                            .height(Bloom.target)
-                                            .clip(RoundedCornerShape(24.dp))
+                                            .width(
+                                                if (availableWidth >= 700f) 240.dp
+                                                else minOf(360f, availableWidth * 0.42f).dp
+                                            )
+                                            .height(44.dp)
+                                            .clip(RoundedCornerShape(22.dp))
                                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                             .clickable(role = Role.Button, onClick = onOpenSearch)
                                             .padding(horizontal = Bloom.gutter),
@@ -572,10 +578,9 @@ fun TimelineScreen(
                                     ) {
                                         RayaIcon(R.drawable.ic_raya_magnifying_glass_light, null,
                                             modifier = Modifier.size(Bloom.icon))
-                                        Text(t("Search photos, albums…", "Cari foto, album…"),
+                                        Text(t("Search photos, albums…", "Cari foto, album…"), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1)
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 } else {
                                     IconButton(onClick = onOpenSearch, modifier = Modifier.size(Bloom.target)) {
@@ -589,32 +594,10 @@ fun TimelineScreen(
                                 }
                             }
                         }
-                        if (stacked) {
-                            Column(Modifier.fillMaxWidth().padding(top = Bloom.fine)) {
-                                title()
-                                if (availableWidth < 200f) {
-                                    count()
-                                    Box(Modifier.align(Alignment.End)) { actions() }
-                                } else {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.weight(1f)) { count() }
-                                        actions()
-                                    }
-                                }
-                            }
-                        } else {
-                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Row(Modifier.weight(1f),
-                                    verticalAlignment = Alignment.Bottom,
-                                    horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
-                                    title()
-                                    Box(Modifier.padding(bottom = 3.dp)) { count() }
-                                }
-                                actions()
-                            }
-                        }
-                    }
+                        // Filter track 44dp tall (36dp active pill, the
+                        // segmented anatomy), exactly as wide as its
+                        // chips: a full-width track left half the pill
+                        // empty in landscape.
                     val filterItems: @Composable () -> Unit = {
                         MediaFilter.entries.filterNot { it == MediaFilter.Favorit }.forEach { option ->
                             val active = filter == option
@@ -622,7 +605,7 @@ fun TimelineScreen(
                             val pressed by interaction.collectIsPressedAsState()
                             val focused by interaction.collectIsFocusedAsState()
                             Box(
-                                Modifier.widthIn(min = Bloom.target).height(Bloom.target)
+                                Modifier.widthIn(min = Bloom.target).height(40.dp)
                                     .selectable(
                                         selected = active,
                                         interactionSource = interaction,
@@ -635,7 +618,7 @@ fun TimelineScreen(
                                             }
                                         },
                                     )
-                                    .padding(horizontal = 2.dp, vertical = 6.dp)
+                                    .padding(horizontal = 2.dp, vertical = 2.dp)
                                     .clip(PillShape)
                                     .background(
                                         when {
@@ -655,22 +638,72 @@ fun TimelineScreen(
                             }
                         }
                     }
-                    if (LocalDensity.current.fontScale * prefs.settings.fontScale > 1.3f) {
-                        // Large type needs whole labels, not a partly visible string at the edge.
-                        FlowRow(
-                            Modifier.fillMaxWidth().padding(horizontal = Bloom.gutter)
-                                .clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                                .selectableGroup().padding(horizontal = Bloom.fine, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
-                        ) { filterItems() }
-                    } else {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = Bloom.gutter)
-                                .clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                                .horizontalScroll(rememberScrollState()).selectableGroup()
-                                .padding(horizontal = Bloom.fine, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
-                        ) { filterItems() }
+                        val filterTrack: @Composable () -> Unit = {
+                            if (largeType > 1.3f) {
+                                FlowRow(
+                                    Modifier.clip(RoundedCornerShape(50))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                        .selectableGroup().padding(horizontal = Bloom.fine, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
+                                ) { filterItems() }
+                            } else {
+                                Row(
+                                    Modifier.clip(RoundedCornerShape(50))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                        .horizontalScroll(rememberScrollState()).selectableGroup()
+                                        .padding(horizontal = Bloom.fine, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
+                                ) { filterItems() }
+                            }
+                        }
+                        when {
+                            // Wide toolbar (landscape/tablet): title,
+                            // filter, search and sort share one 52dp
+                            // row — the stacked 100dp header ate a
+                            // quarter of a 390dp-tall window.
+                            availableWidth >= 700f && largeType <= 1.3f -> {
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+                                ) {
+                                    title()
+                                    filterTrack()
+                                    Spacer(Modifier.weight(1f))
+                                    actions()
+                                }
+                            }
+                            stacked -> {
+                                Column(Modifier.fillMaxWidth().padding(top = Bloom.fine)) {
+                                    title()
+                                    if (availableWidth < 200f) {
+                                        count()
+                                        Box(Modifier.align(Alignment.End)) { actions() }
+                                    } else {
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            Box(Modifier.weight(1f)) { count() }
+                                            actions()
+                                        }
+                                    }
+                                }
+                                Box(Modifier.padding(top = Bloom.fine)) { filterTrack() }
+                            }
+                            else -> {
+                                Column {
+                                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Row(Modifier.weight(1f),
+                                            verticalAlignment = Alignment.Bottom,
+                                            horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
+                                            title()
+                                            Box(Modifier.padding(bottom = 3.dp)) { count() }
+                                        }
+                                        actions()
+                                    }
+                                    Box(Modifier.padding(bottom = Bloom.fine)) { filterTrack() }
+                                }
+                            }
+                        }
                     }
                 }
             },

@@ -46,6 +46,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.rememberScrollState
@@ -940,8 +943,15 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     val settingsScroll = if (subpage) sectionScroll else categoryScroll
     val thumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (s.highContrast) .72f else .38f)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+        // List-detail from 760dp (tablet portrait/landscape and the
+        // 844×390dp landscape phone): categories stay visible in a
+        // 320dp pane like Android Settings, instead of a 760dp column
+        // floating in 260dp margins on a 1280dp tablet. Below that the
+        // single-column category -> section flow is unchanged.
+        val twoPane = maxWidth >= 760.dp
+        val effectiveSection = openSection ?: sections.first()
+        Column(Modifier.widthIn(max = if (twoPane) 1080.dp else 760.dp).fillMaxSize()) {
             // Kepala tetap terlihat saat daftar digeser.
             Row(
                 Modifier
@@ -949,12 +959,12 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     .padding(start = 4.dp, end = 16.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BackHandler(enabled = openSection != null && !startInAbout) {
+                BackHandler(enabled = !twoPane && openSection != null && !startInAbout) {
                     openSectionId = null
                 }
                 IconButton(
                     onClick = {
-                        if (openSection != null && !startInAbout) openSectionId = null
+                        if (!twoPane && openSection != null && !startInAbout) openSectionId = null
                         else onBack()
                     },
                 ) {
@@ -962,18 +972,18 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (openSection != null) {
+                        if (!twoPane && openSection != null) {
                             openSection.title
                         } else {
                             t("Settings", "Pengaturan")
                         },
                         modifier = Modifier.semantics { heading() },
-                        style = if (subpage) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                        style = if (!twoPane && subpage) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (subpage && openSection?.onReset != null) {
+                if (!twoPane && subpage && openSection?.onReset != null) {
                     IconButton(onClick = { resetSectionId = openSection.id }) {
                         RayaIcon(R.drawable.ic_history, t("Reset this section", "Atur ulang bagian ini"))
                     }
@@ -1008,12 +1018,12 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 }
             }
 
-            LazyColumn(
-                Modifier.weight(1f).fillMaxWidth().drawWithContent {
+            val scrollIndicator: (LazyListState) -> Modifier = { state ->
+                Modifier.drawWithContent {
                     drawContent()
                     // Read scroll metrics in drawing, not composition. This is
                     // a passive affordance and does not consume vertical gestures.
-                    val info = settingsScroll.scrollIndicatorState ?: return@drawWithContent
+                    val info = state.scrollIndicatorState ?: return@drawWithContent
                     val total = info.contentSize.toFloat()
                     val viewport = info.viewportSize.toFloat()
                     if (viewport <= 0f || total <= viewport) return@drawWithContent
@@ -1024,22 +1034,42 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     drawRoundRect(thumbColor,
                         topLeft = Offset(if (rtl) 3.dp.toPx() else size.width - 6.dp.toPx(), 6.dp.toPx() + offset),
                         size = Size(stroke, thumb), cornerRadius = CornerRadius(stroke / 2, stroke / 2))
-                },
-                state = settingsScroll,
-                contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(if (subpage) 0.dp else Bloom.fine),
-            ) {
-                if (openSection == null) {
-                    // Kartu avatar di atas semua section. Ini kartu profil,
-                    // bukan baris pengaturan: 41 baris tetap 43.
-                    item(key = "profile-card") { ProfileSettingsCard(prefs.accentMode, s.haptics, s.hapticIntensity) { setAccent(it) } }
-                    items(sections, key = { it.id }) { section ->
-                        CategoryCard(section = section) { openSectionId = section.id }
+                }
+            }
+            val categoryItems: LazyListScope.() -> Unit = {
+                // Kartu avatar di atas semua section. Ini kartu profil,
+                // bukan baris pengaturan: 41 baris tetap 43.
+                item(key = "profile-card") { ProfileSettingsCard(prefs.accentMode, s.haptics, s.hapticIntensity) { setAccent(it) } }
+                items(sections, key = { it.id }) { section ->
+                    CategoryCard(
+                        section = section,
+                        selected = twoPane && section.id == effectiveSection.id,
+                    ) { openSectionId = section.id }
+                }
+            }
+            val detailItems: LazyListScope.(SectionDef) -> Unit = { section ->
+                if (twoPane) item(key = "detail-title-${section.id}") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 2.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            section.title,
+                            Modifier.weight(1f).semantics { heading() },
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (section.onReset != null) IconButton(
+                            onClick = { resetSectionId = section.id },
+                        ) {
+                            RayaIcon(R.drawable.ic_history, t("Reset this section", "Atur ulang bagian ini"))
+                        }
                     }
-                } else {
-                    settingGroups(openSection).forEachIndexed { index, group ->
+                }
+                    settingGroups(section).forEachIndexed { index, group ->
                         if (group.first != null && group.second.isNotEmpty()) {
-                            item(key = "group-title-${openSection.id}-$index") {
+                            item(key = "group-title-${section.id}-$index") {
                                 Text(
                                     group.first.orEmpty(), Modifier.padding(start = 20.dp, end = 20.dp, top = if (index == 0) 2.dp else 18.dp, bottom = 4.dp).semantics { heading() },
                                     style = MaterialTheme.typography.labelLarge,
@@ -1047,7 +1077,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                                 )
                             }
                         }
-                        if (openSection.id == "tampilan" &&
+                        if (section.id == "tampilan" &&
                             group.second.any { it.id == "kepala-tanggal" }
                         ) {
                             item(key = "timeline-grid-preview") {
@@ -1061,7 +1091,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                                 )
                             }
                         }
-                        itemsIndexed(group.second, key = { _, row -> "${openSection.id}-${row.id}" }) { rowIndex, row ->
+                        itemsIndexed(group.second, key = { _, row -> "${section.id}-${row.id}" }) { rowIndex, row ->
                             Column(Modifier.fillMaxWidth().padding(horizontal = Bloom.fine)) {
                                 if (rowIndex > 0) HorizontalDivider(Modifier.padding(horizontal = Bloom.gutter),
                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .56f))
@@ -1069,6 +1099,34 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                             }
                         }
                     }
+            }
+            if (twoPane) {
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(
+                        Modifier.width(320.dp).fillMaxHeight().then(scrollIndicator(categoryScroll)),
+                        state = categoryScroll,
+                        contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(Bloom.fine),
+                        content = categoryItems,
+                    )
+                    Box(
+                        Modifier.width(1.dp).fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = .56f)),
+                    )
+                    LazyColumn(
+                        Modifier.weight(1f).fillMaxHeight().then(scrollIndicator(sectionScroll)),
+                        state = sectionScroll,
+                        contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp),
+                    ) { detailItems(effectiveSection) }
+                }
+            } else {
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth().then(scrollIndicator(settingsScroll)),
+                    state = settingsScroll,
+                    contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (subpage) 0.dp else Bloom.fine),
+                ) {
+                    if (openSection == null) categoryItems() else detailItems(openSection)
                 }
             }
         }
@@ -1291,13 +1349,15 @@ private fun settingGroups(section: SectionDef): List<Pair<String?, List<RowDef>>
 
 /** Category index is one list, not nested cards. */
 @Composable
-private fun CategoryCard(section: SectionDef, onClick: () -> Unit) {
+private fun CategoryCard(section: SectionDef, selected: Boolean = false, onClick: () -> Unit) {
     val interaction = remember(section.id) { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(horizontal = Bloom.compactGutter)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp)
                 .clip(RoundedCornerShape(Bloom.toolRadius))
+                .background(if (selected) colors.primaryContainer else Color.Transparent)
+                .semantics { this.selected = selected }
                 .pressScale(interaction, pressedScale = .985f)
                 .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)
                 .padding(horizontal = Bloom.step, vertical = Bloom.step),

@@ -92,6 +92,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1177,7 +1178,15 @@ fun ViewerScreen(
                         )
                         Spacer(Modifier.height(ViewerChromeGeometry.capsuleGap))
                     }
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                    // Floating toolbar, not a stretched bar: cap and centre
+                    // it on tablet/landscape (1256dp wide at 1280dp before),
+                    // like Apple/Google Photos. The filmstrip above stays
+                    // full width so more thumbs are reachable.
+                    Box(
+                        Modifier.widthIn(max = 560.dp).fillMaxWidth()
+                            .align(Alignment.CenterHorizontally)
+                            .padding(horizontal = 12.dp),
+                    ) {
                         androidx.compose.runtime.CompositionLocalProvider(
                             androidx.compose.material3.LocalContentColor provides chromeInk,
                         ) {

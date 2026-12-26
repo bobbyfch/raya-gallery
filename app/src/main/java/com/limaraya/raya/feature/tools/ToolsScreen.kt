@@ -1,6 +1,4 @@
 package com.limaraya.raya.feature.tools
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ExperimentalFoundationApi
 import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import androidx.compose.material3.TextButton
 import com.limaraya.raya.ui.components.NativeIconAction
@@ -93,14 +91,13 @@ import com.limaraya.raya.ui.components.GalleryScrollLayout
 import com.limaraya.raya.ui.components.rememberHeaderScrollState
 import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.RayaPhotoPicker
-import com.limaraya.raya.ui.components.RayaCompactTile
+import com.limaraya.raya.ui.components.RayaUtilityRow
 import com.limaraya.raya.ui.components.RayaDialog
 import com.limaraya.raya.ui.components.RayaActionGroup
 import com.limaraya.raya.ui.components.RayaActionRow
 import com.limaraya.raya.ui.components.RayaActionCancel
 import com.limaraya.raya.ui.components.RayaReopenEffect
 import com.limaraya.raya.ui.components.hapticType
-import com.limaraya.raya.ui.components.pressScale
 import com.limaraya.raya.ui.theme.Bloom
 
 @DrawableRes
@@ -205,17 +202,14 @@ fun ToolsScreen(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         BoxWithConstraints(Modifier.widthIn(max = 960.dp).fillMaxSize()) {
             val fontScale = LocalDensity.current.fontScale * prefs.settings.fontScale
-            val columns = toolGridColumns(maxWidth.value, fontScale)
-            val cellWidth = (maxWidth.value - 32f - (columns - 1) * Bloom.step.value) / columns
-            val horizontalTiles = columns == 1 || cellWidth >= 210f * fontScale.coerceAtLeast(1f)
-            val tileFor: @Composable (ToolEntry, Modifier) -> Unit = { entry, modifier ->
-                ToolTile(entry, prefs.settings.haptics, prefs.settings.hapticIntensity,
+            val columns = toolListColumns(maxWidth.value, fontScale)
+            val rowFor: @Composable (ToolEntry, Modifier) -> Unit = { entry, modifier ->
+                ToolRow(entry, prefs.settings.haptics, prefs.settings.hapticIntensity,
                     pinned = entry.name in pinned, onManage = { manage = entry },
-                    onClick = { openTool(entry) }, modifier = modifier, horizontalTile = horizontalTiles)
+                    onClick = { openTool(entry) }, modifier = modifier)
             }
-            // A bounded tool catalogue: lazy rows measure each card's content at the available
-            // width, then give all cells in that row the tallest cell's height.
-            // This keeps localized labels readable without padding phantom title lines.
+            // A bounded tool catalogue as utility rows: one column on phones,
+            // two row columns only when each row keeps a readable text slot.
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = Bloom.gutter, top = Bloom.step + chromeInset, end = Bloom.gutter, bottom = galleryBottomInset(bottomDockVisible, prefs.settings.largeTouchTargets, prefs.settings.bottomBarLabels)),
@@ -226,14 +220,14 @@ fun ToolsScreen(
                     item(key = "group:pinned", contentType = "heading") {
                         ToolGroupHeading(t("Pinned", "Disematkan"))
                     }
-                    toolRows(pinnedTools, columns, tileFor)
+                    toolRows(pinnedTools, columns, rowFor)
                 }
                 if (sort == ToolSort.Category) {
                     groupTools(otherTools).forEach { (group, tools) ->
                         item(key = "group:${group.name}", contentType = "heading") {
                             ToolGroupHeading(group.label)
                         }
-                        toolRows(tools, columns, tileFor)
+                        toolRows(tools, columns, rowFor)
                     }
                 } else {
                     if (pinnedTools.isNotEmpty() && otherTools.isNotEmpty()) {
@@ -241,7 +235,7 @@ fun ToolsScreen(
                             ToolGroupHeading(t("Other tools", "Alat lain"))
                         }
                     }
-                    toolRows(otherTools, columns, tileFor)
+                    toolRows(otherTools, columns, rowFor)
                 }
             }
         }
@@ -351,37 +345,31 @@ fun ToolsScreen(
     }
 }
 
-/** Preserve two columns at ordinary phone sizes; never force narrow text cells. */
-internal fun toolGridColumns(widthDp: Float, fontScale: Float): Int {
-    val width = widthDp.coerceAtMost(960f)
-    val scale = fontScale.coerceAtLeast(1f)
-    // Mobile remains two-up. Expanded windows gain columns, but only if each
-    // cell can still carry the actual scaled label and description.
-    val expanded = width >= 600f
-    val minCell = if (expanded) 212f * scale else 134f * scale
-    val maxColumns = if (expanded) 4 else 2
-    return (maxColumns downTo 2).firstOrNull { count ->
-        (width - 32f - (count - 1) * 8f) / count >= minCell
-    } ?: if (expanded && (width - 40f) / 2f >= 134f * scale) 2 else 1
-}
+/**
+ * Utility rows stay one column on phones. A second row column appears only
+ * when each row still gets a phone-like text slot (680dp of content, scaled
+ * with font size), so landscape/tablet rows never stretch title-to-chevron.
+ */
+internal fun toolListColumns(widthDp: Float, fontScale: Float): Int =
+    if (widthDp >= 680f * fontScale.coerceAtLeast(1f)) 2 else 1
 
-/** Keep ordering and grouping intact; an incomplete row has empty, inert cells. */
-internal fun toolGridRows(entries: List<ToolEntry>, columns: Int): List<List<ToolEntry>> =
+/** Keep ordering and grouping intact; an incomplete row has an empty, inert cell. */
+internal fun toolListRows(entries: List<ToolEntry>, columns: Int): List<List<ToolEntry>> =
     entries.chunked(columns.coerceAtLeast(1))
 
 private fun LazyListScope.toolRows(
     entries: List<ToolEntry>,
     columns: Int,
-    tileFor: @Composable (ToolEntry, Modifier) -> Unit,
+    rowFor: @Composable (ToolEntry, Modifier) -> Unit,
 ) {
-    items(toolGridRows(entries, columns), key = { row -> "tool-row:" + row.joinToString(",") { it.name } },
+    items(toolListRows(entries, columns), key = { row -> "tool-row:" + row.joinToString(",") { it.name } },
         contentType = { "tool-row" }) { row ->
         Row(
             Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(Bloom.step),
         ) {
             row.forEach { entry ->
-                key(entry) { tileFor(entry, Modifier.weight(1f).fillMaxHeight()) }
+                key(entry) { rowFor(entry, Modifier.weight(1f).fillMaxHeight()) }
             }
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
@@ -398,7 +386,7 @@ private fun ToolGroupHeading(label: String) {
 }
 
 @Composable
-private fun ToolTile(
+private fun ToolRow(
     entry: ToolEntry,
     hapticsEnabled: Boolean,
     hapticIntensity: Int,
@@ -406,10 +394,9 @@ private fun ToolTile(
     onManage: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    horizontalTile: Boolean = false,
 ) {
     val haptics = LocalHapticFeedback.current
-    RayaCompactTile(
+    RayaUtilityRow(
         title = entry.title,
         subtitle = entry.description,
         icon = toolIcon(entry),

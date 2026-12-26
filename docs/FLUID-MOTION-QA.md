@@ -4,10 +4,10 @@ Scope follows the latest source, Raya identity, Android 11+, and the 8 MiB light
 
 ## Fast Browse changes
 
-- Tools cards always use one of two columns. Only section labels span the grid.
+- Tools are utility rows: one list column on phones, two row columns only on wide windows. Section labels span the list.
 - Grid thumbnails are static by default, even with viewer autoplay enabled. Optional idle animation stops during scrolling and selection; prefetch and AI/GPS metadata checks are deferred until idle.
 - No per-cell placement animation or thumbnail crossfade; scroll-aware header changes snap and tab changes do not animate the full screen. Cache keys include media revision. MediaStore queries are cancellable and non-current tab projections are inactive. Ranked search avoids unnecessary field normalization and delays dynamic filter preparation until the menu opens.
-- Check cached and cold start on the same 10k/100k library; verify still thumbnails, media revisions, permission changes, labels after settling, and no wide singleton Tools tiles.
+- Check cached and cold start on the same 10k/100k library; verify still thumbnails, media revisions, permission changes, labels after settling, and no stretched singleton Tools rows.
 
 ## Device verification (not a build-only check)
 

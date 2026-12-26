@@ -52,7 +52,7 @@ class TimelineGroupingTest {
         assertFalse(usesGalleryRail(599, 800))
         assertFalse(usesGalleryRail(700, 479))
         assertTrue(usesGalleryRail(840, 400))
-        assertEquals(516, galleryContentWidthDp(600, 800))
+        assertEquals(528, galleryContentWidthDp(600, 800))
     }
 
     @Test fun albumListDetailPaneGeometry() {

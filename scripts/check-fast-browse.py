@@ -10,7 +10,8 @@ prefs = (root / "data/Prefs.kt").read_text()
 main = (root / "MainActivity.kt").read_text()
 nav = (root / "GalleryNavigation.kt").read_text()
 
-assert "LazyColumn(" in tools and "toolGridColumns(maxWidth.value, fontScale)" in tools
+assert "LazyColumn(" in tools and "toolListColumns(maxWidth.value, fontScale)" in tools
+assert "RayaUtilityRow(" in tools and "RayaCompactTile" not in tools
 assert "Modifier.fillMaxWidth().height(IntrinsicSize.Min)" in tools
 assert "Modifier.weight(1f).fillMaxHeight()" in tools
 assert "repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }" in tools
@@ -48,9 +49,9 @@ assert 'badge = t("Smart album", "Album pintar")' not in you
 assert "PeopleCollectionTile" not in you and "AiCollectionTile(library)" in you
 assert "ProfileHeader()" not in you and "ProfileSettingsButton(onOpenSettings)" in you
 profile = (root / "feature/collections/ProfileAvatar.kt").read_text()
-assert "BuiltinAvatarPicker" in profile
+assert "AvatarPickerSections" in profile and "BuiltinAvatarPicker" not in profile and "AvatarModeSegmented" not in profile
 persona_ui = (root / "ui/components/PersonaUi.kt").read_text()
-assert "avatar_sarah" in persona_ui and "PersonaPicker" in persona_ui
+assert "avatar_sarah" in persona_ui and "AvatarPickerSections" in persona_ui and "AvatarModeSegmented" not in persona_ui
 assert "ProfileSettingsCard" in settings
 assert not (root / "feature/collections/PeopleSheet.kt").exists()
 assert not (root / "data/PeopleFaces.kt").exists()
@@ -60,7 +61,7 @@ persona = (root / "data/Persona.kt").read_text()
 assert "enum class RayaPersona" in persona and "deriveAvatarIdentity" in persona
 assert "welcomeSuggestedAccent" in persona and "enum class AvatarMode" in persona
 welcome = (root / "ui/components/RayaWelcomeScreen.kt").read_text()
-assert "WelcomeStepIndicator" in welcome and "PersonaPicker(" in welcome
+assert "WelcomeStepIndicator" in welcome and "AvatarPickerSections(" in welcome and "AvatarModeSegmented" not in welcome
 assert ".animateItem(" not in tools and ".animateItem(" not in grid and ".animateItem(" not in you
 # Only the current origin photo may register shared bounds; never every tile.
 motion = (root / "ui/components/GalleryMotion.kt").read_text()

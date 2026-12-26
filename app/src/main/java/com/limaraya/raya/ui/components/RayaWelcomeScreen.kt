@@ -63,8 +63,9 @@ internal enum class PermissionChip { Required, Optional, Granted, Skipped }
 
 /**
  * Sambutan dua langkah. Langkah 1 avatar + warna tema: dua keputusan
- * ringan satu layar, mode Orang/Pet/Tumbuhan, warna mengikuti saran avatar
- * sampai pengguna memilih warna sendiri.
+ * ringan satu layar tanpa tab, seksi Orang/Pet/Tumbuhan/Punyamu sendiri
+ * dengan bahasa yang sama seperti dialog Avatar, warna mengikuti saran
+ * avatar sampai pengguna memilih warna sendiri.
  * Langkah 2 ledger izin: media wajib dan memblokir; lokasi foto dan
  * notifikasi opsional, diterangkan, diminta sendiri-sendiri sesudah media
  * diizinkan, dan bisa dilewati. Pengguna lama yang aksesnya dicabut
@@ -174,8 +175,8 @@ internal fun RayaWelcomeScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    t("Change either anytime in Settings.",
-                        "Keduanya bisa diganti kapan pun di Pengaturan."),
+                    t("Person, pet, plant, or your own. Change anytime in Settings.",
+                        "Orang, pet, tumbuhan, atau punyamu sendiri. Bisa diganti kapan pun di Pengaturan."),
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.onSurfaceVariant,
                 )
@@ -189,14 +190,25 @@ internal fun RayaWelcomeScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(persona.label, style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(
+                        if (persona == RayaPersona.You)
+                            t("Your own photo and name", "Foto dan namamu sendiri")
+                        else avatarMode.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant, maxLines = 1,
+                    )
                 }
-                AvatarModeSegmented(mode = avatarMode, onMode = onAvatarMode)
-                PersonaPicker(
-                    selected = persona,
-                    onPick = onPersonaPreview,
-                    mode = avatarMode,
+                // Satu halaman tanpa tab, bahasa yang sama dengan dialog
+                // Avatar: seksi Orang, Pet, Tumbuhan, Punyamu sendiri.
+                AvatarPickerSections(
+                    selectedPersona = persona,
+                    selectedMode = avatarMode,
                     hapticsEnabled = hapticsEnabled,
                     hapticIntensity = hapticIntensity,
+                    onPick = { picked, mode ->
+                        if (picked != RayaPersona.You) onAvatarMode(mode)
+                        onPersonaPreview(picked)
+                    },
                 )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,

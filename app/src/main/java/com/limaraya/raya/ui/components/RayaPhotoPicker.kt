@@ -202,9 +202,17 @@ internal fun RayaPhotoPicker(
             arrayListOf(identity)
         else ArrayList(togglePickerSelection(selection, identity, byIdentity.keys, maximum))
     }
+    // A grid picker earns a wider sheet than a text sheet on tablet and
+    // landscape windows; columns below are derived from this sheet
+    // width, not the raw screen, so cells stay near their 90dp target
+    // instead of shrinking to ~69dp inside the default 640dp sheet.
+    val pickerSheetMaxWidth = 880
+    val pickerConfig = androidx.compose.ui.platform.LocalConfiguration.current
+    val shortWide = pickerConfig.screenHeightDp < 480 && pickerConfig.screenWidthDp >= 600
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetMaxWidth = pickerSheetMaxWidth.dp,
         containerColor = colors.surface,
         shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius),
     ) {
@@ -222,7 +230,8 @@ internal fun RayaPhotoPicker(
                 }
                 IconButton(onClick = onDismiss) { RayaIcon(R.drawable.ic_raya_x_regular, t("Cancel", "Batal")) }
             }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
+            val tabChips: @Composable (Modifier) -> Unit = { chipsModifier ->
+            LazyRow(chipsModifier, horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
                 items(PickerTab.entries.filter {
                     when (it) {
                         PickerTab.All -> mediaType == PickerMediaType.All
@@ -245,15 +254,34 @@ internal fun RayaPhotoPicker(
                     )
                 }
             }
-            RayaSearchPill(
-                value = query,
-                onValueChange = { query = it.take(100) },
-                placeholder = if (tab == PickerTab.Albums && activeAlbum == null) {
-                    t("Search albums", "Cari album")
-                } else {
-                    t("Search media", "Cari media")
-                },
-            )
+            }
+            val searchPill: @Composable (Modifier) -> Unit = { searchModifier ->
+                RayaSearchPill(
+                    value = query,
+                    onValueChange = { query = it.take(100) },
+                    placeholder = if (tab == PickerTab.Albums && activeAlbum == null) {
+                        t("Search albums", "Cari album")
+                    } else {
+                        t("Search media", "Cari media")
+                    },
+                    modifier = searchModifier,
+                )
+            }
+            if (shortWide) {
+                // 844×390dp: stacked chips + search leave ~140dp of grid.
+                // One row returns a full row of photos to the sheet.
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+                ) {
+                    tabChips(Modifier.weight(1f))
+                    searchPill(Modifier.width(280.dp))
+                }
+            } else {
+                tabChips(Modifier)
+                searchPill(Modifier)
+            }
             if (maximum > 1 && selection.isNotEmpty()) LazyRow(
                 modifier = Modifier.fillMaxWidth().height(60.dp).padding(vertical = Bloom.fine),
                 horizontalArrangement = Arrangement.spacedBy(Bloom.step),
@@ -365,7 +393,7 @@ internal fun RayaPhotoPicker(
                     }
                 }
                 val pickerColumns = RayaControlGeometry.pickerColumns(
-                    androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat() - 32f
+                    minOf(pickerConfig.screenWidthDp, pickerSheetMaxWidth).toFloat() - 32f
                 )
                 val marking = if (!browsingAlbums && maximum > 1) rememberGridGestureModifier(
                     columns = pickerColumns, minColumns = pickerColumns, maxColumns = pickerColumns, selectionMode = selection.isNotEmpty(),

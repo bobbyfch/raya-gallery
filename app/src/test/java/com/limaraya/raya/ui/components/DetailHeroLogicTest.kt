@@ -89,6 +89,25 @@ class DetailHeroLogicTest {
         assertEquals(340f, heroCardHeightDp(900f), 0.01f)
     }
 
+    @Test fun heroLeavesGridPeekInLandscapeAndShortWindows() {
+        // 844x390 landscape: kartu 728dp tidak lagi 340dp (93% layar
+        // dengan margin), melainkan 55% viewport = 214,5dp.
+        assertEquals(214.5f, heroCardHeightDp(728f, 390f), 0.01f)
+        // Jendela pendek 600dp: 330dp, bukan 340dp.
+        assertEquals(330f, heroCardHeightDp(528f, 600f), 0.01f)
+        // Tablet landscape 800dp dan potret tidak berubah.
+        assertEquals(340f, heroCardHeightDp(783f, 800f), 0.01f)
+        assertEquals(264.92f, heroCardHeightDp(358f, 844f), 0.01f)
+        // Lantai judul/meta di jendela sangat pendek.
+        assertEquals(190f, heroCardHeightDp(728f, 300f), 0.01f)
+    }
+
+    @Test fun wideShortBannerDropsSliverPieces() {
+        assertEquals(3, heroShownPieceCount(5, 728f, 214.5f))
+        assertEquals(5, heroShownPieceCount(5, 783f, 340f))
+        assertEquals(2, heroShownPieceCount(2, 728f, 214.5f))
+    }
+
     @Test fun stateCollapsedFlipsOncePerCrossing() {
         val state = DetailHeroState()
         state.onHeroHeight(1000)

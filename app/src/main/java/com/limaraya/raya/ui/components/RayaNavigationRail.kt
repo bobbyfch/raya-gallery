@@ -21,7 +21,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
@@ -64,10 +67,19 @@ internal fun RayaNavigationRail(
     Surface(modifier.width(GALLERY_RAIL_WIDTH_DP.dp).fillMaxHeight(), color = colors.surface.copy(alpha = if (highContrast) 1f else if (colors.surface.luminance() < 0.5f) Bloom.chromeAlphaDark else Bloom.chromeAlpha)) {
         BoxWithConstraints(Modifier.fillMaxHeight().navigationBarsPadding()) {
             val compact = maxHeight < 360.dp
+            // Four destinations top-aligned leave 140dp+ of void under
+            // the rail in landscape (550dp on a tablet). Center the
+            // group when it fits (M3 rail anatomy); the min-height
+            // inner column keeps every pill reachable by scroll when
+            // large text makes the group taller than the window.
+            Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState())) {
             Column(
-                Modifier.verticalScroll(rememberScrollState()).selectableGroup().padding(vertical = if (compact) 4.dp else Bloom.step),
+                Modifier.fillMaxWidth().heightIn(min = maxHeight).selectableGroup()
+                    .padding(vertical = if (compact) 4.dp else Bloom.step),
                 // Celah antar-pill sama dengan dock (8dp), compact 4dp.
-                verticalArrangement = Arrangement.spacedBy(if (compact) Bloom.fine else Bloom.step),
+                verticalArrangement = Arrangement.spacedBy(
+                    if (compact) 2.dp else Bloom.fine, Alignment.CenterVertically,
+                ),
             ) {
                 normalizeTabOrder(order).forEach { entry -> key(entry) {
                     val active = tab == entry
@@ -86,19 +98,19 @@ internal fun RayaNavigationRail(
                         motionEffectsSpec(motion), label = "railIcon",
                     )
                     val interaction = remember(entry) { MutableInteractionSource() }
-                    // Sekeluarga dock: pill 68×56dp (compact 68×48dp) di
-                    // rail 84dp, tepi 8dp, radius kapsul penuh, ikon 24dp
-                    // + label 10sp sama dengan dock, bounds clickable =
-                    // pill aktif sehingga ripple terpotong pill.
-                    Box(
-                        Modifier.fillMaxWidth().padding(horizontal = DockGeometry.railHorizontalPadding)
-                            .heightIn(min = if (compact) DockGeometry.railCompactPillHeight else DockGeometry.railPillHeight)
-                            .rippleClip()
-                            .background(wash)
+                    // M3 rail anatomy: 56x32dp indicator pill behind the
+                    // icon only, 10sp label below it, item 52dp tall in a
+                    // 72dp rail. The old 68x52dp pill around icon+label
+                    // read giant in 390dp-tall landscape. Ripple is
+                    // clipped to the indicator, touch bounds stay the
+                    // full 72x52dp item.
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .heightIn(min = if (compact) DockGeometry.railCompactItemHeight else DockGeometry.railItemHeight)
                             .pressScale(interaction, pressedScale = .96f)
                             .clickable(
                                 enabled = enabled, role = Role.Tab,
-                                interactionSource = interaction, indication = androidx.compose.material3.ripple(),
+                                interactionSource = interaction, indication = null,
                                 onClick = {
                                     if (!active && hapticsEnabled) haptics.performHapticFeedback(
                                         hapticType(hapticIntensity, longPress = false))
@@ -109,26 +121,29 @@ internal fun RayaNavigationRail(
                                 selected = active
                                 if (entry == RayaTab.Tools && toolsBusy) stateDescription = t("Processing files", "Memproses file")
                                 if (!showLabels) contentDescription = entry.label
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(
-                            Modifier.padding(horizontal = Bloom.fine, vertical = Bloom.fine),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(DockGeometry.iconLabelGap),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                RayaIcon(tabIcon(entry, active), null, Modifier.size(DockGeometry.icon), iconColor)
-                                if (entry == RayaTab.Tools && toolsBusy) ToolActivityDot(
-                                    Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-2).dp),
-                                )
                             }
-                            if (showLabels) Text(entry.label, style = dockLabelStyle(), color = labelColor,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            .padding(vertical = Bloom.fine),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(DockGeometry.iconLabelGap, Alignment.CenterVertically),
+                    ) {
+                        Box(
+                            Modifier.width(DockGeometry.railIndicatorWidth)
+                                .height(if (compact) DockGeometry.railCompactIndicatorHeight else DockGeometry.railIndicatorHeight)
+                                .clip(RoundedCornerShape(50))
+                                .background(wash),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            RayaIcon(tabIcon(entry, active), null, Modifier.size(DockGeometry.icon), iconColor)
+                            if (entry == RayaTab.Tools && toolsBusy) ToolActivityDot(
+                                Modifier.align(Alignment.TopEnd).offset(x = (-6).dp, y = 4.dp),
+                            )
                         }
+                        if (showLabels) Text(entry.label, style = dockLabelStyle(), color = labelColor,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 } }
+            }
             }
         }
     }

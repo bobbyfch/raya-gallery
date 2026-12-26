@@ -40,9 +40,13 @@ internal fun encodeYouPersonalization(value: YouPersonalization): String =
 internal fun personalizedYouColumns(contentWidthDp: Float, fontScale: Float, density: YouDensity): Int {
     val balanced = youGridColumns(contentWidthDp, fontScale)
     if (balanced == 1) return 1
+    // Density is one step either side of the width-driven balanced
+    // count, so Large/Compact keep their meaning on tablets too
+    // instead of freezing at the phone counts.
     return when (density) {
-        YouDensity.Large -> if (contentWidthDp >= 620f && fontScale < 1.45f) 2 else 1
+        YouDensity.Large -> (balanced - 1).coerceAtLeast(1)
         YouDensity.Balanced -> balanced
-        YouDensity.Compact -> if (contentWidthDp >= 420f && fontScale < 1.25f) 3 else balanced
+        YouDensity.Compact ->
+            if (contentWidthDp >= 420f && fontScale < 1.25f) balanced + 1 else balanced
     }
 }

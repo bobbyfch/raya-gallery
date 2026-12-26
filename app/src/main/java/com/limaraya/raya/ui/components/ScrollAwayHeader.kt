@@ -256,7 +256,7 @@ internal fun CenteredGalleryBar(
     Row(
         Modifier.fillMaxWidth().zIndex(1f)
             .then(if (paintSurface) Modifier.galleryChrome(top = true, highContrast = highContrast) else Modifier)
-            .heightIn(min = 56.dp)
+            .heightIn(min = 52.dp)
             .padding(start = if (root || !hasStart) Bloom.gutter else Bloom.fine, end = Bloom.fine),
         verticalAlignment = Alignment.CenterVertically,
     ) {

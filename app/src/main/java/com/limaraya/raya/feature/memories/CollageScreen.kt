@@ -792,7 +792,14 @@ fun CollageScreen(
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         preview(Modifier.weight(1f).fillMaxWidth())
                         val controlsHeight = layoutPolicy.controlsHeight(if (tab == CollageTab.Photo) 340f else 268f)
-                        controls(Modifier.fillMaxWidth().height(controlsHeight.dp))
+                        // Stacked controls cap like the editor's bottom
+                        // panel instead of stretching sliders across a
+                        // tablet portrait window.
+                        controls(
+                            Modifier.widthIn(max = 640.dp).fillMaxWidth()
+                                .height(controlsHeight.dp)
+                                .align(Alignment.CenterHorizontally),
+                        )
                     }
                 }
             }

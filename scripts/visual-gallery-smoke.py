@@ -220,7 +220,7 @@ def start_moments(reporter):
 def assert_tool_row_alignment(first, second):
     if first[0] != second[0] and abs(first[1] - second[1]) <= 1:
         if abs(first[3] - second[3]) > 1:
-            raise SmokeError(f"Tool tiles sharing a row have mismatched heights: {first}, {second}")
+            raise SmokeError(f"Tool rows sharing a line have mismatched heights: {first}, {second}")
 
 
 def smoke_tools_and_favorites(reporter, prefix):
@@ -230,8 +230,8 @@ def smoke_tools_and_favorites(reporter, prefix):
     reporter.capture(f"{prefix}-tools", "Collage", "Kolase")
     tile, root = reporter.wait("Collage", "Kolase", click=True)
     check_bounds(tile, *display_config(), click=True)
-    # A two-column row must have a shared visual height, not unrelated
-    # bottoms when one localized label wraps. Single-column reflow is valid.
+    # Side-by-side utility rows (landscape/expanded) must share one height.
+    # Portrait is a single list column, so stacked rows are valid too.
     screenshot_tile = find_node(root, ("Long screenshot", "Screenshot panjang"), click=True)
     if screenshot_tile is not None:
         assert_tool_row_alignment(bounds(tile), bounds(screenshot_tile))
@@ -595,7 +595,7 @@ def self_test():
     except SmokeError:
         pass
     # Reject ambiguous click labels and preserve full label matching on a
-    # merged tool tile; no substring fallback.
+    # merged tool row; no substring fallback.
     tools = ET.fromstring('<hierarchy><node package="com.limaraya.raya" clickable="true" enabled="true" bounds="[0,0][96,96]" text="Collage, Combine photos"/></hierarchy>')
     assert find_node(tools, ["Collage"], click=True) is not None
     assert find_node(tools, ["Coll"], click=True) is None
@@ -603,7 +603,7 @@ def self_test():
     assert_tool_row_alignment((32,258,608,527), (32,533,608,700))
     try:
         assert_tool_row_alignment((32,258,312,491), (328,258,608,527))
-        raise AssertionError("uneven tool tile heights should fail")
+        raise AssertionError("uneven tool row heights should fail")
     except SmokeError:
         pass
     photos = ET.fromstring('<hierarchy>'

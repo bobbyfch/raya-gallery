@@ -10,7 +10,7 @@ Run unit tests, Android lint and a debug build first:
 
 - 320–359dp: timeline actions, viewer details, editor, welcome, and Tools at normal and enlarged text.
 - 360–599dp: repeat on a typical phone in portrait and landscape; include POCO/HyperOS when available.
-- 600dp, 840dp, 1200dp: resize or rotate; grid density, editor preview/control split, tool cards, large touch targets, edge-to-edge insets.
+- 600dp, 840dp, 1200dp: resize or rotate; grid density, editor preview/control split, tool rows, large touch targets, edge-to-edge insets.
 - Android 11/12: allow, deny, deny twice, and restore media access through app settings.
 - Android 13: grant only photo or video access; later add the other type.
 - Android 14+: grant a few photos, edit the selected set, switch to full access, revoke from settings, then return.
@@ -118,7 +118,7 @@ Check Nightly with an older officially signed build and with the current build. 
 - Save each format at reduced and maximum sizes; check actual MIME, dimensions, metadata date options, undo, cancellation, and version linkage. JPEG/WebP compression is never a replacement for the source.
 
 ### Album, Collections, Tools and filter browsing
-- At 320dp, 360dp, 390dp and tablet width, open Tools and verify two readable columns; paste tone appears only when a tone is copied.
+- At 320dp, 360dp and 390dp, open Tools and verify one utility-row list column (circled icon, title, one-line subtitle, chevron); at landscape/tablet width verify two row columns. Paste tone appears only when a tone is copied.
 - Open About from Timeline options and as the first Settings card. Check Back returns to the initiating screen; version, updates, release notes and licenses remain reachable.
 - Select a mix of photos and videos. Search and choose an album by cover, verify same-name albums show storage details, and make sure Copy and Move require review. Cancel the Android write prompt and confirm originals are unchanged.
 - Create a new album from the transfer sheet: cancel the Android location picker, then retry with a writable Pictures/DCIM destination. The new album should be selected without starting transfer.
@@ -186,7 +186,7 @@ Check Nightly with an older officially signed build and with the current build. 
 - Batch rename: select two files, review a short bottom sheet with no forced blank space; choose each naming pattern, verify names before/after; test 100 files, long names, 320 dp, large fonts and keyboard, back to selection and Android refusal without renaming.
 - Convert & compress: photo/video segment, source replacement, each option menu and selected value; review original size, codec availability and actual result. Test 320/360/390 dp, landscape, large fonts and TalkBack. No estimator is shown for still photos before encoding.
 - Audio: tap Play once, confirm no audio starts before the tap; pause/resume, seek near 0/end, background/return, replace source, save, listen to saved M4A; ensure the 48 dp scrub control and elapsed/total labels remain readable. Check Dark/AMOLED/Light.
-- Tool tiles: check two equal-width columns at normal font sizes and the long labels at large font scaling; pin and reorder without changing action behavior.
+- Tool rows: check equal heights side by side in landscape, one-line subtitles, and long labels at large font scaling (back to one column); pin and reorder without changing action behavior.
 
 #### Candidate evidence: 23 December 2026
 

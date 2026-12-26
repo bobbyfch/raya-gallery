@@ -29,12 +29,16 @@ enum class TimelineGrouping {
  */
 fun adaptiveGridColumns(preferred: Int, widthDp: Int): Int {
     val pref = preferred.coerceIn(2, 6)
+    // Targets sized so a phone density does not multiply into tiny
+    // landscape thumbnails: pref-4 at 772dp content is 7 columns of
+    // ~109dp, not 8 of ~93dp (Bobby landscape screenshot). Portrait
+    // counts are unchanged because the preference floor governs there.
     val targetTileDp = when (pref) {
         2 -> 192
         3 -> 128
-        4 -> 96
-        5 -> 80
-        else -> 64
+        4 -> 112
+        5 -> 88
+        else -> 72
     }
     val gapDp = 2
     val byTarget = ((widthDp + gapDp).toFloat() / (targetTileDp + gapDp)).roundToInt()
@@ -43,7 +47,10 @@ fun adaptiveGridColumns(preferred: Int, widthDp: Int): Int {
 }
 
 /** Width of the Moments/Albums pane, not of the separate settings route. */
-internal const val GALLERY_RAIL_WIDTH_DP = 84
+// 72dp rail: M3 indicator pill 56dp wide plus 8dp breathing room each
+// side. The old 84dp rail with a 68x52dp icon+label pill read giant
+// against a 390dp-tall landscape window.
+internal const val GALLERY_RAIL_WIDTH_DP = 72
 internal fun usesGalleryRail(widthDp: Int, heightDp: Int): Boolean =
     // Medium (600-839dp) and up: M3 navigation rail for 3-7 destinations;
     // a bottom bar stretched across 600dp+ wastes vertical browsing room.

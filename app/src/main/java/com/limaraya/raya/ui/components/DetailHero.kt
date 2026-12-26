@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -224,7 +225,13 @@ internal fun DetailHero(
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
     ) {
         val cardWidth = maxWidth
-        val cardHeight = heroCardHeightDp(cardWidth.value).dp
+        val cardHeight = heroCardHeightDp(
+            cardWidth.value,
+            LocalConfiguration.current.screenHeightDp.toFloat(),
+        ).dp
+        val shownPieces = pieces.take(
+            heroShownPieceCount(pieces.size, cardWidth.value, cardHeight.value),
+        )
         val shape = RoundedCornerShape(28.dp)
         Box(
             Modifier.fillMaxWidth().height(cardHeight)
@@ -239,7 +246,7 @@ internal fun DetailHero(
                 }
             } else {
                 HeroMosaic(
-                    pieces = pieces,
+                    pieces = shownPieces,
                     width = cardWidth,
                     height = cardHeight,
                     state = state,
@@ -580,7 +587,7 @@ internal fun DetailOverlayBar(
                             palette.onSurface.copy(alpha = 0.10f),
                             RoundedCornerShape(50),
                         )
-                        .height(48.dp).padding(horizontal = 16.dp),
+                        .height(44.dp).padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -608,11 +615,11 @@ internal fun DetailGlassPill(
     enabled: Boolean = true,
 ) {
     val palette = MaterialTheme.colorScheme
-    // Tinggi terkunci 48dp dan isi ditengah Box: padding vertikal teks
-    // lama membuat Surface 48dp dengan isi 44dp rata atas, jadi bawah
+    // Tinggi terkunci 44dp (pill dock) dan isi ditengah Box: padding
+    // vertikal teks lama membuat isi rata atas, jadi bawah
     // terlihat kelebihan. Sekarang teks tengah persis.
     Surface(
-        modifier = Modifier.height(48.dp),
+        modifier = Modifier.height(44.dp),
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(50),
@@ -624,7 +631,7 @@ internal fun DetailGlassPill(
         shadowElevation = 6.dp,
     ) {
         Box(
-            Modifier.height(48.dp).padding(horizontal = 16.dp),
+            Modifier.height(44.dp).padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(

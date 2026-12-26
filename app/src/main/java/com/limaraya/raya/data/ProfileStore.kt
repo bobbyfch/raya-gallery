@@ -57,6 +57,28 @@ internal class ProfileStore(context: Context) {
 
     fun deleteAvatar() { avatarFile.delete() }
 
+    // Cadangan foto sendiri selama dialog Avatar terbuka: unggah baru
+    // menimpa berkas lama seketika, jadi Batal harus bisa memulihkannya.
+    private val avatarBackupFile = File(dir, "avatar.jpg.bak")
+
+    fun backupAvatarForEdit() {
+        runCatching {
+            if (hasAvatar()) avatarFile.copyTo(avatarBackupFile, overwrite = true)
+            else avatarBackupFile.delete()
+        }
+    }
+
+    fun restoreAvatarBackup() {
+        runCatching {
+            if (avatarBackupFile.isFile) {
+                avatarBackupFile.copyTo(avatarFile, overwrite = true)
+                avatarBackupFile.delete()
+            } else avatarFile.delete()
+        }
+    }
+
+    fun discardAvatarBackup() { avatarBackupFile.delete() }
+
     /** Slug avatar bawaan terpilih; null bila foto sendiri yang dipakai. */
     fun loadBuiltinAvatar(): String? = runCatching {
         normalizeBuiltinSlug(builtinFile.readText(Charsets.UTF_8).trim())

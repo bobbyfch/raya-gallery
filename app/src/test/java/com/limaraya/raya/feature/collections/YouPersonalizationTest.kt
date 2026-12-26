@@ -28,5 +28,11 @@ class YouPersonalizationTest {
         assertEquals(2, personalizedYouColumns(460f, 1.3f, YouDensity.Compact))
         assertEquals(1, personalizedYouColumns(460f, 1.5f, YouDensity.Compact))
         assertEquals(1, personalizedYouColumns(245f, 1f, YouDensity.Compact))
+        // Density stays one step from balanced on wide windows too.
+        assertEquals(2, personalizedYouColumns(728f, 1f, YouDensity.Large))
+        assertEquals(3, personalizedYouColumns(728f, 1f, YouDensity.Balanced))
+        assertEquals(4, personalizedYouColumns(728f, 1f, YouDensity.Compact))
+        assertEquals(3, personalizedYouColumns(1048f, 1f, YouDensity.Large))
+        assertEquals(5, personalizedYouColumns(1048f, 1f, YouDensity.Compact))
     }
 }

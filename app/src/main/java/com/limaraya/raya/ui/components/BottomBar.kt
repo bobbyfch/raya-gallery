@@ -141,11 +141,15 @@ internal object DockGeometry {
      *  dengan ikon di pill 48dp; diskalakan mengikuti preferensi font. */
     const val labelFontSizeSp = 10f
     const val labelLineHeightRatio = 1.2f
-    // Rail tablet sekeluarga: pill selebar rail dikurangi padding 8dp
-    // dua sisi (68dp di rail 84dp), tinggi sama keluarga pill dock.
-    val railHorizontalPadding = 8.dp
-    val railPillHeight = 52.dp
-    val railCompactPillHeight = 48.dp
+    // Rail anatomy (M3 navigation rail, Google Photos): the active
+    // indicator is a 56x32dp pill behind the icon only, label below
+    // it — not one 68x52dp pill swallowing icon+label. Item height
+    // 52dp matches the dock capsule; compact windows 48dp.
+    val railIndicatorWidth = 56.dp
+    val railIndicatorHeight = 32.dp
+    val railCompactIndicatorHeight = 28.dp
+    val railItemHeight = 52.dp
+    val railCompactItemHeight = 48.dp
 
     fun capsuleWidth(containerWidth: Dp): Dp = containerWidth - outerHorizontal * 2
 

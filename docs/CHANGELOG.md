@@ -2,6 +2,7 @@
 
 ## Belum dirilis
 
+- 🌿 Dialog Avatar dirapikan jadi satu halaman tanpa tab: pratinjau hidup, seksi Orang, Pet, Tumbuhan, dan Punyamu sendiri (Kamu + unggah foto) dalam satu alur, lalu nama dan Samakan warna; Simpan/Batal berlaku untuk semua perubahan. Welcome memakai bahasa yang sama. Avatar Tumbuhan dibuat ulang sebagai karakter tanaman pot asli berwajah lucu (mawar, bunga matahari, peony, hydrangea, sukulen) dengan ciri dan warna tiap member, bukan manusia berdaun.
 - 🖼️ Hero detail kini kartu inset berbingkai radius besar dengan judul, chip jenis, dan meta di atas scrim di dalam kartu, jelas berbeda dari grid rapat tepi di bawahnya. Pil Pilih/Selesai teksnya tengah persis.
 
 - 🎉 **Raya Day** kini memuat hari besar Indonesia otomatis untuk tahun berjalan dan berikutnya dari Nager.Date tanpa kunci API. Hasilnya disimpan di perangkat, data bawaan 2026–2027 menjadi cadangan offline, muat otomatis bisa dimatikan, dan tanggal khusus tetap bisa ditambah sendiri. Permintaan hanya berisi tahun dan kode negara; foto dan data pengguna tidak dikirim. Hari besar tampil di Kenangan pada tanggalnya bersama foto hari itu dan tahun sebelumnya. Cuti bersama tidak termasuk daftar otomatis.

@@ -459,14 +459,13 @@ internal fun RayaCardCaption(
     }
 }
 
-/** Compact shortcut/tool tile with a locked text anatomy. */
+/** Compact shortcut tile with a locked one-line anatomy. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun RayaCompactTile(
     title: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    subtitle: String? = null,
     @DrawableRes icon: Int? = null,
     pinned: Boolean = false,
     onLongClick: (() -> Unit)? = null,
@@ -475,9 +474,8 @@ internal fun RayaCompactTile(
     val colors = MaterialTheme.colorScheme
     val interaction = remember(title) { MutableInteractionSource() }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(Bloom.panelRadius)
-    val minHeight = if (subtitle == null) Bloom.compactTileHeight else Bloom.toolTileHeight
     Box(
-        modifier.fillMaxWidth().heightIn(min = minHeight)
+        modifier.fillMaxWidth().heightIn(min = Bloom.compactTileHeight)
             .pressScale(interaction, pressedScale = 0.985f)
             .rippleClip(shape)
             .combinedClickable(
@@ -489,75 +487,39 @@ internal fun RayaCompactTile(
                 onLongClickLabel = longClickLabel,
             )
             .background(colors.surfaceContainer, shape)
-            .padding(
-                horizontal = Bloom.compactGutter,
-                // Shortcut: 48 content + 8 = 56. Tool: 82 anatomy + 22 = 104.
-                vertical = if (subtitle == null) Bloom.fine else 11.dp,
-            ),
+            // 48dp content + 4dp top/bottom = 56dp.
+            .padding(horizontal = Bloom.compactGutter, vertical = Bloom.fine),
     ) {
-        if (subtitle == null) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = Bloom.target),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Bloom.step),
-            ) {
-                if (icon != null) RayaIcon(icon, null, Modifier.size(Bloom.icon), tint = colors.primary)
-                Text(
-                    title,
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (pinned) RayaIcon(
-                    R.drawable.ic_raya_push_pin_fill,
-                    t("Pinned", "Disematkan"),
-                    Modifier.size(15.dp),
-                    tint = colors.primary,
-                )
-            }
-        } else {
-            Column(
-                Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    if (icon != null) RayaIcon(icon, null, Modifier.size(Bloom.icon), tint = colors.primary)
-                    else Spacer(Modifier.size(Bloom.icon))
-                    if (pinned) RayaIcon(
-                        R.drawable.ic_raya_push_pin_fill,
-                        t("Pinned", "Disematkan"),
-                        Modifier.size(15.dp),
-                        tint = colors.primary,
-                    )
-                }
-                Text(
-                    title,
-                    Modifier.heightIn(min = 20.dp),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    subtitle,
-                    Modifier.heightIn(min = 36.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = Bloom.target),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+        ) {
+            if (icon != null) RayaIcon(icon, null, Modifier.size(Bloom.icon), tint = colors.primary)
+            Text(
+                title,
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (pinned) RayaIcon(
+                R.drawable.ic_raya_push_pin_fill,
+                t("Pinned", "Disematkan"),
+                Modifier.size(15.dp),
+                tint = colors.primary,
+            )
         }
     }
 }
 
-/** One utility row for Memories and similar paired shortcuts. */
+/**
+ * One utility row for Memories, Tools and similar shortcuts: circled icon,
+ * one-line title and subtitle, chevron. Optional pin mark and long-press
+ * manage action keep the same anatomy.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun RayaUtilityRow(
     title: String,
@@ -565,13 +527,25 @@ internal fun RayaUtilityRow(
     @DrawableRes icon: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    pinned: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    longClickLabel: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(Bloom.panelRadius)
     Row(
         modifier.fillMaxWidth().heightIn(min = Bloom.utilityRowHeight)
+            .pressScale(interaction, pressedScale = 0.985f)
             .rippleClip(shape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = ripple(),
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onLongClickLabel = longClickLabel,
+            )
             .background(colors.surfaceContainer, shape)
             .padding(horizontal = Bloom.compactGutter, vertical = Bloom.step),
         verticalAlignment = Alignment.CenterVertically,
@@ -599,6 +573,12 @@ internal fun RayaUtilityRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        if (pinned) RayaIcon(
+            R.drawable.ic_raya_push_pin_fill,
+            t("Pinned", "Disematkan"),
+            Modifier.size(15.dp),
+            tint = colors.primary,
+        )
         RayaIcon(
             R.drawable.ic_native_chevron_right,
             null,

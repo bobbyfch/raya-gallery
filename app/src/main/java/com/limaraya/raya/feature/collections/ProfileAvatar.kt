@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
@@ -60,8 +58,8 @@ import com.limaraya.raya.data.AvatarMode
 import com.limaraya.raya.data.RayaPersona
 import com.limaraya.raya.data.t
 import com.limaraya.raya.ui.components.LocalRayaDocumentPicker
-import com.limaraya.raya.ui.components.AvatarModeSegmented
-import com.limaraya.raya.ui.components.PersonaPicker
+import com.limaraya.raya.ui.components.AvatarPickerSections
+import com.limaraya.raya.ui.components.PersonaAvatarCircle
 import com.limaraya.raya.ui.components.applyAvatar
 import com.limaraya.raya.ui.components.builtinAvatarDrawable
 import com.limaraya.raya.ui.components.currentAvatarIdentity
@@ -249,6 +247,12 @@ internal fun ProfileSettingsCard(
     if (editing) ProfileEditDialog(state, persona, hapticsEnabled, hapticIntensity, onAccent) { editing = false }
 }
 
+/**
+ * Dialog Avatar satu halaman tanpa tab: pratinjau hidup di atas, lalu
+ * seksi Orang, Pet, Tumbuhan, Punyamu sendiri (Kamu + unggah foto),
+ * nama, samakan warna. Semua perubahan adalah draf sampai Simpan;
+ * Batal (termasuk geser/back) membuang draf dan memulihkan foto lama.
+ */
 @Composable
 private fun ProfileEditDialog(
     state: ProfileState,
@@ -262,7 +266,29 @@ private fun ProfileEditDialog(
     val scope = rememberCoroutineScope()
     var notice by remember { mutableStateOf<String?>(null) }
     var draftName by remember(state.name) { mutableStateOf(state.name) }
+    // Draf pilihan; state tersimpan tidak disentuh sampai Simpan.
+    var draftPersona by remember { mutableStateOf(persona) }
+    var draftMode by remember { mutableStateOf(state.avatarMode) }
+    var draftOwnPhoto by remember { mutableStateOf(state.ownPhoto) }
+    var photoRemoved by remember { mutableStateOf(false) }
+    var photoUploaded by remember { mutableStateOf(false) }
+    var uploadVersion by remember { mutableIntStateOf(0) }
+    var matchColorPending by remember { mutableStateOf(false) }
+    val originalBuiltin = remember { state.builtinSlug }
     val pickerHost = LocalRayaDocumentPicker.current
+    // Foto lama dicadangkan sekali agar Batal sesudah unggah tetap jujur.
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { state.store.backupAvatarForEdit() }
+    }
+    fun cancel() {
+        scope.launch(Dispatchers.IO) {
+            state.store.restoreAvatarBackup()
+            // Unggah menghapus penanda bawaan; kembalikan keadaan awal.
+            if (originalBuiltin != null) state.store.saveBuiltinAvatar(originalBuiltin)
+            else state.store.clearBuiltinAvatar()
+        }
+        onDismiss()
+    }
     RayaPickerResultEffect("profile-avatar") { result ->
         val uri = result.uri ?: return@RayaPickerResultEffect
         scope.launch {
@@ -270,48 +296,124 @@ private fun ProfileEditDialog(
                 state.store.saveAvatarFrom(context.applicationContext, uri)
             }
             if (ok) {
-                state.builtinSlug = null
-                state.avatarVersion++
+                draftPersona = RayaPersona.You
+                draftOwnPhoto = true
+                photoRemoved = false
+                photoUploaded = true
+                uploadVersion++
+                matchColorPending = false
             } else notice = t(
                 "That photo could not be used as avatar.",
                 "Foto itu tidak bisa dipakai sebagai avatar.")
         }
     }
     RayaAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { cancel() },
         title = { Text(t("Avatar & local profile", "Avatar & profil lokal")) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AvatarModeSegmented(mode = state.avatarMode, onMode = { mode ->
-                    state.avatarMode = mode
-                    scope.launch(Dispatchers.IO) { state.store.saveAvatarMode(mode) }
-                })
-                PersonaPicker(selected = persona, mode = state.avatarMode,
-                    hapticsEnabled = hapticsEnabled,
-                    hapticIntensity = hapticIntensity, onPick = { picked ->
-                    // Avatar saja: warna/ikon tidak ikut berubah.
-                    applyAvatar(context, picked)
-                    if (picked != RayaPersona.You) state.builtinSlug = picked.slug
-                })
-                if (persona != RayaPersona.You) {
-                    TextButton(
-                        onClick = { matchColorToAvatar(context, persona, onAccent) },
-                        modifier = Modifier.heightIn(min = Bloom.target),
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                // Pratinjau hidup: persis lingkaran yang akan tampil.
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(
+                        Modifier.size(76.dp).clip(CircleShape)
+                            .border(3.dp, personaRingColor(draftPersona), CircleShape)
+                            .padding(3.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(t("Match color to avatar", "Samakan warna dengan avatar"))
+                        if (draftOwnPhoto) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(state.store.avatarFile)
+                                    .memoryCacheKey(
+                                        "profile-avatar-draft-${state.avatarVersion}-$uploadVersion")
+                                    .crossfade(false)
+                                    .build(),
+                                contentDescription = null,
+                                modifier = Modifier.size(70.dp).clip(CircleShape),
+                                contentScale = ContentScale.Crop,
+                            )
+                        } else {
+                            PersonaAvatarCircle(draftPersona, 70.dp, draftMode)
+                        }
+                    }
+                    Column(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            draftName.trim().ifEmpty { draftPersona.label },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            when {
+                                draftOwnPhoto -> t("Your photo", "Foto saya")
+                                draftPersona == RayaPersona.You ->
+                                    t("Your own photo and name", "Foto dan namamu sendiri")
+                                else -> "${draftPersona.label} · ${draftMode.label}"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
-                Text(
-                    t("Stays only on this device.", "Hanya tersimpan di perangkat ini."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                BuiltinAvatarPicker(
-                    mode = state.avatarMode,
-                    selectedSlug = if (state.ownPhoto) null else state.shownBuiltin,
-                    onPick = { slug ->
-                        state.builtinSlug = slug
-                        scope.launch(Dispatchers.IO) { state.store.saveBuiltinAvatar(slug) }
+                AvatarPickerSections(
+                    selectedPersona = draftPersona,
+                    selectedMode = draftMode,
+                    hapticsEnabled = hapticsEnabled,
+                    hapticIntensity = hapticIntensity,
+                    onPick = { picked, mode ->
+                        draftPersona = picked
+                        draftMode = mode
+                        draftOwnPhoto = picked == RayaPersona.You &&
+                            state.store.hasAvatar() && !photoRemoved
+                        if (picked == RayaPersona.You) matchColorPending = false
+                    },
+                    youActions = {
+                        TextButton(
+                            onClick = {
+                                val launched = pickerHost?.launch(
+                                    "profile-avatar", RayaDocumentKind.VisualImage) == true
+                                if (!launched) notice = t(
+                                    "Photo picker is busy. Try again in a moment.",
+                                    "Pemilih foto sedang sibuk. Coba lagi sebentar lagi.")
+                            },
+                            modifier = Modifier.heightIn(min = Bloom.target),
+                        ) {
+                            RayaIcon(
+                                R.drawable.ic_raya_image_regular, null,
+                                Modifier.size(Bloom.smallIcon))
+                            Text(
+                                t("  Use my photo", "  Pakai foto saya"),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (draftOwnPhoto) {
+                            TextButton(
+                                onClick = {
+                                    draftOwnPhoto = false
+                                    photoRemoved = true
+                                    draftPersona = persona.takeIf {
+                                        it != RayaPersona.You
+                                    } ?: RayaPersona.Sarah
+                                },
+                                modifier = Modifier.heightIn(min = Bloom.target),
+                            ) {
+                                RayaIcon(
+                                    R.drawable.ic_raya_trash_light, null,
+                                    Modifier.size(Bloom.smallIcon))
+                                Text(
+                                    t("  Remove photo", "  Hapus foto"),
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     },
                 )
                 OutlinedTextField(
@@ -319,31 +421,32 @@ private fun ProfileEditDialog(
                     label = { Text(t("Display name (optional)", "Nama tampilan (opsional)")) },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (draftPersona != RayaPersona.You) {
                     TextButton(
-                        onClick = {
-                            val launched = pickerHost?.launch(
-                                "profile-avatar", RayaDocumentKind.VisualImage) == true
-                            if (!launched) notice = t(
-                                "Photo picker is busy. Try again in a moment.",
-                                "Pemilih foto sedang sibuk. Coba lagi sebentar lagi.")
-                        },
+                        onClick = { matchColorPending = !matchColorPending },
                         modifier = Modifier.heightIn(min = Bloom.target),
-                    ) { Text(t("Use my photo", "Pakai foto saya")) }
-                    if (state.ownPhoto) {
-                        TextButton(
-                            onClick = {
-                                scope.launch(Dispatchers.IO) { state.store.deleteAvatar() }
-                                state.avatarVersion = 0
-                                state.builtinSlug = ProfileStore.DEFAULT_BUILTIN
-                                scope.launch(Dispatchers.IO) {
-                                    state.store.saveBuiltinAvatar(ProfileStore.DEFAULT_BUILTIN)
-                                }
-                            },
-                            modifier = Modifier.heightIn(min = Bloom.target),
-                        ) { Text(t("Remove photo", "Hapus foto")) }
+                    ) {
+                        if (matchColorPending) {
+                            RayaIcon(
+                                R.drawable.ic_raya_check_regular, null,
+                                Modifier.size(Bloom.smallIcon))
+                        }
+                        Text(
+                            if (matchColorPending) t(
+                                "  Color will match this avatar",
+                                "  Warna akan disamakan dengan avatar ini")
+                            else t(
+                                "Match color to avatar",
+                                "Samakan warna dengan avatar"),
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
+                Text(
+                    t("Stays only on this device.", "Hanya tersimpan di perangkat ini."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 notice?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error)
@@ -352,97 +455,42 @@ private fun ProfileEditDialog(
         },
         confirmButton = {
             TextButton(onClick = {
+                val picked = draftPersona
+                val mode = draftMode
+                val own = draftOwnPhoto
+                val removed = photoRemoved && !own
+                val uploaded = photoUploaded
                 state.name = draftName.trim()
-                scope.launch(Dispatchers.IO) { state.store.saveName(draftName) }
+                state.avatarMode = mode
+                if (own) {
+                    state.builtinSlug = null
+                    if (state.avatarVersion == 0 || uploaded) state.avatarVersion++
+                } else {
+                    state.builtinSlug = picked.slug
+                    if (removed) state.avatarVersion = 0
+                }
+                scope.launch(Dispatchers.IO) {
+                    state.store.saveName(draftName)
+                    state.store.saveAvatarMode(mode)
+                    if (own) {
+                        state.store.clearBuiltinAvatar()
+                        state.store.savePersonaSlug(RayaPersona.You.slug)
+                    } else {
+                        if (removed) state.store.deleteAvatar()
+                        applyAvatar(context, picked)
+                    }
+                    state.store.discardAvatarBackup()
+                }
+                if (matchColorPending && picked != RayaPersona.You) {
+                    matchColorToAvatar(context, picked, onAccent)
+                }
                 onDismiss()
             }) { Text(t("Save", "Simpan")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(t("Cancel", "Batal")) }
+            TextButton(onClick = { cancel() }) { Text(t("Cancel", "Batal")) }
         },
     )
-}
-
-@Composable
-private fun BuiltinAvatarPicker(mode: AvatarMode, selectedSlug: String?, onPick: (String) -> Unit) {
-    // Grid 3 kolom berbobot sama persis, satu grup lima member:
-    // baris kedua 2 + satu ruang kosong agar lingkaran seukuran.
-    Column(
-        Modifier.fillMaxWidth().heightIn(max = 420.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      listOf(
-        t("Built-in", "Bawaan") to ProfileStore.BUILTIN_AVATARS,
-      ).forEach { (groupLabel, slugs) ->
-        Text(groupLabel, style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        slugs.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { slug ->
-                    val selected = slug == selectedSlug
-                    val label = builtinAvatarName(slug)
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(Bloom.panelRadius))
-                            .clickable(role = Role.RadioButton) { onPick(slug) }
-                            .semantics {
-                                this.selected = selected
-                                contentDescription = t("Avatar $label", "Avatar $label")
-                            }
-                            .padding(4.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.BottomEnd) {
-                            Image(
-                                painter = painterResource(builtinAvatarDrawable(slug, mode)),
-                                contentDescription = null,
-                                // Latar avatar transparan: warna lingkaran
-                                // mengikuti warna tema aktif.
-                                modifier = Modifier.size(64.dp).clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer)
-                                    .then(
-                                        if (selected) Modifier.border(
-                                            3.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                                        else Modifier,
-                                    ),
-                                contentScale = ContentScale.Crop,
-                            )
-                            if (selected) {
-                                Box(
-                                    Modifier.size(20.dp).clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    RayaIcon(R.drawable.ic_raya_check_regular, null,
-                                        Modifier.size(13.dp),
-                                        tint = MaterialTheme.colorScheme.onPrimary)
-                                }
-                            }
-                        }
-                        Text(
-                            label, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                repeat(3 - row.size) { Box(Modifier.weight(1f)) }
-            }
-        }
-      }
-    }
-}
-
-private fun builtinAvatarName(slug: String): String = when (slug) {
-    "sarah" -> "Sarah"; "kirana" -> "Kirana"; "aluna" -> "Aluna"
-    "naya" -> "Naya"; "keira" -> "Keira"
-    else -> slug
 }
 
 /** Kartu aksi ringkas satu baris: ikon lingkaran + judul + penjelasan. */

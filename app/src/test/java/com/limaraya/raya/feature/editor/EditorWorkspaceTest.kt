@@ -37,7 +37,25 @@ class EditorWorkspaceTest {
         assertTrue(workspace.sideBySide)
         assertTrue(workspace.inlineHistory)
         assertTrue(workspace.spaciousInspector)
-        assertEquals(520f, workspace.inspectorWidth, .01f)
+        // Fixed supporting pane (M3 large: 412dp), not a window fraction.
+        assertEquals(412f, workspace.inspectorWidth, .01f)
+    }
+
+    @Test fun landscapePhonePanelLeavesMajorityForPhoto() {
+        // 844×390dp landscape: content is ~334dp tall under the top bar.
+        val workspace = editorWorkspace(844f, 334f, 1f)
+        assertTrue(workspace.sideBySide)
+        assertTrue(workspace.shortLandscape)
+        assertEquals(337.6f, workspace.inspectorWidth, .01f)
+        assertTrue(844f - workspace.inspectorWidth > workspace.inspectorWidth)
+    }
+
+    @Test fun tabletPortraitSplitsInsteadOfStretchingBottomPanel() {
+        val workspace = editorWorkspace(800f, 1224f, 1f)
+        assertTrue(workspace.sideBySide)
+        assertFalse(workspace.shortLandscape)
+        assertEquals(320f, workspace.inspectorWidth, .01f)
+        assertTrue(800f - workspace.inspectorWidth >= 440f)
     }
 
     @Test fun tallPortraitAlwaysLeavesMajorityForPhoto() {

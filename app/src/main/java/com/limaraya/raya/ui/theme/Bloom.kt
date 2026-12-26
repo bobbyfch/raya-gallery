@@ -25,8 +25,6 @@ internal object Bloom {
     val choiceChipHeight = 36.dp
     val searchHeight = 48.dp
     val compactTileHeight = 56.dp
-    // 22 icon + 2 + 20 title + 2 + 36 two-line subtitle + 22 padding.
-    val toolTileHeight = 104.dp
     // 6 top + 20 title + 1 + 18 subtitle + 2 bottom.
     val captionHeight = 47.dp
     val utilityRowHeight = 64.dp

@@ -88,10 +88,14 @@ class RayaChromeSizingTest {
         assertEquals(22.dp, DockGeometry.icon)
         assertEquals(10f, DockGeometry.labelFontSizeSp)
         assertEquals(36.dp, DockGeometry.icon + DockGeometry.iconLabelGap + 12.dp)
-        // Rail family: 68dp pill in 84dp rail, heights 52/48.
-        assertEquals(68.dp, 84.dp - DockGeometry.railHorizontalPadding * 2)
-        assertEquals(52.dp, DockGeometry.railPillHeight)
-        assertEquals(48.dp, DockGeometry.railCompactPillHeight)
+        // Rail anatomy: 72dp rail, 56x32dp indicator behind the icon
+        // only, label below, item height = dock capsule height.
+        assertEquals(72, com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP)
+        assertEquals(56.dp, DockGeometry.railIndicatorWidth)
+        assertEquals(32.dp, DockGeometry.railIndicatorHeight)
+        assertEquals(28.dp, DockGeometry.railCompactIndicatorHeight)
+        assertEquals(52.dp, DockGeometry.railItemHeight)
+        assertEquals(48.dp, DockGeometry.railCompactItemHeight)
         // Compact-label dock: label line added, touch row stays >=48dp.
         val compact = bottomChromeHeight(false, true, 2f)
         assertEquals(48.dp + 32.dp, DockGeometry.touchHeight(compact))
@@ -129,7 +133,6 @@ class RayaChromeSizingTest {
     @Test fun compactCardAnatomyHeightsStayLocked() {
         assertEquals(47.dp, Bloom.captionHeight)
         assertEquals(56.dp, Bloom.compactTileHeight)
-        assertEquals(104.dp, Bloom.toolTileHeight)
         assertEquals(64.dp, Bloom.utilityRowHeight)
         assertTrue(Bloom.compactTileHeight >= Bloom.target)
         assertTrue(Bloom.utilityRowHeight >= Bloom.target)

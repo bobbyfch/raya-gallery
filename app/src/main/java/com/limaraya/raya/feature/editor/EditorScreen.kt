@@ -1281,7 +1281,10 @@ private fun EditorDock(tab: EditorTab, iconOnly: Boolean = false, onSelect: (Edi
     )
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val fontScale = LocalDensity.current.fontScale
-        val fits = if (iconOnly) maxWidth >= 248.dp else maxWidth >= (330 * fontScale.coerceAtLeast(1f)).dp
+        // 310dp = five 62dp tiles; the longest label plus its padding
+        // fits one tile at 100% text, so a 320dp tablet inspector shows
+        // every tab instead of scrolling the dock.
+        val fits = if (iconOnly) maxWidth >= 248.dp else maxWidth >= (310 * fontScale.coerceAtLeast(1f)).dp
         val tile: @Composable (Triple<EditorTab, Int, String>, Modifier) -> Unit = { item, modifier ->
             val (value, icon, label) = item
             val selected = value == tab

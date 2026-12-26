@@ -88,14 +88,30 @@ internal fun RayaAlertDialog(
     val accessibleTitle: @Composable (() -> Unit)? = if (title != null) {
         { Box(Modifier.semantics(mergeDescendants = true) { heading() }) { title() } }
     } else null
+    // Short landscape windows (844×390dp) cannot fit a tall body plus
+    // title and actions: cap the dialog and scroll only the body, so
+    // the decision buttons never clip off-screen. Tall windows keep
+    // the natural height; the caps only bite when space runs out.
+    val screenHeight = LocalConfiguration.current.screenHeightDp
+    val bodyScroll = rememberScrollState()
+    val accessibleText: @Composable (() -> Unit)? = if (text != null) {
+        {
+            Box(
+                Modifier.heightIn(max = (screenHeight - 232).coerceIn(96, 560).dp)
+                    .rayaScrollCue(bodyScroll, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .62f))
+                    .verticalScroll(bodyScroll),
+            ) { text() }
+        }
+    } else null
     MaterialTheme(colorScheme = colors) {
         AlertDialog(
             onDismissRequest = onDismissRequest,
             confirmButton = confirmButton,
             dismissButton = dismissButton,
-            modifier = modifier.widthIn(max = 392.dp),
+            modifier = modifier.widthIn(max = 392.dp)
+                .heightIn(max = (screenHeight - 56).coerceAtLeast(160).dp),
             title = accessibleTitle,
-            text = text,
+            text = accessibleText,
             icon = icon,
             shape = RoundedCornerShape(Bloom.sheetRadius),
             containerColor = MaterialTheme.colorScheme.surface,

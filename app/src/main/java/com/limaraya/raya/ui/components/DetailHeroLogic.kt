@@ -100,6 +100,27 @@ internal fun heroAccentArgb(pixels: IntArray): Int {
 }
 
 
-/** Tinggi kartu hero inset dari lebar kartu: 0,74×, dibatasi 220–340dp. */
-internal fun heroCardHeightDp(cardWidthDp: Float): Float =
-    (cardWidthDp * 0.74f).coerceIn(220f, 340f)
+/**
+ * Tinggi kartu hero inset dari lebar kartu: 0,74×, dibatasi 220–340dp,
+ * lalu dibatasi 55% tinggi viewport (lantai 190dp untuk judul/meta).
+ * Tanpa batas viewport, landscape 844×390 menghasilkan kartu 340dp +
+ * margin 24dp = 93% tinggi layar: grid di bawahnya tidak terlihat sama
+ * sekali. Banner galeri lebar (Google/Apple Photos) selalu menyisakan
+ * intipan baris grid pertama; 55% menyisakan ±140dp di 390dp.
+ */
+internal fun heroCardHeightDp(
+    cardWidthDp: Float,
+    viewportHeightDp: Float = Float.MAX_VALUE,
+): Float {
+    val byWidth = (cardWidthDp * 0.74f).coerceIn(220f, 340f)
+    if (!viewportHeightDp.isFinite() || viewportHeightDp <= 0f) return byWidth
+    return minOf(byWidth, maxOf(190f, viewportHeightDp * 0.55f))
+}
+
+/**
+ * Di banner sangat lebar-pendek (rasio >2,8, mis. 728×214 di landscape)
+ * potongan ke-4/5 mozaik jadi serpihan <60dp. Tiga potongan menjaga
+ * sel terkecil tetap terbaca dan target ketuknya layak.
+ */
+internal fun heroShownPieceCount(pieceCount: Int, cardWidthDp: Float, cardHeightDp: Float): Int =
+    if (cardHeightDp > 0f && cardWidthDp / cardHeightDp > 2.8f) minOf(pieceCount, 3) else pieceCount

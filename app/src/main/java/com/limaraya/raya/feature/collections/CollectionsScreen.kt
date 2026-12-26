@@ -446,7 +446,10 @@ fun CollectionsScreen(
                         body = { chromeInset ->
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     BoxWithConstraints(
-                        Modifier.widthIn(max = 780.dp).fillMaxSize(),
+                        // Cap follows the 4-column feed width; the old 780dp cap
+                        // left 200dp+ empty margins each side on tablets
+                        // while Moments/Albums used the full width.
+                        Modifier.widthIn(max = 1080.dp).fillMaxSize(),
                     ) {
                         val columns = personalizedYouColumns(
                             contentWidthDp = maxWidth.value - 2 * Bloom.gutter.value,
@@ -517,6 +520,9 @@ fun CollectionsScreen(
                                     }
                                     item(span = { GridItemSpan(maxLineSpan) }, key = "personal-shortcuts", contentType = "shortcut-grid") {
                                         val shortcutColumns = when {
+                                            // Six shortcuts, one row, once each
+                                            // tile stays >=150dp wide.
+                                            maxWidth >= 980.dp -> 6
                                             maxWidth >= 700.dp -> 3
                                             maxWidth >= 340.dp && LocalDensity.current.fontScale <= 1.3f -> 2
                                             else -> 1
