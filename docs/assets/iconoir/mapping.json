@@ -18,7 +18,6 @@
   "mapping": {
     "ic_archive": "regular/archive",
     "ic_arrow_back": "regular/arrow-left",
-    "ic_auto_awesome": "regular/spark",
     "ic_check": "regular/check",
     "ic_check_circle": "regular/check-circle",
     "ic_close": "regular/xmark",
@@ -140,7 +139,6 @@
   "originalTints": {
     "ic_archive": "#FF000000",
     "ic_arrow_back": "#FF000000",
-    "ic_auto_awesome": "#FF000000",
     "ic_check": "#FF000000",
     "ic_check_circle": "#FF000000",
     "ic_close": "#FF000000",
