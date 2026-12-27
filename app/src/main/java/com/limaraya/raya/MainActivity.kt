@@ -644,7 +644,8 @@ private fun RayaApp(
     // different theme (including AMOLED), so visible icon contrast belongs
     // to the active route and effective app theme, not the device defaults.
     val activeRoute = backStack.lastOrNull()
-    val darkChrome = com.limaraya.raya.data.isDarkTheme(prefs.themeMode, isSystemInDarkTheme()) ||
+    val systemDark = isSystemInDarkTheme()
+    val darkChrome = com.limaraya.raya.data.isDarkTheme(prefs.themeMode, systemDark) ||
         activeRoute == Route.Editor || (activeRoute == Route.Slideshow && vm.slideshowItems.isNotEmpty())
     LaunchedEffect(activity, activeRoute, darkChrome, refreshTick) {
         if (activeRoute != Route.Viewer) {
@@ -1791,11 +1792,11 @@ private fun RayaApp(
                                     onOpenTrash = { closeDrawerThen { backStack.pushRoute(Route.Trash) } },
                                     onOpenMemories = { closeDrawerThen { backStack.pushRoute(Route.Memories) } },
                                     onOpenBackup = { closeDrawerThen { backStack.pushRoute(Route.Settings("perangkat-cadangan")) } },
-                                    darkTheme = com.limaraya.raya.data.isDarkTheme(prefs.themeMode, isSystemInDarkTheme()),
+                                    darkTheme = com.limaraya.raya.data.isDarkTheme(prefs.themeMode, systemDark),
                                     onToggleTheme = {
                                         vm.updatePrefs {
                                             it.setThemeMode(
-                                                if (com.limaraya.raya.data.isDarkTheme(prefs.themeMode, isSystemInDarkTheme())) com.limaraya.raya.data.ThemeMode.Terang
+                                                if (com.limaraya.raya.data.isDarkTheme(prefs.themeMode, systemDark)) com.limaraya.raya.data.ThemeMode.Terang
                                                 else com.limaraya.raya.data.ThemeMode.Gelap,
                                             )
                                         }
