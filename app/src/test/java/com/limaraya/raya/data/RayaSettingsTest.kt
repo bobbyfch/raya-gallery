@@ -71,7 +71,6 @@ class RayaSettingsTest {
             maxZoom = 9f,
             resumeVideos = false,
             gifGridAutoplay = true,
-            updateChannel = UpdateChannel.Nightly,
             updateAutoCheck = false,
             loopVideo = true,
             muteVideoStart = true,
@@ -130,7 +129,6 @@ class RayaSettingsTest {
         assertEquals(6f, s.maxZoom)
         assertTrue(s.resumeVideos)
         assertTrue(s.gifGridAutoplay)
-        assertEquals(d.updateChannel, s.updateChannel)
         assertFalse(s.updateAutoCheck)
         assertFalse(s.loopVideo)
         assertFalse(s.muteVideoStart)
@@ -322,7 +320,6 @@ class RayaSettingsTest {
         // Kunci app dan field yang dipin tidak pernah direset per bagian.
         for (protected in listOf(
             "appLock", "galleryLockMethod", "autoLockMinutes",
-            "thumbCornerDp", "badgeAi", "stripGps", "updateChannel",
         )) {
             assertFalse(protected, protected in sectionKeys)
         }
