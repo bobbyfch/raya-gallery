@@ -2,7 +2,7 @@
 
 ## Current product audit · 23 Dec 2026
 
-**Raya stays a local gallery: viewer, editor, presets, grids, and organization.** No automatic media upload, account requirement, or bundled AI model. The GitHub update check uses the network. Default navigation is **Moments → Albums → You → Tools**, with search in Moments and Favorites/Vault/Archive/Trash under You.
+**Raya stays a local gallery: viewer, editor, presets, grids, and organization.** No automatic media upload, account requirement, or bundled AI model. The GitHub update check uses the network. Default navigation is **Moments → Search → Albums → You → Tools**. You is one library surface with All / Albums / Collections / Smart / AI underline shelves; the avatar opens a profile drawer with Favorites, Vault, Archive, Trash, Memories, Backup, and Settings.
 
 | Priority | Gap | Acceptance |
 | --- | --- | --- |
@@ -41,16 +41,16 @@ Rute tanpa sumber glass terdaftar memakai tint permukaan yang sama,
 geometri identik. Tambahan AAR Haze ±1,28 MB sebelum R8; dampak APK
 final dibaca dari Nightly, bukan ditebak.
 
-**Peta merge (gelombang berikut, belum dikerjakan):**
+**Peta merge gelombang 2 (dikerjakan 27 Des 2026):**
 
-| Tumpang tindih sekarang | Merge yang diusulkan | Alasan X |
+| Tumpang tindih sebelumnya | Merge yang mendarat | Alasan X |
 |---|---|---|
 | Album perangkat, Koleksi manual, Album pintar, Sumber AI (dua tab) | Satu permukaan Koleksi dengan tab garis bawah: Semua / Album / Koleksi / Pintar / AI | Tab underline For You/Following; satu daftar, filter yang berpindah |
 | Cari bersembunyi di Momen | Tab bawah kelima: Momen, Cari, Album, Kamu, Alat | Lima ikon X; cari adalah pekerjaan utama galeri |
 | Avatar + Brankas/Arsip/Sampah/Cadangan/Pengaturan tersebar | Avatar kiri atas membuka drawer: profil, Brankas, Arsip, Sampah, Cadangan, Pengaturan | Drawer profil X; tab Kamu fokus koleksi |
-| Alat: Rapikan + Bersih-bersih + SmartReorganize | Satu antrean Rapikan | Tiga pintu untuk satu pekerjaan bersih-bersih |
-| Alat: Buat + Kenangan maker + Story hub | Satu Studio di Kenangan | Kolase/story/zine adalah satu keluarga karya |
-| Alat: Privasi + Brankas + Bagikan aman | Satu rumah Privasi dari drawer | Privasi adalah identitas, bukan alat sesekali |
+| Alat: Rapikan + Bersih-bersih + SmartReorganize | Satu grup Rapikan: Rapikan file + Rapikan album (SmartReorganize di dalamnya) | Tiga pintu untuk satu pekerjaan bersih-bersih |
+| Alat: Buat + Kenangan maker + Story hub | Grup Buat jadi Studio dan memuat Kenangan di samping Kolase/Cerita | Kolase/story/zine adalah satu keluarga karya |
+| Alat: Privasi + Brankas + Bagikan aman | Grup Privasi memuat Cek privasi, Sensor foto, dan Brankas; drawer juga membuka Brankas | Privasi adalah identitas, bukan alat sesekali |
 | Chip cari + aturan album pintar | Simpan pencarian jadi album pintar dari layar Cari | Mesin query-nya sudah satu; UI-nya yang digabung |
 | Favorit + Koleksi manual | Favorit sebagai koleksi bawaan tersemat | Bookmark X = simpanan, bukan tab sendiri |
 

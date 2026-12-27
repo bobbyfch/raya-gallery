@@ -94,6 +94,8 @@ import com.limaraya.raya.data.PhotoColor
 import com.limaraya.raya.data.SmartInsight
 import com.limaraya.raya.data.SmartInsightsCache
 import com.limaraya.raya.feature.collections.AutoCollections
+import com.limaraya.raya.feature.collections.ProfileDrawerButton
+import com.limaraya.raya.ui.components.galleryBottomInset
 import com.limaraya.raya.feature.collections.AutoCollectionsState
 import com.limaraya.raya.data.parseQuery
 import com.limaraya.raya.ui.components.EmptyState
@@ -156,6 +158,9 @@ fun SearchScreen(
     onCollage: (List<MediaItem>) -> Unit = {},
     limitedAccess: Boolean = false,
     onManageAccess: () -> Unit = {},
+    embedded: Boolean = false,
+    onOpenProfileDrawer: () -> Unit = {},
+    bottomDockVisible: Boolean = false,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -394,7 +399,10 @@ fun SearchScreen(
     Column(Modifier.fillMaxSize().imePadding()) {
         CenteredGalleryBar(
             highContrast = prefs.settings.highContrast,
-            start = { NativeIconAction(R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali"), onClick = ::handleBack) },
+            start = {
+                if (embedded) ProfileDrawerButton(onOpenProfileDrawer)
+                else NativeIconAction(R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali"), onClick = ::handleBack)
+            },
             end = {
                 NativeIconAction(
                     R.drawable.ic_raya_sliders_horizontal_regular,
@@ -481,7 +489,13 @@ fun SearchScreen(
                         .widthIn(max = 720.dp)
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp, vertical = 8.dp),
+                        .padding(
+                            start = 18.dp, end = 18.dp, top = 8.dp,
+                            bottom = if (embedded) galleryBottomInset(
+                                bottomDockVisible, prefs.settings.largeTouchTargets,
+                                prefs.settings.bottomBarLabels,
+                            ) else 8.dp,
+                        ),
                 ) {
                     if (visibleTemplates.isNotEmpty()) {
                         Text(
@@ -574,7 +588,7 @@ fun SearchScreen(
                             if (ready && results.isNotEmpty() && selectedInResults.isEmpty()) {
                                 TextButton(enabled = !savedLabel, onClick = {
                                     if (currentResults() != null) { saveQuery = requestQuery.trim(); collectionName = requestQuery.trim().take(50) }
-                                }) { Text(if (savedLabel) t("Saved", "Tersimpan") else t("Save rule", "Simpan aturan")) }
+                                }) { Text(if (savedLabel) t("Saved", "Tersimpan") else t("Save as smart album", "Simpan jadi album pintar")) }
                             }
                         }
                         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -607,7 +621,10 @@ fun SearchScreen(
                                 onReturnConsumed = { vm.pendingReturnKey = null },
                                 contentPadding = PaddingValues(
                                     start = 2.dp, end = 2.dp, top = 2.dp,
-                                    bottom = if (selectedInResults.isEmpty()) 28.dp else 104.dp,
+                                    bottom = if (embedded) galleryBottomInset(
+                                        bottomDockVisible, prefs.settings.largeTouchTargets,
+                                        prefs.settings.bottomBarLabels || selectedInResults.isNotEmpty(),
+                                    ) else if (selectedInResults.isEmpty()) 28.dp else 104.dp,
                                 ),
                                 emptyContent = {
                                     if (ready) Column(

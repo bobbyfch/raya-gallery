@@ -3,6 +3,8 @@ package com.limaraya.raya.feature.collections
 import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.PresentationSnapshot
 import com.limaraya.raya.ui.components.ActiveRouteBackHandler as BackHandler
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import com.limaraya.raya.data.selectionMembership
 import com.limaraya.raya.ui.components.favoriteSelectionActions
@@ -51,6 +53,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
@@ -115,6 +118,8 @@ import com.limaraya.raya.data.normalizedCollectionDescription
 import com.limaraya.raya.data.CollectionLibraryIndex
 import com.limaraya.raya.feature.memories.canCreateStory
 import com.limaraya.raya.data.canCurate
+import com.limaraya.raya.data.Album
+import com.limaraya.raya.data.LibraryShelf
 import com.limaraya.raya.data.MediaItem
 import com.limaraya.raya.data.RayaCollection
 import com.limaraya.raya.data.AlbumCoverStore
@@ -126,6 +131,7 @@ import com.limaraya.raya.data.folderCoverOwner
 import com.limaraya.raya.data.resolveFolderCover
 import com.limaraya.raya.data.resolveMediaCover
 import com.limaraya.raya.feature.albums.AlbumCoverPickerSheet
+import com.limaraya.raya.feature.albums.AlbumsScreen
 import com.limaraya.raya.data.collectionFolderKey
 import com.limaraya.raya.data.normalizedCollectionName
 import com.limaraya.raya.data.CollectionSelection
@@ -177,7 +183,9 @@ fun CollectionsScreen(
     onCreateStory: ((List<MediaItem>) -> Unit)? = null,
     onOpenCollage: ((List<MediaItem>) -> Unit)? = null,
     onCompare: ((List<MediaItem>) -> Unit)? = null,
-    onOpenSettings: () -> Unit,
+    onOpenProfileDrawer: () -> Unit,
+    onOpenAlbum: (Long) -> Unit = {},
+    onAddAlbumToVault: ((Album) -> Unit)? = null,
     onOpenVault: () -> Unit,
     onOpenFavorites: () -> Unit,
     onOpenTrash: () -> Unit,
@@ -270,6 +278,7 @@ fun CollectionsScreen(
         }
     }
     var busy by remember { mutableStateOf(false) }
+    var shelf by rememberSaveable { mutableStateOf(LibraryShelf.Semua) }
     var categoryFilter by rememberSaveable { mutableStateOf<CollectionKind?>(null) }
     var categoryMenu by remember { mutableStateOf(false) }
     var createMenu by remember { mutableStateOf(false) }
@@ -403,7 +412,13 @@ fun CollectionsScreen(
         Column(Modifier.fillMaxSize()) {
             when {
                 openId == null -> {
-                    val noCollections = collections.isEmpty() && (!prefs.settings.showSmartAlbums || smartAlbums.isEmpty())
+                    val noCollections = when (shelf) {
+                        LibraryShelf.Semua -> collections.isEmpty() &&
+                            (!prefs.settings.showSmartAlbums || smartAlbums.isEmpty())
+                        LibraryShelf.Koleksi -> collections.isEmpty()
+                        LibraryShelf.Pintar -> !prefs.settings.showSmartAlbums || smartAlbums.isEmpty()
+                        LibraryShelf.Album, LibraryShelf.Ai -> false
+                    }
                     val createControl: @Composable (Boolean) -> Unit = { showLabel ->
                         CollectionCreateAction(
                             showLabel = showLabel,
@@ -419,13 +434,18 @@ fun CollectionsScreen(
                         state = rememberHeaderScrollState(),
                         forceVisible = true,
                         header = {
+                    Column(Modifier.fillMaxWidth()) {
                     CenteredGalleryBar(
                         highContrast = prefs.settings.highContrast,
-                        root = !rootSelectionMode,
-                        hasStart = rootSelectionMode,
+                        root = false,
+                        hasStart = true,
+                        hasEnd = rootSelectionMode,
                         start = {
                             if (rootSelectionMode) IconButton(onClick = { rootSelected = emptySet() }, enabled = !busy) {
                                 RayaIcon(R.drawable.ic_close, t("Cancel selection", "Batal memilih"))
+                            } else {
+                                // Avatar kiri atas ala X membuka drawer profil.
+                                ProfileDrawerButton(onOpenProfileDrawer)
                             }
                         },
                         end = {
@@ -433,18 +453,48 @@ fun CollectionsScreen(
                                 IconButton(onClick = { rootDelete = true }, enabled = !busy) {
                                     RayaIcon(R.drawable.ic_raya_trash_light, t("Remove collections", "Hapus koleksi"))
                                 }
-                            } else {
-                                // Satu-satunya pintu Pengaturan dari Kamu:
-                                // avatar pengguna + lencana gerigi kecil.
-                                ProfileSettingsButton(onOpenSettings)
                             }
                         },
                     ) {
                         GalleryBarTitle(if (rootSelectionMode) t("${rootSelected.size} selected", "${rootSelected.size} dipilih") else t("You", "Kamu"))
                     }
+                    if (!rootSelectionMode) LibraryShelfTabs(shelf) { next ->
+                        if (next != shelf) {
+                            shelf = next
+                            rootSelected = emptySet()
+                            if (next == LibraryShelf.Pintar || next == LibraryShelf.Album || next == LibraryShelf.Ai) {
+                                categoryFilter = null
+                            }
+                        }
+                    }
+                    }
                         },
                         body = { chromeInset ->
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    when (shelf) {
+                        LibraryShelf.Album -> Box(
+                            Modifier.fillMaxSize().padding(top = chromeInset),
+                        ) {
+                            AlbumsScreen(
+                                vm = vm,
+                                onOpenAlbum = onOpenAlbum,
+                                onAddAlbumToVault = onAddAlbumToVault,
+                                bottomDockVisible = bottomDockVisible,
+                                embedded = true,
+                            )
+                        }
+                        LibraryShelf.Ai -> AiCollectionsContent(
+                            vm = vm,
+                            items = library,
+                            onDismiss = { shelf = LibraryShelf.Semua },
+                            onOpen = { items, item -> onOpenViewer(items, item) },
+                            embedded = true,
+                            topInset = chromeInset,
+                            bottomInset = galleryBottomInset(
+                                bottomDockVisible, prefs.settings.largeTouchTargets,
+                                prefs.settings.bottomBarLabels,
+                            ),
+                        )
+                        else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     BoxWithConstraints(
                         // Cap follows the 4-column feed width; the old 780dp cap
                         // left 200dp+ empty margins each side on tablets
@@ -462,16 +512,32 @@ fun CollectionsScreen(
                         // lalu koleksi manual (termasuk folder tertaut) dan album
                         // pintar bercampur tanpa sekat; album pintar cukup badge.
                         // Filter kategori menyembunyikan yang bukan kategori itu.
-                        val rootEntries = remember(cards, activeCategory, smartAlbums, prefs.settings.showSmartAlbums, youLayout.automaticFirst) {
-                            val manual = cards.orEmpty()
-                                .filter { activeCategory == null || it.collection.kind == activeCategory }
-                                .sortedByDescending { it.collection.pinned }
-                                .map { RootEntry("manual:${it.collection.id}", card = it) }
-                            val automatic = if (prefs.settings.showSmartAlbums && activeCategory == null)
-                                sortedSmartAlbums.map { RootEntry("smart:${it.id}", smart = it) }
-                                else emptyList()
-                            if (youLayout.automaticFirst) automatic + manual else manual + automatic
+                        val rootEntries = remember(cards, activeCategory, smartAlbums, prefs.settings.showSmartAlbums, youLayout.automaticFirst, shelf) {
+                            val manual = if (shelf == LibraryShelf.Semua || shelf == LibraryShelf.Koleksi) {
+                                cards.orEmpty()
+                                    .filter { activeCategory == null || it.collection.kind == activeCategory }
+                                    .sortedByDescending { it.collection.pinned }
+                                    .map { RootEntry("manual:${it.collection.id}", card = it) }
+                            } else emptyList()
+                            val automatic = if (
+                                (shelf == LibraryShelf.Semua || shelf == LibraryShelf.Pintar) &&
+                                prefs.settings.showSmartAlbums && activeCategory == null
+                            ) sortedSmartAlbums.map { RootEntry("smart:${it.id}", smart = it) }
+                            else emptyList()
+                            if (shelf == LibraryShelf.Semua && youLayout.automaticFirst) automatic + manual
+                            else manual + automatic
                         }
+                        val favoriteItems = remember(library, prefs.favorites) {
+                            library.filter { it.key in prefs.favorites }
+                        }
+                        // Favorit tersemat di rak Koleksi; di Semua ia
+                        // sudah ada sebagai pintasan, jangan dobel.
+                        val showFavoriteTile = !rootSelectionMode && activeCategory == null &&
+                            shelf == LibraryShelf.Koleksi
+                        val showAiTile = !rootSelectionMode && activeCategory == null &&
+                            shelf == LibraryShelf.Semua
+                        val tilesBeforeEmpty = (if (showFavoriteTile) 1 else 0) +
+                            (if (showAiTile) 1 else 0)
                         val rootKeys = remember(rootEntries) { rootEntries.map { it.key } }
                         val rootHold = remember { GridHold() }
                         val rootDrag = remember(rootKeys) { RangeSelectionSession() }
@@ -507,7 +573,7 @@ fun CollectionsScreen(
                             horizontalArrangement = Arrangement.spacedBy(Bloom.step),
                         ) {
                             for (section in youLayout.sections) when (section) {
-                                YouSection.Shortcuts -> {
+                                YouSection.Shortcuts -> if (shelf == LibraryShelf.Semua) {
                                     item(span = { GridItemSpan(maxLineSpan) }, key = "personal-header", contentType = "heading") {
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                             Text(t("Shortcuts", "Pintasan"), Modifier.weight(1f).semantics { heading() },
@@ -588,9 +654,12 @@ fun CollectionsScreen(
                                     if (!rootSelectionMode) item(span = { GridItemSpan(maxLineSpan) }, key = "collections-header", contentType = "heading") {
                                         Row(Modifier.fillMaxWidth().heightIn(min = Bloom.target),
                                             verticalAlignment = Alignment.CenterVertically) {
-                                            Text(t("Collections", "Koleksi"), Modifier.weight(1f).semantics { heading() },
+                                            Text(
+                                                if (shelf == LibraryShelf.Pintar) t("Smart albums", "Album pintar")
+                                                else t("Collections", "Koleksi"),
+                                                Modifier.weight(1f).semantics { heading() },
                                                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                            if (collectionKinds.size > 1) Box {
+                                            if (collectionKinds.size > 1 && shelf != LibraryShelf.Pintar) Box {
                                                 IconButton(onClick = { categoryMenu = true }) {
                                                     RayaIcon(
                                                         R.drawable.ic_raya_funnel_simple_light,
@@ -616,9 +685,21 @@ fun CollectionsScreen(
                                             if (!noCollections) createControl(false)
                                         }
                                     }
-                                    if (!rootSelectionMode && activeCategory == null) {
+                                    if (showFavoriteTile) {
+                                        item(key = "builtin-favorites", contentType = "collection") {
+                                            RootCollectionTile(
+                                                t("Favorites", "Favorit"),
+                                                t("${favoriteItems.size} items", "${favoriteItems.size} item"),
+                                                favoriteItems.firstOrNull(),
+                                                selecting = false, checked = false,
+                                                onSelect = {}, key = "builtin-favorites",
+                                                pinned = true,
+                                            ) { onOpenFavorites() }
+                                        }
+                                    }
+                                    if (showAiTile) {
                                         item(key = "auto-ai", contentType = "collection") {
-                                            AiCollectionTile(library) { openedUtility = "ai" }
+                                            AiCollectionTile(library) { shelf = LibraryShelf.Ai }
                                         }
                                     }
                                     if (activeCategory != null) item(span = { GridItemSpan(maxLineSpan) },
@@ -634,8 +715,8 @@ fun CollectionsScreen(
                                         item(
                                             span = {
                                                 GridItemSpan(
-                                                    if (!rootSelectionMode && activeCategory == null && columns > 1) {
-                                                        columns - 1
+                                                    if (tilesBeforeEmpty in 1 until columns) {
+                                                        columns - tilesBeforeEmpty
                                                     } else maxLineSpan
                                                 )
                                             },
@@ -643,7 +724,11 @@ fun CollectionsScreen(
                                             contentType = "empty",
                                         ) {
                                             EmptyState(
-                                                title = t("No collections yet", "Belum ada koleksi"),
+                                                title = if (shelf == LibraryShelf.Pintar && !prefs.settings.showSmartAlbums)
+                                                    t("Smart albums are off", "Album pintar dimatikan")
+                                                else if (shelf == LibraryShelf.Pintar)
+                                                    t("No smart albums yet", "Belum ada album pintar")
+                                                else t("No collections yet", "Belum ada koleksi"),
                                                 message = "",
                                                 icon = R.drawable.ic_raya_folder_light,
                                                 compact = true,
@@ -653,7 +738,7 @@ fun CollectionsScreen(
                                             )
                                         }
                                     }
-                                    if (cards == null && collections.isNotEmpty()) {
+                                    if (cards == null && collections.isNotEmpty() && shelf != LibraryShelf.Pintar) {
                                         item(span = { GridItemSpan(maxLineSpan) }, key = "collections-loading", contentType = "loading") {
                                             GalleryLoading(Modifier.fillMaxWidth().heightIn(min = 96.dp), t("Loading collections", "Memuat koleksi"))
                                         }
@@ -700,6 +785,7 @@ fun CollectionsScreen(
                                 }
                             }
                         }
+                    }
                     }
                     }
                         },
@@ -1615,6 +1701,54 @@ private fun CollectionCreateAction(
                     onClick = { expanded = false; onSmart(template.title, template.query) })
             }
         }
+    }
+}
+
+/**
+ * Rak perpustakaan ala tab garis bawah X: label sama lebar, aktif
+ * tebal dengan garis 4dp membulat di bawah label, hairline di dasar.
+ * Di 390dp tiap rak 78dp, target sentuh penuh 48dp.
+ */
+@Composable
+private fun LibraryShelfTabs(selected: LibraryShelf, onSelect: (LibraryShelf) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().selectableGroup(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LibraryShelf.entries.forEach { shelf ->
+                val active = shelf == selected
+                Box(
+                    Modifier.weight(1f).height(Bloom.target)
+                        .selectable(
+                            selected = active,
+                            role = Role.Tab,
+                            onClick = { onSelect(shelf) },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        shelf.label,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        color = if (active) colors.onSurface else colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Box(
+                        Modifier.align(Alignment.BottomCenter)
+                            .width(56.dp).height(4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (active) colors.primary else colors.surface.copy(alpha = 0f)),
+                    )
+                }
+            }
+        }
+        Box(
+            Modifier.fillMaxWidth().height(0.5.dp)
+                .background(colors.outlineVariant.copy(alpha = 0.6f)),
+        )
     }
 }
 

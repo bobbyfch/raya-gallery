@@ -237,6 +237,7 @@ data class SelectionBarState(
 @DrawableRes
 fun tabIcon(tab: RayaTab, selected: Boolean = false): Int = when (tab) {
     RayaTab.Timeline -> if (selected) R.drawable.ic_raya_grid_four_fill else R.drawable.ic_raya_grid_four_light
+    RayaTab.Search -> if (selected) R.drawable.ic_raya_magnifying_glass_fill else R.drawable.ic_raya_magnifying_glass_light
     RayaTab.Album -> if (selected) R.drawable.ic_raya_folder_fill else R.drawable.ic_raya_folder_light
     RayaTab.Tools -> if (selected) R.drawable.ic_raya_wrench_fill else R.drawable.ic_raya_wrench_light
     RayaTab.Collections -> if (selected) R.drawable.ic_raya_user_circle_fill else R.drawable.ic_raya_user_circle_light

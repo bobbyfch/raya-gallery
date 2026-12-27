@@ -114,6 +114,8 @@ private fun toolIcon(tool: ToolEntry): Int = when (tool) {
     ToolEntry.Redact -> R.drawable.ic_visibility_off
     ToolEntry.Wallpaper -> R.drawable.ic_raya_device_mobile_light
     ToolEntry.Story -> R.drawable.ic_movie
+    ToolEntry.Memories -> R.drawable.ic_raya_calendar_blank_regular
+    ToolEntry.Vault -> R.drawable.ic_raya_lock_key_light
 }
 
 @Composable
@@ -122,6 +124,8 @@ fun ToolsScreen(
     onOpenCollage: () -> Unit,
     onOpenCleanup: () -> Unit,
     onOpenStory: (List<MediaItem>) -> Unit,
+    onOpenMemories: () -> Unit = {},
+    onOpenVault: () -> Unit = {},
     visibleItems: List<MediaItem>,
     bottomDockVisible: Boolean = true,
 ) {
@@ -166,6 +170,8 @@ fun ToolsScreen(
         when (entry) {
             ToolEntry.Collage -> onOpenCollage()
             ToolEntry.Cleanup -> onOpenCleanup()
+            ToolEntry.Memories -> onOpenMemories()
+            ToolEntry.Vault -> onOpenVault()
             else -> activeTool = entry
         }
     }
@@ -329,7 +335,7 @@ fun ToolsScreen(
             },
             mediaType = PickerMediaType.All,
         )
-        ToolEntry.Collage, ToolEntry.Cleanup, null -> Unit
+        ToolEntry.Collage, ToolEntry.Cleanup, ToolEntry.Memories, ToolEntry.Vault, null -> Unit
     }
     organizerSeed?.let { seed ->
         val appContext = LocalContext.current.applicationContext

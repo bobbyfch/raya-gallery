@@ -96,6 +96,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -171,6 +172,8 @@ fun AlbumsScreen(
     onAddAlbumToVault: ((Album) -> Unit)? = null,
     bottomDockVisible: Boolean = true,
     statusUnderlay: Boolean = false,
+    embedded: Boolean = false,
+    topInset: Dp = 0.dp,
 ) {
     val snapshot by vm.albumSnapshot.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
@@ -382,7 +385,7 @@ fun AlbumsScreen(
                     CenteredGalleryBar(
                         paintSurface = !statusUnderlay,
                         highContrast = prefs.settings.highContrast,
-                        root = true,
+                        root = !embedded,
                         start = {
                             AlbumSortMenu(
                                 selected = prefs.albumSort,
@@ -396,26 +399,26 @@ fun AlbumsScreen(
                             }
                         },
                     ) {
-                        GalleryBarTitle(t("Albums", "Album"))
+                        if (!embedded) GalleryBarTitle(t("Albums", "Album"))
                     }
                 }
             },
             body = { chromeInset ->
             Box(Modifier.fillMaxSize()) {
                 if (coldLoading) {
-                    GalleryLoading(Modifier.fillMaxSize().padding(top = chromeInset, bottom = bottomInset),
+                    GalleryLoading(Modifier.fillMaxSize().padding(top = chromeInset + topInset, bottom = bottomInset),
                         t("Loading albums", "Memuat album"))
                 } else PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::refresh,
                     modifier = Modifier.fillMaxSize(), state = refreshState,
                     indicator = { PullToRefreshDefaults.Indicator(refreshState, refreshing,
-                        Modifier.align(Alignment.TopCenter).padding(top = chromeInset)) },
+                        Modifier.align(Alignment.TopCenter).padding(top = chromeInset + topInset)) },
                 ) {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(albumColumns),
                         state = gridState,
                         userScrollEnabled = dragPoint == null,
                         modifier = Modifier.fillMaxSize().then(albumPinchModifier),
-                        contentPadding = PaddingValues(start = ALBUM_GRID_EDGE_DP.dp, end = ALBUM_GRID_EDGE_DP.dp, top = 6.dp + chromeInset, bottom = bottomInset),
+                        contentPadding = PaddingValues(start = ALBUM_GRID_EDGE_DP.dp, end = ALBUM_GRID_EDGE_DP.dp, top = 6.dp + chromeInset + topInset, bottom = bottomInset),
                         horizontalArrangement = Arrangement.spacedBy(ALBUM_GRID_GAP_DP.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {

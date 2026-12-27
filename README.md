@@ -47,7 +47,8 @@ tahap uji coba, bukan rilis final.
 
 ### Momen, album, dan pencarian
 
-- Empat tab tetap: Momen, Album, Kamu, dan Alat.
+- Lima tab tetap: Momen, Cari, Album, Kamu, dan Alat. Bar bawah rata
+  tepi full-width ala X dengan glass Haze, tidak melayang.
 - Grid kotak, mozaik editorial (foto besar berpindah posisi dan ukuran
   mengikuti aspek foto, diselingi baris tenang), dan rata tepi aspek utuh;
   cubit untuk mengubah kolom,
@@ -76,10 +77,11 @@ tahap uji coba, bukan rilis final.
 
 ### Kamu: koleksi dan sumber AI
 
-- Profil lokal: avatar dan nama tampilan hanya di perangkat ini. Kartu
-  Avatar ada di paling atas Pengaturan; di tab Kamu avatar kecil
-  berlencana gerigi adalah pintu Pengaturan. Kartu Avatar bukan baris
-  pengaturan, jumlah baris tetap 41.
+- Profil lokal: avatar dan nama tampilan hanya di perangkat ini. Avatar
+  kiri atas di Momen, Cari, dan Kamu membuka drawer profil berisi
+  Favorit, Brankas, Arsip, Sampah, Kenangan, Cadangan, dan Pengaturan.
+  Kartu Avatar tetap di paling atas Pengaturan dan bukan baris
+  pengaturan; jumlah baris tetap 41.
 - Avatar dan warna tema pilihan terpisah. Lima member Limaraya + Kamu
   untuk foto sendiri; tiap member punya mode Orang, Pet, dan Tumbuhan
   (karakter tanaman pot asli berwajah lucu, bukan manusia berdaun)
@@ -91,10 +93,13 @@ tahap uji coba, bukan rilis final.
   kamu memilih warna sendiri; di Pengaturan ada aksi "Samakan warna
   dengan avatar" bila mau koheren. Mengganti avatar tidak mengubah
   warna, mengganti warna tidak mengubah avatar.
-- Koleksi satu section utuh: Sumber AI, koleksi manual, dan album
-  pintar tanpa sekat. Album pintar memakai badge di kartunya; koleksi
-  beralbum tertaut juga ber-badge. Kartu Sumber AI setinggi kartu koleksi
-  lain, dengan lingkaran contoh berkas melayang di kanan.
+- Tab Kamu satu permukaan perpustakaan dengan rak garis bawah ala X:
+  Semua, Album, Koleksi, Pintar, dan AI. Rak Semua mencampur Sumber AI, koleksi manual, dan album pintar
+  tanpa sekat; rak Koleksi menaruh Favorit sebagai koleksi bawaan
+  tersemat di depan;
+  rak Album memakai daftar album perangkat yang sama dengan tab Album,
+  rak AI menampilkan Sumber AI inline. Kartu Sumber AI setinggi kartu
+  koleksi lain, dengan lingkaran contoh berkas melayang di kanan.
 - Koleksi manual menggabungkan foto pilihan dan tautan album utuh, dengan
   sampul pilihan sendiri, kategori, sematan, deskripsi, dan kurasi.
 - Album pintar berisi hasil aturan yang selalu segar mengikuti galeri.
@@ -162,7 +167,9 @@ tahap uji coba, bukan rilis final.
 
 ### Alat
 
-- Rapikan, Buat, Privasi, dan Ubah file dalam satu tab Alat.
+- Rapikan, Studio, Privasi, dan Ubah file dalam satu tab Alat. Studio
+  memuat Kolase, Cerita, dan Kenangan; Privasi memuat Cek privasi,
+  Sensor foto, dan Brankas.
 - Kompres dan konversi foto/video, ubah ukuran, ganti nama massal dengan
   pratinjau, sambung screenshot panjang, dan sensor foto dengan hitam,
   blur, atau mozaik.

@@ -67,10 +67,10 @@ class RayaChromeSizingTest {
         assertEquals(0.dp, DockGeometry.capsuleRadius(BottomBarHeight))
         assertEquals(68.dp, DockGeometry.capsuleHeight(BottomBarHeightLarge))
         assertEquals(0.dp, DockGeometry.capsuleRadius(BottomBarHeightLarge))
-        // Four items: each 97.5dp wide, touch target is the full
+        // Five items: each 78dp wide, touch target is the full
         // item height (60dp, large 68dp), always >= 48dp.
-        assertEquals(97.5.dp, DockGeometry.itemWidth(390.dp, 4))
-        assertEquals(73.5.dp, DockGeometry.pillWidth(390.dp, 4))
+        assertEquals(78.dp, DockGeometry.itemWidth(390.dp, 5))
+        assertEquals(54.dp, DockGeometry.pillWidth(390.dp, 5))
         assertEquals(52.dp, DockGeometry.pillHeight(BottomBarHeight))
         assertEquals(60.dp, DockGeometry.pillHeight(BottomBarHeightLarge))
         assertEquals(60.dp, DockGeometry.touchHeight(BottomBarHeight))

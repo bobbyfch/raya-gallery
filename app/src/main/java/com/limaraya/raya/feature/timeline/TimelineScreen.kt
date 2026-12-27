@@ -4,6 +4,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.limaraya.raya.ui.components.PillShape
 import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.rippleClip
+import com.limaraya.raya.feature.collections.ProfileDrawerButton
 import com.limaraya.raya.ui.components.CenteredGalleryBar
 import com.limaraya.raya.ui.components.galleryChrome
 import com.limaraya.raya.data.I18n
@@ -154,6 +155,7 @@ fun TimelineScreen(
     onCollage: (List<MediaItem>) -> Unit = {},
     onJumpToKey: (String) -> Unit = {},
     onOpenMemories: (() -> Unit)? = null,
+    onOpenProfileDrawer: () -> Unit = {},
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
     bottomDockVisible: Boolean = true,
@@ -535,12 +537,14 @@ fun TimelineScreen(
                         val availableWidth = maxWidth.value
                         val stacked = availableWidth < 132f + 102f * largeType
                         val title: @Composable () -> Unit = {
-                            // One title voice at every width (20sp, same
-                            // as GalleryBarTitle); 22sp read giant next
-                            // to a 390dp-tall landscape window.
-                            Text(t("Moments", "Momen"), Modifier.semantics { heading() },
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            // Avatar kiri atas ala X membuka drawer profil;
+                            // judul tetap satu suara di semua lebar.
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ProfileDrawerButton(onOpenProfileDrawer)
+                                Text(t("Moments", "Momen"), Modifier.semantics { heading() },
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            }
                         }
                         val count: @Composable () -> Unit = {
                             momentCount?.let { countText ->
@@ -582,7 +586,9 @@ fun TimelineScreen(
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                } else {
+                                } else if (availableWidth >= 600f) {
+                                    // Di HP Cari sudah tab bawah; ikon dobel
+                                    // hanya untuk toolbar lebar font besar.
                                     IconButton(onClick = onOpenSearch, modifier = Modifier.size(Bloom.target)) {
                                         RayaIcon(R.drawable.ic_raya_magnifying_glass_light, t("Search", "Cari"),
                                             modifier = Modifier.size(Bloom.icon))

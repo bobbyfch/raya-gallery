@@ -12,11 +12,14 @@ import com.limaraya.raya.ui.theme.Bloom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,6 +45,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
 import com.limaraya.raya.RayaViewModel
@@ -55,13 +59,31 @@ import com.limaraya.raya.ui.components.RayaIcon
 import com.limaraya.raya.ui.components.rippleClip
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiCollectionsSheet(
     vm: RayaViewModel,
     items: List<MediaItem>,
     onDismiss: () -> Unit,
     onOpen: (List<MediaItem>, MediaItem) -> Unit,
+) {
+    AiCollectionsContent(vm, items, onDismiss, onOpen)
+}
+
+/**
+ * Sumber AI sebagai rak inline di tab Kamu (embedded) atau sheet lama
+ * untuk pemulihan state. Isi dan indeksnya sama persis; yang beda
+ * hanya wadahnya.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AiCollectionsContent(
+    vm: RayaViewModel,
+    items: List<MediaItem>,
+    onDismiss: () -> Unit,
+    onOpen: (List<MediaItem>, MediaItem) -> Unit,
+    embedded: Boolean = false,
+    topInset: Dp = 0.dp,
+    bottomInset: Dp = 0.dp,
 ) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -93,18 +115,23 @@ fun AiCollectionsSheet(
     // filter di dalam detail, bukan baris dobel di daftar.
     val groups = index?.groups.orEmpty()
     val group = groups.firstOrNull { it.key == selected }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-    ) {
+    @Composable
+    fun content() {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+            if (embedded) Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = bottomInset)
+            else Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            CollectionSheetHeader(
+            if (embedded) {
+                Text(
+                    t("From metadata hints on this device. Labels can be wrong.",
+                        "Dari petunjuk metadata di perangkat ini. Label bisa keliru."),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else CollectionSheetHeader(
                 icon = R.drawable.ic_raya_sparkle_light,
                 title = t("AI sources", "Sumber AI"),
                 subtitle = t("From metadata hints", "Dari petunjuk metadata"),
@@ -187,7 +214,7 @@ fun AiCollectionsSheet(
                                 t("$scanned/$total checked", "$scanned/$total dicek"))
                         }
                         LazyColumn(
-                            Modifier.fillMaxWidth().heightIn(max = 400.dp),
+                            Modifier.fillMaxWidth().heightIn(max = if (embedded) 560.dp else 400.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(vertical = 2.dp),
                         ) {
@@ -228,6 +255,16 @@ fun AiCollectionsSheet(
                 ) { AutoCollections.resume(context, AutoScanPhase.Ai) }
             }
         }
+    }
+    if (embedded) {
+        Box(Modifier.fillMaxSize().padding(top = topInset)) { content() }
+    } else {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        ) { content() }
     }
 
     // Detail satu sumber AI: hero total gabungan, aksi jadi chip filter

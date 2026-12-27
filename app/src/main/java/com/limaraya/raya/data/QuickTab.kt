@@ -8,8 +8,10 @@ internal fun quickTabDestination(action: String?, value: String?): RayaTab? {
     if (action != QUICK_TAB_ACTION) return null
     return when (value) {
         "moments" -> RayaTab.Timeline
+        "search" -> RayaTab.Search
         "albums" -> RayaTab.Album
         "collections" -> RayaTab.Collections
+        "tools" -> RayaTab.Tools
         else -> null
     }
 }
@@ -17,7 +19,8 @@ internal fun quickTabDestination(action: String?, value: String?): RayaTab? {
 /** Only public actions are accepted. The intent conveys no media grants or object IDs. */
 internal enum class QuickDestination(val wireId: String, val tab: RayaTab? = null) {
     Moments("moments", RayaTab.Timeline), Albums("albums", RayaTab.Album),
-    Collections("collections", RayaTab.Collections), Search("search"), Tools("tools", RayaTab.Tools),
+    Collections("collections", RayaTab.Collections), Search("search", RayaTab.Search),
+    Tools("tools", RayaTab.Tools),
     Editor("editor"), Collage("collage"), Redact("redact"), Compress("compress");
 }
 

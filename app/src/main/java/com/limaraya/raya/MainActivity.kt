@@ -52,7 +52,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.limaraya.raya.ui.components.RayaAlertDialog as AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -162,6 +166,7 @@ import com.limaraya.raya.feature.albums.TrashScreen
 import com.limaraya.raya.feature.cleanup.CleanupScreen
 import com.limaraya.raya.feature.collections.AutoCollections
 import com.limaraya.raya.feature.collections.CollectionsScreen
+import com.limaraya.raya.feature.collections.ProfileDrawerContent
 import com.limaraya.raya.feature.collections.BatchTagDialog
 import com.limaraya.raya.feature.collections.BatchFileEditDialog
 import com.limaraya.raya.feature.collections.SelectionTransferDialog
@@ -1501,7 +1506,7 @@ private fun RayaApp(
             (quickTab !in setOf(QuickDestination.Editor, QuickDestination.Redact) || returnProjectionReady)) {
             val targetTab = quickTab.tab
             if (targetTab != null) tab = targetTab else when (quickTab) {
-                QuickDestination.Search -> backStack.pushRoute(Route.Search)
+                QuickDestination.Search -> tab = RayaTab.Search
                 QuickDestination.Collage -> { tab = RayaTab.Tools; openCollage(emptyList()) }
                 QuickDestination.Editor -> quickPanel = quickTab
                 QuickDestination.Redact, QuickDestination.Compress -> {
@@ -1727,15 +1732,30 @@ private fun RayaApp(
                         }
                     val vmSelected by vm.selected.collectAsState()
                     val toolsBusy by vm.copyJobsBusy.collectAsState()
+                    val drawerState = rememberDrawerState(DrawerValue.Closed)
+                    val drawerScope = rememberCoroutineScope()
+                    val openProfileDrawer: () -> Unit = {
+                        drawerScope.launch { drawerState.open() }
+                    }
+                    fun closeDrawerThen(action: () -> Unit) {
+                        drawerScope.launch {
+                            drawerState.close()
+                            vm.clearSelection()
+                            selectionState = null
+                            action()
+                        }
+                    }
                     // Hierarki back di Home: marking dibatalkan dulu
                     // (contoh eksplisit Bobby — dulu swipe back saat
                     // marking malah keluar app), lalu tab bukan utama
                     // kembali ke Timeline, terakhir baru keluar.
                     BackHandler(
-                        enabled = vmSelected.isNotEmpty() ||
+                        enabled = drawerState.isOpen || vmSelected.isNotEmpty() ||
                             tab != RayaTab.Timeline,
                     ) {
-                        if (vmSelected.isNotEmpty()) {
+                        if (drawerState.isOpen) {
+                            drawerScope.launch { drawerState.close() }
+                        } else if (vmSelected.isNotEmpty()) {
                             vm.clearSelection()
                             selectionState = null
                         } else {
@@ -1756,6 +1776,26 @@ private fun RayaApp(
                     var collectionRootVisible by remember { mutableStateOf(false) }
                     val hideTabNavigation = tab == RayaTab.Collections && collectionPickerVisible
                     val galleryStatusEdge = com.limaraya.raya.data.galleryUsesStatusUnderlay(tab, access)
+                    ModalNavigationDrawer(
+                        drawerState = drawerState,
+                        gesturesEnabled = atHome && !hasTransientPanel && !reviewingMediaScope &&
+                            incoming == null && vmSelected.isEmpty() && !hideTabNavigation &&
+                            (tab == RayaTab.Timeline || tab == RayaTab.Search ||
+                                (tab == RayaTab.Collections && collectionRootVisible)),
+                        drawerContent = {
+                            ModalDrawerSheet(Modifier.widthIn(max = 320.dp)) {
+                                ProfileDrawerContent(
+                                    onOpenSettings = { closeDrawerThen { backStack.pushRoute(Route.Settings) } },
+                                    onOpenFavorites = { closeDrawerThen { backStack.pushRoute(Route.Favorites) } },
+                                    onOpenVault = { closeDrawerThen { backStack.pushRoute(Route.Vault) } },
+                                    onOpenArchive = { closeDrawerThen { backStack.pushRoute(Route.Archive) } },
+                                    onOpenTrash = { closeDrawerThen { backStack.pushRoute(Route.Trash) } },
+                                    onOpenMemories = { closeDrawerThen { backStack.pushRoute(Route.Memories) } },
+                                    onOpenBackup = { closeDrawerThen { backStack.pushRoute(Route.Settings) } },
+                                )
+                            }
+                        },
+                    ) {
                     BoxWithConstraints(
                         Modifier
                             .fillMaxSize()
@@ -1793,10 +1833,8 @@ private fun RayaApp(
                                         bottomDockVisible = bottomDockVisible,
                                         statusUnderlay = galleryStatusEdge,
                                         onOpenViewer = ::openViewer,
-                                        onOpenSearch = {
-                                            vm.clearSelection()
-                                            backStack.pushRoute(Route.Search)
-                                        },
+                                        onOpenSearch = { switchTab(RayaTab.Search) },
+                                        onOpenProfileDrawer = openProfileDrawer,
                                         onSelectionChange = onSelectionChange,
                                         onOpenMemories = {
                                             vm.clearSelection()
@@ -1809,6 +1847,21 @@ private fun RayaApp(
                                         },
                                         onSlideshow = ::openSlideshow,
                                         onPresent = ::showSelected,
+                                        onCollage = ::openCollage,
+                                        sharedTransitionScope = null,
+                                        animatedVisibilityScope = null,
+                                    )
+                                    RayaTab.Search -> SearchScreen(
+                                        vm = vm,
+                                        limitedAccess = access == MediaAccess.Limited,
+                                        onManageAccess = manageMediaAccess,
+                                        embedded = true,
+                                        onOpenProfileDrawer = openProfileDrawer,
+                                        bottomDockVisible = bottomDockVisible,
+                                        onBack = { switchTab(RayaTab.Timeline) },
+                                        onOpenViewer = ::openViewer,
+                                        onSelectionChange = onSelectionChange,
+                                        onSlideshow = ::openSlideshow,
                                         onCollage = ::openCollage,
                                         sharedTransitionScope = null,
                                         animatedVisibilityScope = null,
@@ -1905,6 +1958,14 @@ private fun RayaApp(
                                             vm.clearSelection()
                                             backStack.pushRoute(Route.Cleanup)
                                         },
+                                        onOpenMemories = {
+                                            vm.clearSelection()
+                                            backStack.pushRoute(Route.Memories)
+                                        },
+                                        onOpenVault = {
+                                            vm.clearSelection()
+                                            backStack.pushRoute(Route.Vault)
+                                        },
                                     )
                                     RayaTab.Collections -> CollectionsScreen(
                                         vm = vm,
@@ -1916,7 +1977,19 @@ private fun RayaApp(
                                         onCreateStory = ::createStory,
                                         onOpenCollage = ::openCollage,
                                         onCompare = { compareItems = it },
-                                        onOpenSettings = { backStack.pushRoute(Route.Settings) },
+                                        onOpenProfileDrawer = openProfileDrawer,
+                                        onOpenAlbum = { bucketId ->
+                                            vm.clearSelection()
+                                            backStack.pushRoute(Route.AlbumDetail(bucketId))
+                                        },
+                                        onAddAlbumToVault = { album ->
+                                            val snapshot = album.items.filterNot { it.trashed }
+                                            if (snapshot.isNotEmpty()) {
+                                                vm.clearSelection()
+                                                pendingVaultAlbum = VaultAlbumImport(album.name, snapshot.toList())
+                                                backStack.pushRoute(Route.Vault)
+                                            }
+                                        },
                                         onOpenVault = {
                                             vm.clearSelection()
                                             backStack.pushRoute(Route.Vault)
@@ -1974,6 +2047,7 @@ private fun RayaApp(
                             modifier = Modifier.align(Alignment.BottomCenter).padding(
                                 start = if (useRail) com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP.dp else 0.dp),
                         )
+                    }
                     }
                 }
                 entry<Route.Search> {

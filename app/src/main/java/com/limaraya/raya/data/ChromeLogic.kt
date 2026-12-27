@@ -2,20 +2,50 @@ package com.limaraya.raya.data
 
 /** Stable IDs are stored independently of labels, translations and enum ordinals. */
 enum class RayaTab(val storageId: String) {
-    Timeline("timeline"), Album("albums"), Collections("collections"), Tools("tools");
+    Timeline("timeline"), Search("search"), Album("albums"),
+    Collections("collections"), Tools("tools");
 
     val label: String
         get() = when (this) {
             Timeline -> t("Moments", "Momen")
+            Search -> t("Search", "Cari")
             Album -> t("Albums", "Album")
             Collections -> t("You", "Kamu")
             Tools -> t("Tools", "Alat")
         }
 }
 
-val DEFAULT_TAB_ORDER = listOf(RayaTab.Timeline, RayaTab.Album, RayaTab.Collections, RayaTab.Tools)
+val DEFAULT_TAB_ORDER = listOf(
+    RayaTab.Timeline, RayaTab.Search, RayaTab.Album, RayaTab.Collections, RayaTab.Tools,
+)
 
-internal fun normalizeTabOrder(order: List<RayaTab>): List<RayaTab> = (order + DEFAULT_TAB_ORDER).distinct()
+/**
+ * Urutan tersimpan dari versi empat tab tidak boleh menaruh Cari di ujung:
+ * tab baru disisipkan sesudah Momen, urutan kustom sisanya dipertahankan.
+ */
+internal fun normalizeTabOrder(order: List<RayaTab>): List<RayaTab> {
+    val distinct = order.distinct()
+    val withSearch = if (RayaTab.Search in distinct) distinct else {
+        val timeline = distinct.indexOf(RayaTab.Timeline)
+        if (timeline >= 0) distinct.toMutableList().apply { add(timeline + 1, RayaTab.Search) }
+        else listOf(RayaTab.Search) + distinct
+    }
+    return (withSearch + DEFAULT_TAB_ORDER).distinct()
+}
+
+/** Rak perpustakaan di tab Kamu: satu permukaan, filter garis bawah ala X. */
+enum class LibraryShelf {
+    Semua, Album, Koleksi, Pintar, Ai;
+
+    val label: String
+        get() = when (this) {
+            Semua -> t("All", "Semua")
+            Album -> t("Albums", "Album")
+            Koleksi -> t("Collections", "Koleksi")
+            Pintar -> t("Smart", "Pintar")
+            Ai -> "AI"
+        }
+}
 
 internal fun decodeTabOrder(raw: String?): List<RayaTab> = normalizeTabOrder(
     raw.orEmpty().split(',').mapNotNull { id ->

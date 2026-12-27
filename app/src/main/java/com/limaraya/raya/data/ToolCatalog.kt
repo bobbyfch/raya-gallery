@@ -5,7 +5,7 @@ enum class ToolGroup {
 
     val label: String
         get() = when (this) {
-            Create -> t("Create", "Buat")
+            Create -> t("Studio", "Studio")
             Optimize -> t("Organize", "Rapikan")
             Check -> t("Privacy", "Privasi")
             Transform -> t("Transform", "Ubah file")
@@ -24,14 +24,16 @@ enum class ToolEntry(val group: ToolGroup) {
     ExtractAudio(ToolGroup.Transform),
     Redact(ToolGroup.Check),
     Wallpaper(ToolGroup.Create),
-    Story(ToolGroup.Create);
+    Story(ToolGroup.Create),
+    Memories(ToolGroup.Create),
+    Vault(ToolGroup.Check);
 
     val title: String
         get() = when (this) {
             Collage -> t("Collage", "Kolase")
             Compress -> t("Convert", "Konversi")
             PasteTone -> t("Paste tone", "Tempel tone")
-            Cleanup -> t("Clean up", "Bersihkan")
+            Cleanup -> t("Clean up files", "Rapikan file")
             OrganizeFolders -> t("Organize albums", "Rapikan album")
             PrivacyScan -> t("Privacy check", "Cek privasi")
             BatchRename -> t("Rename files", "Ganti nama")
@@ -40,6 +42,8 @@ enum class ToolEntry(val group: ToolGroup) {
             Redact -> t("Redact", "Sensor foto")
             Wallpaper -> t("Wallpaper", "Wallpaper")
             Story -> t("Story", "Cerita")
+            Memories -> t("Memories", "Kenangan")
+            Vault -> t("Vault", "Brankas")
         }
 
     val description: String
@@ -56,6 +60,8 @@ enum class ToolEntry(val group: ToolGroup) {
             Redact -> t("Hide private details", "Tutup detail pribadi")
             Wallpaper -> t("Fit photos to your screen", "Foto pas di layar")
             Story -> t("Slideshow and journal", "Slideshow dan jurnal")
+            Memories -> t("Collage, story, and zine", "Kolase, cerita, dan zine")
+            Vault -> t("Locked on this device", "Terkunci di perangkat ini")
         }
 }
 

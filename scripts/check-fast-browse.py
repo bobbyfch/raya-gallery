@@ -47,7 +47,8 @@ assert "showAdvanced" in backup_dialog
 assert 'key = "manual-collections"' not in you and 'key = "automatic-collections"' not in you
 assert 'badge = t("Smart album", "Album pintar")' not in you
 assert "PeopleCollectionTile" not in you and "AiCollectionTile(library)" in you
-assert "ProfileHeader()" not in you and "ProfileSettingsButton(onOpenSettings)" in you
+assert "ProfileHeader()" not in you and "ProfileDrawerButton(onOpenProfileDrawer)" in you
+assert "LibraryShelfTabs(shelf)" in you and "AiCollectionsContent(" in you
 profile = (root / "feature/collections/ProfileAvatar.kt").read_text()
 assert "AvatarPickerSections" in profile and "BuiltinAvatarPicker" not in profile and "AvatarModeSegmented" not in profile
 persona_ui = (root / "ui/components/PersonaUi.kt").read_text()

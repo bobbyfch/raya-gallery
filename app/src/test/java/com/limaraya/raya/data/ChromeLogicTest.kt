@@ -24,9 +24,9 @@ class ChromeLogicTest {
     }
 
     @Test
-    fun `menu utama tepat empat dengan urutan resmi`() {
+    fun `menu utama tepat lima dengan urutan resmi`() {
         assertEquals(
-            listOf("timeline", "albums", "collections", "tools"),
+            listOf("timeline", "search", "albums", "collections", "tools"),
             DEFAULT_TAB_ORDER.map { it.storageId },
         )
     }
@@ -43,8 +43,8 @@ class ChromeLogicTest {
         assertEquals(
             listOf(
                 ToolGroup.Optimize to listOf(ToolEntry.Cleanup, ToolEntry.OrganizeFolders),
-                ToolGroup.Create to listOf(ToolEntry.Collage, ToolEntry.LongScreenshot, ToolEntry.Wallpaper, ToolEntry.Story),
-                ToolGroup.Check to listOf(ToolEntry.PrivacyScan, ToolEntry.Redact),
+                ToolGroup.Create to listOf(ToolEntry.Collage, ToolEntry.LongScreenshot, ToolEntry.Wallpaper, ToolEntry.Story, ToolEntry.Memories),
+                ToolGroup.Check to listOf(ToolEntry.PrivacyScan, ToolEntry.Redact, ToolEntry.Vault),
                 ToolGroup.Transform to listOf(ToolEntry.Compress, ToolEntry.BatchRename, ToolEntry.ExtractAudio),
             ),
             toolsGrouped(),
@@ -55,7 +55,7 @@ class ChromeLogicTest {
     fun `paste tone becomes available only with a copied tone`() {
         assertFalse(toolsGrouped().flatMap { it.second }.contains(ToolEntry.PasteTone))
         assertEquals(
-            ToolGroup.Create to listOf(ToolEntry.Collage, ToolEntry.PasteTone, ToolEntry.LongScreenshot, ToolEntry.Wallpaper, ToolEntry.Story),
+            ToolGroup.Create to listOf(ToolEntry.Collage, ToolEntry.PasteTone, ToolEntry.LongScreenshot, ToolEntry.Wallpaper, ToolEntry.Story, ToolEntry.Memories),
             toolsGrouped(hasCopiedTone = true).first { it.first == ToolGroup.Create },
         )
         assertEquals(toolsGrouped().last(), toolsGrouped(hasCopiedTone = true).last())
@@ -79,15 +79,25 @@ class ChromeLogicTest {
     fun `tab order ignores obsolete and duplicate ids and appends missing tabs`() {
         assertEquals(DEFAULT_TAB_ORDER, decodeTabOrder(null))
         assertEquals(
-            listOf(RayaTab.Tools, RayaTab.Album, RayaTab.Timeline, RayaTab.Collections),
+            listOf(RayaTab.Search, RayaTab.Tools, RayaTab.Album, RayaTab.Timeline, RayaTab.Collections),
             decodeTabOrder("Tools,Cari,Album,Tools,unknown"),
+        )
+        // Urutan empat tab lama: Cari disisipkan sesudah Momen,
+        // bukan ditempel di ujung.
+        assertEquals(
+            DEFAULT_TAB_ORDER,
+            decodeTabOrder("timeline,albums,collections,tools"),
+        )
+        assertEquals(
+            listOf(RayaTab.Tools, RayaTab.Timeline, RayaTab.Search, RayaTab.Album, RayaTab.Collections),
+            decodeTabOrder("tools,timeline,albums,collections"),
         )
     }
 
     @Test
     fun `moving a tab updates real order and preserves every destination`() {
         val reordered = moveTab(DEFAULT_TAB_ORDER, RayaTab.Tools, 0)
-        assertEquals(listOf(RayaTab.Tools, RayaTab.Timeline, RayaTab.Album, RayaTab.Collections), reordered)
+        assertEquals(listOf(RayaTab.Tools, RayaTab.Timeline, RayaTab.Search, RayaTab.Album, RayaTab.Collections), reordered)
         assertEquals(-1, tabTransitionDirection(RayaTab.Timeline, RayaTab.Tools, reordered))
         assertEquals(reordered, moveTab(reordered, RayaTab.Tools, -1))
     }
