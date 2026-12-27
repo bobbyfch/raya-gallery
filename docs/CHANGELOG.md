@@ -2,6 +2,7 @@
 
 ## Belum dirilis
 
+- 🌸 Karakter Raya diperkuat: bunga lima kelopak menemani judul tengah semua halaman dan kepala tanggal, pesan keadaan kosong memakai Newsreader italic, dan pill tab aktif memakai biru Kala (primaryContainer) bukan abu generik.
 - 🧹 Teks ga penting dibuang (subjudul Avatar X, Profil lokal, catatan perangkat di dialog avatar), pilihan huruf di Pengaturan bernama Cal Sans, dan bar aksi seleksi kini opak: sebelumnya glass tanpa sumber blur di rute detail jadi transparan total dan label aksi hilang di atas foto.
 - 🎨 Token disamakan ke Kala (kala.limaraya.com): huruf isi kini Cal Sans Text UI 400-700 dan aksen italic Newsreader menggantikan font sistem/Fraunces, judul tetap Cal Sans; netral mengikuti ramp Kertas tinta persis; ikon digemukkan stroke 1,5 ke 2,0 dan ukuran baku 22 ke 24dp; skala spacing dikunci kelipatan 4 (margin 16, antar-blok 8, antar-section 24).
 - 🧭 IA digabung ala X: Cari jadi tab bawah kelima (Momen, Cari, Album, Kamu, Alat; urutan kustom lama menyisipkan Cari sesudah Momen), tab Kamu jadi satu permukaan perpustakaan dengan rak garis bawah Semua / Album / Koleksi / Pintar / AI, Favorit tampil sebagai koleksi bawaan tersemat, dan avatar kiri atas membuka drawer profil berisi Favorit, Brankas, Arsip, Sampah, Kenangan, Cadangan, dan Pengaturan. Alat dirapikan jadi Rapikan, Studio (termasuk Kenangan), Privasi (termasuk Brankas), dan Ubah file. Pencarian bisa disimpan langsung jadi album pintar.

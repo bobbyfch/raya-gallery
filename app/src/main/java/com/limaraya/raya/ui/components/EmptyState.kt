@@ -69,7 +69,11 @@ fun EmptyState(
             if (message.isNotBlank()) {
                 Text(
                     message,
-                    style = MaterialTheme.typography.bodySmall,
+                    // Suara prosa Kala: Newsreader italic, bukan label UI.
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = com.limaraya.raya.ui.theme.NewsreaderAccentFamily,
+                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                    ),
                     color = colors.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     maxLines = 2,

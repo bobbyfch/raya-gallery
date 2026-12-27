@@ -17,11 +17,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.limaraya.raya.R
 import com.limaraya.raya.data.t
+import com.limaraya.raya.ui.theme.Bloom
+import com.limaraya.raya.ui.theme.LocalBloomMotif
 
 @Composable
 internal fun GridDateHeading(label: String, modifier: Modifier = Modifier) {
-    Text(label, modifier.semantics { heading() }.padding(start = 14.dp, top = 20.dp, bottom = 8.dp),
-        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Row(
+        modifier.semantics { heading() }
+            .padding(start = Bloom.gutter, top = Bloom.area, bottom = Bloom.step),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+    ) {
+        if (LocalBloomMotif.current) FlowerMotif(Modifier.size(16.dp))
+        Text(label, style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable

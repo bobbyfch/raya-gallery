@@ -451,7 +451,7 @@ private fun NavRow(
                             .height(DockGeometry.indicatorHeight)
                             .clip(RoundedCornerShape(50))
                             .background(
-                                if (highlighted) MaterialTheme.colorScheme.secondaryContainer
+                                if (highlighted) MaterialTheme.colorScheme.primaryContainer
                                 else Color.Transparent,
                             ),
                         contentAlignment = Alignment.Center,
@@ -459,7 +459,7 @@ private fun NavRow(
                         RayaIcon(
                             tabIcon(option, highlighted), contentDescription = null,
                             modifier = Modifier.size(DockGeometry.icon).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
-                            tint = if (highlighted) MaterialTheme.colorScheme.onSecondaryContainer else tint,
+                            tint = if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer else tint,
                         )
                         if (option == RayaTab.Tools && toolsBusy) ToolActivityDot(
                             Modifier.align(Alignment.TopEnd).offset(x = (-6).dp, y = 2.dp),
@@ -469,7 +469,7 @@ private fun NavRow(
                         option.label, modifier = Modifier.padding(horizontal = 2.dp),
                         style = dockLabelStyle(),
                         fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (highlighted) MaterialTheme.colorScheme.onSurface else tint,
+                        color = if (highlighted) MaterialTheme.colorScheme.primary else tint,
                         autoSize = if (effectiveChromeFontScale() > 1.3f)
                             TextAutoSize.StepBased(minFontSize = 9.sp,
                                 maxFontSize = dockLabelFontSizeSp().coerceAtLeast(9f).sp,

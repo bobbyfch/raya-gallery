@@ -34,6 +34,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.luminance
@@ -285,7 +286,16 @@ internal fun CenteredGalleryBar(
 @Composable
 internal fun GalleryBarTitle(text: String, subtitle: String? = null) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        androidx.compose.material3.Text(
+        // Tanda tangan Raya di setiap judul: bunga lima kelopak Kala
+        // menemani judul tengah, bukan logo besar yang berteriak.
+        androidx.compose.foundation.layout.Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+        ) {
+            if (com.limaraya.raya.ui.theme.LocalBloomMotif.current) {
+                FlowerMotif(Modifier.size(18.dp))
+            }
+            androidx.compose.material3.Text(
             text,
             Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleLarge.copy(
@@ -296,7 +306,8 @@ internal fun GalleryBarTitle(text: String, subtitle: String? = null) {
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
+            )
+        }
         if (subtitle != null) {
             androidx.compose.material3.Text(
                 subtitle,
