@@ -1001,7 +1001,7 @@ fun ViewerScreen(
                                 text = { Text(t("Print", "Cetak")) },
                                 leadingIcon = {
                                     RayaIcon(
-                                        R.drawable.ic_raya_image_light,
+                                        R.drawable.ic_raya_images_light,
                                         contentDescription = null,
                                         modifier = Modifier.size(19.dp),
                                     )
