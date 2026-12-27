@@ -135,10 +135,8 @@ private suspend fun launchWallpaperChooser(
     uri: Uri,
     destination: WallpaperDestination,
 ): Boolean {
-    if (com.limaraya.raya.ui.components.launchWallpaperCrop(context, uri)) return true
-    // Tanpa pemilih sistem, pasang langsung ke tujuan yang sudah dipilih
-    // pengguna di sheet ini. Intent attach-data generik tidak dipakai:
-    // aplikasi chat mendaftarkannya untuk foto profil/kontak.
+    // Tujuan yang dipilih pengguna dipasang langsung lewat flag resmi;
+    // intent crop sistem tidak membawa tujuan layar utama/kunci.
     return com.limaraya.raya.ui.components.setWallpaperDirect(context, uri, destination)
 }
 

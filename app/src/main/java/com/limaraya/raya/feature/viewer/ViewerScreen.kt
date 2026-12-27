@@ -974,9 +974,7 @@ fun ViewerScreen(
                                 },
                                 onClick = {
                                     showMenu = false
-                                    if (!launchWallpaperCrop(context, current.uri)) {
-                                        wallpaperFallback = current
-                                    }
+                                    wallpaperFallback = current
                                 },
                             )
                         }
@@ -1222,40 +1220,24 @@ fun ViewerScreen(
         CompressPhotoDialog(item = photo, onDismiss = { showCompress = null }, onSaved = { vm.reload() })
     }
     wallpaperFallback?.let { photo ->
-        AlertDialog(
-            onDismissRequest = { wallpaperFallback = null },
-            title = { Text(t("Set as wallpaper", "Jadikan wallpaper")) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(t(
-                        "This device has no wallpaper picker, so Raya can set it directly. Where should it go?",
-                        "Perangkat ini tidak punya pemilih wallpaper, jadi Raya bisa memasangnya langsung. Mau dipasang di mana?",
-                    ))
-                    listOf(
-                        com.limaraya.raya.data.WallpaperDestination.Home to
-                            t("Home screen", "Layar utama"),
-                        com.limaraya.raya.data.WallpaperDestination.Lock to
-                            t("Lock screen", "Layar kunci"),
-                        com.limaraya.raya.data.WallpaperDestination.Both to
-                            t("Both", "Keduanya"),
-                    ).forEach { (destination, label) ->
-                        TextButton(onClick = {
-                            wallpaperFallback = null
-                            scope.launch {
-                                val ok = setWallpaperDirect(context, photo.uri, destination)
-                                Toast.makeText(context, if (ok)
-                                    t("Wallpaper set", "Wallpaper terpasang")
-                                else t("Could not set wallpaper", "Wallpaper gagal dipasang"),
-                                    Toast.LENGTH_SHORT).show()
-                            }
-                        }) { Text(label) }
-                    }
+        com.limaraya.raya.ui.components.WallpaperDestinationDialog(
+            onDismiss = { wallpaperFallback = null },
+            onDestination = { destination ->
+                wallpaperFallback = null
+                scope.launch {
+                    val ok = setWallpaperDirect(context, photo.uri, destination)
+                    Toast.makeText(context, if (ok)
+                        t("Wallpaper set", "Wallpaper terpasang")
+                    else t("Could not set wallpaper on this device", "Wallpaper tidak bisa dipasang di perangkat ini"),
+                        Toast.LENGTH_SHORT).show()
                 }
             },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { wallpaperFallback = null }) {
-                    Text(t("Cancel", "Batal"))
+            onSystemPicker = {
+                wallpaperFallback = null
+                if (!launchWallpaperCrop(context, photo.uri)) {
+                    Toast.makeText(context,
+                        t("Wallpaper picker is unavailable on this device.", "Pemilih wallpaper tidak tersedia di perangkat ini."),
+                        Toast.LENGTH_SHORT).show()
                 }
             },
         )

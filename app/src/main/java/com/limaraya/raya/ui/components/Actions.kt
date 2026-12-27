@@ -94,21 +94,33 @@ fun launchWallpaperCrop(context: Context, uri: Uri): Boolean = runCatching {
     context.startActivity(intent)
 }.isSuccess
 
-/** Pasang wallpaper langsung tanpa pemilih; butuh izin SET_WALLPAPER. */
+/**
+ * Pasang wallpaper langsung ke tujuan eksplisit lewat FLAG_SYSTEM/
+ * FLAG_LOCK (API 24+, minSdk Raya 30). Jalur ini yang menghormati
+ * pilihan layar utama/kunci/keduanya di semua skin; intent crop
+ * sistem tidak membawa tujuan dan OEM bebas mengabaikannya.
+ * Carousel/majalah layar kunci OEM (mis. HyperOS) bisa menimpa
+ * hasil layar kunci sesudahnya; itu di luar kendali API resmi.
+ */
+
 internal suspend fun setWallpaperDirect(
     context: Context,
     uri: Uri,
     destination: com.limaraya.raya.data.WallpaperDestination,
 ): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
     runCatching {
+        val manager = android.app.WallpaperManager.getInstance(context)
+        if (!manager.isWallpaperSupported || !manager.isSetWallpaperAllowed) {
+            return@runCatching false
+        }
         val stream = context.contentResolver.openInputStream(uri) ?: return@runCatching false
-        stream.use {
-            android.app.WallpaperManager.getInstance(context).setStream(
+        val id = stream.use {
+            manager.setStream(
                 it, null, true,
                 com.limaraya.raya.data.wallpaperDestinationFlags(destination),
             )
         }
-        true
+        id != 0
     }.getOrDefault(false)
 }
 
@@ -124,4 +136,59 @@ fun openAppSettings(context: Context) {
     if (!opened) Toast.makeText(context, com.limaraya.raya.data.t(
         "Could not open app settings.", "Pengaturan aplikasi tidak dapat dibuka."),
         Toast.LENGTH_SHORT).show()
+}
+
+/**
+ * Dialog tujuan wallpaper: layar utama, layar kunci, keduanya, atau
+ * potong di pemilih sistem. Tujuan eksplisit dipasang langsung agar
+ * pilihan benar-benar ditepati; pemilih sistem tidak membawa tujuan.
+ */
+@androidx.compose.runtime.Composable
+internal fun WallpaperDestinationDialog(
+    onDismiss: () -> Unit,
+    onDestination: (com.limaraya.raya.data.WallpaperDestination) -> Unit,
+    onSystemPicker: () -> Unit,
+) {
+    RayaAlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            androidx.compose.material3.Text(
+                com.limaraya.raya.data.t("Set as wallpaper", "Jadikan wallpaper"),
+            )
+        },
+        text = {
+            androidx.compose.foundation.layout.Column(
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+            ) {
+                listOf(
+                    com.limaraya.raya.data.WallpaperDestination.Home to
+                        com.limaraya.raya.data.t("Home screen", "Layar utama"),
+                    com.limaraya.raya.data.WallpaperDestination.Lock to
+                        com.limaraya.raya.data.t("Lock screen", "Layar kunci"),
+                    com.limaraya.raya.data.WallpaperDestination.Both to
+                        com.limaraya.raya.data.t("Home and lock screen", "Layar utama dan kunci"),
+                ).forEach { (destination, label) ->
+                    androidx.compose.material3.TextButton(
+                        onClick = { onDestination(destination) },
+                    ) { androidx.compose.material3.Text(label) }
+                }
+                androidx.compose.material3.TextButton(onClick = onSystemPicker) {
+                    androidx.compose.material3.Text(
+                        com.limaraya.raya.data.t(
+                            "Crop in system picker",
+                            "Potong di pemilih sistem",
+                        ),
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                androidx.compose.material3.Text(
+                    com.limaraya.raya.data.t("Cancel", "Batal"),
+                )
+            }
+        },
+    )
 }

@@ -150,6 +150,7 @@ internal fun InfoSheet(
     val largeText = LocalDensity.current.fontScale > 1.45f
     val reviewingWidgetScope = com.limaraya.raya.ui.components.LocalMediaScopeReview.current
     var showPhotoWidget by remember(item.key) { mutableStateOf(false) }
+    var showWallpaper by remember(item.key) { mutableStateOf(false) }
     LaunchedEffect(reviewingWidgetScope) { if (reviewingWidgetScope) showPhotoWidget = false }
     val scope = rememberCoroutineScope()
     val store = remember(context.applicationContext) { OrganizeStore(context.applicationContext) }
@@ -421,20 +422,29 @@ internal fun InfoSheet(
                     if (sourceCurrent()) showPhotoWidget = true
                 }
                 InspectorQuickAction(R.drawable.ic_wallpaper, t("Wallpaper", "Wallpaper"),
-                    t("Crop and set wallpaper", "Potong dan jadikan wallpaper"), enabled = !saving) {
-                    if (sourceCurrent()) {
-                        if (!com.limaraya.raya.ui.components.launchWallpaperCrop(context, item.uri)) {
-                            scope.launch {
-                                val ok = com.limaraya.raya.ui.components.setWallpaperDirect(
-                                    context, item.uri,
-                                    com.limaraya.raya.data.WallpaperDestination.Both,
-                                )
-                                status = if (ok) t("Wallpaper set", "Wallpaper terpasang")
-                                else t("Wallpaper picker is unavailable on this device.", "Pemilih wallpaper tidak tersedia di perangkat ini.")
-                            }
-                        }
-                    }
+                    t("Home, lock, or both", "Layar utama, kunci, atau keduanya"), enabled = !saving) {
+                    if (sourceCurrent()) showWallpaper = true
                 }
+                if (showWallpaper) com.limaraya.raya.ui.components.WallpaperDestinationDialog(
+                    onDismiss = { showWallpaper = false },
+                    onDestination = { destination ->
+                        showWallpaper = false
+                        if (sourceCurrent()) scope.launch {
+                            val ok = com.limaraya.raya.ui.components.setWallpaperDirect(
+                                context, item.uri, destination,
+                            )
+                            status = if (ok) t("Wallpaper set", "Wallpaper terpasang")
+                            else t("Could not set wallpaper on this device", "Wallpaper tidak bisa dipasang di perangkat ini")
+                        }
+                    },
+                    onSystemPicker = {
+                        showWallpaper = false
+                        if (sourceCurrent() &&
+                            !com.limaraya.raya.ui.components.launchWallpaperCrop(context, item.uri)) {
+                            status = t("Wallpaper picker is unavailable on this device.", "Pemilih wallpaper tidak tersedia di perangkat ini.")
+                        }
+                    },
+                )
                 if (showPhotoWidget) com.limaraya.raya.feature.shortcuts.PhotoWidgetDialog(
                     item = item, onDismiss = { showPhotoWidget = false }, isSourceCurrent = ::sourceCurrent,
                 )

@@ -2,6 +2,7 @@
 
 ## Belum dirilis
 
+- 🖼️ Wallpaper kini bertanya tujuan: Layar utama, Layar kunci, Layar utama dan kunci (dipasang langsung lewat flag resmi WallpaperManager agar pilihan ditepati di semua skin termasuk HyperOS), atau Potong di pemilih sistem. Saran wallpaper di Alat menghormati tujuan terpilih yang sama.
 - 🌸 Dialog Avatar disederhanakan: grid Orang + Pet saja berlima + Kamu tanpa tab, ikon gambar kiri atas untuk foto sendiri, pratinjau aktif tidak lagi kepotong, mode lama Tumbuhan/Instrumen dimigrasikan aman ke Orang, dan jalur simpan/batal avatar diperkeras anti-crash.
 - 📅 Raya Day diperbaiki logikanya: hari besar yang belum terjadi tidak lagi dikategorikan punya foto (sebelumnya foto tanggal sama tahun lalu ikut terhitung), daftar dipisah Hari besar terakhir (foto tanggal persis) dan Akan datang (hitung mundur, tanpa aksi), hari besar dimuat untuk semua tahun foto sampai tahun depan, dan ada kalender bulan dengan penanda hari besar + foto.
 - ⚙️ Audit total Pengaturan: Cadangan dan pairing di drawer kini langsung membuka seksi Perangkat & tentang (bukan akar Pengaturan), kiri bawah drawer ada tombol Terang/Gelap ala X, Pengaturan punya pencarian baris, field mati updateChannel dibuang (kanal diturunkan dari versi), dan padding liar dirapikan ke skala.
