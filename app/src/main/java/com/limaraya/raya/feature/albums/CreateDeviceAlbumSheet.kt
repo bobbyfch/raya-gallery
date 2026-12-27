@@ -118,7 +118,7 @@ internal fun CreateDeviceAlbumSheet(
     ModalBottomSheet(onDismissRequest = { if (!creationActive) dismiss() }, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius)) {
         Column(
             Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                .padding(start = Bloom.gutter, end = Bloom.gutter, bottom = Bloom.area),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(

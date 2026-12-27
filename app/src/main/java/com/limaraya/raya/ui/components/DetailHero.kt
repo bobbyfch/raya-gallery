@@ -281,7 +281,7 @@ internal fun DetailHero(
                         alpha = 1f - fraction
                         translationY = -fraction * 8.dp.toPx()
                     }
-                    .padding(start = 20.dp, end = 20.dp, bottom = 18.dp),
+                    .padding(start = Bloom.gutter, end = Bloom.gutter, bottom = Bloom.gutter),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Box(

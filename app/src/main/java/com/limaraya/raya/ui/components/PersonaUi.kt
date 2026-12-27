@@ -49,6 +49,7 @@ import com.limaraya.raya.data.AvatarMode
 import com.limaraya.raya.data.deriveAvatarIdentity
 import com.limaraya.raya.data.MotionMode
 import com.limaraya.raya.data.t
+import com.limaraya.raya.ui.theme.Bloom
 import com.limaraya.raya.ui.theme.LocalMotionMode
 
 /** Avatar bawaan mode Orang: slug -> drawable. */
@@ -172,11 +173,11 @@ internal fun personaRingColor(persona: RayaPersona): Color {
 }
 
 /**
- * Pemilih avatar satu halaman, tanpa tab/segmented: semua mode tampil
- * sebagai seksi berurutan Orang, Pet, Tumbuhan, lalu Kamu. Satu alur
- * gulir yang sama dipakai dialog Avatar dan welcome, jadi pilihan yang
- * sama tidak pernah muncul dua kali dengan nama berbeda. Pratinjau
- * besar hidup di pemanggil (dialog/welcome) mengikuti pilihan seketika.
+ * Pemilih avatar anatomi picker kekinian: chip koleksi (Orang/Pet/
+ * Tumbuhan) menukar satu grid yang tampil, lima member sebaris, lalu
+ * baris Kamu + foto sendiri. Satu grid terlihat = dialog tidak lagi
+ * gulir panjang 3+2 menggantung (vonis Bobby 27 Des 2026). Dipakai
+ * dialog Avatar dan welcome; pratinjau besar hidup di pemanggil.
  */
 @Composable
 internal fun AvatarPickerSections(
@@ -188,90 +189,80 @@ internal fun AvatarPickerSections(
     hapticIntensity: Int = 2,
     youActions: (@Composable () -> Unit)? = null,
 ) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        AvatarMode.entries.forEach { mode ->
-            AvatarSection(
-                title = mode.label,
-                personas = RayaPersona.members,
-                mode = mode,
-                selectedPersona = selectedPersona,
-                selectedMode = selectedMode,
-                onPick = onPick,
-                hapticsEnabled = hapticsEnabled,
-                hapticIntensity = hapticIntensity,
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AvatarSectionTitle(t("Your own", "Punyamu sendiri"))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Ubin Kamu selebar satu kolom grid seksi di atasnya.
-                Box(Modifier.weight(1f)) {
-                    AvatarChoiceTile(
-                        persona = RayaPersona.You,
-                        mode = selectedMode,
-                        selected = selectedPersona == RayaPersona.You,
-                        onPick = { onPick(RayaPersona.You, selectedMode) },
-                        hapticsEnabled = hapticsEnabled,
-                        hapticIntensity = hapticIntensity,
+    var shownMode by androidx.compose.runtime.remember(selectedMode) {
+        androidx.compose.runtime.mutableStateOf(selectedMode)
+    }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Bloom.gutter)) {
+        // Chip koleksi: satu set tampil, set lain satu ketuk.
+        Row(
+            Modifier.fillMaxWidth()
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(Bloom.fine),
+            horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
+        ) {
+            AvatarMode.entries.forEach { mode ->
+                val active = mode == shownMode
+                Box(
+                    Modifier.weight(1f)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                        .background(
+                            if (active) MaterialTheme.colorScheme.primaryContainer
+                            else Color.Transparent,
+                        )
+                        .clickable(role = Role.Tab) { shownMode = mode }
+                        .semantics { this.selected = active }
+                        .padding(vertical = Bloom.step),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        mode.label, maxLines = 1,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-                if (youActions != null) {
-                    Column(
-                        Modifier.weight(2f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) { youActions() }
-                } else {
-                    Spacer(Modifier.weight(2f))
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun AvatarSectionTitle(title: String) {
-    Text(
-        title,
-        modifier = Modifier.semantics { heading() },
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-@Composable
-private fun AvatarSection(
-    title: String,
-    personas: List<RayaPersona>,
-    mode: AvatarMode,
-    selectedPersona: RayaPersona,
-    selectedMode: AvatarMode,
-    onPick: (RayaPersona, AvatarMode) -> Unit,
-    hapticsEnabled: Boolean,
-    hapticIntensity: Int,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AvatarSectionTitle(title)
-        // Lima member: 3+2, kolom sama lebar, lingkaran sama ukuran.
-        personas.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { persona ->
-                    Box(Modifier.weight(1f)) {
-                        AvatarChoiceTile(
-                            persona = persona,
-                            mode = mode,
-                            selected = persona == selectedPersona && mode == selectedMode,
-                            onPick = { onPick(persona, mode) },
-                            hapticsEnabled = hapticsEnabled,
-                            hapticIntensity = hapticIntensity,
-                        )
-                    }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Bloom.fine)) {
+            RayaPersona.members.forEach { persona ->
+                Box(Modifier.weight(1f)) {
+                    AvatarChoiceTile(
+                        persona = persona,
+                        mode = shownMode,
+                        selected = persona == selectedPersona && shownMode == selectedMode,
+                        onPick = { onPick(persona, shownMode) },
+                        hapticsEnabled = hapticsEnabled,
+                        hapticIntensity = hapticIntensity,
+                        circle = 52.dp,
+                    )
                 }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) {
+                AvatarChoiceTile(
+                    persona = RayaPersona.You,
+                    mode = selectedMode,
+                    selected = selectedPersona == RayaPersona.You,
+                    onPick = { onPick(RayaPersona.You, selectedMode) },
+                    hapticsEnabled = hapticsEnabled,
+                    hapticIntensity = hapticIntensity,
+                    circle = 52.dp,
+                )
+            }
+            if (youActions != null) {
+                Column(
+                    Modifier.weight(4f),
+                    verticalArrangement = Arrangement.spacedBy(Bloom.fine),
+                ) { youActions() }
+            } else {
+                Spacer(Modifier.weight(4f))
             }
         }
     }
@@ -291,6 +282,7 @@ private fun AvatarChoiceTile(
     onPick: () -> Unit,
     hapticsEnabled: Boolean,
     hapticIntensity: Int,
+    circle: androidx.compose.ui.unit.Dp = 60.dp,
 ) {
     val motion = LocalMotionMode.current
     val haptics = LocalHapticFeedback.current
@@ -342,7 +334,7 @@ private fun AvatarChoiceTile(
                     label = "avatarSelectScale",
                 )
                 Box(
-                    Modifier.size(60.dp).graphicsLayer {
+                    Modifier.size(circle).graphicsLayer {
                         scaleX = scale; scaleY = scale
                     }.clip(CircleShape).then(
                         if (selected) Modifier.border(
@@ -351,7 +343,7 @@ private fun AvatarChoiceTile(
                     ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    PersonaAvatarCircle(persona, 60.dp, mode)
+                    PersonaAvatarCircle(persona, circle, mode)
                 }
             }
             if (selected) {

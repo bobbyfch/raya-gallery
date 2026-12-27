@@ -292,7 +292,7 @@ internal fun RayaActionRow(
     Row(
         modifier.fillMaxWidth().heightIn(min = 56.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = Bloom.gutter, vertical = 10.dp),
+            .padding(horizontal = Bloom.gutter, vertical = Bloom.compactGutter),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Bloom.compactGutter),
     ) {

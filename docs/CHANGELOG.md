@@ -2,6 +2,7 @@
 
 ## Belum dirilis
 
+- 🌿 Dialog Avatar didesain ulang anatomi picker kekinian: pratinjau besar di tengah, chip koleksi Orang/Pet/Tumbuhan menukar satu grid lima member sebaris (tidak lagi gulir 3+2 menggantung), baris Kamu + Pakai foto saya sejajar, dan Samakan warna jadi baris switch berkonteks. Basis versi naik ke 1.0.0 untuk persiapan rilis stable; checklist di docs/RELEASE-1.0.md.
 - 🌸 Karakter Raya diperkuat: bunga lima kelopak menemani judul tengah semua halaman dan kepala tanggal, pesan keadaan kosong memakai Newsreader italic, dan pill tab aktif memakai biru Kala (primaryContainer) bukan abu generik.
 - 🧹 Teks ga penting dibuang (subjudul Avatar X, Profil lokal, catatan perangkat di dialog avatar), pilihan huruf di Pengaturan bernama Cal Sans, dan bar aksi seleksi kini opak: sebelumnya glass tanpa sumber blur di rute detail jadi transparan total dan label aksi hilang di atas foto.
 - 🎨 Token disamakan ke Kala (kala.limaraya.com): huruf isi kini Cal Sans Text UI 400-700 dan aksen italic Newsreader menggantikan font sistem/Fraunces, judul tetap Cal Sans; netral mengikuti ramp Kertas tinta persis; ikon digemukkan stroke 1,5 ke 2,0 dan ukuran baku 22 ke 24dp; skala spacing dikunci kelipatan 4 (margin 16, antar-blok 8, antar-section 24).

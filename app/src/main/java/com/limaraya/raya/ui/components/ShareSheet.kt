@@ -282,7 +282,7 @@ private fun ShareSheetContent(
                 .fillMaxWidth()
                 .rayaScrollCue(scrollState, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .62f))
                 .verticalScroll(scrollState)
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = Bloom.gutter)
                 .padding(bottom = 28.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

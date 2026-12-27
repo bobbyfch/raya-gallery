@@ -377,7 +377,7 @@ internal fun OrganizeFoldersSheet(
 
     ModalBottomSheet(onDismissRequest = { if (!busy) closeDialog() }, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = Bloom.sheetRadius, topEnd = Bloom.sheetRadius)) {
         Column(
-            Modifier.fillMaxHeight(0.88f).fillMaxWidth().padding(horizontal = 18.dp),
+            Modifier.fillMaxHeight(0.88f).fillMaxWidth().padding(horizontal = Bloom.gutter),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(

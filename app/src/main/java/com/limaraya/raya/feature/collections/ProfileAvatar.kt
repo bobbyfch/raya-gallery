@@ -377,15 +377,17 @@ private fun ProfileEditDialog(
         onDismissRequest = { cancel() },
         title = { Text("Avatar") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // Pratinjau hidup: persis lingkaran yang akan tampil.
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+            Column(
+                verticalArrangement = Arrangement.spacedBy(Bloom.gutter),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // Pratinjau hidup di tengah: persis lingkaran yang tampil.
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Bloom.step),
                 ) {
                     Box(
-                        Modifier.size(76.dp).clip(CircleShape)
+                        Modifier.size(92.dp).clip(CircleShape)
                             .border(3.dp, personaRingColor(draftPersona), CircleShape)
                             .padding(3.dp),
                         contentAlignment = Alignment.Center,
@@ -399,24 +401,19 @@ private fun ProfileEditDialog(
                                     .crossfade(false)
                                     .build(),
                                 contentDescription = null,
-                                modifier = Modifier.size(70.dp).clip(CircleShape),
+                                modifier = Modifier.size(86.dp).clip(CircleShape),
                                 contentScale = ContentScale.Crop,
                             )
                         } else {
-                            PersonaAvatarCircle(draftPersona, 70.dp, draftMode)
+                            PersonaAvatarCircle(draftPersona, 86.dp, draftMode)
                         }
                     }
-                    Column(
-                        Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            draftName.trim().ifEmpty { draftPersona.label },
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Text(
+                        draftName.trim().ifEmpty { draftPersona.label },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 AvatarPickerSections(
                     selectedPersona = draftPersona,
@@ -477,23 +474,24 @@ private fun ProfileEditDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (draftPersona != RayaPersona.You) {
-                    TextButton(
-                        onClick = { matchColorPending = !matchColorPending },
-                        modifier = Modifier.heightIn(min = Bloom.target),
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = Bloom.target),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Bloom.step),
                     ) {
-                        if (matchColorPending) {
-                            RayaIcon(
-                                R.drawable.ic_raya_check_regular, null,
-                                Modifier.size(Bloom.smallIcon))
-                        }
+                        Box(
+                            Modifier.size(28.dp).clip(CircleShape)
+                                .background(personaRingColor(draftPersona)),
+                        )
                         Text(
-                            if (matchColorPending) t(
-                                "  Color will match this avatar",
-                                "  Warna akan disamakan dengan avatar ini")
-                            else t(
-                                "Match color to avatar",
-                                "Samakan warna dengan avatar"),
-                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            t("Match color to avatar", "Samakan warna dengan avatar"),
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        androidx.compose.material3.Switch(
+                            checked = matchColorPending,
+                            onCheckedChange = { matchColorPending = it },
                         )
                     }
                 }
