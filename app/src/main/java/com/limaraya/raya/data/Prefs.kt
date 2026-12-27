@@ -106,7 +106,7 @@ enum class FontMode {
 
     val label: String
         get() = when (this) {
-            Limaraya -> "Raya"
+            Limaraya -> "Cal Sans"
             DmSans -> "DM Sans"
             System -> t("System", "Sistem")
         }

@@ -272,7 +272,8 @@ fun RayaBottomBar(
     }
     val fontScale = effectiveChromeFontScale()
     val height = bottomChromeHeight(largeTargets, showLabels || mode == BottomBarMode.Seleksi, fontScale)
-    DockedActionBar(modifier = modifier, height = height, highContrast = highContrast) {
+    DockedActionBar(modifier = modifier, height = height, highContrast = highContrast,
+        opaque = mode == BottomBarMode.Seleksi) {
         AnimatedContent(
             targetState = mode,
             transitionSpec = {
@@ -812,7 +813,7 @@ fun RouteSelectionBar(
         }
         val shown = state ?: lastState
         if (shown != null) {
-            DockedActionBar(height = bottomChromeHeight(false, true, effectiveChromeFontScale())) {
+            DockedActionBar(height = bottomChromeHeight(false, true, effectiveChromeFontScale()), opaque = true) {
                 SelectionBarContent(
                     state = shown,
                     active = state != null,
@@ -829,6 +830,7 @@ private fun DockedActionBar(
     modifier: Modifier = Modifier,
     height: Dp,
     highContrast: Boolean = false,
+    opaque: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     // Bar rata tepi ala X + glass Haze: full-width menempel bawah,
@@ -839,12 +841,15 @@ private fun DockedActionBar(
     // tertutup glass, bukan strip kosong di bawah bar.
     val palette = MaterialTheme.colorScheme
     val dark = palette.surface.luminance() < 0.5f
-    val glassActive = !highContrast && LocalRayaHazeState.current != null
+    // Bar seleksi selalu opak: rute detail tidak mendaftarkan sumber
+    // Haze, jadi glass di sana transparan total dan label aksi hilang
+    // di atas foto (screenshot Bobby 27 Des 2026). Navigasi tetap glass.
+    val glassActive = !highContrast && !opaque && LocalRayaHazeState.current != null
     Column(
         modifier.fillMaxWidth()
             .then(
                 when {
-                    highContrast -> Modifier.background(palette.surface)
+                    highContrast || opaque -> Modifier.background(palette.surface)
                     // Glass menggambar backdrop terblur + tint permukaan;
                     // latar alpha di atasnya akan mematikan efeknya.
                     glassActive -> Modifier.rayaBarGlass(enabled = true)

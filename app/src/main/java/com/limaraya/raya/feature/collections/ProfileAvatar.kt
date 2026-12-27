@@ -219,23 +219,17 @@ internal fun ProfileDrawerContent(
                     fontWeight = FontWeight.SemiBold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    t("Local profile", "Profil lokal"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
             }
             RayaIcon(R.drawable.ic_native_chevron_right, null, Modifier.size(18.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 10.dp))
+        HorizontalDivider(Modifier.padding(horizontal = Bloom.step, vertical = Bloom.step))
         DrawerRow(R.drawable.ic_raya_heart_light, t("Favorites", "Favorit"), onOpenFavorites)
         DrawerRow(R.drawable.ic_raya_lock_key_light, t("Vault", "Brankas"), onOpenVault)
         DrawerRow(R.drawable.ic_archive, t("Archive", "Arsip"), onOpenArchive)
         DrawerRow(R.drawable.ic_raya_trash_light, t("Trash", "Sampah"), onOpenTrash)
         DrawerRow(R.drawable.ic_raya_calendar_blank_regular, t("Memories", "Kenangan"), onOpenMemories)
-        HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 10.dp))
+        HorizontalDivider(Modifier.padding(horizontal = Bloom.step, vertical = Bloom.step))
         DrawerRow(R.drawable.ic_raya_stack_light, t("Backup and pairing", "Cadangan dan pairing"), onOpenBackup)
         DrawerRow(R.drawable.ic_raya_gear_six_light, t("Settings", "Pengaturan"), onOpenSettings)
     }
@@ -290,16 +284,16 @@ internal fun ProfileSettingsCard(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(14.dp),
+            Modifier.fillMaxWidth().padding(Bloom.gutter),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(Bloom.gutter),
         ) {
             Box(
-                Modifier.size(70.dp).clip(CircleShape)
+                Modifier.size(64.dp).clip(CircleShape)
                     .border(3.dp, personaRingColor(persona), CircleShape)
                     .padding(3.dp),
                 contentAlignment = Alignment.Center,
-            ) { ProfileAvatarImage(state, 64.dp) }
+            ) { ProfileAvatarImage(state, 58.dp) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     state.name.ifEmpty { persona.label },
@@ -307,13 +301,6 @@ internal fun ProfileSettingsCard(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    if (state.name.isEmpty()) t("Local profile", "Profil lokal")
-                    else t("Avatar ${persona.label}", "Avatar ${persona.label}"),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
             IconButton(onClick = { editing = true }, modifier = Modifier.size(Bloom.target)) {
@@ -388,7 +375,7 @@ private fun ProfileEditDialog(
     }
     RayaAlertDialog(
         onDismissRequest = { cancel() },
-        title = { Text(t("Avatar & local profile", "Avatar & profil lokal")) },
+        title = { Text("Avatar") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 // Pratinjau hidup: persis lingkaran yang akan tampil.
@@ -428,17 +415,6 @@ private fun ProfileEditDialog(
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold, maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            when {
-                                draftOwnPhoto -> t("Your photo", "Foto saya")
-                                draftPersona == RayaPersona.You ->
-                                    t("Your own photo and name", "Foto dan namamu sendiri")
-                                else -> "${draftPersona.label} · ${draftMode.label}"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -521,11 +497,6 @@ private fun ProfileEditDialog(
                         )
                     }
                 }
-                Text(
-                    t("Stays only on this device.", "Hanya tersimpan di perangkat ini."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 notice?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error)
