@@ -1,6 +1,6 @@
-
-172 distinct artifact files expected, 173 input observations expected. Shared exact license texts are in texts/; mapping and SHA-256 in inventory.json.
-78 artifacts have no embedded notice detected in this candidate; this index does not assert exhaustive copyright or NOTICE coverage.
+Candidate release runtime dependencies (opaque chrome; exact graph verification pending)
+173 distinct artifact files expected, 174 input observations expected. Shared exact license texts are in texts/; mapping and SHA-256 in inventory.json.
+79 artifacts have no embedded notice detected in this candidate; this index does not assert exhaustive copyright or NOTICE coverage.
 androidx.activity:activity-compose:1.13.1 | The Apache Software License, Version 2.0
 androidx.activity:activity-ktx:1.13.1 | The Apache Software License, Version 2.0
 androidx.activity:activity:1.13.1 | The Apache Software License, Version 2.0
@@ -112,7 +112,6 @@ androidx.window:window-core-android:1.5.0 | The Apache Software License, Version
 androidx.window:window:1.5.0 | The Apache Software License, Version 2.0
 androidx.work:work-runtime-ktx:2.9.1 | The Apache Software License, Version 2.0
 androidx.work:work-runtime:2.9.1 | The Apache Software License, Version 2.0
-Candidate release runtime dependencies (opaque chrome; exact graph verification pending)
 com.caverock:androidsvg-aar:1.4 | The Apache Software License, Version 2.0
 com.google.accompanist:accompanist-drawablepainter:0.37.3 | The Apache Software License, Version 2.0
 com.google.android.datatransport:transport-api:2.2.1 | The Apache Software License, Version 2.0
