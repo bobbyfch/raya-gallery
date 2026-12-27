@@ -158,7 +158,7 @@ internal fun WallpaperDestinationDialog(
         },
         text = {
             androidx.compose.foundation.layout.Column(
-                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(androidx.compose.ui.unit.Dp(2f)),
             ) {
                 listOf(
                     com.limaraya.raya.data.WallpaperDestination.Home to
