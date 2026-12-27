@@ -1780,10 +1780,9 @@ private fun RayaApp(
                         drawerState = drawerState,
                         gesturesEnabled = atHome && !hasTransientPanel && !reviewingMediaScope &&
                             incoming == null && vmSelected.isEmpty() && !hideTabNavigation &&
-                            (tab == RayaTab.Timeline || tab == RayaTab.Search ||
-                                (tab == RayaTab.Collections && collectionRootVisible)),
+                            (tab != RayaTab.Collections || collectionRootVisible),
                         drawerContent = {
-                            ModalDrawerSheet(Modifier.widthIn(max = 320.dp)) {
+                            ModalDrawerSheet(Modifier.widthIn(max = 300.dp)) {
                                 ProfileDrawerContent(
                                     onOpenSettings = { closeDrawerThen { backStack.pushRoute(Route.Settings) } },
                                     onOpenFavorites = { closeDrawerThen { backStack.pushRoute(Route.Favorites) } },
@@ -1895,6 +1894,7 @@ private fun RayaApp(
                                                             albumDetailId = bucketId
                                                         },
                                                         onAddAlbumToVault = addToVault,
+                                                        onOpenProfileDrawer = openProfileDrawer,
                                                     )
                                                 }
                                                 Box(
@@ -1942,11 +1942,13 @@ private fun RayaApp(
                                                     backStack.pushRoute(Route.AlbumDetail(bucketId))
                                                 },
                                                 onAddAlbumToVault = addToVault,
+                                                onOpenProfileDrawer = openProfileDrawer,
                                             )
                                         }
                                     }
                                     RayaTab.Tools -> ToolsScreen(
                                         vm = vm,
+                                        onOpenProfileDrawer = openProfileDrawer,
                                         onOpenStory = ::createStory,
                                         bottomDockVisible = bottomDockVisible,
                                         onOpenCollage = {

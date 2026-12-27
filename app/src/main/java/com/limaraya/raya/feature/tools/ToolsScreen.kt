@@ -86,6 +86,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.limaraya.raya.ui.components.CenteredGalleryBar
 import com.limaraya.raya.ui.components.GalleryBarTitle
+import com.limaraya.raya.feature.collections.ProfileDrawerButton
 import com.limaraya.raya.ui.components.galleryBottomInset
 import com.limaraya.raya.ui.components.GalleryScrollLayout
 import com.limaraya.raya.ui.components.rememberHeaderScrollState
@@ -128,6 +129,7 @@ fun ToolsScreen(
     onOpenVault: () -> Unit = {},
     visibleItems: List<MediaItem>,
     bottomDockVisible: Boolean = true,
+    onOpenProfileDrawer: () -> Unit = {},
 ) {
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val copiedTone by BatchToneClipboard.tone.collectAsStateWithLifecycle()
@@ -182,8 +184,8 @@ fun ToolsScreen(
         CenteredGalleryBar(
             highContrast = prefs.settings.highContrast,
             root = true,
-            hasEnd = false,
-            start = {
+            start = { ProfileDrawerButton(onOpenProfileDrawer) },
+            end = {
                 Box {
                     NativeIconAction(R.drawable.ic_raya_sort_ascending_light, t("Sort tools", "Urutkan alat"), onClick = { sortMenu = true })
                     RayaDropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {

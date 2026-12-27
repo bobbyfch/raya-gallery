@@ -115,15 +115,15 @@ import androidx.compose.foundation.selection.selectableGroup
  * scrub, selection bar rute) membaca angka ini lewat
  * bottomChromeHeight, jadi tidak ada yang lompat.
  */
-val BottomBarHeight: Dp = 60.dp
-val BottomBarHeightLarge: Dp = 68.dp
+val BottomBarHeight: Dp = 64.dp
+val BottomBarHeightLarge: Dp = 72.dp
 
 /**
  * Geometri bar rata tepi, satu sumber untuk bar, indikator, ripple,
- * dan target sentuh. Di 390dp: bar 390x60dp sudut nol, item 97,5dp,
- * ikon 25dp + label 10sp, titik aksen 4dp di bawah label aktif,
- * target sentuh seluruh item (97,5x60dp). Rail memakai anatomi
- * indikator yang sama di jendela lebar.
+ * dan target sentuh. Di 390dp: bar 390x64dp sudut nol, item 78dp,
+ * indikator aktif pill 56x32dp di belakang ikon 24dp, label 11sp di
+ * bawahnya — anatomi ShortNavigationBar M3 Expressive, bukan titik
+ * kecil yang hilang di atas glass. Rail memakai indikator yang sama.
  */
 internal object DockGeometry {
     val outerHorizontal = 0.dp
@@ -131,12 +131,13 @@ internal object DockGeometry {
     val outerBottom = 0.dp
     val capsuleHorizontalPadding = 0.dp
     val capsuleVerticalPadding = 0.dp
-    val pillInsetHorizontal = 12.dp
-    val icon = 25.dp
+    val pillInsetHorizontal = 11.dp
+    val indicatorWidth = 56.dp
+    val indicatorHeight = 32.dp
+    val icon = 24.dp
     val iconLabelGap = 2.dp
-    /** Label bar lebih kecil dari labelSmall umum (11sp) agar seimbang
-     *  dengan ikon; diskalakan mengikuti preferensi font. */
-    const val labelFontSizeSp = 10f
+    /** Label bar 11sp = labelSmall; diskalakan mengikuti preferensi font. */
+    const val labelFontSizeSp = 11f
     const val labelLineHeightRatio = 1.2f
     // Rail anatomy (M3 navigation rail): indikator 56x32dp di belakang
     // ikon saja, label di bawahnya. Item 52dp, compact 48dp.
@@ -344,9 +345,8 @@ private fun NavRow(
         val fontScale = effectiveChromeFontScale()
         val compactLabels = showLabels && compactDockLabels(itemWidth.value, fontScale)
         val labelLine = if (compactLabels) compactDockLabelHeight(fontScale) else 0.dp
-        // Indikator aktif ala X: bukan pill bergeser. Ikon tab aktif
-        // terisi penuh + label semibold + titik aksen kecil; scrub
-        // tahan-geser tetap mempratinjau tab yang dilewati.
+        // Indikator aktif pill M3 Expressive + ikon terisi + label
+        // semibold; scrub tahan-geser tetap mempratinjau tab dilewati.
         Row(
             Modifier.fillMaxSize().padding(bottom = labelLine).selectableGroup().pointerInput(tabs, rtl) {
                 awaitEachGesture {
@@ -430,46 +430,51 @@ private fun NavRow(
                         },
                 ) {
                     if (dockPressed || dockFocused) Box(
-                        Modifier.fillMaxSize()
-                            .padding(horizontal = DockGeometry.pillInsetHorizontal, vertical = 4.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                        Modifier.align(Alignment.TopCenter)
+                            .padding(top = 4.dp)
+                            .width(DockGeometry.indicatorWidth)
+                            .height(DockGeometry.indicatorHeight)
+                            .clip(RoundedCornerShape(50))
                             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
                     )
                 Column(
-                    Modifier.fillMaxSize()
-                        .padding(horizontal = DockGeometry.pillInsetHorizontal, vertical = 2.dp),
+                    Modifier.fillMaxSize().padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(DockGeometry.iconLabelGap, Alignment.CenterVertically),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    // Indikator aktif M3 Expressive: pill 56x32
+                    // secondaryContainer di belakang ikon. Ini yang
+                    // bikin tab aktif kebaca sekilas di atas glass.
+                    Box(
+                        Modifier.width(DockGeometry.indicatorWidth)
+                            .height(DockGeometry.indicatorHeight)
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (highlighted) MaterialTheme.colorScheme.secondaryContainer
+                                else Color.Transparent,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         RayaIcon(
                             tabIcon(option, highlighted), contentDescription = null,
                             modifier = Modifier.size(DockGeometry.icon).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
-                            tint = tint,
+                            tint = if (highlighted) MaterialTheme.colorScheme.onSecondaryContainer else tint,
                         )
                         if (option == RayaTab.Tools && toolsBusy) ToolActivityDot(
-                            Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-2).dp),
+                            Modifier.align(Alignment.TopEnd).offset(x = (-6).dp, y = 2.dp),
                         )
                     }
                     if (showLabels && !compactLabels) Text(
                         option.label, modifier = Modifier.padding(horizontal = 2.dp),
                         style = dockLabelStyle(),
                         fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
-                        color = tint,
+                        color = if (highlighted) MaterialTheme.colorScheme.onSurface else tint,
                         autoSize = if (effectiveChromeFontScale() > 1.3f)
                             TextAutoSize.StepBased(minFontSize = 9.sp,
                                 maxFontSize = dockLabelFontSizeSp().coerceAtLeast(9f).sp,
                                 stepSize = .5.sp) else null,
                         textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                    )
-                    // Titik aksen tab aktif ala X (badge dot), warna tema.
-                    Box(
-                        Modifier.size(4.dp).clip(RoundedCornerShape(50))
-                            .background(
-                                if (highlighted) MaterialTheme.colorScheme.primary
-                                else Color.Transparent,
-                            ),
                     )
                 }
                 }

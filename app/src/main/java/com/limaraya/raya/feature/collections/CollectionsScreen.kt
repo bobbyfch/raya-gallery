@@ -54,6 +54,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
@@ -105,8 +106,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.limaraya.raya.R
 import com.limaraya.raya.data.RangeSelectionSession
@@ -439,7 +442,6 @@ fun CollectionsScreen(
                         highContrast = prefs.settings.highContrast,
                         root = false,
                         hasStart = true,
-                        hasEnd = rootSelectionMode,
                         start = {
                             if (rootSelectionMode) IconButton(onClick = { rootSelected = emptySet() }, enabled = !busy) {
                                 RayaIcon(R.drawable.ic_close, t("Cancel selection", "Batal memilih"))
@@ -453,6 +455,8 @@ fun CollectionsScreen(
                                 IconButton(onClick = { rootDelete = true }, enabled = !busy) {
                                     RayaIcon(R.drawable.ic_raya_trash_light, t("Remove collections", "Hapus koleksi"))
                                 }
+                            } else if (shelf != LibraryShelf.Album && shelf != LibraryShelf.Ai) {
+                                createControl(false)
                             }
                         },
                     ) {
@@ -536,8 +540,6 @@ fun CollectionsScreen(
                             shelf == LibraryShelf.Koleksi
                         val showAiTile = !rootSelectionMode && activeCategory == null &&
                             shelf == LibraryShelf.Semua
-                        val tilesBeforeEmpty = (if (showFavoriteTile) 1 else 0) +
-                            (if (showAiTile) 1 else 0)
                         val rootKeys = remember(rootEntries) { rootEntries.map { it.key } }
                         val rootHold = remember { GridHold() }
                         val rootDrag = remember(rootKeys) { RangeSelectionSession() }
@@ -682,7 +684,6 @@ fun CollectionsScreen(
                                                     }
                                                 }
                                             }
-                                            if (!noCollections) createControl(false)
                                         }
                                     }
                                     if (showFavoriteTile) {
@@ -713,13 +714,7 @@ fun CollectionsScreen(
                                     }
                                     if (noCollections) {
                                         item(
-                                            span = {
-                                                GridItemSpan(
-                                                    if (tilesBeforeEmpty in 1 until columns) {
-                                                        columns - tilesBeforeEmpty
-                                                    } else maxLineSpan
-                                                )
-                                            },
+                                            span = { GridItemSpan(maxLineSpan) },
                                             key = "collections-empty",
                                             contentType = "empty",
                                         ) {
@@ -1649,15 +1644,23 @@ private fun Set<String>.toggle(key: String): Set<String> = if (key in this) this
 
 @Composable
 private fun CollectionHeader(title: String, onBack: (() -> Unit)? = null, action: @Composable () -> Unit = {}) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = if (onBack != null) 4.dp else 16.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    // Anatomi sama dengan bar lain: back kiri, judul tengah, aksi kanan.
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Bloom.step),
     ) {
-        if (onBack != null) IconButton(onClick = onBack) { RayaIcon(R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali")) }
-        Text(title, modifier = Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-        action()
+        Box(
+            Modifier.align(Alignment.Center).padding(horizontal = 72.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(title, modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp),
+                fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        }
+        if (onBack != null) Box(Modifier.align(Alignment.CenterStart)) {
+            IconButton(onClick = onBack) { RayaIcon(R.drawable.ic_raya_arrow_left_regular, t("Back", "Kembali")) }
+        }
+        Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) { action() }
     }
 }
 
@@ -1728,20 +1731,25 @@ private fun LibraryShelfTabs(selected: LibraryShelf, onSelect: (LibraryShelf) ->
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        shelf.label,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        color = if (active) colors.onSurface else colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Box(
-                        Modifier.align(Alignment.BottomCenter)
-                            .width(56.dp).height(4.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(if (active) colors.primary else colors.surface.copy(alpha = 0f)),
-                    )
+                    Column(
+                        Modifier.width(IntrinsicSize.Max),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            shelf.label,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = if (active) colors.onSurface else colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Box(
+                            Modifier.fillMaxWidth().height(3.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (active) colors.primary else colors.surface.copy(alpha = 0f)),
+                        )
+                    }
                 }
             }
         }

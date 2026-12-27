@@ -10,6 +10,7 @@ import com.limaraya.raya.ui.components.PresentationSnapshot
 import com.limaraya.raya.ui.theme.Bloom
 import com.limaraya.raya.ui.components.CenteredGalleryBar
 import com.limaraya.raya.ui.components.GalleryBarTitle
+import com.limaraya.raya.feature.collections.ProfileDrawerButton
 import com.limaraya.raya.ui.components.RayaPrimaryButton
 import com.limaraya.raya.ui.components.ChromeCircleButton
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -174,6 +175,7 @@ fun AlbumsScreen(
     statusUnderlay: Boolean = false,
     embedded: Boolean = false,
     topInset: Dp = 0.dp,
+    onOpenProfileDrawer: () -> Unit = {},
 ) {
     val snapshot by vm.albumSnapshot.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
@@ -386,14 +388,14 @@ fun AlbumsScreen(
                         paintSurface = !statusUnderlay,
                         highContrast = prefs.settings.highContrast,
                         root = !embedded,
-                        start = {
+                        hasStart = !embedded,
+                        start = { ProfileDrawerButton(onOpenProfileDrawer) },
+                        end = {
                             AlbumSortMenu(
                                 selected = prefs.albumSort,
                                 onSelect = { sort -> vm.updatePrefs { it.setAlbumSort(sort) } },
                                 onOrganize = { organizerTarget = null; organizingFolders = true },
                             )
-                        },
-                        end = {
                             IconButton(onClick = { creatingDeviceAlbum = true }) {
                                 RayaIcon(R.drawable.ic_raya_plus_light, t("New album", "Album baru"))
                             }

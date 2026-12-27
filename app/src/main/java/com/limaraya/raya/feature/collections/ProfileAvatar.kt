@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -158,7 +157,7 @@ private fun ProfileAvatarImage(state: ProfileState, size: Dp) {
 /**
  * Avatar kiri atas ala X: satu pintu ke drawer profil. Tanpa lencana
  * gerigi lagi karena drawer-nya sendiri memuat Pengaturan; target
- * sentuh penuh 48dp, avatar tampil 40dp.
+ * sentuh penuh 48dp, avatar tampil 36dp agar tidak menyaingi judul.
  */
 @Composable
 internal fun ProfileDrawerButton(onClick: () -> Unit) {
@@ -169,7 +168,7 @@ internal fun ProfileDrawerButton(onClick: () -> Unit) {
             .semantics { contentDescription = t("Profile and shortcuts", "Profil dan pintasan") },
         contentAlignment = Alignment.Center,
     ) {
-        ProfileAvatarImage(state, 40.dp)
+        ProfileAvatarImage(state, 36.dp)
     }
 }
 
@@ -194,45 +193,49 @@ internal fun ProfileDrawerContent(
     )
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
+        // Kepala drawer ala X: avatar 52, nama, satu baris subjudul
+        // pendek. Kemarin avatar 64 + subjudul dua baris + baris menu
+        // 56dp bikin drawer terasa kosong dan melar.
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(Bloom.toolRadius))
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                 .clickable(role = Role.Button, onClick = onOpenSettings)
-                .padding(12.dp),
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
-                Modifier.size(64.dp).clip(CircleShape)
-                    .border(3.dp, personaRingColor(persona), CircleShape)
-                    .padding(3.dp),
+                Modifier.size(52.dp).clip(CircleShape)
+                    .border(2.dp, personaRingColor(persona), CircleShape)
+                    .padding(2.dp),
                 contentAlignment = Alignment.Center,
-            ) { ProfileAvatarImage(state, 58.dp) }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            ) { ProfileAvatarImage(state, 48.dp) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     state.name.ifEmpty { persona.label },
                     Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    t("Local profile · stays on this device", "Profil lokal · hanya di perangkat ini"),
-                    style = MaterialTheme.typography.bodyMedium,
+                    t("Local profile", "Profil lokal"),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
+            RayaIcon(R.drawable.ic_native_chevron_right, null, Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 10.dp))
         DrawerRow(R.drawable.ic_raya_heart_light, t("Favorites", "Favorit"), onOpenFavorites)
         DrawerRow(R.drawable.ic_raya_lock_key_light, t("Vault", "Brankas"), onOpenVault)
         DrawerRow(R.drawable.ic_archive, t("Archive", "Arsip"), onOpenArchive)
         DrawerRow(R.drawable.ic_raya_trash_light, t("Trash", "Sampah"), onOpenTrash)
         DrawerRow(R.drawable.ic_raya_calendar_blank_regular, t("Memories", "Kenangan"), onOpenMemories)
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 10.dp))
         DrawerRow(R.drawable.ic_raya_stack_light, t("Backup and pairing", "Cadangan dan pairing"), onOpenBackup)
         DrawerRow(R.drawable.ic_raya_gear_six_light, t("Settings", "Pengaturan"), onOpenSettings)
     }
@@ -240,13 +243,22 @@ internal fun ProfileDrawerContent(
 
 @Composable
 private fun DrawerRow(icon: Int, label: String, onClick: () -> Unit) {
-    NavigationDrawerItem(
-        label = { Text(label, fontWeight = FontWeight.Medium) },
-        selected = false,
-        onClick = onClick,
-        icon = { RayaIcon(icon, null, Modifier.size(22.dp)) },
-        modifier = Modifier.heightIn(min = Bloom.target),
-    )
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        RayaIcon(icon, null, Modifier.size(22.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Medium, maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /**

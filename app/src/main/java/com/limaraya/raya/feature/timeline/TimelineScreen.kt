@@ -6,6 +6,7 @@ import com.limaraya.raya.ui.components.GalleryLoading
 import com.limaraya.raya.ui.components.rippleClip
 import com.limaraya.raya.feature.collections.ProfileDrawerButton
 import com.limaraya.raya.ui.components.CenteredGalleryBar
+import com.limaraya.raya.ui.components.GalleryBarTitle
 import com.limaraya.raya.ui.components.galleryChrome
 import com.limaraya.raya.data.I18n
 import java.text.NumberFormat
@@ -532,25 +533,14 @@ fun TimelineScreen(
                     Modifier.fillMaxWidth().then(if (statusUnderlay) Modifier else
                         Modifier.galleryChrome(top = true, highContrast = prefs.settings.highContrast)),
                 ) {
-                    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Bloom.gutter)) {
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val largeType = LocalDensity.current.fontScale * prefs.settings.fontScale
                         val availableWidth = maxWidth.value
-                        val stacked = availableWidth < 132f + 102f * largeType
+                        // Anatomi X: avatar kiri, judul persis tengah,
+                        // hitungan jadi subjudul tengah di bawah judul —
+                        // bukan nempel miring di samping judul.
                         val title: @Composable () -> Unit = {
-                            // Avatar kiri atas ala X membuka drawer profil;
-                            // judul tetap satu suara di semua lebar.
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                ProfileDrawerButton(onOpenProfileDrawer)
-                                Text(t("Moments", "Momen"), Modifier.semantics { heading() },
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            }
-                        }
-                        val count: @Composable () -> Unit = {
-                            momentCount?.let { countText ->
-                                Text(countText, style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                            GalleryBarTitle(t("Moments", "Momen"), subtitle = momentCount)
                         }
                         val actions: @Composable () -> Unit = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -663,50 +653,36 @@ fun TimelineScreen(
                             }
                         }
                         when {
-                            // Wide toolbar (landscape/tablet): title,
-                            // filter, search and sort share one 52dp
-                            // row — the stacked 100dp header ate a
-                            // quarter of a 390dp-tall window.
+                            // Wide toolbar (landscape/tablet): avatar,
+                            // judul, filter, search dan sort satu baris
+                            // 56dp — header tumpuk 100dp makan seperempat
+                            // jendela setinggi 390dp.
                             availableWidth >= 700f && largeType <= 1.3f -> {
                                 Row(
-                                    Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Bloom.step),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(Bloom.step),
                                 ) {
+                                    ProfileDrawerButton(onOpenProfileDrawer)
                                     title()
                                     filterTrack()
                                     Spacer(Modifier.weight(1f))
                                     actions()
                                 }
                             }
-                            stacked -> {
-                                Column(Modifier.fillMaxWidth().padding(top = Bloom.fine)) {
-                                    title()
-                                    if (availableWidth < 200f) {
-                                        count()
-                                        Box(Modifier.align(Alignment.End)) { actions() }
-                                    } else {
-                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                            Box(Modifier.weight(1f)) { count() }
-                                            actions()
-                                        }
-                                    }
-                                }
-                                Box(Modifier.padding(top = Bloom.fine)) { filterTrack() }
-                            }
                             else -> {
                                 Column {
-                                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        Row(Modifier.weight(1f),
-                                            verticalAlignment = Alignment.Bottom,
-                                            horizontalArrangement = Arrangement.spacedBy(Bloom.step)) {
-                                            title()
-                                            Box(Modifier.padding(bottom = 3.dp)) { count() }
-                                        }
-                                        actions()
-                                    }
-                                    Box(Modifier.padding(bottom = Bloom.fine)) { filterTrack() }
+                                    CenteredGalleryBar(
+                                        paintSurface = false,
+                                        start = { ProfileDrawerButton(onOpenProfileDrawer) },
+                                        end = { actions() },
+                                    ) { title() }
+                                    // Filter segmented di tengah, selebar
+                                    // isinya — bukan nempel kiri.
+                                    Box(
+                                        Modifier.fillMaxWidth().padding(bottom = Bloom.step),
+                                        contentAlignment = Alignment.Center,
+                                    ) { filterTrack() }
                                 }
                             }
                         }

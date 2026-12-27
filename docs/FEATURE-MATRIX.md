@@ -29,9 +29,9 @@ melayang ala Apple/Telegram.
 
 **Gelombang 1 (mendarat):** `MaterialExpressiveTheme` +
 `MotionScheme.expressive()` saat gerak Penuh (standard saat
-Ringan/Mati/reduce-motion), bar bawah rata tepi full-width 60dp
-(68dp target besar) dengan garis rambut, ikon terisi + label semibold
-+ titik aksen untuk tab aktif (tanpa pill bergeser), glass Haze 2.3.0
+Ringan/Mati/reduce-motion), bar bawah rata tepi full-width 64dp
+(72dp target besar) dengan garis rambut, indikator aktif pill 56x32
+secondaryContainer + ikon terisi + label semibold, glass Haze 2.3.0
 (core + glass saja, tanpa artifact material3; warna dari MaterialTheme)
 mode Performance hanya di strip bar di atas konten tab utama, retention
 ClearWhenUnavailable agar piksel foto tidak tertahan saat pindah

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.lazy.grid.LazyGridLayoutInfo
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -34,6 +35,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -235,12 +237,11 @@ internal fun GalleryScrollLayout(
 }
 
 /**
- * Flat gallery bar, X anatomy.
- *
- * Root tabs: title at the left edge, actions grouped at the right.
- * Detail routes: back/start action first, title immediately after it,
- * remaining actions at the right. The old centered title with matching
- * 48dp slots on both sides made every tab read like a modal dialog.
+ * Flat gallery bar, anatomi X yang beneran: slot kiri (avatar di root,
+ * back di detail), judul persis di tengah layar, aksi di kanan.
+ * Judul tidak digeser lebar slot — ia overlay di tengah dengan ruang
+ * aman simetris, jadi "Momen" di tab mana pun selalu satu sumbu.
+ * Root/detail memakai anatomi yang sama; yang beda hanya isi slot kiri.
  */
 @Composable
 internal fun CenteredGalleryBar(
@@ -253,36 +254,60 @@ internal fun CenteredGalleryBar(
     hasEnd: Boolean = true,
     title: @Composable () -> Unit,
 ) {
-    Row(
+    Box(
         Modifier.fillMaxWidth().zIndex(1f)
             .then(if (paintSurface) Modifier.galleryChrome(top = true, highContrast = highContrast) else Modifier)
-            .heightIn(min = 52.dp)
-            .padding(start = if (root || !hasStart) Bloom.gutter else Bloom.fine, end = Bloom.fine),
-        verticalAlignment = Alignment.CenterVertically,
+            .heightIn(min = 56.dp)
+            .padding(horizontal = Bloom.step),
     ) {
-        if (!root && hasStart) {
-            Box(Modifier.width(Bloom.target), contentAlignment = Alignment.Center) { start() }
+        Box(
+            Modifier.align(Alignment.Center)
+                .padding(horizontal = 72.dp),
+            contentAlignment = Alignment.Center,
+        ) { title() }
+        if (hasStart) {
+            Box(
+                Modifier.align(Alignment.CenterStart).width(Bloom.target),
+                contentAlignment = Alignment.Center,
+            ) { start() }
         }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { title() }
-        if (root && hasStart) {
-            Box(Modifier.width(Bloom.target), contentAlignment = Alignment.Center) { start() }
+        if (hasEnd) {
+            Row(
+                Modifier.align(Alignment.CenterEnd),
+                verticalAlignment = Alignment.CenterVertically,
+            ) { end() }
         }
-        if (hasEnd) Box(Modifier.width(Bloom.target), contentAlignment = Alignment.Center) { end() }
     }
 }
 
-/** One title voice for every gallery bar: tab roots and detail routes
- *  share size, weight and truncation. */
+/** Satu suara judul untuk semua bar: tengah, 20sp semibold, subjudul
+ *  kecil di bawahnya bila ada (hitungan Momen). */
 @Composable
-internal fun GalleryBarTitle(text: String) {
-    androidx.compose.material3.Text(
-        text,
-        Modifier.semantics { heading() },
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-        maxLines = 1,
-        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-    )
+internal fun GalleryBarTitle(text: String, subtitle: String? = null) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.material3.Text(
+            text,
+            Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontSize = 20.sp,
+                lineHeight = 24.sp,
+            ),
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        if (subtitle != null) {
+            androidx.compose.material3.Text(
+                subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+    }
 }
 
 /** Translucent chrome (alpha only, no blur): content tints the bar

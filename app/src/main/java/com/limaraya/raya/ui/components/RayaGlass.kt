@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
@@ -47,7 +48,8 @@ internal fun Modifier.rayaBarGlass(enabled: Boolean): Modifier {
     val state = LocalRayaHazeState.current
     if (!enabled || state == null) return this
     val surface = MaterialTheme.colorScheme.surface
-    val style = remember(surface) {
+    val dark = surface.luminance() < 0.5f
+    val style = remember(surface, dark) {
         GlassStyle.regular.then {
             // Bar rata tepi ala X: sudut nol, tepi keras, tanpa outline
             // melayang. Garis rambut di atas bar digambar terpisah.
@@ -55,7 +57,11 @@ internal fun Modifier.rayaBarGlass(enabled: Boolean): Modifier {
             edgeSoftness(0.dp)
             edgeOutline(Color.Transparent, 0.dp)
             backgroundColor(surface)
-            tint(surface.copy(alpha = 0.22f))
+            // Pekat ala bar X (putih 85% + blur): konten di belakang
+            // hanya bayangan lembut, ikon/label tetap kontras penuh.
+            // Tint 0,22 kemarin bikin bar abu kotor dan tab kanan
+            // nyaris hilang di atas foto terang.
+            tint(surface.copy(alpha = if (dark) 0.72f else 0.82f))
         }
     }
     return this.hazeGlass(
