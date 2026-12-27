@@ -14,7 +14,7 @@ def main():
         raw=(notices/name).read_bytes()
         if sha(raw)!=source["sha256"]:raise ValueError(f"Source drift: {name}")
     fonts=(notices/"font-attribution.txt").read_text()
-    for marker in ["Mark Davis","Raya Cal Display","Raya Cal Heading","2014 The DM Sans Project Authors","2020 The Fraunces Project Authors","OFL 1.1"]:
+    for marker in ["Mark Davis","Raya Cal Display","Raya Cal Heading","2014 The DM Sans Project Authors","2020 The Newsreader Project Authors","Raya Cal Text UI","OFL 1.1"]:
         if marker not in fonts:raise ValueError(f"Missing font attribution: {marker}")
     print(f"Verified {len(sources)} pinned source texts and font attribution.")
 if __name__=="__main__":main()

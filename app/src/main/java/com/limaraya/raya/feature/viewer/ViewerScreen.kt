@@ -1392,7 +1392,7 @@ private fun Filmstrip(
         state = listState,
         modifier = Modifier.width(62.dp).fillMaxHeight().selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(ViewerChromeGeometry.filmstripGap),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 13.dp, vertical = 4.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Bloom.compactGutter, vertical = Bloom.fine),
         content = thumbnails,
     ) else LazyRow(
         state = listState,

@@ -47,12 +47,15 @@ internal val LocalBloomMotif = staticCompositionLocalOf { true }
 private fun limarayaLight(): ColorScheme = lightColorScheme(
     background = Bloom.paper, onBackground = Bloom.ink,
     surface = Bloom.paper, onSurface = Bloom.ink,
-    surfaceVariant = Color(0xFFE2E5E9), onSurfaceVariant = Color(0xFF4E5768),
-    surfaceDim = Color(0xFFE2E5E9), surfaceBright = Bloom.paper,
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF6F7F9),
-    surfaceContainer = Color(0xFFF0F2F5), surfaceContainerHigh = Color(0xFFE9ECF1),
-    surfaceContainerHighest = Color(0xFFE2E5E9),
-    outline = Color(0xFF676F80), outlineVariant = Color(0xFFD8DCE2),
+    // Netral persis ramp Kala "Kertas tinta" (#111318/#404750/#A7AFBC/
+    // #E2E5E9/#FFFFFF); container adalah interpolasi ramp itu, bukan
+    // abu kebiruan karangan.
+    surfaceVariant = Bloom.inkMist, onSurfaceVariant = Bloom.inkSoft,
+    surfaceDim = Bloom.inkMist, surfaceBright = Bloom.paper,
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF7F8F9),
+    surfaceContainer = Color(0xFFEFF1F3), surfaceContainerHigh = Color(0xFFE9ECF0),
+    surfaceContainerHighest = Bloom.inkMist,
+    outline = Bloom.inkLine, outlineVariant = Bloom.inkMist,
     inverseSurface = Color(0xFF24262B), inverseOnSurface = Color.White,
     error = Color(0xFF9E2934), onError = Color.White,
     errorContainer = Color(0xFFFBDADD), onErrorContainer = Color(0xFF5E111C),
@@ -63,7 +66,7 @@ private fun limarayaDark(amoled: Boolean): ColorScheme = darkColorScheme(
     onBackground = Color.White,
     surface = if (amoled) Color.Black else Bloom.dark, onSurface = Color.White,
     surfaceVariant = if (amoled) Color(0xFF17181A) else Color(0xFF24262B),
-    onSurfaceVariant = Color(0xFFB8BCC4),
+    onSurfaceVariant = Bloom.inkLine,
     surfaceDim = if (amoled) Color.Black else Bloom.dark,
     surfaceBright = Color(0xFF343840),
     surfaceContainerLowest = if (amoled) Color.Black else Color(0xFF111318),
@@ -85,10 +88,10 @@ private val RayaShapes = Shapes(
 )
 
 /**
- * Kala 2027, local OFL font files. Native role mapping is intentionally
- * restrained: Cal Sans heads, Android system type for dense media controls.
- * DM Sans is no longer a user choice (old users migrate to Limaraya);
- * its files remain only for the Memory postcard.
+ * Keluarga huruf persis kala.limaraya.com/tipografi: Cal Sans untuk
+ * judul, Cal Sans Text UI untuk isi/UI, Newsreader italic untuk aksen
+ * prosa. DM Sans bukan lagi pilihan pengguna (pengguna lama dimigrasi
+ * ke Limaraya); berkasnya tinggal untuk kartu pos Kenangan.
  */
 private val KalaDisplayFamily = FontFamily(
     Font(R.font.cal_sans_display, FontWeight.Bold),
@@ -103,10 +106,17 @@ val DmSansFamily = FontFamily(
     Font(R.font.dm_sans_bold, FontWeight.Bold),
 )
 
-/** Aksen italic kecil saja (mis. tagline About/Tools), jangan body. */
-val FrauncesAccentFamily = FontFamily(
+val KalaTextFamily = FontFamily(
+    Font(R.font.cal_sans_text_ui_regular, FontWeight.Normal),
+    Font(R.font.cal_sans_text_ui_medium, FontWeight.Medium),
+    Font(R.font.cal_sans_text_ui_semibold, FontWeight.SemiBold),
+    Font(R.font.cal_sans_text_ui_bold, FontWeight.Bold),
+)
+
+/** Aksen italic kecil saja (prosa Kala = Newsreader), jangan body. */
+val NewsreaderAccentFamily = FontFamily(
     Font(
-        R.font.fraunces_italic_medium,
+        R.font.newsreader_italic_medium,
         FontWeight.Medium,
         FontStyle.Italic,
     ),
@@ -129,7 +139,7 @@ private fun bodyStyle(
     lineHeight: Int,
     weight: FontWeight = FontWeight.Normal,
 ) = TextStyle(
-    fontFamily = FontFamily.Default,
+    fontFamily = KalaTextFamily,
     fontSize = size.sp,
     lineHeight = lineHeight.sp,
     fontWeight = weight,

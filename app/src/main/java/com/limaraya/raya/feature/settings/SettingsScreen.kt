@@ -1105,7 +1105,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     LazyColumn(
                         Modifier.width(320.dp).fillMaxHeight().then(scrollIndicator(categoryScroll)),
                         state = categoryScroll,
-                        contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp),
+                        contentPadding = PaddingValues(top = Bloom.compactGutter, bottom = Bloom.area),
                         verticalArrangement = Arrangement.spacedBy(Bloom.fine),
                         content = categoryItems,
                     )
@@ -1116,14 +1116,14 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     LazyColumn(
                         Modifier.weight(1f).fillMaxHeight().then(scrollIndicator(sectionScroll)),
                         state = sectionScroll,
-                        contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp),
+                        contentPadding = PaddingValues(top = Bloom.compactGutter, bottom = Bloom.area),
                     ) { detailItems(effectiveSection) }
                 }
             } else {
                 LazyColumn(
                     Modifier.weight(1f).fillMaxWidth().then(scrollIndicator(settingsScroll)),
                     state = settingsScroll,
-                    contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp),
+                    contentPadding = PaddingValues(top = Bloom.compactGutter, bottom = Bloom.area),
                     verticalArrangement = Arrangement.spacedBy(if (subpage) 0.dp else Bloom.fine),
                 ) {
                     if (openSection == null) categoryItems() else detailItems(openSection)

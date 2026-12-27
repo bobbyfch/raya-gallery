@@ -737,7 +737,7 @@ fun TimelineScreen(
                         onTopReached = header::reveal,
                         onLeadingDepthChanged = header::setLeadingContentDepth,
                         contentPadding = PaddingValues(
-                            start = 2.dp, end = 2.dp, top = 6.dp + chromeInset, bottom = bottomInset,
+                            start = 2.dp, end = 2.dp, top = Bloom.fine + chromeInset, bottom = bottomInset,
                         ),
                         emptyContent = {
                             if (loadError) {

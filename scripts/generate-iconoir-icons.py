@@ -69,14 +69,17 @@ def convert(root, source, tint, mode=None):
         kwargs={"pathData":path,"fillColor":fill}
         if attrib.get("fill-rule","nonzero")=="evenodd": kwargs["fillType"]="evenOdd"
         if stroke!="#00000000":
-            kwargs.update(strokeColor=stroke,strokeWidth=attrib.get("stroke-width","1"),
+            # Raya stroke: upstream 1.5 terasa terlalu tipis di 22dp
+            # (vonis Bobby 27 Des 2026); skala 4/3 -> 2.0 di viewport 24,
+            # setara bobot ikon X/Material. Bentuk glyph tidak berubah.
+            kwargs.update(strokeColor=stroke,strokeWidth=num(float(attrib.get("stroke-width","1"))*4/3),
                 strokeLineCap=attrib.get("stroke-linecap","butt"),
                 strokeLineJoin=attrib.get("stroke-linejoin","miter"),
                 strokeMiterLimit=attrib.get("stroke-miterlimit","4"))
         ET.SubElement(parent,"path",android(**kwargs))
 
 
-def stroke(root,path,tint,width="1.5"):
+def stroke(root,path,tint,width="2"):
     ET.SubElement(root,"path",android(pathData=path,fillColor="#00000000",
         strokeColor=tint,strokeWidth=width,strokeLineCap="round",strokeLineJoin="round"))
 
@@ -111,7 +114,7 @@ def custom(root,name,tint):
         stroke(root,"M9,4L5,7L9,10 M5,7H13C17,7 20,10 20,14C20,18 17,21 13,21C9,21 6,18 6,14" if name.startswith("seek-back")
             else "M15,4L19,7L15,10 M19,7H11C7,7 4,10 4,14C4,18 7,21 11,21C15,21 18,18 18,14",tint)
         if name.endswith("-10"):
-            stroke(root,"M9 12L10 11.3V17M13.1 13.2V15.2C13.1 17.7 16.2 17.7 16.2 15.2V13.2C16.2 10.7 13.1 10.7 13.1 13.2Z",tint,"1.2")
+            stroke(root,"M9 12L10 11.3V17M13.1 13.2V15.2C13.1 17.7 16.2 17.7 16.2 15.2V13.2C16.2 10.7 13.1 10.7 13.1 13.2Z",tint,"1.6")
     elif name=="sliders":
         stroke(root,"M3 6H8M12 6H21M3 12H14M18 12H21M3 18H6M10 18H21",tint)
         for x,y in ((10,6),(16,12),(8,18)): stroke(root,circle_path(x,y,2),tint)

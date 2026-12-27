@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.TextButton
 import com.limaraya.raya.ui.components.RayaAlertDialog
 import androidx.compose.material3.MaterialTheme
+import com.limaraya.raya.ui.theme.Bloom
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -243,7 +244,7 @@ fun MemoriesScreen(
             else -> LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 320.dp),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+                contentPadding = PaddingValues(start = Bloom.gutter, end = Bloom.gutter, top = Bloom.step, bottom = Bloom.area),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
