@@ -7,7 +7,7 @@ class ToolOrderingTest {
     @Test fun startsFromVisualOrderAndPreservesHiddenTool() {
         val visible = listOf(ToolEntry.PrivacyScan, ToolEntry.Cleanup, ToolEntry.Collage, ToolEntry.Compress, ToolEntry.OrganizeFolders)
         val moved = moveVisibleTool(visible, ToolEntry.entries, setOf(ToolEntry.PrivacyScan.name), ToolEntry.Collage, -1)
-        assertEquals(listOf(ToolEntry.PrivacyScan, ToolEntry.Collage, ToolEntry.Cleanup, ToolEntry.Compress, ToolEntry.OrganizeFolders, ToolEntry.PasteTone, ToolEntry.BatchRename, ToolEntry.LongScreenshot, ToolEntry.ExtractAudio, ToolEntry.Redact, ToolEntry.Wallpaper, ToolEntry.Story), moved)
+        assertEquals(listOf(ToolEntry.PrivacyScan, ToolEntry.Collage, ToolEntry.Cleanup, ToolEntry.Compress, ToolEntry.OrganizeFolders, ToolEntry.PasteTone, ToolEntry.BatchRename, ToolEntry.LongScreenshot, ToolEntry.ExtractAudio, ToolEntry.Redact, ToolEntry.Wallpaper, ToolEntry.Story, ToolEntry.Memories, ToolEntry.Vault), moved)
     }
 
     @Test fun cannotMoveAcrossPinBoundary() {
@@ -21,7 +21,7 @@ class ToolOrderingTest {
         assertEquals(listOf(ToolEntry.Cleanup, ToolEntry.Collage, ToolEntry.PasteTone), order.take(3))
         assertEquals(ToolEntry.entries.toSet(), order.toSet())
         assertEquals(ToolEntry.entries.size, order.size)
-        assertEquals(ToolEntry.Story, order.last())
+        assertEquals(ToolEntry.Vault, order.last())
     }
 
     @Test fun categorySortPinsFirstAndKeepsHiddenTonePreference() {

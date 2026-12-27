@@ -4,7 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TabSwipeTest {
-    private val order = listOf(RayaTab.Timeline, RayaTab.Collections, RayaTab.Album, RayaTab.Tools)
+    private val order = listOf(RayaTab.Timeline, RayaTab.Collections, RayaTab.Search, RayaTab.Album, RayaTab.Tools)
 
     @Test fun respectCustomOrderRtlAndEnds() {
         assertEquals(RayaTab.Collections, tabSwipeDestination(RayaTab.Timeline, order, -120f, 10f, 64f, false))

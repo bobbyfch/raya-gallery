@@ -25,6 +25,7 @@ val DEFAULT_TAB_ORDER = listOf(
  */
 internal fun normalizeTabOrder(order: List<RayaTab>): List<RayaTab> {
     val distinct = order.distinct()
+    if (distinct.isEmpty()) return DEFAULT_TAB_ORDER
     val withSearch = if (RayaTab.Search in distinct) distinct else {
         val timeline = distinct.indexOf(RayaTab.Timeline)
         if (timeline >= 0) distinct.toMutableList().apply { add(timeline + 1, RayaTab.Search) }
