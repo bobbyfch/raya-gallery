@@ -374,10 +374,12 @@ private fun ProfileEditDialog(
     }
     fun cancel() {
         scope.launch(Dispatchers.IO) {
+            runCatching {
             state.store.restoreAvatarBackup()
             // Unggah menghapus penanda bawaan; kembalikan keadaan awal.
             if (originalBuiltin != null) state.store.saveBuiltinAvatar(originalBuiltin)
             else state.store.clearBuiltinAvatar()
+            }
         }
         onDismiss()
     }
@@ -401,7 +403,27 @@ private fun ProfileEditDialog(
     }
     RayaAlertDialog(
         onDismissRequest = { cancel() },
-        title = { Text("Avatar") },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = {
+                        val launched = pickerHost?.launch(
+                            "profile-avatar", RayaDocumentKind.VisualImage) == true
+                        if (!launched) notice = t(
+                            "Photo picker is busy. Try again in a moment.",
+                            "Pemilih foto sedang sibuk. Coba lagi sebentar lagi.")
+                    },
+                    modifier = Modifier.size(Bloom.target),
+                ) {
+                    RayaIcon(
+                        R.drawable.ic_raya_image_regular,
+                        t("Use my photo", "Pakai foto saya"),
+                        Modifier.size(Bloom.icon),
+                    )
+                }
+                Text("Avatar")
+            }
+        },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(Bloom.gutter),
@@ -413,7 +435,7 @@ private fun ProfileEditDialog(
                     verticalArrangement = Arrangement.spacedBy(Bloom.step),
                 ) {
                     Box(
-                        Modifier.size(92.dp).clip(CircleShape)
+                        Modifier.size(if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500) 64.dp else 92.dp).clip(CircleShape)
                             .border(3.dp, personaRingColor(draftPersona), CircleShape)
                             .padding(3.dp),
                         contentAlignment = Alignment.Center,
@@ -427,11 +449,11 @@ private fun ProfileEditDialog(
                                     .crossfade(false)
                                     .build(),
                                 contentDescription = null,
-                                modifier = Modifier.size(86.dp).clip(CircleShape),
+                                modifier = Modifier.size(if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500) 58.dp else 86.dp).clip(CircleShape),
                                 contentScale = ContentScale.Crop,
                             )
                         } else {
-                            PersonaAvatarCircle(draftPersona, 86.dp, draftMode)
+                            PersonaAvatarCircle(draftPersona, if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500) 58.dp else 86.dp, draftMode)
                         }
                     }
                     Text(
@@ -454,24 +476,6 @@ private fun ProfileEditDialog(
                         if (picked == RayaPersona.You) matchColorPending = false
                     },
                     youActions = {
-                        TextButton(
-                            onClick = {
-                                val launched = pickerHost?.launch(
-                                    "profile-avatar", RayaDocumentKind.VisualImage) == true
-                                if (!launched) notice = t(
-                                    "Photo picker is busy. Try again in a moment.",
-                                    "Pemilih foto sedang sibuk. Coba lagi sebentar lagi.")
-                            },
-                            modifier = Modifier.heightIn(min = Bloom.target),
-                        ) {
-                            RayaIcon(
-                                R.drawable.ic_raya_image_regular, null,
-                                Modifier.size(Bloom.smallIcon))
-                            Text(
-                                t("  Use my photo", "  Pakai foto saya"),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                        }
                         if (draftOwnPhoto) {
                             TextButton(
                                 onClick = {
@@ -544,6 +548,7 @@ private fun ProfileEditDialog(
                     if (removed) state.avatarVersion = 0
                 }
                 scope.launch(Dispatchers.IO) {
+                    runCatching {
                     state.store.saveName(draftName)
                     state.store.saveAvatarMode(mode)
                     if (own) {
@@ -554,6 +559,7 @@ private fun ProfileEditDialog(
                         applyAvatar(context, picked)
                     }
                     state.store.discardAvatarBackup()
+                    }
                 }
                 if (matchColorPending && picked != RayaPersona.You) {
                     matchColorToAvatar(context, picked, onAccent)

@@ -55,7 +55,7 @@ class PersonaTest {
         assertEquals(AvatarMode.Pet, AvatarMode.fromSlug("pet"))
         assertEquals(AvatarMode.Tumbuhan, AvatarMode.fromSlug("tumbuhan"))
         assertEquals("orang", AvatarMode.Orang.slug)
-        assertEquals(3, AvatarMode.entries.size)
+        assertEquals(4, AvatarMode.entries.size)
         // Migrasi avatar tidak menyentuh mode: pengguna lama mode Pet
         // tetap Pet, hanya karakternya yang pindah ke Sarah.
         assertEquals(AvatarMode.Pet, AvatarMode.fromSlug("pet"))

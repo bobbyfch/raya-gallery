@@ -52,12 +52,13 @@ internal enum class RayaPersona(
 
 /** Mode presentasi avatar: orang, pet, atau tumbuhan pasangannya, gaya sama. */
 internal enum class AvatarMode(val slug: String) {
-    Orang("orang"), Pet("pet"), Tumbuhan("tumbuhan");
+    Orang("orang"), Pet("pet"), Tumbuhan("tumbuhan"), Instrumen("instrumen");
 
     val label: String get() = when (this) {
         Orang -> t("Person", "Orang")
         Pet -> "Pet"
         Tumbuhan -> t("Plant", "Tumbuhan")
+        Instrumen -> t("Instrument", "Instrumen")
     }
 
     companion object {

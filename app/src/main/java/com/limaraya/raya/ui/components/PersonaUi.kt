@@ -80,12 +80,22 @@ internal val builtinPlantAvatarDrawables = mapOf(
     "keira" to R.drawable.avatar_keira_plant,
 )
 
+/** Avatar bawaan mode Instrumen: alat musik humanified tiap member. */
+internal val builtinInstrumentAvatarDrawables = mapOf(
+    "sarah" to R.drawable.avatar_sarah_instrument,
+    "kirana" to R.drawable.avatar_kirana_instrument,
+    "aluna" to R.drawable.avatar_aluna_instrument,
+    "naya" to R.drawable.avatar_naya_instrument,
+    "keira" to R.drawable.avatar_keira_instrument,
+)
+
 internal fun builtinAvatarDrawable(slug: String, mode: AvatarMode): Int =
     when (mode) {
         AvatarMode.Orang -> builtinAvatarDrawables
         AvatarMode.Pet -> builtinPetAvatarDrawables
         AvatarMode.Tumbuhan -> builtinPlantAvatarDrawables
-    }.getValue(slug)
+        AvatarMode.Instrumen -> builtinInstrumentAvatarDrawables
+    }[slug] ?: R.drawable.avatar_sarah
 
 /**
  * Terapkan avatar saja: identitas visual, tidak menyentuh warna tema,
@@ -174,11 +184,9 @@ internal fun personaRingColor(persona: RayaPersona): Color {
 }
 
 /**
- * Pemilih avatar anatomi picker kekinian: chip koleksi (Orang/Pet/
- * Tumbuhan) menukar satu grid yang tampil, lima member sebaris, lalu
- * baris Kamu + foto sendiri. Satu grid terlihat = dialog tidak lagi
- * gulir panjang 3+2 menggantung (vonis Bobby 27 Des 2026). Dipakai
- * dialog Avatar dan welcome; pratinjau besar hidup di pemanggil.
+ * Pemilih avatar grid semua tanpa tab (vonis Bobby 28 Des 2026):
+ * tiap koleksi satu baris lima member berlabel kecil, lalu Kamu.
+ * Terpilih = cincin + centang persis satu ubin.
  */
 @Composable
 internal fun AvatarPickerSections(
@@ -190,54 +198,29 @@ internal fun AvatarPickerSections(
     hapticIntensity: Int = 2,
     youActions: (@Composable () -> Unit)? = null,
 ) {
-    var shownMode by androidx.compose.runtime.remember(selectedMode) {
-        androidx.compose.runtime.mutableStateOf(selectedMode)
-    }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Bloom.gutter)) {
-        // Chip koleksi: satu set tampil, set lain satu ketuk.
-        Row(
-            Modifier.fillMaxWidth()
-                .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(Bloom.fine),
-            horizontalArrangement = Arrangement.spacedBy(Bloom.fine),
-        ) {
-            AvatarMode.entries.forEach { mode ->
-                val active = mode == shownMode
-                Box(
-                    Modifier.weight(1f)
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                        .background(
-                            if (active) MaterialTheme.colorScheme.primaryContainer
-                            else Color.Transparent,
-                        )
-                        .clickable(role = Role.Tab) { shownMode = mode }
-                        .semantics { this.selected = active }
-                        .padding(vertical = Bloom.step),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        mode.label, maxLines = 1,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (active) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Bloom.fine)) {
-            RayaPersona.members.forEach { persona ->
-                Box(Modifier.weight(1f)) {
-                    AvatarChoiceTile(
-                        persona = persona,
-                        mode = shownMode,
-                        selected = persona == selectedPersona && shownMode == selectedMode,
-                        onPick = { onPick(persona, shownMode) },
-                        hapticsEnabled = hapticsEnabled,
-                        hapticIntensity = hapticIntensity,
-                        circle = 52.dp,
-                    )
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Bloom.compactGutter)) {
+        AvatarMode.entries.forEach { mode ->
+            Column(verticalArrangement = Arrangement.spacedBy(Bloom.fine)) {
+                Text(
+                    mode.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Bloom.fine)) {
+                    RayaPersona.members.forEach { persona ->
+                        Box(Modifier.weight(1f)) {
+                            AvatarChoiceTile(
+                                persona = persona,
+                                mode = mode,
+                                selected = persona == selectedPersona && mode == selectedMode,
+                                onPick = { onPick(persona, mode) },
+                                hapticsEnabled = hapticsEnabled,
+                                hapticIntensity = hapticIntensity,
+                                circle = 52.dp,
+                            )
+                        }
+                    }
                 }
             }
         }
