@@ -1,5 +1,5 @@
 Candidate release runtime dependencies (opaque chrome; exact graph verification pending)
-168 distinct artifact files expected, 168 input observations expected. Shared exact license texts are in texts/; mapping and SHA-256 in inventory.json.
+172 distinct artifact files expected, 173 input observations expected. Shared exact license texts are in texts/; mapping and SHA-256 in inventory.json.
 78 artifacts have no embedded notice detected in this candidate; this index does not assert exhaustive copyright or NOTICE coverage.
 
 androidx.activity:activity-compose:1.13.1 | The Apache Software License, Version 2.0
@@ -103,7 +103,8 @@ androidx.sqlite:sqlite-framework:2.3.0 | The Apache Software License, Version 2.
 androidx.sqlite:sqlite:2.3.0 | The Apache Software License, Version 2.0
 androidx.startup:startup-runtime:1.1.1 | The Apache Software License, Version 2.0
 androidx.swiperefreshlayout:swiperefreshlayout:1.0.0 | The Apache Software License, Version 2.0
-androidx.tracing:tracing-android:2.0.1 | The Apache Software License, Version 2.0
+androidx.tracing:tracing-android:2.0.5 | The Apache Software License, Version 2.0
+androidx.tracing:tracing-ktx:2.0.5 | The Apache Software License, Version 2.0
 androidx.vectordrawable:vectordrawable-animated:1.2.0 | The Apache Software License, Version 2.0
 androidx.vectordrawable:vectordrawable:1.2.0 | The Apache Software License, Version 2.0
 androidx.versionedparcelable:versionedparcelable:1.1.1 | The Apache Software License, Version 2.0
@@ -147,6 +148,9 @@ io.coil-kt.coil3:coil-video:3.7.0 | The Apache License, Version 2.0
 io.github.g0dkar:qrcode-kotlin-android:4.5.0 | MIT
 javax.inject:javax.inject:1 | The Apache Software License, Version 2.0
 org.checkerframework:checker-qual:3.43.0 | The MIT License
+org.jetbrains.androidx.lifecycle:lifecycle-common-jvm:2.11.0 | The Apache Software License, Version 2.0
+org.jetbrains.androidx.lifecycle:lifecycle-runtime-android:2.11.0 | The Apache Software License, Version 2.0
+org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose-android:2.11.0 | The Apache Software License, Version 2.0
 org.jetbrains.compose.animation:animation-android:1.13.0 | The Apache Software License, Version 2.0
 org.jetbrains.compose.animation:animation-core-android:1.13.0 | The Apache Software License, Version 2.0
 org.jetbrains.compose.foundation:foundation-android:1.13.0 | The Apache Software License, Version 2.0

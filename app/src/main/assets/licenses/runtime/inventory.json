@@ -2438,8 +2438,8 @@
     },
     {
       "artifact_name": "tracing.aar",
-      "artifact_sha256": "d094408d356e5d2556db33362eae90c4fe0f22856c72982dd5f744634fdeb18c",
-      "coordinate": "androidx.tracing:tracing-android:2.0.1",
+      "artifact_sha256": "2466e420a2d7e4fa7bbf64205f48aabf3adab0d03c781c5bd260c4d92ff34e09",
+      "coordinate": "androidx.tracing:tracing-android:2.0.5",
       "notices": [
         {
           "bytes": 10175,
@@ -2456,8 +2456,34 @@
         ],
         "parent": null,
         "scm": "https://cs.android.com/androidx/platform/frameworks/support",
-        "sha256": "3b2064b50360f6c62356fced0327e9c79feb74b04257c6cfd025042d97ded2fb",
-        "url": "https://developer.android.com/jetpack/androidx/releases/tracing#2.0.1"
+        "sha256": "e3d5e0f4d67a92eee2792e7fad92e103e0776a5bf166d9c2aabd85c72aa23c18",
+        "url": "https://developer.android.com/jetpack/androidx/releases/tracing#2.0.5"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
+      "artifact_name": "tracing-ktx-2.0.5.aar",
+      "artifact_sha256": "a332a8e38a117a4e681a3829c1db089fcf9f7015a641ff318b970aa08fdafa9e",
+      "coordinate": "androidx.tracing:tracing-ktx:2.0.5",
+      "notices": [
+        {
+          "bytes": 10175,
+          "entry": "META-INF/androidx/tracing/tracing-ktx/LICENSE.txt",
+          "sha256": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+        }
+      ],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache Software License, Version 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://cs.android.com/androidx/platform/frameworks/support",
+        "sha256": "6b6fa75ba43c41cfee74dae18b6ff69fab197f5376bb9d9574686147bdccfe9f",
+        "url": "https://developer.android.com/jetpack/androidx/releases/tracing#2.0.5"
       },
       "pom_error": null,
       "review": "manual-review-required"
@@ -3243,7 +3269,7 @@
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "haze-android-2.3.0.aar",
+      "artifact_name": "haze.aar",
       "artifact_sha256": "e2d97c778c59b77dbee917f15bdd86190a21f405257b876f5ca455b5b5cbad71",
       "coordinate": "dev.chrisbanes.haze:haze-android:2.3.0",
       "notices": [],
@@ -3263,7 +3289,7 @@
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "haze-glass-android-2.3.0.aar",
+      "artifact_name": "haze-glass.aar",
       "artifact_sha256": "23264d309da80a602255b862e0ff2c3f4e0fd5a2a6fed9ece0c975cb97637191",
       "coordinate": "dev.chrisbanes.haze:haze-glass-android:2.3.0",
       "notices": [],
@@ -3283,7 +3309,7 @@
       "review": "manual-review-required"
     },
     {
-      "artifact_name": "haze-utils-android-2.3.0.aar",
+      "artifact_name": "haze-utils.aar",
       "artifact_sha256": "3d1ef0bb963d911509e409b119e5443f47331a50aa442edd557d0d386d960520",
       "coordinate": "dev.chrisbanes.haze:haze-utils-android:2.3.0",
       "notices": [],
@@ -3484,6 +3510,84 @@
         "scm": "https://github.com/typetools/checker-framework.git",
         "sha256": "9313bf53b3efd8aaca266eea8b96e307976b65c0b16510cc6f02319fbaebed43",
         "url": "https://checkerframework.org/"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
+      "artifact_name": "lifecycle-common-jvm-2.11.0.jar",
+      "artifact_sha256": "50a826ef0d1bd27ff384e4dd9d147bd1f343cc78d044f7b32a7ec6ce9b3fd2ba",
+      "coordinate": "org.jetbrains.androidx.lifecycle:lifecycle-common-jvm:2.11.0",
+      "notices": [
+        {
+          "bytes": 10175,
+          "entry": "META-INF/org/jetbrains/androidx/lifecycle/lifecycle-common/LICENSE.txt",
+          "sha256": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+        }
+      ],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache Software License, Version 2.0",
+            "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://github.com/JetBrains/compose-multiplatform",
+        "sha256": "0fb681b0cbf0df024f7815bc107a878be8bcbdc3521085878245cda05ea9497d",
+        "url": "https://github.com/JetBrains/compose-multiplatform"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
+      "artifact_name": "lifecycle-runtime.aar",
+      "artifact_sha256": "add9ef2b1874d8dd5a8615c8930f9f54d3ddd69b2b2c9d83a226470ed401e32c",
+      "coordinate": "org.jetbrains.androidx.lifecycle:lifecycle-runtime-android:2.11.0",
+      "notices": [
+        {
+          "bytes": 10175,
+          "entry": "META-INF/org/jetbrains/androidx/lifecycle/lifecycle-runtime/LICENSE.txt",
+          "sha256": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+        }
+      ],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache Software License, Version 2.0",
+            "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://github.com/JetBrains/compose-multiplatform",
+        "sha256": "4fad20a8369710a04bf449f4d2cf81bee947e05a8c8a6680f93dd322d5d465e4",
+        "url": "https://github.com/JetBrains/compose-multiplatform"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
+      "artifact_name": "lifecycle-runtime-compose.aar",
+      "artifact_sha256": "101ca4dc4e93a1a523f0db94b3360a7c05c8bbb34e0f314f59f113e913596eec",
+      "coordinate": "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose-android:2.11.0",
+      "notices": [
+        {
+          "bytes": 10175,
+          "entry": "META-INF/org/jetbrains/androidx/lifecycle/lifecycle-runtime-compose/LICENSE.txt",
+          "sha256": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+        }
+      ],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache Software License, Version 2.0",
+            "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://github.com/JetBrains/compose-multiplatform",
+        "sha256": "fe42777cf62cf3e5fe506b88f523aa032ca49e4609f06a8e81096c1f3206233d",
+        "url": "https://github.com/JetBrains/compose-multiplatform"
       },
       "pom_error": null,
       "review": "manual-review-required"
@@ -4022,7 +4126,7 @@
     }
   ],
   "exact_duplicate_count": 1,
-  "resolved_input_count": 168,
+  "resolved_input_count": 173,
   "status": "unreviewed",
   "variant": "release"
 }
