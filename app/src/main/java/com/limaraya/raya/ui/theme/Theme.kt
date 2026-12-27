@@ -7,7 +7,8 @@ import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -339,19 +340,28 @@ fun RayaTheme(
     }
     val reducedMotion = rememberReducedMotion()
     val effectiveMotion = if (reducedMotion) MotionMode.Mati else settings.motion
-    // Material 3 standar + token Kala + prinsip Apple (clarity, deference,
-    // depth seperlunya): bukan Material Expressive, bukan klon iOS. Foto
-    // adalah hero; chrome mengalah. Gerak Raya diatur GalleryMotion dan
-    // LocalMotionMode, reduce-motion sistem tetap menang.
-    MaterialTheme(
+    // Material 3 Expressive penuh (material3 1.5.0 stabil, BOM
+    // 2026.12.00) dengan token Kala dan anatomi chrome rata tepi ala X:
+    // bukan klon iOS, bukan kapsul melayang. Foto adalah hero; chrome
+    // mengalah. MotionScheme expressive hanya saat gerak Penuh; Ringan
+    // dan Mati (termasuk reduce-motion sistem) memakai standard agar
+    // komponen Material bawaan ikut tenang.
+    val hazeState = dev.chrisbanes.haze.rememberHazeState()
+    MaterialExpressiveTheme(
         colorScheme = finalColors,
         shapes = RayaShapes,
         typography = scaledTypography,
+        motionScheme = if (effectiveMotion == MotionMode.Penuh) {
+            MotionScheme.expressive()
+        } else {
+            MotionScheme.standard()
+        },
     ) {
         CompositionLocalProvider(
             LocalContentColor provides finalColors.onBackground,
             LocalMotionMode provides effectiveMotion,
             LocalBloomMotif provides settings.showMotif,
+            com.limaraya.raya.ui.components.LocalRayaHazeState provides hazeState,
             content = content,
         )
     }

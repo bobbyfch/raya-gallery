@@ -1,6 +1,6 @@
 Candidate release runtime dependencies (opaque chrome; exact graph verification pending)
-165 distinct artifact files expected, 165 input observations expected. Shared exact license texts are in texts/; mapping and SHA-256 in inventory.json.
-75 artifacts have no embedded notice detected in this candidate; this index does not assert exhaustive copyright or NOTICE coverage.
+168 distinct artifact files expected, 168 input observations expected. Shared exact license texts are in texts/; mapping and SHA-256 in inventory.json.
+78 artifacts have no embedded notice detected in this candidate; this index does not assert exhaustive copyright or NOTICE coverage.
 
 androidx.activity:activity-compose:1.13.1 | The Apache Software License, Version 2.0
 androidx.activity:activity-ktx:1.13.1 | The Apache Software License, Version 2.0
@@ -135,6 +135,9 @@ com.google.mlkit:barcode-scanning-common:17.0.0 | ML Kit Terms of Service
 com.google.mlkit:common:18.9.0 | ML Kit Terms of Service
 com.google.mlkit:vision-common:17.0.0 | ML Kit Terms of Service
 com.squareup.okio:okio-jvm:3.18.2 | The Apache Software License, Version 2.0
+dev.chrisbanes.haze:haze-android:2.3.0 | The Apache Software License, Version 2.0
+dev.chrisbanes.haze:haze-glass-android:2.3.0 | The Apache Software License, Version 2.0
+dev.chrisbanes.haze:haze-utils-android:2.3.0 | The Apache Software License, Version 2.0
 io.coil-kt.coil3:coil-android:3.7.0 | The Apache License, Version 2.0
 io.coil-kt.coil3:coil-compose-android:3.7.0 | The Apache License, Version 2.0
 io.coil-kt.coil3:coil-compose-core-android:3.7.0 | The Apache License, Version 2.0

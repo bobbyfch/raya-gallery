@@ -16,8 +16,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -110,75 +108,69 @@ import com.limaraya.raya.ui.theme.Bloom
 import androidx.compose.foundation.selection.selectableGroup
 
 /**
- * Tinggi chrome bawah total yang direservasi (margin atas + kapsul +
- * margin bawah), proporsi kapsul melayang ala Telegram. Semua pemakai
- * (grid inset lewat galleryBottomInset, scrub, selection bar rute)
- * membaca angka ini lewat bottomChromeHeight, jadi tidak ada yang lompat.
+ * Tinggi bar bawah rata tepi (tanpa margin melayang), anatomi
+ * ShortNavigationBar Material 3 Expressive yang diadaptasi ala X:
+ * full-width menempel tepi bawah, garis rambut di atas, ikon terisi
+ * untuk tab aktif. Semua pemakai (grid inset lewat galleryBottomInset,
+ * scrub, selection bar rute) membaca angka ini lewat
+ * bottomChromeHeight, jadi tidak ada yang lompat.
  */
-val BottomBarHeight: Dp = 66.dp
-val BottomBarHeightLarge: Dp = 74.dp
+val BottomBarHeight: Dp = 60.dp
+val BottomBarHeightLarge: Dp = 68.dp
 
 /**
- * Geometri dock proporsi Telegram (screenshot Bobby 26 Des 2026),
- * satu sumber untuk kapsul, pill aktif, ripple, dan target sentuh.
- * Di 390dp: margin samping 32dp, kapsul 326×52dp radius 26dp
- * (persis setengah tinggi), margin atas 4dp dan bawah 10dp,
- * padding kapsul 6×2dp, item 78,5dp, pill visual 70,5×44dp
- * radius 22dp, target sentuh tak terlihat 78,5×48dp, ikon 22dp
- * + label 10sp. Varian target besar: kapsul 60dp radius 30dp,
- * pill visual 52dp radius 26dp, target 56dp.
+ * Geometri bar rata tepi, satu sumber untuk bar, indikator, ripple,
+ * dan target sentuh. Di 390dp: bar 390x60dp sudut nol, item 97,5dp,
+ * ikon 25dp + label 10sp, titik aksen 4dp di bawah label aktif,
+ * target sentuh seluruh item (97,5x60dp). Rail memakai anatomi
+ * indikator yang sama di jendela lebar.
  */
 internal object DockGeometry {
-    val outerHorizontal = 32.dp
-    val outerTop = 4.dp
-    val outerBottom = 10.dp
-    val capsuleHorizontalPadding = 6.dp
-    val capsuleVerticalPadding = 2.dp
-    val pillInsetHorizontal = 4.dp
-    val icon = 22.dp
+    val outerHorizontal = 0.dp
+    val outerTop = 0.dp
+    val outerBottom = 0.dp
+    val capsuleHorizontalPadding = 0.dp
+    val capsuleVerticalPadding = 0.dp
+    val pillInsetHorizontal = 12.dp
+    val icon = 25.dp
     val iconLabelGap = 2.dp
-    /** Label dock lebih kecil dari labelSmall umum (11sp) agar seimbang
-     *  dengan ikon di pill 48dp; diskalakan mengikuti preferensi font. */
+    /** Label bar lebih kecil dari labelSmall umum (11sp) agar seimbang
+     *  dengan ikon; diskalakan mengikuti preferensi font. */
     const val labelFontSizeSp = 10f
     const val labelLineHeightRatio = 1.2f
-    // Rail anatomy (M3 navigation rail, Google Photos): the active
-    // indicator is a 56x32dp pill behind the icon only, label below
-    // it — not one 68x52dp pill swallowing icon+label. Item height
-    // 52dp matches the dock capsule; compact windows 48dp.
+    // Rail anatomy (M3 navigation rail): indikator 56x32dp di belakang
+    // ikon saja, label di bawahnya. Item 52dp, compact 48dp.
     val railIndicatorWidth = 56.dp
     val railIndicatorHeight = 32.dp
     val railCompactIndicatorHeight = 28.dp
     val railItemHeight = 52.dp
     val railCompactItemHeight = 48.dp
 
-    fun capsuleWidth(containerWidth: Dp): Dp = containerWidth - outerHorizontal * 2
+    fun capsuleWidth(containerWidth: Dp): Dp = containerWidth
 
-    fun capsuleHeight(chromeHeight: Dp): Dp = chromeHeight - outerTop - outerBottom
+    fun capsuleHeight(chromeHeight: Dp): Dp = chromeHeight
 
-    /** Radius kapsul penuh: selalu setengah tinggi kapsul. */
-    fun capsuleRadius(chromeHeight: Dp): Dp = capsuleHeight(chromeHeight) / 2
+    /** Bar rata tepi tidak punya radius. */
+    fun capsuleRadius(chromeHeight: Dp): Dp = 0.dp
 
-    fun itemWidth(containerWidth: Dp, count: Int): Dp =
-        (capsuleWidth(containerWidth) - capsuleHorizontalPadding * 2) / count
+    fun itemWidth(containerWidth: Dp, count: Int): Dp = containerWidth / count
 
+    /** Lebar wash tekan/fokus di dalam item. */
     fun pillWidth(containerWidth: Dp, count: Int): Dp =
         itemWidth(containerWidth, count) - pillInsetHorizontal * 2
 
-    /** Tinggi pill visual: 44dp di kapsul 52dp, radius setengahnya. */
-    fun pillHeight(chromeHeight: Dp): Dp =
-        capsuleHeight(chromeHeight) - capsuleVerticalPadding * 2 - 4.dp
+    fun pillHeight(chromeHeight: Dp): Dp = chromeHeight - 8.dp
 
-    /** Tinggi target sentuh tak terlihat, selalu >= 48dp. */
-    fun touchHeight(chromeHeight: Dp): Dp =
-        capsuleHeight(chromeHeight) - capsuleVerticalPadding * 2
+    /** Tinggi target sentuh: seluruh tinggi bar, selalu >= 48dp. */
+    fun touchHeight(chromeHeight: Dp): Dp = chromeHeight
 }
 
 internal fun bottomChromeHeight(largeTargets: Boolean, labels: Boolean, fontScale: Float): Dp {
     val base = if (largeTargets) BottomBarHeightLarge else BottomBarHeight
     // FontScale combines system accessibility and the independent app preference.
-    // On extreme compact docks reserve a full active label line without
+    // On extreme compact bars reserve a full active label line without
     // shrinking the four independently tappable icon targets below 48dp:
-    // pill row keeps the base height, the label line is added on top.
+    // icon row keeps the base height, the label line is added on top.
     if (!labels || fontScale <= 1.3f) return base
     val scaled = base + ((fontScale - 1.3f) * 28f).coerceAtMost(36f).dp
     return if (fontScale >= 1.6f) maxOf(scaled, base + compactDockLabelHeight(fontScale)) else scaled
@@ -251,7 +243,8 @@ fun tabIcon(tab: RayaTab, selected: Boolean = false): Int = when (tab) {
 }
 
 /**
- * One floating capsule dock for navigation and selection, including the system gesture inset.
+ * One flat edge-to-edge glass bar for navigation and selection,
+ * including the system gesture inset. Tidak melayang, tidak kapsul.
  */
 @Composable
 fun RayaBottomBar(
@@ -344,37 +337,15 @@ private fun NavRow(
     val hapticPower by rememberUpdatedState(hapticIntensity)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     var hovered by remember(tabs) { mutableStateOf<RayaTab?>(null) }
-    var dragPosition by remember(tabs) { mutableStateOf<Float?>(null) }
-    val effectiveMotion by rememberUpdatedState(motion)
     val shownTab = hovered ?: tab
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val itemWidth = maxWidth / tabs.size
         val fontScale = effectiveChromeFontScale()
         val compactLabels = showLabels && compactDockLabels(itemWidth.value, fontScale)
         val labelLine = if (compactLabels) compactDockLabelHeight(fontScale) else 0.dp
-        // Indikator aktif: satu pill yang bergeser mulus mengikuti tab
-        // terpilih/pratinjau scrub, bukan wash yang memudar per item.
-        // Bounds-nya persis bounds clickable tiap item, jadi ripple
-        // terpotong bentuk pill yang sama.
-        val shownIndex = tabs.indexOf(shownTab).coerceAtLeast(0)
-        val pillPosition by animateFloatAsState(
-            dragPosition ?: shownIndex.toFloat(), motionSpec(motion), label = "navPill",
-        )
-        val physicalPill = if (rtl) (tabs.size - 1) - pillPosition else pillPosition
-        val pillWash by animateColorAsState(
-            if (highContrast) Color.Transparent else MaterialTheme.colorScheme.primaryContainer,
-            motionEffectsSpec(motion), label = "navPillWash",
-        )
-        Box(
-            Modifier.offset(
-                    x = itemWidth * physicalPill + DockGeometry.pillInsetHorizontal,
-                    y = 2.dp,
-                )
-                .width(itemWidth - DockGeometry.pillInsetHorizontal * 2)
-                .height((maxHeight - labelLine - 4.dp).coerceAtLeast(0.dp))
-                .clip(PillShape)
-                .background(pillWash),
-        )
+        // Indikator aktif ala X: bukan pill bergeser. Ikon tab aktif
+        // terisi penuh + label semibold + titik aksen kecil; scrub
+        // tahan-geser tetap mempratinjau tab yang dilewati.
         Row(
             Modifier.fillMaxSize().padding(bottom = labelLine).selectableGroup().pointerInput(tabs, rtl) {
                 awaitEachGesture {
@@ -397,13 +368,10 @@ private fun NavRow(
                                     slop, delta.x, delta.y, scrubbed, otherFinger)) {
                                 cancelled = true
                                 hovered = null
-                                dragPosition = null
                             }
                             if (!cancelled && (abs(delta.x) > slop || scrubbed)) {
                                 scrubbed = true
                                 val target = tabAtBarPosition(tabs, change.position.x, size.width, rtl)
-                                dragPosition = if (effectiveMotion == MotionMode.Penuh)
-                                    logicalTabCentre(change.position.x, size.width, tabs.size, rtl) else null
                                 if (target != hovered) {
                                     hovered = target
                                     if (hapticOn && target != null && target != activeTab)
@@ -421,7 +389,6 @@ private fun NavRow(
                         }
                     } finally {
                         hovered = null
-                        dragPosition = null
                     }
                 }
             },
@@ -435,9 +402,8 @@ private fun NavRow(
                     motionSpec(motion), label = "navIconScale",
                 )
                 val tint by animateColorAsState(
-                    if (highlighted) {
-                        if (highContrast) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer
-                    } else MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (highlighted) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                     motionEffectsSpec(motion), label = "navTint",
                 )
                 // Touch bounds are the whole item (78,5x48dp at 390dp);
@@ -464,8 +430,8 @@ private fun NavRow(
                 ) {
                     if (dockPressed || dockFocused) Box(
                         Modifier.fillMaxSize()
-                            .padding(horizontal = DockGeometry.pillInsetHorizontal, vertical = 2.dp)
-                            .clip(PillShape)
+                            .padding(horizontal = DockGeometry.pillInsetHorizontal, vertical = 4.dp)
+                            .clip(RoundedCornerShape(16.dp))
                             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
                     )
                 Column(
@@ -488,13 +454,21 @@ private fun NavRow(
                         option.label, modifier = Modifier.padding(horizontal = 2.dp),
                         style = dockLabelStyle(),
                         fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (highlighted && !highContrast) MaterialTheme.colorScheme.primary else tint,
+                        color = tint,
                         autoSize = if (effectiveChromeFontScale() > 1.3f)
                             TextAutoSize.StepBased(minFontSize = 9.sp,
                                 maxFontSize = dockLabelFontSizeSp().coerceAtLeast(9f).sp,
                                 stepSize = .5.sp) else null,
                         textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                    // Titik aksen tab aktif ala X (badge dot), warna tema.
+                    Box(
+                        Modifier.size(4.dp).clip(RoundedCornerShape(50))
+                            .background(
+                                if (highlighted) MaterialTheme.colorScheme.primary
+                                else Color.Transparent,
+                            ),
                     )
                 }
                 }
@@ -513,7 +487,7 @@ private fun NavRow(
                     shownTab.label,
                     style = dockLabelStyle(),
                     fontWeight = FontWeight.SemiBold,
-                    color = if (highContrast) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     softWrap = false,
                     textAlign = TextAlign.Center,
@@ -851,36 +825,39 @@ private fun DockedActionBar(
     highContrast: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    // Floating capsule dock ala Telegram: kapsul penuh (radius setengah
-    // tinggi lewat PillShape di semua varian tinggi), translucent,
-    // hairline edge, content scrolls beneath. Reserved height satu
-    // sumber bottomChromeHeight, jadi grid inset dan scrub konsisten.
+    // Bar rata tepi ala X + glass Haze: full-width menempel bawah,
+    // garis rambut pemisah di atas, konten scroll di belakangnya dan
+    // terlihat terblur lewat glass. Kontras tinggi = permukaan opak
+    // tanpa glass. Reserved height satu sumber bottomChromeHeight,
+    // jadi grid inset dan scrub konsisten. Inset gesture sistem ikut
+    // tertutup glass, bukan strip kosong di bawah bar.
     val palette = MaterialTheme.colorScheme
-    val chromeAlpha = if (highContrast) 1f
-        else if (palette.surface.luminance() < 0.5f) Bloom.chromeAlphaDark else Bloom.chromeAlpha
-    Box(
-        modifier.fillMaxWidth().navigationBarsPadding()
-            .padding(
-                start = DockGeometry.outerHorizontal,
-                end = DockGeometry.outerHorizontal,
-                top = DockGeometry.outerTop,
-                bottom = DockGeometry.outerBottom,
+    val dark = palette.surface.luminance() < 0.5f
+    val glassActive = !highContrast && LocalRayaHazeState.current != null
+    Column(
+        modifier.fillMaxWidth()
+            .then(
+                when {
+                    highContrast -> Modifier.background(palette.surface)
+                    // Glass menggambar backdrop terblur + tint permukaan;
+                    // latar alpha di atasnya akan mematikan efeknya.
+                    glassActive -> Modifier.rayaBarGlass(enabled = true)
+                    else -> Modifier.background(
+                        palette.surface.copy(
+                            alpha = if (dark) Bloom.chromeAlphaDark else Bloom.chromeAlpha,
+                        ),
+                    )
+                },
             ),
     ) {
-        Box(
-            Modifier.fillMaxWidth().height(DockGeometry.capsuleHeight(height))
-                .shadow(12.dp, PillShape, clip = false)
-                .clip(PillShape)
-                .background(palette.surface.copy(alpha = chromeAlpha))
-                .border(0.5.dp, palette.onSurface.copy(alpha = if (highContrast) 0.28f else 0.10f),
-                    PillShape)
-                .padding(
-                    horizontal = DockGeometry.capsuleHorizontalPadding,
-                    vertical = DockGeometry.capsuleVerticalPadding,
-                ),
-        ) {
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = palette.onSurface.copy(alpha = if (highContrast) 0.28f else 0.12f),
+        )
+        Box(Modifier.fillMaxWidth().height(height)) {
             content()
         }
+        Spacer(Modifier.navigationBarsPadding())
     }
 }
 

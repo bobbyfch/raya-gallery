@@ -235,7 +235,7 @@ internal fun GalleryScrollLayout(
 }
 
 /**
- * Telegram-language gallery bar.
+ * Flat gallery bar, X anatomy.
  *
  * Root tabs: title at the left edge, actions grouped at the right.
  * Detail routes: back/start action first, title immediately after it,
@@ -285,8 +285,9 @@ internal fun GalleryBarTitle(text: String) {
     )
 }
 
-/** Translucent chrome (alpha only, no blur): content tints the bar the
- *  Apple Photos way while scroll cost stays one rect. High contrast opaque. */
+/** Translucent chrome (alpha only, no blur): content tints the bar
+ *  while scroll cost stays one rect; glass blur is reserved for the
+ *  bottom bar strip. High contrast opaque. */
 @Composable
 internal fun Modifier.galleryChrome(top: Boolean, highContrast: Boolean): Modifier {
     val palette = MaterialTheme.colorScheme

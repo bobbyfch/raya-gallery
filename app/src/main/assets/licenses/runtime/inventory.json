@@ -3243,6 +3243,66 @@
       "review": "manual-review-required"
     },
     {
+      "artifact_name": "haze-android-2.3.0.aar",
+      "artifact_sha256": "e2d97c778c59b77dbee917f15bdd86190a21f405257b876f5ca455b5b5cbad71",
+      "coordinate": "dev.chrisbanes.haze:haze-android:2.3.0",
+      "notices": [],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache Software License, Version 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://github.com/chrisbanes/haze/",
+        "sha256": "5190cf1d84570b1b8157d0a8826c00fd3b4db2c48a381c718a10236618bc1900",
+        "url": "https://github.com/chrisbanes/haze/"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
+      "artifact_name": "haze-glass-android-2.3.0.aar",
+      "artifact_sha256": "23264d309da80a602255b862e0ff2c3f4e0fd5a2a6fed9ece0c975cb97637191",
+      "coordinate": "dev.chrisbanes.haze:haze-glass-android:2.3.0",
+      "notices": [],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache Software License, Version 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://github.com/chrisbanes/haze/",
+        "sha256": "79cc2acaf5183cd5d8ff843385626677f47262d8f794a25ab12a147dfbf0cc38",
+        "url": "https://github.com/chrisbanes/haze/"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
+      "artifact_name": "haze-utils-android-2.3.0.aar",
+      "artifact_sha256": "3d1ef0bb963d911509e409b119e5443f47331a50aa442edd557d0d386d960520",
+      "coordinate": "dev.chrisbanes.haze:haze-utils-android:2.3.0",
+      "notices": [],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache Software License, Version 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://github.com/chrisbanes/haze/",
+        "sha256": "7e9a711a95cd0376cf9e7a5f66a3945b246482d9c636bdced5ae8aa8cb5b3820",
+        "url": "https://github.com/chrisbanes/haze/"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
       "artifact_name": "coil.aar",
       "artifact_sha256": "6b5620c7e40900c25a3ced6d470041b0ad5fe96410d877ef75de1e248af09968",
       "coordinate": "io.coil-kt.coil3:coil-android:3.7.0",
@@ -3962,7 +4022,7 @@
     }
   ],
   "exact_duplicate_count": 1,
-  "resolved_input_count": 165,
+  "resolved_input_count": 168,
   "status": "unreviewed",
   "variant": "release"
 }

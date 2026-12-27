@@ -13,6 +13,55 @@
 
 **Not next:** social downloaders, cloud library, auto-upload verification, or more filter count for its own sake.
 
+## Review 27 Des 2026 — Material Expressive + anatomi X
+
+Keputusan Bobby: techstack terbaru, Material terbaru penuh, UI/UX
+diadaptasi dari Twitter/X, bottom bar **tidak melayang**, glass memakai
+library terupdate terbaik yang tetap enteng, dan seluruh fitur ditinjau
+untuk ide merge.
+
+**Stack (sudah terbaru sebelum gelombang ini, diverifikasi):** Kotlin
+2.5.0, Compose BOM 2026.12.00 (material3 1.5.0 stabil 18 Nov 2026,
+Expressive penuh), Navigation 3 1.2.2, Coil 3.7.0, Media3 1.11.2,
+target/compile SDK 37. Yang belum dipakai kemarin adalah Expressive-nya
+sendiri: tema masih `MaterialTheme` standar dan dock masih kapsul
+melayang ala Apple/Telegram.
+
+**Gelombang 1 (mendarat):** `MaterialExpressiveTheme` +
+`MotionScheme.expressive()` saat gerak Penuh (standard saat
+Ringan/Mati/reduce-motion), bar bawah rata tepi full-width 60dp
+(68dp target besar) dengan garis rambut, ikon terisi + label semibold
++ titik aksen untuk tab aktif (tanpa pill bergeser), glass Haze 2.3.0
+(core + glass saja, tanpa artifact material3; warna dari MaterialTheme)
+mode Performance hanya di strip bar di atas konten tab utama, retention
+ClearWhenUnavailable agar piksel foto tidak tertahan saat pindah
+rute/kunci, kontras tinggi opak tanpa glass. Scrub tahan-geser,
+morph seleksi, dot Alat sibuk, urutan tab kustom, dan label tab tetap.
+Rute tanpa sumber glass terdaftar memakai tint permukaan yang sama,
+geometri identik. Tambahan AAR Haze ±1,28 MB sebelum R8; dampak APK
+final dibaca dari Nightly, bukan ditebak.
+
+**Peta merge (gelombang berikut, belum dikerjakan):**
+
+| Tumpang tindih sekarang | Merge yang diusulkan | Alasan X |
+|---|---|---|
+| Album perangkat, Koleksi manual, Album pintar, Sumber AI (dua tab) | Satu permukaan Koleksi dengan tab garis bawah: Semua / Album / Koleksi / Pintar / AI | Tab underline For You/Following; satu daftar, filter yang berpindah |
+| Cari bersembunyi di Momen | Tab bawah kelima: Momen, Cari, Album, Kamu, Alat | Lima ikon X; cari adalah pekerjaan utama galeri |
+| Avatar + Brankas/Arsip/Sampah/Cadangan/Pengaturan tersebar | Avatar kiri atas membuka drawer: profil, Brankas, Arsip, Sampah, Cadangan, Pengaturan | Drawer profil X; tab Kamu fokus koleksi |
+| Alat: Rapikan + Bersih-bersih + SmartReorganize | Satu antrean Rapikan | Tiga pintu untuk satu pekerjaan bersih-bersih |
+| Alat: Buat + Kenangan maker + Story hub | Satu Studio di Kenangan | Kolase/story/zine adalah satu keluarga karya |
+| Alat: Privasi + Brankas + Bagikan aman | Satu rumah Privasi dari drawer | Privasi adalah identitas, bukan alat sesekali |
+| Chip cari + aturan album pintar | Simpan pencarian jadi album pintar dari layar Cari | Mesin query-nya sudah satu; UI-nya yang digabung |
+| Favorit + Koleksi manual | Favorit sebagai koleksi bawaan tersemat | Bookmark X = simpanan, bukan tab sendiri |
+
+**Ide X lain yang layak:** ketuk dua kali tab aktif untuk kembali ke
+atas/refresh MediaStore, tarik-untuk-refresh di Momen (observer tetap
+jalan; tarikan hanya pemicu manual), FAB menu Expressive `+` (album /
+kolase / story) hanya di Album dan Kamu, tab garis bawah untuk filter
+Momen (Semua/Foto/Video/Favorit) menggantikan chip. **Ditolak:** bar
+melayang liquid-glass X versi terbaru (kata Bobby: tidak melayang),
+feed sosial, Grok/chat AI, badge notifikasi sosial, iklan/premium.
+
 ## Tesis Raya (kenapa bisa menang)
 
 Gallery lain terbelah tiga kubu, masing-masing mengorbankan sesuatu:

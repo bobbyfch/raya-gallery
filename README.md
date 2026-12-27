@@ -30,10 +30,11 @@ tahap uji coba, bukan rilis final.
   sumber AI berjalan di perangkat. Jaringan hanya untuk cek pembaruan
   dan daftar hari besar Raya Day yang bisa dimatikan; foto dan data
   pengguna tidak dikirim.
-- **Foto adalah hero.** Material 3 standar, token warna Raya, chrome
-  translusen dan dock kapsul melayang yang mengalah pada foto, mengikuti
-  bahasa pola galeri modern tanpa menyalin aset platform lain. Loading
-  memakai bunga Raya warna tema aktif.
+- **Foto adalah hero.** Material 3 Expressive penuh, token warna Raya,
+  bar bawah rata tepi full-width ala X dengan glass sungguhan (Haze)
+  yang mengalah pada foto, mengikuti bahasa pola galeri modern tanpa
+  menyalin aset platform lain. Loading memakai bunga Raya warna tema
+  aktif.
 - **Serba enam.** Tepat enam warna tema dan ikon aplikasi — Nila,
   Lembayung, Kencana, Arunika, Tirta, dan Rimba — serta avatar lima
   member yang dipilih terpisah. Latar avatar mengikuti warna tema aktif;
@@ -237,7 +238,8 @@ Butuh JDK 21 dan Android SDK sesuai [panduan pengembang](docs/DEVELOPMENT.md).
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
-Kotlin dan Jetpack Compose dengan Material 3, Media3 untuk video, Coil
+Kotlin dan Jetpack Compose dengan Material 3 Expressive, Haze untuk
+glass bar bawah, Media3 untuk video, Coil
 untuk thumbnail, dan DataStore untuk pengaturan. CI menjalankan test,
 lint, dan build; Nightly
 ditandatangani dan diterbitkan lewat GitHub Actions.

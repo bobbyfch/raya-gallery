@@ -9,16 +9,16 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class RayaChromeSizingTest {
-    @Test fun iconOnlyDockDoesNotEnlargeForAccessibilityTextScale() {
-        assertEquals(66.dp, bottomChromeHeight(false, false, 2.6f))
-        assertEquals(74.dp, bottomChromeHeight(true, false, 2.6f))
+    @Test fun iconOnlyBarDoesNotEnlargeForAccessibilityTextScale() {
+        assertEquals(60.dp, bottomChromeHeight(false, false, 2.6f))
+        assertEquals(68.dp, bottomChromeHeight(true, false, 2.6f))
     }
 
     @Test fun fullActiveLabelOnlyWhenPerTabLabelsCannotFit() {
         assertFalse(compactDockLabels(76f, 1f))
         assertTrue(compactDockLabels(76f, 2f))
         assertFalse(compactDockLabels(110f, 2f))
-        assertEquals(98.dp, bottomChromeHeight(false, true, 2f))
+        assertEquals(92.dp, bottomChromeHeight(false, true, 2f))
     }
 
     @Test fun chromeCircleVisualSitsInsideTouchTarget() {
@@ -47,58 +47,54 @@ class RayaChromeSizingTest {
         assertTrue(GalleryMotion.heroChromeDelayMillis in 60..80)
     }
 
-    @Test fun labelDockAllowsCombinedSystemAndAppTextScaling() {
-        assertEquals(66.dp, bottomChromeHeight(false, true, 1f))
+    @Test fun labelBarAllowsCombinedSystemAndAppTextScaling() {
+        assertEquals(60.dp, bottomChromeHeight(false, true, 1f))
         val large = bottomChromeHeight(false, true, 2f * 1.3f)
         assertTrue(large > BottomBarHeight)
         // Compact label line 16dp * 2.6 = 41.6dp (cap 42dp) sits on top
-        // of the 66dp base so the touch row never drops below 48dp.
-        assertEquals(107.6.dp, large)
+        // of the 60dp base so the touch row never drops below 48dp.
+        assertEquals(101.6.dp, large)
     }
 
-    @Test fun dockPillGeometryAt390dp() {
-        // Telegram proportions measured from Bobby's screenshot at
-        // 390dp: side margin 32, top 4, bottom 10, capsule 326x52
-        // radius exactly half height, capsule padding 6x2.
-        assertEquals(32.dp, DockGeometry.outerHorizontal)
-        assertEquals(4.dp, DockGeometry.outerTop)
-        assertEquals(10.dp, DockGeometry.outerBottom)
-        assertEquals(326.dp, DockGeometry.capsuleWidth(390.dp))
-        assertEquals(52.dp, DockGeometry.capsuleHeight(BottomBarHeight))
-        assertEquals(26.dp, DockGeometry.capsuleRadius(BottomBarHeight))
-        assertEquals(60.dp, DockGeometry.capsuleHeight(BottomBarHeightLarge))
-        assertEquals(30.dp, DockGeometry.capsuleRadius(BottomBarHeightLarge))
-        assertEquals(DockGeometry.capsuleHeight(BottomBarHeight) / 2,
-            DockGeometry.capsuleRadius(BottomBarHeight))
-        // Four items: visual pill 70.5x44 radius 22, invisible touch
-        // target 78.5x48.
-        assertEquals(78.5.dp, DockGeometry.itemWidth(390.dp, 4))
-        assertEquals(70.5.dp, DockGeometry.pillWidth(390.dp, 4))
-        assertEquals(44.dp, DockGeometry.pillHeight(BottomBarHeight))
-        assertEquals(52.dp, DockGeometry.pillHeight(BottomBarHeightLarge))
-        assertEquals(48.dp, DockGeometry.touchHeight(BottomBarHeight))
-        assertEquals(56.dp, DockGeometry.touchHeight(BottomBarHeightLarge))
+    @Test fun flatBarGeometryAt390dp() {
+        // Bar rata tepi ala X: full-width, tanpa margin melayang,
+        // sudut nol, garis rambut di atas. Bukan kapsul.
+        assertEquals(0.dp, DockGeometry.outerHorizontal)
+        assertEquals(0.dp, DockGeometry.outerTop)
+        assertEquals(0.dp, DockGeometry.outerBottom)
+        assertEquals(390.dp, DockGeometry.capsuleWidth(390.dp))
+        assertEquals(60.dp, DockGeometry.capsuleHeight(BottomBarHeight))
+        assertEquals(0.dp, DockGeometry.capsuleRadius(BottomBarHeight))
+        assertEquals(68.dp, DockGeometry.capsuleHeight(BottomBarHeightLarge))
+        assertEquals(0.dp, DockGeometry.capsuleRadius(BottomBarHeightLarge))
+        // Four items: each 97.5dp wide, touch target is the full
+        // item height (60dp, large 68dp), always >= 48dp.
+        assertEquals(97.5.dp, DockGeometry.itemWidth(390.dp, 4))
+        assertEquals(73.5.dp, DockGeometry.pillWidth(390.dp, 4))
+        assertEquals(52.dp, DockGeometry.pillHeight(BottomBarHeight))
+        assertEquals(60.dp, DockGeometry.pillHeight(BottomBarHeightLarge))
+        assertEquals(60.dp, DockGeometry.touchHeight(BottomBarHeight))
+        assertEquals(68.dp, DockGeometry.touchHeight(BottomBarHeightLarge))
         assertTrue(DockGeometry.touchHeight(BottomBarHeight) >= 48.dp)
-        // Pill edge 10dp from capsule edge, 8dp from neighbour.
-        val edge = DockGeometry.capsuleHorizontalPadding + DockGeometry.pillInsetHorizontal
-        assertEquals(10.dp, edge)
-        assertEquals(8.dp, DockGeometry.pillInsetHorizontal * 2)
-        assertEquals(2.dp, DockGeometry.capsuleVerticalPadding)
-        // Icon 22 + gap 2 + label 10sp/12 line = 36dp inside 44dp pill.
-        assertEquals(22.dp, DockGeometry.icon)
+        assertEquals(0.dp, DockGeometry.capsuleHorizontalPadding)
+        assertEquals(0.dp, DockGeometry.capsuleVerticalPadding)
+        // Icon 25 + gap 2 + label 10sp/12 line + gap 2 + dot 4 = 45dp
+        // inside the 60dp bar.
+        assertEquals(25.dp, DockGeometry.icon)
         assertEquals(10f, DockGeometry.labelFontSizeSp)
-        assertEquals(36.dp, DockGeometry.icon + DockGeometry.iconLabelGap + 12.dp)
-        // Rail anatomy: 72dp rail, 56x32dp indicator behind the icon
-        // only, label below, item height = dock capsule height.
+        assertEquals(45.dp, DockGeometry.icon + DockGeometry.iconLabelGap + 12.dp +
+            DockGeometry.iconLabelGap + 4.dp)
+        // Rail anatomy unchanged: 72dp rail, 56x32dp indicator behind
+        // the icon only, label below.
         assertEquals(72, com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP)
         assertEquals(56.dp, DockGeometry.railIndicatorWidth)
         assertEquals(32.dp, DockGeometry.railIndicatorHeight)
         assertEquals(28.dp, DockGeometry.railCompactIndicatorHeight)
         assertEquals(52.dp, DockGeometry.railItemHeight)
         assertEquals(48.dp, DockGeometry.railCompactItemHeight)
-        // Compact-label dock: label line added, touch row stays >=48dp.
+        // Compact-label bar: label line added, touch row stays >=48dp.
         val compact = bottomChromeHeight(false, true, 2f)
-        assertEquals(48.dp + 32.dp, DockGeometry.touchHeight(compact))
+        assertEquals(92.dp, DockGeometry.touchHeight(compact))
     }
 
     @Test fun sharedControlCapsulesUseHalfHeightRadiusAndTouchFloor() {

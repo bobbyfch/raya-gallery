@@ -197,6 +197,7 @@ import com.limaraya.raya.feature.collections.BatchFileSession
 import com.limaraya.raya.feature.collections.SelectionTransferSession
 import com.limaraya.raya.ui.components.FavoriteUndoHost
 import com.limaraya.raya.ui.components.RayaBottomBar
+import com.limaraya.raya.ui.components.rayaGlassSource
 import com.limaraya.raya.ui.components.RayaNavigationRail
 import com.limaraya.raya.ui.components.RouteSelectionBar
 import com.limaraya.raya.ui.components.SelectionAction
@@ -1771,6 +1772,9 @@ private fun RayaApp(
                                 .fillMaxSize()
                                 .padding(start = if (useRail && !hideTabNavigation) com.limaraya.raya.data.GALLERY_RAIL_WIDTH_DP.dp else 0.dp)
                                 .then(if (railOnly) Modifier.navigationBarsPadding() else Modifier)
+                                // Sumber glass bar bawah: konten tab saja,
+                                // bar-nya sendiri saudara di luar Box ini.
+                                .rayaGlassSource()
                                 .homeTabSwipe(
                                     enabled = prefs.settings.swipeBetweenTabs && atHome && !hasTransientPanel && !reviewingMediaScope && incoming == null &&
                                         vmSelected.isEmpty() && !hideTabNavigation &&

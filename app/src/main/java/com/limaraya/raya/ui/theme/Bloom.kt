@@ -28,8 +28,9 @@ internal object Bloom {
     // 6 top + 20 title + 1 + 18 subtitle + 2 bottom.
     val captionHeight = 47.dp
     val utilityRowHeight = 64.dp
-    // Apple Photos language, Raya tokens: translucent chrome over content,
-    // pill controls, one card radius family. Alpha only, never blur in grid.
+    // X anatomy, Raya tokens: flat edge-to-edge chrome, pill controls,
+    // one card radius family. Alpha chrome everywhere except the bottom
+    // bar, whose glass blur is confined to its own strip (RayaGlass).
     const val chromeAlpha = 0.86f
     const val chromeAlphaDark = 0.82f
     val cardRadius = 16.dp
