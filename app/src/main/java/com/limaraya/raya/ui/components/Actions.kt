@@ -192,3 +192,90 @@ internal fun WallpaperDestinationDialog(
         },
     )
 }
+
+/**
+ * Jadikan foto kontak: ACTION_ATTACH_DATA memang intent resminya di
+ * sini (berbeda dari wallpaper yang punya intent khusus), dengan
+ * crop persegi yang diminta aplikasi kontak.
+ */
+fun launchContactPhoto(context: Context, uri: Uri): Boolean = runCatching {
+    val intent = Intent(Intent.ACTION_ATTACH_DATA).apply {
+        setDataAndType(uri, "image/*")
+        putExtra("mimeType", "image/*")
+        putExtra("crop", "true")
+        putExtra("aspectX", 1)
+        putExtra("aspectY", 1)
+        clipData = ClipData.newRawUri("Raya photo", uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(intent, null).apply {
+        clipData = ClipData.newRawUri("Raya photo", uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    })
+}.isSuccess
+
+/** Cetak foto lewat PrintManager sistem; decode terbatas 4096px. */
+fun printPhoto(context: Context, uri: Uri, jobName: String): Boolean = runCatching {
+    val manager = context.getSystemService(android.print.PrintManager::class.java)
+        ?: return@runCatching false
+    val adapter = object : android.print.PrintDocumentAdapter() {
+        override fun onLayout(
+            oldAttributes: android.print.PrintAttributes?,
+            newAttributes: android.print.PrintAttributes?,
+            cancellationSignal: android.os.CancellationSignal?,
+            callback: LayoutResultCallback?,
+            extras: android.os.Bundle?,
+        ) {
+            callback?.onLayoutFinished(
+                android.print.PrintDocumentInfo.Builder(jobName)
+                    .setContentType(android.print.PrintDocumentInfo.CONTENT_TYPE_PHOTO)
+                    .setPageCount(1).build(),
+                true,
+            )
+        }
+
+        override fun onWrite(
+            pages: Array<out android.print.PageRange>?,
+            destination: android.os.ParcelFileDescriptor?,
+            cancellationSignal: android.os.CancellationSignal?,
+            callback: WriteResultCallback?,
+        ) {
+            val ok = runCatching {
+                val bounds = android.graphics.BitmapFactory.Options().apply {
+                    inJustDecodeBounds = true
+                }
+                context.contentResolver.openInputStream(uri)?.use {
+                    android.graphics.BitmapFactory.decodeStream(it, null, bounds)
+                }
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 4096) {
+                    sample *= 2
+                }
+                val bitmap = context.contentResolver.openInputStream(uri)?.use {
+                    android.graphics.BitmapFactory.decodeStream(
+                        it, null,
+                        android.graphics.BitmapFactory.Options().apply { inSampleSize = sample },
+                    )
+                } ?: return@runCatching false
+                val document = android.graphics.pdf.PdfDocument()
+                val page = document.startPage(
+                    android.graphics.pdf.PdfDocument.PageInfo.Builder(
+                        bitmap.width, bitmap.height, 1,
+                    ).create(),
+                )
+                page.canvas.drawBitmap(bitmap, 0f, 0f, null)
+                document.finishPage(page)
+                java.io.FileOutputStream(destination!!.fileDescriptor).use {
+                    document.writeTo(it)
+                }
+                document.close()
+                bitmap.recycle()
+                true
+            }.getOrDefault(false)
+            if (ok) callback?.onWriteFinished(arrayOf(android.print.PageRange.ALL_PAGES))
+            else callback?.onWriteFailed(null)
+        }
+    }
+    manager.print(jobName, adapter, null)
+    true
+}.getOrDefault(false)

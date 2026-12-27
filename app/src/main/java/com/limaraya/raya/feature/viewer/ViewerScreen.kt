@@ -978,6 +978,46 @@ fun ViewerScreen(
                                 },
                             )
                         }
+                        if (!current.isVideo && !current.trashed && current.mimeType.startsWith("image/")) {
+                            RayaDropdownMenuItem(
+                                text = { Text(t("Set as contact photo", "Jadikan foto kontak")) },
+                                leadingIcon = {
+                                    RayaIcon(
+                                        R.drawable.ic_raya_user_circle_light,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    if (!com.limaraya.raya.ui.components.launchContactPhoto(context, current.uri)) {
+                                        Toast.makeText(context,
+                                            t("No contacts app available", "Tidak ada aplikasi kontak"),
+                                            Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                            )
+                            RayaDropdownMenuItem(
+                                text = { Text(t("Print", "Cetak")) },
+                                leadingIcon = {
+                                    RayaIcon(
+                                        R.drawable.ic_raya_image_light,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    if (!com.limaraya.raya.ui.components.printPhoto(
+                                            context, current.uri, current.name,
+                                        )) {
+                                        Toast.makeText(context,
+                                            t("Printing is unavailable on this device", "Cetak tidak tersedia di perangkat ini"),
+                                            Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                            )
+                        }
                         if (!current.isVideo && !current.trashed) {
                             RayaDropdownMenuItem(
                                 text = { Text(t("Compress photo", "Kompres foto")) },

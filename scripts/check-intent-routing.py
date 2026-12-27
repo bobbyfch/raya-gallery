@@ -20,7 +20,11 @@ for path in SRC.rglob("*.kt"):
     text = path.read_text(encoding="utf-8")
     code = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
     code = re.sub(r"//[^\n]*", "", code)
-    if "ACTION_ATTACH_DATA" in code:
+    # Satu-satunya pengecualian: launchContactPhoto, karena foto kontak
+    # memang intent resminya. Di luar fungsi itu tetap dilarang.
+    code_without_contact = re.sub(
+        r"fun launchContactPhoto.*?(?=\nfun |\Z)", "", code, flags=re.S)
+    if "ACTION_ATTACH_DATA" in code_without_contact:
         failures.append(f"{path.relative_to(ROOT)}: ACTION_ATTACH_DATA generik dilarang")
     if "Intent.createChooser" in code and path.name != "Actions.kt":
         failures.append(
