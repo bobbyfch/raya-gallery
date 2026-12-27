@@ -105,7 +105,7 @@ private fun drawPostcardText(context: Context, canvas: Canvas, geometry: MemoryP
     val styled = palette.style != MemoryLetterStyle.Classic
     val regular = if (styled) androidx.core.content.res.ResourcesCompat.getFont(context, com.limaraya.raya.R.font.dm_sans_regular)
         ?: Typeface.create("sans-serif", Typeface.NORMAL) else Typeface.create("sans-serif", Typeface.NORMAL)
-    val titleFace = if (styled) androidx.core.content.res.ResourcesCompat.getFont(context, com.limaraya.raya.R.font.fraunces_italic_medium)
+    val titleFace = if (styled) androidx.core.content.res.ResourcesCompat.getFont(context, com.limaraya.raya.R.font.newsreader_italic_medium)
         ?: Typeface.create("serif", Typeface.ITALIC) else Typeface.create("sans-serif-medium", Typeface.NORMAL)
     fun lines(scale: Float): List<PostcardTextLine> = buildList {
         if (text.title.isNotBlank()) add(line(text.title.trim(), if (styled) .056f else .052f, titleFace, ink, scale, .013f))
