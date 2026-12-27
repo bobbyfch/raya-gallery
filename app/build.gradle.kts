@@ -187,6 +187,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.video)
     implementation(libs.coil.gif)
+    implementation(libs.androidsvg)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.kotlinx.coroutines.android)
     // WorkManager untuk pengelompokan Sumber AI di belakang layar.

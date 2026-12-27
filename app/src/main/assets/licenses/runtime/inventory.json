@@ -2661,6 +2661,26 @@
       "review": "manual-review-required"
     },
     {
+      "artifact_name": "androidsvg-aar-1.4.aar",
+      "artifact_sha256": "02a5b08a2b35d2d58eb2eaca9d84ac00fb341da725fdbd653ea3ed130437e95a",
+      "coordinate": "com.caverock:androidsvg-aar:1.4",
+      "notices": [],
+      "pom": {
+        "licenses": [
+          {
+            "name": "The Apache Software License, Version 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+        ],
+        "parent": null,
+        "scm": "https://github.com/BigBadaboom/androidsvg",
+        "sha256": "a789196681aeff63a375ed4bf417c721f087729e9c90c5e4efccdbc9e97e924a",
+        "url": "https://github.com/BigBadaboom/androidsvg"
+      },
+      "pom_error": null,
+      "review": "manual-review-required"
+    },
+    {
       "artifact_name": "accompanist-drawablepainter-0.37.3.aar",
       "artifact_sha256": "0453c4c54ec3ef13ae18b83300f1d2a078b1ca92d3a3781437516630e3b850df",
       "coordinate": "com.google.accompanist:accompanist-drawablepainter:0.37.3",
@@ -4126,7 +4146,7 @@
     }
   ],
   "exact_duplicate_count": 1,
-  "resolved_input_count": 173,
+  "resolved_input_count": 174,
   "status": "unreviewed",
   "variant": "release"
 }

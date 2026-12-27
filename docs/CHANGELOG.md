@@ -2,6 +2,7 @@
 
 ## Belum dirilis
 
+- 🧩 Berkas SVG kini tampil sebagai gambar vektor tajam di grid dan viewer (AndroidSVG, tanpa script/resource eksternal), bukan tile ekstensi.
 - 🖨️ Menu foto dilengkapi standar galeri: Jadikan foto kontak dan Cetak, di samping wallpaper bertujuan eksplisit.
 - 🖼️ Wallpaper kini bertanya tujuan: Layar utama, Layar kunci, Layar utama dan kunci (dipasang langsung lewat flag resmi WallpaperManager agar pilihan ditepati di semua skin termasuk HyperOS), atau Potong di pemilih sistem. Saran wallpaper di Alat menghormati tujuan terpilih yang sama.
 - 🌸 Dialog Avatar disederhanakan: grid Orang + Pet saja berlima + Kamu tanpa tab, ikon gambar kiri atas untuk foto sendiri, pratinjau aktif tidak lagi kepotong, mode lama Tumbuhan/Instrumen dimigrasikan aman ke Orang, dan jalur simpan/batal avatar diperkeras anti-crash.

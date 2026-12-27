@@ -161,7 +161,7 @@ fun MediaThumb(
     ) {
         var rawLoadError by remember(request) { mutableStateOf(false) }
         if (item.needsExternalDecoder) {
-            // Format yang decoder bawaan tidak bisa buka (JXL/TIFF/SVG):
+            // Format yang decoder bawaan tidak bisa buka (JXL/TIFF):
             // tile jujur berisi ekstensi, bukan kotak kosong/crash.
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(

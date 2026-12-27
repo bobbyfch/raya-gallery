@@ -74,6 +74,8 @@ class RayaApplication : Application(), SingletonImageLoader.Factory,
                 add(RawPreviewKeyer())
                 // GIF/WebP animated autoplay+loop (API 28+ ImageDecoder).
                 add(AnimatedImageDecoder.Factory())
+                // SVG vektor dirender AndroidSVG (tanpa script/eksternal).
+                add(com.limaraya.raya.data.SvgDecoder.Factory())
             }
             .memoryCache {
                 // Cache yang benar-benar bekerja untuk media lokal: bitmap

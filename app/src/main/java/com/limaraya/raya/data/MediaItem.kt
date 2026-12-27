@@ -8,7 +8,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-private val externalDecoderExtensions = setOf("JXL", "TIFF", "TIF", "SVG")
+private val externalDecoderExtensions = setOf("JXL", "TIFF", "TIF")
 
 /**
  * @Immutable: semua field val dan tidak pernah berubah sesudah dibuat, jadi
