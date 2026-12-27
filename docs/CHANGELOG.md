@@ -2,6 +2,7 @@
 
 ## Belum dirilis
 
+- ⚙️ Audit total Pengaturan: Cadangan dan pairing di drawer kini langsung membuka seksi Perangkat & tentang (bukan akar Pengaturan), kiri bawah drawer ada tombol Terang/Gelap ala X, Pengaturan punya pencarian baris, field mati updateChannel dibuang (kanal diturunkan dari versi), dan padding liar dirapikan ke skala.
 - 🌿 Dialog Avatar didesain ulang anatomi picker kekinian: pratinjau besar di tengah, chip koleksi Orang/Pet/Tumbuhan menukar satu grid lima member sebaris (tidak lagi gulir 3+2 menggantung), baris Kamu + Pakai foto saya sejajar, dan Samakan warna jadi baris switch berkonteks. Basis versi naik ke 1.0.0 untuk persiapan rilis stable; checklist di docs/RELEASE-1.0.md.
 - 🌸 Karakter Raya diperkuat: bunga lima kelopak menemani judul tengah semua halaman dan kepala tanggal, pesan keadaan kosong memakai Newsreader italic, dan pill tab aktif memakai biru Kala (primaryContainer) bukan abu generik.
 - 🧹 Teks ga penting dibuang (subjudul Avatar X, Profil lokal, catatan perangkat di dialog avatar), pilihan huruf di Pengaturan bernama Cal Sans, dan bar aksi seleksi kini opak: sebelumnya glass tanpa sumber blur di rute detail jadi transparan total dan label aksi hilang di atas foto.

@@ -51,7 +51,7 @@ class GalleryMotionTest {
     @Test fun mediaAndAlbumNavigationNeverScalesOrSlidesChrome() {
         val allRoutes = listOf(Route.Home, Route.Search, Route.AlbumDetail(1),
             Route.Trash, Route.Favorites, Route.Archive, Route.Viewer, Route.Editor,
-            Route.Settings, Route.Vault, Route.Cleanup, Route.Memories, Route.Slideshow, Route.Collage)
+            Route.Settings(), Route.Vault, Route.Cleanup, Route.Memories, Route.Slideshow, Route.Collage)
         for (route in allRoutes) {
             assertTrue(galleryUsesStationaryCanvas(Route.Viewer, route))
             assertTrue(galleryUsesStationaryCanvas(route, Route.Viewer))
@@ -59,6 +59,6 @@ class GalleryMotionTest {
             assertTrue(galleryUsesStationaryCanvas(route, Route.AlbumDetail(1)))
         }
         assertTrue(galleryUsesStationaryCanvas(null, Route.Home))
-        assertTrue(!galleryUsesStationaryCanvas(Route.Home, Route.Settings))
+        assertTrue(!galleryUsesStationaryCanvas(Route.Home, Route.Settings()))
     }
 }

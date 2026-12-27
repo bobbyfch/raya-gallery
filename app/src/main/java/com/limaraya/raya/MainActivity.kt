@@ -1784,13 +1784,22 @@ private fun RayaApp(
                         drawerContent = {
                             ModalDrawerSheet(Modifier.widthIn(max = 300.dp)) {
                                 ProfileDrawerContent(
-                                    onOpenSettings = { closeDrawerThen { backStack.pushRoute(Route.Settings) } },
+                                    onOpenSettings = { closeDrawerThen { backStack.pushRoute(Route.Settings()) } },
                                     onOpenFavorites = { closeDrawerThen { backStack.pushRoute(Route.Favorites) } },
                                     onOpenVault = { closeDrawerThen { backStack.pushRoute(Route.Vault) } },
                                     onOpenArchive = { closeDrawerThen { backStack.pushRoute(Route.Archive) } },
                                     onOpenTrash = { closeDrawerThen { backStack.pushRoute(Route.Trash) } },
                                     onOpenMemories = { closeDrawerThen { backStack.pushRoute(Route.Memories) } },
-                                    onOpenBackup = { closeDrawerThen { backStack.pushRoute(Route.Settings) } },
+                                    onOpenBackup = { closeDrawerThen { backStack.pushRoute(Route.Settings("perangkat-cadangan")) } },
+                                    darkTheme = com.limaraya.raya.data.isDarkTheme(prefs.themeMode, isSystemInDarkTheme()),
+                                    onToggleTheme = {
+                                        vm.updatePrefs {
+                                            it.setThemeMode(
+                                                if (com.limaraya.raya.data.isDarkTheme(prefs.themeMode, isSystemInDarkTheme())) com.limaraya.raya.data.ThemeMode.Terang
+                                                else com.limaraya.raya.data.ThemeMode.Gelap,
+                                            )
+                                        }
+                                    },
                                 )
                             }
                         },
@@ -2400,13 +2409,13 @@ private fun RayaApp(
                         )
                     }
                 }
-                entry<Route.Settings> {
+                entry<Route.Settings> { route ->
                     Box(
                         Modifier
                             .fillMaxSize()
                             .statusBarsPadding(),
                     ) {
-                        SettingsScreen(vm = vm, onBack = { pop() })
+                        SettingsScreen(vm = vm, onBack = { pop() }, initialSection = route.section)
                     }
                 }
             }),

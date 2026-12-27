@@ -173,7 +173,7 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean = false) {
+fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean = false, initialSection: String? = null) {
     val prefs by vm.prefs.collectAsState()
     val items by vm.items.collectAsState()
 
@@ -226,7 +226,8 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
 
     // Daftar kategori -> submenu per kategori, bukan satu scroll utuh.
     // Lima kategori saja, jadi pencarian pengaturan tidak diperlukan.
-    var openSectionId by rememberSaveable(startInAbout) { mutableStateOf(if (startInAbout) "perangkat-cadangan" else null) }
+    var settingsQuery by rememberSaveable { mutableStateOf("") }
+    var openSectionId by rememberSaveable(startInAbout, initialSection) { mutableStateOf(initialSection ?: if (startInAbout) "perangkat-cadangan" else null) }
     var status by rememberSaveable { mutableStateOf<String?>(null) }
     var resetSectionId by rememberSaveable { mutableStateOf<String?>(null) }
     // Save the small enum names, not document bytes, through recreation.
@@ -797,7 +798,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                     }
                 },
                 RowDef("kredit-raya", t("Creator and project links", "Tautan kreator dan proyek")) {
-                    RayaAboutLinks(Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+                    RayaAboutLinks(Modifier.padding(horizontal = Bloom.gutter, vertical = Bloom.compactGutter))
                 },
                 switchRow(
                     "cek-update-otomatis",
@@ -908,7 +909,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = rowMinHeight)
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                            .padding(horizontal = Bloom.gutter, vertical = Bloom.compactGutter),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RayaIcon(
@@ -993,7 +994,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = Bloom.gutter, vertical = Bloom.compactGutter),
                     shape = RoundedCornerShape(Bloom.cardRadius),
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
@@ -1040,11 +1041,63 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                 // Kartu avatar di atas semua section. Ini kartu profil,
                 // bukan baris pengaturan: 41 baris tetap 43.
                 item(key = "profile-card") { ProfileSettingsCard(prefs.accentMode, s.haptics, s.hapticIntensity) { setAccent(it) } }
-                items(sections, key = { it.id }) { section ->
-                    CategoryCard(
-                        section = section,
-                        selected = twoPane && section.id == effectiveSection.id,
-                    ) { openSectionId = section.id }
+                // Cari pengaturan: 41 baris di 5 seksi, ketik untuk
+                // melompat ke barisnya tanpa hafal seksinya.
+                item(key = "settings-search") {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = settingsQuery,
+                        onValueChange = { settingsQuery = it },
+                        singleLine = true,
+                        placeholder = { Text(t("Search settings", "Cari pengaturan")) },
+                        leadingIcon = {
+                            RayaIcon(R.drawable.ic_search, null, Modifier.size(Bloom.smallIcon))
+                        },
+                        trailingIcon = if (settingsQuery.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { settingsQuery = "" }) {
+                                    RayaIcon(R.drawable.ic_close, t("Clear", "Bersihkan"))
+                                }
+                            }
+                        } else null,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = Bloom.compactGutter, vertical = Bloom.step),
+                    )
+                }
+                val query = settingsQuery.trim()
+                if (query.isEmpty()) {
+                    items(sections, key = { it.id }) { section ->
+                        CategoryCard(
+                            section = section,
+                            selected = twoPane && section.id == effectiveSection.id,
+                        ) { openSectionId = section.id }
+                    }
+                } else {
+                    val matches = sections.flatMap { section ->
+                        section.rows.filter { it.title.contains(query, ignoreCase = true) }
+                            .map { section to it }
+                    }
+                    if (matches.isEmpty()) {
+                        item(key = "settings-search-empty") {
+                            Text(
+                                t("No setting matches \"$query\".", "Tidak ada pengaturan cocok \"$query\"."),
+                                Modifier.padding(horizontal = Bloom.gutter, vertical = Bloom.step),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    items(matches, key = { "${it.first.id}-${it.second.id}" }) { (section, row) ->
+                        Column(Modifier.fillMaxWidth().padding(horizontal = Bloom.fine)) {
+                            Text(
+                                section.title,
+                                Modifier.padding(start = Bloom.gutter, top = Bloom.step),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            row.content()
+                        }
+                    }
                 }
             }
             val detailItems: LazyListScope.(SectionDef) -> Unit = { section ->
@@ -1071,7 +1124,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
                         if (group.first != null && group.second.isNotEmpty()) {
                             item(key = "group-title-${section.id}-$index") {
                                 Text(
-                                    group.first.orEmpty(), Modifier.padding(start = 20.dp, end = 20.dp, top = if (index == 0) 2.dp else 18.dp, bottom = 4.dp).semantics { heading() },
+                                    group.first.orEmpty(), Modifier.padding(start = Bloom.gutter, end = Bloom.gutter, top = if (index == 0) Bloom.fine else Bloom.gutter, bottom = Bloom.fine).semantics { heading() },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

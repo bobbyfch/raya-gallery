@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -186,13 +188,15 @@ internal fun ProfileDrawerContent(
     onOpenTrash: () -> Unit,
     onOpenMemories: () -> Unit,
     onOpenBackup: () -> Unit,
+    darkTheme: Boolean = false,
+    onToggleTheme: () -> Unit = {},
 ) {
     val state = rememberProfileState(reloadOnResume = true)
     val persona = currentAvatarIdentity(
         avatarSlug = if (state.ownPhoto) null else state.shownBuiltin,
     )
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
         // Kepala drawer ala X: avatar 52, nama, satu baris subjudul
@@ -232,6 +236,28 @@ internal fun ProfileDrawerContent(
         HorizontalDivider(Modifier.padding(horizontal = Bloom.step, vertical = Bloom.step))
         DrawerRow(R.drawable.ic_raya_stack_light, t("Backup and pairing", "Cadangan dan pairing"), onOpenBackup)
         DrawerRow(R.drawable.ic_raya_gear_six_light, t("Settings", "Pengaturan"), onOpenSettings)
+        // Kiri bawah ala X: satu tombol terang/gelap, bukan menu tema
+        // penuh. Pilihan Sistem/AMOLED tetap di Pengaturan > Tampilan.
+        Spacer(Modifier.weight(1f))
+        Row(
+            Modifier.clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable(role = Role.Button, onClick = onToggleTheme)
+                .semantics {
+                    contentDescription = if (darkTheme) t("Switch to light", "Ganti ke terang")
+                    else t("Switch to dark", "Ganti ke gelap")
+                }
+                .padding(horizontal = Bloom.gutter, vertical = Bloom.compactGutter),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Bloom.step),
+        ) {
+            RayaIcon(R.drawable.ic_raya_sun_regular, null, Modifier.size(Bloom.icon))
+            Text(
+                if (darkTheme) t("Light", "Terang") else t("Dark", "Gelap"),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 }
 

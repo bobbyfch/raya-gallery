@@ -40,7 +40,7 @@ internal sealed interface Route : NavKey {
     data object Archive : Route
     data object Viewer : Route
     data object Editor : Route
-    data object Settings : Route
+    data class Settings(val section: String? = null) : Route
     data object Vault : Route
     data object Cleanup : Route
     data object Memories : Route
@@ -162,7 +162,7 @@ internal fun encodeRoute(route: Route): String = when (route) {
     Route.Archive -> "Archive"
     Route.Viewer -> "Viewer"
     Route.Editor -> "Editor"
-    Route.Settings -> "Settings"
+    is Route.Settings -> "Settings" + (route.section?.let { ":$it" } ?: "")
     Route.Vault -> "Vault"
     Route.Cleanup -> "Cleanup"
     Route.Memories -> "Memories"
@@ -180,7 +180,8 @@ internal fun decodeRoute(value: String): Route? = when {
     value == "Archive" -> Route.Archive
     value == "Viewer" -> Route.Viewer
     value == "Editor" -> Route.Editor
-    value == "Settings" -> Route.Settings
+    value == "Settings" || value.startsWith("Settings:") ->
+        Route.Settings(value.removePrefix("Settings:").takeIf { it != value })
     value == "Vault" -> Route.Vault
     value == "Cleanup" -> Route.Cleanup
     value == "Memories" -> Route.Memories

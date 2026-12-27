@@ -9,7 +9,7 @@ class RouteRestoreTest {
     fun `routes round trip through saved state encoding`() {
         val routes = listOf(
             Route.Home, Route.Search, Route.AlbumDetail(42L), Route.Trash,
-            Route.Favorites, Route.Archive, Route.Viewer, Route.Settings,
+            Route.Favorites, Route.Archive, Route.Viewer, Route.Settings(),
             Route.Cleanup, Route.Memories,
         )
         assertEquals(routes, routes.map { decodeRoute(encodeRoute(it)) })

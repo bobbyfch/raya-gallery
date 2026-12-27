@@ -292,7 +292,6 @@ data class RayaSettings(
     val resumeVideos: Boolean = true,
     val gifAutoplay: Boolean = true,
     val gifGridAutoplay: Boolean = false,
-    val updateChannel: UpdateChannel = UpdateChannel.ReleaseCandidate,
     val updateAutoCheck: Boolean = true,
     /** Kabar senyap sekali per versi saat pembaruan tersedia. */
     val notifyUpdates: Boolean = true,
@@ -382,7 +381,6 @@ data class RayaSettings(
         "resumeVideos" to resumeVideos.toString(),
         "gifAutoplay" to gifAutoplay.toString(),
         "gifGridAutoplay" to gifGridAutoplay.toString(),
-        "updateChannel" to updateChannel.name,
         "updateAutoCheck" to updateAutoCheck.toString(),
         "notifyUpdates" to notifyUpdates.toString(),
         "loopVideo" to loopVideo.toString(),
@@ -483,7 +481,6 @@ data class RayaSettings(
                 resumeVideos = d.resumeVideos,
                 gifAutoplay = b("gifAutoplay", d.gifAutoplay),
                 gifGridAutoplay = b("gifGridAutoplay", d.gifGridAutoplay),
-                updateChannel = d.updateChannel,
                 updateAutoCheck = b("updateAutoCheck", d.updateAutoCheck),
                 notifyUpdates = b("notifyUpdates", d.notifyUpdates),
                 loopVideo = d.loopVideo,
