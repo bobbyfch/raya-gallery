@@ -341,7 +341,7 @@ internal fun ProfileSettingsCard(
 
 /**
  * Dialog Avatar satu halaman tanpa tab: pratinjau hidup di atas, lalu
- * seksi Orang, Pet, Tumbuhan, Punyamu sendiri (Kamu + unggah foto),
+ * seksi Orang, Pet, Kamu + unggah foto,
  * nama, samakan warna. Semua perubahan adalah draf sampai Simpan;
  * Batal (termasuk geser/back) membuang draf dan memulihkan foto lama.
  */
@@ -435,7 +435,7 @@ private fun ProfileEditDialog(
                     verticalArrangement = Arrangement.spacedBy(Bloom.step),
                 ) {
                     Box(
-                        Modifier.size(if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500) 64.dp else 92.dp).clip(CircleShape)
+                        Modifier.size(if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500) 56.dp else 72.dp).clip(CircleShape)
                             .border(3.dp, personaRingColor(draftPersona), CircleShape)
                             .padding(3.dp),
                         contentAlignment = Alignment.Center,
@@ -449,11 +449,11 @@ private fun ProfileEditDialog(
                                     .crossfade(false)
                                     .build(),
                                 contentDescription = null,
-                                modifier = Modifier.size(if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500) 58.dp else 86.dp).clip(CircleShape),
+                                modifier = Modifier.size(if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500) 50.dp else 66.dp).clip(CircleShape),
                                 contentScale = ContentScale.Crop,
                             )
                         } else {
-                            PersonaAvatarCircle(draftPersona, if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500) 58.dp else 86.dp, draftMode)
+                            PersonaAvatarCircle(draftPersona, if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500) 50.dp else 66.dp, draftMode)
                         }
                     }
                     Text(

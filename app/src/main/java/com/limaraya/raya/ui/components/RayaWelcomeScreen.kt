@@ -63,7 +63,7 @@ internal enum class PermissionChip { Required, Optional, Granted, Skipped }
 
 /**
  * Sambutan dua langkah. Langkah 1 avatar + warna tema: dua keputusan
- * ringan satu layar tanpa tab, seksi Orang/Pet/Tumbuhan/Punyamu sendiri
+ * ringan satu layar tanpa tab, seksi Orang/Pet/Punyamu sendiri
  * dengan bahasa yang sama seperti dialog Avatar, warna mengikuti saran
  * avatar sampai pengguna memilih warna sendiri.
  * Langkah 2 ledger izin: media wajib dan memblokir; lokasi foto dan
@@ -175,7 +175,7 @@ internal fun RayaWelcomeScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    t("Person, pet, plant, or your own. Change anytime in Settings.",
+                    t("Person, pet, or your own. Change anytime in Settings.",
                         "Orang, pet, tumbuhan, atau punyamu sendiri. Bisa diganti kapan pun di Pengaturan."),
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.onSurfaceVariant,
@@ -199,7 +199,7 @@ internal fun RayaWelcomeScreen(
                     )
                 }
                 // Satu halaman tanpa tab, bahasa yang sama dengan dialog
-                // Avatar: seksi Orang, Pet, Tumbuhan, Punyamu sendiri.
+                // Avatar: seksi Orang, Pet, Punyamu sendiri.
                 AvatarPickerSections(
                     selectedPersona = persona,
                     selectedMode = avatarMode,

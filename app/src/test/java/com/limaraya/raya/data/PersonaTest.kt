@@ -53,7 +53,8 @@ class PersonaTest {
         assertEquals(AvatarMode.Orang, AvatarMode.fromSlug(null))
         assertEquals(AvatarMode.Orang, AvatarMode.fromSlug("asing"))
         assertEquals(AvatarMode.Pet, AvatarMode.fromSlug("pet"))
-        assertEquals(AvatarMode.Tumbuhan, AvatarMode.fromSlug("tumbuhan"))
+        assertEquals(AvatarMode.Orang, AvatarMode.fromSlug("tumbuhan"))
+        assertEquals(AvatarMode.Orang, AvatarMode.fromSlug("instrumen"))
         assertEquals("orang", AvatarMode.Orang.slug)
         assertEquals(4, AvatarMode.entries.size)
         // Migrasi avatar tidak menyentuh mode: pengguna lama mode Pet

@@ -2,7 +2,7 @@
 
 ## Belum dirilis
 
-- 🌸 Dialog Avatar grid semua tanpa tab (Orang/Pet/Tumbuhan/Instrumen berlima + Kamu), ikon gambar kiri atas untuk foto sendiri, avatar Tumbuhan tanpa pot, avatar Instrumen baru alat musik humanified nendoroid, pratinjau ringkas di landscape, dan jalur simpan/batal avatar diperkeras anti-crash.
+- 🌸 Dialog Avatar disederhanakan: grid Orang + Pet saja berlima + Kamu tanpa tab, ikon gambar kiri atas untuk foto sendiri, pratinjau aktif tidak lagi kepotong, mode lama Tumbuhan/Instrumen dimigrasikan aman ke Orang, dan jalur simpan/batal avatar diperkeras anti-crash.
 - 📅 Raya Day diperbaiki logikanya: hari besar yang belum terjadi tidak lagi dikategorikan punya foto (sebelumnya foto tanggal sama tahun lalu ikut terhitung), daftar dipisah Hari besar terakhir (foto tanggal persis) dan Akan datang (hitung mundur, tanpa aksi), hari besar dimuat untuk semua tahun foto sampai tahun depan, dan ada kalender bulan dengan penanda hari besar + foto.
 - ⚙️ Audit total Pengaturan: Cadangan dan pairing di drawer kini langsung membuka seksi Perangkat & tentang (bukan akar Pengaturan), kiri bawah drawer ada tombol Terang/Gelap ala X, Pengaturan punya pencarian baris, field mati updateChannel dibuang (kanal diturunkan dari versi), dan padding liar dirapikan ke skala.
 - 🌿 Dialog Avatar didesain ulang anatomi picker kekinian: pratinjau besar di tengah, chip koleksi Orang/Pet/Tumbuhan menukar satu grid lima member sebaris (tidak lagi gulir 3+2 menggantung), baris Kamu + Pakai foto saya sejajar, dan Samakan warna jadi baris switch berkonteks. Basis versi naik ke 1.0.0 untuk persiapan rilis stable; checklist di docs/RELEASE-1.0.md.

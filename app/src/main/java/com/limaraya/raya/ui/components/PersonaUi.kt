@@ -71,30 +71,14 @@ internal val builtinPetAvatarDrawables = mapOf(
     "keira" to R.drawable.avatar_keira_pet,
 )
 
-/** Avatar bawaan mode Tumbuhan: tanaman pot setema tiap member. */
-internal val builtinPlantAvatarDrawables = mapOf(
-    "sarah" to R.drawable.avatar_sarah_plant,
-    "kirana" to R.drawable.avatar_kirana_plant,
-    "aluna" to R.drawable.avatar_aluna_plant,
-    "naya" to R.drawable.avatar_naya_plant,
-    "keira" to R.drawable.avatar_keira_plant,
-)
 
-/** Avatar bawaan mode Instrumen: alat musik humanified tiap member. */
-internal val builtinInstrumentAvatarDrawables = mapOf(
-    "sarah" to R.drawable.avatar_sarah_instrument,
-    "kirana" to R.drawable.avatar_kirana_instrument,
-    "aluna" to R.drawable.avatar_aluna_instrument,
-    "naya" to R.drawable.avatar_naya_instrument,
-    "keira" to R.drawable.avatar_keira_instrument,
-)
 
 internal fun builtinAvatarDrawable(slug: String, mode: AvatarMode): Int =
     when (mode) {
         AvatarMode.Orang -> builtinAvatarDrawables
         AvatarMode.Pet -> builtinPetAvatarDrawables
-        AvatarMode.Tumbuhan -> builtinPlantAvatarDrawables
-        AvatarMode.Instrumen -> builtinInstrumentAvatarDrawables
+        // Mode lama Tumbuhan/Instrumen dimigrasikan ke Orang.
+        AvatarMode.Tumbuhan, AvatarMode.Instrumen -> builtinAvatarDrawables
     }[slug] ?: R.drawable.avatar_sarah
 
 /**
@@ -199,7 +183,7 @@ internal fun AvatarPickerSections(
     youActions: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Bloom.compactGutter)) {
-        AvatarMode.entries.forEach { mode ->
+        AvatarMode.offered.forEach { mode ->
             Column(verticalArrangement = Arrangement.spacedBy(Bloom.fine)) {
                 Text(
                     mode.label,

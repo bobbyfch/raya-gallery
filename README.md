@@ -83,10 +83,9 @@ tahap uji coba, bukan rilis final.
   Kartu Avatar tetap di paling atas Pengaturan dan bukan baris
   pengaturan; jumlah baris tetap 41.
 - Avatar dan warna tema pilihan terpisah. Lima member Limaraya + Kamu
-  untuk foto sendiri; tiap member punya mode Orang, Pet, Tumbuhan (bunga tanpa pot),
-  dan Instrumen (alat musik humanified lucu)
+  untuk foto sendiri; tiap member punya mode Orang dan Pet saja, biar simple
   dengan gaya figurine chibi yang sama. Dialog Avatar dan welcome satu
-  grid semua tanpa tab: Orang, Pet, Tumbuhan, Instrumen, lalu Kamu; ikon gambar kiri atas untuk foto sendiri. Enam warna tema (Nila, Lembayung, Kencana,
+  grid semua tanpa tab: Orang, Pet, lalu Kamu; ikon gambar kiri atas untuk foto sendiri. Enam warna tema (Nila, Lembayung, Kencana,
   Arunika, Tirta, Rimba) dipilih sendiri; ikon aplikasi dan bunga loading
   mengikuti warna tema. Ganti ikon diantrekan dan diterapkan saat Raya
   ditinggalkan, supaya aplikasi tidak terlempar keluar. Di welcome warna mengikuti saran avatar sampai
