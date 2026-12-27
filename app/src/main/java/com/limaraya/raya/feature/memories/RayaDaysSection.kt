@@ -106,6 +106,20 @@ private fun capturesFor(
     return DayCaptures(all, todayCount, previousCount)
 }
 
+/**
+ * Foto untuk satu kejadian hari besar: tanggal persis saja. Hari besar
+ * tahun depan belum terjadi, jadi tidak boleh mewarisi foto tanggal
+ * yang sama tahun-tahun sebelumnya (bug vonis Bobby 27 Des 2026).
+ */
+private fun exactCaptures(
+    date: LocalDate,
+    captureDays: Map<MonthDay, List<MediaItem>>,
+): DayCaptures {
+    val all = captureDays[MonthDay.from(date)].orEmpty()
+        .filter { captureDate(it) == date }
+    return DayCaptures(all, 0, 0)
+}
+
 private fun captureSummary(captures: DayCaptures): String = when {
     captures.all.isEmpty() -> t("No photos yet", "Belum ada foto")
     captures.todayCount > 0 && captures.previousCount > 0 -> t(
@@ -156,9 +170,12 @@ internal fun RayaDaysSection(
     var chooseDay by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<RayaDay?>(null) }
 
-    LaunchedEffect(context, today, automatic) {
+    val photoYears = remember(captureDays) {
+        captureDays.values.flatten().mapNotNull { captureDate(it)?.year }.toSet()
+    }
+    LaunchedEffect(context, today, automatic, photoYears) {
         loadingHolidays = automatic
-        holidayYears = loadIndonesiaHolidays(context, today, automatic)
+        holidayYears = loadIndonesiaHolidays(context, today, automatic, photoYears)
         loadingHolidays = false
     }
 
@@ -359,27 +376,61 @@ internal fun RayaDaysSection(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (automatic && holidays.isNotEmpty()) {
+                        HolidayCalendar(
+                            today = today,
+                            holidayDates = holidays.map { it.date }.toSet(),
+                            photoDates = captureDays.values.flatten()
+                                .mapNotNull { captureDate(it) }.toSet(),
+                        )
+                    }
                     LazyColumn(
                         Modifier.fillMaxWidth().heightIn(max = 520.dp),
                         verticalArrangement = Arrangement.spacedBy(Bloom.step),
                     ) {
                         if (automatic && holidays.isNotEmpty()) {
-                            item(key = "holidays-heading") {
-                                Text(
-                                    t("Public holidays", "Hari besar"),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
+                            // Sudah lewat: foto tanggal persis kejadian itu.
+                            val past = holidays.filter { it.date.isBefore(today) }
+                                .sortedByDescending { it.date }.take(8)
+                            if (past.isNotEmpty()) {
+                                item(key = "holidays-past-heading") {
+                                    Text(
+                                        t("Recent holidays", "Hari besar terakhir"),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                                items(past, key = { "past:${it.date}:${it.localName}" }) { holiday ->
+                                    HolidayRow(
+                                        holiday = holiday,
+                                        today = today,
+                                        captures = exactCaptures(holiday.date, captureDays),
+                                        onOpen = { rows, item -> open = false; onOpen(rows, item) },
+                                        onPlay = { rows -> open = false; onPlay(rows) },
+                                    )
+                                }
                             }
-                            val shown = holidays.filter { !it.date.isBefore(today) }.take(8)
-                            items(shown, key = { "holiday:${it.date}:${it.localName}" }) { holiday ->
-                                HolidayRow(
-                                    holiday = holiday,
-                                    today = today,
-                                    captures = capturesFor(MonthDay.from(holiday.date), today, captureDays),
-                                    onOpen = { rows, item -> open = false; onOpen(rows, item) },
-                                    onPlay = { rows -> open = false; onPlay(rows) },
-                                )
+                            // Akan datang: belum terjadi, tanpa foto/aksi.
+                            val upcoming = holidays.filter { !it.date.isBefore(today) }.take(8)
+                            if (upcoming.isNotEmpty()) {
+                                item(key = "holidays-upcoming-heading") {
+                                    Text(
+                                        t("Upcoming", "Akan datang"),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                                items(upcoming, key = { "holiday:${it.date}:${it.localName}" }) { holiday ->
+                                    HolidayRow(
+                                        holiday = holiday,
+                                        today = today,
+                                        captures = if (holiday.date == today) {
+                                            exactCaptures(holiday.date, captureDays)
+                                        } else DayCaptures(emptyList(), 0, 0),
+                                        onOpen = { rows, item -> open = false; onOpen(rows, item) },
+                                        onPlay = { rows -> open = false; onPlay(rows) },
+                                    )
+                                }
                             }
                         }
                         item(key = "custom-heading") {
@@ -476,6 +527,104 @@ internal fun RayaDaysSection(
     }
 }
 
+
+/**
+ * Kalender bulan Raya Day: titik biru = hari besar, titik kecil =
+ * ada foto hari itu, cincin = hari ini. Geser bulan dengan panah.
+ */
+@Composable
+private fun HolidayCalendar(
+    today: LocalDate,
+    holidayDates: Set<LocalDate>,
+    photoDates: Set<LocalDate>,
+) {
+    var month by remember(today) {
+        mutableStateOf(java.time.YearMonth.from(today))
+    }
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Bloom.panelRadius))
+            .background(colors.surfaceContainer)
+            .padding(Bloom.compactGutter),
+        verticalArrangement = Arrangement.spacedBy(Bloom.step),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                month.format(DateTimeFormatter.ofPattern("MMMM yyyy", I18n.locale)),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            IconButton(onClick = { month = month.minusMonths(1) }) {
+                RayaIcon(R.drawable.ic_raya_arrow_left_regular, t("Previous month", "Bulan sebelumnya"))
+            }
+            IconButton(onClick = { month = month.plusMonths(1) }) {
+                RayaIcon(R.drawable.ic_native_chevron_right, t("Next month", "Bulan berikutnya"))
+            }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            (1..7).map { java.time.DayOfWeek.of(it).getDisplayName(TextStyle.NARROW, I18n.locale) }.forEach { label ->
+                Text(
+                    label, Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
+        }
+        val first = month.atDay(1)
+        val lead = first.dayOfWeek.value - 1 // Senin = 0
+        val cells = lead + month.lengthOfMonth()
+        val rows = (cells + 6) / 7
+        repeat(rows) { row ->
+            Row(Modifier.fillMaxWidth()) {
+                repeat(7) { col ->
+                    val dayNum = row * 7 + col - lead + 1
+                    Box(
+                        Modifier.weight(1f).heightIn(min = 40.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (dayNum in 1..month.lengthOfMonth()) {
+                            val date = month.atDay(dayNum)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    Modifier.size(30.dp).clip(RoundedCornerShape(percent = 50))
+                                        .background(
+                                            if (date == today) colors.primary
+                                            else if (date in holidayDates) colors.primaryContainer
+                                            else androidx.compose.ui.graphics.Color.Transparent,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        dayNum.toString(),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (date == today || date in holidayDates) {
+                                            FontWeight.SemiBold
+                                        } else FontWeight.Normal,
+                                        color = when {
+                                            date == today -> colors.onPrimary
+                                            date in holidayDates -> colors.onPrimaryContainer
+                                            else -> colors.onSurface
+                                        },
+                                    )
+                                }
+                                Box(
+                                    Modifier.size(4.dp).clip(RoundedCornerShape(percent = 50))
+                                        .background(
+                                            if (date in photoDates) colors.primary
+                                            else androidx.compose.ui.graphics.Color.Transparent,
+                                        ),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun HolidayRow(
     holiday: PublicHoliday,
@@ -484,11 +633,16 @@ private fun HolidayRow(
     onOpen: (List<MediaItem>, MediaItem) -> Unit,
     onPlay: (List<MediaItem>) -> Unit,
 ) {
+    val daysAway = java.time.temporal.ChronoUnit.DAYS.between(today, holiday.date)
     DayRow(
         title = holiday.title(I18n.isIndonesia),
-        subtitle = dateLabel(holiday.date) +
-            if (holiday.date == today) " · " + t("Today", "Hari ini") else "",
+        subtitle = dateLabel(holiday.date) + when {
+            holiday.date == today -> " · " + t("Today", "Hari ini")
+            daysAway > 0 -> " · " + t("in $daysAway days", "$daysAway hari lagi")
+            else -> ""
+        },
         captures = captures,
+        showCaptures = !holiday.date.isAfter(today),
         onOpen = onOpen,
         onPlay = onPlay,
     )
@@ -522,6 +676,7 @@ private fun DayRow(
     onOpen: (List<MediaItem>, MediaItem) -> Unit,
     onPlay: (List<MediaItem>) -> Unit,
     onRemove: (() -> Unit)? = null,
+    showCaptures: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
@@ -553,7 +708,7 @@ private fun DayRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                subtitle + " · " + captureSummary(captures),
+                if (showCaptures) subtitle + " · " + captureSummary(captures) else subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
                 maxLines = 1,

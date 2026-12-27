@@ -159,7 +159,7 @@ internal fun fallbackHolidayYear(year: Int, cached: HolidayYear?): HolidayYear =
     cached ?: HolidayYear(year, bundledIndonesiaHolidays(year), HolidaySource.Bundled, 0L)
 
 /**
- * Load current + next year. Fresh cache wins without network. Stale or
+ * Load photo years + current + next year. Fresh cache wins. Stale or
  * missing years are fetched once, then cached. Any failure returns the
  * stale cache when present, otherwise bundled data for 2026–2027.
  */
@@ -167,12 +167,15 @@ internal suspend fun loadIndonesiaHolidays(
     context: Context,
     today: LocalDate,
     automatic: Boolean,
+    photoYears: Set<Int> = emptySet(),
     nowMs: Long = System.currentTimeMillis(),
     fetcher: suspend (Int) -> List<PublicHoliday> = { year -> fetchIndonesiaHolidays(year) },
 ): List<HolidayYear> = withContext(Dispatchers.IO) {
     val prefs = context.applicationContext.getSharedPreferences(HOLIDAY_PREFS, Context.MODE_PRIVATE)
     loadIndonesiaHolidaysWithCache(
         today = today,
+        years = (photoYears + today.year + (today.year + 1))
+            .filter { it in 2000..(today.year + 1) }.distinct().sorted(),
         automatic = automatic,
         nowMs = nowMs,
         readCache = { year -> prefs.getString("year_$year", null) },
@@ -184,12 +187,13 @@ internal suspend fun loadIndonesiaHolidays(
 internal suspend fun loadIndonesiaHolidaysWithCache(
     today: LocalDate,
     automatic: Boolean,
+    years: List<Int> = listOf(today.year, today.year + 1),
     nowMs: Long,
     readCache: (Int) -> String?,
     writeCache: (Int, String) -> Unit,
     fetcher: suspend (Int) -> List<PublicHoliday>,
 ): List<HolidayYear> =
-    listOf(today.year, today.year + 1).map { year ->
+    years.map { year ->
         val cached = decodeHolidayCache(readCache(year), year)
         if (!automatic || (cached != null && holidayCacheFresh(cached.fetchedAtMs, nowMs))) {
             fallbackHolidayYear(year, cached)
