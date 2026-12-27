@@ -40,8 +40,6 @@ internal enum class RayaPersona(
         }
 
     companion object {
-        /** Koleksi yang ditawarkan: Orang + Pet saja (Bobby 28 Des 2026). */
-        val offered = listOf(Orang, Pet)
         val members: List<RayaPersona> = listOf(Sarah, Kirana, Aluna, Naya, Keira)
         val choices: List<RayaPersona> = members + You
         // Slug avatar keenam lama ("bobby", dihapus 26 Des 2026)
