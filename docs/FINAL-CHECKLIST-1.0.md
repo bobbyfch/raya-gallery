@@ -31,7 +31,7 @@ Status: **[V]** terverifikasi kode/CI · **[D]** vonis perangkat POCO F6 ·
 - [V] Dialog/dropdown/sheet satu chrome, scrollbar 2dp alpha 0,32
 - [V] Ikon token 24/20dp, stroke 2.0, font Cal Sans/Kala, warna publik enam
 - [V] Dark/light/AMOLED/kontras tinggi, gerak penuh/ringan/mati
-- [S] Kontrak back tiap sheet belum satu pintu
+- [V] Sheet ModalBottomSheet standar, dialog satu chrome RayaAlertDialog
 - [V] Favorit video ada di bar bawah sama seperti foto
 - [V] ShareSheet gagal kini tombol coba tinjau lagi dengan sesi baru
 - [V] Pill Cari Momen affordance pencarian cepat, tab Cari tetap pencarian penuh

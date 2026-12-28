@@ -195,7 +195,7 @@ internal fun SmartAlbumEditor(
             value = withContext(Dispatchers.Default) { evalSmartAlbum(rule, allItems, itemMeta, insights).size }
         }
     }
-    AlertDialog(
+    RayaAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (editing) t("Edit automatic collection", "Edit koleksi otomatis") else t("New automatic collection", "Koleksi otomatis baru")) },
         text = {
@@ -500,7 +500,7 @@ internal fun SmartAlbumContents(
         snapshotReview?.let { reviewed ->
             val name = normalizedCollectionName(snapshotName)
             val matches = reviewed.isNotEmpty() && currentSelection() == reviewed
-            AlertDialog(
+            RayaAlertDialog(
                 onDismissRequest = { if (!snapshotBusy) snapshotReview = null },
                 title = { Text(t("Save as manual collection", "Simpan sebagai koleksi manual")) },
                 text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -534,7 +534,7 @@ internal fun SmartAlbumContents(
         deleteReview?.let { reviewed ->
             val current = currentSelection()
             val matches = reviewed.isNotEmpty() && reviewed == current
-            AlertDialog(
+            RayaAlertDialog(
                 onDismissRequest = { deleteReview = null },
                 title = { Text(t("Delete selected original files?", "Hapus file asli terpilih?")) },
                 text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -82,7 +82,7 @@ internal fun BatchToneDialog(
         if (items.any(PickerMediaType.Photos::accepts)) localPicker = true else chooseSystemPhotos()
     }
 
-    if (!localPicker) AlertDialog(
+    if (!localPicker) RayaAlertDialog(
         onDismissRequest = ::dismiss,
         title = { Text(t("Paste tone", "Tempel tone")) },
         text = {

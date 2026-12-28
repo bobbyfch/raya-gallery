@@ -193,7 +193,7 @@ internal fun VoiceStorySection(item: MediaItem, vm: RayaViewModel) {
             }, enabled = !busy,
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
-            RayaIcon(R.drawable.ic_raya_plus_regular, null, Modifier.size(18.dp),
+            RayaIcon(R.drawable.ic_raya_plus_regular, null, Modifier.size(20.dp),
                 tint = androidx.compose.material3.LocalContentColor.current)
             Text(if (busy) t("Attaching…", "Melampirkan…") else t("Attach audio", "Lampirkan audio"),
                 Modifier.padding(start = 6.dp))
@@ -238,7 +238,7 @@ internal fun VoiceStorySection(item: MediaItem, vm: RayaViewModel) {
                     status = t("Audio couldn't be played.", "Audio tidak dapat diputar.")
                 }
             }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
-                if (!playing) RayaIcon(R.drawable.ic_play_arrow, null, Modifier.size(18.dp).padding(end = 2.dp),
+                if (!playing) RayaIcon(R.drawable.ic_play_arrow, null, Modifier.size(20.dp).padding(end = 2.dp),
                     tint = androidx.compose.material3.LocalContentColor.current)
                 Text(if (playing) t("Stop", "Hentikan") else t("Play audio", "Putar audio"))
             }
@@ -254,7 +254,7 @@ internal fun VoiceStorySection(item: MediaItem, vm: RayaViewModel) {
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       }
     }
-    if (confirmRemove) AlertDialog(
+    if (confirmRemove) RayaAlertDialog(
         onDismissRequest = { confirmRemove = false },
         title = { Text(t("Remove voice story?", "Lepas cerita suara?")) },
         text = { Text(t("Your photo and original audio stay. Only this voice story is removed.",

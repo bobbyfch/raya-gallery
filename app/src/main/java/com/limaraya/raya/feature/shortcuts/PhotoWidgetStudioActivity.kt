@@ -335,7 +335,7 @@ private fun StudioScreen(
         }
         status?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
     }
-    if (askClear) AlertDialog(
+    if (askClear) RayaAlertDialog(
         onDismissRequest = { askClear = false },
         title = { Text(t("Clear widget photos?", "Hapus foto widget?")) },
         text = { Text(t("Originals stay in Raya. Your launcher may retain old images.",

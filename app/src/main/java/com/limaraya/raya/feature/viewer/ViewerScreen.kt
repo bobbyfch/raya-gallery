@@ -2813,7 +2813,7 @@ private fun VideoPage(
 
     val subtitlePlayer = player
     if (isCurrent && subtitleMenu && subtitlePlayer != null) {
-        AlertDialog(
+        RayaAlertDialog(
             onDismissRequest = { subtitleMenu = false },
             title = { Text(t("Audio and subtitles", "Audio dan subtitle")) },
             text = {
@@ -2920,7 +2920,7 @@ private fun VideoPage(
         )
     }
     if (isCurrent) subtitleNotice?.let { note ->
-        AlertDialog(
+        RayaAlertDialog(
             onDismissRequest = { subtitleNotice = null },
             title = { Text(t("Subtitle file", "File subtitle")) },
             text = { Text(note) },

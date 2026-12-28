@@ -462,7 +462,7 @@ fun CleanupScreen(
     }
 
     saveCollection?.let { rows ->
-        AlertDialog(
+        RayaAlertDialog(
             onDismissRequest = { if (!savingCollection) saveCollection = null },
             title = { Text(t("Save as collection", "Simpan sebagai koleksi")) },
             text = {
@@ -509,7 +509,7 @@ fun CleanupScreen(
     reviewedKeys?.let { snapshot ->
         val byKey = remember(selectedItems) { selectedItems.associateBy { it.key } }
         val reviewed = remember(snapshot, byKey) { snapshot.mapNotNull(byKey::get) }
-        AlertDialog(
+        RayaAlertDialog(
             onDismissRequest = { reviewedKeys = null },
             title = { Text(t("Review items for Trash", "Tinjau item untuk Sampah")) },
             text = {

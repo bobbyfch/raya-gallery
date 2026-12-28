@@ -890,7 +890,7 @@ private fun PhotoStackDialog(
     onUnstack: (() -> Unit)? = null,
     onOpen: (MediaItem) -> Unit,
 ) {
-    AlertDialog(
+    RayaAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(t("${stack.size} photos in stack", "${stack.size} foto dalam tumpukan")) },
         confirmButton = { TextButton(onClick = onDismiss) { Text(t("Done", "Selesai")) } },

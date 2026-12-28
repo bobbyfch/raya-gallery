@@ -650,7 +650,7 @@ fun SearchScreen(
     }
 
     saveQuery?.let { rule ->
-        AlertDialog(
+        RayaAlertDialog(
             onDismissRequest = { saveQuery = null },
             title = { Text(t("Save as an automatic collection", "Simpan sebagai koleksi otomatis")) },
             text = {

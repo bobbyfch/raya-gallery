@@ -1189,7 +1189,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     // --- Dialog atur ulang per bagian ---
     val resetTarget = sections.firstOrNull { it.id == resetSectionId }
     if (resetTarget != null && resetTarget.onReset != null) {
-        AlertDialog(
+        RayaAlertDialog(
             onDismissRequest = { resetSectionId = null },
             title = { Text(t("Reset ${resetTarget.title}?", "Atur ulang ${resetTarget.title}?")) },
             text = { Text(resetTarget.resetNote ?: "") },
@@ -1225,7 +1225,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
     if (showCrashReport) {
         val report = crashReport.orEmpty()
         val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-        AlertDialog(
+        RayaAlertDialog(
             onDismissRequest = { showCrashReport = false },
             title = { Text(t("Crash report", "Laporan crash")) },
             text = {
@@ -1278,7 +1278,7 @@ fun SettingsScreen(vm: RayaViewModel, onBack: () -> Unit, startInAbout: Boolean 
             },
         )
     }
-    if (askClearCrash) AlertDialog(
+    if (askClearCrash) RayaAlertDialog(
         onDismissRequest = { askClearCrash = false },
         title = { Text(t("Delete crash reports?", "Hapus laporan crash?")) },
         text = { Text(t("Recorded crash reports on this device will be removed.",
@@ -1595,7 +1595,7 @@ private fun <T> CompactChoiceRow(
         }
     }
     if (expanded) {
-        AlertDialog(
+        RayaAlertDialog(
             onDismissRequest = { expanded = false },
             title = { Text(title) },
             text = {
@@ -2073,7 +2073,7 @@ private fun GalleryLockControls(
     }
     fun authenticateDevice(after: () -> Unit) =
         authenticateGalleryDevice(context, signal, after) { error = it.toString() }
-    AlertDialog(
+    RayaAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(t("Raya lock", "Kunci Raya")) },
         text = {

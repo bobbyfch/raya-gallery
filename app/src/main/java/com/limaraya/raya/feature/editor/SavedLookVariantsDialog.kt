@@ -166,7 +166,7 @@ internal fun SavedLookVariantsDialog(
         }
     }
     confirmDelete?.let { selected ->
-        AlertDialog(
+        RayaAlertDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text(t("Delete variation?", "Hapus variasi?")) },
             text = { Text(t("The original photo and current edit stay unchanged.", "Foto asli dan edit sekarang tetap utuh.")) },

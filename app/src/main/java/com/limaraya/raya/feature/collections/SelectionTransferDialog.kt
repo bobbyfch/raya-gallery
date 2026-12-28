@@ -526,7 +526,7 @@ fun SelectionTransferDialog(
     )
     if (confirming && activeFolder != null) {
         val move = fileMode == SelectionTransferMode.Move
-        AlertDialog(onDismissRequest = { confirming = false },
+        RayaAlertDialog(onDismissRequest = { confirming = false },
             title = { Text(if (move) t("Move ${sources.size} files?", "Pindahkan ${sources.size} file?")
                 else t("Copy ${sources.size} files?", "Salin ${sources.size} file?")) },
             text = {

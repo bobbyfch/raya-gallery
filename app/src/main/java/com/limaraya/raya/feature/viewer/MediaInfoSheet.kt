@@ -548,7 +548,7 @@ internal fun InfoSheet(
                         }
                         if (saved.rating > 0) InfoField(t("Rating", "Bintang"), "${saved.rating}/5 ★")
                         FilledTonalButton(onClick = { editingStory = true; scope.launch { sheetState.expand() } }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            RayaIcon(R.drawable.ic_native_edit, null, Modifier.size(18.dp))
+                            RayaIcon(R.drawable.ic_native_edit, null, Modifier.size(20.dp))
                             Text(if (saved.isEmpty) t("Add story", "Tambah cerita") else t("Edit story", "Edit cerita"), Modifier.padding(start = 6.dp))
                         }
                     } else {
@@ -613,7 +613,7 @@ internal fun InfoSheet(
                                         if (star <= visibleRating) R.drawable.ic_star_fill else R.drawable.ic_star_outline,
                                         if (visibleRating == star) t("Clear rating", "Hapus penilaian")
                                         else t("Rate $star out of 5", "Beri nilai $star dari 5"),
-                                        modifier = Modifier.size(21.dp),
+                                        modifier = Modifier.size(20.dp),
                                         tint = if (star <= visibleRating) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -746,7 +746,7 @@ internal fun InfoSheet(
     }
 
     afterDiscard?.let { discard ->
-        AlertDialog(
+        RayaAlertDialog(
             onDismissRequest = { afterDiscard = null },
             title = { Text(t("Discard changes?", "Buang perubahan?")) },
             confirmButton = { TextButton(onClick = { afterDiscard = null; discard() }) { Text(t("Discard", "Buang")) } },
@@ -783,7 +783,7 @@ private fun InspectorQuickAction(icon: Int, label: String, description: String, 
         modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = description },
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        RayaIcon(icon, null, Modifier.size(18.dp), tint = androidx.compose.material3.LocalContentColor.current)
+        RayaIcon(icon, null, Modifier.size(20.dp), tint = androidx.compose.material3.LocalContentColor.current)
         Text(label, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge)
     }
 }
@@ -1086,7 +1086,7 @@ private fun PhotoVersionsSection(item: MediaItem, vm: RayaViewModel) {
             ImageRequest.Builder(context).data(version.uri).size(1536, 1536)
                 .scale(Scale.FIT).precision(Precision.EXACT).build()
         }
-        AlertDialog(
+        RayaAlertDialog(
             onDismissRequest = { selected = null },
             title = { Text(photoVersionLabel(version.operation)) },
             text = {
@@ -1168,7 +1168,7 @@ private fun FileActionDialog(
         }
     }
 
-    AlertDialog(
+    RayaAlertDialog(
         onDismissRequest = { if (!working) onDismiss() },
         title = { Text(when (action) {
             FileInfoAction.Rename -> t("Rename", "Ganti nama")

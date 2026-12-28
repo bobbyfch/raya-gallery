@@ -1047,7 +1047,7 @@ private fun RayaApp(
                 } finally { savingReceived = false }
             }
         }
-        AlertDialog(
+        RayaAlertDialog(
             onDismissRequest = { if (!savingReceived) received = null },
             title = { Text(t("Open in Raya", "Buka di Raya")) },
             text = {
@@ -1084,7 +1084,7 @@ private fun RayaApp(
         )
     }
     receivedMessage?.let { message ->
-        AlertDialog(
+        RayaAlertDialog(
             onDismissRequest = { receivedMessage = null },
             text = { Text(message) },
             confirmButton = { TextButton(onClick = { receivedMessage = null }) { Text(t("OK", "Oke")) } },
@@ -1097,7 +1097,7 @@ private fun RayaApp(
         vm.viewerItems.isNotEmpty() && vm.viewerItems.all { it.id < 0 }
     if (access == MediaAccess.None && !externalViewer && scopeReviewNotice &&
         incoming == null && received == null && receivedMessage == null) {
-        AlertDialog(
+        RayaAlertDialog(
             onDismissRequest = { scopeReviewNotice = false; if (directExternalOpen) activity.finish() },
             title = { Text(t("Media access changed", "Akses media berubah")) },
             text = {
@@ -1664,7 +1664,7 @@ private fun RayaApp(
         }
     }
     if (scopeReviewNotice) {
-        AlertDialog(
+        RayaAlertDialog(
             onDismissRequest = { scopeReviewNotice = false },
             title = { Text(t("Media access changed", "Akses media berubah")) },
             text = { Text(t("Some items are no longer available. Your original files and saved edits are unchanged.",

@@ -989,7 +989,7 @@ fun VaultScreen(
         }
 
         if (unlocked) albumCandidate?.let { batch ->
-            AlertDialog(
+            RayaAlertDialog(
                 onDismissRequest = { albumCandidate = null },
                 icon = { RayaIcon(R.drawable.ic_shield, null) },
                 title = { Text(t("Copy album to Vault?", "Salin album ke Brankas?")) },
@@ -1010,7 +1010,7 @@ fun VaultScreen(
             )
         }
         if (unlocked) albumProgress?.let { progress ->
-            AlertDialog(
+            RayaAlertDialog(
                 onDismissRequest = {},
                 title = { Text(t("Copying album", "Menyalin album")) },
                 text = {
@@ -1259,7 +1259,7 @@ private fun VaultAvailabilityDialog(
     var pin by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
+    RayaAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(if (enable) t("Enable Vault", "Aktifkan Brankas") else t("Disable Vault", "Nonaktifkan Brankas")) },
         text = {
@@ -1317,7 +1317,7 @@ private fun VaultRestoreDialog(
     onRestore: (VaultRestoreDestination) -> Unit,
 ) {
     var destination by remember { mutableStateOf(VaultRestoreDestination.Raya) }
-    AlertDialog(
+    RayaAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(t("Restore $count items?", "Keluarkan $count item?")) },
         text = {
@@ -1379,7 +1379,7 @@ private fun VaultAccessDialog(
         }
     }
 
-    AlertDialog(
+    RayaAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(t("Vault access", "Akses Brankas")) },
         text = {
@@ -2248,7 +2248,7 @@ private fun VaultPicker(
     }
 
     if (showConfirm) {
-        AlertDialog(
+        RayaAlertDialog(
             onDismissRequest = { showConfirm = false },
             icon = {
                 RayaIcon(
@@ -2540,7 +2540,7 @@ private fun VaultViewer(
     }
 
     if (confirmDelete) {
-        AlertDialog(
+        RayaAlertDialog(
             onDismissRequest = { confirmDelete = false },
             icon = {
                 RayaIcon(
@@ -2597,7 +2597,7 @@ private fun ExportPasswordDialog(
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     val valid = password.length >= 8 && password == confirm
-    AlertDialog(
+    RayaAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             RayaIcon(
@@ -2669,7 +2669,7 @@ private fun ImportPasswordDialog(
     onConfirm: (String) -> Unit,
 ) {
     var password by remember { mutableStateOf("") }
-    AlertDialog(
+    RayaAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             RayaIcon(
@@ -2733,7 +2733,7 @@ private fun ChangePinDialog(
     val valid = oldPin.length >= 4 && newPin.length in 4..8 &&
         newPin == confirmPin && !checking
 
-    AlertDialog(
+    RayaAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(t("Change Vault PIN", "Ganti PIN Brankas")) },
         text = {

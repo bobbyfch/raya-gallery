@@ -952,7 +952,7 @@ fun CollectionsScreen(
                         forcePermanent = true, authorize = authorizeDelete)
                     deleteReview?.let { reviewed ->
                         val matches = reviewed.isNotEmpty() && reviewed == currentSelection()
-                        AlertDialog(
+                        RayaAlertDialog(
                             onDismissRequest = { deleteReview = null },
                             title = { Text(t("Delete selected original files?", "Hapus file asli terpilih?")) },
                             text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1502,7 +1502,7 @@ fun CollectionsScreen(
             customizeYou = false
         },
     )
-    if (rootDelete) AlertDialog(
+    if (rootDelete) RayaAlertDialog(
         onDismissRequest = { if (!busy) rootDelete = false },
         title = { Text(t("Remove selected collections?", "Hapus koleksi terpilih?")) },
         text = { Text(t("Only collection links and automatic rules are removed. No photos, videos or folders are deleted.",
@@ -1526,7 +1526,7 @@ fun CollectionsScreen(
         },
         dismissButton = { TextButton(onClick = { rootDelete = false }, enabled = !busy) { Text(t("Cancel", "Batal")) } },
     )
-    if (rootMerge && canMergeSelected) AlertDialog(
+    if (rootMerge && canMergeSelected) RayaAlertDialog(
         onDismissRequest = { if (!busy) rootMerge = false },
         title = { Text(t("Merge into new collection", "Gabung ke koleksi baru")) },
         text = {
@@ -1584,7 +1584,7 @@ fun CollectionsScreen(
         onMediaChanged = { vm.reload() },
     )
     val removingOnlyDirect = openedFolder == null && !merged
-    if (open != null && removing) AlertDialog(
+    if (open != null && removing) RayaAlertDialog(
         onDismissRequest = { if (!busy) removing = false },
         title = { Text(t("Remove from collection?", "Keluarkan dari koleksi?")) },
         text = { Text(if (removingOnlyDirect)
@@ -1608,7 +1608,7 @@ fun CollectionsScreen(
         }, enabled = !busy) { Text(t("Remove", "Keluarkan")) } },
         dismissButton = { TextButton(onClick = { removing = false }, enabled = !busy) { Text(t("Cancel", "Batal")) } },
     )
-    if (discardDraft) AlertDialog(
+    if (discardDraft) RayaAlertDialog(
         onDismissRequest = { discardDraft = false },
         title = { Text(t("Discard this selection?", "Buang pilihan ini?")) },
         confirmButton = { TextButton(onClick = {
@@ -1619,7 +1619,7 @@ fun CollectionsScreen(
         dismissButton = { TextButton(onClick = { discardDraft = false }) { Text(t("Keep choosing", "Lanjut pilih")) } },
     )
     val albumToUnlink = detachAlbum
-    if (albumToUnlink != null && open != null) AlertDialog(
+    if (albumToUnlink != null && open != null) RayaAlertDialog(
         onDismissRequest = { if (!busy) detachAlbum = null },
         title = { Text(t("Unlink album?", "Lepas tautan album?")) },
         text = {
@@ -1795,7 +1795,7 @@ private fun YouPersonalizationDialog(
     onApply: (YouPersonalization) -> Unit,
 ) {
     var draft by remember(initial) { mutableStateOf(initial) }
-    AlertDialog(
+    RayaAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(t("Customize You", "Atur tampilan Kamu")) },
         text = {
@@ -2202,7 +2202,7 @@ private fun CollectionNameDialog(
         note != collection.description || kind != collection.kind
     val duplicate = title != null && otherTitles.any { it.equals(title, ignoreCase = true) }
     val invalid = title == null && value.isNotBlank()
-    AlertDialog(
+    RayaAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(if (collection == null) t("New collection", "Koleksi baru") else t("Collection details", "Detail koleksi")) },
         text = {
