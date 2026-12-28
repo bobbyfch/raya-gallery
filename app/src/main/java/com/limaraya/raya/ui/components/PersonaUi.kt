@@ -308,7 +308,7 @@ private fun AvatarChoiceTile(
                         bloom.animateTo(1f, tween(620, easing = FastOutSlowInEasing))
                     }
                     FlowerMotif(
-                        Modifier.size(84.dp).graphicsLayer {
+                        Modifier.size(circle).graphicsLayer {
                             val f = bloom.value
                             scaleX = 0.55f + 0.75f * f
                             scaleY = 0.55f + 0.75f * f
